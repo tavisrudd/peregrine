@@ -79,7 +79,8 @@ pub(crate) fn resolve_input_path(
     };
     // Search every Org file, including hidden and ignored ones, so an ID is
     // found wherever it lives and duplicates cannot hide from the check.
-    let output = Command::new("rg")
+    let mut command = Command::new("rg");
+    command
         .args([
             "--no-config",
             "--no-ignore",
@@ -96,15 +97,30 @@ pub(crate) fn resolve_input_path(
         )
         .args(["--glob", "!.git", "--"])
         .arg(id)
-        .arg(path)
-        .output()
-        .map_err(|error| {
-            io::Error::new(error.kind(), format!("directory lookup needs rg: {error}"))
-        })?;
+        .arg(path);
+    // On a worker thread the job's own deadline and cancellation apply too.
+    let output = tui::run_command(
+        &mut command,
+        None,
+        Instant::now() + RG_DEADLINE,
+        None,
+        |_| true,
+    )
+    .map_err(|error| io::Error::new(error.kind(), format!("directory lookup needs rg: {error}")))?;
+    if output.timed_out() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!(
+                "rg exceeded its {}s deadline searching {}",
+                RG_DEADLINE.as_secs(),
+                display_home_path(path)
+            ),
+        ));
+    }
     // Exit code 2 means some path could not be read; matches found elsewhere
     // still count.
-    let partial = output.status.code() == Some(2) && !output.stdout.is_empty();
-    if !output.status.success() && output.status.code() != Some(1) && !partial {
+    let partial = output.code() == Some(2) && !output.stdout.is_empty();
+    if !output.success() && output.code() != Some(1) && !partial {
         return Err(io::Error::other(format!(
             "rg failed while searching {}: {}",
             display_home_path(path),
@@ -149,6 +165,9 @@ pub(crate) fn resolve_input_path(
     })
 }
 
+/// How long the `rg` search for an Org ID may take.
+const RG_DEADLINE: Duration = Duration::from_secs(10);
+
 /// A lookup result: the file to open, and a warning when the Org ID is in
 /// more than one candidate file.
 #[derive(Debug)]
@@ -158,7 +177,7 @@ pub(crate) struct Resolved {
 }
 
 /// The warning for an Org ID found in more than one file.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct DuplicateId {
     /// One line for the echo area: the chosen file and how many others.
     pub(crate) summary: String,

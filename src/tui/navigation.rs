@@ -17,7 +17,7 @@ use super::keymap::{Command, NameDisplay};
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
-    file_link_bytes, file_location,
+    display_home_path, file_link_bytes, file_location,
     mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
     motion::PointMotion,
     org_file_search_target,
@@ -28,6 +28,7 @@ use super::{
 use crate::document::{OutlineDocument, Projection};
 use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
+use crate::paths::{resolve_input_path, DuplicateId, Resolved};
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -283,14 +284,102 @@ pub(super) enum Visit {
 pub(super) struct PendingVisit {
     pub(super) saved: FileMark,
     pub(super) route: Return,
-    pub(super) job: WorkerJob<SourceView>,
+    pub(super) job: WorkerJob<Opened>,
 }
 
-pub(super) enum SourceLink {
+impl PendingVisit {
+    /// What the echo area says when the return could not be shown.
+    pub(super) fn failure_message(&self, error: &str) -> String {
+        match self.route {
+            Return::MarkRing if error == MARK_LOST => error.to_owned(),
+            Return::MarkRing => format!("Could not reopen mark: {error}"),
+            _ => format!("Could not reopen file: {error}"),
+        }
+    }
+}
+
+/// The error of a pending return to a mark its file no longer holds.
+const MARK_LOST: &str = "Could not restore mark in file";
+
+pub(super) enum Follow {
     Shown,
-    /// The file is opening, or a buried view of it is being highlighted
-    /// again, off the UI thread; [`Navigation::finish_source_open`] shows it.
+    /// The file is opening, or a buried buffer of it is being made ready,
+    /// off the UI thread; [`Navigation::finish_open`] shows it.
     Open(OpenJob),
+}
+
+/// What an [`OpenJob`] or a pending visit prepared off the UI thread.
+pub(super) enum Opened {
+    /// A source view with the rows on screen highlighted.
+    Source(Box<SourceView>),
+    /// A document buffer that already lands on the link or mark, for `key`.
+    Document(Box<OpenedDocument>),
+    /// The text of the file on screen, for a link that lands in it.
+    Text(Box<LinkText>),
+    /// The file an `id:` link names, found below the search root.
+    Found(Box<FoundId>),
+    /// The link could not be followed.
+    Failed(Box<LinkFailure>),
+}
+
+impl Opened {
+    #[cfg(test)]
+    pub(super) fn into_source(self) -> SourceView {
+        match self {
+            Opened::Source(view) => *view,
+            _ => panic!("the job opened no source view"),
+        }
+    }
+}
+
+pub(super) struct OpenedDocument {
+    key: BufferKey,
+    buffer: DocumentBuffer,
+    /// The other files that hold the ID, for an `id:` link.
+    duplicate: Option<DuplicateId>,
+}
+
+/// A followed link's file text and where the link lands in it.
+pub(super) struct LinkText {
+    path: PathBuf,
+    contents: OutlineDocument<'static>,
+    target: Option<InitialTarget>,
+    pulse: String,
+}
+
+pub(super) struct FoundId {
+    resolved: Resolved,
+    id: String,
+}
+
+/// A link that failed. The error keeps its type, so the failure is reported
+/// like a synchronous one; a buried buffer taken for the job comes back.
+pub(super) struct LinkFailure {
+    error: io::Error,
+    buried: Option<(BufferKey, Box<DocumentBuffer>)>,
+}
+
+/// What finishing an open leads to.
+pub(super) enum Finished {
+    /// Shown; the warning of a duplicate Org ID, if any.
+    Done(Option<DuplicateId>),
+    /// The next stage of the open, which the caller keeps pending.
+    Next(OpenJob),
+}
+
+/// The Org ID an `id:` link lands on, and the warning for a duplicate of it.
+struct IdGoal {
+    id: String,
+    duplicate: Option<DuplicateId>,
+}
+
+/// Where a followed document link finds its buffer.
+enum DocumentFrom {
+    /// The file on screen: only its text is read.
+    Shown,
+    /// A buffer of the file left earlier, taken from the buried list.
+    Buried(Box<DocumentBuffer>),
+    Disk,
 }
 
 /// The navigation state of the one window of the one frame.
@@ -898,7 +987,7 @@ impl Navigation {
 
     /// Return to `saved` from the history (`q`) or the mark ring (`b`). A
     /// buried buffer comes back as it was left; `b` then puts point on the
-    /// mark. A file without a buried buffer is read again.
+    /// mark. A file without a buried buffer is read again, off the UI thread.
     pub(super) fn visit(
         &mut self,
         saved: FileMark,
@@ -972,29 +1061,27 @@ impl Navigation {
             let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
             return Visit::Pending(PendingVisit { saved, route, job });
         }
-        let contents = match file_mark_source(&saved) {
-            Ok(contents) => contents,
-            Err(error) => {
-                let what = match route {
-                    Return::History | Return::Step | Return::ModeSwitch => "file",
-                    Return::MarkRing => "mark",
-                };
-                return Visit::Failed(saved, format!("Could not reopen {what}: {error}"));
+        // Read, parsed and rendered off the UI thread; `finish_visit_document`
+        // shows it.
+        let mark = saved.clone();
+        let job = WorkerJob::spawn("Document open", move |permit| {
+            let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
+            permit.check()?;
+            let mut app = App::from_document(&contents, &mark.path, width, height);
+            permit.check()?;
+            if !land_on_mark(&mut app, mark.mark) && to_mark {
+                return Err(MARK_LOST.to_owned());
             }
-        };
-        let mut app = App::from_document(&contents, &saved.path, width, height);
-        if !land_on_mark(&mut app, saved.mark) && to_mark {
-            return Visit::Failed(saved, "Could not restore mark in file".to_owned());
-        }
-        if to_mark {
-            app.pulse_current_line();
-        }
-        self.switch_buffer(
-            key,
-            Buffer::Document(Box::new(DocumentBuffer::new(app, contents))),
-            route.leave(),
-        );
-        Visit::Shown
+            if to_mark {
+                app.pulse_current_line();
+            }
+            Ok(Opened::Document(Box::new(OpenedDocument {
+                key: (mark.path, mark.revision),
+                buffer: DocumentBuffer::new(app, contents),
+                duplicate: None,
+            })))
+        });
+        Visit::Pending(PendingVisit { saved, route, job })
     }
 
     /// `q`: go back to the previous location in the history, as it was
@@ -1003,6 +1090,12 @@ impl Navigation {
     pub(super) fn close_file(&mut self, width: usize, height: usize) -> Option<Visit> {
         let saved = self.file_history.pop()?;
         Some(self.visit(saved, Return::History, width, height))
+    }
+
+    /// Show the document a pending visit prepared.
+    pub(super) fn finish_visit_document(&mut self, route: Return, opened: OpenedDocument) {
+        let OpenedDocument { key, buffer, .. } = opened;
+        self.switch_buffer(key, Buffer::Document(Box::new(buffer)), route.leave());
     }
 
     /// Show the source view a pending visit prepared.
@@ -1082,108 +1175,151 @@ impl Navigation {
 
     /// Follow a link to an Org or Markdown file. The file's buried buffer
     /// comes back with its folds and view, and point goes to the target.
+    /// Reading, parsing and rendering run in a job off the UI thread, and a
+    /// buried buffer is taken before any read; [`Self::finish_open`] shows
+    /// what the job prepared.
     pub(super) fn follow_document_link(
         &mut self,
         link: &FileLink,
         width: usize,
         height: usize,
-    ) -> io::Result<()> {
+    ) -> Follow {
         let key = (link.path.clone(), link.revision.clone());
-        let (contents, target) = load_document_link(link)?;
-        let search = link.search.as_deref().unwrap_or("");
-        if self.source_view.is_none() && self.shows(&key) {
+        if link.search.is_none() && self.source_view.is_none() && self.shows(&key) {
+            // The file on screen and no target to find: nothing to read.
             let before = self.app.current_mark();
-            if land_on_link(&mut self.app, &contents, target.as_ref(), search)? {
-                self.app.record_link_jump(before);
-                return Ok(());
-            }
-            let mut next = App::from_document(&contents, &link.path, width, height);
-            land_on_link(&mut next, &contents, target.as_ref(), search)?;
-            next.marks = std::mem::take(&mut self.app.marks);
-            next.record_link_jump(before);
-            self.app = next;
-            self.switched_source = Some(contents);
-            self.stage_rx = None;
-            self.partial_zoom = false;
-            self.fold_return = None;
-            return Ok(());
+            self.app.pulse_link_target("");
+            self.app.record_link_jump(before);
+            return Follow::Shown;
         }
-        let mut next = self.reuse_document(&key, |app| {
-            land_on_link(app, &contents, target.as_ref(), search)
-        })?;
-        if next.is_none() {
-            let mut app = App::from_document(&contents, &link.path, width, height);
-            land_on_link(&mut app, &contents, target.as_ref(), search)?;
-            next = Some(DocumentBuffer::new(app, contents));
-        }
-        let mut next = next.unwrap();
-        next.app.record_link_landing();
-        self.switch_buffer(key, Buffer::Document(Box::new(next)), Leave::FORWARD);
-        Ok(())
+        Follow::Open(self.document_job(link.clone(), None, width, height))
     }
 
-    /// Follow an `id:` link to the Org file `file`, whose text is `contents`.
+    /// Follow an `id:` link to the Org file `file`, which holds `id`.
     pub(super) fn follow_id_link(
         &mut self,
         id: &str,
         file: PathBuf,
-        contents: &str,
+        duplicate: Option<DuplicateId>,
         width: usize,
         height: usize,
-    ) -> io::Result<()> {
-        let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-        let document = OutlineDocument::from_source(mode_for(&file), contents, &file);
-        let key = (file.clone(), None);
-        let pulse = format!("id:{id}");
-        let land = |app: &mut App| -> io::Result<()> {
-            app.apply_initial_target(&target)?;
-            app.widen_to_cursor();
-            app.pulse_link_target(&pulse);
-            Ok(())
+    ) -> OpenJob {
+        let link = FileLink {
+            path: file,
+            revision: None,
+            line: None,
+            search: None,
         };
-        let mut next = self.reuse_document(&key, |app| {
-            let whole = !holds_part(app, &document);
-            match land(app) {
-                Ok(()) => Ok(true),
-                Err(_) if !whole => Ok(false),
-                Err(error) => Err(error),
-            }
-        })?;
-        if next.is_none() {
-            let mut app = App::from_document(&document, &file, width, height);
-            land(&mut app)?;
-            next = Some(DocumentBuffer::new(app, document.into_owned()));
-        }
-        let mut next = next.unwrap();
-        next.app.record_link_landing();
-        self.switch_buffer(key, Buffer::Document(Box::new(next)), Leave::FORWARD);
-        Ok(())
+        self.document_job(
+            link,
+            Some(IdGoal {
+                id: id.to_owned(),
+                duplicate,
+            }),
+            width,
+            height,
+        )
     }
 
-    /// The buried document for `key` after `land` put point on a link
-    /// target. `land` answers `Ok(false)` when the buffer holds only part of
-    /// the file and the target is outside it; the file is then read again.
-    /// On an error the buffer goes back to the buried list.
-    fn reuse_document(
+    /// The job that prepares the buffer of a followed document link: from
+    /// the buried buffer when there is one, else from the file.
+    fn document_job(
         &mut self,
-        key: &BufferKey,
-        land: impl FnOnce(&mut App) -> io::Result<bool>,
-    ) -> io::Result<Option<DocumentBuffer>> {
-        match self.reuse(key) {
-            Some(Buffer::Document(mut document)) => match land(&mut document.app) {
-                Ok(true) => Ok(Some(*document)),
-                Ok(false) => Ok(None),
-                Err(error) => {
-                    self.buffers.bury(key.clone(), Buffer::Document(document));
-                    Err(error)
+        link: FileLink,
+        id: Option<IdGoal>,
+        width: usize,
+        height: usize,
+    ) -> OpenJob {
+        let key = (link.path.clone(), link.revision.clone());
+        let from = if self.source_view.is_none() && self.shows(&key) {
+            DocumentFrom::Shown
+        } else {
+            match self.reuse(&key) {
+                Some(Buffer::Document(document)) => DocumentFrom::Buried(document),
+                Some(other) => {
+                    self.buffers.bury(key, other);
+                    DocumentFrom::Disk
                 }
-            },
-            Some(other) => {
-                self.buffers.bury(key.clone(), other);
-                Ok(None)
+                None => DocumentFrom::Disk,
             }
-            None => Ok(None),
+        };
+        OpenJob::spawn(
+            display_home_path(&link.path),
+            "Document open",
+            move |permit| prepare_document(permit, link, id, from, width, height),
+        )
+    }
+
+    /// Show what an open job prepared. A failed link gives its error back
+    /// for the caller to report.
+    pub(super) fn finish_open(
+        &mut self,
+        opened: Opened,
+        width: usize,
+        height: usize,
+    ) -> io::Result<Finished> {
+        match opened {
+            Opened::Source(mut view) => {
+                view.resize(width, height);
+                self.finish_source_open(*view);
+                Ok(Finished::Done(None))
+            }
+            Opened::Document(opened) => {
+                let OpenedDocument {
+                    key,
+                    mut buffer,
+                    duplicate,
+                } = *opened;
+                buffer.app.record_link_landing();
+                self.switch_buffer(key, Buffer::Document(Box::new(buffer)), Leave::FORWARD);
+                Ok(Finished::Done(duplicate))
+            }
+            Opened::Text(text) => {
+                self.land_in_shown(*text, width, height)?;
+                Ok(Finished::Done(None))
+            }
+            Opened::Found(found) => {
+                let FoundId { resolved, id } = *found;
+                let job =
+                    self.follow_id_link(&id, resolved.path, resolved.duplicate, width, height);
+                Ok(Finished::Next(job))
+            }
+            Opened::Failed(failure) => {
+                let LinkFailure { error, buried } = *failure;
+                if let Some((key, buffer)) = buried {
+                    self.buffers.bury(key, Buffer::Document(buffer));
+                }
+                Err(error)
+            }
         }
+    }
+
+    /// Land a link in the document on screen, from the file's text a job
+    /// read. When the document holds only part of the file and the target
+    /// lies outside it, the whole file shows instead.
+    fn land_in_shown(&mut self, text: LinkText, width: usize, height: usize) -> io::Result<()> {
+        let LinkText {
+            path,
+            contents,
+            target,
+            pulse,
+        } = text;
+        let before = self.app.current_mark();
+        let whole = !holds_part(&self.app, &contents);
+        if land_on_link(&mut self.app, target.as_ref().map(|t| (t, whole)), &pulse)? {
+            self.app.record_link_jump(before);
+            return Ok(());
+        }
+        let mut next = App::from_document(&contents, &path, width, height);
+        land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
+        next.marks = std::mem::take(&mut self.app.marks);
+        next.record_link_jump(before);
+        self.app = next;
+        self.switched_source = Some(contents);
+        self.stage_rx = None;
+        self.partial_zoom = false;
+        self.fold_return = None;
+        Ok(())
     }
 
     /// Follow a link or xref result into a source file. The file on screen
@@ -1194,7 +1330,7 @@ impl Navigation {
         link: FileLink,
         width: usize,
         height: usize,
-    ) -> io::Result<SourceLink> {
+    ) -> io::Result<Follow> {
         // Before any open starts, so the view stays in place.
         if link.revision.is_none() && link.path.is_dir() {
             return Err(super::directory_link_error(&link.path));
@@ -1205,20 +1341,20 @@ impl Navigation {
             if let Some(view) = &mut self.source_view {
                 if !has_target {
                     view.pulse_current_line();
-                    return Ok(SourceLink::Shown);
+                    return Ok(Follow::Shown);
                 }
                 if let Some(line) = view.link_line(&link) {
                     let line = line?;
                     self.global_marks.leave_source(view, true);
                     view.land_on_link(line, link.search.as_deref());
                     self.global_marks.source_landing(view);
-                    return Ok(SourceLink::Shown);
+                    return Ok(Follow::Shown);
                 }
             }
         } else if let Some(buffer) = self.reuse(&key) {
             let Buffer::Source(mut view) = buffer else {
                 self.buffers.bury(key, buffer);
-                return Ok(SourceLink::Open(OpenJob::start(link, width, height)));
+                return Ok(Follow::Open(OpenJob::start(link, width, height)));
             };
             view.poll();
             let line = if has_target {
@@ -1233,7 +1369,7 @@ impl Navigation {
                     // Restart the worker off the UI thread instead, and let
                     // `finish_source_open` land and show it like a new open.
                     view.aim_at_link(line, link.search.as_deref());
-                    return Ok(SourceLink::Open(OpenJob::resume(*view)));
+                    return Ok(Follow::Open(OpenJob::resume(*view)));
                 }
                 Some(Err(error)) => {
                     self.buffers.bury(key, Buffer::Source(view));
@@ -1244,7 +1380,7 @@ impl Navigation {
                 None => {}
             }
         }
-        Ok(SourceLink::Open(OpenJob::start(link, width, height)))
+        Ok(Follow::Open(OpenJob::start(link, width, height)))
     }
 
     /// Show a source file an [`OpenJob`] opened for a followed link.
@@ -1457,16 +1593,15 @@ fn land_on_mark(app: &mut App, mark: Mark) -> bool {
 }
 
 /// Put point on a followed link's target in `app`, revealing it, and pulse
-/// it. `Ok(false)` means `app` holds only part of `contents` and the target
-/// lies outside that part.
+/// `pulse`. `target` is the target and whether `app` holds the whole file;
+/// `Ok(false)` means `app` holds only part of it and the target lies outside
+/// that part.
 fn land_on_link(
     app: &mut App,
-    contents: &str,
-    target: Option<&InitialTarget>,
-    search: &str,
+    target: Option<(&InitialTarget, bool)>,
+    pulse: &str,
 ) -> io::Result<bool> {
-    let whole = !holds_part(app, contents);
-    if let Some(target) = target {
+    if let Some((target, whole)) = target {
         app.reveal_link_target(target);
         match app.apply_initial_target(target) {
             Ok(()) => app.widen_to_cursor(),
@@ -1474,33 +1609,174 @@ fn land_on_link(
             Err(error) => return Err(error),
         }
     }
-    app.pulse_link_target(search);
+    app.pulse_link_target(pulse);
     Ok(true)
 }
 
-/// Read the Org or Markdown file a link names and resolve the link's search
-/// target in it.
-pub(super) fn load_document_link(
-    link: &FileLink,
-) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
-    let raw = String::from_utf8(super::file_link_bytes(link)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let mode = mode_for(&link.path);
-    let source = OutlineDocument::from_source(mode, &raw, &link.path).into_owned();
-    // The mode's own anchors (Markdown heading slugs) come first, then the
-    // Org search in the projected text.
-    let anchor = |search: &str| {
-        mode.document()
-            .and_then(|document| document.anchor_line(&raw, search))
+/// The work of a followed document link, on a worker: everything that reads
+/// the file, parses it, resolves the target or renders the buffer. A buried
+/// buffer lands on the target without reading the file, unless a search
+/// target needs its text.
+fn prepare_document(
+    permit: &WorkerPermit,
+    link: FileLink,
+    id: Option<IdGoal>,
+    from: DocumentFrom,
+    width: usize,
+    height: usize,
+) -> Result<Opened, String> {
+    let key = (link.path.clone(), link.revision.clone());
+    let failed = |error: io::Error, buried: Option<Box<DocumentBuffer>>| {
+        Opened::Failed(Box::new(LinkFailure {
+            error,
+            buried: buried.map(|document| (key.clone(), document)),
+        }))
     };
-    let target = match &link.search {
-        Some(search) => Some(anchor(search).map_or_else(
-            || org_file_search_target(&source, &link.path, search),
-            |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
-        )?),
-        None => None,
+    let pulse = match &id {
+        Some(goal) => format!("id:{}", goal.id),
+        None => link.search.clone().unwrap_or_default(),
+    };
+    let wanted = id.as_ref().map(|goal| goal.id.as_str());
+    let duplicate = id.as_ref().and_then(|goal| goal.duplicate.clone());
+    let buried = match from {
+        DocumentFrom::Shown => {
+            let loaded = load_document_goal(&link, wanted);
+            permit.check()?;
+            return Ok(match loaded {
+                Ok((contents, target)) => Opened::Text(Box::new(LinkText {
+                    path: link.path,
+                    contents,
+                    target,
+                    pulse,
+                })),
+                Err(error) => failed(error, None),
+            });
+        }
+        DocumentFrom::Buried(document) => Some(document),
+        DocumentFrom::Disk => None,
+    };
+    if let Some(mut document) = buried {
+        match land_buried(&mut document, &link, wanted, &pulse) {
+            Ok(true) => {
+                return Ok(Opened::Document(Box::new(OpenedDocument {
+                    key,
+                    buffer: *document,
+                    duplicate,
+                })));
+            }
+            // The buffer holds only part of the file and the target lies
+            // outside it: read the whole file below.
+            Ok(false) => {}
+            Err(error) => return Ok(failed(error, Some(document))),
+        }
+        permit.check()?;
+    }
+    let (contents, target) = match load_document_goal(&link, wanted) {
+        Ok(loaded) => loaded,
+        Err(error) => return Ok(failed(error, None)),
+    };
+    permit.check()?;
+    let mut app = App::from_document(&contents, &link.path, width, height);
+    permit.check()?;
+    if let Err(error) = land_on_link(&mut app, target.as_ref().map(|t| (t, true)), &pulse) {
+        return Ok(failed(error, None));
+    }
+    Ok(Opened::Document(Box::new(OpenedDocument {
+        key,
+        buffer: DocumentBuffer::new(app, contents),
+        duplicate,
+    })))
+}
+
+/// Land a link in a buried document buffer. The file is read only for a
+/// search target, whose Markdown anchors are found in the raw text.
+fn land_buried(
+    document: &mut DocumentBuffer,
+    link: &FileLink,
+    id: Option<&str>,
+    pulse: &str,
+) -> io::Result<bool> {
+    let DocumentBuffer {
+        app,
+        source,
+        partial_zoom,
+        ..
+    } = document;
+    // The startup document keeps no source; it holds the whole file unless
+    // `--zoom` cut it down.
+    let whole = source
+        .as_ref()
+        .map_or(!*partial_zoom, |source| !holds_part(app, source));
+    let target = match (id, &link.search) {
+        (Some(id), _) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
+        (None, Some(_)) => {
+            let raw = read_raw(link)?;
+            match source {
+                Some(source) => link_target(link, &raw, source)?,
+                None => {
+                    let source =
+                        OutlineDocument::from_source(mode_for(&link.path), &raw, &link.path);
+                    link_target(link, &raw, &source)?
+                }
+            }
+        }
+        (None, None) => None,
+    };
+    land_on_link(app, target.as_ref().map(|t| (t, whole)), pulse)
+}
+
+/// The Org or Markdown file a link names, as its mode's document, and where
+/// the link lands in it: the Org ID `id`, else the link's search target.
+pub(super) fn load_document_goal(
+    link: &FileLink,
+    id: Option<&str>,
+) -> io::Result<(OutlineDocument<'static>, Option<InitialTarget>)> {
+    let raw = read_raw(link)?;
+    let source = OutlineDocument::from_source(mode_for(&link.path), &raw, &link.path).into_owned();
+    let target = match id {
+        Some(id) => Some(InitialTarget::Jump(JumpTarget::Id(id.to_owned()))),
+        None => link_target(link, &raw, &source)?,
     };
     Ok((source, target))
+}
+
+fn read_raw(link: &FileLink) -> io::Result<String> {
+    String::from_utf8(super::file_link_bytes(link)?)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// Resolve a link's search target in the file `raw` whose document is
+/// `source`. The mode's own anchors (Markdown heading slugs) come first,
+/// then the Org search in the projected text.
+fn link_target(link: &FileLink, raw: &str, source: &str) -> io::Result<Option<InitialTarget>> {
+    let Some(search) = &link.search else {
+        return Ok(None);
+    };
+    let anchor = mode_for(&link.path)
+        .document()
+        .and_then(|document| document.anchor_line(raw, search));
+    Ok(Some(anchor.map_or_else(
+        || org_file_search_target(source, &link.path, search),
+        |line| Ok(InitialTarget::Jump(JumpTarget::Line(line))),
+    )?))
+}
+
+/// Find the file below `root` that holds the Org ID `id`, for the `id:`
+/// link being followed; the search runs under the job's deadline.
+pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<Opened, String> {
+    let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
+    let found = resolve_input_path(root, Some(&target));
+    permit.check()?;
+    Ok(match found {
+        Ok(resolved) => Opened::Found(Box::new(FoundId {
+            resolved,
+            id: id.to_owned(),
+        })),
+        Err(error) => Opened::Failed(Box::new(LinkFailure {
+            error,
+            buried: None,
+        })),
+    })
 }
 
 #[cfg(test)]
@@ -1666,11 +1942,38 @@ mod tests {
         view
     }
 
-    fn wait_for_source(job: &WorkerJob<SourceView>) -> SourceView {
+    impl Navigation {
+        /// Follow a document link and finish the job that opens it.
+        fn follow_now(&mut self, link: &FileLink) -> io::Result<()> {
+            let Follow::Open(mut job) = self.follow_document_link(link, WIDTH, HEIGHT) else {
+                return Ok(());
+            };
+            loop {
+                let opened = wait_for_opened(&job);
+                match self.finish_open(opened, WIDTH, HEIGHT)? {
+                    Finished::Next(next) => job = next,
+                    Finished::Done(_) => return Ok(()),
+                }
+            }
+        }
+    }
+
+    fn wait_for_opened(job: &OpenJob) -> Opened {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(result) = job.poll() {
                 return result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "open job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn wait_for_source(job: &WorkerJob<Opened>) -> SourceView {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(result) = job.poll() {
+                return result.unwrap().into_source();
             }
             assert!(Instant::now() < deadline, "source job did not finish");
             std::thread::sleep(Duration::from_millis(1));
@@ -1681,7 +1984,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(result) = job.poll() {
-                return result.unwrap();
+                return result.unwrap().into_source();
             }
             assert!(Instant::now() < deadline, "source job did not finish");
             std::thread::sleep(Duration::from_millis(1));
@@ -1692,20 +1995,131 @@ mod tests {
     fn finish_pending_visit(nav: &mut Navigation, visit: Visit) {
         match visit {
             Visit::Pending(pending) => {
-                let view = wait_for_source(&pending.job);
-                nav.finish_visit(pending.route, view);
+                let deadline = Instant::now() + Duration::from_secs(10);
+                let opened = loop {
+                    if let Some(result) = pending.job.poll() {
+                        break result.unwrap();
+                    }
+                    assert!(Instant::now() < deadline, "visit job did not finish");
+                    std::thread::sleep(Duration::from_millis(1));
+                };
+                match opened {
+                    Opened::Source(view) => nav.finish_visit(pending.route, *view),
+                    Opened::Document(document) => {
+                        nav.finish_visit_document(pending.route, *document)
+                    }
+                    _ => panic!("a visit opens a source view or a document"),
+                }
             }
             Visit::Shown => {}
             Visit::Failed(_, error) => panic!("{error}"),
         }
     }
 
+    /// A visit whose file cannot be read again: the job fails and the
+    /// return is settled as the event loop settles it.
+    fn fail_pending_visit(nav: &mut Navigation, visit: Visit) {
+        let Visit::Pending(pending) = visit else {
+            panic!("the file is read off the UI thread");
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let error = loop {
+            if let Some(result) = pending.job.poll() {
+                break result.err().expect("the file is gone");
+            }
+            assert!(Instant::now() < deadline, "visit job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let message = pending.failure_message(&error);
+        nav.return_failed(pending.saved, pending.route);
+        nav.echo(message);
+    }
+
+    #[test]
+    fn a_document_link_leaves_the_window_alone_until_its_job_lands() {
+        let files = Files::new("follow-off-thread");
+        let mut nav = navigation_at(&files.a);
+        let Follow::Open(job) =
+            nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+        else {
+            panic!("a file that is not on screen opens in a job");
+        };
+        // Nothing was read or shown on the calling thread: the window, the
+        // history and the buffer list are as they were.
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.file_history.is_empty());
+        assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        // A superseded or cancelled job changes nothing either.
+        drop(job);
+        assert_eq!(nav.current_path, files.a);
+        assert!(nav.file_history.is_empty());
+        // Finishing the job switches exactly as the synchronous follow did.
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.file_history.len(), 1);
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn a_buried_document_is_reused_without_reading_its_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let files = Files::new("follow-buried-no-read");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.app.move_point(3);
+        let point = nav.app.cursor;
+        // a.org is buried; make it unreadable without changing its mtime.
+        fs::set_permissions(&files.a, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&files.a).is_ok() {
+            // Permissions do not bind this user (root).
+            return;
+        }
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        fs::set_permissions(&files.a, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(nav.current_path, files.a);
+        // b.org left its own buffer behind, point and all.
+        assert!(nav.buffers.contains(&(files.b.clone(), None)));
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert_eq!(nav.app.cursor, point);
+    }
+
+    #[test]
+    fn a_failed_link_gives_the_buried_buffer_back() {
+        let files = Files::new("follow-failed-buried");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let error = nav
+            .follow_now(&files.link(&files.a, Some("*No such heading")))
+            .unwrap_err();
+        assert!(!error.to_string().is_empty());
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.buffers.contains(&(files.a.clone(), None)));
+    }
+
+    #[test]
+    fn an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id() {
+        let files = Files::new("follow-id-lookup");
+        let root = files.root.clone();
+        let job = OpenJob::spawn(
+            "id:org:nowhere".to_owned(),
+            "Org ID lookup",
+            move |permit| lookup_id(permit, &root, "org:nowhere"),
+        );
+        let mut nav = navigation_at(&files.a);
+        let opened = wait_for_opened(&job);
+        let error = nav
+            .finish_open(opened, WIDTH, HEIGHT)
+            .err()
+            .expect("the ID is nowhere");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(nav.current_path, files.a);
+    }
+
     #[test]
     fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
         let files = Files::new("mode-switch");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.app.move_point(12);
         let line = nav.location().mark.source_line;
         assert!(line > 1);
@@ -1764,8 +2178,7 @@ mod tests {
         nav.app.search_mut().unwrap().query = "beta".to_owned();
         nav.app.refresh_search();
         let left = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
@@ -1809,9 +2222,8 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
         let (folded, _, _, drawers, _, _) = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
-        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
             .unwrap();
         assert_eq!(nav.current_path, files.a);
         let (now_folded, cursor, _, now_drawers, narrowed, _) = document_state(&nav.app);
@@ -1828,9 +2240,8 @@ mod tests {
     fn q_at_the_starting_file_goes_back_while_there_is_history() {
         let files = Files::new("root-quit");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
-        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
             .unwrap();
         assert_eq!(nav.current_path, files.a);
         // Back at the starting file by a link, `q` goes back to b.org.
@@ -1846,17 +2257,14 @@ mod tests {
     fn q_drops_a_history_file_that_cannot_be_reopened() {
         let files = Files::new("history-gone");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
-        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
             .unwrap();
         fs::remove_file(&files.b).unwrap();
-        let mut pending = None;
 
         // `q` says why b.org cannot come back and stays in a.org.
         let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
-        assert!(matches!(visit, Visit::Failed(..)));
-        nav.settle(visit, Return::History, &mut pending);
+        fail_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         let echo = nav.app.echo_message.clone().unwrap();
         assert!(echo.starts_with("Could not reopen file"), "{echo}");
@@ -1865,7 +2273,6 @@ mod tests {
         let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert!(nav.close_file(WIDTH, HEIGHT).is_none());
-        assert!(pending.is_none());
     }
 
     #[test]
@@ -1874,8 +2281,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
         let (folded, cursor, top, drawers, narrowed, _) = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let saved = nav.global_marks.take().unwrap();
         assert_eq!(saved.path, files.a);
         let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
@@ -1893,8 +2299,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
         let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let mut ring = nav.global_marks.earlier_files.clone();
         let selected = ring.pop().unwrap();
         assert_eq!(selected.path, files.a);
@@ -1927,8 +2332,7 @@ mod tests {
     fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
         let files = Files::new("picker-quit");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert!(nav.file_history.is_empty());
@@ -1973,12 +2377,10 @@ mod tests {
     fn the_mark_picker_lists_a_line_recorded_twice_once() {
         let files = Files::new("picker-repeat");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, Some("*Gamma")))
             .unwrap();
-        nav.follow_document_link(&files.link(&files.a, Some("*Gamma")), WIDTH, HEIGHT)
-            .unwrap();
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         // b.org:1 is both in the ring and the buffer's own landing mark.
         let line_of = |saved: &FileMark| (saved.path.clone(), saved.mark.source_line);
         let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
@@ -2066,8 +2468,7 @@ mod tests {
             })),
             Leave::FORWARD,
         );
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
         assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, log_path);
@@ -2081,8 +2482,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
         let left = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
         picker.query = "a.org".to_owned();
         picker.refresh();
@@ -2150,17 +2550,16 @@ mod tests {
         let link = file_link_target(&origin, &result).unwrap();
         assert!(matches!(
             nav.follow_source_link(link, WIDTH, HEIGHT).unwrap(),
-            SourceLink::Shown
+            Follow::Shown
         ));
         let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, now_folded), (83, vec![0]));
 
         // Leave for an Org file, then follow an xref result back.
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav.source_view.is_none());
         let link = file_link_target(&files.b, &result).unwrap();
-        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+        let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
             panic!("a buried source view is shown once highlighted");
         };
         nav.finish_source_open(wait_for_open(&job));
@@ -2191,7 +2590,7 @@ mod tests {
         // A later link into the buried source view shows no old message.
         let line = format!("file:{}::line:5", files.rust.display());
         let link = file_link_target(&files.a, &line).unwrap();
-        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+        let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
             panic!("a buried source view is shown once highlighted");
         };
         nav.finish_source_open(wait_for_open(&job));
@@ -2253,7 +2652,9 @@ mod tests {
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 83);
         // A result in an Org file opens it as a document.
         let org = format!("file:{}::*Gamma", files.a.display());
-        assert!(crate::tui::follow_xref(&mut nav, &mut log, &org, screen).is_none());
+        let job = crate::tui::follow_xref(&mut nav, &mut log, &org, screen).unwrap();
+        let opened = wait_for_opened(&job);
+        assert!(nav.finish_open(opened, WIDTH, HEIGHT).is_ok());
         assert_eq!(nav.current_path, files.a);
         assert!(nav.source_view.is_none());
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Gamma"));
@@ -2291,8 +2692,7 @@ mod tests {
         view.handle(Event::Key(key(KeyCode::Enter)));
         view.go_to(83);
         let left = view.view_state();
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
 
         let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
         finish_pending_visit(&mut nav, visit);
@@ -2301,8 +2701,7 @@ mod tests {
         assert!(nav.app.source.is_empty());
 
         // `b` from b.org lands on the source mark in the same buried view.
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let saved = loop {
             let saved = nav.global_marks.take().unwrap();
             if saved.path == files.rust {
@@ -2339,13 +2738,12 @@ mod tests {
             Buffer::Source(Box::new(open_source(&files.rust))),
             Leave::FORWARD,
         );
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
 
         // A link into the buried file keeps b.org on screen while the
         // worker highlights the landing rows, then shows them coloured.
         let link = files.link(&files.rust, Some("fn second"));
-        let SourceLink::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
+        let Follow::Open(job) = nav.follow_source_link(link, WIDTH, HEIGHT).unwrap() else {
             panic!("a buried source view must be highlighted off the UI thread");
         };
         assert_eq!(nav.current_path, files.b);
@@ -2359,8 +2757,7 @@ mod tests {
 
         // `q` back to the buried file is the same: b.org stays until the
         // rows are coloured.
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let Visit::Pending(pending) = nav.close_file(WIDTH, HEIGHT).unwrap() else {
             panic!("a buried source view must be highlighted off the UI thread");
         };
@@ -2385,8 +2782,7 @@ mod tests {
         });
         let rust = (files.rust.clone(), None);
         nav.switch_buffer(rust.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav.buffers.contains(&rust));
         let mut picker =
             FilePicker::marked_buffers(&files.b, std::slice::from_ref(&files.rust), nav.key());
@@ -2621,8 +3017,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         // A file-rev view of a file that also exists in the working tree.
         nav.current_revision = Some("0123abcd".to_owned());
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav
             .buffers
             .contains(&(files.a.clone(), Some("0123abcd".to_owned()))));
@@ -3084,12 +3479,10 @@ mod tests {
             file.set_modified(SystemTime::now() + Duration::from_secs(60))
                 .unwrap();
         }
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav.reuse(&(files.rust.clone(), None)).is_none());
         // A document read after the save comes back as buried.
-        nav.follow_document_link(&files.link(&files.a, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
         assert!(nav.reuse(&(files.b.clone(), None)).is_some());
     }
 
@@ -3167,8 +3560,7 @@ mod tests {
         let files = Files::new("changed");
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         let file = fs::File::options().append(true).open(&files.a).unwrap();
         file.set_modified(SystemTime::now() + Duration::from_secs(60))
             .unwrap();
@@ -3201,8 +3593,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         arrange_a(&mut nav.app);
         let left_a = document_state(&nav.app);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.app.set_fold(Some(true));
         let left_b = document_state(&nav.app);
         nav.switch_buffer(
@@ -3247,8 +3638,7 @@ mod tests {
     fn another_switch_after_stepping_puts_its_buffer_first() {
         let files = Files::new("step-switch");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.switch_buffer(
             (files.rust.clone(), None),
             Buffer::Source(Box::new(open_source(&files.rust))),
@@ -3259,8 +3649,7 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         // A link from the stepped-to buffer: the link's buffer first, then
         // the one it left, then the rest in their old order.
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(
             window_order(&nav),
             vec![files.b.clone(), files.a.clone(), files.rust.clone()]
@@ -3297,8 +3686,7 @@ mod tests {
             Leave::FORWARD,
         );
         assert!(nav.refresh_generated(&SessionData::with_log(&log)));
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(
             window_order(&nav),
             vec![files.b.clone(), log_path.clone(), files.a.clone()]
@@ -3345,8 +3733,7 @@ mod tests {
         assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("1 messages"), "{}", nav.app.source);
         assert!(!nav.refresh_generated(&SessionData::with_log(&log)));
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(
             window_order(&nav),
             vec![files.b.clone(), tally.clone(), files.a.clone()]
@@ -3425,8 +3812,7 @@ mod tests {
             .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
             .is_none());
         assert_eq!(nav.app.echo_message.as_deref(), Some("No other buffer"));
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         nav.switch_buffer(
             (files.rust.clone(), None),
             Buffer::Source(Box::new(open_source(&files.rust))),
@@ -3450,18 +3836,15 @@ mod tests {
     fn a_buffer_that_cannot_be_read_again_drops_out_of_the_order() {
         let files = Files::new("step-gone");
         let mut nav = navigation_at(&files.a);
-        nav.follow_document_link(&files.link(&files.b, None), WIDTH, HEIGHT)
-            .unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
         step(&mut nav, true);
         fs::remove_file(&files.b).unwrap();
         let visit = nav
             .step_buffer(false, None, &no_session(), WIDTH, HEIGHT)
             .unwrap();
-        let Visit::Failed(saved, message) = visit else {
-            panic!("b.org is gone");
-        };
+        fail_pending_visit(&mut nav, visit);
+        let message = nav.app.echo_message.clone().unwrap();
         assert!(message.starts_with("Could not reopen file"), "{message}");
-        nav.return_failed(saved, Return::Step);
         assert_eq!(window_order(&nav), vec![files.a.clone()]);
         assert!(nav
             .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)

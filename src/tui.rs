@@ -4,7 +4,6 @@ use crate::document::{LiteralView, OutlineDocument};
 use crate::folds::{CycleEntry, DepthText, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
-use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view_with_layout,
@@ -70,7 +69,8 @@ mod window_model_spike;
 mod xref;
 pub(crate) use async_open::run_command;
 use async_open::{
-    prepare_existing_source, prepare_initial_source, spawn_named, Ended, OpenJob, WorkerJob,
+    prepare_existing_source, prepare_initial_source, prepare_resized_visit, spawn_named, Ended,
+    OpenJob, WorkerJob,
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
@@ -95,7 +95,7 @@ use motion::{
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
 };
 use narrowing::Narrowing;
-use navigation::{Navigation, PendingVisit, Return, SourceLink};
+use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
 use orderless::Orderless;
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
@@ -6590,6 +6590,7 @@ enum InternalLink {
     IdElsewhere(String),
 }
 
+#[derive(Clone)]
 struct FileLink {
     path: PathBuf,
     revision: Option<String>,
@@ -7739,27 +7740,53 @@ fn logs_open(
 }
 
 /// Follow an `id:` link from `origin` to the file below its search root
-/// that holds `id`. A duplicate ID opens the preferred copy, with a short
-/// warning in the echo area and the full list in the message log.
-fn follow_id_elsewhere(
+/// that holds `id`. The lookup runs off the UI thread; the file then opens
+/// like any followed document link, and a duplicate ID opens the preferred
+/// copy, with a short warning in the echo area and the full list in the
+/// message log.
+fn follow_id_elsewhere(origin: &Path, id: &str) -> OpenJob {
+    let root = link_search_root(origin).to_owned();
+    let wanted = id.to_owned();
+    OpenJob::spawn(format!("id:{id}"), "Org ID lookup", move |permit| {
+        navigation::lookup_id(permit, &root, &wanted)
+    })
+}
+
+/// Show what an open job prepared. A failed link is reported in the echo
+/// area; the next stage of an open, such as the file an `id:` link found,
+/// comes back as a job to keep pending.
+fn finish_open(
     nav: &mut Navigation,
     messages: &mut MessageLog,
-    origin: &Path,
-    id: &str,
+    opened: Opened,
     screen: ScreenSize,
-) {
-    let target = InitialTarget::Jump(JumpTarget::Id(id.to_owned()));
-    let result = resolve_input_path(link_search_root(origin), Some(&target)).and_then(|found| {
-        let contents = read_text_string(&found.path)?;
-        nav.follow_id_link(id, found.path, &contents, screen.width, screen.height)?;
-        Ok(found.duplicate)
-    });
-    match result {
-        Ok(None) => {}
-        Ok(Some(duplicate)) => {
-            announce_duplicate_id(nav, messages, &duplicate);
+) -> Option<OpenJob> {
+    match nav.finish_open(opened, screen.width, screen.height) {
+        Ok(Finished::Done(duplicate)) => {
+            fit_shown_document(nav, screen);
+            if let Some(duplicate) = duplicate {
+                announce_duplicate_id(nav, messages, &duplicate);
+            }
+            None
         }
-        Err(error) => nav.echo(format!("Link failed: {error}")),
+        Ok(Finished::Next(job)) => Some(job),
+        Err(error) => {
+            report_link_failure(nav, messages, &error);
+            None
+        }
+    }
+}
+
+/// Render the document on screen again when it was prepared at another
+/// terminal size, as a resize does.
+fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
+    if nav.source_view.is_some() || (nav.app.width, nav.app.height) == (screen.width, screen.height)
+    {
+        return;
+    }
+    nav.app.record_resize(screen.width, screen.height);
+    if nav.app.loading.is_none() && nav.stage_rx.is_none() {
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
     }
 }
 
@@ -7967,11 +7994,6 @@ fn load_buffer_text(
     }
 }
 
-fn read_text_string(path: &Path) -> io::Result<String> {
-    let bytes = crate::input_safety::read_text_bytes(path)?;
-    String::from_utf8(bytes).map_err(io::Error::other)
-}
-
 /// Environment variables that let a user turn on delta features which break
 /// the row layout (side-by-side, line numbers, hyperlinks, navigate markers)
 /// even with `--no-gitconfig`.
@@ -8100,7 +8122,7 @@ fn open_org_file_link(
     width: usize,
     height: usize,
 ) -> io::Result<(App, OutlineDocument<'static>, Option<String>)> {
-    let (source, target) = navigation::load_document_link(link)?;
+    let (source, target) = navigation::load_document_goal(link, None)?;
     let mut app = App::from_document(&source, &link.path, width, height);
     if let Some(target) = &target {
         app.reveal_link_target(target);
@@ -8279,17 +8301,22 @@ fn refreshes_screen(input: &Event, minibuffer_open: bool) -> bool {
             && key.kind != KeyEventKind::Release)
 }
 
-/// Follow a link into a source file. Returns the job when the file opens
-/// off the UI thread; a failure is reported in the echo area.
-fn open_source_link(
+/// Follow a link into a file. Returns the job when the file opens off the
+/// UI thread; a failure is reported in the echo area.
+fn open_file_link(
     nav: &mut Navigation,
     messages: &mut MessageLog,
     file: FileLink,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    match nav.follow_source_link(file, screen.width, screen.height) {
-        Ok(SourceLink::Shown) => None,
-        Ok(SourceLink::Open(job)) => {
+    let followed = if mode_for(&file.path).document().is_some() {
+        Ok(nav.follow_document_link(&file, screen.width, screen.height))
+    } else {
+        nav.follow_source_link(file, screen.width, screen.height)
+    };
+    match followed {
+        Ok(Follow::Shown) => None,
+        Ok(Follow::Open(job)) => {
             if let Some(view) = &mut nav.source_view {
                 view.clear_echo_message();
             }
@@ -8312,13 +8339,7 @@ fn follow_xref(
 ) -> Option<OpenJob> {
     let origin = nav.location().path;
     match file_link_target(&origin, link) {
-        Some(file) if mode_for(&file.path).document().is_some() => {
-            if let Err(error) = nav.follow_document_link(&file, screen.width, screen.height) {
-                report_link_failure(nav, messages, &error);
-            }
-            None
-        }
-        Some(file) => open_source_link(nav, messages, file, screen),
+        Some(file) => open_file_link(nav, messages, file, screen),
         None => {
             nav.echo(format!("Cannot follow {link}"));
             None
@@ -9256,10 +9277,13 @@ fn run_core(
                     pending_source_open = None;
                     nav.app.echo_message = None;
                     match opened {
-                        Ok(mut next) => {
-                            next.resize(screen.width, screen.height);
+                        Ok(opened) => {
                             // The switch to it is logged like any other open.
-                            nav.finish_source_open(next);
+                            pending_source_open =
+                                finish_open(&mut nav, &mut messages, opened, screen);
+                            if let Some(job) = &pending_source_open {
+                                messages.push(job.opening_status());
+                            }
                             echo_notice = None;
                         }
                         Err(error) => {
@@ -9273,31 +9297,45 @@ fn run_core(
             }
             if let Some(pending) = &pending_visit {
                 if let Some(result) = pending.job.poll() {
+                    let failure = result
+                        .as_ref()
+                        .err()
+                        .map(|error| pending.failure_message(error));
                     let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
                     match result {
-                        Ok(view) => {
+                        Ok(Opened::Source(view)) => {
                             let (width, height, _, _) = view.panel_geometry();
                             if (width, height) != (screen.width, screen.height) {
                                 let mark = saved.source_mark();
                                 pending_visit = Some(PendingVisit {
                                     saved,
                                     route,
-                                    job: prepare_existing_source(
-                                        view,
+                                    job: prepare_resized_visit(
+                                        *view,
                                         mark,
                                         screen.width,
                                         screen.height,
-                                        None,
                                     ),
                                 });
                             } else {
-                                nav.finish_visit(route, view);
+                                nav.finish_visit(route, *view);
                             }
                         }
-                        Err(error) => {
+                        Ok(Opened::Document(opened)) => {
+                            nav.finish_visit_document(route, *opened);
+                            fit_shown_document(&mut nav, screen);
+                        }
+                        Ok(_) => {
                             nav.return_failed(saved, route);
                             echo_notice = Some((
-                                format!("Could not reopen file: {error}"),
+                                "Could not reopen file".to_owned(),
+                                Some(Instant::now() + Duration::from_secs(5)),
+                            ));
+                        }
+                        Err(_) => {
+                            nav.return_failed(saved, route);
+                            echo_notice = Some((
+                                failure.unwrap_or_default(),
                                 Some(Instant::now() + Duration::from_secs(5)),
                             ));
                         }
@@ -9905,6 +9943,8 @@ fn run_core(
                         let Some(visit) = nav.close_file(screen.width, screen.height) else {
                             return Ok(());
                         };
+                        // A return supersedes a link still opening.
+                        pending_source_open = None;
                         nav.settle(visit, Return::History, &mut pending_visit);
                         redraw = true;
                         continue;
@@ -9920,6 +9960,8 @@ fn run_core(
                             screen.width,
                             screen.height,
                         ) {
+                            // A return supersedes a link still opening.
+                            pending_source_open = None;
                             nav.settle(visit, Return::Step, &mut pending_visit);
                         }
                         redraw = true;
@@ -10082,6 +10124,8 @@ fn run_core(
                     );
                     if let Some(saved) = nav.global_marks.take() {
                         let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
+                        // A return supersedes a link still opening.
+                        pending_source_open = None;
                         nav.settle(visit, Return::MarkRing, &mut pending_visit);
                     }
                     redraw = true;
@@ -10138,7 +10182,10 @@ fn run_core(
                 }
                 messages.push_link(&link, LinkEvent::Follow);
                 if let Some(id) = link.strip_prefix("id:") {
-                    follow_id_elsewhere(&mut nav, &mut messages, &origin, id, screen);
+                    let job = follow_id_elsewhere(&origin, id);
+                    messages.push(job.opening_status());
+                    echo_notice = None;
+                    pending_source_open = Some(job);
                     redraw = true;
                     continue;
                 }
@@ -10153,15 +10200,7 @@ fn run_core(
                     })
                 };
                 if let Some(file) = destination {
-                    if mode_for(&file.path).document().is_some() {
-                        if let Err(error) =
-                            nav.follow_document_link(&file, screen.width, screen.height)
-                        {
-                            report_link_failure(&mut nav, &mut messages, &error);
-                        }
-                    } else if let Some(job) =
-                        open_source_link(&mut nav, &mut messages, file, screen)
-                    {
+                    if let Some(job) = open_file_link(&mut nav, &mut messages, file, screen) {
                         messages.push(job.opening_status());
                         echo_notice = None;
                         pending_source_open = Some(job);
@@ -10174,6 +10213,8 @@ fn run_core(
                 let Some(visit) = nav.close_file(screen.width, screen.height) else {
                     return Ok(());
                 };
+                // A return supersedes a link still opening.
+                pending_source_open = None;
                 nav.settle(visit, Return::History, &mut pending_visit);
             }
             redraw = true;
@@ -10275,6 +10316,8 @@ fn run_core(
                 MarkPickerAction::Closed => {}
                 MarkPickerAction::Accepted(visit) => {
                     nav.clear_echo();
+                    // A return supersedes a link still opening.
+                    pending_source_open = None;
                     nav.settle(visit, Return::MarkRing, &mut pending_visit);
                 }
             }
@@ -10349,6 +10392,8 @@ fn run_core(
                 {
                     let saved = nav.global_marks.take().unwrap();
                     let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
+                    // A return supersedes a link still opening.
+                    pending_source_open = None;
                     nav.settle(visit, Return::MarkRing, &mut pending_visit);
                     redraw = true;
                     continue;
@@ -10471,7 +10516,10 @@ fn run_core(
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
                                 messages.push_link(&link, LinkEvent::Follow);
                                 let origin = nav.current_path.clone();
-                                follow_id_elsewhere(&mut nav, &mut messages, &origin, &id, screen);
+                                let job = follow_id_elsewhere(&origin, &id);
+                                messages.push(job.opening_status());
+                                echo_notice = None;
+                                pending_source_open = Some(job);
                                 redraw = true;
                                 continue;
                             }
@@ -10483,24 +10531,12 @@ fn run_core(
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&nav.current_path, &link) {
                                     messages.push_link(&link, LinkEvent::Follow);
-                                    if mode_for(&file.path).document().is_some() {
-                                        if let Err(error) = nav.follow_document_link(
-                                            &file,
-                                            screen.width,
-                                            screen.height,
-                                        ) {
-                                            report_link_failure(&mut nav, &mut messages, &error);
-                                        }
-                                    } else {
-                                        if let Some(job) =
-                                            open_source_link(&mut nav, &mut messages, file, screen)
-                                        {
-                                            messages.push(job.opening_status());
-                                            echo_notice = None;
-                                            pending_source_open = Some(job);
-                                        }
-                                        redraw = true;
-                                        continue;
+                                    if let Some(job) =
+                                        open_file_link(&mut nav, &mut messages, file, screen)
+                                    {
+                                        messages.push(job.opening_status());
+                                        echo_notice = None;
+                                        pending_source_open = Some(job);
                                     }
                                 } else if is_web_link(&link) {
                                     ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
@@ -18629,5 +18665,54 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 assert_eq!(nav.current_path, path);
             }
         }
+    }
+
+    /// What typing an isearch query costs per key on a large document: each
+    /// key's `edit_search` and the frame after it, and the pieces of a key.
+    /// `OV_ISEARCH_FILE=FILE [OV_ISEARCH_QUERY=heading] [OV_ISEARCH_OVERVIEW=1] cargo test --release
+    /// isearch_keystroke_harness -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual isearch benchmark"]
+    fn isearch_keystroke_harness() {
+        let path = std::env::var_os("OV_ISEARCH_FILE").expect("OV_ISEARCH_FILE names an Org file");
+        let query = std::env::var("OV_ISEARCH_QUERY").unwrap_or_else(|_| "heading 2999".to_owned());
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut app = App::new(&text, Path::new(&path), 100, 30);
+        let mut canvas = Canvas::new(100, 30);
+        app.draw(&mut canvas).unwrap();
+        if std::env::var_os("OV_ISEARCH_OVERVIEW").is_some() {
+            // `S-TAB`: every heading folded, as `#+STARTUP: overview` opens.
+            let (folded, _) = app.global_cycle_folds().unwrap();
+            app.apply_folds(folded, FoldLanding::Heading);
+            app.draw(&mut canvas).unwrap();
+        }
+        app.start_search(1);
+        let typed = std::time::Instant::now();
+        for (index, character) in query.chars().enumerate() {
+            let typed_at = std::time::Instant::now();
+            app.edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+            let edit = typed_at.elapsed();
+            let drawn_at = std::time::Instant::now();
+            canvas.begin_frame(100, 30);
+            app.draw(&mut canvas).unwrap();
+            let draw = drawn_at.elapsed();
+            let text = &query[..index + 1];
+            let (matches, scan) = {
+                let started = std::time::Instant::now();
+                let matches = app.matches(text);
+                (matches.len(), started.elapsed())
+            };
+            let reveal = {
+                let started = std::time::Instant::now();
+                let folds = app.folded.clone();
+                app.reveal_line_matches(text);
+                app.folded = folds;
+                started.elapsed()
+            };
+            eprintln!(
+                "key {index} {character:?}: edit={edit:?} draw={draw:?} matches()={scan:?} ({matches} rows) reveal={reveal:?}"
+            );
+        }
+        eprintln!("bytes={} total={:?}", text.len(), typed.elapsed());
     }
 }

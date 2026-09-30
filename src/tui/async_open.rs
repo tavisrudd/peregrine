@@ -1,6 +1,6 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
-use super::{display_home_path, FileLink, SourceMark, SourceView};
+use super::{display_home_path, navigation::Opened, FileLink, SourceMark, SourceView};
 use crate::mode::MajorMode;
 use std::{
     io::{self, Read, Write},
@@ -30,8 +30,10 @@ const PIPE_GRACE: Duration = Duration::from_millis(200);
 
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 
+/// A file opening off the UI thread for a followed link: a source view, a
+/// document buffer or a link's resolved target, as [`Opened`] says.
 pub(super) struct OpenJob {
-    inner: WorkerJob<SourceView>,
+    inner: WorkerJob<Opened>,
     target: String,
 }
 
@@ -151,7 +153,7 @@ pub(super) enum Ended {
 pub(crate) struct ProcessOutput {
     pub(super) ended: Ended,
     pub(crate) stdout: Vec<u8>,
-    pub(super) stderr: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 impl ProcessOutput {
@@ -162,7 +164,12 @@ impl ProcessOutput {
         }
     }
 
-    pub(super) fn success(&self) -> bool {
+    /// Killed at its deadline.
+    pub(crate) fn timed_out(&self) -> bool {
+        self.ended == Ended::TimedOut
+    }
+
+    pub(crate) fn success(&self) -> bool {
         matches!(self.ended, Ended::Exited(status) if status.success())
     }
 }
@@ -702,26 +709,38 @@ impl<R, T> Drop for LatestWorker<R, T> {
 }
 
 impl OpenJob {
-    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
-        let target = display_home_path(&link.path);
+    /// Run `work` on a worker named `label`, for the file or link shown as
+    /// `target` in the statuses.
+    pub(super) fn spawn(
+        target: String,
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<Opened, String> + Send + 'static,
+    ) -> Self {
         Self {
-            inner: WorkerJob::spawn("Source preview", move |permit| {
+            inner: WorkerJob::spawn(label, work),
+            target,
+        }
+    }
+
+    pub(super) fn start(link: FileLink, width: usize, height: usize) -> Self {
+        Self::spawn(
+            display_home_path(&link.path),
+            "Source preview",
+            move |permit| {
                 let mut view =
                     SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
                 view.wait_for_first_viewport(permit)?;
-                Ok(view)
-            }),
-            target,
-        }
+                Ok(Opened::Source(Box::new(view)))
+            },
+        )
     }
 
     /// Show a buried source view again, already moved to the link's target,
     /// once [`resume_buried_source`] has highlighted the rows on screen.
     pub(super) fn resume(view: SourceView) -> Self {
-        let target = display_home_path(&view.mark_key().0);
         Self {
+            target: display_home_path(&view.mark_key().0),
             inner: resume_buried_source(view),
-            target,
         }
     }
 
@@ -733,7 +752,7 @@ impl OpenJob {
         format!("Cancelled opening {}", self.target)
     }
 
-    pub(super) fn poll(&self) -> Option<Result<SourceView, String>> {
+    pub(super) fn poll(&self) -> Option<Result<Opened, String>> {
         self.inner.poll().map(|result| {
             result.map_err(|error| format!("Could not open {}: {error}", self.target))
         })
@@ -749,14 +768,14 @@ pub(super) fn prepared_source(
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
-) -> WorkerJob<SourceView> {
+) -> WorkerJob<Opened> {
     WorkerJob::spawn("Source preview", move |permit| {
         let mut view = SourceView::open_in_mode(&link, mode, width, height)
             .map_err(|error| error.to_string())?;
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
-        Ok(view)
+        Ok(Opened::Source(Box::new(view)))
     })
 }
 
@@ -765,7 +784,7 @@ pub(super) fn prepared_source(
 /// is never plain text: the previous screen stays until then. A worker that
 /// could not start or misses the deadline still hands the view back, to show
 /// as plain text rather than lose its state; only cancelling drops it.
-pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<SourceView> {
+pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<Opened> {
     WorkerJob::spawn("Source preview", move |permit| {
         if view.resume_highlighting() {
             if let Err(error) = view.wait_for_first_viewport(permit) {
@@ -774,7 +793,7 @@ pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<SourceView
                 }
             }
         }
-        Ok(view)
+        Ok(Opened::Source(Box::new(view)))
     })
 }
 
@@ -791,19 +810,44 @@ pub(super) fn prepare_initial_source(
 }
 
 pub(super) fn prepare_existing_source(
-    mut view: SourceView,
+    view: SourceView,
     mark: SourceMark,
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
 ) -> WorkerJob<SourceView> {
     WorkerJob::spawn("Source preview", move |permit| {
-        view.resize(width, height);
-        view.set_external_picker_rows(picker_rows);
-        view.restore_external_mark(mark);
-        view.wait_for_first_viewport(permit)?;
-        Ok(view)
+        resized_source(view, mark, width, height, picker_rows, permit)
     })
+}
+
+/// [`prepare_existing_source`] for a pending visit, which hands back an
+/// [`Opened`] like every other job of the navigation.
+pub(super) fn prepare_resized_visit(
+    view: SourceView,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+) -> WorkerJob<Opened> {
+    WorkerJob::spawn("Source preview", move |permit| {
+        resized_source(view, mark, width, height, None, permit)
+            .map(|view| Opened::Source(Box::new(view)))
+    })
+}
+
+fn resized_source(
+    mut view: SourceView,
+    mark: SourceMark,
+    width: usize,
+    height: usize,
+    picker_rows: Option<usize>,
+    permit: &WorkerPermit,
+) -> Result<SourceView, String> {
+    view.resize(width, height);
+    view.set_external_picker_rows(picker_rows);
+    view.restore_external_mark(mark);
+    view.wait_for_first_viewport(permit)?;
+    Ok(view)
 }
 
 #[cfg(test)]
@@ -845,7 +889,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         let view = loop {
             if let Some(result) = job.poll() {
-                break result.unwrap();
+                break result.unwrap().into_source();
             }
             assert!(
                 Instant::now() < deadline,
@@ -886,7 +930,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         let view = loop {
             if let Some(result) = job.poll() {
-                break result.unwrap();
+                break result.unwrap().into_source();
             }
             assert!(Instant::now() < deadline, "mjs mark preview did not finish");
             thread::sleep(Duration::from_millis(1));
@@ -908,7 +952,7 @@ mod tests {
     #[test]
     fn stuck_open_has_a_ui_visible_deadline() {
         let (_send, result) = mpsc::channel();
-        let job: WorkerJob<SourceView> = WorkerJob {
+        let job: WorkerJob<Opened> = WorkerJob {
             result,
             control: expired_control(),
             label: "Source preview",
