@@ -76,31 +76,31 @@ fn thread_cpu_time() -> std::time::Duration {
 }
 
 /// Asserts that `work(size)` takes time linear in `size`, by comparing the
-/// thread's CPU time at `size` and at twice `size` (the best of a few runs
-/// each). Linear work doubles; quadratic work quadruples; the limit sits
-/// between them. CPU time and a ratio make it independent of how loaded the
-/// machine is; `size` should make the work take at least some tens of
-/// milliseconds.
+/// thread's CPU time at `size` and at twice `size`. Linear work doubles;
+/// quadratic work quadruples; the limit sits between them. The two sizes are
+/// timed in alternation and the median of the pairs' ratios is taken, so a
+/// change in clock speed or a preempted run skews one pair and not the
+/// verdict. CPU time and a ratio make it independent of how loaded the
+/// machine is; `size` should make the work take at least about 50 ms.
 pub(crate) fn assert_linear_time(what: &str, size: usize, work: impl Fn(usize)) {
-    const RUNS: usize = 5;
+    const PAIRS: usize = 7;
     const LIMIT: f64 = 3.0;
-    let best = |size: usize| {
-        (0..RUNS)
-            .map(|_| {
-                let before = thread_cpu_time();
-                work(size);
-                thread_cpu_time() - before
-            })
-            .min()
-            .unwrap()
+    let cpu = |size: usize| {
+        let before = thread_cpu_time();
+        work(size);
+        (thread_cpu_time() - before).as_secs_f64().max(1e-9)
     };
-    let small = best(size);
-    let large = best(size * 2);
-    let ratio = large.as_secs_f64() / small.as_secs_f64().max(1e-9);
+    let mut ratios: Vec<f64> = (0..PAIRS)
+        .map(|_| {
+            let small = cpu(size);
+            cpu(size * 2) / small
+        })
+        .collect();
+    ratios.sort_unstable_by(f64::total_cmp);
+    let ratio = ratios[PAIRS / 2];
     assert!(
         ratio < LIMIT,
-        "{what}: {size} items took {small:?} of CPU, {} took {large:?}, a ratio of {ratio:.2} (linear is 2, quadratic 4)",
-        size * 2
+        "{what}: doubling {size} items multiplied the CPU time by {ratio:.2} at the median of {ratios:.2?} (linear is 2, quadratic 4)"
     );
 }
 
@@ -134,7 +134,7 @@ fn linear_time_check_passes_linear_work_and_fails_quadratic_work() {
         spin(size);
     });
     let result = std::panic::catch_unwind(|| {
-        assert_linear_time("nested loops", 3_000, |size| {
+        assert_linear_time("nested loops", 4_000, |size| {
             for _ in 0..size {
                 spin(size);
             }
