@@ -27,6 +27,11 @@ the two copies now carry the same behaviour (hover face over the link's
 cells, the echo, clearing on scroll). AGENTS.md asks for one
 implementation over a shared interface.
 
+The C47 agent found the same split in click handling: the Org and
+source view click paths repeat the link routing (web, ID, file,
+internal). Merge that routing here too, since hover and click share the
+link hit.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f09e-929e-76d4-87b2-9f98dfc45a25
