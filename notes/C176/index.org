@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C176
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C168 review 2026-09-29: run_fold_depth branches on nav.source_view; source symbol folds have no levels
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f087-4e3c-70f4-8b4b-04f21c78ebe8
+:ADDED:    [2026-09-29 Tue 21:16]
+:END:
+#+title: C176 — Fold depth in source views
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f087-4e44-7769-8ca2-f94bd7c125c6
+:ADDED:    [2026-09-29 Tue 21:16]
+:END:
+
+C168 added fold depth (=f 0= to =f 5=, =f <arrow>=) for Org and Markdown
+outlines through =Folds::to_depth=. Source views keep their own set of
+folded symbols with no levels, so =run_fold_depth= in =src/tui.rs= checks
+=nav.source_view= and echoes "Fold levels need an Org or Markdown outline"
+when =M-x= runs a depth command there. That check branches on the view
+kind, which AGENTS.md's architecture rules forbid. Source views have symbol
+levels in their tree-sitter outline, so the same depth rule can apply to
+them.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f087-4e49-73f4-a9d6-c5a4131481c0
+:ADDED:    [2026-09-29 Tue 21:16]
+:END:
+
+- Allowed paths: source view folds in =src/tui/source_view.rs=, the fold
+  depth commands in =src/tui.rs=, =src/folds.rs=, the source mode keymap
+  in =src/mode.rs=, =README.md=, tests.
+- Gate: one fold depth implementation serves documents and source views
+  through a shared interface; no check of the view kind in
+  =run_fold_depth=; =f= bound in source modes; tests; tmux check.
+
+* TODO One fold depth for every outline
+:PROPERTIES:
+:ID:       org:01a0f087-4e4e-7c7f-a776-5308af0d1dfa
+:ADDED:    [2026-09-29 Tue 21:16]
+:END:
+
+Give source symbol folds levels through the outline interface and drop
+the view-kind check.
