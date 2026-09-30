@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C151
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C143 report 2026-09-29: #+STARTUP: content and :VISIBILITY: content need a fold that hides a heading's body but not its subheadings
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efcf-3301-7477-a42c-05e1b9de48e0
 :ADDED:    [2026-09-29 Tue 17:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 19:31]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C151 — Content visibility
 #+date: 2026-09-29
@@ -32,6 +37,26 @@ Also from the C143 report: a =:PROPERTIES:= drawer counts as a heading's
 properties wherever it sits under the heading, not only directly after the
 heading line as Org requires.
 
+
+User 2026-09-29: "we seem to only handle 'overview' correctly" (Org manual,
+Initial visibility). The full set to support:
+
+| =#+STARTUP:=     | Shows                         |
+|------------------+-------------------------------|
+| =overview=       | Top-level headlines only      |
+| =content=        | All headlines                 |
+| =showall=        | No folding on any entry       |
+| =show2levels=    | Headline levels 1-2           |
+| =show3levels=    | Headline levels 1-3           |
+| =show4levels=    | Headline levels 1-4           |
+| =show5levels=    | Headline levels 1-5           |
+| =showeverything= | Even drawer contents          |
+
+and per heading, the =:VISIBILITY:= property: =folded=, =children=,
+=content=, =all= ("for the headings themselves"). =content= and
+=showNlevels= need headings visible with bodies hidden, which the
+subtree-only fold cannot express; =showeverything= also opens drawers.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0efcf-330e-79cd-bb97-dc0cf45fb641
@@ -41,8 +66,9 @@ heading line as Org requires.
 - Allowed paths: the fold state (=folded: &HashSet<usize>=) in
   =src/render.rs=, =src/tui.rs= and the outline code, =src/org_scan.rs=,
   =README.md=, tests.
-- Gate: a buffer-owned "body hidden" fold beside the subtree fold, shown
-  with its own marker; =content= in both places uses it; the property
+- Gate: every keyword and property value above behaves as in Emacs; a
+  buffer-owned "body hidden" fold beside the subtree fold, shown with its
+  own marker; =showeverything= opens drawers; the property
   drawer counts only directly after the heading; =bench_ab.py= shows no
   regression; tmux check.
 

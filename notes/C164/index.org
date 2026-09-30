@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C164
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C161 report 2026-09-29: some named commands (kill-buffer, beginning-of-buffer, outline and menu commands) are not runnable from M-x
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f027-808f-710f-8997-64cb7fc7528e
+:ADDED:    [2026-09-29 Tue 19:31]
+:END:
+#+title: C164 — Every named command in M-x
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f027-8097-7168-a898-6d3c718eede9
+:ADDED:    [2026-09-29 Tue 19:31]
+:END:
+
+Since C161 every command has a name, but =M-x= runs only some of them:
+=kill-buffer=, =save-buffers-kill-terminal=, =beginning-of-buffer=,
+=end-of-buffer=, the outline commands and the menu commands are named but
+not listed, because they are dispatched through key sequences or a
+picker's own keys. Emacs runs every interactive command from =M-x=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f027-809d-78d5-9604-184e7dd14110
+:ADDED:    [2026-09-29 Tue 19:31]
+:END:
+
+- Allowed paths: =src/tui/command_palette.rs=, the command dispatch in
+  =src/tui.rs=, =src/tui/keymap.rs=, tests.
+- Gate: every command that makes sense outside a picker runs from =M-x=
+  through the same dispatch as its key; picker-only commands are listed
+  only while their picker is open, or say where they work; a test that
+  each listed command runs.
+
+* TODO Run every command from M-x
+:PROPERTIES:
+:ID:       org:01a0f027-80a2-7301-af52-c9a1f920a665
+:ADDED:    [2026-09-29 Tue 19:31]
+:END:
+
+Route M-x through the one command dispatch.
