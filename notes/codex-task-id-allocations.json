@@ -1817,8 +1817,17 @@
       "last": 213,
       "purpose": "Wrapped table row link hits",
       "sequence": 202
+    },
+    {
+      "count": 1,
+      "first": 214,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 214,
+      "purpose": "Outline ID from a hidden heading",
+      "sequence": 203
     }
   ],
-  "next_id": 214,
+  "next_id": 215,
   "schema": "codex-task-id-allocations-v1"
 }
