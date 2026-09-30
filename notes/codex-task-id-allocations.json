@@ -1889,8 +1889,17 @@
       "last": 221,
       "purpose": "Markdown through the pass",
       "sequence": 210
+    },
+    {
+      "count": 1,
+      "first": 222,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 222,
+      "purpose": "Streamed reflow",
+      "sequence": 211
     }
   ],
-  "next_id": 222,
+  "next_id": 223,
   "schema": "codex-task-id-allocations-v1"
 }
