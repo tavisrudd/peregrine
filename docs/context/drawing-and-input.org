@@ -194,6 +194,14 @@ to anything that adds a per-row or per-frame loop.
   - Movement: =movement_primitives_do_not_allocate= runs every primitive of
     =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
     a warm document and source view.
+  - Relayout: =warm_relayout_rows_and_link_hits_do_not_allocate= lays a
+    warm Org document with links and anchors in paragraphs and wrapped
+    table cells out again at 54 and 100 columns in turn: the fused render
+    into the window's arenas and the row index (rows, plain rows, link
+    hits) allocate nothing. Debt, held to a ceiling of 40 allocations over
+    four relayouts: a document with a title row and source blocks builds
+    the title row's text (=org_title_row=, then =prepend_org_title_row=)
+    and the list of highlighted blocks again on every relayout.
   Paths the regressions do not enter are not held to zero: a frame with an
   active search or tree search builds its prompt with =format!=, compiles
   its matcher and collects each matching row's ranges, and picker panels

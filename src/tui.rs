@@ -1,14 +1,14 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use crate::document::{LiteralView, OutlineDocument};
+use crate::document::OutlineDocument;
 use crate::folds::{CycleEntry, DepthText, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_source_with_rules, visible_width,
-    CodeHighlightCache, HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
+    HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -18,7 +18,6 @@ use crossterm::{
     },
     terminal,
 };
-use orgize::SyntaxKind;
 use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},
@@ -777,9 +776,6 @@ struct App {
     /// The rows of `plain_lines` the last search scan's query matched, and
     /// the content range it scanned.
     layout_matches: Option<((usize, usize), MatchedRows)>,
-    lines: Vec<String>,
-    plain_lines: Vec<String>,
-    links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     echo_message: Option<Echo>,
     /// The window's header line over this buffer's outline.
@@ -1418,9 +1414,6 @@ impl App {
             full_plain_lines: Vec::new(),
             full_matches: None,
             layout_matches: None,
-            lines: Vec::new(),
-            plain_lines: Vec::new(),
-            links: Vec::new(),
             hovered_link: None,
             echo_message: None,
             header: HeaderLine::default(),
@@ -1704,13 +1697,15 @@ impl App {
                 .headings
                 .iter()
                 .position(|heading| heading.offset == offset)?;
-            let end = self.subtree_end_row(position).unwrap_or(self.lines.len());
+            let end = self
+                .subtree_end_row(position)
+                .unwrap_or(self.view.row_count());
             Some((self.view.headings[position].row, end))
         });
     }
 
     fn content_range(&self) -> (usize, usize) {
-        self.narrow_range.unwrap_or((0, self.lines.len()))
+        self.narrow_range.unwrap_or((0, self.view.row_count()))
     }
 
     /// The source bytes of the narrowed subtree, from its heading to the
@@ -2037,18 +2032,20 @@ impl App {
                 let offset =
                     found.ok_or_else(|| invalid(format!("raw line {line} is outside the file")))?;
                 if let Some(row) = self.view.row_for_line(*line).or_else(|| {
-                    (0..self.plain_lines.len()).find(|row| self.view.row_contains_line(*row, *line))
+                    (0..self.view.row_count()).find(|row| self.view.row_contains_line(*row, *line))
                 }) {
                     let raw_line = self.source[offset..].lines().next().unwrap_or("").trim();
                     let anchor_only = raw_line.starts_with("<<") && raw_line.ends_with(">>");
-                    let marker_only = self.plain_lines[row]
+                    let marker_only = self
+                        .view
+                        .plain_row(row)
                         .trim()
                         .trim_matches('🏳')
                         .trim()
                         .is_empty();
                     self.cursor = if anchor_only && marker_only {
-                        (row + 1..self.plain_lines.len())
-                            .find(|next| !self.plain_lines[*next].trim().is_empty())
+                        (row + 1..self.view.row_count())
+                            .find(|next| !self.view.plain_row(*next).trim().is_empty())
                             .unwrap_or(row)
                     } else {
                         row
@@ -2626,7 +2623,7 @@ impl App {
         let row_for_line = |line: Option<usize>, fallback: usize| {
             line.and_then(|line| line.checked_sub(new_line_base))
                 .and_then(|line| next.view.first_row_at_or_after(line))
-                .unwrap_or(fallback.min(next.lines.len().saturating_sub(1)))
+                .unwrap_or(fallback.min(next.view.row_count().saturating_sub(1)))
         };
         next.cursor = cursor_mark
             .filter(|_| search_landing.is_none())
@@ -2713,7 +2710,7 @@ impl App {
         if wheel_top_line.is_some() {
             next.top = next
                 .top
-                .min(next.lines.len().saturating_sub(next.viewport_height()));
+                .min(next.view.row_count().saturating_sub(next.viewport_height()));
         } else {
             next.keep_point_visible();
         }
@@ -2870,20 +2867,10 @@ impl App {
             .collect();
         self.prefetch_top = usize::MAX;
         self.prefetch_cursor = 0;
-        self.lines = self.view.text.lines().map(str::to_owned).collect();
-        self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
+        self.view.index_rows();
         self.layout_matches = None;
-        self.links = link_hits(
-            &self.source,
-            self.paragraph_layout.markup_rules(),
-            self.literals.view(0..self.source.len()),
-            &self.folded,
-            self.show_drawers,
-            &self.lines,
-            &self.view,
-        );
         self.hovered_link = None;
-        self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
+        self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
         if let Some((mode, query)) = self.search().map(|s| (s.mode, s.query.clone())) {
             if mode == SearchMode::Lines {
                 let mut matches = self.search_candidates(mode, &query);
@@ -3254,9 +3241,10 @@ impl App {
         let Some(mark) = self.mark_at(row, self.top) else {
             return;
         };
-        let Some(display) = self.plain_lines.get(row) else {
+        if row >= self.view.row_count() {
             return;
-        };
+        }
+        let display = self.view.plain_row(row);
         let fragment = display.trim();
         if fragment.is_empty() {
             return;
@@ -3468,18 +3456,18 @@ impl App {
             while self.view.row_contains_line(end, local_line) {
                 end += 1;
             }
-            let rows = &self.plain_lines[start..end];
+            let rows = (start..end).map(|row| self.view.plain_row(row));
             let exact = heading_title
-                .or_else(|| regex_link_match(search, rows.iter().map(String::as_str)))
+                .or_else(|| regex_link_match(search, rows.clone()))
                 .or_else(|| link_target_needle(target))
                 .and_then(|needle| {
                     let anchor = format!("<<{needle}>>");
-                    let needle = if rows.iter().any(|line| line.contains(&anchor)) {
+                    let needle = if rows.clone().any(|line| line.contains(&anchor)) {
                         anchor
                     } else {
                         needle
                     };
-                    rows.iter()
+                    rows.clone()
                         .any(|line| line.contains(&needle))
                         .then_some(needle)
                 });
@@ -4059,12 +4047,12 @@ impl App {
         }
         let (start, end) = self.content_range();
         let matcher = Orderless::new(query);
-        self.plain_lines
-            .iter()
+        self.view
+            .plain_rows()
             .enumerate()
             .take(end)
             .skip(start)
-            .filter(|(_, line)| matcher.matches(line.as_str()))
+            .filter(|(_, line)| matcher.matches(*line))
             .map(|(row, _)| row)
             .collect()
     }
@@ -4089,7 +4077,7 @@ impl App {
                 candidates
                     .iter()
                     .copied()
-                    .filter(|row| matcher.matches(self.plain_lines[*row].as_str()))
+                    .filter(|row| matcher.matches(self.view.plain_row(*row)))
                     .collect()
             }
             None => self.matches(query),
@@ -4543,7 +4531,7 @@ impl App {
         let Some(&candidate) = search.matches.get(search.selected) else {
             return false;
         };
-        let content = strip_ansi(&self.lines[candidate]);
+        let content = self.view.plain_row(candidate).to_owned();
         let search = self.search_mut().unwrap();
         let Some(cursor) = complete_search_word(&mut search.query, search.input_cursor, &content)
         else {
@@ -4873,8 +4861,8 @@ impl App {
     /// Returns true when the highlight or the echo changed.
     fn update_hover(&mut self, mouse: MouseEvent) -> bool {
         let hit = self.link_hit_at(mouse);
-        let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
-        let next = hit.map(|hit| Echo::transient(hit.target.clone()));
+        let hovered = hit.as_ref().map(|hit| (hit.row, hit.start, hit.end));
+        let next = hit.as_ref().map(|hit| Echo::transient(hit.target.clone()));
         let changed = self.echo_message != next || self.hovered_link != hovered;
         self.echo_message = next;
         self.hovered_link = hovered;
@@ -4882,14 +4870,14 @@ impl App {
     }
 
     fn link_at(&self, mouse: MouseEvent) -> Option<String> {
-        self.link_hit_at(mouse).map(|hit| hit.target.clone())
+        self.link_hit_at(mouse).map(|hit| hit.target)
     }
 
     fn hovering_link(&self) -> bool {
         self.hovered_link.is_some() || self.header.hover().is_some()
     }
 
-    fn link_hit_at(&self, mouse: MouseEvent) -> Option<&LinkHit> {
+    fn link_hit_at(&self, mouse: MouseEvent) -> Option<LinkHit> {
         let y = mouse.row as usize;
         let body_start = HEADER_ROWS;
         if !(body_start..body_start + self.viewport_height()).contains(&y) {
@@ -4897,9 +4885,45 @@ impl App {
         }
         let row = self.top + y - body_start;
         let col = mouse.column as usize;
-        self.links
+        self.view
+            .links_on(row)
             .iter()
-            .find(|hit| hit.row == row && col >= hit.start && col < hit.end)
+            .find(|hit| col >= hit.start && col < hit.end)
+            .map(|hit| self.link_hit(hit))
+    }
+
+    /// A drawn link as the pointer and link following read it.
+    fn link_hit(&self, hit: &crate::render::RowLink) -> LinkHit {
+        LinkHit {
+            row: hit.row,
+            start: hit.start,
+            end: hit.end,
+            target: hit.drawn.target_text(&self.source),
+        }
+    }
+
+    /// The rows as drawn, copied, for tests.
+    #[cfg(test)]
+    fn rows(&self) -> Vec<String> {
+        (0..self.view.row_count())
+            .map(|row| self.view.row(row).to_owned())
+            .collect()
+    }
+
+    /// The rows without escapes, copied, for tests.
+    #[cfg(test)]
+    fn plain_rows(&self) -> Vec<String> {
+        self.view.plain_rows().map(str::to_owned).collect()
+    }
+
+    /// Every link hit of the rows, in row order.
+    #[cfg(test)]
+    fn link_hits(&self) -> Vec<LinkHit> {
+        self.view
+            .links()
+            .iter()
+            .map(|hit| self.link_hit(hit))
+            .collect()
     }
 
     fn follow_link(&self, target: &str) -> io::Result<()> {
@@ -5083,7 +5107,7 @@ impl App {
                     let text = if self.highlighted_code_line(row).is_some() {
                         self.highlighted_code_line(row).unwrap_or("")
                     } else {
-                        self.lines[row].as_str()
+                        self.view.row(row)
                     };
                     let matches = if line_search {
                         query_matcher.ranges(&strip_ansi(text))
@@ -5138,7 +5162,7 @@ impl App {
             } else {
                 format!(
                     "{}  Isearch {}",
-                    selection_counter(search.selected, search.matches.len(), self.lines.len()),
+                    selection_counter(search.selected, search.matches.len(), self.view.row_count()),
                     if search.direction >= 0 { "→" } else { "←" }
                 )
             };
@@ -5195,7 +5219,7 @@ impl App {
                     canvas,
                     y,
                     &indicator,
-                    &self.lines[candidate],
+                    self.view.row(candidate),
                     &result_matcher,
                     content_width,
                     current,
@@ -5866,401 +5890,6 @@ fn echo_with_right_into(
     }
     output.push_str(right);
     true
-}
-
-#[derive(Clone, Copy)]
-struct VisibleLink<'a> {
-    line: usize,
-    /// Byte offset within the line, to order links on one line.
-    column: usize,
-    target: &'a str,
-}
-
-fn visible_link_occurrences<'a>(
-    source: &'a str,
-    folded: &Folds,
-    show_drawers: bool,
-    rules: crate::render::MarkupRules,
-    literal_spans: LiteralView<'_>,
-) -> Vec<VisibleLink<'a>> {
-    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literal_spans);
-    let bare_urls = crate::render::bare_url_occurrences(source, &structure);
-    let crate::render::OrgStructure {
-        excluded,
-        inline: spans,
-        display_math,
-        ..
-    } = structure;
-    // Code, verbatim and math (single- and multi-line LaTeX fragments from
-    // orgize) hide link syntax, as in the renderer.
-    let mut literals: Vec<_> = spans
-        .into_iter()
-        .filter(|(_, _, kind)| {
-            matches!(
-                kind,
-                SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
-            )
-        })
-        .map(|(start, end, _)| (start, end))
-        .collect();
-    literals.extend(display_math);
-    // So do the spans the projection marked literal.
-    literals.extend(literal_spans.iter().map(|span| (span.start, span.end)));
-    literals.sort_unstable_by_key(|(start, _)| *start);
-    let mut excluded_cursor = 0;
-    let mut literal_cursor = 0;
-    let mut targets = Vec::new();
-    let mut url_cursor = 0;
-    let mut line_offset = 0;
-    for (line_index, raw) in source.split_inclusive('\n').enumerate() {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim_start();
-        let line_start = targets.len();
-        if !crate::render::starts_ascii_ci(trimmed, "#+begin_")
-            && !crate::render::starts_ascii_ci(trimmed, "#+end_")
-        {
-            collect_unparsed_links(
-                raw,
-                (line_offset, line_index + 1),
-                &excluded,
-                &mut excluded_cursor,
-                &literals,
-                &mut literal_cursor,
-                &mut targets,
-            );
-        }
-        while let Some(url) = bare_urls
-            .get(url_cursor)
-            .filter(|url| url.line <= line_index + 1)
-        {
-            if url.line == line_index + 1 {
-                targets.push(VisibleLink {
-                    line: url.line,
-                    column: url.column,
-                    target: url.target,
-                });
-            }
-            url_cursor += 1;
-        }
-        targets[line_start..].sort_by_key(|link| link.column);
-        line_offset += raw.len();
-    }
-    targets
-}
-
-/// The anchors (`<<target>>`, `\label{…}`) of `source` by line, except
-/// targets inside a span its projection marked literal, which show as typed.
-fn visible_anchor_occurrences<'a>(
-    source: &'a str,
-    literal_spans: LiteralView<'_>,
-) -> Vec<VisibleLink<'a>> {
-    let mut anchors = Vec::new();
-    let mut next_line = 0;
-    for (index, raw) in source.split_inclusive('\n').enumerate() {
-        let line_offset = next_line;
-        next_line += raw.len();
-        let raw = raw.strip_suffix('\n').unwrap_or(raw);
-        let raw = raw.strip_suffix('\r').unwrap_or(raw);
-        let mut cursor = 0;
-        while let Some(relative) = raw[cursor..].find("<<") {
-            let start = cursor + relative + 2;
-            let Some(end) = raw[start..].find(">>").map(|end| start + end) else {
-                break;
-            };
-            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + start - 2) {
-                anchors.push(VisibleLink {
-                    line: index + 1,
-                    column: start - 2,
-                    target: &raw[start..end],
-                });
-            }
-            cursor = end + 2;
-        }
-        let mut cursor = 0;
-        while let Some(relative) = raw[cursor..].find("\\label{") {
-            let label = cursor + relative;
-            let start = label + "\\label{".len();
-            let Some(end) = raw[start..].find('}').map(|end| start + end) else {
-                break;
-            };
-            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + label) {
-                anchors.push(VisibleLink {
-                    line: index + 1,
-                    column: label,
-                    target: &raw[start..end],
-                });
-            }
-            cursor = end + 1;
-        }
-    }
-    anchors.sort_by_key(|anchor| anchor.line);
-    anchors
-}
-
-#[cfg(test)]
-fn visible_link_targets(source: &str, folded: &Folds, show_drawers: bool) -> Vec<String> {
-    visible_link_occurrences(
-        source,
-        folded,
-        show_drawers,
-        crate::render::MarkupRules::Org,
-        LiteralView::NONE,
-    )
-    .into_iter()
-    .map(|link| link.target.to_owned())
-    .collect()
-}
-
-fn collect_unparsed_links<'a>(
-    raw: &'a str,
-    position: (usize, usize),
-    excluded: &[(usize, usize)],
-    excluded_cursor: &mut usize,
-    literals: &[(usize, usize)],
-    literal_cursor: &mut usize,
-    targets: &mut Vec<VisibleLink<'a>>,
-) {
-    let mut cursor = 0;
-    while let Some(relative) = raw[cursor..].find("[[") {
-        let start = cursor + relative;
-        let Some(relative_end) = crate::render::org_link_close(&raw[start + 2..]) else {
-            break;
-        };
-        let end = start + 2 + relative_end + 2;
-        let absolute = position.0 + start;
-        while excluded
-            .get(*excluded_cursor)
-            .is_some_and(|(_, to)| *to <= absolute)
-        {
-            *excluded_cursor += 1;
-        }
-        while literals
-            .get(*literal_cursor)
-            .is_some_and(|(_, to)| *to <= absolute)
-        {
-            *literal_cursor += 1;
-        }
-        let hidden = excluded
-            .get(*excluded_cursor)
-            .is_some_and(|(from, to)| *from < position.0 + end && *to > absolute);
-        let literal = literals
-            .get(*literal_cursor)
-            .is_some_and(|(from, to)| *from <= absolute && absolute < *to);
-        if !hidden && !literal {
-            let link = &raw[start + 2..end - 2];
-            let target = link.split_once("][").map_or(link, |(target, _)| target);
-            targets.push(VisibleLink {
-                line: position.1,
-                column: start,
-                target,
-            });
-        }
-        cursor = end;
-    }
-}
-
-/// The links of the table rows a view draws, found by cell. The cells of a
-/// wrapped row continue on several drawn rows side by side, so the order in
-/// which their links are drawn is not the order of the source line: the nth
-/// link a cell draws is the nth link of that cell in its source line, and a
-/// link's continuation rows belong to the last link that cell drew.
-#[derive(Default)]
-struct TableRowLinks {
-    line: usize,
-    /// Per cell, how many of its links the drawn rows have shown so far.
-    shown: Vec<usize>,
-    /// Per cell, the target of the link it drew last.
-    last: Vec<Option<String>>,
-    /// Byte offset of each source line, filled when a table row needs it.
-    line_starts: Vec<usize>,
-}
-
-impl TableRowLinks {
-    fn enter(&mut self, source: &str, line: usize) {
-        if self.line_starts.is_empty() {
-            self.line_starts.push(0);
-            self.line_starts
-                .extend(source.match_indices('\n').map(|(at, _)| at + 1));
-        }
-        if self.line != line {
-            self.line = line;
-            self.shown.clear();
-            self.last.clear();
-        }
-    }
-
-    /// The target of the link `cell` draws next on source `line`.
-    fn next_link<'a>(
-        &mut self,
-        source: &str,
-        targets: &[VisibleLink<'a>],
-        line: usize,
-        cell: usize,
-    ) -> Option<&'a str> {
-        self.enter(source, line);
-        if self.shown.len() <= cell {
-            self.shown.resize(cell + 1, 0);
-        }
-        let ordinal = self.shown[cell];
-        self.shown[cell] += 1;
-        let line_start = *self.line_starts.get(line - 1)?;
-        let first = targets.partition_point(|link| link.line < line);
-        targets[first..]
-            .iter()
-            .take_while(|link| link.line == line)
-            .filter(|link| {
-                let before = source.as_bytes().get(line_start..line_start + link.column);
-                before.is_some_and(|before| {
-                    before
-                        .iter()
-                        .filter(|byte| **byte == b'|')
-                        .count()
-                        .saturating_sub(1)
-                        == cell
-                })
-            })
-            .nth(ordinal)
-            .map(|link| link.target)
-    }
-
-    fn set_last(&mut self, cell: usize, target: Option<String>) {
-        if self.last.len() <= cell {
-            self.last.resize(cell + 1, None);
-        }
-        self.last[cell] = target;
-    }
-
-    fn last(&self, cell: usize) -> Option<String> {
-        self.last.get(cell).cloned().flatten()
-    }
-}
-
-fn link_hits(
-    source: &str,
-    rules: crate::render::MarkupRules,
-    literals: LiteralView<'_>,
-    folded: &Folds,
-    show_drawers: bool,
-    lines: &[String],
-    view: &RenderOutput,
-) -> Vec<LinkHit> {
-    // Links and anchors are found by the SGR sequences of their faces.
-    let (link_style, link_continuation_style, anchor_style, border_style) = (
-        faces::LINK.ansi,
-        faces::link_continuation(),
-        faces::ORG_TARGET.ansi,
-        faces::ORG_TABLE_BORDER.ansi,
-    );
-    let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
-    let anchors = visible_anchor_occurrences(source, literals);
-    let mut target_cursor = 0;
-    let mut anchor_cursor = 0;
-    let mut hits = Vec::new();
-    let mut active: Option<String> = None;
-    let mut last_target: Option<String> = None;
-    let mut table = TableRowLinks::default();
-    for (row, line) in lines.iter().enumerate() {
-        let first_source_line = view.source_first_lines.get(row).copied().flatten();
-        let last_source_line = view.source_lines.get(row).copied().flatten();
-        // A wrapped table row draws its cells side by side, so a drawn link
-        // belongs to the cell whose borders enclose it, not to the next link
-        // of the source line.
-        let table_line = first_source_line.filter(|first| Some(*first) == last_source_line);
-        let mut borders = 0;
-        let mut chars = line.chars().peekable();
-        let mut column = 0;
-        let mut start = active.as_ref().map(|_| 0);
-        while let Some(ch) = chars.next() {
-            if ch == '\x1b' && chars.peek() == Some(&'[') {
-                let mut sequence = String::from("\x1b[");
-                chars.next();
-                for code in chars.by_ref() {
-                    sequence.push(code);
-                    if code == 'm' {
-                        break;
-                    }
-                }
-                if sequence == border_style {
-                    borders += 1;
-                } else if sequence == link_style && borders > 0 && table_line.is_some() {
-                    let cell = borders - 1;
-                    active = table_line.and_then(|line| {
-                        table
-                            .next_link(source, &targets, line, cell)
-                            .map(str::to_owned)
-                    });
-                    table.set_last(cell, active.clone());
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_continuation_style && borders > 0 && table_line.is_some()
-                {
-                    active = table.last(borders - 1);
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_style {
-                    active = first_source_line
-                        .zip(last_source_line)
-                        .and_then(|(first, last)| {
-                            while targets
-                                .get(target_cursor)
-                                .is_some_and(|link| link.line < first)
-                            {
-                                target_cursor += 1;
-                            }
-                            let link = targets
-                                .get(target_cursor)
-                                .filter(|link| link.line <= last)?;
-                            target_cursor += 1;
-                            Some(link.target.to_owned())
-                        });
-                    last_target = active.clone();
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == anchor_style {
-                    active = first_source_line
-                        .zip(last_source_line)
-                        .and_then(|(first, last)| {
-                            while anchors
-                                .get(anchor_cursor)
-                                .is_some_and(|anchor| anchor.line < first)
-                            {
-                                anchor_cursor += 1;
-                            }
-                            let anchor = anchors
-                                .get(anchor_cursor)
-                                .filter(|anchor| anchor.line <= last)?;
-                            anchor_cursor += 1;
-                            Some(format!("#{}", anchor.target))
-                        });
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_continuation_style {
-                    active = last_target.clone();
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == "\x1b[0m" {
-                    if let (Some(target), Some(from)) = (active.take(), start.take()) {
-                        if column > from {
-                            hits.push(LinkHit {
-                                row,
-                                start: from,
-                                end: column,
-                                target,
-                            });
-                        }
-                    }
-                }
-            } else {
-                column += ch.width().unwrap_or(0);
-            }
-        }
-        if let (Some(target), Some(from)) = (active.as_ref(), start) {
-            if column > from {
-                hits.push(LinkHit {
-                    row,
-                    start: from,
-                    end: column,
-                    target: target.clone(),
-                });
-            }
-        }
-    }
-    hits
 }
 
 fn elisp_string(text: &str) -> String {
@@ -11500,7 +11129,7 @@ mod tests {
         let child = outline_offset(&app, "Child");
         assert_eq!(app.narrowed_to, Some(child));
         let (start, end) = app.content_range();
-        let shown = app.plain_lines[start..end].join("\n");
+        let shown = app.plain_rows()[start..end].join("\n");
         assert!(
             shown.contains("Child") && shown.contains("A berry."),
             "{shown}"
@@ -11512,7 +11141,7 @@ mod tests {
         // Narrowed, the toggle widens whatever point is on.
         narrowing_command(&mut app, toggle);
         assert_eq!(app.narrowed_to, None);
-        assert_eq!(app.content_range(), (0, app.lines.len()));
+        assert_eq!(app.content_range(), (0, app.rows().len()));
         // `M-x outline-narrow-to-subtree` narrows even when narrowed, and
         // `widen` widens.
         narrowing_command(&mut app, ViewCommand::NarrowToSubtree);
@@ -11541,7 +11170,7 @@ mod tests {
         narrowing_command(&mut app, toggle);
         assert!(!app.tree_only());
         assert_eq!(app.narrowed_to, None);
-        assert_eq!(app.content_range(), (0, app.lines.len()));
+        assert_eq!(app.content_range(), (0, app.rows().len()));
         // `w` from the tree widens too.
         narrowing_command(&mut app, toggle);
         assert!(app.narrowed_to.is_some());
@@ -11549,7 +11178,7 @@ mod tests {
         narrowing_command(&mut app, ViewCommand::Widen);
         assert!(!app.tree_only());
         assert_eq!(app.narrowed_to, None);
-        assert_eq!(app.content_range(), (0, app.lines.len()));
+        assert_eq!(app.content_range(), (0, app.rows().len()));
     }
 
     /// A document with a short heading (`Short`, two rows) and a long one
@@ -11741,11 +11370,11 @@ mod tests {
             "* TODO Alpha bravo charlie delta echo foxtrot golf hotel india :tag:\nbody\n* Next\n";
         let view = App::new(source, Path::new("x.org"), 30, 24);
         let row = view
-            .plain_lines
+            .plain_rows()
             .iter()
             .position(|line| line.contains("hotel"))
             .unwrap();
-        assert!(row > 0, "{:?}", view.plain_lines);
+        assert!(row > 0, "{:?}", view.plain_rows());
         assert_eq!(view.matches("hotel"), vec![row]);
         assert_eq!(view.view.source_lines[row], Some(1));
         assert_eq!(view.view.headings[0].row, 0);
@@ -11763,7 +11392,7 @@ mod tests {
             .position(|line| *line == Some(2))
             .unwrap();
         view.cursor = row;
-        let text = &view.plain_lines[row];
+        let text = &view.plain_rows()[row];
         let clicked = text.find("banana").unwrap() + 3;
         view.set_editor_column_from_click(row, clicked);
         assert_eq!(view.current_mark().unwrap().source_line, 2);
@@ -11776,14 +11405,14 @@ mod tests {
         let mut view = App::new(source, Path::new("x.org"), 80, 24);
         // The three body lines reflow into one row.
         let row = view
-            .plain_lines
+            .plain_rows()
             .iter()
             .position(|line| line.contains("alpha beta gamma"))
             .unwrap();
         view.cursor = row;
         let mark_line = view.current_mark().unwrap().source_line;
         assert_eq!(mark_line, 4);
-        let text = view.plain_lines[row].clone();
+        let text = view.plain_rows()[row].clone();
         let clicked = text.find("delta").unwrap() + 2;
         view.set_editor_column_from_click(row, clicked);
         assert_eq!(view.editor_position(mark_line), (3, 9));
@@ -12056,13 +11685,13 @@ mod tests {
             super::distinct_org_title(&distinct).as_deref(),
             Some("Project review")
         );
-        assert!(distinct.lines[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
-        assert!(distinct.lines[0].contains("Project review"));
+        assert!(distinct.rows()[0].contains("\x1b[38;2;137;140;145mTitle:\x1b[0m"));
+        assert!(distinct.rows()[0].contains("Project review"));
         assert_eq!(distinct.view.source_lines[0], None);
         assert_eq!(distinct.view.source_first_lines[0], None);
         assert_eq!(distinct.view.headings[0].row, 1);
         distinct.top = 1;
-        assert!(!distinct.lines[distinct.top].contains("Title:"));
+        assert!(!distinct.rows()[distinct.top].contains("Title:"));
         let repeated = App::new(
             "#+TITLE: C1221 Provider diagnostic readout\n* TODO C1221 provider diagnostic readout\n",
             Path::new("x.org"),
@@ -12070,7 +11699,7 @@ mod tests {
             24,
         );
         assert_eq!(super::distinct_org_title(&repeated), None);
-        assert!(!repeated.lines[0].contains("Title:"));
+        assert!(!repeated.rows()[0].contains("Title:"));
     }
 
     #[test]
@@ -12101,7 +11730,7 @@ mod tests {
     }
 
     fn plain_rows(app: &App) -> Vec<String> {
-        app.lines
+        app.rows()
             .iter()
             .map(|line| super::strip_ansi(line))
             .collect()
@@ -12174,8 +11803,8 @@ mod tests {
             .iter()
             .any(|row| row.contains("echo hi")));
         let hit = app
-            .links
-            .iter()
+            .link_hits()
+            .into_iter()
             .find(|hit| hit.target == "https://example.com")
             .unwrap();
         let label: String = rows[hit.row]
@@ -12184,7 +11813,7 @@ mod tests {
             .take(hit.end - hit.start)
             .collect();
         assert_eq!(label, "Example");
-        assert!(app.links.iter().all(|hit| hit.row > 0));
+        assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
 
         let alpha = app
             .view
@@ -12212,8 +11841,8 @@ mod tests {
             plain_rows(&app)[0].trim_end(),
             "Title: Read the example with bold and code"
         );
-        assert!(!app.lines[0].contains("\x1b[1;4;38;2;81;175;239m"));
-        assert!(app.links.iter().all(|hit| hit.row > 0));
+        assert!(!app.rows()[0].contains("\x1b[1;4;38;2;81;175;239m"));
+        assert!(app.link_hits().into_iter().all(|hit| hit.row > 0));
         assert_eq!(
             super::plain_title_text("* Not a heading"),
             "* Not a heading"
@@ -12408,7 +12037,7 @@ mod tests {
                 width,
                 18,
             );
-            assert!(app.lines[0].contains("Title:"));
+            assert!(app.rows()[0].contains("Title:"));
             app.draw(&mut Canvas::new(200, 60)).unwrap();
             app.top = 1;
             app.draw(&mut Canvas::new(200, 60)).unwrap();
@@ -13022,13 +12651,13 @@ mod tests {
         assert!(!app.tree_only());
         assert!(!app.folded.contains(&root_offset));
         let (start, end) = app.content_range();
-        let zoomed = app.plain_lines[start..end].join("\n");
+        let zoomed = app.plain_rows()[start..end].join("\n");
         assert!(zoomed.contains("Child body."));
         assert!(zoomed.contains("Leaf body."));
         assert!(!zoomed.contains("Sibling body."));
         assert!(!zoomed.contains("Root body."));
         narrowing_command(&mut app, ViewCommand::Widen);
-        assert_eq!(app.content_range(), (0, app.lines.len()));
+        assert_eq!(app.content_range(), (0, app.rows().len()));
 
         let document =
             crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
@@ -13079,7 +12708,7 @@ mod tests {
         let source =
             "* Heading\nrm -rf / is dangerous\rSAFE TEXT\nbidi \u{202E}desrever\u{202C} end\r\n";
         let app = App::new(source, Path::new("x.org"), 80, 24);
-        let text = app.plain_lines.join("\n");
+        let text = app.plain_rows().join("\n");
         assert!(text.contains("dangerous?SAFE TEXT"), "{text:?}");
         assert!(
             text.contains("bidi \u{FFFD}desrever\u{FFFD} end"),
@@ -13087,7 +12716,7 @@ mod tests {
         );
         assert!(!text.contains(['\u{202E}', '\u{202C}']));
         let mut canvas = Canvas::new(80, 1);
-        for line in &app.lines {
+        for line in &app.rows() {
             canvas.text(0, 0, line, 80);
             assert!(!canvas.row_text(0).contains('\r'));
         }
@@ -15605,7 +15234,7 @@ mod tests {
     }
 
     fn cursor_text(app: &App) -> String {
-        strip_ansi(&app.lines[app.cursor])
+        strip_ansi(&app.rows()[app.cursor])
     }
 
     #[test]
@@ -16424,7 +16053,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         let first = app.cursor;
-        assert!(app.plain_lines[first].contains("banana"));
+        assert!(app.plain_rows()[first].contains("banana"));
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
         assert_eq!(app.heading_at_cursor().unwrap().title, "Second");
@@ -16715,10 +16344,10 @@ mod tests {
             80,
             24,
         );
-        assert_eq!(app.links.len(), 1);
-        let hit = &app.links[0];
+        assert_eq!(app.link_hits().len(), 1);
+        let hit = &app.link_hits()[0];
         assert_eq!(hit.target, "file:shown.org");
-        assert!(app.plain_lines[hit.row].contains("Visible"));
+        assert!(app.plain_rows()[hit.row].contains("Visible"));
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
@@ -16735,7 +16364,7 @@ mod tests {
             .contains("file:shown.org"));
         app.folded.insert(app.outline[0].offset);
         app.reflow(80, 24);
-        assert!(app.links.is_empty());
+        assert!(app.link_hits().is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
     }
 
@@ -16743,7 +16372,7 @@ mod tests {
     fn click_off_a_link_clears_the_hover() {
         let source = "* Root\n[[file:shown.org][Visible]]\n\nplain text\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
-        let hit = app.links[0].clone();
+        let hit = app.link_hits()[0].clone();
         let at = |kind, column: usize, row: usize| MouseEvent {
             kind,
             column: column as u16,
@@ -16763,23 +16392,20 @@ mod tests {
                       code `<<t>>` then a <<here>> target.\n\n\
                       | Form | Real |\n|---|---|\n| `[[f:b][cell]]` | [[f:c][cell link]] |\n";
         let app = App::new(source, Path::new("links.md"), 100, 24);
-        let targets: Vec<_> = app.links.iter().map(|hit| hit.target.as_str()).collect();
+        let targets: Vec<_> = app.link_hits().into_iter().map(|hit| hit.target).collect();
         assert_eq!(targets, ["https://example.com/r", "#here", "f:c"]);
-        let real = &app.links[0];
-        assert_eq!(&app.plain_lines[real.row][real.start..real.end], "real");
+        let real = &app.link_hits()[0];
+        assert_eq!(&app.plain_rows()[real.row][real.start..real.end], "real");
     }
 
     #[test]
     fn table_cell_links_are_mouse_targets() {
         let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]]. |\n";
         let app = App::new(source, Path::new("routes.org"), 70, 24);
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            vec!["#sec:proof"]
-        );
-        assert_eq!(app.links.len(), 1);
-        assert_eq!(app.links[0].target, "#sec:proof");
-        assert!(app.plain_lines[app.links[0].row].contains("the proof section"));
+        assert_eq!(drawn_link_targets(source), vec!["#sec:proof"]);
+        assert_eq!(app.link_hits().len(), 1);
+        assert_eq!(app.link_hits()[0].target, "#sec:proof");
+        assert!(app.plain_rows()[app.link_hits()[0].row].contains("the proof section"));
     }
 
     #[test]
@@ -16787,23 +16413,23 @@ mod tests {
         let source = "* Routes\n#+begin_center\n| Result | [[#proof][the proof]] | [[#empty][]] |\n#+end_center\n#+begin_src sh\necho [[#other][another proof]]\n#+end_src\n";
         let app = App::new(source, Path::new("routes.org"), 90, 24);
         assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
+            drawn_link_targets(source),
             vec!["#proof", "#empty", "#other"]
         );
-        assert_eq!(app.links.len(), 3);
-        assert_eq!(app.links[0].target, "#proof");
-        assert_eq!(app.links[1].target, "#empty");
-        assert_eq!(app.links[2].target, "#other");
+        assert_eq!(app.link_hits().len(), 3);
+        assert_eq!(app.link_hits()[0].target, "#proof");
+        assert_eq!(app.link_hits()[1].target, "#empty");
+        assert_eq!(app.link_hits()[2].target, "#other");
     }
 
     /// The targets of the links `App` found in `source` (opened as `path`),
     /// with the text each one covers on screen.
     fn link_texts(source: &str, path: &str) -> Vec<(String, String)> {
         let app = App::new(source, Path::new(path), 100, 40);
-        app.links
-            .iter()
+        app.link_hits()
+            .into_iter()
             .map(|hit| {
-                let shown: String = app.plain_lines[hit.row]
+                let shown: String = app.plain_rows()[hit.row]
                     .chars()
                     .skip(hit.start)
                     .take(hit.end - hit.start)
@@ -16894,23 +16520,41 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let app = App::new(&source, Path::new("wrap.org"), 40, 20);
         // The word breaks at the edge, and every row of it is a hit on the
         // same whole target, reading back as the URL.
-        let hits: Vec<_> = app.links.iter().filter(|hit| hit.target == url).collect();
-        assert!(hits.len() > 1, "{:?}", app.plain_lines);
+        let hits: Vec<_> = app
+            .link_hits()
+            .into_iter()
+            .filter(|hit| hit.target == url)
+            .collect();
+        assert!(hits.len() > 1, "{:?}", app.plain_rows());
         let shown: String = hits
             .iter()
-            .map(|hit| app.plain_lines[hit.row][hit.start..hit.end].trim())
+            .map(|hit| app.view.plain_row(hit.row)[hit.start..hit.end].trim())
             .collect();
-        assert_eq!(shown, url, "{:?}", app.plain_lines);
-        assert!(app.links.iter().any(|hit| hit.target == "https://b.org"));
+        assert_eq!(shown, url, "{:?}", app.plain_rows());
+        assert!(app
+            .link_hits()
+            .into_iter()
+            .any(|hit| hit.target == "https://b.org"));
+    }
+
+    /// The targets of the links and anchors a wide window over `source`
+    /// draws, unfolded, each once.
+    fn drawn_link_targets(source: &str) -> Vec<String> {
+        let mut app = App::new(source, Path::new("links.org"), 200, 30);
+        app.folded = Folds::new();
+        app.reflow(200, 30);
+        let mut links = app.view.links().to_vec();
+        links.dedup_by_key(|link| link.drawn);
+        links
+            .into_iter()
+            .map(|link| link.drawn.target_text(&app.source))
+            .collect()
     }
 
     #[test]
-    fn link_scan_skips_math_in_linear_time() {
+    fn links_skip_math_in_linear_time() {
         let source = "* Math\n\\[\n[[#inside]]\n\\]\nAfter [[#outside][out]].\n";
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            ["#outside"]
-        );
+        assert_eq!(drawn_link_targets(source), ["#outside"]);
         // One math kind absent used to make each step rescan to the end.
         crate::alloc_count::assert_linear_time("math link scan", 20_000, |lines| {
             let mut large = String::from("* Math\n");
@@ -16918,7 +16562,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 large.push_str("Inline \\(x\\) and more text.\n");
             }
             large.push_str("[[#end][end]]\n");
-            let targets = super::visible_link_targets(&large, &Folds::new(), false);
+            let targets = drawn_link_targets(&large);
             assert_eq!(targets, ["#end"]);
         });
     }
@@ -16931,9 +16575,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(matches!(target, Some(super::InternalLink::Here(_))));
         let app = App::new(source, path, 80, 18);
         assert!(app
-            .links
-            .iter()
-            .any(|hit| hit.target == "#eq:sample" && app.plain_lines[hit.row].contains('🏳')));
+            .link_hits()
+            .into_iter()
+            .any(|hit| hit.target == "#eq:sample" && app.plain_rows()[hit.row].contains('🏳')));
     }
 
     #[test]
@@ -16941,13 +16585,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source = "* Root\nFirst <<first>> then <<second>>.\nSee [[#second][second]].\n";
         let mut app = App::new(source, Path::new("proof.org"), 80, 18);
         assert_eq!(
-            app.links
-                .iter()
-                .map(|hit| hit.target.as_str())
+            app.link_hits()
+                .into_iter()
+                .map(|hit| hit.target)
                 .collect::<Vec<_>>(),
             vec!["#first", "#second", "#second"]
         );
-        let hit = app.links[1].clone();
+        let hit = app.link_hits()[1].clone();
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
@@ -16969,7 +16613,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             80,
             18,
         );
-        let hit = app.links[0].clone();
+        let hit = app.link_hits()[0].clone();
         assert!(app.mouse(MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
@@ -16991,8 +16635,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn bracketed_pandoc_link_label_targets_the_whole_link() {
         let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
         let app = App::new(source, Path::new("proof.org"), 80, 18);
-        assert_eq!(app.links.len(), 1);
-        assert_eq!(app.links[0].target, "#eq:sample");
+        assert_eq!(app.link_hits().len(), 1);
+        assert_eq!(app.link_hits()[0].target, "#eq:sample");
     }
 
     #[test]
@@ -17011,16 +16655,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn invisible_literal_link_does_not_shift_hover_targets() {
         let source = "* Root\n~[[#ghost][ghost]]~ and [[#real][real]].\n";
         let app = App::new(source, Path::new("proof.org"), 80, 18);
-        assert_eq!(app.links.len(), 1);
-        assert_eq!(app.links[0].target, "#real");
+        assert_eq!(app.link_hits().len(), 1);
+        assert_eq!(app.link_hits()[0].target, "#real");
     }
 
     #[test]
     fn nested_math_brackets_do_not_shift_link_hover_targets() {
         let source = "* Lemma\n\\(R_{Z,\\mathrm{src}}^{\\mathrm{red}}\n=\\mathbf C[[X_d,\\sigma']]_{\\mathrm{gr}}[\\sigma^0]\\) is the ring.\nSee [[#proof][the proof]].\n";
         let app = App::new(source, Path::new("proof.org"), 100, 18);
-        assert_eq!(app.links.len(), 1);
-        assert_eq!(app.links[0].target, "#proof");
+        assert_eq!(app.link_hits().len(), 1);
+        assert_eq!(app.link_hits()[0].target, "#proof");
     }
 
     #[test]
@@ -17028,10 +16672,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source = "* Routes\n#+begin_quote\n[[#proof][a long description of the proof and its consequences]]\n#+end_quote\n";
         let app = App::new(source, Path::new("routes.org"), 36, 18);
         assert!(
-            app.links.len() >= 2,
+            app.link_hits().len() >= 2,
             "wrapped link rows must all be clickable"
         );
-        assert!(app.links.iter().all(|link| link.target == "#proof"));
+        assert!(app
+            .link_hits()
+            .into_iter()
+            .all(|link| link.target == "#proof"));
     }
 
     #[test]
@@ -17040,8 +16687,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let mut app = App::new(source, Path::new("proof.org"), 58, 18);
         let target = "file-rev:c18f65698:deleted-historical.org";
         let hits: Vec<_> = app
-            .links
-            .iter()
+            .link_hits()
+            .into_iter()
             .filter(|hit| hit.target == target)
             .collect();
         assert!(hits.len() >= 2, "the wrapped link must span multiple rows");
@@ -17072,23 +16719,23 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         for width in 55..130 {
             let app = App::new(source, Path::new("review.org"), width, 20);
             let hits: Vec<_> = app
-                .links
-                .iter()
+                .link_hits()
+                .into_iter()
                 .filter(|hit| hit.target.starts_with("id:85f6"))
                 .collect();
             let label = hits
                 .iter()
-                .map(|hit| app.plain_lines[hit.row][hit.start..hit.end].trim())
+                .map(|hit| app.view.plain_row(hit.row)[hit.start..hit.end].trim())
                 .collect::<Vec<_>>()
                 .join(" ");
             assert_eq!(
                 label,
                 "Scoped search pages return unscoped results",
                 "width {width}: {:?} {:?}",
-                app.plain_lines,
-                app.links
-                    .iter()
-                    .map(|hit| (hit.row, hit.start, hit.end, &hit.target))
+                app.plain_rows(),
+                app.link_hits()
+                    .into_iter()
+                    .map(|hit| (hit.row, hit.start, hit.end, hit.target))
                     .collect::<Vec<_>>()
             );
             for hit in hits {
@@ -17112,9 +16759,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source = "* Earlier\n#+begin_src sh\ngrep -E \"^\\(foo\" file\n#+end_src\n* Later\n[[file-rev:abcd1234:src/target.py::5][target]] and [[#anchor][anchor]]\n";
         let app = App::new(source, Path::new("review.org"), 80, 20);
         assert_eq!(
-            app.links
-                .iter()
-                .map(|hit| hit.target.as_str())
+            app.link_hits()
+                .into_iter()
+                .map(|hit| hit.target)
                 .collect::<Vec<_>>(),
             vec!["file-rev:abcd1234:src/target.py::5", "#anchor"]
         );
@@ -17140,10 +16787,46 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source = "* Routes\n#+begin_center\n| Result | Route |\n|--------+-------|\n| Cubic | [[#proof][a long description of the proof and its consequences]] |\n#+end_center\n";
         let app = App::new(source, Path::new("routes.org"), 48, 20);
         assert!(
-            app.links.len() >= 2,
+            app.link_hits().len() >= 2,
             "wrapped link rows must all be clickable"
         );
-        assert!(app.links.iter().all(|link| link.target == "#proof"));
+        assert!(app
+            .link_hits()
+            .into_iter()
+            .all(|link| link.target == "#proof"));
+    }
+
+    /// A wrapped table row shows its cells side by side, so the anchor a
+    /// right-hand cell draws on the row's first line comes before the one a
+    /// left-hand cell draws on its second: each hit goes to its own name.
+    #[test]
+    fn wrapped_table_row_anchors_go_to_their_own_targets() {
+        let words = "one two three four five six seven eight nine ten eleven twelve \
+            thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
+        let source = format!(
+            "* Anchors\n| {words} {words} <<alpha>> | <<beta>> x |\n\
+             | [[#alpha][to alpha]] | [[#beta][to beta]] |\n"
+        );
+        for width in [100, 54] {
+            let app = App::new(&source, Path::new("anchors.org"), width, 30);
+            let hits = app.link_hits();
+            let place = |target: &str| {
+                let hit = hits
+                    .iter()
+                    .find(|hit| hit.target == target)
+                    .unwrap_or_else(|| panic!("{target} at {width}: {:?}", app.plain_rows()));
+                (hit.row, hit.start)
+            };
+            let (alpha, beta) = (place("#alpha"), place("#beta"));
+            assert!(beta.0 < alpha.0, "{alpha:?} {beta:?} at {width}");
+            assert!(beta.1 > alpha.1, "{alpha:?} {beta:?} at {width}");
+            assert_eq!(
+                app.view.plain_row(beta.0).chars().nth(beta.1),
+                Some('🏳'),
+                "{:?}",
+                app.plain_rows()
+            );
+        }
     }
 
     #[test]
@@ -17169,8 +16852,12 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             ];
             for (target, text) in expected {
                 let mut drawn = String::new();
-                for hit in app.links.iter().filter(|hit| hit.target == target) {
-                    let row: Vec<char> = app.plain_lines[hit.row].chars().collect();
+                for hit in app
+                    .link_hits()
+                    .into_iter()
+                    .filter(|hit| hit.target == target)
+                {
+                    let row: Vec<char> = app.view.plain_row(hit.row).chars().collect();
                     let mut columns = 0;
                     for ch in row {
                         let next = columns + ch.width().unwrap_or(0);
@@ -17195,13 +16882,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source =
             "* Root\n:PROPERTIES:\n:ORIGINAL: [[* Target][Target link]]\n:END:\n* Target\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
-        assert!(app.links.is_empty());
+        assert!(app.link_hits().is_empty());
         app.show_drawers = true;
         app.reflow(80, 24);
-        assert_eq!(app.links.len(), 1);
-        let hit = &app.links[0];
+        assert_eq!(app.link_hits().len(), 1);
+        let hit = &app.link_hits()[0];
         assert_eq!(hit.target, "* Target");
-        assert!(app.plain_lines[hit.row].contains("Target link"));
+        assert!(app.plain_rows()[hit.row].contains("Target link"));
         let event = MouseEvent {
             kind: MouseEventKind::Moved,
             column: hit.start as u16,
@@ -17263,9 +16950,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let painted = frame.row_text(panel.results + 1);
         let selected = app.search().unwrap().matches[first + 1];
         assert!(
-            painted.contains(app.plain_lines[selected].trim()),
+            painted.contains(app.plain_rows()[selected].trim()),
             "{painted:?} vs {:?}",
-            app.plain_lines[selected]
+            app.plain_rows()[selected]
         );
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
@@ -17798,9 +17485,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             let mut app = App::new(source, Path::new("a.org"), 80, 24);
             app.apply_initial_target(&target).unwrap();
             assert!(
-                app.plain_lines[app.cursor].contains("Proposition 16"),
+                app.plain_rows()[app.cursor].contains("Proposition 16"),
                 "{link}: {:?}",
-                app.plain_lines[app.cursor]
+                app.plain_rows()[app.cursor]
             );
             app.pulse_link_target(link);
             assert_eq!(app.link_flash.as_ref().unwrap().needle, "", "{link}");
@@ -17811,10 +17498,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn org_code_reference_links_target_literal_block_lines() {
         let source = "* Walkthrough\n(ref:outside)\n#+BEGIN_SRC sh -n -r\nif today; then # (ref:is_on_sample_day)\n  echo yes\nfi\n#+END_SRC\nSee [[(is_on_sample_day)]].\n#+begin_example\nA second line (ref:example_line)\n#+end_example\n";
         let path = Path::new("example.org");
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            vec!["(is_on_sample_day)"]
-        );
+        assert_eq!(drawn_link_targets(source), vec!["(is_on_sample_day)"]);
         for (link, line) in [("(is_on_sample_day)", 4), ("(example_line)", 10)] {
             let target = super::org_file_search_target(source, path, link).unwrap();
             let mut app = App::new(source, path, 80, 24);
@@ -18596,7 +18280,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     #[test]
     fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
         let source = include_str!("../examples/link-test/links.org");
-        let links = super::visible_link_targets(source, &Folds::new(), false);
+        let links = drawn_link_targets(source);
         for target in [
             "id:ov-link-local",
             "file:examples/link-test/other.org::*Remote target",
@@ -18909,7 +18593,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             assert!(!nav.partial_zoom, "{command:?}");
             assert_eq!(nav.app.source.len(), raw.len(), "{command:?}");
             assert_eq!(nav.app.narrowed_to, None, "{command:?}");
-            assert!(nav.app.plain_lines.join("\n").contains("other text"));
+            assert!(nav.app.plain_rows().join("\n").contains("other text"));
         }
     }
 
@@ -18926,7 +18610,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let mut hidden = App::new("* Two\n", Path::new("hidden.org"), 80, 24);
         let mut stage_rx = None;
         assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
-        assert!(shown.lines[0].contains(default_heading));
+        assert!(shown.rows()[0].contains(default_heading));
         let rows_before = shown.view.text.clone();
 
         let alternative = Theme {
@@ -18949,17 +18633,17 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(shown.theme_generation, generation);
         assert_ne!(shown.view.text, rows_before);
         assert!(
-            shown.lines[0].contains("\x1b[1;38;2;1;2;3m"),
+            shown.rows()[0].contains("\x1b[1;38;2;1;2;3m"),
             "{:?}",
-            shown.lines[0]
+            shown.rows()[0]
         );
-        assert!(!shown.lines[0].contains(default_heading));
-        assert_eq!(strip_ansi(&shown.lines[0]), "● One");
+        assert!(!shown.rows()[0].contains(default_heading));
+        assert_eq!(strip_ansi(&shown.rows()[0]), "● One");
         // An unchanged theme costs the frame nothing more.
         assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
         // A buried buffer restyles when it is fitted to a window again.
         super::buffer::Fit::fit(&mut hidden, 80, 24);
-        assert!(hidden.lines[0].contains("\x1b[1;38;2;1;2;3m"));
+        assert!(hidden.rows()[0].contains("\x1b[1;38;2;1;2;3m"));
 
         // Back to the default theme: its own generation, its own colours.
         assert_eq!(faces::activate(&[]), 0);
@@ -18980,14 +18664,14 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let mut nav = super::navigation::Navigation::new(shown, None, false, path.to_owned());
         let mut stage_rx = None;
         assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-        assert_eq!(strip_ansi(&nav.app.lines[0]), "● TODO One");
+        assert_eq!(strip_ansi(&nav.app.rows()[0]), "● TODO One");
 
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert_eq!(nav.app.echo_message.as_deref(), Some("Level numbers on"));
         // The next frame renders the shown view again, in place.
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
         assert!(stage_rx.is_none(), "a same-size restyle renders in place");
-        assert_eq!(strip_ansi(&nav.app.lines[0]), "●₁ TODO One");
+        assert_eq!(strip_ansi(&nav.app.rows()[0]), "●₁ TODO One");
         assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
 
         for (shown, echo) in [
@@ -18998,16 +18682,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             run_heading_display_command(&mut nav, ViewCommand::OrgCycleKeywordMarkers);
             assert_eq!(nav.app.echo_message.as_deref(), Some(echo));
             assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-            assert_eq!(strip_ansi(&nav.app.lines[0]), shown);
+            assert_eq!(strip_ansi(&nav.app.rows()[0]), shown);
         }
         // A buried buffer restyles when it is fitted to a window again.
-        assert_eq!(strip_ansi(&hidden.lines[0]), "*● DONE Two");
+        assert_eq!(strip_ansi(&hidden.rows()[0]), "*● DONE Two");
         super::buffer::Fit::fit(&mut hidden, 80, 24);
-        assert_eq!(strip_ansi(&hidden.lines[0]), "*●₂ DONE Two");
+        assert_eq!(strip_ansi(&hidden.rows()[0]), "*●₂ DONE Two");
 
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-        assert_eq!(strip_ansi(&nav.app.lines[0]), "● TODO One");
+        assert_eq!(strip_ansi(&nav.app.rows()[0]), "● TODO One");
     }
 
     #[test]
@@ -19361,5 +19045,39 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             );
         }
         eprintln!("bytes={} total={:?}", text.len(), typed.elapsed());
+    }
+
+    /// What a relayout costs (a fold, resize or theme change lays the
+    /// window out again: the render, the rows search reads and the link
+    /// hits): opens the document once, then lays it out `OV_RELAYOUT_REPS`
+    /// times. Two runs at N and 2N repetitions difference out the open.
+    /// `OV_RELAYOUT_FILE=FILE [OV_RELAYOUT_COLS=100] [OV_RELAYOUT_REPS=4]
+    /// cargo test --release relayout_harness -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual relayout benchmark"]
+    fn relayout_harness() {
+        let path = std::env::var_os("OV_RELAYOUT_FILE").expect("OV_RELAYOUT_FILE names a file");
+        let number = |name: &str, default: usize| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let width = number("OV_RELAYOUT_COLS", 100);
+        let reps = number("OV_RELAYOUT_REPS", 4);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut app = App::new(&text, Path::new(&path), width, 30);
+        let started = std::time::Instant::now();
+        for _ in 0..reps {
+            app.reflow(width, 30);
+        }
+        eprintln!(
+            "file={} bytes={} cols={width} reps={reps} rows={} links={} total={:?}",
+            path.to_string_lossy(),
+            text.len(),
+            app.view.source_lines.len(),
+            app.link_hits().len(),
+            started.elapsed()
+        );
     }
 }

@@ -97,6 +97,20 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   decision ([[file-rev:033edd9:notes/C219/index.org][C219]]); the C1
   review report, refused a tenth of the way in, costs 1.006 of the
   reference.
+- A window's rows, the rows search matches and the link hits come from the
+  render, not from the source again. Both renderers record each link and
+  anchor they draw in the link or anchor face (=RenderOutput::drawn=, a
+  =Drawn= per face with its target as a range of the source), and a table
+  hands on each cell's links as it writes that cell's wrapped rows
+  (=take_cell_drawn=), so the list is in the order the rows show the faces.
+  =RenderOutput::index_rows= then reads the finished text once: each row's
+  place, the rows without escapes, and the hits, each link or anchor face
+  matched to the next drawn entry of its kind and a continuation face to
+  the link its text, or in a table row its cell, drew last. A document
+  window runs it after each relayout, once its title row is in; its buffers
+  are kept, so a warm index allocates nothing. The one read of the styled
+  output remains until the render writes typed runs (the spike's card
+  sequence).
 - The viewer's own hash maps (Markdown heading slugs and anchor targets,
   resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
   in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave

@@ -502,7 +502,11 @@ org-level-1 = { italic = true }
         let cool = faces::generation();
         assert_ne!(cool, before);
         assert!(app.restyle());
-        assert!(app.lines[0].contains("38;2;0;0;255"), "{:?}", app.lines[0]);
+        assert!(
+            app.rows()[0].contains("38;2;0;0;255"),
+            "{:?}",
+            app.rows()[0]
+        );
         // The file's own faces stay on top of every base.
         assert_eq!(faces::LINK.fg, Some([1, 1, 1]));
 
@@ -524,7 +528,7 @@ org-level-1 = { italic = true }
         assert_eq!(syntax_theme(), None);
         assert_eq!(app.picker_rows, None);
         assert!(app.restyle());
-        assert!(!app.lines[0].contains("38;2;255;0;0"));
+        assert!(!app.rows()[0].contains("38;2;255;0;0"));
         // Back to a table seen before: its generation again.
         assert_eq!(faces::activate_stack(file, &stack(Some("cool"), &[])), cool);
     }
@@ -589,21 +593,21 @@ org-level-1 = { italic = true }
         // one row or wrapped over two.
         let link_aligned = |app: &App| {
             let label: Vec<String> = app
-                .links
+                .link_hits()
                 .iter()
                 .map(|hit| {
-                    let row: Vec<char> = app.plain_lines[hit.row].chars().collect();
+                    let row: Vec<char> = app.plain_rows()[hit.row].chars().collect();
                     row[hit.start..hit.end].iter().collect()
                 })
                 .collect();
             label.join(" ") == "a link"
         };
-        let hidden_rows = app.plain_lines.clone();
+        let hidden_rows = app.plain_rows().clone();
         assert_eq!(hidden_rows[0].trim_end(), "● A bold head");
         assert!(hidden_rows[1]
             .trim_start()
             .starts_with("Some bold and code words"));
-        assert!(link_aligned(&app), "{:?}", app.plain_lines);
+        assert!(link_aligned(&app), "{:?}", app.plain_rows());
         assert!(!app.matches("bold and code").is_empty());
         assert!(app.matches("~code~").is_empty());
 
@@ -614,14 +618,18 @@ org-level-1 = { italic = true }
         assert!(!faces::settings().hides_emphasis_markers());
         assert!(picker.entries[0].note.contains("shows markers"));
         assert!(app.restyle());
-        assert_eq!(app.plain_lines[0].trim_end(), "● A *bold* head");
-        assert!(app.plain_lines[1]
+        assert_eq!(app.plain_rows()[0].trim_end(), "● A *bold* head");
+        assert!(app.plain_rows()[1]
             .trim_start()
             .starts_with("Some *bold* and ~code~ words"));
         // The wider text wraps earlier: the link now starts a row's end.
         assert!(hidden_rows[1].contains("a link"), "{hidden_rows:?}");
-        assert!(app.plain_lines[1].ends_with(" a"), "{:?}", app.plain_lines);
-        assert!(link_aligned(&app), "{:?}", app.plain_lines);
+        assert!(
+            app.plain_rows()[1].ends_with(" a"),
+            "{:?}",
+            app.plain_rows()
+        );
+        assert!(link_aligned(&app), "{:?}", app.plain_rows());
         assert!(!app.matches("~code~").is_empty());
 
         // Esc hides them again, with the rows of before.
@@ -630,7 +638,7 @@ org-level-1 = { italic = true }
             Action::Cancel
         );
         assert!(app.restyle());
-        assert_eq!(app.plain_lines, hidden_rows);
+        assert_eq!(app.plain_rows(), hidden_rows);
         assert!(link_aligned(&app));
     }
 

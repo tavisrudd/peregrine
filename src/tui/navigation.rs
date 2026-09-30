@@ -2420,7 +2420,7 @@ mod tests {
         // "child body" on line 7 is the only body line of Alpha child.
         let mut app = App::from_document(&source, &files.a, WIDTH, HEIGHT);
         app.cursor = app
-            .lines
+            .rows()
             .iter()
             .position(|line| crate::tui::strip_ansi(line).contains("child body"))
             .unwrap();
@@ -2432,7 +2432,7 @@ mod tests {
         assert_eq!(saved.mark.source_line, 7);
         let preview = preview_mark(&saved, &source, WIDTH, HEIGHT, 6);
         let rows: Vec<String> = preview
-            .lines
+            .rows()
             .iter()
             .map(|line| crate::tui::strip_ansi(line))
             .collect();
@@ -2455,7 +2455,7 @@ mod tests {
         let log_path = PathBuf::from(message_log::LOG_PATH);
         let document = OutlineDocument::from_projection(mode_for(&log_path), log.org_source());
         let app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
-        let link = app.links[0].target.clone();
+        let link = app.link_hits()[0].target.clone();
         assert!(link.starts_with("file:/"), "{link}");
         nav.switch_buffer(
             (log_path.clone(), None),

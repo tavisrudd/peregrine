@@ -14,10 +14,10 @@
 use super::{
     bare_url_len, explicit_paragraph_break, heading_bullet, heading_style, inline_style,
     list_marker, looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
-    visible_width, CodeBlockSpan, HeadingRow, InlineSpan, Paragraph, ParagraphLayout, RenderInput,
-    RenderOutput, TodoKeyword, WrapRows, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_CODE,
-    LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR,
-    ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
+    take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, Paragraph,
+    ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, WrapRows, BACKTICK_CODE, FRAME_BG,
+    FRAME_COLOR, LITERAL_CODE, LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR,
+    ORG_PRIORITY_COLOR, ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
 };
 use crate::folds::Fold;
 use crate::tui::faces;
@@ -55,24 +55,6 @@ pub(crate) struct FusedHeading {
     pub(crate) offset: usize,
     pub(crate) level: usize,
     pub(crate) title: (usize, usize),
-}
-
-/// A link or anchor the render drew, in drawing order: its target as a
-/// range of the source, which the viewer's link hits read instead of
-/// finding the links again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Drawn {
-    pub(crate) target: (usize, usize),
-    pub(crate) anchor: bool,
-}
-
-impl Drawn {
-    fn link(start: usize, end: usize) -> Self {
-        Self {
-            target: (start, end),
-            anchor: false,
-        }
-    }
 }
 
 /// The deepest emphasis nesting the scanner follows; deeper nesting is
@@ -184,6 +166,12 @@ struct TableArena {
     visual_rows: Vec<(usize, usize, usize, usize)>,
     /// Where each column's rows start in `visual_rows`.
     column_rows: Vec<usize>,
+    /// The links and anchors of the group's cells, as each cell drew them;
+    /// each cell's range of them (parallel to `cell_recs`); and per column
+    /// of the table line being written, the next one its rows take.
+    drawn: Vec<Drawn>,
+    cell_drawn: Vec<(usize, usize)>,
+    drawn_next: Vec<usize>,
 }
 
 /// TODO keywords, packed: each word is a range of `text` and whether it is
@@ -811,10 +799,7 @@ fn render_range(
                 // after the first `<<`, up to the first `>>`.
                 let name = start + 2;
                 let close = source[name..end].find(">>").map_or(end, |at| name + at);
-                drawn.push(Drawn {
-                    target: (name, close),
-                    anchor: true,
-                });
+                drawn.push(Drawn::anchor(name, close));
             }
             out.push_str(super::ORG_ANCHOR_GLYPH);
             if color {
@@ -965,6 +950,7 @@ impl Fused {
         std::mem::swap(&mut self.first_lines, &mut out.source_first_lines);
         std::mem::swap(&mut self.last_lines, &mut out.source_lines);
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
+        std::mem::swap(&mut self.drawn, &mut out.drawn);
         out.headings.truncate(self.headings.len());
         for (index, heading) in self.headings.iter().enumerate() {
             let title = &source[heading.title.0..heading.title.1];
@@ -2147,6 +2133,8 @@ impl Fused {
         table.lines.clear();
         table.widths.clear();
         table.mins.clear();
+        table.drawn.clear();
+        table.cell_drawn.clear();
         let mut at = start;
         let mut line_no = first_line;
         while at < source.len() {
@@ -2180,7 +2168,14 @@ impl Fused {
                     self.objects(ctx, from, to, 0)?;
                     self.styles.clear();
                     let written = table.cells.len();
+                    let drawn_before = self.drawn.len();
                     self.inline(ctx, &mut table.cells, from, to)?;
+                    // The cell's links wait for its rows (`take_cell_drawn`).
+                    let cell_drawn = table.drawn.len();
+                    if self.drawn.len() > drawn_before {
+                        table.drawn.extend(self.drawn.drain(drawn_before..));
+                    }
+                    table.cell_drawn.push((cell_drawn, table.drawn.len()));
                     let text = &table.cells[written..];
                     let width = visible_width(text);
                     let min = super::table::longest_word_width(text);
@@ -2255,6 +2250,10 @@ impl Fused {
             table.visual.clear();
             table.visual_rows.clear();
             table.column_rows.clear();
+            if !table.drawn.is_empty() {
+                table.drawn_next.clear();
+                table.drawn_next.resize(count, 0);
+            }
             let mut height = 1;
             for column in 0..table.widths.len() {
                 let (from, to, width) = if column < count {
@@ -2296,6 +2295,15 @@ impl Fused {
                         row.map_or(("", 0), |row| (&table.visual[row.1..row.2], row.3));
                     let padding = table.widths[column].saturating_sub(shown);
                     let number = column < count && table.cell_recs[first_cell + column].4;
+                    if column < count && !table.drawn.is_empty() {
+                        let (from, to) = table.cell_drawn[first_cell + column];
+                        take_cell_drawn(
+                            text,
+                            &table.drawn[from..to],
+                            &mut table.drawn_next[column],
+                            &mut self.drawn,
+                        );
+                    }
                     self.text.push(' ');
                     if number {
                         push_spaces(&mut self.text, padding);

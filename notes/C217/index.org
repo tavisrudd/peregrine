@@ -43,13 +43,68 @@ row starts, plain rows and the drawn links.
   hits identical to the viewer's except where [[file-rev:ccef8f4:notes/C213/index.org][C213]] fixed them; tmux
   checks of search and link clicks at 100 and 54 columns. After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
 
-* TODO Row index from the pass
+* DONE Row index from the pass
 :PROPERTIES:
 :ID:       org:01a0f352-f3b1-7a2b-8321-f0b8ec3c0b0b
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 16:06] \\
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Row starts and the plain arena replace the split and strip; link hits come from the drawn links.
 
 Delete =TableRowLinks= in =src/tui.rs= (the per-cell link matching from
 C213) once hits come from the drawn links; C213's test
 =wrapped_table_row_links_open_their_own_targets= must still pass.
+
+** Results
+:PROPERTIES:
+:ID:       org:01a0f492-39a7-7fe8-ad6c-0fae1cc31587
+:ADDED:    [2026-09-30 Wed 16:06]
+:END:
+Both renderers record each link and anchor face they draw
+(=RenderOutput::drawn=); a table hands on each cell's links as it writes
+the cell's wrapped rows (=take_cell_drawn=), so the list follows the rows.
+=RenderOutput::index_rows= reads the finished rows once for row places,
+plain rows and hits. =App::lines=, =plain_lines=, =links=, =link_hits=,
+=TableRowLinks= and the visible link, anchor and bare URL scans are gone.
+Notes in [[file-rev:e233c0e:docs/context/render.org][docs/context/render.org]].
+
+- Parity, before the scan was deleted
+  (=indexed_rows_and_link_hits_match_the_source_scan= in ea0dd08): rows,
+  plain rows and hits identical on every repository Org file, the Markdown
+  documents and a wrapped-table document at 101, 55 and 31 columns with
+  drawers hidden and shown (fused pass and reference both), and on the
+  C210 synthetic corpus at 101, 100, 55 and 31 (517,614 hits). Search reads
+  the same plain rows, so its results are the same.
+- Anchors in a wrapped table row now go to their own cell's name, which the
+  scan got wrong (=wrapped_table_row_anchors_go_to_their_own_targets= fails
+  on the scan's hits): the question C224 asks is settled here.
+- Relayout, =relayout_harness=, control 77fe6ae against 9f0c999, six
+  interleaved rounds, exact A/A nulls
+  (=~/.cache/org-view/ab/20260930T153042-c217-relayout/=):
+
+| Document            | Width | Control, M instr | Candidate, M instr | Instructions | Cycles |
+|---------------------+-------+------------------+--------------------+--------------+--------|
+| synthetic, 3.46 MB  |   100 |          2,429.8 |              892.6 |        0.367 |  0.289 |
+| synthetic, 3.46 MB  |    54 |          2,826.0 |            1,022.4 |        0.362 |  0.287 |
+| synth-small, 346 KB |   100 |            241.1 |               88.7 |        0.368 |  0.355 |
+| window plan, 77 KB  |   100 |             27.8 |               13.5 |        0.484 |  0.433 |
+| performance.org     |   100 |             11.3 |                5.3 |        0.467 |  0.386 |
+
+  Against the spike's control (before C216, 3,513.7 M on the synthetic
+  file at 100) the relayout is 0.254 of the instructions.
+- =--print= (bench_ab, =~/.cache/org-view/ab/20260930T154144-c217-print/=):
+  output identical; 1.0002 to 1.0044 of the control's instructions, the
+  source-heavy file highest; e233c0e skips cells without links, which
+  brings that file to 1.0009.
+- Allocations: =warm_relayout_rows_and_link_hits_do_not_allocate= holds a
+  warm relayout at zero; a titled document with source blocks is held to
+  its measured ceiling (title row text, highlighted block list).
+- tmux at 100 and 54 columns: hovers and clicks on paragraph links, wrapped
+  table cell links and their continuation rows, and the three anchors of
+  wrapped table rows each echo and open their own target (xdg-open stub
+  logged =https://one.example/b=); isearch finds the needle row; a
+  Markdown document (reference renderer) hovers its links and cell link.

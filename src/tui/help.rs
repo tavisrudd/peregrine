@@ -545,7 +545,7 @@ mod tests {
         );
         let app = super::super::App::from_document(&document, path, 300, 40);
         let text: Vec<String> = app
-            .lines
+            .rows()
             .iter()
             .map(|line| super::super::strip_ansi(line))
             .collect();
@@ -707,14 +707,14 @@ mod tests {
             let titles: Vec<_> = app.outline.iter().map(|item| item.path.as_str()).collect();
             assert!(titles.contains(&"Movement"), "{titles:?}");
             assert!(titles.contains(&"Org mode"), "{titles:?}");
-            for line in &app.plain_lines {
+            for line in &app.plain_rows() {
                 assert!(
                     unicode_width::UnicodeWidthStr::width(line.as_str()) <= width,
                     "{width}: {line}"
                 );
             }
             if width >= 54 {
-                let plain = app.plain_lines.join(" ");
+                let plain = app.plain_rows().join(" ");
                 assert!(plain.contains("Move point down a"), "{width}");
             }
         }
