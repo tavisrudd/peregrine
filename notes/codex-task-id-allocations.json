@@ -1448,8 +1448,17 @@
       "last": 172,
       "purpose": "Search matcher per frame",
       "sequence": 161
+    },
+    {
+      "count": 1,
+      "first": 173,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 173,
+      "purpose": "Escaped pipe in a Markdown table code span",
+      "sequence": 162
     }
   ],
-  "next_id": 173,
+  "next_id": 174,
   "schema": "codex-task-id-allocations-v1"
 }
