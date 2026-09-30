@@ -305,8 +305,12 @@ Zoom is per window, including when two windows display the same buffer.
   the =core/= prefix from what it displays (completion still matches it). One function
   renders names. Groups (user, same day) are a separate, orthogonal
   tag: collections of commands that never change a name, many to many,
-  used by =*help*= to lay out its sections (card C160). Status: cards C159 (names), C141 (keys and mouse input the views
-  still read directly).
+  used by =*help*= to lay out its sections (card C160). Namespaces are paths
+  of segments (=core=, and nested ones such as =ext/sub=); only a leading
+  =core= is ever dropped, and every place that shows a name chooses
+  =Qualified= or =DropCore= explicitly. Status: cards C159 (names), C161
+  (every command named) and C163 (the =core= namespace) done; C141 (keys and
+  mouse input the views still read directly) open.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

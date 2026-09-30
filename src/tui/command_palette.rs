@@ -1,7 +1,7 @@
 //! Orderless command completion in the minibuffer panel.
 
 use super::help::keys_of;
-use super::keymap::{Keymap, Namespace};
+use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
 use super::search_ui::SearchSelection;
 use super::{
     canvas::Canvas,
@@ -19,7 +19,11 @@ use std::io;
 /// doc and, from the keymap, the first key bound to it in the buffer `M-x`
 /// was opened from (as `*help*` names keys).
 struct Entry {
+    /// The name as `M-x` shows it, without the `core/` prefix for now.
     name: String,
+    /// The fully qualified name, which the query matches too, so typing
+    /// `core/` finds the built-ins.
+    qualified: String,
     binding: String,
     detail: &'static str,
     command: ViewCommand,
@@ -29,16 +33,26 @@ struct Entry {
 /// a command, which sets the buffer's mode.
 fn entries(keymap: &Keymap, mode: &'static MajorMode) -> Vec<Entry> {
     let modes = crate::mode::commands().map(ViewCommand::SetMajorMode);
-    Namespace::GLOBAL
+    Namespace::CORE
         .commands()
         .chain(modes)
-        .map(|command| Entry {
-            name: command.full_name(),
-            binding: keys_of(keymap, mode, command),
+        .map(|command| Entry::new(command, command.identity(), keys_of(keymap, mode, command)))
+        .collect()
+}
+
+impl Entry {
+    /// The line for `command` under the name `identity`. The one place
+    /// that chooses how `M-x` shows a name: without the `core/` prefix for
+    /// now, and only that prefix.
+    fn new(command: ViewCommand, identity: CommandName, binding: String) -> Self {
+        Self {
+            name: identity.render(NameDisplay::DropCore),
+            qualified: identity.render(NameDisplay::Qualified),
+            binding,
             detail: command.doc(),
             command,
-        })
-        .collect()
+        }
+    }
 }
 
 /// What the event loop does after the palette handled an input.
@@ -104,7 +118,10 @@ impl CommandPalette {
             .enumerate()
             .filter_map(|(index, entry)| {
                 matcher
-                    .matches(&format!("{} {}", entry.name, entry.detail))
+                    .matches(&format!(
+                        "{} {} {}",
+                        entry.name, entry.qualified, entry.detail
+                    ))
                     .then_some(index)
             })
             .collect();
@@ -266,9 +283,9 @@ impl CommandPalette {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, CommandPalette, SearchSelection, ViewCommand};
+    use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-    use crate::tui::keymap::Keymap;
+    use crate::tui::keymap::{CommandName, Keymap, NameDisplay, Namespace};
     use crate::tui::App;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;
@@ -322,11 +339,79 @@ mod tests {
     }
 
     #[test]
+    fn m_x_shows_names_without_core_and_matches_with_or_without_it() {
+        let mut palette = palette_for(&ORG_MODE);
+        assert!(palette
+            .entries
+            .iter()
+            .all(|entry| !entry.name.starts_with("core/")));
+        assert!(palette
+            .entries
+            .iter()
+            .all(|entry| entry.qualified.starts_with("core/")));
+        for query in ["find-project-file", "core/find-project-file"] {
+            palette.query = query.to_owned();
+            palette.refresh();
+            assert_eq!(palette.match_count(), 1, "{query}");
+            assert_eq!(
+                palette.selected_command(),
+                Some(ViewCommand::OpenProjectFile)
+            );
+        }
+        // `core/` alone finds every built-in.
+        palette.query = "core/".to_owned();
+        palette.refresh();
+        assert_eq!(palette.match_count(), palette.entries.len());
+        // A mode is listed and matched the same way.
+        palette.query = "core/org-mode".to_owned();
+        palette.refresh();
+        assert_eq!(palette.match_count(), 1);
+        assert_eq!(palette.entries[palette.matches[0]].name, "org-mode");
+    }
+
+    /// A namespace other than core shows in full in `M-x`, nested or not,
+    /// and core's sub-namespaces lose only the leading `core`.
+    #[test]
+    fn m_x_keeps_every_other_namespace_prefix() {
+        let ext = Namespace::new(&["ext", "sub"]);
+        let core_test = Namespace::new(&["core", "test"]);
+        let identity = |namespace| CommandName {
+            namespace,
+            ..ViewCommand::Widen.identity()
+        };
+        let mut palette = palette_for(&ORG_MODE);
+        palette.entries = vec![
+            Entry::new(ViewCommand::Widen, identity(ext), String::new()),
+            Entry::new(ViewCommand::Widen, identity(core_test), String::new()),
+        ];
+        assert_eq!(palette.entries[0].name, "ext/sub/widen");
+        assert_eq!(palette.entries[0].qualified, "ext/sub/widen");
+        assert_eq!(palette.entries[1].name, "test/widen");
+        assert_eq!(palette.entries[1].qualified, "core/test/widen");
+        for (query, matched) in [
+            ("ext/sub/widen", 1),
+            ("sub/widen", 1),
+            ("core/test/widen", 1),
+            ("test/widen", 1),
+            ("other/widen", 0),
+        ] {
+            palette.query = query.to_owned();
+            palette.refresh();
+            let found: Vec<_> = palette
+                .matches
+                .iter()
+                .map(|&index| palette.entries[index].name.as_str())
+                .collect();
+            assert_eq!(found.len(), matched, "{query}: {found:?}");
+        }
+    }
+
+    #[test]
     fn every_command_reachable_from_m_x_appears_with_its_doc_and_key() {
         let keymap = Keymap::document_defaults();
         let palette = palette_for(&ORG_MODE);
         for command in ViewCommand::EXECUTABLE {
-            let name = command.full_name();
+            let name = command.identity().render(NameDisplay::DropCore);
             let entry = palette
                 .entries
                 .iter()
@@ -354,7 +439,8 @@ mod tests {
         );
         // Every major mode that is a command is listed too.
         for mode in crate::mode::commands() {
-            assert!(palette.entries.iter().any(|entry| entry.name == mode.name));
+            let name = mode.name.render(NameDisplay::DropCore);
+            assert!(palette.entries.iter().any(|entry| entry.name == name));
         }
     }
 

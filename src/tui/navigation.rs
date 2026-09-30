@@ -13,6 +13,7 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+use super::keymap::NameDisplay;
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
@@ -644,7 +645,7 @@ impl Navigation {
     ) -> Visit {
         let saved = self.location();
         if self.major_mode().is_special() {
-            let name = self.major_mode().name;
+            let name = self.major_mode().name.render(NameDisplay::Qualified);
             return Visit::Failed(saved, format!("A {name} buffer keeps its mode"));
         }
         let link = FileLink {

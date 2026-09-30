@@ -76,7 +76,8 @@ use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use input_pace::{InputPace, Motion};
 use keymap::{
-    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, Resolution as KeyResolution,
+    typed_char, Command as ViewCommand, Keymap, Mode as KeyMode, NameDisplay,
+    Resolution as KeyResolution,
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::MessageLog;
@@ -7134,7 +7135,10 @@ fn frame_report(
         phases,
         context: frame_timing::FrameContext {
             // Before the first input no mode is set yet.
-            view: keymap.innermost_mode().unwrap_or("first frame"),
+            view: keymap.innermost_mode().map_or_else(
+                || "first frame".to_owned(),
+                |name| name.render(NameDisplay::Qualified),
+            ),
             file: frame_timing::report_path(location.path, Some(location.mark.source_line)),
             window: format!("{}x{}", screen.width, screen.height),
             rows_written: written.rows,
@@ -9335,12 +9339,12 @@ fn run_core(
                 }
                 PaletteAction::Run(command) if command.identity().mode.is_some() => {
                     // A mode's own command, run from M-x outside the mode.
-                    let name = command.full_name();
-                    let mode = command.identity().mode;
-                    nav.echo(format!(
-                        "{name} works only in {}",
-                        mode.map_or("its mode", |mode| mode.name())
-                    ));
+                    let name = command.identity().render(NameDisplay::Qualified);
+                    let mode = command.identity().mode.map_or_else(
+                        || "its mode".to_owned(),
+                        |mode| mode.name().render(NameDisplay::Qualified),
+                    );
+                    nav.echo(format!("{name} works only in {mode}"));
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =

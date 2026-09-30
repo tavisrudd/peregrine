@@ -2,6 +2,7 @@
 //! over ripgrep, with a candidate panel shared by source buffers.
 
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
+use super::keymap::NameDisplay;
 use super::{
     canvas::Canvas,
     first_visible_match, fixed_panel_rows, search_prompt,
@@ -196,8 +197,12 @@ fn search(
     origin_line: usize,
     identifier: &str,
 ) -> Result<Vec<Candidate>, String> {
-    let pattern = definition_pattern(mode, identifier)
-        .ok_or_else(|| format!("No definition rule for {}", mode.name))?;
+    let pattern = definition_pattern(mode, identifier).ok_or_else(|| {
+        format!(
+            "No definition rule for {}",
+            mode.name.render(NameDisplay::Qualified)
+        )
+    })?;
     let mut command = Command::new("rg");
     command
         .args([
