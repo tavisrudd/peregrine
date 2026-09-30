@@ -282,9 +282,9 @@ faces! {
     /// LaTeX fragments and environments.
     ORG_LATEX_AND_RELATED "org-latex-and-related" = fg(188, 143, 203);
     /// Superscripts with no Unicode superscript characters.
-    ORG_SUPERSCRIPT "org-superscript" = fg(188, 143, 203);
+    ORG_SUPERSCRIPT "org-superscript" = fg(132, 100, 142);
     /// Subscripts with no Unicode subscript characters.
-    ORG_SUBSCRIPT "org-subscript" = fg(86, 182, 194);
+    ORG_SUBSCRIPT "org-subscript" = fg(60, 127, 136);
     /// List checkboxes.
     ORG_CHECKBOX "org-checkbox" = fg(123, 194, 117).bold();
     /// Drawer delimiters (`:PROPERTIES:`, `:END:`).

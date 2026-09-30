@@ -833,8 +833,8 @@ not set by faces; the frames, links and targets drawn around it are.
 | `org-emphasis-marker`           | #484d58                 | Emphasis markers and Markdown backticks.                              |
 | `org-date`                      | #1e90ff                 | Timestamps.                                                           |
 | `org-latex-and-related`         | #bc8fcb                 | LaTeX fragments and environments.                                     |
-| `org-superscript`               | #bc8fcb                 | Superscripts with no Unicode superscript characters.                  |
-| `org-subscript`                 | #56b6c2                 | Subscripts with no Unicode subscript characters.                      |
+| `org-superscript`               | #84648e                 | Superscripts with no Unicode superscript characters.                  |
+| `org-subscript`                 | #3c7f88                 | Subscripts with no Unicode subscript characters.                      |
 | `org-checkbox`                  | #7bc275 bold            | List checkboxes.                                                      |
 | `org-drawer`                    | #62686e                 | Drawer delimiters (`:PROPERTIES:`, `:END:`).                          |
 | `org-special-keyword`           | #555555                 | Property keys and CLOCK outside a logbook.                            |
