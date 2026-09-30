@@ -71,10 +71,34 @@ subtree-only fold cannot express; =showeverything= also opens drawers.
   drawer counts only directly after the heading; =bench_ab.py= shows no
   regression; tmux check.
 
-* TODO Body-only folds
+* DONE Body-only folds
 :PROPERTIES:
 :ID:       org:01a0efcf-3313-77f1-9252-8d9375714de4
 :ADDED:    [2026-09-29 Tue 17:55]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:52] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Add a body-only fold and wire content to it.
+
+Before this task, only =overview=/=fold=, =showall=/=nofold= and the
+=folded=, =children= and =all= property values worked; =content=,
+=show2levels= to =show5levels= and =:VISIBILITY: content= changed nothing,
+=showeverything= left drawers closed, and a =:PROPERTIES:= drawer anywhere
+under a heading set its visibility.
+
+=Folds= (=src/folds.rs=) now holds a subtree fold (=⤷=) or a body fold
+(=…=) per heading. =RET= stays a two-state toggle: a body fold counts as
+folded, so =RET= opens it, and =RET= on an open heading folds the subtree;
+it never cycles into a body fold. Search and mark reveal open a body fold
+only for the heading whose body holds the target.
+
+Performance: =bench_ab.py= receipt
+=~/.cache/org-view/ab/20260929T194854-c151/receipt.json=: output parity on
+README, AGENTS.md, the C1 report and the synthetic Org file at 100 and 54
+columns; instruction ratios 0.994 to 1.003, inside the control's own spread
+over layouts; the scroll harness percentiles match the control and the
+null.

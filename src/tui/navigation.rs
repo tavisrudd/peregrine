@@ -26,9 +26,10 @@ use super::{
     SourceView, ViewMode,
 };
 use crate::document::OutlineDocument;
+use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs, io,
     path::{Path, PathBuf},
     sync::mpsc,
@@ -346,7 +347,7 @@ pub(super) fn refresh_generated_view(app: &mut App, generate: impl FnOnce() -> S
     let folded = if source.starts_with(&*app.source) {
         std::mem::take(&mut app.folded)
     } else {
-        HashSet::new()
+        Folds::new()
     };
     let at_tail = app.cursor + 1 >= app.content_range().1;
     let (cursor, top) = (app.cursor, app.top);
@@ -1538,7 +1539,7 @@ mod tests {
     );
 
     fn document_state(app: &App) -> DocumentState {
-        let mut folded: Vec<_> = app.folded.iter().copied().collect();
+        let mut folded: Vec<_> = app.folded.iter().map(|(offset, _)| offset).collect();
         folded.sort_unstable();
         (
             folded,

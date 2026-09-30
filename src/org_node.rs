@@ -506,8 +506,8 @@ mod tests {
         file_link, write_document, FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText,
         Spacing, ToOrgNode,
     };
+    use crate::folds::Folds;
     use serde::Serialize;
-    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -656,7 +656,7 @@ mod tests {
             source.contains("[[file:/srv/a.org][/srv/a.org]]"),
             "{source}"
         );
-        let view = crate::render::render_view(&source, 80, false, &HashSet::new(), false);
+        let view = crate::render::render_view(&source, 80, false, &Folds::new(), false);
         let text = view.text;
         for shown in [
             "not a link [[https://x][y]] /srv/a.org",
@@ -688,7 +688,7 @@ mod tests {
         // Every `[[` in the source is a link written by the serializer, and
         // there is none: each is split by a zero-width space.
         assert!(!source.contains("[["), "{source:?}");
-        let view = crate::render::render_view(&source, 100, false, &HashSet::new(), false);
+        let view = crate::render::render_view(&source, 100, false, &Folds::new(), false);
         let text = view.text.replace('\u{200B}', "");
         assert!(text.contains("[[file:/etc/passwd][y]]"), "{text}");
         assert!(text.contains("[[b][c]][["), "{text}");

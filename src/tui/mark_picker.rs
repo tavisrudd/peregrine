@@ -35,7 +35,7 @@ use bat::{
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     io,
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
@@ -285,7 +285,7 @@ pub(super) fn colored_mark_line(source: &MarkSource, line: usize, width: usize) 
         &prepared,
         width.max(20),
         true,
-        &HashSet::new(),
+        &crate::folds::Folds::new(),
         true,
         crate::render::ParagraphLayout::for_mode(source.mode),
         prepared.literal_view(),

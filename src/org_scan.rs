@@ -11,11 +11,14 @@
 //!   (case-insensitive, surrounding blanks ignored) comes before the next
 //!   heading; otherwise the line is plain text;
 //! - `:PROPERTIES:` opens a property drawer that `:END:` closes, both
-//!   case-insensitive with surrounding blanks ignored. A drawer before the
-//!   first heading holds the file's own properties.
+//!   case-insensitive with surrounding blanks ignored. As in Org, a
+//!   heading's drawer must come directly after its heading line, or after
+//!   the planning line (`SCHEDULED:`, `DEADLINE:`, `CLOSED:`) that follows
+//!   it; elsewhere under a heading the line is plain text. A drawer before
+//!   the first heading holds the file's own properties.
 
+use crate::folds::{Fold, Folds};
 use crate::render::{starts_ascii_ci, todo_keywords};
-use std::collections::HashSet;
 
 /// What one source line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +78,13 @@ pub(crate) struct OrgLines<'a> {
     keywords: Option<Vec<String>>,
     block: Option<&'a str>,
     drawer: bool,
+    /// Whether a `:PROPERTIES:` line here opens a drawer: before the first
+    /// heading, and right after a heading line or its planning line.
+    drawer_allowed: bool,
+    /// Whether the previous line was a heading, so a planning line may
+    /// follow.
+    after_heading: bool,
+    seen_heading: bool,
 }
 
 pub(crate) fn lines(source: &str) -> OrgLines<'_> {
@@ -96,7 +106,19 @@ pub(crate) fn structure(source: &str) -> OrgLines<'_> {
         keywords: None,
         block: None,
         drawer: false,
+        drawer_allowed: true,
+        after_heading: false,
+        seen_heading: false,
     }
+}
+
+/// Whether `line` is an Org planning line (`SCHEDULED:`, `DEADLINE:` or
+/// `CLOSED:` first).
+fn is_planning(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    ["SCHEDULED:", "DEADLINE:", "CLOSED:"]
+        .iter()
+        .any(|word| trimmed.starts_with(word))
 }
 
 /// The heading level of `line`, if it is a heading line.
@@ -199,9 +221,14 @@ impl<'a> Iterator for OrgLines<'a> {
         // Only lines that start with `*`, `#` or `:` (after blanks) can
         // change state, so most lines stop at this byte check.
         let lead = text.trim_start().as_bytes().first().copied();
+        let after_heading = std::mem::take(&mut self.after_heading);
+        let drawer_allowed = std::mem::replace(&mut self.drawer_allowed, !self.seen_heading);
         let kind = if let Some(level) = heading_level(text) {
             self.block = None;
             self.drawer = false;
+            self.seen_heading = true;
+            self.after_heading = true;
+            self.drawer_allowed = true;
             LineKind::Heading(self.heading(text, level))
         } else if let Some(kind) = self.block {
             if lead == Some(b'#') && is_block_end(text, kind) {
@@ -234,10 +261,13 @@ impl<'a> Iterator for OrgLines<'a> {
             } else {
                 LineKind::Text
             }
-        } else if lead == Some(b':') && trimmed_is(text, ":properties:") {
+        } else if drawer_allowed && lead == Some(b':') && trimmed_is(text, ":properties:") {
             self.drawer = true;
             LineKind::DrawerBegin
         } else {
+            if after_heading && is_planning(text) {
+                self.drawer_allowed = true;
+            }
             LineKind::Text
         };
         Some(OrgLine {
@@ -249,28 +279,54 @@ impl<'a> Iterator for OrgLines<'a> {
     }
 }
 
-/// The heading offsets that start folded, from the file's `#+STARTUP:`
-/// keyword and each heading's `:VISIBILITY:` property, as Emacs's
-/// `org-set-startup-visibility` reads them:
-/// - `overview` and `fold` (the file's words) fold every heading;
-///   `showall`, `showeverything` and `nofold` fold none; the last such word
-///   wins;
-/// - `:VISIBILITY: folded` folds the heading, `all` opens it and every
-///   heading below it, `children` opens it and folds every heading below
-///   it, so only its direct children show. Properties apply in document
-///   order over the file's setting.
-///
-/// `content` (the file's word or a property value) shows every heading and
-/// no body text, which a fold, hiding a whole subtree, cannot express; it
-/// changes nothing.
-pub(crate) fn startup_folds(source: &str) -> HashSet<usize> {
-    #[derive(Clone, Copy)]
-    enum Visibility {
-        Folded,
-        Children,
-        All,
-    }
-    let mut fold_all = false;
+/// How a buffer first shows: its folds and whether drawers are open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct StartupVisibility {
+    pub(crate) folds: Folds,
+    pub(crate) show_drawers: bool,
+}
+
+/// The file's `#+STARTUP:` visibility word; the last one wins.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Startup {
+    /// `showall` or `nofold`, and a file without a word: nothing folded.
+    ShowAll,
+    /// `overview` or `fold`: top-level headings only.
+    Overview,
+    /// `content`: every heading, no body text.
+    Content,
+    /// `show2levels` to `show5levels`: headings down to that level, no
+    /// body text.
+    Levels(usize),
+    /// `showeverything`: nothing folded, drawers open.
+    Everything,
+}
+
+/// A heading's `:VISIBILITY:` property.
+#[derive(Clone, Copy)]
+enum Visibility {
+    Folded,
+    Children,
+    Content,
+    All,
+}
+
+/// How an Org buffer first shows, from the file's `#+STARTUP:` keyword and
+/// each heading's `:VISIBILITY:` property, as Emacs's
+/// `org-cycle-set-startup-visibility` reads them:
+/// - `overview` (or `fold`) folds every heading, so only the top level
+///   shows; `content` shows every heading with its body hidden;
+///   `show2levels` to `show5levels` show the headings down to that level,
+///   bodies hidden, the deepest shown level folded; `showall` (or `nofold`)
+///   folds nothing; `showeverything` folds nothing and opens drawers. The
+///   last such word wins.
+/// - Unless the word is `showeverything`, the properties then apply in
+///   document order: `folded` folds the heading, `children` opens it and
+///   folds every heading below it, so its direct children show folded,
+///   `content` hides the body of it and of every heading below it, and
+///   `all` opens it and every heading below it.
+pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
+    let mut startup = Startup::ShowAll;
     // Offset, level and `:VISIBILITY:` of each heading.
     let mut headings: Vec<(usize, usize, Option<Visibility>)> = Vec::new();
     for line in structure(source) {
@@ -280,11 +336,17 @@ pub(crate) fn startup_folds(source: &str) -> HashSet<usize> {
                 let rest = line.text.trim_start();
                 if starts_ascii_ci(rest, "#+startup:") {
                     for word in rest["#+startup:".len()..].split_whitespace() {
-                        match word.to_ascii_lowercase().as_str() {
-                            "overview" | "fold" => fold_all = true,
-                            "showall" | "showeverything" | "nofold" => fold_all = false,
-                            _ => {}
-                        }
+                        startup = match word.to_ascii_lowercase().as_str() {
+                            "overview" | "fold" => Startup::Overview,
+                            "content" => Startup::Content,
+                            "showall" | "nofold" => Startup::ShowAll,
+                            "showeverything" => Startup::Everything,
+                            "show2levels" => Startup::Levels(2),
+                            "show3levels" => Startup::Levels(3),
+                            "show4levels" => Startup::Levels(4),
+                            "show5levels" => Startup::Levels(5),
+                            _ => continue,
+                        };
                     }
                 }
             }
@@ -293,6 +355,7 @@ pub(crate) fn startup_folds(source: &str) -> HashSet<usize> {
                     heading.2 = match value.to_ascii_lowercase().as_str() {
                         "folded" => Some(Visibility::Folded),
                         "children" => Some(Visibility::Children),
+                        "content" => Some(Visibility::Content),
                         "all" => Some(Visibility::All),
                         _ => None,
                     };
@@ -301,35 +364,45 @@ pub(crate) fn startup_folds(source: &str) -> HashSet<usize> {
             _ => {}
         }
     }
-    let mut folded: HashSet<usize> = if fold_all {
-        headings.iter().map(|heading| heading.0).collect()
-    } else {
-        HashSet::new()
+    let file_fold = |level: usize| match startup {
+        Startup::ShowAll | Startup::Everything => None,
+        Startup::Overview => Some(Fold::Subtree),
+        Startup::Content => Some(Fold::Body),
+        Startup::Levels(shown) if level < shown => Some(Fold::Body),
+        Startup::Levels(_) => Some(Fold::Subtree),
     };
-    for (index, &(offset, level, visibility)) in headings.iter().enumerate() {
-        let Some(visibility) = visibility else {
-            continue;
-        };
-        let below = headings[index + 1..]
-            .iter()
-            .take_while(|heading| heading.1 > level);
-        match visibility {
-            Visibility::Folded => {
-                folded.insert(offset);
-            }
-            Visibility::Children => {
-                folded.remove(&offset);
-                folded.extend(below.map(|heading| heading.0));
-            }
-            Visibility::All => {
-                folded.remove(&offset);
+    let mut folds = Folds::new();
+    for &(offset, level, _) in &headings {
+        folds.set(offset, file_fold(level));
+    }
+    if startup != Startup::Everything {
+        for (index, &(offset, level, visibility)) in headings.iter().enumerate() {
+            let Some(visibility) = visibility else {
+                continue;
+            };
+            let below = headings[index + 1..]
+                .iter()
+                .take_while(|heading| heading.1 > level)
+                .map(|heading| heading.0);
+            // The heading's own fold, and its descendants' when they change.
+            let (own, descendants) = match visibility {
+                Visibility::Folded => (Some(Fold::Subtree), None),
+                Visibility::Children => (None, Some(Some(Fold::Subtree))),
+                Visibility::Content => (Some(Fold::Body), Some(Some(Fold::Body))),
+                Visibility::All => (None, Some(None)),
+            };
+            folds.set(offset, own);
+            if let Some(fold) = descendants {
                 for heading in below {
-                    folded.remove(&heading.0);
+                    folds.set(heading, fold);
                 }
             }
         }
     }
-    folded
+    StartupVisibility {
+        folds,
+        show_drawers: startup == Startup::Everything,
+    }
 }
 
 /// Byte ranges of `#+begin_` .. `#+end_` blocks, end line included. Like
@@ -355,7 +428,8 @@ pub(crate) fn block_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{lines, startup_folds, Heading, LineKind};
+    use super::{lines, startup_visibility, Heading, LineKind};
+    use crate::folds::Fold;
 
     fn kinds(source: &str) -> Vec<LineKind<'_>> {
         lines(source).map(|line| line.kind).collect()
@@ -420,57 +494,121 @@ mod tests {
         );
     }
 
-    fn folds(source: &str) -> Vec<usize> {
-        let mut folds: Vec<_> = startup_folds(source).into_iter().collect();
-        folds.sort_unstable();
-        folds
+    /// Each heading's title and fold, in document order, and whether
+    /// drawers start open.
+    fn startup(source: &str) -> (Vec<(&str, Option<Fold>)>, bool) {
+        let visibility = startup_visibility(source);
+        let headings = lines(source)
+            .filter_map(|line| match line.kind {
+                LineKind::Heading(heading) => {
+                    Some((heading.title, visibility.folds.get(line.offset)))
+                }
+                _ => None,
+            })
+            .collect();
+        (headings, visibility.show_drawers)
     }
+
+    const LEVELS: &str = "* A\n** B\n*** C\n**** D\n***** E\n****** F\n* G\n";
 
     #[test]
     fn startup_keyword_sets_the_files_folds() {
-        let body = "* A
-** A1
-* B
-";
-        assert_eq!(folds(body), Vec::<usize>::new());
-        assert_eq!(folds(&format!("#+STARTUP: overview\n{body}")), [20, 24, 30]);
-        assert_eq!(folds(&format!("#+startup: fold\n{body}")), [16, 20, 26]);
-        assert_eq!(
-            folds(&format!("#+STARTUP: showall\n{body}")),
-            Vec::<usize>::new()
-        );
-        assert_eq!(
-            folds(&format!("#+STARTUP: overview showeverything\n{body}")),
-            Vec::<usize>::new()
-        );
-        assert_eq!(
-            folds(&format!("#+STARTUP: nofold\n{body}")),
-            Vec::<usize>::new()
-        );
-        // `content` cannot be a fold; a keyword after the first heading
-        // is not a file keyword.
-        assert_eq!(
-            folds(&format!("#+STARTUP: content\n{body}")),
-            Vec::<usize>::new()
-        );
-        assert_eq!(folds("* A\n#+STARTUP: overview\n"), Vec::<usize>::new());
+        const S: Option<Fold> = Some(Fold::Subtree);
+        const B: Option<Fold> = Some(Fold::Body);
+        let titles = ["A", "B", "C", "D", "E", "F", "G"];
+        let case = |keyword: &str, folds: [Option<Fold>; 7], drawers: bool| {
+            let source = format!("#+STARTUP: {keyword}\n{LEVELS}");
+            let expected: Vec<_> = titles.into_iter().zip(folds).collect();
+            assert_eq!(startup(&source), (expected, drawers), "{keyword}");
+        };
+        case("overview", [S, S, S, S, S, S, S], false);
+        case("fold", [S, S, S, S, S, S, S], false);
+        case("content", [B, B, B, B, B, B, B], false);
+        case("show2levels", [B, S, S, S, S, S, B], false);
+        case("show3levels", [B, B, S, S, S, S, B], false);
+        case("show4levels", [B, B, B, S, S, S, B], false);
+        case("SHOW5LEVELS", [B, B, B, B, S, S, B], false);
+        case("showall", [None; 7], false);
+        case("nofold", [None; 7], false);
+        case("showeverything", [None; 7], true);
+        // The last visibility word wins; other words are ignored.
+        case("overview indent content", [B; 7], false);
+        case("showeverything overview", [S; 7], false);
+        // No word, or a keyword after the first heading: nothing folded.
+        assert_eq!(startup(LEVELS).0, titles.map(|title| (title, None)));
+        assert_eq!(startup("* A\n#+STARTUP: overview\n").0, [("A", None)]);
     }
 
     #[test]
     fn visibility_property_sets_a_headings_folds() {
-        let source = "* A\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n** A1\n* B\n:PROPERTIES:\n:visibility: children\n:END:\n** B1\n*** B2\n* C\n:PROPERTIES:\n:VISIBILITY: content\n:END:\n";
-        let at = |needle: &str| source.find(needle).unwrap();
-        assert_eq!(folds(source), [0, at("** B1"), at("*** B2")]);
-        let source = format!("#+STARTUP: overview\n{source}");
-        let at = |needle: &str| source.find(needle).unwrap();
-        // `children` opens B itself and keeps its descendants folded; the
-        // heading with an unsupported value keeps the file's setting.
-        assert_eq!(
-            folds(&source),
-            [at("* A"), at("** A1"), at("** B1"), at("*** B2"), at("* C")]
+        let drawer = |value: &str| format!(":PROPERTIES:\n:VISIBILITY: {value}\n:END:\n");
+        let source = format!(
+            "* Folded\n{}body\n** F1\n* Children\n{}body\n** C1\n*** C2\n\
+             * Content\n{}body\n** N1\n*** N2\n* All\n{}** A1\n*** A2\n* Plain\n",
+            drawer("folded"),
+            drawer("children"),
+            drawer("content"),
+            drawer("all"),
         );
-        let all = "#+STARTUP: overview\n* A\n:PROPERTIES:\n:VISIBILITY: all\n:END:\n** A1\n* B\n";
-        assert_eq!(folds(all), [all.find("* B").unwrap()]);
+        const S: Option<Fold> = Some(Fold::Subtree);
+        const B: Option<Fold> = Some(Fold::Body);
+        let expected = |plain: Option<Fold>, below_all: Option<Fold>| {
+            vec![
+                ("Folded", S),
+                ("F1", plain),
+                ("Children", None),
+                ("C1", S),
+                ("C2", S),
+                ("Content", B),
+                ("N1", B),
+                ("N2", B),
+                ("All", None),
+                ("A1", below_all),
+                ("A2", below_all),
+                ("Plain", plain),
+            ]
+        };
+        assert_eq!(startup(&source), (expected(None, None), false));
+        // Properties apply over the file's word, except `showeverything`.
+        assert_eq!(
+            startup(&format!("#+STARTUP: overview\n{source}")),
+            (expected(S, None), false)
+        );
+        let everything = format!("#+STARTUP: showeverything\n{source}");
+        let (headings, drawers) = startup(&everything);
+        assert!(drawers);
+        assert!(headings.iter().all(|(_, fold)| fold.is_none()));
+        // A nested property applies after its parent's.
+        let nested = format!("* P\n{}** Q\n{}*** R\n", drawer("folded"), drawer("all"));
+        assert_eq!(
+            startup(&format!("#+STARTUP: content\n{nested}")).0,
+            [("P", S), ("Q", None), ("R", None)]
+        );
+    }
+
+    #[test]
+    fn a_property_drawer_must_follow_its_heading() {
+        // Directly after the heading, or after its planning line.
+        let source = "* A\nSCHEDULED: <2026-09-29>\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n\
+                      * B\nbody first\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n\
+                      * C\n\n:PROPERTIES:\n:VISIBILITY: folded\n:END:\n";
+        assert_eq!(
+            startup(source).0,
+            [("A", Some(Fold::Subtree)), ("B", None), ("C", None)]
+        );
+        let kinds: Vec<_> = lines(source).map(|line| line.kind).collect();
+        assert_eq!(kinds[2], LineKind::DrawerBegin);
+        assert_eq!(kinds[7], LineKind::Text);
+        assert_eq!(kinds[8], LineKind::Text);
+        // Before the first heading, the file's drawer may follow keywords.
+        let file = "#+title: T\n:PROPERTIES:\n:ID: x\n:END:\n* A\n";
+        assert_eq!(
+            lines(file).nth(2).map(|line| line.kind),
+            Some(LineKind::Property {
+                key: "ID",
+                value: "x"
+            })
+        );
     }
 
     #[test]

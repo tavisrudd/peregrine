@@ -1,6 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{LiteralView, OutlineDocument};
+use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
@@ -20,7 +21,7 @@ use crossterm::{
 use orgize::SyntaxKind;
 use regex::{Regex, RegexBuilder};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     io::{self, IsTerminal},
     path::{Component, Path, PathBuf},
     process::Command,
@@ -230,7 +231,7 @@ struct Search {
     origin_mark: Option<Mark>,
     origin_candidate: usize,
     line_anchor: usize,
-    origin_folded: Option<HashSet<usize>>,
+    origin_folded: Option<Folds>,
     direction: i8,
     matches: Vec<usize>,
     selected: usize,
@@ -798,7 +799,7 @@ struct App {
     /// The file's modification time when this buffer read it.
     modified: Option<std::time::SystemTime>,
     title: Option<String>,
-    folded: HashSet<usize>,
+    folded: Folds,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
     /// The theme generation `view` and everything drawn from it were
@@ -836,7 +837,7 @@ struct App {
     recenter: RecenterCycle,
     loading: Option<(usize, usize)>,
     viewport_preview: Option<ViewportPreview>,
-    pending_view: Option<(bool, HashSet<usize>)>,
+    pending_view: Option<(bool, Folds)>,
     tree_cache: Option<TreeOutline>,
     picker_rows: Option<usize>,
     tree_last_click: Option<(usize, Instant)>,
@@ -1149,7 +1150,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         headings,
         drawers,
         ..
-    } = visible_source(source, &HashSet::new(), show_drawers);
+    } = visible_source(source, &Folds::new(), show_drawers);
     let mut ids = HashMap::new();
     for drawer in drawers.into_iter().filter(|drawer| drawer.properties) {
         for line in source[drawer.start..drawer.end].lines() {
@@ -1242,7 +1243,7 @@ fn build_tree_outline(
         &headings_only,
         width.saturating_sub(1).max(20),
         true,
-        &HashSet::new(),
+        &Folds::new(),
         true,
     );
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
@@ -1286,6 +1287,7 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
+        let startup = source.mode().startup_visibility(source);
         Self::with_literals(
             source,
             source.literals().clone(),
@@ -1293,8 +1295,8 @@ impl App {
             path,
             width,
             height,
-            false,
-            source.mode().startup_folds(source),
+            startup.show_drawers,
+            startup.folds,
         )
     }
 
@@ -1319,7 +1321,7 @@ impl App {
         width: usize,
         height: usize,
         show_drawers: bool,
-        folded: HashSet<usize>,
+        folded: Folds,
     ) -> Self {
         Self::with_literals(
             source,
@@ -1344,7 +1346,7 @@ impl App {
         width: usize,
         height: usize,
         show_drawers: bool,
-        folded: HashSet<usize>,
+        folded: Folds,
     ) -> Self {
         let outline = outline_items(source, show_drawers);
         let line_offsets = source_line_offsets(source);
@@ -2010,7 +2012,7 @@ impl App {
                         row
                     };
                 } else {
-                    let headings = visible_source(&self.source, &HashSet::new(), true).headings;
+                    let headings = visible_source(&self.source, &Folds::new(), true).headings;
                     if let Some(heading) = headings.before(offset) {
                         self.jump_to_heading(heading.offset)?;
                     } else {
@@ -2179,7 +2181,7 @@ impl App {
     fn prepare_viewport_preview(
         &self,
         show_drawers: bool,
-        folded: &HashSet<usize>,
+        folded: &Folds,
         anchor_source_line: Option<usize>,
     ) -> Option<ViewportPreview> {
         let offsets = &self.source_line_offsets;
@@ -2265,11 +2267,7 @@ impl App {
             .min(offsets.len());
         let first_byte = offsets[first_line - 1];
         let last_byte = offsets.get(last_line).copied().unwrap_or(self.source.len());
-        let local_folds = folded
-            .iter()
-            .filter(|offset| (first_byte..last_byte).contains(*offset))
-            .map(|offset| offset - first_byte)
-            .collect();
+        let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
             self.width.saturating_sub(1).max(20),
@@ -2321,7 +2319,7 @@ impl App {
         })
     }
 
-    fn viewport_change(&self, key: KeyEvent) -> Option<(bool, HashSet<usize>, Option<usize>)> {
+    fn viewport_change(&self, key: KeyEvent) -> Option<(bool, Folds, Option<usize>)> {
         if self.source.len() <= 64 * 1024
             || self.search().is_some()
             || key.kind == KeyEventKind::Release
@@ -2355,30 +2353,17 @@ impl App {
                 let heading = self.heading_at_cursor()?;
                 let offset = heading.offset;
                 let source_line = self.view.source_lines.get(heading.row).copied().flatten();
-                let should_fold = match key.code {
-                    KeyCode::Enter => !folded.contains(&offset),
-                    KeyCode::Left => true,
-                    KeyCode::Right => false,
-                    _ => unreachable!(),
-                };
-                if should_fold == folded.contains(&offset) {
-                    return None;
-                }
-                if should_fold {
-                    folded.insert(offset);
-                } else {
-                    folded.remove(&offset);
-                }
-                Some((self.show_drawers, folded, source_line))
+                folded.toggle(offset, fold_key(key.code)).then_some((
+                    self.show_drawers,
+                    folded,
+                    source_line,
+                ))
             }
             _ => None,
         }
     }
 
-    fn preview_viewport_change(
-        &self,
-        key: KeyEvent,
-    ) -> Option<(bool, HashSet<usize>, Option<usize>)> {
+    fn preview_viewport_change(&self, key: KeyEvent) -> Option<(bool, Folds, Option<usize>)> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
@@ -2423,21 +2408,9 @@ impl App {
             .partition_point(|heading| heading.offset <= offset)
             .checked_sub(1)?;
         let heading_offset = self.outline[heading_index].offset;
-        let should_fold = match key.code {
-            KeyCode::Enter => !folded.contains(&heading_offset),
-            KeyCode::Left => true,
-            KeyCode::Right => false,
-            _ => unreachable!(),
-        };
-        if should_fold == folded.contains(&heading_offset) {
-            return None;
-        }
-        if should_fold {
-            folded.insert(heading_offset);
-        } else {
-            folded.remove(&heading_offset);
-        }
-        Some((self.show_drawers, folded, Some(line)))
+        folded
+            .toggle(heading_offset, fold_key(key.code))
+            .then_some((self.show_drawers, folded, Some(line)))
     }
 
     fn preview_key(&mut self, key: KeyEvent) -> bool {
@@ -2604,16 +2577,8 @@ impl App {
         // the headings it adds beyond what this buffer showed; the folds
         // this buffer has, the user's included, stay as they are.
         let old_end = old_byte_base + self.source.len();
-        let mut folded: HashSet<_> = self
-            .folded
-            .iter()
-            .filter_map(|offset| rebase_offset(*offset))
-            .collect();
-        folded.extend(
-            next.folded
-                .iter()
-                .filter(|offset| new_byte_base + **offset >= old_end),
-        );
+        let mut folded = self.folded.rebased(rebase_offset);
+        folded.merge(&next.folded, |offset| new_byte_base + offset >= old_end);
         let needs_reflow = next.folded != folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
@@ -2668,7 +2633,7 @@ impl App {
             search.line_anchor = row_for_line(anchor_line, search.line_anchor);
             search.origin_folded = search
                 .origin_folded
-                .map(|folded| folded.into_iter().filter_map(rebase_offset).collect());
+                .map(|folded| folded.rebased(rebase_offset));
             search.origin_candidate = if search.mode == SearchMode::Lines {
                 row_for_line(origin_candidate_line, search.origin_candidate)
             } else {
@@ -3035,7 +3000,7 @@ impl App {
                 &self.source,
                 self.width.saturating_sub(1).max(20),
                 false,
-                &HashSet::new(),
+                &Folds::new(),
                 self.show_drawers,
                 self.paragraph_layout,
                 self.literals.view(0..self.source.len()),
@@ -3056,9 +3021,11 @@ impl App {
                 ancestors.push(heading);
             }
             if match_ranges(line, query).is_some() {
-                for heading in &ancestors {
+                // The match is in the innermost heading's body.
+                let innermost = ancestors.len().saturating_sub(1);
+                for (depth, heading) in ancestors.iter().enumerate() {
                     if heading.row < row {
-                        self.folded.remove(&heading.offset);
+                        self.folded.reveal(heading.offset, depth == innermost);
                     }
                 }
             }
@@ -3449,8 +3416,12 @@ impl App {
             .outline
             .partition_point(|heading| heading.offset <= target_offset);
         let mut next = outline_end.checked_sub(1);
+        // The innermost heading holds the target in its body, unless the
+        // target is the heading line itself.
+        let mut own_body = next.is_some_and(|index| self.outline[index].offset < target_offset);
         while let Some(index) = next {
-            unfold |= self.folded.remove(&self.outline[index].offset);
+            unfold |= self.folded.reveal(self.outline[index].offset, own_body);
+            own_body = false;
             next = self.outline[index].parent;
         }
         if unfold {
@@ -3624,16 +3595,13 @@ impl App {
         false
     }
 
+    /// `RET` (`None`), `Left` and `Right` on the heading at point; see
+    /// [`Folds::toggle`].
     fn set_fold(&mut self, fold: Option<bool>) {
         let Some(offset) = self.heading_at_cursor().map(|heading| heading.offset) else {
             return;
         };
-        let should_fold = fold.unwrap_or(!self.folded.contains(&offset));
-        if should_fold {
-            self.folded.insert(offset);
-        } else {
-            self.folded.remove(&offset);
-        }
+        self.folded.toggle(offset, fold);
         self.reflow(self.width, self.height);
         self.select_heading(offset);
     }
@@ -3645,7 +3613,7 @@ impl App {
     /// heading with no children, or no heading (point above the first one),
     /// applies to every heading in the document, or in the narrowed subtree.
     /// `None` when `index` is a nested heading with no children.
-    fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<HashSet<usize>> {
+    fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<Folds> {
         let mut folded = self.folded.clone();
         let mut set = |offset: usize| {
             if fold {
@@ -4032,7 +4000,7 @@ impl App {
         let mut changed = false;
         let mut ancestor = self.outline[candidate].parent;
         while let Some(index) = ancestor {
-            changed |= self.folded.remove(&self.outline[index].offset);
+            changed |= self.folded.reveal(self.outline[index].offset, false);
             ancestor = self.outline[index].parent;
         }
         if changed {
@@ -5311,7 +5279,7 @@ struct VisibleLink<'a> {
 
 fn visible_link_occurrences<'a>(
     source: &'a str,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     rules: crate::render::MarkupRules,
     literal_spans: LiteralView<'_>,
@@ -5431,7 +5399,7 @@ fn visible_anchor_occurrences<'a>(
 }
 
 #[cfg(test)]
-fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
+fn visible_link_targets(source: &str, folded: &Folds, show_drawers: bool) -> Vec<String> {
     visible_link_occurrences(
         source,
         folded,
@@ -5496,7 +5464,7 @@ fn link_hits(
     source: &str,
     rules: crate::render::MarkupRules,
     literals: LiteralView<'_>,
-    folded: &HashSet<usize>,
+    folded: &Folds,
     show_drawers: bool,
     lines: &[String],
     view: &RenderOutput,
@@ -6110,7 +6078,7 @@ pub(super) fn print_zoomed_contents(
             section,
             render_width,
             color,
-            &HashSet::new(),
+            &Folds::new(),
             show_drawers,
             layout,
             literals,
@@ -6717,6 +6685,16 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
         let _ = tx.send(prepared);
     });
     rx
+}
+
+/// The fold a fold key asks for, as [`Folds::toggle`] takes it: `RET`
+/// toggles, `Left` folds and `Right` opens.
+fn fold_key(code: KeyCode) -> Option<bool> {
+    match code {
+        KeyCode::Left => Some(true),
+        KeyCode::Right => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -9762,7 +9740,7 @@ fn run_core(
             _ => redraw = false,
         }
         if let Some(previous_folds) = previous_folds {
-            if let Some(offset) = nav.app.folded.difference(&previous_folds).next().copied() {
+            if let Some(offset) = nav.app.folded.newly_folded(&previous_folds) {
                 let heading_line = heading_source_line(&nav.app, offset);
                 nav.fold_return = Some(FoldReturn {
                     heading_line,
@@ -9770,8 +9748,7 @@ fn run_core(
                     visual_row: previous_mark.map_or(0, |mark| mark.visual_row),
                     screen_offset: previous_screen_offset,
                 });
-            } else if let Some(offset) = previous_folds.difference(&nav.app.folded).next().copied()
-            {
+            } else if let Some(offset) = nav.app.folded.newly_opened(&previous_folds) {
                 let heading_line = heading_source_line(&nav.app, offset);
                 if let Some(saved) = nav
                     .fold_return
@@ -9840,6 +9817,7 @@ mod tests {
         JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
         WordCase, HEADER_ROWS,
     };
+    use crate::folds::Folds;
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use crate::tui::motion::{OutlineMotion, PointMotion};
     use chrono::{Datelike, Local, TimeZone};
@@ -11015,7 +10993,7 @@ mod tests {
             Default::default(),
         ));
         assert!(highlighted(&mut app), "shown drawers");
-        let folded: HashSet<usize> = [0].into();
+        let folded = Folds::from([0]);
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             source,
@@ -11622,7 +11600,7 @@ mod tests {
         assert_eq!(partial.outline[search.origin_candidate].offset, b1 + start);
         assert_eq!(
             search.origin_folded.as_ref().unwrap(),
-            &std::collections::HashSet::from([b1 + start])
+            &Folds::from([b1 + start])
         );
     }
 
@@ -11636,7 +11614,7 @@ mod tests {
         app.set_fold(Some(false));
         app.adopt_stage(App::new(&source, Path::new("x.org"), 80, 24));
         let two = outline_offset(&app, "Two");
-        assert_eq!(app.folded, HashSet::from([two]));
+        assert_eq!(app.folded, Folds::from([two]));
     }
 
     #[test]
@@ -12591,7 +12569,7 @@ mod tests {
             80,
             12,
             true,
-            HashSet::new(),
+            Folds::new(),
         );
         app.cursor = app
             .view
@@ -12825,6 +12803,106 @@ mod tests {
         assert!(markdown.folded.is_empty());
     }
 
+    const LEVELS_ORG: &str = "* One\none body\n** Two\ntwo body\n:PROPERTIES:\n:X: y\n:END:\n\
+                              *** Three\nthree body\n* Other\nother body\n";
+
+    #[test]
+    fn content_and_level_startup_show_headings_without_bodies() {
+        let shown = |keyword: &str| {
+            let app = App::new(
+                &format!("#+STARTUP: {keyword}\n{LEVELS_ORG}"),
+                Path::new("levels.org"),
+                80,
+                24,
+            );
+            (plain_rows(&app).join("\n"), app.show_drawers)
+        };
+        let (text, _) = shown("content");
+        for heading in ["One …", "Two …", "Three …", "Other …"] {
+            assert!(text.contains(heading), "{heading} missing:\n{text}");
+        }
+        assert!(!text.contains("body"), "{text}");
+        let (text, _) = shown("show2levels");
+        assert!(text.contains("One …") && text.contains("Two ⤷"), "{text}");
+        assert!(!text.contains("Three") && !text.contains("body"), "{text}");
+        let (text, _) = shown("show3levels");
+        assert!(text.contains("Two …") && text.contains("Three ⤷"), "{text}");
+        assert!(!text.contains("body"), "{text}");
+        // showeverything opens drawers as `d` does; showall leaves them.
+        let (text, drawers) = shown("showeverything");
+        assert!(drawers && text.contains(":X: y") && text.contains("three body"));
+        let (text, drawers) = shown("showall");
+        assert!(!drawers && !text.contains(":X: y") && text.contains("three body"));
+    }
+
+    #[test]
+    fn visibility_content_hides_bodies_below_one_heading() {
+        let source = "* Top\n:PROPERTIES:\n:VISIBILITY: content\n:END:\ntop body\n\
+                      ** Kid\nkid body\n* Other\nother body\n";
+        let app = App::new(source, Path::new("content.org"), 80, 24);
+        let text = plain_rows(&app).join("\n");
+        assert!(text.contains("Top …") && text.contains("Kid …"), "{text}");
+        assert!(!text.contains("top body") && !text.contains("kid body"));
+        assert!(text.contains("other body"), "{text}");
+    }
+
+    #[test]
+    fn ret_opens_a_hidden_body_and_then_folds_the_subtree() {
+        let mut app = App::new(
+            &format!("#+STARTUP: content\n{LEVELS_ORG}"),
+            Path::new("levels.org"),
+            80,
+            24,
+        );
+        let one = outline_offset(&app, "One");
+        app.select_heading(one);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let text = plain_rows(&app).join("\n");
+        // The body shows; the children keep their hidden bodies.
+        assert!(
+            text.contains("one body") && text.contains("Two …"),
+            "{text}"
+        );
+        assert_eq!(app.folded.get(one), None);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Subtree));
+        assert!(!plain_rows(&app).join("\n").contains("Two"));
+        // Left on a hidden body folds the subtree; Right opens it.
+        let two = outline_offset(&app, "Two");
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        app.select_heading(two);
+        app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(two), None);
+    }
+
+    #[test]
+    fn line_search_opens_only_the_hidden_body_holding_the_match() {
+        let mut app = App::new(
+            &format!("#+STARTUP: content\n{LEVELS_ORG}"),
+            Path::new("levels.org"),
+            80,
+            24,
+        );
+        let (one, two, three) = (
+            outline_offset(&app, "One"),
+            outline_offset(&app, "Two"),
+            outline_offset(&app, "Three"),
+        );
+        app.start_search(1);
+        for ch in "three body".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(app.view.text.contains("three body"));
+        assert_eq!(app.folded.get(three), None);
+        // Its ancestors' bodies stay hidden: they do not hold the match.
+        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Body));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Body));
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Body));
+    }
+
     #[test]
     fn alt_right_folds_every_child_and_alt_left_unfolds_every_depth() {
         let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
@@ -12832,7 +12910,7 @@ mod tests {
         let [one, deep, two] = ["Alpha one", "Deep", "Alpha two"].map(|t| outline_offset(&app, t));
         app.select_heading(alpha);
         alt(&mut app, KeyCode::Right);
-        assert_eq!(app.folded, HashSet::from([one, deep, two]));
+        assert_eq!(app.folded, Folds::from([one, deep, two]));
         let text = plain_rows(&app).join("\n");
         for shown in ["alpha body", "Alpha one", "Alpha two", "beta body"] {
             assert!(text.contains(shown), "{shown} hidden:\n{text}");
@@ -12843,7 +12921,7 @@ mod tests {
         assert_eq!(app.heading_at_cursor().unwrap().offset, alpha);
 
         // Unfolding reaches every depth, and opens the heading itself.
-        app.folded = HashSet::from([alpha, deep]);
+        app.folded = Folds::from([alpha, deep]);
         app.reflow(app.width, app.height);
         app.select_heading(alpha);
         alt(&mut app, KeyCode::Left);
@@ -12859,7 +12937,7 @@ mod tests {
         // Plain arrows keep folding only the heading at point.
         app.select_heading(alpha);
         app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
-        assert_eq!(app.folded, HashSet::from([alpha]));
+        assert_eq!(app.folded, Folds::from([alpha]));
         app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
         assert!(app.folded.is_empty());
     }
@@ -12867,7 +12945,7 @@ mod tests {
     #[test]
     fn alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading() {
         let mut app = App::new(CHILD_FOLD_ORG, Path::new("children.org"), 80, 24);
-        let every: HashSet<_> = app.outline.iter().map(|item| item.offset).collect();
+        let every: Folds = app.outline.iter().map(|item| item.offset).collect();
         let gamma = outline_offset(&app, "Gamma");
         app.select_heading(gamma);
         alt(&mut app, KeyCode::Right);
@@ -12920,7 +12998,7 @@ mod tests {
             .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
             .unwrap();
         assert_eq!(show_drawers, app.show_drawers);
-        assert_eq!(folded, HashSet::from([inner, second]));
+        assert_eq!(folded, Folds::from([inner, second]));
         assert_eq!(anchor, Some(1));
         app.folded = folded;
         assert!(app
@@ -13779,7 +13857,7 @@ mod tests {
         let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]]. |\n";
         let app = App::new(source, Path::new("routes.org"), 70, 24);
         assert_eq!(
-            super::visible_link_targets(source, &HashSet::new(), false),
+            super::visible_link_targets(source, &Folds::new(), false),
             vec!["#sec:proof"]
         );
         assert_eq!(app.links.len(), 1);
@@ -13792,7 +13870,7 @@ mod tests {
         let source = "* Routes\n#+begin_center\n| Result | [[#proof][the proof]] | [[#empty][]] |\n#+end_center\n#+begin_src sh\necho [[#other][another proof]]\n#+end_src\n";
         let app = App::new(source, Path::new("routes.org"), 90, 24);
         assert_eq!(
-            super::visible_link_targets(source, &HashSet::new(), false),
+            super::visible_link_targets(source, &Folds::new(), false),
             vec!["#proof", "#empty", "#other"]
         );
         assert_eq!(app.links.len(), 3);
@@ -13911,7 +13989,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn link_scan_skips_math_in_linear_time() {
         let source = "* Math\n\\[\n[[#inside]]\n\\]\nAfter [[#outside][out]].\n";
         assert_eq!(
-            super::visible_link_targets(source, &HashSet::new(), false),
+            super::visible_link_targets(source, &Folds::new(), false),
             ["#outside"]
         );
         // One math kind absent used to make each step rescan to the end.
@@ -13921,7 +13999,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         }
         large.push_str("[[#end][end]]\n");
         let started = std::time::Instant::now();
-        let targets = super::visible_link_targets(&large, &HashSet::new(), false);
+        let targets = super::visible_link_targets(&large, &Folds::new(), false);
         assert_eq!(targets, ["#end"]);
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
@@ -14622,7 +14700,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let source = "* Walkthrough\n(ref:outside)\n#+BEGIN_SRC sh -n -r\nif today; then # (ref:is_on_sample_day)\n  echo yes\nfi\n#+END_SRC\nSee [[(is_on_sample_day)]].\n#+begin_example\nA second line (ref:example_line)\n#+end_example\n";
         let path = Path::new("example.org");
         assert_eq!(
-            super::visible_link_targets(source, &HashSet::new(), false),
+            super::visible_link_targets(source, &Folds::new(), false),
             vec!["(is_on_sample_day)"]
         );
         for (link, line) in [("(is_on_sample_day)", 4), ("(example_line)", 10)] {
@@ -15403,7 +15481,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     #[test]
     fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
         let source = include_str!("../examples/link-test/links.org");
-        let links = super::visible_link_targets(source, &std::collections::HashSet::new(), false);
+        let links = super::visible_link_targets(source, &Folds::new(), false);
         for target in [
             "id:ov-link-local",
             "file:examples/link-test/other.org::*Remote target",
