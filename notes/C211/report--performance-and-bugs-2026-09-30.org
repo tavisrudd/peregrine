@@ -1,0 +1,551 @@
+#+title: Performance and bug review — 2026-09-30
+#+date: 2026-09-30
+#+TODO: TODO | DONE
+
+* Scope and priority
+:PROPERTIES:
+:ID:       org:01a0f2f9-bba7-7f2a-88c6-3bd22244b06f
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Reviewed revision =05595011663bb4eed3366410e3d1407506d5a608=. Review only;
+no application changes or performance improvement claims. The source is
+unchanged from =4afba85=; the intervening commits allocate and describe C211.
+Read the drawing/input, source outline, matcher, picker/preview, navigation,
+document renderer/scanner and worker paths. This is a targeted audit, not an
+exhaustive proof of correctness.
+
+Twelve findings follow. R1–R5 have executable correctness reproductions.
+R6–R9 have source-derived complexity and isolated diagnostic evidence.
+R10–R12 are confirmed implementation costs/lifecycle gaps whose practical
+latency or memory impact still needs measurement. P1 means address promptly;
+P2 means ordinary remediation; P3 means measure before prioritizing.
+
+Recommended order:
+
+1. R1: remove the process-aborting recursive JSON traversal.
+2. R2–R5: fix definition exclusions, full navigation names, source CLI
+   narrowing and byte-encoded definition snippets. These are small changes
+   with direct correctness tests.
+3. R6–R8: remove quadratic scans and regex range conversion. R7 also offers
+   inexpensive per-match allocation removal.
+4. R9–R10: compact outline ancestry and cancel obsolete outline jobs.
+5. R11–R12: measure row-indexed link lookup and active-worker-only polling.
+   In parallel planning, use existing C172 for matcher reuse and C209/C210
+   for renderer passes rather than creating competing implementations.
+
+* TODO R1 — P1: JSON outline stack overflow
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbaf-7e2a-8fba-7b25d56122b1
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/source_outline/data.rs][json_children]], lines 98–145;
+[[file-rev:0559501:src/tui/source_view.rs][SourceView::open_in_mode]], lines 1403–1413;
+[[file-rev:0559501:src/tui/async_open.rs][spawn_named]], lines 264–271.
+
+Each JSON container recursively calls =json_children= on the outline worker's
+default thread stack. Generate valid JSON as ="[" * 4000 + "{}" + "]" * 4000=:
+only 8,002 bytes. Opening it with the freshly built debug binary's =--tui=
+prints =ov-source-outline ... has overflowed its stack= and =fatal runtime
+error: stack overflow, aborting=. The entire viewer terminates, not just the
+outline operation. At 54×30 tmux records a dead pane with signal 6. Reproduced
+at 100×30 as well; both screenshots were inspected.
+
+The same binary's CLI =--tree= succeeds at this depth on its main thread.
+That distinction explains why a parser unit test on the test runner's stack
+can miss the TUI crash. Release-build failure depth was not measured.
+
+Remedy: traverse JSON with explicit heap frames/tree cursors, as the
+declaration walker already does. A larger fixed stack only moves the failure
+depth, and =catch_unwind= does not recover a Rust stack-overflow abort.
+Also address R9's path copying rather than replacing recursion with equally
+expensive heap ancestry copies.
+
+Regression: exercise nested input in a subprocess using the actual worker
+stack, asserting that the viewer survives and produces a usable outline or
+an explicit bounded fallback. Cover objects as well as arrays.
+
+Evidence: =deep-tui.json=, =deep-phone.json=, =deep-tui.png=,
+=deep-phone.png= in the receipt directory below. New crash finding;
+related design debt is C44, not a duplicate of its existing Rust RSS finding.
+
+* TODO R2 — P2: Definition exclusion precedence
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbb4-7089-87fb-6abb4e376ec0
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui/xref.rs][search]], lines 205–227.
+
+The command supplies =--glob=!target/**=, =!node_modules/**= and =!result/**=
+before the mode's positive file globs. A later matching positive glob wins
+in ripgrep. For Rust, the following =--glob=*.rs= therefore admits generated
+Rust files in =target/= despite the explicit exclusion.
+
+Reproduction: a small project containing =a.rs= and =target/generated.rs=,
+both with =fn needle() {}=. With the current argument order, ripgrep returns
+both. Swapping the positive and negative glob order returns only =a.rs=.
+This holds with a relative or absolute search root. In the actual TUI,
+=M-.= on =needle= shows =target/generated.rs= in the definition panel at
+100×30 and 54×30; screenshots inspected.
+
+Impact: wrong definition candidates and unnecessary traversal of potentially
+large build/dependency directories. =--max-filesize=2M= and a result limit
+do not bound the number of files walked before useful matches appear.
+
+Remedy: append exclusions after the mode's inclusion globs, and make the
+intended rule cover nested build directories too, e.g. =!**/target/**=.
+Keep file-type inclusion rules in the mode loader. Test the actual constructed
+command against root and nested excluded directories, including ignored and
+non-ignored files; avoid a test that only compares a vector of arguments.
+
+Evidence: =xref-rg.json=, =xref-globs.json=, =xref-tui.json=,
+=xref-wide.png=, =xref-phone.png=. No matching open remediation found.
+
+* TODO R3 — P2: Truncated navigation identity
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/source_outline/data.rs][compact / Entry::named]],
+lines 15–43, JSON key handling at 121–124, =toml_pair= at 159–166, and
+array-entry names at 77–94 and 191–210.
+
+=compact= keeps 72 characters plus an ellipsis, then =Entry::named= uses that
+shortened display text as the symbol's actual =name=. Full names can no
+longer resolve; two distinct sibling keys with the same first 72 characters
+become indistinguishable even with their parent path supplied. Named JSON
+array entries and TOML array-table aliases are shortened similarly.
+
+Confirmed: a JSON object key of 73 =K= characters with an object value is
+not found by =--plain --zoom --jump FULL_KEY= (exit 2). Its shortened label
+does resolve. A TOML key of 73 =K= characters fails in the same way. Two JSON
+sibling keys with a shared 73-character prefix and different final letters
+give an ambiguous shortened symbol name.
+
+Remedy: preserve the complete decoded identifier in =name=/=aliases= and
+truncate only =label=. Qualified identity should likewise be separate from
+display text. Use the existing shared resolver rather than mode-specific
+navigation behavior. Tests: long identifiers, prefix collisions, parent
+paths, escaped JSON keys and long array-entry aliases.
+
+Evidence: =cli-repros.json= and =extra-cli-repros.json=. New correctness
+finding; R9 is related representation work, not a prerequisite for this fix.
+
+* TODO R4 — P2: Source CLI narrowing
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/cli.rs][source print/tree branch]], lines 188–243;
+compare [[file-rev:0559501:src/tui/source_view.rs][VisibleLines::rebuild]], lines 65–74.
+
+Source =--zoom --plain= computes the end from the next outline entry at the
+same or shallower depth, or EOF, instead of the selected symbol's =end_line=.
+This prints comments and unrelated code after a function's closing brace.
+For the last nested declaration, it can include the remainder of its parent.
+Line selection also tests only the start, so a line outside any declaration
+can select an earlier declaration.
+
+Confirmed fixtures:
+
+#+begin_src rust
+fn first() {
+    let a = 1;
+}
+
+// OUTSIDE FIRST FUNCTION
+fn second() {}
+#+end_src
+
+=--plain --zoom --jump 1= includes the outside comment. For =fn outer() {
+fn inner() {} ... }=, jumping to =inner= includes the statements after it and
+the outer closing brace. The TUI already narrows to the inclusive
+=symbol.end_line=.
+
+Additionally, =--tree= takes its branch before examining =--zoom= or
+=--jump=: =--tree --zoom --jump 1= prints both =first= and =second=.
+README promises that these flags print only the target subtree.
+
+Remedy: expose one mode-backed symbol selection/extent primitive shared by
+CLI and TUI. Require containment for a line target, print the declaration's
+inclusive source extent, and limit tree entries to the selected subtree.
+Test gaps, EOF, nested declarations and both print/tree flag combinations.
+
+Evidence: =cli-repros.json= and =extra-cli-repros.json=. No matching open
+remediation found. This also identifies duplicated narrowing behavior that
+should be merged rather than repaired with another bespoke implementation.
+
+* TODO R5 — P2: Byte-encoded definition snippets
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbc4-7fd5-9594-41fed1713e0c
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui/xref.rs][candidate_from_json]], lines 157–189.
+
+The decoder handles ripgrep's base64 =path.bytes= but requires
+=lines.text=. When a matched source line contains an invalid UTF-8 byte,
+ripgrep reports =lines.bytes= instead. The candidate is silently discarded,
+although its path and line number are valid and source loading deliberately
+displays text with a few stray bytes, replacing invalid bytes with =?=.
+
+Confirmed fixture: =b'fn needle() { /* \xff */ }\n'=. Ripgrep's JSON includes
+a match with base64 line bytes; the actual definition picker omits that file.
+The same panel does show the two UTF-8 matches from R2. The byte in a comment
+does not prevent the definition pattern from matching.
+
+Remedy: decode either line representation, convert bytes through the shared
+safe text/display rules, and retain the candidate. Add tests combining
+byte-encoded paths and snippets as well as ordinary =text= fields.
+
+Evidence: =xref-rg.json= and =xref-tui.json=. No matching open remediation
+found. This is distinct from the file-type binary filtering rule.
+
+* TODO R6 — P2: Quadratic block lookahead
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbc9-7e68-8e97-c6cecd9c10ad
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/org_scan.rs][OrgLines::block_closes]], lines 152–163;
+=OrgLines::next= at 262–269.
+
+For each apparent block opener the scanner looks ahead to EOF, the next
+heading or a matching end. If no end exists, it emits text and repeats that
+lookahead on the next opener. N repeated =#+begin_src rust= lines without an
+end or heading cause N(N−1)/2 later-line inspections for an O(N)-byte input.
+The shared scanner is used for block ranges, folds and structural lookups.
+
+Isolated =org_scan::structure= diagnostics (median of seven calls, ms):
+
+| Lines | Unclosed openers | Plain-line comparison |
+|-------+------------------+-----------------------|
+|  1000 |            8.598 |                 0.018 |
+|  2000 |           34.096 |                 0.037 |
+|  4000 |          136.265 |                 0.072 |
+
+The expected 4× growth per doubling is visible. This is scanner-only timing,
+not measured end-to-end frame latency or a release performance claim.
+
+Remedy: prepare matching-end/heading-boundary information once and reuse it,
+or perform a reverse pass per heading-delimited section. Preserve the rule
+that an unclosed opener is ordinary text and the rule that blocks only close
+on their own end kind. Reuse this one scanner/index across its consumers.
+Regression: malformed openers, mixed block kinds, heading boundaries and a
+bounded-work large-input diagnostic; compare release control/candidate before
+landing. Ordinary single blocks still need a linear scan.
+
+Evidence: =probe.rs= and =scaling.json=. C209/C210 cover whole-document pass
+fusion; this is an additional quadratic behavior inside an existing pass.
+
+* TODO R7 — P2: Quadratic regex positions
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbcf-7597-a074-6e8ab6f9c644
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui/orderless.rs][Style::Regex range output]],
+lines 323–344; [[file-rev:0559501:src/tui/search_ui.rs][draw_line_result]], lines 370–390.
+
+Each regex match converts byte offsets to character offsets using
+=text[..offset].chars().count()= twice. M matches across L characters cost
+O(M×L) for conversion alone: the default regex query =.= on an L-character
+line is O(L²). Each match also builds a fresh =Vec= of capture groups.
+=draw_line_result= computes ranges on the entire result line before clipping
+to the terminal width, so a phone-width search panel still pays for a long
+source line it cannot display.
+
+Isolated range generation on ="é".repeat(L)=, median seven calls, ms:
+
+| Characters | Regex =.= | Literal comparison |
+|------------+-----------+--------------------|
+|       4000 |     7.484 |              0.109 |
+|       8000 |    18.120 |              0.218 |
+|      16000 |    48.747 |              0.439 |
+
+The source proves the repeated prefix scans; these diagnostic wall times
+include debug-profile regex dependencies and are not release frame timings.
+The literal comparison establishes a separate linear path, not a candidate
+implementation speedup.
+
+Remedy: convert positions with a monotonic byte/character cursor or a single
+reused index, allowing for overlapping/nested capture groups. Iterate capture
+groups without a fresh per-match vector. Bound presentation range work to
+the visible text while preserving full candidate matching; changes belong
+in the shared matcher and result drawing pipeline. Cache the compiled query
+as already requested by C172; that alone does not fix this range algorithm.
+
+Regression: multibyte text, overlapping/nested capture groups, zero-width
+matches, long lines at 54/100 columns and allocation counting on warm range
+output. Future acceptance needs the source-scroll/picker harness and release
+comparison, not these standalone timings.
+
+Evidence: =probe.rs= and =scaling.json=. Extends C172 with a separate
+algorithmic issue.
+
+* TODO R8 — P2: Quadratic TOML parents
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbd4-7e16-a92f-dad05001f9cd
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/source_outline/data.rs][toml]], lines 217–235.
+
+Every new table searches all prior tables backward for a strict-prefix
+parent. For independent =[table0]=, =[table1]=, ... all paths have length
+one, so no parent can match and every previous entry is visited. T flat
+tables require T(T−1)/2 comparisons despite having no nesting.
+
+Diagnostic timings for the outline walk with tree-sitter parsing outside
+the measured region, median seven calls:
+
+| Tables | Prior-table comparisons | Walk ms |
+|--------+-------------------------+---------|
+|   2000 |               1,999,000 |   4.257 |
+|   4000 |               7,998,000 |  10.926 |
+|   8000 |              31,996,000 |  32.774 |
+
+Fixed/linear allocation and traversal costs remain in these times; the
+quadratic comparison count is derived directly from the loop. This runs in
+a background outline task, delaying outline/navigation readiness rather
+than necessarily blocking a frame.
+
+Remedy: index table paths to their latest enclosing table and probe proper
+prefixes, with cost bounded by path depth instead of all earlier tables.
+Preserve TOML array-table ownership: an earlier sibling with the same path
+is not a parent. Test many flat tables, skipped parent tables, interleaved
+array entries and descendant extent updates.
+
+Evidence: =probe.rs= and =scaling.json=. New algorithmic finding.
+
+* TODO R9 — P2: Repeated outline ancestry
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbd9-7042-9421-a605cfcaa817
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/source_outline/data.rs][push / json_children]],
+lines 58–62, 123–124 and 143–144;
+[[file-rev:0559501:src/source_outline.rs][declarations]], lines 273–278;
+[[file-rev:0559501:src/tui.rs][outline_items]], lines 1142–1151.
+
+Each symbol stores the complete parent display path again; JSON also clones
+it into each active recursive frame. For the nested array fixture, each
+depth adds =[0]= and = / = to every descendant path. The retained
+=Symbol.qualified= byte count alone is exactly 3D²:
+
+| Depth | Source bytes | Sum of qualified-path bytes |
+|-------+--------------+-----------------------------|
+|   500 |        1,002 |                     750,000 |
+|  1000 |        2,002 |                   3,000,000 |
+|  2000 |        4,002 |                  12,000,000 |
+
+These are exact field-length totals, not RSS measurements. They exclude
+capacity slack, names/labels, tree-sitter storage and temporary copies.
+Declaration outlines also join every ancestor per node; Org outline items
+retain cloned ancestor segments plus a joined path. All share the same
+O(sum of ancestor-path lengths) representation cost.
+
+Remedy: dense entries with parent indices and own-name spans in a packed
+text arena. Assemble/cache display paths for visible entries; match path
+segments against ancestry without persisting full copies for every entry.
+Keep buffer outline capabilities small so header, imenu, links and trees
+use the same representation. Measure startup, imenu filtering and memory;
+do not trade quadratic storage for quadratic path assembly on every redraw.
+
+Evidence: =probe.rs= and =scaling.json=. This extends C44's existing Rust
+outline memory finding with an exact JSON mechanism and shared Org debt;
+route representation remediation through C44 rather than treating it as an
+unrelated optimization. R1's recursion fix alone does not remove this cost.
+
+* TODO R10 — P2: Detached outline jobs
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui/source_view.rs][SourceView::open_in_mode]],
+lines 1403–1413; [[file-rev:0559501:src/tui/async_open.rs][spawn_named]], lines 264–271;
+[[file-rev:0559501:src/tui/source_view.rs][prepare_outline]], lines 894–927.
+
+The source view starts a detached =ov-source-outline= thread that owns an
+=Arc= of the complete bytes. Its handle is not retained; it has no permit,
+deadline or cancellation checks. Dropping the view drops the result receiver
+but does not stop parsing or preparation: the failed send happens only when
+all the work is complete. Cancellation of an enclosing open/preview job
+does not reach this separately spawned thread.
+
+Trigger: rapid source previews followed by Esc/C-g, preview-cache eviction
+or buffer disposal before the outlines finish. Each abandoned job retains
+source bytes and parse/intermediate storage and continues CPU work for a
+result nobody can install. N abandoned jobs perform N full parses; retained
+memory includes the sum of their file sizes, not just the current preview.
+Views retained in the buried-buffer list may still consume their results
+later. Lifecycle confirmed from code; a concurrent preview stress/RSS
+measurement was not performed.
+
+Remedy: retain a =WorkerJob= owned by the buffer/view, pass its permit through
+symbol parsing and outline preparation, and poll it in bounded work units.
+Arrange parser cancellation as well as cancellation of the Rust traversal;
+discarding a result only after parsing is insufficient. Test cancellation
+with a deterministic worker barrier and verify no install after disposal.
+Before measuring speed, exercise large-list typing, Esc/C-g and point
+stability as the picker performance rules require.
+
+Overlap: C106 covers cancellable document rendering, not this detached
+source-outline lifecycle. Share the cancellation primitives instead of
+introducing another worker mechanism.
+
+* TODO R11 — P3: Whole-document hover lookup
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbe4-74b3-b751-53e987c4fe74
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui.rs][App::link_hit_at]], lines 4644–4655;
+=link_hits= at 5830–5945.
+
+After checking the screen bounds, the hit test uses =self.links.iter().find=
+over all rendered links. A blank row or late-document hit visits nearly
+every entry, even though =link_hits= builds the list in row order. Mouse
+motion therefore costs O(all links) rather than O(links on this row).
+
+Fermi example: 100,000 link spans and 60 hover events/s give up to six
+million entry tests/s. This is an event-count estimate, not measured latency.
+The source view already works over visible link rows.
+
+Remedy: binary-search/partition the ordered row range, then inspect that
+row's links. Expose the lookup through the shared buffer link capability as
+part of C145/C179's duplicate-hover consolidation. Test folded/wrapped links,
+wide glyph columns and blank rows; measure hover over an early and a late
+page before prioritizing. Keep row ordering explicit and asserted.
+
+No isolated timing collected. Existing hover consolidation cards overlap;
+this records the additional lookup cost for that work.
+
+* TODO R12 — P3: Whole-document highlight polling
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbe9-7657-b0d3-b1d0b6620618
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+Location: [[file-rev:0559501:src/tui.rs][App::poll_code_highlighting]], lines 2845–2855;
+=waiting_for_code_highlighting= at 2880–2889, corresponding preview methods
+at 576–590, and idle worker checks at 9316–9324.
+
+Polling scans the entire =Vec<Option<CodeHighlightCache>>=, including unused
+offscreen slots and completed caches. The waiting query can scan it again.
+Starting highlighting only for visible/margin blocks is good, but these
+bookkeeping scans still scale with the document's block count on each check.
+
+For B blocks and one outstanding worker, polling is O(B), although useful
+work concerns one worker. A waiting loop with a 16 ms event poll can repeat
+roughly 60 times/s; 100,000 blocks imply millions of slot visits/s. This is
+a source-based estimate; no end-to-end latency measurement was collected.
+The separate 1 ms style-hold path does not establish this polling rate.
+
+Remedy: retain a compact set of active/pending cache indices and an explicit
+waiting count, removing completed workers from the set. Reuse the mechanism
+for the viewport preview. Preserve offscreen cache ownership/invalidation
+and compare large-many-block documents in the draw harness with allocation
+counting. C82 addresses whole-block highlight latency; this is the metadata
+polling cost, not a claim that every offscreen block is highlighted.
+
+* Existing debt
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbee-785d-962c-b6170ab3b9a9
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+- [[file-rev:0559501:notes/C172/index.org][C172]]: compiled matchers and range scratch
+  are rebuilt in redraw paths. Reuse one matcher per query; R7 separately
+  fixes the range conversion algorithm.
+- [[file-rev:0559501:notes/C43/index.org][C43]]: UI-thread document loads and
+  whole-document isearch per keystroke. Source =refresh_search=, lines
+  2158–2177 in [[file-rev:0559501:src/tui/source_view.rs][source_view.rs]], likewise
+  scans the complete narrowed range on each query change. Retaining a
+  compiled matcher saves setup but does not remove that O(text) input work.
+- [[file-rev:0559501:notes/C111/index.org][C111]]: large file listing ownership,
+  duplicated paths/labels and filtering design already have detailed
+  measurements and a packed-index proposal. No new whole-list memory claim
+  was measured in this review.
+- [[file-rev:0559501:notes/C209/index.org][C209]] and
+  [[file-rev:0559501:notes/C210/index.org][C210]]: second Org parse, whole-text passes,
+  table-cell double rendering, per-line strings and output copies are
+  already carded. The active fused-render spike remains separate.
+- [[file-rev:0559501:notes/C82/index.org][C82]]: whole code-block highlighting before
+  visible output is useful independent work. Some cache-reuse work has
+  already landed, so its historical notes should not all be read as current
+  unfixed behavior.
+
+* Validation and replay
+:PROPERTIES:
+:ID:       org:01a0f2f9-bbf3-77b7-87b1-9369d547d217
+:ADDED:    [2026-09-30 Wed 08:40]
+:END:
+
+The freshly built debug binary matches the reviewed source. Checks passed:
+=cargo fmt --check=, =scripts/guarded-cargo test --workspace=, and
+=scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings=.
+No production regression tests were added in this review-only task.
+
+Bulk evidence is in =/home/tavis/.cache/org-view/review-c211/=. That directory
+contains =provenance.json= (revision, debug binary hash, compiler and source
+hashes), =fixtures/=, the CLI/ripgrep/terminal receipts named above, four
+inspected screenshots, and =probe.rs=, =compile.json= and =scaling.json=.
+Private tmux server =ov-review-c211= was stopped after each check;
+no browser/editor was opened.
+
+Compiler: =rustc 1.93.1 (01f6ddf75 2026-02-11)=. The probe imports the actual
+unchanged scanner, matcher and data-outline modules; its support definitions
+mirror the used production types. An unused TODO-keyword helper deliberately
+panics if called. Probe compilation uses =rustc -O= with existing
+debug-profile dependency rlibs, so these are isolated algorithm diagnostics,
+not retained release-binary acceptance measurements. CPU 18 was used through
+=taskset= under =choom -n 1000=. Load recorded with the scaling receipt:
+1.50 / 1.07 / 0.90. Each timed scanner/matcher/TOML case has one discarded
+warm-up and seven calls; JSON field totals use one call, not seven.
+
+No candidate implementation exists; no A/B, A/A null, instruction-counter,
+allocation-counter, peak-RSS or frame-miss result is claimed. Those are
+required for accepting future changes under
+[[file-rev:0559501:performance.org][performance.org]]. The exact
+loop counts and retained field lengths establish the design problems; wall
+times only help size the diagnostic inputs.
+
+Replay from this checkout/revision with the retained receipt directory:
+
+#+begin_src sh
+CARGO_BUILD_JOBS=6 scripts/guarded-cargo build
+choom -n 1000 -- python3 - <<'PY'
+import json, pathlib, subprocess
+receipt = pathlib.Path.home() / '.cache/org-view/review-c211'
+subprocess.run(json.loads((receipt / 'compile.json').read_text()), check=True)
+for kind, sizes in [('scanner', [1000, 2000, 4000]),
+                    ('regex', [4000, 8000, 16000]),
+                    ('toml', [2000, 4000, 8000]),
+                    ('json', [500, 1000, 2000])]:
+    for size in sizes:
+        subprocess.run(['choom', '-n', '1000', '--', 'taskset', '-c', '18',
+                        str(receipt / 'probe'), kind, str(size), '7'], check=True)
+for filename in ['cli-repros.json', 'extra-cli-repros.json']:
+    for case in json.loads((receipt / filename).read_text()):
+        run = subprocess.run(['target/debug/org-view',
+                              str(receipt / 'fixtures' / case['file']),
+                              *case['args']], capture_output=True)
+        print(case['file'], case['args'], run.returncode,
+              run.stdout[:200], run.stderr[:200])
+PY
+#+end_src
+
+The fixture definitions in the findings also allow independent reproduction
+if cached artifacts have been removed. For R2/R5 use the exact argument order
+in =xref::search= against =a.rs=, =target/generated.rs= and the byte-line file,
+then reverse the include/exclude order to isolate the exclusion bug. For R1
+open =fixtures/deep-4000.json= with =--tui= in a private tmux server at 100×30
+and 54×30, disable core dumps and retain the dead pane to inspect signal 6.
+Do not run the crash fixture inside the test runner process.

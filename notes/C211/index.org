@@ -44,12 +44,27 @@ cards rather than presenting known debt as new findings.
   overlap. Distinguish confirmed bugs from unmeasured performance candidates.
 - No implementation, deployment, push or remediation in this task.
 
-* TODO Performance and bug audit
+* DONE Performance and bug audit
 :PROPERTIES:
 :ID:       org:01a0f2de-cca1-7b2d-8e16-86e7209bbfd8
 :ADDED:    [2026-09-30 Wed 08:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 08:42] \\
+  Agent: codex
+  Session-ID: 01a0f2dc-8acc-7210-afa8-25cbc19ed649
 :END:
 
 Review drawing and input, picker filtering and preview, source and outline
 indices, buffer navigation, document rendering, and worker lifecycle. Verify
 the strongest candidates and write the report with a recommended order.
+
+Results: [[id:org:01a0f2f9-bba7-7f2a-88c6-3bd22244b06f][the dated review]] records twelve
+prioritized findings, including a reproduced JSON worker stack overflow,
+definition exclusions and decoding bugs, truncated symbol identity, source
+CLI narrowing errors, three quadratic algorithms and repeated outline paths.
+It distinguishes diagnostic evidence from unmeasured candidates, gives
+reproduction and remediation guidance, and cross-references existing cards.
+Application code is unchanged. Formatting, workspace tests, clippy and the
+card check pass; terminal reproductions were inspected at desktop and phone
+widths. Receipts are retained under =~/.cache/org-view/review-c211/=.
