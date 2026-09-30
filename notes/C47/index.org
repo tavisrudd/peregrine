@@ -125,10 +125,15 @@ by this work, so a second run with twelve scroll rounds
 (=20260929T220923-c47-confirm-scroll2=) checked that 1 µs: a wash in both
 directions.
 
-* TODO Log the link being opened
+* DONE Log the link being opened
 :PROPERTIES:
 :ID:       org:01a0ed9e-7ade-7401-828e-6ba6b685cbf0
 :ADDED:    [2026-09-29 Tue 07:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Every link-open path writes the target to =*log*=: the URL or file shown in
@@ -136,4 +141,13 @@ the modal, the answer (opened, declined or timed out) and the opener's
 result, for example =INFO Opening https://example.com/x in browser= followed
 by =INFO Opened …= or =ERROR Opener exited with status 2=. Internal links,
 file links and editor opens log their target the same way.
+
+Each click that follows or opens a link records a typed =EntryKind::Link=
+(target and =LinkEvent=) in both the Org and the source view click paths;
+the confirmation's answer is logged where it is settled, and the opener's
+exit failures already arrive as =ERROR= notices. Left out: the document
+view's own link click inside =App= (used where the window loop does not
+take the click) still records only its echo message, and hovering a link
+logs its target as an =INFO= notice through the echo area, which predates
+this card.
 

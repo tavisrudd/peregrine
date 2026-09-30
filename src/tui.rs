@@ -85,7 +85,7 @@ use keymap::{
     Resolution as KeyResolution,
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
-use message_log::MessageLog;
+use message_log::{LinkEvent, MessageLog};
 use motion::{
     entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
@@ -6979,22 +6979,70 @@ fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io:
     Ok(count)
 }
 
-/// Close an answered confirmation: a Yes does what it asked; every answer
-/// leaves its outcome in the echo area.
-fn settle_confirmation(nav: &mut Navigation, confirmation: Confirmation, answer: Answer) {
+/// Whether `link` is a web link, which opens in the browser after the
+/// confirmation window.
+fn is_web_link(link: &str) -> bool {
+    link.starts_with("https://") || link.starts_with("http://")
+}
+
+/// Ask in the confirmation window whether to open `url` in the browser.
+/// The window takes the echo area's place, so the link's hover echo goes.
+fn ask_to_open_url(
+    nav: &mut Navigation,
+    overlay: &mut Overlay,
+    messages: &mut MessageLog,
+    url: String,
+) {
+    set_echo(&mut nav.app, nav.source_view.as_mut(), None);
+    messages.push_link(&url, LinkEvent::AskBrowser);
+    *overlay = Overlay::Confirm(Confirmation::new(
+        ConfirmAction::OpenUrl(url),
+        Instant::now(),
+    ));
+}
+
+/// Close an answered confirmation: a Yes does what it asked. Every answer
+/// is logged with its target and leaves its outcome in the echo area.
+fn settle_confirmation(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    confirmation: Confirmation,
+    answer: Answer,
+) {
     let target = confirmation.shown_target().to_owned();
-    let status = match (confirmation.into_action(), answer) {
-        (ConfirmAction::OpenUrl(url), Answer::Yes) => match external::open_url(&url) {
-            Ok(()) => format!("Opened {target}"),
-            Err(error) => format!("Browser open failed: {error}"),
-        },
-        (ConfirmAction::OpenUrl(_), Answer::No) => "Browser link cancelled".to_owned(),
-        (ConfirmAction::OpenUrl(_), Answer::TimedOut) => format!(
-            "Browser link cancelled: no answer in {} s",
-            confirm::TIMEOUT.as_secs()
-        ),
+    let opened = match (confirmation.into_action(), answer) {
+        (ConfirmAction::OpenUrl(url), Answer::Yes) => Some(external::open_url(&url)),
+        (ConfirmAction::OpenUrl(_), Answer::No | Answer::TimedOut) => None,
     };
+    let (event, status) = confirmation_outcome(&target, answer, opened);
+    messages.push_link(&target, event);
+    // The entry above records the outcome; no INFO copy of the echo.
+    messages.mark_echo_logged(&status);
     set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
+}
+
+/// The `*log*` event and the echo message of a confirmation's `answer`;
+/// `opened` is the opener's start result after a Yes.
+fn confirmation_outcome(
+    target: &str,
+    answer: Answer,
+    opened: Option<io::Result<()>>,
+) -> (LinkEvent, String) {
+    match (answer, opened) {
+        (Answer::Yes, Some(Err(error))) => (
+            LinkEvent::Failed(error.to_string()),
+            format!("Browser open failed: {error}"),
+        ),
+        (Answer::Yes, _) => (LinkEvent::Opened, format!("Opened {target}")),
+        (Answer::No, _) => (LinkEvent::Declined, "Browser link cancelled".to_owned()),
+        (Answer::TimedOut, _) => (
+            LinkEvent::TimedOut,
+            format!(
+                "Browser link cancelled: no answer in {} s",
+                confirm::TIMEOUT.as_secs()
+            ),
+        ),
+    }
 }
 
 /// The minor modes whose maps are active, innermost last: the overlay's,
@@ -8112,7 +8160,12 @@ fn run_core(
                 Tick::Changed => redraw = true,
                 Tick::Expired => {
                     if let Some(confirmation) = overlay.take_confirmation() {
-                        settle_confirmation(&mut nav, confirmation, Answer::TimedOut);
+                        settle_confirmation(
+                            &mut nav,
+                            &mut messages,
+                            confirmation,
+                            Answer::TimedOut,
+                        );
                     }
                     redraw = true;
                 }
@@ -8872,7 +8925,7 @@ fn run_core(
             match response {
                 ConfirmResponse::Answer(answer) => {
                     if let Some(confirmation) = overlay.take_confirmation() {
-                        settle_confirmation(&mut nav, confirmation, answer);
+                        settle_confirmation(&mut nav, &mut messages, confirmation, answer);
                     }
                     redraw = true;
                     continue;
@@ -9299,6 +9352,7 @@ fn run_core(
             };
             if let Some((origin, link, external)) = clicked {
                 if external {
+                    messages.push_link(&link, LinkEvent::Editor);
                     let status = match follow_link_from_path(&origin, &link) {
                         Ok(()) => format!("Opened {link}"),
                         Err(error) => format!("Link failed: {error}"),
@@ -9307,14 +9361,12 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if link.starts_with("http://") || link.starts_with("https://") {
-                    overlay = Overlay::Confirm(Confirmation::new(
-                        ConfirmAction::OpenUrl(link),
-                        Instant::now(),
-                    ));
+                if is_web_link(&link) {
+                    ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
                     redraw = true;
                     continue;
                 }
+                messages.push_link(&link, LinkEvent::Follow);
                 if let Some(id) = link.strip_prefix("id:") {
                     follow_id_elsewhere(&mut nav, &mut messages, &origin, id, screen);
                     redraw = true;
@@ -9608,6 +9660,7 @@ fn run_core(
                     nav.app.update_hover(mouse);
                     if let Some(link) = nav.app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
+                            messages.push_link(&link, LinkEvent::Editor);
                             nav.app.echo_message = Some(match nav.app.follow_link(&link) {
                                 Ok(()) => format!("Opened {link}"),
                                 Err(error) => format!("Link failed: {error}"),
@@ -9618,6 +9671,7 @@ fn run_core(
                         let full_source = nav.document(source);
                         match internal_link(full_source, &nav.current_path, &link) {
                             Ok(Some(InternalLink::Here(target))) => {
+                                messages.push_link(&link, LinkEvent::Follow);
                                 let before = nav.app.current_mark();
                                 if nav.app.source_byte_base != 0
                                     || nav.app.source.len() != full_source.len()
@@ -9651,6 +9705,7 @@ fn run_core(
                                 continue;
                             }
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
+                                messages.push_link(&link, LinkEvent::Follow);
                                 let origin = nav.current_path.clone();
                                 follow_id_elsewhere(&mut nav, &mut messages, &origin, &id, screen);
                                 redraw = true;
@@ -9663,6 +9718,7 @@ fn run_core(
                             }
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&nav.current_path, &link) {
+                                    messages.push_link(&link, LinkEvent::Follow);
                                     if mode_for(&file.path).document().is_some() {
                                         if let Err(error) = nav.follow_document_link(
                                             &file,
@@ -9682,13 +9738,8 @@ fn run_core(
                                         redraw = true;
                                         continue;
                                     }
-                                } else if link.starts_with("https://")
-                                    || link.starts_with("http://")
-                                {
-                                    overlay = Overlay::Confirm(Confirmation::new(
-                                        ConfirmAction::OpenUrl(link),
-                                        Instant::now(),
-                                    ));
+                                } else if is_web_link(&link) {
+                                    ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
                                 } else {
                                     nav.app.echo_message =
                                         Some("Alt-click to open link externally".to_owned());
@@ -16246,6 +16297,35 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(behind.height, 30);
         assert!(stage_rx.is_none());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn every_confirmation_answer_has_its_log_event_and_echo() {
+        use super::{confirmation_outcome, Answer, LinkEvent};
+        let url = "https://example.com/x";
+        assert_eq!(
+            confirmation_outcome(url, Answer::Yes, Some(Ok(()))),
+            (LinkEvent::Opened, format!("Opened {url}"))
+        );
+        let failed = std::io::Error::new(std::io::ErrorKind::NotFound, "no xdg-open");
+        assert_eq!(
+            confirmation_outcome(url, Answer::Yes, Some(Err(failed))),
+            (
+                LinkEvent::Failed("no xdg-open".to_owned()),
+                "Browser open failed: no xdg-open".to_owned()
+            )
+        );
+        assert_eq!(
+            confirmation_outcome(url, Answer::No, None),
+            (LinkEvent::Declined, "Browser link cancelled".to_owned())
+        );
+        assert_eq!(
+            confirmation_outcome(url, Answer::TimedOut, None),
+            (
+                LinkEvent::TimedOut,
+                "Browser link cancelled: no answer in 5 s".to_owned()
+            )
+        );
     }
 
     #[test]

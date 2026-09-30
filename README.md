@@ -679,7 +679,12 @@ reason stays visible.
 `g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
 `C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. File
 opens are recorded in `*log*` without appearing in the echo area; errors still
-appear there. An internal error in a background thread appears in the echo area
+appear there. Every link a click follows or opens is recorded with its target:
+`Following` for a heading, ID or file link, `Opening … externally` for an
+Alt-click, and for a web link the question (`Opening … in browser: asking`)
+followed by its answer (`Opened … in browser`, `Did not open …: declined` or
+`no answer in time`); an opener that fails or exits with an error adds an
+`ERROR` entry. An internal error in a background thread appears in the echo area
 and `*log*`, and a background job that panics reports the same detail. `*log*`
 keeps the most recent 1000 entries.
 
