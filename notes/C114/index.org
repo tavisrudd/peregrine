@@ -13,7 +13,6 @@
 #+title: C114 — C-left and C-right move by word
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

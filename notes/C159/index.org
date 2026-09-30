@@ -22,7 +22,6 @@
 #+title: C159 — Picker mode names and M-. root toggle
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

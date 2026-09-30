@@ -13,7 +13,6 @@
 #+title: C55 — Wrapped rows that look like list items
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

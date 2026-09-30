@@ -22,7 +22,6 @@
 #+title: C67 — Emoji width in Org source blocks
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

@@ -1,6 +1,5 @@
 #+title: org-view forward sequence
 #+date: 2026-09-28
-#+startup: overview
 
 * Forward priority order
 :PROPERTIES:

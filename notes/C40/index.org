@@ -22,7 +22,6 @@
 #+title: C40 — Binary detection threshold
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

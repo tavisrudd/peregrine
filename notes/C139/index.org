@@ -22,7 +22,6 @@
 #+title: C139 — Bare URLs in Org and Markdown
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

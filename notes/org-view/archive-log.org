@@ -1,6 +1,5 @@
 #+title: org-view lane archive log
 #+date: 2026-09-28
-#+startup: overview
 
 * Completions
 :PROPERTIES:

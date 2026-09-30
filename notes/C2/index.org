@@ -22,7 +22,6 @@
 #+title: C2 — Green build
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

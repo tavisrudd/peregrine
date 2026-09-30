@@ -22,7 +22,6 @@
 #+title: C163 — The core namespace
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

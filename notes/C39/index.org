@@ -13,7 +13,6 @@
 #+title: C39 — Paging and resize polish
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

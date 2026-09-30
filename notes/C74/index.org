@@ -22,7 +22,6 @@
 #+title: C74 — Dot paths are not Markdown links
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:
