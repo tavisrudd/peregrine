@@ -132,6 +132,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 01:59] [[file-rev:c4ee3ca:notes/C205/index.org][C205]] — 190a4a0, 5f60fe3
 - [2026-09-30 Wed 07:46] [[file-rev:fee2ef2:notes/C208/index.org][C208]] — Fused reflow in fee2ef2; retain-bin fix 485f20d; follow-ups C209
 - [2026-09-30 Wed 07:49] [[file-rev:81c3b1d:notes/C17/index.org][C17]] — Delivered by C205 (5f60fe3): code spans in the code face, fences as markers
+- [2026-09-30 Wed 08:45] [[file-rev:5e1128d:notes/C211/index.org][C211]] — Review recorded in 5e1128d; twelve findings, no application changes.
 * meta
 :PROPERTIES:
 :LANE:     org-view
