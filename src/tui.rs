@@ -5819,6 +5819,82 @@ fn collect_unparsed_links<'a>(
     }
 }
 
+/// The links of the table rows a view draws, found by cell. The cells of a
+/// wrapped row continue on several drawn rows side by side, so the order in
+/// which their links are drawn is not the order of the source line: the nth
+/// link a cell draws is the nth link of that cell in its source line, and a
+/// link's continuation rows belong to the last link that cell drew.
+#[derive(Default)]
+struct TableRowLinks {
+    line: usize,
+    /// Per cell, how many of its links the drawn rows have shown so far.
+    shown: Vec<usize>,
+    /// Per cell, the target of the link it drew last.
+    last: Vec<Option<String>>,
+    /// Byte offset of each source line, filled when a table row needs it.
+    line_starts: Vec<usize>,
+}
+
+impl TableRowLinks {
+    fn enter(&mut self, source: &str, line: usize) {
+        if self.line_starts.is_empty() {
+            self.line_starts.push(0);
+            self.line_starts
+                .extend(source.match_indices('\n').map(|(at, _)| at + 1));
+        }
+        if self.line != line {
+            self.line = line;
+            self.shown.clear();
+            self.last.clear();
+        }
+    }
+
+    /// The target of the link `cell` draws next on source `line`.
+    fn next_link<'a>(
+        &mut self,
+        source: &str,
+        targets: &[VisibleLink<'a>],
+        line: usize,
+        cell: usize,
+    ) -> Option<&'a str> {
+        self.enter(source, line);
+        if self.shown.len() <= cell {
+            self.shown.resize(cell + 1, 0);
+        }
+        let ordinal = self.shown[cell];
+        self.shown[cell] += 1;
+        let line_start = *self.line_starts.get(line - 1)?;
+        let first = targets.partition_point(|link| link.line < line);
+        targets[first..]
+            .iter()
+            .take_while(|link| link.line == line)
+            .filter(|link| {
+                let before = source.as_bytes().get(line_start..line_start + link.column);
+                before.is_some_and(|before| {
+                    before
+                        .iter()
+                        .filter(|byte| **byte == b'|')
+                        .count()
+                        .saturating_sub(1)
+                        == cell
+                })
+            })
+            .nth(ordinal)
+            .map(|link| link.target)
+    }
+
+    fn set_last(&mut self, cell: usize, target: Option<String>) {
+        if self.last.len() <= cell {
+            self.last.resize(cell + 1, None);
+        }
+        self.last[cell] = target;
+    }
+
+    fn last(&self, cell: usize) -> Option<String> {
+        self.last.get(cell).cloned().flatten()
+    }
+}
+
 fn link_hits(
     source: &str,
     rules: crate::render::MarkupRules,
@@ -5829,10 +5905,11 @@ fn link_hits(
     view: &RenderOutput,
 ) -> Vec<LinkHit> {
     // Links and anchors are found by the SGR sequences of their faces.
-    let (link_style, link_continuation_style, anchor_style) = (
+    let (link_style, link_continuation_style, anchor_style, border_style) = (
         faces::LINK.ansi,
         faces::link_continuation(),
         faces::ORG_TARGET.ansi,
+        faces::ORG_TABLE_BORDER.ansi,
     );
     let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
     let anchors = visible_anchor_occurrences(source, literals);
@@ -5841,9 +5918,15 @@ fn link_hits(
     let mut hits = Vec::new();
     let mut active: Option<String> = None;
     let mut last_target: Option<String> = None;
+    let mut table = TableRowLinks::default();
     for (row, line) in lines.iter().enumerate() {
         let first_source_line = view.source_first_lines.get(row).copied().flatten();
         let last_source_line = view.source_lines.get(row).copied().flatten();
+        // A wrapped table row draws its cells side by side, so a drawn link
+        // belongs to the cell whose borders enclose it, not to the next link
+        // of the source line.
+        let table_line = first_source_line.filter(|first| Some(*first) == last_source_line);
+        let mut borders = 0;
         let mut chars = line.chars().peekable();
         let mut column = 0;
         let mut start = active.as_ref().map(|_| 0);
@@ -5857,7 +5940,22 @@ fn link_hits(
                         break;
                     }
                 }
-                if sequence == link_style {
+                if sequence == border_style {
+                    borders += 1;
+                } else if sequence == link_style && borders > 0 && table_line.is_some() {
+                    let cell = borders - 1;
+                    active = table_line.and_then(|line| {
+                        table
+                            .next_link(source, &targets, line, cell)
+                            .map(str::to_owned)
+                    });
+                    table.set_last(cell, active.clone());
+                    start = active.as_ref().map(|_| column);
+                } else if sequence == link_continuation_style && borders > 0 && table_line.is_some()
+                {
+                    active = table.last(borders - 1);
+                    start = active.as_ref().map(|_| column);
+                } else if sequence == link_style {
                     active = first_source_line
                         .zip(last_source_line)
                         .and_then(|(first, last)| {
@@ -16348,6 +16446,50 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             "wrapped link rows must all be clickable"
         );
         assert!(app.links.iter().all(|link| link.target == "#proof"));
+    }
+
+    #[test]
+    fn wrapped_table_row_links_open_their_own_targets() {
+        let source = "* Routes\n\
+| Name | Sources | Notes |\n\
+|------+---------+-------|\n\
+| one | [[https://one.example/a][first alpha link text]] then https://one.example/bare-url-that-wraps?q=1 and [[https://one.example/b][second beta link text]] | [[https://two.example/c][gamma link text in notes]] plus https://two.example/d?q=2 |\n\
+| two | [[https://three.example/e][epsilon]] | plain |\n";
+        for width in [100, 54] {
+            let app = App::new(source, Path::new("routes.org"), width, 30);
+            // Every hit's drawn text must belong to its own target.
+            let expected = [
+                ("https://one.example/a", "first alpha link text"),
+                (
+                    "https://one.example/bare-url-that-wraps?q=1",
+                    "https://one.example/bare-url-that-wraps?q=1",
+                ),
+                ("https://one.example/b", "second beta link text"),
+                ("https://two.example/c", "gamma link text in notes"),
+                ("https://two.example/d?q=2", "https://two.example/d?q=2"),
+                ("https://three.example/e", "epsilon"),
+            ];
+            for (target, text) in expected {
+                let mut drawn = String::new();
+                for hit in app.links.iter().filter(|hit| hit.target == target) {
+                    let row: Vec<char> = app.plain_lines[hit.row].chars().collect();
+                    let mut columns = 0;
+                    for ch in row {
+                        let next = columns + ch.width().unwrap_or(0);
+                        if columns >= hit.start && next <= hit.end {
+                            drawn.push(ch);
+                        }
+                        columns = next;
+                    }
+                }
+                let squeezed = |text: &str| text.split_whitespace().collect::<String>();
+                assert_eq!(
+                    squeezed(&drawn),
+                    squeezed(text),
+                    "{target} at width {width}"
+                );
+            }
+        }
     }
 
     #[test]

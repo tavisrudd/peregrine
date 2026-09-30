@@ -40,9 +40,14 @@ last link opened, which is another cell's in a wrapped row. Found by
 - Gate: every link in a wrapped table row opens its own target; a
   regression test; a tmux click check at 100 and 54 columns.
 
-* TODO Hits follow the drawn link
+* DONE Hits follow the drawn link
 :PROPERTIES:
 :ID:       org:01a0f352-e898-71e7-ad6c-f89a601fef04
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 10:27] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Match each hit to the link that drew it, not to the order of a line's links; carry the continuation face per cell.
