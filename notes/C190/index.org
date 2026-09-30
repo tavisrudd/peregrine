@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C190
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: and blocks? (TAB org-cycle on blocks and drawers, C181)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0e0-56bd-7e11-aac3-5f3cb8866399
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+#+title: C190 — Fold blocks and drawers one at a time
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0e0-56c4-73b2-963c-e40d8db53965
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+User 2026-09-29: "and blocks?". Since C181, =TAB= runs =org-cycle= at
+the element at point; on a block (=#+begin_src=, =#+begin_example=,
+quote, verse, and so on) or a drawer Org toggles that element, but
+org-view cannot fold them one at a time: blocks never fold, and drawers
+are all shown or all hidden by =d=. Org folds a block to its
+=#+begin_= line and a drawer to its =:NAME:= line, with an ellipsis.
+
+Decide with the user how the per-drawer fold combines with =d= (for
+example, =d= sets every drawer and clears per-drawer toggles, as Org's
+=org-fold-hide-drawer-all= does).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0e0-56c8-7b58-b174-8acfff5c222a
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+- Allowed paths: =src/folds.rs=, the renderer's block and drawer
+  drawing in =src/render.rs= and =src/render/code.rs=, the =Elements=
+  capability, the =org-cycle= command in =src/tui.rs=, =README.md=,
+  tests.
+- Gate: =TAB= on a block's first line or a drawer's name line toggles it
+  (folded to one line with a fold mark); =d= and per-element folds
+  combine as the user decides; search reveals a match inside; tests;
+  tmux check at 100 and 54 columns; =bench_ab.py= no render regression.
+
+* TODO Toggle blocks and drawers
+:PROPERTIES:
+:ID:       org:01a0f0e0-56cd-7706-a20e-b31f217461ac
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Ask how =d= combines with per-drawer folds; then add block and drawer folds.

@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C191
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C186 agent 2026-09-29: landing heading above the preview window falls back to moving point in the old layout for one frame; end-of-buffer preview keeps the old offset
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0e0-5887-7ad7-9d7f-4350c7070011
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+#+title: C191 — Staged preview shows one frame of the old layout
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0e0-588e-73f9-98a5-acb013eb6d48
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Found by the C186 agent. On a large file, when the heading point lands
+on after a fold change (=App::landing_heading=) is above the staged
+preview's render window, =prepare_viewport_preview= builds no preview and
+the fallback moves point to that heading in the old, unfolded layout for
+one frame until the background render lands. Frame invariant 2 prefers
+holding the previous frame. Two ways out: keep the previous frame whole
+and carry the anchor to the stage separately (not through
+=self.cursor=), or render the preview from the landing heading on the
+top row. Also: near the end of a buffer, the preview keeps the old screen
+offset while the final view clamps its top so the window is full, so the
+rows differ between the two frames.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0e0-5894-7068-a5ae-3d95cf7680a5
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+- Allowed paths: =prepare_viewport_preview=, =staged_fold_change=,
+  =select_line_for_stage= in =src/tui.rs=, =scripts/frame_check.py=,
+  tests.
+- Gate: no staged change draws an intermediate frame in the old layout;
+  the preview and the final view agree near the end of the buffer; the
+  frame checker covers both; =bench_ab.py= no regression.
+
+* TODO One state per staged change
+:PROPERTIES:
+:ID:       org:01a0f0e0-5898-78b9-a425-a3b4f05048b3
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Hold the previous frame or render from the landing heading; fix the end-of-buffer offset.

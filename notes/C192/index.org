@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C192
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C187 agent 2026-09-29: g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured failed once under load; waits by sleep without poll()
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0e0-5a5c-7874-aa0c-6652e4124ae9
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+#+title: C192 — Flaky far mark preview test
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0e0-5a68-79e0-8d4e-5004c8b6bb9d
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Found by the C187 agent: under heavy load (load average near 45),
+=tui::source_view::tests::g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured=
+failed once. It waits with =sleep(1ms)= against a 20 s deadline and never
+calls =poll()= in its second loop. C187 fixed the same kind of flake in
+the buried source view test by raising =STYLE_HOLD_LIMIT= under
+=cfg(test)=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0e0-5a6d-79a2-9aea-21e3fd67f408
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+- Allowed paths: the test in =src/tui/source_view.rs=.
+- Gate: the test waits on the worker's result, not on time; 200 runs
+  under load pass.
+
+* TODO Deterministic wait
+:PROPERTIES:
+:ID:       org:01a0f0e0-5a72-70ea-9251-9a586d91cb78
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Wait on the worker (or poll) instead of sleeping.

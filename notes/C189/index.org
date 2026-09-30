@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C189
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: do we have list item folding queued? (TAB org-cycle on list items, C181)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0e0-54ed-791d-b462-2c12a18c2a67
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+#+title: C189 — Fold plain list items
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0e0-54f4-7100-aae7-69b66f76832f
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+User 2026-09-29: "do we have list item folding queued?". Since C181,
+=TAB= runs =org-cycle= at the element at point (window plan
+=decision-tab-org-cycle=); on a plain list item with sub-items Org cycles
+the item (=org-cycle-include-plain-lists=), but org-view cannot fold list
+items, so =TAB= only says so. =Folds= holds folds per heading offset
+(=src/folds.rs=); list items are found by the mode's =Elements=
+capability (=src/mode.rs=, =org_scan::element_at=) and by the outline
+list-item motion (=j= / =k=).
+
+Org's behaviour on an item: folded (the item's first line only) →
+children (its text and its direct sub-items, each folded) → subtree
+(everything). Markdown lists should follow the same rule through the
+Markdown projection.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0e0-54f9-7291-92e7-629d3f337bed
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+- Allowed paths: =src/folds.rs= (fold keys that name an item), the
+  renderer's fold handling in =src/render.rs=, the =Elements= capability
+  in =src/mode.rs= and =src/org_scan.rs=, the =org-cycle= command in
+  =src/tui.rs=, =README.md=, tests.
+- Gate: =TAB= on a list item with sub-items cycles its three states in
+  Org and Markdown; folded items show a fold mark; search reveals text in
+  a folded item; the folds survive reflow and staged changes; tests; tmux
+  check at 100 and 54 columns; =bench_ab.py= no render regression.
+
+* TODO Cycle list items
+:PROPERTIES:
+:ID:       org:01a0f0e0-54fe-7577-b0ec-72c4a176f88b
+:ADDED:    [2026-09-29 Tue 22:53]
+:END:
+
+Let =Folds= hold item folds, render them, and route =org-cycle= on an item to them.
