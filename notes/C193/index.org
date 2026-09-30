@@ -28,6 +28,15 @@ updated only after the run stopped; tests
 =a_held_key_gets_results_while_it_is_held=). Those tests still pass, so
 the regression is in a path they do not cover.
 
+The symptom, in the user's words: "once I stop scrolling the preview is
+still iterating through previews and catching up". So superseded
+previews are shown one after another after the run ends, instead of the
+latest-wins worker (864f689, C6) dropping them and showing only the
+selection's preview. C65 made superseded loads show as they land during
+a run; C137 (5c47504) drove the held-key worker test from a gate channel;
+C95 (802cb65) made one preview pipeline for every picker. Check whether
+the queue of shown previews is bounded to the latest after the run.
+
 Suspects merged and deployed since, by likelihood: C47 (53fedfc: the
 event loop's wake list gained =Overlay::due= deadlines), C94 (67f84bb:
 =hold_window_frame= now holds any source view frame until its rows are
