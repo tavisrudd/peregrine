@@ -51,10 +51,16 @@ directory and may be gone; each repro is complete without them.
     =performance.org= "Measurement and acceptance", including the
     =source_scroll_harness=, cited in the commit.
 
-* TODO Header after cancelled search
+* DONE Header after cancelled search
 :PROPERTIES:
 :ID:       org:01a0ec40-f514-7daf-b0aa-6d3afa0c6823
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:07] \\
+  Already fixed on main; regression test added
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 After a search is cancelled, the source view returns to its starting line

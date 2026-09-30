@@ -4194,6 +4194,50 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_search_returns_the_header_to_the_start_line() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-header-cancel-{}", std::process::id()))
+            .with_extension("rs");
+        let mut contents = String::from("fn long_function() {\n");
+        for index in 0..40 {
+            contents.push_str(&format!("    let value_{index} = {index};\n"));
+        }
+        contents.push_str("}\n");
+        std::fs::write(&path, contents).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(view.outline_ready);
+        assert!(view.header_segments(Instant::now()).is_empty());
+        key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+        for ch in "value_35".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        assert_eq!(view.point, 37);
+        assert_eq!(
+            view.header_segments(Instant::now())[0].2,
+            "fn long_function",
+            "the search moved into the function"
+        );
+        key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
+        assert_eq!(view.point, 1);
+        assert!(
+            view.header_segments(Instant::now()).is_empty(),
+            "the header follows point back to line 1"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
         let path = std::env::temp_dir()
             .join(format!("ov-no-outline-imenu-{}", std::process::id()))
