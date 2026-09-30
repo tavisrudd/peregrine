@@ -283,6 +283,11 @@ Zoom is per window, including when two windows display the same buffer.
   the next frame. A theme picker previews each theme live while the user
   scrolls through it (Esc restores the previous stack). Status: model in
   card C156, picker and overlays in card C157.
+- <<decision-mode-names>> Minor modes and their commands are named as in
+  Emacs (decided 2026-09-29). Every minor mode, including each picker, has
+  a kebab-case =…-mode= name (the file picker is =find-file-mode=), and a
+  command bound only in a minor mode's map is named =<mode>-<cmd>=, such
+  as =find-file-toggle-root=. Status: card C159.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the
