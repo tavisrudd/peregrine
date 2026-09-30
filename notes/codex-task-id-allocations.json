@@ -2078,8 +2078,17 @@
       "last": 242,
       "purpose": "Plain keeps Markdown escapes",
       "sequence": 231
+    },
+    {
+      "count": 1,
+      "first": 243,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 243,
+      "purpose": "Header breadcrumb shows raw link syntax",
+      "sequence": 232
     }
   ],
-  "next_id": 243,
+  "next_id": 244,
   "schema": "codex-task-id-allocations-v1"
 }
