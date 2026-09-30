@@ -1484,8 +1484,17 @@
       "last": 176,
       "purpose": "Fold depth in source views",
       "sequence": 165
+    },
+    {
+      "count": 1,
+      "first": 177,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 177,
+      "purpose": "Fold depth refused while a large buffer restages",
+      "sequence": 166
     }
   ],
-  "next_id": 177,
+  "next_id": 178,
   "schema": "codex-task-id-allocations-v1"
 }
