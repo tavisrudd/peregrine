@@ -283,20 +283,16 @@ Zoom is per window, including when two windows display the same buffer.
   the next frame. A theme picker previews each theme live while the user
   scrolls through it (Esc restores the previous stack). Status: model in
   card C156, picker and overlays in card C157.
-- <<decision-mode-names>> Minor modes and their commands are named as in
-  Emacs (decided 2026-09-29). Every minor mode, including each picker, has
-  a kebab-case =…-mode= name (the file picker is =find-file-mode=). Unlike
-  Emacs, commands have real namespaces (user, same day): a command's
-  identity is a namespace (a feature area above modes, such as =picker=),
-  its mode and a short name, kept as data, and its full name is built in
-  one place as =<ns>/<mode>-<cmd>=, such as =picker/find-file-toggle-root=
-  (a global command is =<ns>/<cmd>=), so a namespace's or a mode's commands
-  can be listed, rebound and documented as a group. The same holds for all behaviour (user,
-  same day): every key and mouse interaction (click, wheel, hover action)
-  is bound in a mode's keymap to a named interactive command with a doc
-  string, so =M-x= and =*help*= list it; no view reacts to raw input
-  outside a keymap. Status: cards C159 (names), C141 (keys and mouse input
-  the views still read directly).
+- <<decision-mode-names>> Every interaction is a named interactive command
+  that belongs to a mode, as in Emacs (decided 2026-09-29): every key and
+  mouse interaction (click, wheel, hover action) is bound in a mode's
+  keymap to a named command with a doc string, so =M-x= and =*help*= list
+  it, and related commands are easy to find, customize and document
+  together; no view reacts to raw input outside a keymap. Open, under
+  discussion with the user: the naming scheme (Emacs-style =<mode>-<cmd>=
+  prefixes, namespaces as data, or =<ns>/<mode>-<cmd>=). Status: cards
+  C159 (names, held), C141 (keys and mouse input the views still read
+  directly).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the
