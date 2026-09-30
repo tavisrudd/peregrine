@@ -95,7 +95,10 @@ table rows carry no `↳` sigil, source, example, quote and other blocks keep th
 tables use `|`, `-` and `+` as Org does, with no box-drawing characters.
 
 `--plain` keeps list bullets as typed (`-`, `+`, `*`, `1.`, `1)`) where the
-terminal view draws `–`, `➤` and `•`.
+terminal view draws `–`, `➤` and `•`. It also keeps emphasis, code and verbatim
+markers as typed (`*bold*`, `/it/`, `_u_`, `+s+`, `=code=`, `~cmd~`, and Markdown
+backticks), whatever the theme's `hide-emphasis-markers` says, so code reads as code.
+A Markdown backslash escape still prints its character without the backslash.
 
 `--tree` is always plain: one line per heading with Org stars for its depth
 (`*`, `**`, `***`) and no bullet glyphs, then the heading's ID in brackets; for a

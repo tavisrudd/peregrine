@@ -19,7 +19,9 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   =Paragraph= with =per_line= keeps each source line its own row), have no depth indent
   (=body_indent=; a list keeps its source indent), keep tables whole and uncentred
   (=table_layouts= takes =plain=), and keep link targets and =<<anchors>>= as typed
-  (=Markup::plain=), and list bullets as typed (a bullet glyph is only for a source list
+  (=Markup::plain=; it also forces emphasis, code and verbatim markers and Markdown backtick
+  fences on, whatever =hide-emphasis-markers= says, and the fused pass's =Ctx::hide_markers= does
+  the same), and list bullets as typed (a bullet glyph is only for a source list
   item in the terminal view, never for a code span that starts with =- =).
   =ParagraphLayout::for_tree= is the heading tree's layout: =--tree= draws it with
   =Plain=, the tree window with =Terminal=; =Symbol::tree_row= prints source files' trees
