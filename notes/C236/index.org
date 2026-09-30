@@ -53,10 +53,15 @@ or a pipe wants, and a new =--pretty= flag for the decorated render
   prints the decorated one; =ov FILE= in a terminal still opens the viewer;
   integration tests for each; README's flag table and print section.
 
-* TODO Terminal detection picks the output
+* DONE Terminal detection picks the output
 :PROPERTIES:
 :ID:       org:01a0f3f3-f319-7bb2-b963-123d8fe9d180
 :ADDED:    [2026-09-30 Wed 13:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:09] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Make the no-terminal default plain and add =--pretty=.
 
@@ -85,3 +90,10 @@ User decision 2026-09-30: the flags are two independent axes.
 - With a terminal, =--plain= or =--pretty= alone also means standard
   output (today =--plain= already does).
 - Also accept =--pretty= / =--no-pretty= (user, 2026-09-30): =--no-pretty= is an alias of =--plain=.
+
+Landed: =output_style= in =src/cli.rs= is the one decision (destination,
+decorations, colour). =--tree= colour stays opt-in (=--print= or =--pretty=
+with =CLICOLOR_FORCE= or a terminal); =--tree= has no decorated layout yet, so
+C238 can hook its plain default in by reading =args.pretty= beside
+=style.decorations=. Installed =c= previews already failed before this change
+(the viewer alias needs a terminal); =c= now passes =--pretty=.

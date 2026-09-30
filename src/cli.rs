@@ -42,20 +42,23 @@ struct Cli {
     /// Document type of `-`, such as text/markdown (default: text/x-org)
     #[arg(long, value_name = "TYPE")]
     mime: Option<String>,
-    /// Render to stdout instead of opening the interactive explorer
+    /// Write to stdout instead of opening the interactive explorer (the style defaults to pretty on a terminal)
     #[arg(long, conflicts_with = "tui")]
     print: bool,
-    /// Render uncolored text to stdout
-    #[arg(long, conflicts_with = "tui")]
+    /// Token-lean style, no colour; writes to stdout. The default without a terminal
+    #[arg(long, visible_alias = "no-pretty", conflicts_with_all = ["tui", "pretty"])]
     plain: bool,
+    /// Decorated style, coloured by the CLICOLOR rules; writes to stdout
+    #[arg(long, conflicts_with = "tui")]
+    pretty: bool,
     /// Open the interactive explorer, including through c-org-preview
-    #[arg(long, conflicts_with_all = ["print", "plain", "bench"])]
+    #[arg(long, conflicts_with_all = ["print", "plain", "pretty", "bench"])]
     tui: bool,
     /// Start at a raw line, Org ID, <<anchor>>, or matching heading (use line:, id:, heading: to disambiguate)
     #[arg(long, value_name = "TARGET", conflicts_with_all = ["search", "bench"])]
     jump: Option<String>,
     /// Open with incremental search active and this query entered
-    #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "bench"])]
+    #[arg(long, value_name = "QUERY", conflicts_with_all = ["jump", "print", "plain", "pretty", "bench"])]
     search: Option<String>,
     /// Print the heading or source-symbol tree and exit
     #[arg(long, conflicts_with_all = ["tui", "search", "bench"])]
@@ -80,13 +83,48 @@ struct Cli {
     bench: Option<usize>,
 }
 
-/// Whether the static preview is coloured. `--plain` never is; `--print` is
-/// when stdout is a terminal or `CLICOLOR_FORCE` is set to anything but `0`
-/// (how benchmarks measure the coloured path on a pipe). Without either flag
-/// (the `c-org-preview` form that fzf runs with stdout on a pipe) the preview
-/// stays coloured.
-fn preview_color(print: bool, plain: bool, terminal: bool, forced: bool) -> bool {
-    !plain && (!print || terminal || forced)
+/// The output flags and what the environment says about stdout.
+#[derive(Clone, Copy)]
+struct OutputChoice {
+    print: bool,
+    plain: bool,
+    pretty: bool,
+    /// Standard output is a terminal.
+    terminal: bool,
+    /// `CLICOLOR_FORCE` is set to anything but `0`.
+    color_forced: bool,
+}
+
+/// Where static output goes and how it looks.
+#[derive(Debug, Eq, PartialEq)]
+struct OutputStyle {
+    /// Write to stdout instead of opening the viewer.
+    to_stdout: bool,
+    decorations: Decorations,
+    color: bool,
+}
+
+/// The one decision of destination and style. `--print`, `--plain` and
+/// `--pretty` all mean stdout, and so does stdout not being a terminal. The
+/// style is `--plain` (`--no-pretty`) or `--pretty` when given; otherwise
+/// pretty on a terminal and plain without one. Only a pretty style is
+/// coloured, and only on a terminal or when `CLICOLOR_FORCE` is set (how
+/// benchmarks measure the coloured path on a pipe).
+fn output_style(choice: OutputChoice) -> OutputStyle {
+    let pretty = if choice.plain {
+        false
+    } else {
+        choice.pretty || choice.terminal
+    };
+    OutputStyle {
+        to_stdout: choice.print || choice.plain || choice.pretty || !choice.terminal,
+        decorations: if pretty {
+            Decorations::Terminal
+        } else {
+            Decorations::Plain
+        },
+        color: pretty && (choice.terminal || choice.color_forced),
+    }
 }
 
 fn color_forced() -> bool {
@@ -144,6 +182,7 @@ pub(crate) fn run() {
     let Some(input_file) = args.file.as_ref() else {
         if args.print
             || args.plain
+            || args.pretty
             || args.tree
             || args.jump.is_some()
             || args.search.is_some()
@@ -184,15 +223,22 @@ pub(crate) fn run() {
         })
         .map(tui::InitialTarget::Jump)
         .or_else(|| args.search.clone().map(tui::InitialTarget::Search));
-    if args.jump.is_some() && (args.print || args.plain) && !args.zoom && !args.tree {
-        eprintln!("org-view: --jump with --print/--plain needs --zoom or --tree");
+    let style = output_style(OutputChoice {
+        print: args.print,
+        plain: args.plain,
+        pretty: args.pretty,
+        terminal: io::stdout().is_terminal(),
+        color_forced: color_forced(),
+    });
+    if args.jump.is_some() && style.to_stdout && !args.zoom && !args.tree {
+        eprintln!("org-view: --jump with --print/--plain/--pretty needs --zoom or --tree");
         process::exit(2);
     }
-    let print_view = args.tree || args.zoom && (args.print || args.plain);
+    let print_view = args.tree || args.zoom && style.to_stdout;
     let interactive = !print_view
         && (args.tui
             || initial_target.is_some()
-            || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
+            || (is_view_alias(&program) && !style.to_stdout && args.bench.is_none()));
     // The viewer shows the faces file's problems in *log*; output without
     // it prints them.
     if !interactive {
@@ -255,7 +301,7 @@ pub(crate) fn run() {
                     break;
                 }
             }
-        } else if args.zoom && (args.print || args.plain) {
+        } else if args.zoom && style.to_stdout {
             let symbols = source_outline::parse(mode, &bytes);
             let selection = match initial_target.as_ref() {
                 Some(tui::InitialTarget::Jump(tui::JumpTarget::Heading(query))) => {
@@ -300,7 +346,7 @@ pub(crate) fn run() {
                 eprintln!("org-view: {error}");
                 process::exit(1);
             }
-        } else if args.plain || args.print {
+        } else if style.decorations == Decorations::Plain || args.print && !args.pretty {
             if let Err(error) = io::stdout().write_all(&bytes) {
                 if error.kind() != io::ErrorKind::BrokenPipe {
                     eprintln!("org-view: {error}");
@@ -330,14 +376,9 @@ pub(crate) fn run() {
             process::exit(1);
         });
     let source = document::OutlineDocument::from_source(mode, &raw_source, &file);
-    let decorations = if args.plain {
-        Decorations::Plain
-    } else {
-        Decorations::Terminal
-    };
     if print_view {
-        let color = args.print
-            && preview_color(true, args.plain, io::stdout().is_terminal(), color_forced());
+        // The tree's colour is opt-in: `--print` or `--pretty`.
+        let color = style.color && (args.print || args.pretty);
         let result = if args.tree {
             // Clap rejects --tree with --search, so the target is a jump.
             let jump = match initial_target {
@@ -346,7 +387,7 @@ pub(crate) fn run() {
             };
             tui::print_tree(&source, width, jump, args.zoom, color)
         } else {
-            tui::print_zoomed_contents(&source, width, initial_target, color, decorations)
+            tui::print_zoomed_contents(&source, width, initial_target, color, style.decorations)
         };
         match result {
             Ok(tree) => {
@@ -388,19 +429,8 @@ pub(crate) fn run() {
             start.elapsed().as_secs_f64() * 1000.0
         );
     } else if let Err(error) = io::stdout().write_all(
-        mode.render_preview(
-            &source,
-            &file,
-            width,
-            preview_color(
-                args.print,
-                args.plain,
-                io::stdout().is_terminal(),
-                color_forced(),
-            ),
-            decorations,
-        )
-        .as_bytes(),
+        mode.render_preview(&source, &file, width, style.color, style.decorations)
+            .as_bytes(),
     ) {
         if error.kind() != io::ErrorKind::BrokenPipe {
             eprintln!("failed to write preview: {error}");
@@ -411,17 +441,81 @@ pub(crate) fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_view_alias, preview_color, Cli};
+    use super::{is_view_alias, output_style, Cli, OutputChoice, OutputStyle};
+    use crate::render::Decorations;
     use clap::Parser;
 
+    fn choice(flags: &str, terminal: bool, color_forced: bool) -> OutputChoice {
+        OutputChoice {
+            print: flags.contains("print"),
+            plain: flags.contains("plain"),
+            pretty: flags.contains("pretty"),
+            terminal,
+            color_forced,
+        }
+    }
+
+    fn style(to_stdout: bool, decorations: Decorations, color: bool) -> OutputStyle {
+        OutputStyle {
+            to_stdout,
+            decorations,
+            color,
+        }
+    }
+
     #[test]
-    fn print_is_coloured_only_on_a_terminal() {
-        assert!(preview_color(true, false, true, false));
-        assert!(!preview_color(true, false, false, false));
-        assert!(preview_color(true, false, false, true));
-        assert!(!preview_color(true, true, true, true));
-        assert!(!preview_color(false, true, true, false));
-        assert!(preview_color(false, false, false, false));
+    fn output_style_follows_the_decision_table() {
+        use Decorations::{Plain, Terminal};
+        // No terminal: stdout, plain unless --pretty, coloured only when forced.
+        assert_eq!(
+            output_style(choice("", false, false)),
+            style(true, Plain, false)
+        );
+        assert_eq!(
+            output_style(choice("print", false, false)),
+            style(true, Plain, false)
+        );
+        assert_eq!(
+            output_style(choice("pretty", false, false)),
+            style(true, Terminal, false)
+        );
+        assert_eq!(
+            output_style(choice("pretty", false, true)),
+            style(true, Terminal, true)
+        );
+        assert_eq!(
+            output_style(choice("plain", false, true)),
+            style(true, Plain, false)
+        );
+        // A terminal: the viewer, unless a flag asks for stdout; then pretty.
+        assert_eq!(
+            output_style(choice("", true, false)),
+            style(false, Terminal, true)
+        );
+        assert_eq!(
+            output_style(choice("print", true, false)),
+            style(true, Terminal, true)
+        );
+        assert_eq!(
+            output_style(choice("pretty", true, false)),
+            style(true, Terminal, true)
+        );
+        assert_eq!(
+            output_style(choice("plain", true, true)),
+            style(true, Plain, false)
+        );
+    }
+
+    #[test]
+    fn plain_and_pretty_conflict_and_no_pretty_is_plain() {
+        assert!(Cli::try_parse_from(["ov", "a.org", "--plain", "--pretty"]).is_err());
+        assert!(Cli::try_parse_from(["ov", "a.org", "--no-pretty", "--pretty"]).is_err());
+        assert!(
+            Cli::try_parse_from(["ov", "a.org", "--no-pretty"])
+                .unwrap()
+                .plain
+        );
+        assert!(Cli::try_parse_from(["ov", "a.org", "--tui", "--pretty"]).is_err());
     }
 
     #[test]
