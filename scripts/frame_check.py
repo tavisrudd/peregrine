@@ -4,7 +4,9 @@
 Runs the viewer in a pseudo-terminal, scrolls with held arrow keys, page keys
 and the wheel (the scroll run), shows and hides drawers and folds and unfolds
 headings (the folds run), jumps far with a search typed and stepped and to
-the ends (the jumps run), and keeps the raw terminal bytes. The bytes are
+the ends (the jumps run), narrows to a heading in the middle of the file and
+then shows and hides drawers, folds and sets fold levels inside the narrowing
+(the narrow run), and keeps the raw terminal bytes. The bytes are
 split at the end of each synchronized update (DEC mode 2026), replayed into
 a virtual screen (pyte), and every frame is checked:
 
@@ -22,10 +24,13 @@ a virtual screen (pyte), and every frame is checked:
   colour never lags its text, and a row is never drawn plain after it was
   drawn coloured, or plain before its colour arrives, as after a jump); a
   row a search match covers is left out, since the match face colours it;
-- nothing is drawn outside a synchronized update.
+- nothing is drawn outside a synchronized update;
+- in the narrow run, once narrowed, no frame shows a row that only the text
+  outside the narrowed subtree has (a row of `--print --plain` that
+  `--print --plain --jump line:N --zoom` lacks).
 
-In the folds run only the current line is checked, since folds change which
-rows exist.
+In the folds and narrow runs only the current line (and the narrowing) is
+checked, since folds change which rows exist.
 
 Needs pyte; run it through the repository's Nix Python, for example:
 
@@ -91,6 +96,9 @@ KEYS = {
     "start": b"gs",
     "search-next": b"\x13",
     "enter": b"\r",
+    "narrow": b"z",
+    "levels-1": b"f1",
+    "levels-0": b"f0",
 }
 # (key, repeats, interval in seconds): held keys faster than a frame, pages
 # at a typing pace, wheel ticks in a fast burst.
@@ -125,6 +133,25 @@ FOLD_RUNS = [
     ("drawers", 1, 0.0),
     ("held-down", 3, 0.05),
     *FOLD_STEPS,
+]
+
+# Narrowed to the heading the viewer opens on (`--jump line:N`): drawers
+# shown and hidden at its top and at its end, where the text after the
+# narrowing would fit on screen, folds and fold levels, each of which
+# re-renders (a large file stages it behind a viewport preview).
+NARROW_RUNS = [
+    ("narrow", 1, 0.05),
+    ("drawers", 1, 0.0),
+    ("drawers", 1, 0.0),
+    ("end", 1, 0.1),
+    ("drawers", 1, 0.0),
+    ("drawers", 1, 0.0),
+    ("drawers", 2, 0.05),
+    ("held-up", 3, 0.05),
+    ("fold-children", 1, 0.0),
+    ("unfold-children", 1, 0.0),
+    ("levels-1", 1, 0.0),
+    ("levels-0", 1, 0.0),
 ]
 
 # Jumps far through a file: a search that moves point as it is typed (a name
@@ -195,7 +222,8 @@ class Capture:
     keys: list[float]
 
 
-def capture(binary: Path, document: Path, width: int, height: int, runs: list) -> Capture:
+def capture(binary: Path, document: Path, width: int, height: int, runs: list,
+            args: list[str] = ()) -> Capture:
     """Run the viewer through every scroll run and return the bytes it wrote, with times."""
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", height, width, 0, 0))
@@ -205,7 +233,7 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list) -
         fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
     process = subprocess.Popen(
-        [str(binary), "--tui", str(document)],
+        [str(binary), "--tui", *args, str(document)],
         stdin=slave,
         stdout=slave,
         stderr=slave,
@@ -293,7 +321,8 @@ def frames(captured: Capture, width: int, height: int, report: Report) -> list[F
     return result
 
 
-def reference_rows(binary: Path, document: Path, width: int, source: bool) -> dict[str, list[int]]:
+def reference_rows(binary: Path, document: Path, width: int, source: bool,
+                   args: list[str] = ()) -> dict[str, list[int]]:
     """Each document row's text, mapped to its row numbers.
 
     The source view shows every file line on one row, cut at the edge; Org
@@ -311,7 +340,7 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool) -> di
             index["".join(row).rstrip()].append(number)
         return index
     text = subprocess.run(
-        [str(binary), "--print", "--plain", "--width", str(width), str(document)],
+        [str(binary), "--print", "--plain", "--width", str(width), *args, str(document)],
         check=True,
         capture_output=True,
         text=True,
@@ -448,13 +477,27 @@ def colours(fg: tuple[str, ...], bg: tuple[str, ...], text: str) -> tuple[str, .
     return tuple(colour for colour, char in zip(fg, text) if not char.isspace())
 
 
+def narrow_line(document: Path) -> int:
+    """The line of the top-level heading nearest the middle of an Org or
+    Markdown file, not the first or last: the heading the narrow run
+    narrows to, with text outside the narrowing on both sides."""
+    marker = "# " if document.suffix == ".md" else "* "
+    lines = document.read_text().splitlines()
+    headings = [number for number, line in enumerate(lines, 1) if line.startswith(marker)]
+    middle = len(lines) // 2
+    return min(headings[1:-1] or headings, key=lambda number: abs(number - middle))
+
+
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
           runs: list, dump: Path | None = None, layout_changes: bool = False) -> Report:
     """Check one run. With `layout_changes` (folds and drawers change which
     rows exist) only the current line is checked: the document reference no
-    longer places the rows."""
+    longer places the rows. The narrow run opens on the heading it narrows to
+    and checks every frame after the narrowing key against it."""
     report = Report(name)
-    captured = capture(binary, document, width, height, runs)
+    narrow = runs is NARROW_RUNS
+    jump = ["--jump", f"line:{narrow_line(document)}"] if narrow else []
+    captured = capture(binary, document, width, height, runs, jump)
     shown = frames(captured, width, height, report)
     if dump is not None:
         dump.mkdir(parents=True, exist_ok=True)
@@ -473,6 +516,11 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         hits = sum(row in rows for frame in shown for row in frame.rows if row.strip())
         known.append((hits, candidate, rows))
     reference = max(known, key=lambda entry: entry[:2])[2]
+    outside: set[str] = set()
+    if narrow:
+        reference_width = max(known, key=lambda entry: entry[:2])[1]
+        inside = reference_rows(binary, document, reference_width, source, [*jump, "--zoom"])
+        outside = {text for text in reference if text.strip() and text not in inside}
     symbols = source_symbols(binary, document) if source else []
     # The headers seen at each state; those a hold may have carried over
     # (the frame before's header, while scrolling fast) are counted apart.
@@ -487,6 +535,11 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         carried = frame.rows[0] == previous_header and scrolling_fast(captured.keys, frame.at)
         previous_header = frame.rows[0]
         first, last = layout(frame)
+        if narrow and frame.at > captured.keys[0]:
+            stray = [y for y in range(first, last) if frame.rows[y] in outside]
+            if stray:
+                report.add(frame, "text outside the narrowing",
+                           f"rows {stray[:6]}, first {frame.rows[stray[0]].strip()[:60]!r}")
         k = None if layout_changes else offset(frame, first, last, reference, report)
         current = current_rows(frame, first, last)
         # The current line is drawn from the first move of point on.
@@ -552,7 +605,8 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=30)
     parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
     parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
-    parser.add_argument("--runs", default="scroll,folds,jumps", help="comma-separated subset of scroll,folds,jumps")
+    parser.add_argument("--runs", default="scroll,folds,jumps,narrow",
+                        help="comma-separated subset of scroll,folds,jumps,narrow")
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
     args = parser.parse_args()
     binary = args.binary.resolve()
@@ -568,12 +622,15 @@ def main() -> int:
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}
         failed = False
-        runs = {"scroll": RUNS, "folds": FOLD_RUNS, "jumps": JUMP_RUNS}
+        runs = {"scroll": RUNS, "folds": FOLD_RUNS, "jumps": JUMP_RUNS, "narrow": NARROW_RUNS}
         for width in (int(w) for w in args.widths.split(",")):
             for kind, (document, source) in documents.items():
                 for run in args.runs.split(","):
+                    if run == "narrow" and source:
+                        # Narrowing is an outline command of Org and Markdown.
+                        continue
                     report = check(f"{kind}@{width}-{run}", binary, document.resolve(), width, args.height,
-                                   source, runs[run], args.dump, run == "folds")
+                                   source, runs[run], args.dump, run in ("folds", "narrow"))
                     unknown = report.unknown_rows / max(1, report.content_rows)
                     print(f"{report.name}: {report.frames} frames, {len(report.findings)} findings, "
                           f"{report.held} held headers, {unknown:.0%} rows not in the reference")

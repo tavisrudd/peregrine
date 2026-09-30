@@ -48,10 +48,28 @@ and a small one to see which path it is.
   a large and a small file); a regression test; =bench_ab.py= no
   regression if the draw path changes.
 
-* TODO Keep the narrowing through the drawer toggle
+* DONE Keep the narrowing through the drawer toggle
 :PROPERTIES:
 :ID:       org:01a0f0b5-9c98-7d25-a7cf-1ef5459e6d1c
 :ADDED:    [2026-09-29 Tue 22:07]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Reproduce, find which frame drops the narrowing, fix it at the source.
+
+The viewport preview of a large buffer's staged change
+(=prepare_viewport_preview=) rendered source up to a fixed number of lines
+past the window, ignoring the narrowing, so a drawer toggle, fold, fold
+level or resize near the narrowed subtree's end showed the headings after
+it until the background render landed; a small buffer re-renders at once
+and was never affected. The preview now renders only the narrowed
+subtree's source (=App::narrowed_source_range=, over the outline's
+=OutlineLevels::subtree_end=) and keeps its top at the narrowing's first
+row. Frame checker narrow run, before the fix on the Org review report:
+five frames per width with text outside the narrowing; after: none, at
+100 and 54 columns, on the large and the small fixtures. No bench: the
+change is one outline scan per staged key, not the draw path.
