@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C25
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,11 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 15:07]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state STARTED → WAITING [2026-09-30 Wed 15:14]
+  Note: User OK on the side-by-side plan and its four questions
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -100,3 +105,5 @@ Add unit tests for the thresholds, including resize between them.
 Move the contents window to the selected tree node as the selection
 moves, with per-window viewport and focus. Add a regression test that
 moving the tree selection updates the contents window's top line.
+
+Plan: [[file-rev:458a9fc:notes/C25/report--side-by-side-plan.org][the side-by-side plan]], waiting for the user's OK and answers to its open questions.
