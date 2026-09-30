@@ -4622,6 +4622,103 @@ mod tests {
         }
     }
 
+    /// A line with each kind of wide glyph a frame must measure as the
+    /// terminal draws it: selector 16 emoji, a joined family, CJK and a skin
+    /// tone.
+    fn wide_glyph_line() -> String {
+        let hearts = "\u{2764}\u{fe0f}".repeat(10);
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        format!("let x = \"{hearts}\"; {family} 漢字かな混じり文 \u{1f44d}\u{1f3fd} ok")
+    }
+
+    /// The framed rows of `source` rendered at 100 and at 54 columns (where
+    /// the line wraps), with drawers shown; each row must be as wide as the
+    /// frame's top edge and end in its right border.
+    fn assert_frame_holds_around_wide_glyphs(source: &str, first: char, last: char) {
+        for width in [100, 54] {
+            let text = render_view(source, width, false, &Folds::new(), true).text;
+            let rows: Vec<&str> = text
+                .lines()
+                .filter(|row| row.trim_start().starts_with(['│', '╭', '╰']))
+                .collect();
+            assert!(
+                rows.iter().any(|row| row.contains('\u{fe0f}')),
+                "{width}: {rows:?}"
+            );
+            let top = visible_width(rows[0]);
+            for row in &rows {
+                assert_eq!(visible_width(row), top, "{width}: {row:?}");
+                assert!(row.ends_with([first, '│', last]), "{width}: {row:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn source_block_frame_holds_around_wide_glyphs() {
+        let line = wide_glyph_line();
+        let source = format!("#+begin_src rust\n{line}\n#+end_src\n");
+        assert_frame_holds_around_wide_glyphs(&source, '╮', '╯');
+    }
+
+    #[test]
+    fn example_block_frame_holds_around_wide_glyphs() {
+        let line = wide_glyph_line();
+        // The user's case: C67's repro, a source block quoted in an example.
+        let source =
+            format!("#+begin_example\n,#+begin_src rust\n{line}\n,#+end_src\n#+end_example\n");
+        assert_frame_holds_around_wide_glyphs(&source, '╮', '╯');
+    }
+
+    #[test]
+    fn quote_block_frame_holds_around_wide_glyphs() {
+        let line = wide_glyph_line();
+        let source = format!("#+begin_quote\n{line}\n#+end_quote\n");
+        assert_frame_holds_around_wide_glyphs(&source, '╮', '╯');
+    }
+
+    #[test]
+    fn verse_block_frame_holds_around_wide_glyphs() {
+        let line = wide_glyph_line();
+        let source = format!("#+begin_verse\n{line}\n#+end_verse\n");
+        assert_frame_holds_around_wide_glyphs(&source, '╮', '╯');
+    }
+
+    #[test]
+    fn drawer_rows_fit_around_wide_glyphs() {
+        // Drawers have no frame: their rows must fit the width.
+        let line = wide_glyph_line();
+        let source = format!("* H\n:PROPERTIES:\n:X: {line}\n:END:\n:LOGBOOK:\n- {line}\n:END:\n");
+        assert_rows_fit_around_wide_glyphs(&source);
+    }
+
+    #[test]
+    fn table_columns_hold_around_wide_glyphs() {
+        let hearts = "\u{2764}\u{fe0f}".repeat(10);
+        let line = wide_glyph_line();
+        let source = format!("| a | {hearts} |\n| {line} | \u{1f44d}\u{1f3fd} b |\n");
+        assert_frame_holds_around_wide_glyphs(&source, '│', '│');
+    }
+
+    /// The rows of `source` rendered at 100 and 54 columns, drawers shown,
+    /// each no wider than the window.
+    fn assert_rows_fit_around_wide_glyphs(source: &str) {
+        for width in [100, 54] {
+            let text = render_view(source, width, false, &Folds::new(), true).text;
+            let rows: Vec<&str> = text.lines().filter(|row| !row.trim().is_empty()).collect();
+            assert!(rows.iter().any(|row| row.contains('\u{fe0f}')), "{rows:?}");
+            for row in rows {
+                assert!(visible_width(row) <= width, "{width}: {row:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn center_block_rows_fit_around_wide_glyphs() {
+        let line = wide_glyph_line();
+        let source = format!("#+begin_center\n{line}\n#+end_center\n");
+        assert_rows_fit_around_wide_glyphs(&source);
+    }
+
     #[test]
     fn org_backticks_are_code_in_paragraphs_and_list_items_only() {
         let code = "\x1b[38;2;255;211;155m";

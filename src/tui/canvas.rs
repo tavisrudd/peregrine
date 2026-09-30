@@ -1151,6 +1151,49 @@ mod tests {
     }
 
     #[test]
+    fn framed_block_rows_take_the_columns_the_renderer_measured() {
+        // Every framed block kind, with selector 16 emoji, a joined family,
+        // CJK and a skin tone: the canvas draws each rendered row in exactly
+        // the columns `visible_width` counted, so the right border lands in
+        // the frame's last column.
+        let hearts = "\u{2764}\u{fe0f}".repeat(10);
+        let line = format!(
+            "let x = \"{hearts}\"; \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} 漢字かな混じり文 \u{1f44d}\u{1f3fd} ok"
+        );
+        let mut source = String::from("* H\n:PROPERTIES:\n:X: ");
+        source.push_str(&line);
+        source.push_str("\n:END:\n");
+        for kind in ["src rust", "example", "quote", "verse", "center"] {
+            let end = kind.split(' ').next().unwrap_or(kind);
+            source.push_str(&format!("#+begin_{kind}\n{line}\n#+end_{end}\n"));
+        }
+        source.push_str(&format!("| a | {hearts} |\n| {line} | b |\n"));
+        for width in [100, 54] {
+            let text =
+                crate::render::render_view(&source, width, true, &crate::folds::Folds::new(), true)
+                    .text;
+            let mut canvas = Canvas::new(width, 1);
+            let mut framed = 0;
+            for row in text.lines() {
+                let measured = crate::render::visible_width(row);
+                canvas.begin_frame(width, 1);
+                let end = canvas.text(0, 0, row, width);
+                assert_eq!(end, measured, "{width}: {row:?}");
+                let drawn = canvas.row_text(0);
+                if drawn.trim_end().ends_with(['│', '╮', '╯']) {
+                    framed += 1;
+                    let last = &canvas.row(0)[measured - 1];
+                    assert!(
+                        [u32::from('│'), u32::from('╮'), u32::from('╯')].contains(&last.glyph),
+                        "{width}: {drawn:?}"
+                    );
+                }
+            }
+            assert!(framed > 10, "{width}: {text}");
+        }
+    }
+
+    #[test]
     fn an_unchanged_cluster_keeps_its_cell_across_frames() {
         let mut canvas = canvas(10);
         canvas.text(0, 0, "e\u{301} ❤\u{fe0f}", 10);
