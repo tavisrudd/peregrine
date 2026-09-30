@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C170
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: at the start of the next session, a Sonnet sub creates more examples/ for various features and an examples/readme.org index
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f044-1d68-7323-b97f-fb7be92e672f
+:ADDED:    [2026-09-29 Tue 20:03]
+:END:
+#+title: C170 — Feature examples
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f044-1d70-7af0-9041-b4833022aba3
+:ADDED:    [2026-09-29 Tue 20:03]
+:END:
+
+User 2026-09-29: "add a task for start of next session and sonnet to create
+more @examples/ for various features and a examples/readme.org index".
+Delegate to a Sonnet sub with the card brief (see the coordinator's
+memory, =card-agent-brief=), then review as usual.
+
+=examples/= today holds =latex.org=, =pandoc-tex-preview/= and
+=link-test/= (links, duplicate IDs, a source file). Features with no
+example to try by hand, each worth a small file or folder:
+
+- Startup visibility: one file per =#+STARTUP:= word and a file with each
+  =:VISIBILITY:= value (C143, C151).
+- Faces and themes: a sample =faces.toml= with a heading gradation and an
+  overlay, run with =OV_FACES= (C156, C157).
+- Markdown literals and links: code spans, escapes, lone pipes, bare URLs,
+  heading links (C32, C139, C158).
+- Org markup: emphasis, overlapping markup across slashes, tables with
+  wide and narrow columns, source blocks with emoji (C67, C88, C144).
+- Long headings and list items at phone width (C99, C138).
+- Source files: bare URLs and bracket links in comments, a tree-sitter
+  outline (C30).
+- Commit views: a Markdown file with commit hashes in backticks (C130).
+- Marks, pickers and search: a file with enough headings and repeated
+  words to exercise =g m=, =r=, =M-t= and orderless search (C134, C167).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f044-1d76-7e64-a2e3-a43a7eaab585
+:ADDED:    [2026-09-29 Tue 20:03]
+:END:
+
+- Allowed paths: =examples/= only (new files and =examples/readme.org=),
+  plus =README.md= to point at the index.
+- Gate: =examples/readme.org= indexes every example (what it shows, how to
+  open it, which keys to try), with links per AGENTS.md "Writing Org" (no
+  =file:= links: commit the files first, then link them with =file-rev:=
+  pinned to that commit, in a follow-up commit); every example opens
+  cleanly in =ov= at 100 and 54 columns (tmux screenshots, looked at);
+  existing examples and tests that read them unchanged (tests embed
+  fixtures, check =src/test_fixtures.rs= before renaming anything); no
+  =#+startup= line except in the startup examples themselves.
+
+* TODO Examples and their index
+:PROPERTIES:
+:ID:       org:01a0f044-1d7b-78c6-8b38-dc15a9b00967
+:ADDED:    [2026-09-29 Tue 20:03]
+:END:
+
+Write the examples above and =examples/readme.org=.
