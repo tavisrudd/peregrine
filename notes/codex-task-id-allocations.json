@@ -1304,8 +1304,17 @@
       "last": 156,
       "purpose": "Themeable faces",
       "sequence": 145
+    },
+    {
+      "count": 1,
+      "first": 157,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 157,
+      "purpose": "Theme picker and overlays",
+      "sequence": 146
     }
   ],
-  "next_id": 157,
+  "next_id": 158,
   "schema": "codex-task-id-allocations-v1"
 }
