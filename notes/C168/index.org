@@ -12,7 +12,7 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 21:01]
-  Agent: opus-5.5, effort low
+  Agent: opus-5.5, effort medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C168 — Three-step org-cycle
