@@ -18623,4 +18623,53 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             }
         }
     }
+
+    /// What typing an isearch query costs per key on a large document: each
+    /// key's `edit_search` and the frame after it, and the pieces of a key.
+    /// `OV_ISEARCH_FILE=FILE [OV_ISEARCH_QUERY=heading] [OV_ISEARCH_OVERVIEW=1] cargo test --release
+    /// isearch_keystroke_harness -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual isearch benchmark"]
+    fn isearch_keystroke_harness() {
+        let path = std::env::var_os("OV_ISEARCH_FILE").expect("OV_ISEARCH_FILE names an Org file");
+        let query = std::env::var("OV_ISEARCH_QUERY").unwrap_or_else(|_| "heading 2999".to_owned());
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut app = App::new(&text, Path::new(&path), 100, 30);
+        let mut canvas = Canvas::new(100, 30);
+        app.draw(&mut canvas).unwrap();
+        if std::env::var_os("OV_ISEARCH_OVERVIEW").is_some() {
+            // `S-TAB`: every heading folded, as `#+STARTUP: overview` opens.
+            let (folded, _) = app.global_cycle_folds().unwrap();
+            app.apply_folds(folded, FoldLanding::Heading);
+            app.draw(&mut canvas).unwrap();
+        }
+        app.start_search(1);
+        let typed = std::time::Instant::now();
+        for (index, character) in query.chars().enumerate() {
+            let typed_at = std::time::Instant::now();
+            app.edit_search(KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE));
+            let edit = typed_at.elapsed();
+            let drawn_at = std::time::Instant::now();
+            canvas.begin_frame(100, 30);
+            app.draw(&mut canvas).unwrap();
+            let draw = drawn_at.elapsed();
+            let text = &query[..index + 1];
+            let (matches, scan) = {
+                let started = std::time::Instant::now();
+                let matches = app.matches(text);
+                (matches.len(), started.elapsed())
+            };
+            let reveal = {
+                let started = std::time::Instant::now();
+                let folds = app.folded.clone();
+                app.reveal_line_matches(text);
+                app.folded = folds;
+                started.elapsed()
+            };
+            eprintln!(
+                "key {index} {character:?}: edit={edit:?} draw={draw:?} matches()={scan:?} ({matches} rows) reveal={reveal:?}"
+            );
+        }
+        eprintln!("bytes={} total={:?}", text.len(), typed.elapsed());
+    }
 }

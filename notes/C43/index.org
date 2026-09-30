@@ -128,3 +128,38 @@ time. Each key costs several whole-document scans.
 
 Profile it first (count the passes and time each on a large file), record
 the profile here, then fix.
+
+Profile (release, =isearch_keystroke_harness= in =src/tui.rs=, query
+=heading 2999= typed one key at a time at 100 columns; =OV_ISEARCH_OVERVIEW=1
+folds every heading first, as =#+STARTUP: overview= does):
+
+- Unfolded 4.5 MB file of 30000 headings: each key is one scan of the
+  rendered lines (=App::matches=), 2 to 5 ms; no fold pass runs (=reveal_line_matches=
+  returns at once with nothing folded); the frame after a key is under 0.1 ms.
+- Same file folded: a key runs =reveal_line_matches= (one scan of the
+  unfolded render's lines, 3 to 9 ms), =App::matches= (2 to 3 ms) and, when
+  the set of revealed headings changed, =reflow= of the whole document: 265
+  to 390 ms. Keys that leave the set unchanged cost about 5 ms. Narrowing
+  the query changes the set on most keys.
+- The first key on a folded file also renders the whole document unfolded
+  once (=full_plain_lines=, about 180 ms here) before the reveal scan.
+- 2.4 MB source-heavy synthetic file (the C90 measurement): =App::matches=
+  takes 14 ms per key (long rendered lines), and on the folded file the
+  reveal scan adds 10 ms per key; the first key took 160 ms.
+- So a key makes at most three document-sized passes (reveal scan, match
+  scan, reflow) plus a one-time unfolded render. The passes that can be
+  trimmed (compiling the =Orderless= matcher twice, three clones of the
+  fold set) cost microseconds; the reflow is the cost.
+
+Design question for the fix: isearch resets the folds to their state at the
+start and reveals the matches again on every key, so a narrowing query
+re-folds the headings it stopped matching, which forces the reflow. Options:
+(1) keep the headings revealed by earlier keys open until the search ends
+and fold back to the origin state only on cancel or when the query is
+edited by deletion (no reflow while the query only narrows; behaviour
+change: headings stay open during the search); (2) render the new fold
+state on the background stage (=stage_view_change=) and keep showing the
+previous layout until it lands (point placement for the selected match must
+then wait for the stage); (3) make the renderer re-lay out only the headings
+whose fold state changed (a larger renderer change).
+
