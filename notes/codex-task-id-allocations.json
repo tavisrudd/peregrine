@@ -2114,8 +2114,17 @@
       "last": 246,
       "purpose": "One outline tree",
       "sequence": 235
+    },
+    {
+      "count": 1,
+      "first": 247,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 247,
+      "purpose": "Tree as a buffer companion",
+      "sequence": 236
     }
   ],
-  "next_id": 247,
+  "next_id": 248,
   "schema": "codex-task-id-allocations-v1"
 }
