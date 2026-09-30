@@ -1547,8 +1547,17 @@
       "last": 183,
       "purpose": "Drawer toggle flashes past the narrowing",
       "sequence": 172
+    },
+    {
+      "count": 1,
+      "first": 184,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 184,
+      "purpose": "? opens a buffer picker instead of help",
+      "sequence": 173
     }
   ],
-  "next_id": 184,
+  "next_id": 185,
   "schema": "codex-task-id-allocations-v1"
 }
