@@ -33,6 +33,26 @@ biggest source is =clip_ansi=, once per visible row; others are
 =src/tui/alloc_regression.rs=; the goal is zero, per =performance.org=
 invariant 5.
 
+
+Measured again on 2026-09-29 at d798a5d, after the cell canvas (C46), with
+a temporary tracing allocator over the tests in =src/tui/alloc_regression.rs=
+(=FRAMES= of 20 each):
+
+| Case                            | Allocations | Sources                            |
+|---------------------------------+-------------+------------------------------------|
+| Document, unchanged, 100×30     |         220 | modeline: 11 per frame             |
+| Document, paging, 100×30        |         303 | modeline 220, header layout 83     |
+| Document, unchanged, 54×30      |         200 | modeline: 10 per frame             |
+| Document, paging, 54×30         |         266 | modeline 200, header layout 66     |
+| Source view, arrows, 100×30     |         200 | modeline: 10 per frame             |
+
+=clip_ansi=, =paint_background_line=, =breadcrumb_layout=,
+=App::breadcrumb_segments= and =header_breadcrumb_segments= no longer
+exist: rows are decoded into the canvas, and the breadcrumb is the header
+line's (=src/tui/header_line.rs=). The closure in =App::draw= is the header
+line's draw. =SourceView::request_visible= no longer allocates once the
+chunks near the screen are cached.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ec17-734d-7063-a67a-3a7528966a24
@@ -51,28 +71,44 @@ invariant 5.
 - The warm-redraw ceilings in =src/tui/alloc_regression.rs= drop to zero, or
   each remaining allocation is recorded as debt in =performance.org=.
 
-* TODO Row clipping without allocation
+* DONE Row clipping without allocation
 :PROPERTIES:
 :ID:       org:01a0ec18-607e-7472-a92f-b188e78922e2
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:44] \\
+  Nothing left: the C46 cell canvas removed clip_ansi and paint_background_line; rows allocate nothing.
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the per-row allocation in =clip_ansi= and =paint_background_line=,
 for example by writing into a presized frame buffer. Lower the ceiling.
 
-* TODO Draw closure and modeline
+* DONE Draw closure and modeline
 :PROPERTIES:
 :ID:       org:01a0ec18-6086-7337-a29b-a994fe6c0357
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in the =App::draw= closure and the modeline
 helpers. Lower the ceiling.
 
-* TODO Breadcrumb allocations
+* DONE Breadcrumb allocations
 :PROPERTIES:
 :ID:       org:01a0ec18-608c-7107-b41d-a308968ff7d0
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:53] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in =breadcrumb_layout= and
@@ -83,15 +119,44 @@ Also found by C45: with an absolute file path, the header label allocates
 once more per frame at width 100 than with a project-relative path (3,720
 against 3,700 over 20 frames). Cache the label so both cost the same.
 
-* TODO Source view allocations
+The label C45 measured is the modeline's path label: =ModelineCache= keeps
+the whole modeline, so an absolute and a project-relative path both cost
+nothing on a warm frame. The breadcrumb's segments are no longer copied per
+layout: =LabelFit= measures a shortened label without building it, and the
+header keeps its segments' storage (=Breadcrumb=) across refreshes.
+
+* DONE Source view allocations
 :PROPERTIES:
 :ID:       org:01a0ec18-6091-7ad7-93d7-a2da6b2383f8
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:59] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in =request_visible= and
 =header_breadcrumb_segments= in the source view. Lower the ceiling to
 zero.
+
+=request_visible= already allocated nothing once the chunks near the screen
+are cached, and =header_breadcrumb_segments= is gone (the header line owns
+the breadcrumb); the source view's remaining allocations were its modeline,
+removed by =ModelineCache=. The regression now asserts zero on arrow and
+page frames at 100×30 and 54×30.
+
+Measurement: control d798a5d against candidate efafb0f plus this task's
+test and docs change (the code of all three fixes), =scripts/bench_ab.py=
+on core 11, six rounds, receipt
+=~/.cache/org-view/ab/20260929T225551-c33-warm-alloc/=. Output parity held
+everywhere. The =--print= instruction ratios lie inside the control's own
+layout band on every document (these changes touch no =--print= code). In
+the =source_scroll_harness=, the candidate's frame medians are about 1 µs
+lower than the control and the A/A null in every warm case (for example
+page frames at 100×30: p50 20 / 19 / 20 µs and p95 24 / 23 / 24 µs for
+control / candidate / null; at 54×30: p50 18 / 16 / 18 µs); frames over
+8 ms stay within noise (at most one per case on any arm).
 
 * DONE Fixed fixture for the source-scroll test
 :PROPERTIES:
