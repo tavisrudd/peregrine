@@ -1583,8 +1583,17 @@
       "last": 187,
       "purpose": "Flaky buried source view highlight test",
       "sequence": 176
+    },
+    {
+      "count": 1,
+      "first": 188,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 188,
+      "purpose": "Study Emacs interactive options",
+      "sequence": 177
     }
   ],
-  "next_id": 188,
+  "next_id": 189,
   "schema": "codex-task-id-allocations-v1"
 }
