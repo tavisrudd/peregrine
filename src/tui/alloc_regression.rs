@@ -131,6 +131,27 @@ fn in_budget_frame_timing_does_not_allocate() {
 }
 
 #[test]
+fn current_line_highlight_does_not_allocate() {
+    use super::current_line::CurrentLine;
+    let mut app = App::new(&document(), Path::new("alloc.org"), 100, 30);
+    let mut frame = Canvas::new(100, 30);
+    // Shown: point has moved from where the view opened.
+    app.current_line_frame();
+    app.cursor += 1;
+    // Warm: the canvas's palette holds the line's colour.
+    app.current_line_frame().draw(&mut frame, 1, 99);
+    let ((), count) = count_allocations(|| {
+        for row in 0..FRAMES {
+            // Decided once per frame, then drawn on point's row.
+            let line = app.current_line_frame();
+            line.draw(&mut frame, 1 + row % 20, 99);
+            assert!(line.background().is_some());
+        }
+    });
+    assert_eq!(count, 0, "the current-line highlight allocated");
+}
+
+#[test]
 fn warm_document_redraw_allocation_ceiling() {
     // Measured 2026-09-29 after the header line kept its breadcrumb and row
     // between frames: (width, unchanged frames, paging frames), FRAMES each,

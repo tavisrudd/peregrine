@@ -46,10 +46,41 @@ and the source view's draw, each deciding which view it is.
   closed; tests per view; a tmux check across Org, Markdown, Rust, =*log*=
   and each picker's preview.
 
-* TODO One highlight for every view
+* DONE One highlight for every view
 :PROPERTIES:
 :ID:       org:01a0ee76-1bba-7e1c-963f-9feb93c26848
 :ADDED:    [2026-09-29 Tue 11:38]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:46] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Merge the current-line highlight copies into one with options.
+
+The highlight is one implementation, =CurrentLineHighlight= in
+=src/tui/current_line.rs=: a window behaviour the Org, Markdown, =*log*=, =*help*=, source and commit views and every picker
+preview draw through the =CurrentLine= trait (point's line, what the window is
+doing, whether a search is active). Where uses differ they set
+=CurrentLineOptions=: the face while searching (=DOCUMENT= keeps the darker
+=SEARCH_SELECTED_RESULT=, =SOURCE= the lighter =SEARCH_SELECTED_LINE=, as
+before), the tree's always-shown selection (=TREE=), and each picker's
+=PreviewOptions= on or off. The landing pulse fades into the line's own
+background instead of a copied constant.
+
+C60 is still open. Its decision is one line: the =search_face= of
+=CurrentLineOptions::SOURCE= (or of =DOCUMENT=) in =src/tui/current_line.rs=;
+setting one to the other's face unifies every window.
+
+Performance: control 77f1c5a against the candidate tree, receipt
+=~/.cache/org-view/ab/20260929T173806-c96/=: every =--print= document at 100
+and 54 columns has output parity and a median instruction ratio within 0.9992
+to 1.0016, inside the control's own band; the source scroll harness at 100×30
+and 54×30 has scroll parity and frame medians within one microsecond of the
+control and the null. Captures with colour of the same key sequences in both
+release builds (Org, Markdown, Rust, =*help*=, =*log*=, =/=, =C-s=, =M-t=,
+=x f=, =x b=, =r=, =g m=, at 100 and 54 columns) are identical apart from the
+echo-area clock fade and log timestamps. =scripts/frame_check.py= found
+nothing.
+

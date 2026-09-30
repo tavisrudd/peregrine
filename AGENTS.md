@@ -113,6 +113,11 @@ performance, and the workflow rules every session follows.
   test. A buffer answers its outline question through `HeaderOutline` (the entry
   enclosing the anchor, parents, whether an entry's row is on screen); `WithHeader`
   runs the header with its own view as that outline.
+- `src/tui/current_line.rs`: the one current-line highlight every view and preview
+  draws (`hl-line`): when the line first shows, whether a picker's preview shows it,
+  its face (`CurrentLineOptions`, including the face while searching) and the row fill,
+  and the tree's selected row. A view answers point's line, what the window is doing
+  and whether a search is active through `CurrentLine`.
 - `src/tui/frame_timing.rs`: `FRAME_BUDGET`, `STARTUP_BUDGET` and `FrameTimer`, the
   per-frame phase marks; a frame over budget becomes a `PERF` entry in `*log*`.
 - `src/tui/navigation.rs`: what the window shows, `q` history, the global mark ring
