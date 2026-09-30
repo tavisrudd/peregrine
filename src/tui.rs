@@ -1245,7 +1245,9 @@ fn build_tree_outline(
         if let Some(line) = rendered_lines.get(heading.row) {
             let mut line = (*line).to_owned();
             if let Some(id) = &item.id {
-                line.push_str("  \x1b[38;2;96;101;111m[");
+                line.push_str("  ");
+                line.push_str(faces::OUTLINE_ID.ansi);
+                line.push('[');
                 line.push_str(id);
                 line.push_str("]\x1b[0m");
             }
@@ -4892,7 +4894,9 @@ fn org_title_row(app: &App, starts_document: bool, max_width: usize) -> Option<S
     let title = distinct_org_title(app)?;
     let title = shorten_label(&title, max_width.saturating_sub(label_width(LABEL)));
     Some(format!(
-        "\x1b[38;2;137;140;145mTitle:\x1b[0m \x1b[1;38;2;210;180;140m{title}\x1b[0m"
+        "{}Title:\x1b[0m {}{title}\x1b[0m",
+        faces::ORG_DOCUMENT_INFO_KEYWORD,
+        faces::ORG_DOCUMENT_TITLE
     ))
 }
 
@@ -5108,9 +5112,14 @@ impl PositionNotice {
             },
             NoticeFade::Position => return false,
         };
+        // The notice's face at `shade` of 128, its full strength.
+        let [r, g, b] = faces::POSITION_NOTICE
+            .fg
+            .unwrap_or([128; 3])
+            .map(|channel| (u32::from(channel) * shade as u32 / 128).min(255) as u8);
         let _ = std::fmt::Write::write_fmt(
             output,
-            format_args!("\x1b[38;2;{shade};{shade};{shade}m{}\x1b[0m", self.label),
+            format_args!("\x1b[38;2;{r};{g};{b}m{}\x1b[0m", self.label),
         );
         true
     }
@@ -5709,8 +5718,9 @@ fn search_prompt(query: &str, cursor: usize) -> String {
         &query[start..end]
     };
     format!(
-        "{}\x1b[48;2;220;50;47m{}\x1b[0m{}",
+        "{}{}{}\x1b[0m{}",
         &query[..start],
+        faces::MINIBUFFER_CURSOR,
         current,
         &query[end..]
     )
@@ -5800,12 +5810,13 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
     let clipped = clip_outline_path(&path, max_width);
     let suffix = clipped.strip_prefix("… ").unwrap_or(&clipped);
     if !path.ends_with(suffix) {
-        return format!("\x1b[38;2;128;128;128m{clipped}\x1b[0m");
+        return format!("{}{clipped}\x1b[0m", faces::OUTLINE_PATH);
     }
     let start = path.len().saturating_sub(suffix.len());
     let mut out = String::new();
     if start > 0 {
-        out.push_str("\x1b[38;2;128;128;128m… \x1b[0m");
+        out.push_str(faces::OUTLINE_PATH.ansi);
+        out.push_str("… \x1b[0m");
     }
     let mut offset = 0;
     for (index, (level, text)) in item.segments.iter().enumerate() {
@@ -5813,7 +5824,7 @@ fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
             let separator = " / ";
             if offset + separator.len() > start {
                 let from = start.saturating_sub(offset);
-                out.push_str("\x1b[38;2;128;128;128m");
+                out.push_str(faces::OUTLINE_PATH.ansi);
                 out.push_str(&separator[from..]);
                 out.push_str("\x1b[0m");
             }
@@ -5941,8 +5952,11 @@ impl LinkPulse {
     /// background (the current line's), or the pulse's resting colour.
     fn background_rgb(&self, now: Instant, under: Option<[u8; 3]>) -> [u8; 3] {
         let strength = self.strength(now);
-        let base = under.unwrap_or([12, 19, 27]).map(f32::from);
-        let peak = [44.0, 93.0, 164.0];
+        let base = under
+            .or(faces::PULSE_REST.bg)
+            .unwrap_or_default()
+            .map(f32::from);
+        let peak = faces::PULSE_START.bg.unwrap_or_default().map(f32::from);
         let channel =
             |index: usize| (base[index] + (peak[index] - base[index]) * strength).round() as u8;
         [channel(0), channel(1), channel(2)]

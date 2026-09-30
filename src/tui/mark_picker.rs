@@ -828,10 +828,11 @@ impl MarkPicker {
                     + 3
                     + visible_width(&context)
                     <= width.saturating_sub(1);
+            let note = super::faces::COMPLETIONS_ANNOTATIONS;
             let colored = if show_context {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}\x1b[38;2;137;140;145m  · {context}\x1b[0m")
+                format!("{note}{location}\x1b[0m  {colored_line}{note}  · {context}\x1b[0m")
             } else {
-                format!("\x1b[38;2;137;140;145m{location}\x1b[0m  {colored_line}")
+                format!("{note}{location}\x1b[0m  {colored_line}")
             };
             let plain = strip_ansi(&colored);
             let ranges = matcher.ranges(&plain).unwrap_or_default();

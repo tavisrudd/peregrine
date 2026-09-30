@@ -3,7 +3,7 @@ mod highlight;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::faces::{self, FaceSpec};
+use super::faces::{self, FaceId};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
 use super::motion::{
@@ -2987,7 +2987,7 @@ impl SourceView {
             let pulse = pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
             if folded {
                 let column = canvas.text(screen_row, end, " ", 1);
-                canvas.text_face(screen_row, column, "…", 1, &FOLD_MARKER);
+                canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
             }
             let under = if selected {
                 current_line.draw(canvas, screen_row, content_width);
@@ -3137,15 +3137,7 @@ impl SourceView {
 }
 
 /// Symbol names in the outline and imenu.
-const SYMBOL_STYLE: &str = "\x1b[38;2;82;174;223m";
-
-/// The ellipsis after a folded definition's first line.
-const FOLD_MARKER: FaceSpec = FaceSpec {
-    fg: Some([110, 112, 118]),
-    bg: None,
-    attrs: 0,
-    ansi: "\x1b[38;2;110;112;118m",
-};
+const SYMBOL_STYLE: FaceId = faces::OUTLINE_SYMBOL;
 
 /// Colour columns `..end` of `row`, already holding the row's plain ASCII
 /// text, from the prepared syntax runs.

@@ -677,6 +677,8 @@ not set by faces; the frames, links and targets drawn around it are.
 | `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
 | `document-header-title`         | #c57bdb bold            | The title in a document preview's header.                             |
 | `document-header-file`          | dim                     | The file name in a document preview's header.                         |
+| `org-document-info-keyword`     | #898c91                 | The document title row's label.                                       |
+| `org-document-title`            | #d2b48c bold            | The document title row's title.                                       |
 | `log-error`                     | #dc5f5f bold            | ERROR entries in `*log*`.                                             |
 | `log-warn`                      | #ffa500 bold            | WARN entries in `*log*`.                                              |
 | `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
@@ -695,6 +697,7 @@ not set by faces; the frames, links and targets drawn around it are.
 | `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
 | `header-line`                   | on #111111              | The breadcrumb header band.                                           |
+| `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
 | `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
 | `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
@@ -709,8 +712,28 @@ not set by faces; the frames, links and targets drawn around it are.
 | `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
+| `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
 | `search-result`                 | on #0e0e0e              | The minibuffer, echo area and picker result rows.                     |
 | `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |
+| `completions-annotations`       | #898c91                 | Locations and descriptions beside picker results.                     |
+| `xref-location`                 | #8c8c8c                 | The file and line of a definition in the xref picker.                 |
+| `position-notice`               | #808080                 | The position notice in the echo area, which fades from this colour.   |
+| `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
+| `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
+| `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                           |
+| `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |
+| `pulse-highlight-start`         | on #2c5da4              | The landing pulse at its brightest.                                   |
+| `pulse-rest`                    | on #0c131b              | The colour the landing pulse fades to on a row with no background.    |
+| `file-info-header`              | on #1e1e1e              | The file info panel's header band.                                    |
+| `file-info-title`               | #d2b48c bold            | The file info panel's title.                                          |
+| `file-info-section`             | #919191                 | The file info panel's section headings.                               |
+| `file-info-sha`                 | #82af82                 | Commit hashes in the file info panel.                                 |
+| `file-info-path`                | #999b9f                 | The path in the file info panel's mode line.                          |
+| `file-info-warm-header`         | on #2a231f              | The file info panel's header band in its warm skin.                   |
+| `file-info-warm-title`          | #deb27b bold            | The file info panel's title in its warm skin.                         |
+| `file-info-warm-section`        | #ad9482                 | The file info panel's section headings in its warm skin.              |
+| `file-info-warm-sha`            | #b2a770                 | Commit hashes in the file info panel's warm skin.                     |
+| `file-info-warm-mode-line`      | on #251f1d              | The file info panel's mode line band in its warm skin.                |
 
 ## Develop
 

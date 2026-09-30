@@ -303,6 +303,10 @@ faces! {
     DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
     /// The file name in a document preview's header.
     DOCUMENT_HEADER_FILE "document-header-file" = attrs(Face::DIM);
+    /// The document title row's label.
+    ORG_DOCUMENT_INFO_KEYWORD "org-document-info-keyword" = fg(137, 140, 145);
+    /// The document title row's title.
+    ORG_DOCUMENT_TITLE "org-document-title" = fg(210, 180, 140).bold();
     /// ERROR entries in `*log*`.
     LOG_ERROR "log-error" = fg(220, 95, 95).bold();
     /// WARN entries in `*log*`.
@@ -341,6 +345,8 @@ faces! {
     MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header band.
     HEADER "header-line" = bg(17, 17, 17);
+    /// The separator between breadcrumbs.
+    HEADER_SEPARATOR "header-line-separator" = fg(105, 108, 113);
     /// The nearest directory of a file picker path.
     FILE_PICKER_DIRECTORY_NEAR "file-picker-directory-near" = fg(199, 199, 199);
     /// The second directory of a file picker path.
@@ -369,10 +375,50 @@ faces! {
     HUNK_HEADER "diff-hunk-header" = fg(84, 166, 219);
     /// A minibuffer prompt's label.
     SEARCH_PROMPT "minibuffer-prompt" = fg(194, 155, 185);
+    /// The minibuffer's cursor.
+    MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
     SEARCH_RESULT "search-result" = bg(14, 14, 14);
     /// The selected picker result and the selected tree row while searching.
     SEARCH_SELECTED_RESULT "search-selected-result" = bg(24, 24, 24);
+    /// Locations and descriptions beside picker results.
+    COMPLETIONS_ANNOTATIONS "completions-annotations" = fg(137, 140, 145);
+    /// The file and line of a definition in the xref picker.
+    XREF_LOCATION "xref-location" = fg(140, 140, 140);
+    /// The position notice in the echo area, which fades from this colour.
+    POSITION_NOTICE "position-notice" = fg(128, 128, 128);
+    /// Separators and the ellipsis of an outline path in heading search.
+    OUTLINE_PATH "outline-path" = fg(128, 128, 128);
+    /// A heading's ID beside it in the tree.
+    OUTLINE_ID "outline-id" = fg(96, 101, 111);
+    /// Symbol names in a source outline and imenu.
+    OUTLINE_SYMBOL "outline-symbol" = fg(82, 174, 223);
+    /// The ellipsis after a folded definition's first line.
+    FOLD_MARKER "fold-marker" = fg(110, 112, 118);
+    /// The landing pulse at its brightest.
+    PULSE_START "pulse-highlight-start" = bg(44, 93, 164);
+    /// The colour the landing pulse fades to on a row with no background.
+    PULSE_REST "pulse-rest" = bg(12, 19, 27);
+    /// The file info panel's header band.
+    FILE_INFO_HEADER "file-info-header" = bg(30, 30, 30);
+    /// The file info panel's title.
+    FILE_INFO_TITLE "file-info-title" = fg(210, 180, 140).bold();
+    /// The file info panel's section headings.
+    FILE_INFO_SECTION "file-info-section" = fg(145, 145, 145);
+    /// Commit hashes in the file info panel.
+    FILE_INFO_SHA "file-info-sha" = fg(130, 175, 130);
+    /// The path in the file info panel's mode line.
+    FILE_INFO_PATH "file-info-path" = fg(153, 155, 159);
+    /// The file info panel's header band in its warm skin.
+    FILE_INFO_WARM_HEADER "file-info-warm-header" = bg(42, 35, 31);
+    /// The file info panel's title in its warm skin.
+    FILE_INFO_WARM_TITLE "file-info-warm-title" = fg(222, 178, 123).bold();
+    /// The file info panel's section headings in its warm skin.
+    FILE_INFO_WARM_SECTION "file-info-warm-section" = fg(173, 148, 130);
+    /// Commit hashes in the file info panel's warm skin.
+    FILE_INFO_WARM_SHA "file-info-warm-sha" = fg(178, 167, 112);
+    /// The file info panel's mode line band in its warm skin.
+    FILE_INFO_WARM_MODE_LINE "file-info-warm-mode-line" = bg(37, 31, 29);
 }
 
 /// Heading faces by level, deeper levels taking the last.
@@ -988,6 +1034,51 @@ org-level-8 = { bg = "default", italic = true }
         for bad in ["51afef", "#51afe", "#ggg", "red", "#+1+2+3", ""] {
             assert_eq!(parse_colour(bad), None, "{bad}");
         }
+    }
+
+    /// Every colour is a face: production code outside this table names no
+    /// truecolour, 256-colour or basic SGR colour and no RGB triple.
+    #[test]
+    fn only_the_face_table_names_colours() {
+        let colour = regex::Regex::new(concat!(
+            r"[34]8;[25];\d",
+            r"|\\x1b\[(?:\d+;)*(?:3[0-7]|4[0-7]|9[0-7]|10[0-7])m",
+            r"|\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\]",
+        ))
+        .unwrap();
+        let sources = crate::test_fixtures::SOURCES;
+        assert!(sources.len() > 10, "found {}", sources.len());
+        let skipped = [
+            // The table itself.
+            "src/tui/faces.rs",
+            // bat's syntax colours, which faces do not set.
+            "src/tui/source_view/typed_syntax.rs",
+            // Test-only modules.
+            "src/alloc_count.rs",
+            "src/test_fixtures.rs",
+            "src/tui/alloc_regression.rs",
+            "src/tui/window_model_spike.rs",
+            "src/tui/source_view/scroll_harness.rs",
+        ];
+        let mut found = Vec::new();
+        for (path, text) in sources {
+            if skipped.contains(path) {
+                continue;
+            }
+            let production = text
+                .find("#[cfg(test)]\nmod tests")
+                .map_or(*text, |end| &text[..end]);
+            for (index, line) in production.lines().enumerate() {
+                if colour.is_match(line) {
+                    found.push(format!("{path}:{}: {}", index + 1, line.trim()));
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "colours outside src/tui/faces.rs; add a face instead:\n{}",
+            found.join("\n")
+        );
     }
 
     #[test]
