@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C230
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: --plain is for agents; drop decorative glyphs and borders
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3b9-8979-79b0-a0f6-86838d1ff93c
+:ADDED:    [2026-09-30 Wed 12:10]
+:END:
+#+title: C230 — Token-lean --plain output for agents
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3b9-8981-7963-97e3-0eabfdbcde14
+:ADDED:    [2026-09-30 Wed 12:10]
+:END:
+
+=--plain= (uncoloured =--print=) is what agents read, so every byte costs
+tokens. Today it draws the interactive decorations: heading bullets (=○=,
+=●=), wrap continuation sigils (=↳=), and source and example blocks framed
+in box-drawing borders, which also wraps long code lines inside the frame.
+The user wants token-lean output (2026-09-30):
+
+- Heading bullets as Org stars: =*=, =**=, =***= and so on.
+- No line-wrap sigils.
+- Source, example and other blocks between plain begin and end markers
+  (for example =#+begin_src sh= … =#+end_src=), no borders, code lines not
+  wrapped inside a frame.
+- Table cell boundaries in plain ASCII: =|=, =-=, =+= (as in Org), no
+  box-drawing characters.
+
+The example the user pasted (AGENTS.md's commit checks block at 100
+columns):
+
+#+begin_example
+○ 3. Commits and code checks
+
+    ╭─ sh ─────────────────────────────────────────────────────────────────╮
+    │ cargo fmt --check                                                    │
+    │ scripts/guarded-cargo test --workspace      # default-members alread │
+    │ ↳ y covers ov-render                                                 │
+    ╰──────────────────────────────────────────────────────────────────────╯
+#+end_example
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3b9-8986-7a92-a769-43c4b5bba411
+:ADDED:    [2026-09-30 Wed 12:10]
+:END:
+
+- Allowed paths: the renderer (=src/render.rs=, =src/render/=), =src/cli.rs=,
+  their tests, =README.md= (the =--plain= row and the print section).
+- Gate: =--plain= of the repository's Org and Markdown files has no
+  box-drawing, bullet or =↳= glyphs; blocks keep their begin and end lines;
+  bytes before and after recorded for AGENTS.md, README.md and a large
+  report; coloured =--print= and the TUI unchanged (parity hashes).
+- Design note: this is an option on the one renderer (a plain-text style
+  for decorations), not a second renderer; the fused pass and the reference
+  must both honour it.
+
+* TODO Plain decorations option
+:PROPERTIES:
+:ID:       org:01a0f3b9-b4fd-7641-adcf-b328a6f5fd99
+:ADDED:    [2026-09-30 Wed 12:10]
+:END:
+Add the option, thread it from =--plain=, switch bullets, sigils, block frames and table borders.
