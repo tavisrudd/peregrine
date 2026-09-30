@@ -258,7 +258,8 @@ with the kitty keyboard protocol are ignored.
 
 | Key                    | Action                                                                 |
 |------------------------|------------------------------------------------------------------------|
-| `j`, `k`, Space        | Move; in Org and Markdown `k` and `j` move by list item                |
+| `j`, `k`               | Move; in Org and Markdown `k` and `j` move by list item                |
+| Space                  | Scroll a page; point keeps its row on screen                           |
 | `l` or `n`, `h` or `p` | Next and previous sibling heading (Org and Markdown)                   |
 | `u`                    | The current heading, then its parent (Org and Markdown)                |
 | `g s`, `g e`           | Jump to the start and end                                              |
@@ -630,10 +631,11 @@ facts are fetched once; its layout adapts to terminal resizes.
 ### Source files
 
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-Esc or `q` returns to the Org file. As in Org and Markdown, arrows,
-PageUp/PageDown and Space move point, and the view scrolls only when point would
-leave it; the mouse wheel scrolls the view and keeps point on screen. The source
-view hides line numbers and highlights the selected line.
+Esc or `q` returns to the Org file. As in Org and Markdown, arrows and
+PageUp/PageDown move point, and the view scrolls only when point would leave it;
+Space scrolls a whole page and point keeps its screen row. The mouse wheel
+scrolls the view and keeps point on screen. The source view hides line numbers
+and highlights the selected line.
 
 | Key               | Action                                                     |
 |-------------------|------------------------------------------------------------|

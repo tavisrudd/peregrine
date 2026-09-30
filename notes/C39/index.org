@@ -45,10 +45,15 @@ also changes how =Space= moves point; read it before the paging task.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO First Space from the top
+* DONE First Space from the top
 :PROPERTIES:
 :ID:       org:01a0ec40-f793-7a99-be93-69827f85f77f
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:12] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 From the top of =README.md= at 100x30, the first =Space= moves the cursor

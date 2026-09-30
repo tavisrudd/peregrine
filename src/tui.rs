@@ -13631,7 +13631,7 @@ mod tests {
         assert_eq!(press(&mut app, KeyCode::PageDown), (half_page(height), 0));
         assert_eq!(
             press(&mut app, KeyCode::Char(' ')),
-            (half_page(height) + height, half_page(height) + 1)
+            (half_page(height) + height, height)
         );
         // The end fills the window, flush with the last row.
         assert_eq!(press(&mut app, KeyCode::End), (59, 60 - height));
@@ -13689,7 +13689,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
         assert_eq!((app.cursor, app.top), (0, 0));
         app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
-        assert_eq!((app.cursor, app.top), (viewport, 1));
+        assert_eq!((app.cursor, app.top), (viewport, viewport));
         app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
         assert_eq!(app.cursor, viewport - half_page(viewport));
         // `C-l` cycles middle, top, bottom and restarts after another key.

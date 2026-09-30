@@ -950,7 +950,7 @@ impl Command {
             Self::NextBuffer => "Step forward through the buffers this window showed.",
             Self::LineDown => "Move point down a line; the window scrolls at its edge.",
             Self::LineUp => "Move point up a line; the window scrolls at its edge.",
-            Self::PageDown => "Move point down a page.",
+            Self::PageDown => "Scroll down a page; point keeps its row on screen.",
             Self::HalfPageDown => "Move point down half a page.",
             Self::HalfPageUp => "Move point up half a page.",
             Self::SetMajorMode(mode) => mode.doc.unwrap_or("Show the buffer in this major mode."),
