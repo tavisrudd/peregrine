@@ -74,3 +74,37 @@ building, then narrowed within a range with =scripts/retain-bin.sh=.
 :END:
 
 Bisect the deployed builds, find the cause, fix it, pin it with a test.
+
+Culprit: =ccf26d8= (C65), deployed first in profile generation 1270
+(=9d4a626=). =LatestWorker::poll= then returned one stale result per call,
+the oldest first, and the event loop polled the preview once per pass,
+every 16 ms while no candidate was pending. Small files load in a few
+milliseconds, so with a fast key repeat (the user's is 90 a second) or
+wheel every selection's load finished and its result queued; the preview
+worked through that queue one file per 16 ms. During the run the preview
+trailed the selection further and further (about 30 files behind after
+1.7 s); after the run stopped, generations 1270 to 1279 showed each
+queued preview in turn (31 distinct previews after the last key), and
+from C95 on (which shows a stale candidate only when the next selection
+comes) the queue was drained invisibly and the landed preview arrived
+about 500 ms after the last key.
+
+Evidence: a scripted run in a private tmux server (=x f= over the
+repository, 130 Down keys or wheel ticks 11 ms apart, the screen sampled
+every few milliseconds). Generation 1269 (=8c0ea49=, before C65): one
+preview change after the last key, 30 ms later. Generations 1270 and
+1278: 31 and 32 distinct previews after the last key. Generation 1324
+(=2d45803=): the preview 28 files behind at the stop, the landed preview
+500 ms after it. Only =ccf26d8= and =f6bc21c= (page keys) touched =src=
+between generations 1269 and 1270. A trace of the candidate build showed
+the stale results arriving 16.2 ms apart after the last key.
+
+Fix: a poll takes every result ready and delivers only the newest (the
+latest request's own, else the newest stale one), and the event loop
+polls the pipeline every millisecond while a load is pending. After the
+fix the preview trails a held key by one file, and the landed preview is
+installed 3 to 18 ms after the last key (100x30, 200x60 and 54x30, keys
+and wheel). Tests: =results_that_pile_up_between_polls_deliver_only_the_newest=,
+=a_held_key_that_outruns_the_polls_lands_on_its_selection_at_once=,
+=a_wheel_run_that_outruns_the_polls_lands_on_its_selection_at_once=; all
+three fail on the old poll.

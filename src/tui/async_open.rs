@@ -530,6 +530,10 @@ pub(super) struct LatestWorker<R, T> {
     /// The generation the worker last started, which tests wait on.
     #[cfg(test)]
     started: Arc<AtomicU64>,
+    /// The generation whose result the worker last sent, which tests wait
+    /// on.
+    #[cfg(test)]
+    finished: Arc<AtomicU64>,
     current: Option<Arc<JobControl>>,
     /// The newest generation delivered, so an older result never replaces
     /// a newer one.
@@ -556,6 +560,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         let (send_results, results) = mpsc::channel();
         let started = Arc::new(AtomicU64::new(0));
         let worker_started = Arc::clone(&started);
+        let finished = Arc::new(AtomicU64::new(0));
+        let worker_finished = Arc::clone(&finished);
         // A failed spawn drops both channel ends, and `poll` reports it.
         let _ = thread::Builder::new()
             .name(thread_name(label))
@@ -579,6 +585,7 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     if send_results.send((control.generation, result)).is_err() {
                         return;
                     }
+                    worker_finished.store(control.generation, Ordering::SeqCst);
                 }
             });
         Self {
@@ -586,6 +593,8 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
             results,
             #[cfg(test)]
             started,
+            #[cfg(test)]
+            finished,
             current: None,
             delivered: 0,
             label,
@@ -605,12 +614,17 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
         generation
     }
 
-    /// The next result, if one is ready: a stale result of a request that
-    /// finished before a newer one cancelled it, or the latest request's
-    /// result. Failures of superseded requests and results older than one
-    /// already delivered are dropped.
+    /// The newest result ready: the latest request's result, or else the
+    /// newest stale result of a request that finished before a newer one
+    /// cancelled it. Every result ready is taken at once, so results that
+    /// pile up between polls (fast loads during a held key) never come out
+    /// one per poll behind the selection: only the newest is delivered, and
+    /// none at all once the latest request's own result is there. Failures
+    /// of superseded requests and results older than one already delivered
+    /// are dropped.
     pub(super) fn poll(&mut self) -> Option<Latest<T>> {
         let current = self.current.as_ref()?;
+        let mut newest_stale = None;
         loop {
             match self.results.try_recv() {
                 Ok((generation, result)) if generation == current.generation => {
@@ -624,10 +638,13 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     }
                     if let Ok(value) = result {
                         self.delivered = generation;
-                        return Some(Latest::Stale(value));
+                        newest_stale = Some(value);
                     }
                 }
                 Err(TryRecvError::Empty) => {
+                    if let Some(value) = newest_stale {
+                        return Some(Latest::Stale(value));
+                    }
                     if Instant::now() < current.deadline + DEADLINE_GRACE {
                         return None;
                     }
@@ -649,6 +666,22 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
 impl<R, T> LatestWorker<R, T> {
     pub(super) fn pending(&self) -> bool {
         self.current.is_some()
+    }
+
+    /// Waits until the worker has sent the latest request's result.
+    #[cfg(test)]
+    pub(super) fn wait_finished(&self) {
+        let Some(current) = &self.current else {
+            return;
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.finished.load(Ordering::SeqCst) != current.generation {
+            assert!(
+                Instant::now() < deadline,
+                "the latest request never finished"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// Cancels the latest request; no result older than it is delivered,
@@ -1211,6 +1244,40 @@ mod tests {
         assert!(worker.pending(), "load {running} still runs");
         finish.send(()).unwrap();
         assert_eq!(next_latest(&mut worker), Latest::Current(Ok(5)));
+    }
+
+    #[test]
+    fn results_that_pile_up_between_polls_deliver_only_the_newest() {
+        // Loads finish faster than the caller polls (a held key over small
+        // files): each poll must take every result ready and deliver the
+        // newest, not the oldest one per poll, which trailed the selection
+        // and kept showing older previews after the run stopped.
+        let (finish, gate) = mpsc::channel::<()>();
+        let mut worker = LatestWorker::spawn("Pile test", move |_, value: u32| {
+            gate.recv().map_err(|error| error.to_string())?;
+            Ok(value)
+        });
+        let mut running = worker.request(0);
+        wait_started(&worker, running);
+        for value in 1..=3 {
+            let next = worker.request(value);
+            finish.send(()).unwrap();
+            // The worker sent the result of `value - 1` before it started
+            // `value`.
+            wait_started(&worker, next);
+            running = next;
+        }
+        assert_eq!(worker.poll(), Some(Latest::Stale(2)));
+        assert_eq!(worker.poll(), None, "older results are dropped");
+        // The latest result lands behind more stale ones: it alone comes out.
+        let next = worker.request(4);
+        finish.send(()).unwrap();
+        wait_started(&worker, next);
+        assert!(running < next);
+        finish.send(()).unwrap();
+        worker.wait_finished();
+        assert_eq!(worker.poll(), Some(Latest::Current(Ok(4))));
+        assert_eq!(worker.poll(), None);
     }
 
     #[test]
