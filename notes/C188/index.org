@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C188
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: q an item to study the emacs (interactive) options and assess how we might support them
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0dd-a887-7f94-92d2-7ceb944069e4
+:ADDED:    [2026-09-29 Tue 22:50]
+:END:
+#+title: C188 — Study Emacs interactive options
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0dd-a88f-72a9-a1f2-787fd44e199e
+:ADDED:    [2026-09-29 Tue 22:50]
+:END:
+
+User 2026-09-29: study Emacs's =(interactive)= options and assess how
+org-view might support them. Sources:
+[[https://www.gnu.org/software/emacs/manual/html_node/eintr/Interactive-Options.html][Interactive Options (An Introduction to Programming in Emacs Lisp)]]
+and the full code-letter table in the Emacs Lisp manual node "Interactive
+Codes" (=C-h f interactive= in a local Emacs also lists them).
+
+In Emacs a command's =interactive= spec says how it gets its arguments
+when called by a key or =M-x=: a code letter per argument (=p= the numeric
+prefix, =P= the raw prefix, =r= the region, =s= a string read in the
+minibuffer, =f= / =F= / =D= file and directory names, =b= / =B= buffers,
+=n= a number, =c= a character, =k= a key sequence, =x= / =X= Lisp
+expressions, =e= the event), plus the =*=, =@= and =^= prefixes.
+
+org-view's commands are a Rust =Command= enum in =src/tui/keymap.rs=
+with a name, a doc string and bindings; arguments today are carried in
+variants (=FoldLevel(u8)=) or read by a picker the command opens. There
+is no prefix argument (=C-u=, =M-<digit>=), no region, and no general way
+for =M-x= to prompt for a command's arguments.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0dd-a894-7551-bdec-a004976f2df2
+:ADDED:    [2026-09-29 Tue 22:50]
+:END:
+
+- Allowed paths: =notes/C188/= only (a report); no code.
+- Gate: a report, =notes/C188/report--interactive-options.org=, that
+  goes through each code letter and prefix, says which apply to a
+  read-only viewer (and which do not, with the reason), maps the useful
+  ones onto org-view's object model (session, frames, windows, buffers,
+  modes, the keymap and =M-x=), proposes a typed argument spec for
+  =Command= (how a key, =M-x=, the prefix argument and pickers supply
+  arguments; how =*help*= documents them), lists the existing commands
+  that would use each, and ends with a recommended order of cards. The
+  user reviews it before any card is written.
+
+* TODO Study and assess
+:PROPERTIES:
+:ID:       org:01a0f0dd-a899-7dfa-943f-b588f8df3782
+:ADDED:    [2026-09-29 Tue 22:50]
+:END:
+
+Read the Emacs manuals and org-view's command model; write the report.
