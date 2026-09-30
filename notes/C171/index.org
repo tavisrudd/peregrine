@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C171
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29 (screenshot): C67 needs reopening; the emoji row in an example block still breaks the frame
 :CREATED_BY: Claude-Code
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f048-ad49-731b-9905-5bec7d1d0482
 :ADDED:    [2026-09-29 Tue 20:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 21:01]
+  Agent: Claude Code
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C171 — Emoji width in example blocks
 #+date: 2026-09-29
