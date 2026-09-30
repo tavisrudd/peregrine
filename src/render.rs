@@ -365,6 +365,15 @@ impl ParagraphLayout {
         }
     }
 
+    /// The inline markup rules of the layout's dialect.
+    pub(crate) fn markup_rules(self) -> MarkupRules {
+        if self.markdown {
+            MarkupRules::Markdown
+        } else {
+            MarkupRules::Org
+        }
+    }
+
     /// The face of a heading's TODO keyword: the mode's own, else Org's.
     pub(crate) fn keyword_face(self, keyword: &str) -> &'static str {
         self.keywords
@@ -478,7 +487,7 @@ pub(crate) fn visible_source(
     )
 }
 
-fn visible_source_with_rules(
+pub(crate) fn visible_source_with_rules(
     source: &str,
     folded: &HashSet<usize>,
     show_drawers: bool,
@@ -858,7 +867,7 @@ pub(crate) fn org_link_close(text: &str) -> Option<usize> {
 }
 
 /// Byte length of the bare `http://` or `https://` URL that starts `text`,
-/// if one does. The URL ends at whitespace or one of `<>"\``; trailing
+/// if one does. The URL ends at whitespace or one of `<>"|\``; trailing
 /// sentence punctuation, a closing `*/` and closing brackets without an
 /// opening one inside the URL are not part of it (`(see https://x.org/a).`).
 pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
@@ -870,7 +879,7 @@ pub(crate) fn bare_url_len(text: &str) -> Option<usize> {
         return None;
     };
     let mut end = text[scheme..]
-        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '`'))
+        .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '|' | '`'))
         .map_or(text.len(), |at| scheme + at);
     loop {
         let url = &text[..end];
@@ -915,6 +924,159 @@ fn custom_id_labels(source: &str, headings: &HeadingArena) -> StableHashMap<Stri
         offset += raw.len();
     }
     labels
+}
+
+/// The bracket link that starts at or after `from` in `line`, as its byte
+/// range, found as the renderer finds links.
+fn next_bracket_link(line: &str, from: usize) -> Option<Range> {
+    let start = from + line[from..].find("[[")?;
+    let end = start + 2 + org_link_close(&line[start + 2..])? + 2;
+    Some((start, end))
+}
+
+/// Call `found` with the byte range within `line` of each bare URL that
+/// prose links. `offset` is the source offset of `line`; `spans` are the
+/// document's inline objects, sorted, of which those starting in the line
+/// count. This is the one rule for the renderer, which styles the URLs, and
+/// the mouse targets, which list them. A URL is not linked inside a bracket
+/// link, inside any inline object (code, verbatim, math, a Markdown literal
+/// span, an angle link) or across an object's edge; inside the text of
+/// emphasis it is.
+fn bare_urls(line: &str, offset: usize, spans: &[InlineSpan], mut found: impl FnMut(Range)) {
+    let mut spans_here: Option<&[InlineSpan]> = None;
+    let mut from = 0;
+    let mut link = None;
+    let mut link_scanned = false;
+    while let Some(relative) = line[from..].find("http") {
+        let at = from + relative;
+        from = at + 4;
+        // Only a line with a candidate pays for the span and link lookups.
+        let spans = *spans_here.get_or_insert_with(|| {
+            let first = spans.partition_point(|span| span.0 < offset);
+            let last = first + spans[first..].partition_point(|span| span.0 < offset + line.len());
+            &spans[first..last]
+        });
+        if !link_scanned {
+            link = next_bracket_link(line, 0);
+            link_scanned = true;
+        }
+        while link.is_some_and(|(_, end)| end <= at) {
+            link = link.and_then(|(_, end)| next_bracket_link(line, end));
+        }
+        if let Some((start, end)) = link {
+            if start <= at {
+                from = end;
+                continue;
+            }
+        }
+        if line[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric)
+        {
+            continue;
+        }
+        let Some(len) = bare_url_len(&line[at..]) else {
+            continue;
+        };
+        let end = at + len;
+        if link.is_some_and(|(start, _)| start < end) {
+            continue;
+        }
+        let (abs_start, abs_end) = (offset + at, offset + end);
+        let blocked = spans.iter().any(|&(start, stop, kind)| {
+            start < abs_end
+                && stop > abs_start
+                && !(matches!(
+                    kind,
+                    SyntaxKind::BOLD
+                        | SyntaxKind::ITALIC
+                        | SyntaxKind::UNDERLINE
+                        | SyntaxKind::STRIKE
+                ) && start < abs_start
+                    && stop > abs_end)
+        });
+        if !blocked {
+            found((at, end));
+            from = end;
+        }
+    }
+}
+
+/// A bare URL in prose, for the mouse targets.
+pub(crate) struct BareUrl<'a> {
+    /// One-based source line.
+    pub(crate) line: usize,
+    /// Byte offset within the line.
+    pub(crate) column: usize,
+    pub(crate) target: &'a str,
+}
+
+/// The bare URLs the renderer links in `source`, in source order: those in
+/// the lines it draws as prose (not blocks, drawers, LaTeX environments,
+/// keywords or hidden lines). `structure` must come from the same source,
+/// folds, drawers setting, rules and literal spans as the render.
+pub(crate) fn bare_url_occurrences<'a>(
+    source: &'a str,
+    structure: &OrgStructure,
+) -> Vec<BareUrl<'a>> {
+    let mut spans = structure.inline.clone();
+    spans.extend(
+        structure
+            .display_math
+            .iter()
+            .map(|&(start, end)| (start, end, SyntaxKind::LATEX_FRAGMENT)),
+    );
+    spans.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+    let mut urls = Vec::new();
+    let (mut excluded, mut block, mut drawer, mut latex) = (0, 0, 0, 0);
+    let mut offset = 0;
+    for (index, raw) in source.split_inclusive('\n').enumerate() {
+        let line_offset = offset;
+        offset += raw.len();
+        if !raw.contains("http") {
+            continue;
+        }
+        let line = raw.trim_end_matches(['\r', '\n']);
+        while structure
+            .drawers
+            .get(drawer)
+            .is_some_and(|d| d.end <= line_offset)
+        {
+            drawer += 1;
+        }
+        while structure
+            .latex_environments
+            .get(latex)
+            .is_some_and(|range| range.1 <= line_offset)
+        {
+            latex += 1;
+        }
+        let in_drawer = structure
+            .drawers
+            .get(drawer)
+            .is_some_and(|d| d.start <= line_offset);
+        let in_latex = structure
+            .latex_environments
+            .get(latex)
+            .is_some_and(|range| range.0 <= line_offset);
+        if in_drawer
+            || in_latex
+            || line.trim_start().starts_with("#+")
+            || excluded_overlaps(&structure.excluded, &mut excluded, line_offset, offset)
+            || block_at(&structure.blocks, &mut block, line_offset).is_some()
+        {
+            continue;
+        }
+        bare_urls(line, line_offset, &spans, |(start, end)| {
+            urls.push(BareUrl {
+                line: index + 1,
+                column: start,
+                target: &line[start..end],
+            });
+        });
+    }
+    urls
 }
 
 fn link_label<'a>(
@@ -1078,6 +1240,20 @@ fn inline_text(
             let text = &line[span_start - base..span_end - base];
             if matches!(*kind, LITERAL_CODE | LITERAL_ESCAPED) {
                 out.push_str(text);
+            } else if *kind == SyntaxKind::LINK
+                && !text.starts_with("[[")
+                && bare_url_len(text) == Some(text.len())
+            {
+                // A bare URL shows as typed; other links orgize finds
+                // (angle links) keep their plain text.
+                if color {
+                    out.push_str("\x1b[1;4;38;2;81;175;239m");
+                }
+                out.push_str(text);
+                if color {
+                    out.push_str("\x1b[0m");
+                    out.push_str(parent_style);
+                }
             } else if *kind == SyntaxKind::LINK {
                 out.push_str(&link_labels(text, *span_start, markup, color, labels));
                 if color {
@@ -1240,6 +1416,19 @@ fn inline_text(
         }
         search_from = end;
     }
+    // `contains` has a vectorised search that `find` lacks, so most lines
+    // stop here.
+    if line.contains("http") {
+        let mut urls = Vec::new();
+        bare_urls(line, offset, &line_spans, |(start, end)| {
+            urls.push((offset + start, offset + end, SyntaxKind::LINK));
+        });
+        if !urls.is_empty() {
+            let owned = line_spans.to_mut();
+            owned.extend(urls);
+            owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+        }
+    }
     // orgize rejects `$x$` before punctuation, which Org accepts, so find
     // single-dollar math again with Org's border rules. `$HOME/$USER` and
     // `$5-$10` fail them: the closing `$` is followed by a letter or digit.
@@ -1256,6 +1445,7 @@ fn inline_text(
                     SyntaxKind::CODE
                         | SyntaxKind::VERBATIM
                         | SyntaxKind::LATEX_FRAGMENT
+                        | SyntaxKind::LINK
                         | BACKTICK_CODE
                         | LITERAL_CODE
                         | LITERAL_ESCAPED
@@ -2131,11 +2321,7 @@ pub(crate) fn render_view_with_source_highlighting(
     layout: ParagraphLayout,
     literals: LiteralView<'_>,
 ) -> RenderOutput {
-    let rules = if layout.markdown {
-        MarkupRules::Markdown
-    } else {
-        MarkupRules::Org
-    };
+    let rules = layout.markup_rules();
     let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals);
     let labels = custom_id_labels(source, &structure.headings);
     let fill_width = layout.width(width);
@@ -3956,6 +4142,20 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;177;180;183mCLOCK:\x1b[0m"));
         let plain = render_view(source, 80, false, &HashSet::new(), true).text;
         assert!(!plain.contains("\x1b["));
+    }
+
+    #[test]
+    fn bare_urls_in_prose_take_the_link_face_and_stay_verbatim() {
+        let source = "* Head\nSee https://x.org/a, then =https://v.org= and [[https://l.org][see https://m.org]].\n";
+        let shown = render_view(source, 100, true, &HashSet::new(), false).text;
+        assert!(
+            shown.contains("\x1b[1;4;38;2;81;175;239mhttps://x.org/a\x1b[0m, then"),
+            "{shown:?}"
+        );
+        assert!(!shown.contains("39mhttps://v.org"), "{shown:?}");
+        assert!(!shown.contains("39mhttps://m.org"), "{shown:?}");
+        let plain = render_view(source, 100, false, &HashSet::new(), false).text;
+        assert!(plain.contains("See https://x.org/a, then"), "{plain}");
     }
 
     #[test]

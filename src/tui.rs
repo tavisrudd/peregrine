@@ -6,8 +6,8 @@ use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
-    HeadingRow, RenderOutput,
+    render_view_with_source_highlighting, visible_source, visible_source_with_rules, visible_width,
+    CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -2703,12 +2703,12 @@ impl App {
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(
             &self.source,
+            self.paragraph_layout.markup_rules(),
             self.literals.view(0..self.source.len()),
             &self.folded,
             self.show_drawers,
             &self.lines,
-            &self.view.source_first_lines,
-            &self.view.source_lines,
+            &self.view,
         );
         self.hovered_link = None;
         self.cursor = self.cursor.min(self.lines.len().saturating_sub(1));
@@ -5317,6 +5317,8 @@ fn echo_with_right_into(
 #[derive(Clone, Copy)]
 struct VisibleLink<'a> {
     line: usize,
+    /// Byte offset within the line, to order links on one line.
+    column: usize,
     target: &'a str,
 }
 
@@ -5324,14 +5326,17 @@ fn visible_link_occurrences<'a>(
     source: &'a str,
     folded: &HashSet<usize>,
     show_drawers: bool,
+    rules: crate::render::MarkupRules,
     literal_spans: LiteralView<'_>,
 ) -> Vec<VisibleLink<'a>> {
+    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literal_spans);
+    let bare_urls = crate::render::bare_url_occurrences(source, &structure);
     let crate::render::OrgStructure {
         excluded,
         inline: spans,
         display_math,
         ..
-    } = visible_source(source, folded, show_drawers);
+    } = structure;
     // Code, verbatim and math (single- and multi-line LaTeX fragments from
     // orgize) hide link syntax, as in the renderer.
     let mut literals: Vec<_> = spans
@@ -5351,10 +5356,12 @@ fn visible_link_occurrences<'a>(
     let mut excluded_cursor = 0;
     let mut literal_cursor = 0;
     let mut targets = Vec::new();
+    let mut url_cursor = 0;
     let mut line_offset = 0;
     for (line_index, raw) in source.split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\r', '\n']);
         let trimmed = line.trim_start();
+        let line_start = targets.len();
         if !crate::render::starts_ascii_ci(trimmed, "#+begin_")
             && !crate::render::starts_ascii_ci(trimmed, "#+end_")
         {
@@ -5368,6 +5375,20 @@ fn visible_link_occurrences<'a>(
                 &mut targets,
             );
         }
+        while let Some(url) = bare_urls
+            .get(url_cursor)
+            .filter(|url| url.line <= line_index + 1)
+        {
+            if url.line == line_index + 1 {
+                targets.push(VisibleLink {
+                    line: url.line,
+                    column: url.column,
+                    target: url.target,
+                });
+            }
+            url_cursor += 1;
+        }
+        targets[line_start..].sort_by_key(|link| link.column);
         line_offset += raw.len();
     }
     targets
@@ -5395,6 +5416,7 @@ fn visible_anchor_occurrences<'a>(
             if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + start - 2) {
                 anchors.push(VisibleLink {
                     line: index + 1,
+                    column: start - 2,
                     target: &raw[start..end],
                 });
             }
@@ -5410,6 +5432,7 @@ fn visible_anchor_occurrences<'a>(
             if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + label) {
                 anchors.push(VisibleLink {
                     line: index + 1,
+                    column: label,
                     target: &raw[start..end],
                 });
             }
@@ -5422,10 +5445,16 @@ fn visible_anchor_occurrences<'a>(
 
 #[cfg(test)]
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
-    visible_link_occurrences(source, folded, show_drawers, LiteralView::NONE)
-        .into_iter()
-        .map(|link| link.target.to_owned())
-        .collect()
+    visible_link_occurrences(
+        source,
+        folded,
+        show_drawers,
+        crate::render::MarkupRules::Org,
+        LiteralView::NONE,
+    )
+    .into_iter()
+    .map(|link| link.target.to_owned())
+    .collect()
 }
 
 fn collect_unparsed_links<'a>(
@@ -5468,6 +5497,7 @@ fn collect_unparsed_links<'a>(
             let target = link.split_once("][").map_or(link, |(target, _)| target);
             targets.push(VisibleLink {
                 line: position.1,
+                column: start,
                 target,
             });
         }
@@ -5477,17 +5507,17 @@ fn collect_unparsed_links<'a>(
 
 fn link_hits(
     source: &str,
+    rules: crate::render::MarkupRules,
     literals: LiteralView<'_>,
     folded: &HashSet<usize>,
     show_drawers: bool,
     lines: &[String],
-    source_first_lines: &[Option<usize>],
-    source_lines: &[Option<usize>],
+    view: &RenderOutput,
 ) -> Vec<LinkHit> {
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
     const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
     const ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
-    let targets = visible_link_occurrences(source, folded, show_drawers, literals);
+    let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
     let anchors = visible_anchor_occurrences(source, literals);
     let mut target_cursor = 0;
     let mut anchor_cursor = 0;
@@ -5495,8 +5525,8 @@ fn link_hits(
     let mut active: Option<String> = None;
     let mut last_target: Option<String> = None;
     for (row, line) in lines.iter().enumerate() {
-        let first_source_line = source_first_lines.get(row).copied().flatten();
-        let last_source_line = source_lines.get(row).copied().flatten();
+        let first_source_line = view.source_first_lines.get(row).copied().flatten();
+        let last_source_line = view.source_lines.get(row).copied().flatten();
         let mut chars = line.chars().peekable();
         let mut column = 0;
         let mut start = active.as_ref().map(|_| 0);
@@ -13580,6 +13610,112 @@ mod tests {
         assert_eq!(app.links[0].target, "#proof");
         assert_eq!(app.links[1].target, "#empty");
         assert_eq!(app.links[2].target, "#other");
+    }
+
+    /// The targets of the links `App` found in `source` (opened as `path`),
+    /// with the text each one covers on screen.
+    fn link_texts(source: &str, path: &str) -> Vec<(String, String)> {
+        let app = App::new(source, Path::new(path), 100, 40);
+        app.links
+            .iter()
+            .map(|hit| {
+                let shown: String = app.plain_lines[hit.row]
+                    .chars()
+                    .skip(hit.start)
+                    .take(hit.end - hit.start)
+                    .collect();
+                (hit.target.clone(), shown)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bare_urls_in_org_prose_are_mouse_targets_at_their_columns() {
+        let source = "* See https://a.org/x, now
+Text https://b.org/y. And [[#c][label]] then http://d.org/z)
+- item *https://e.org* and _under https://f.org_ ok <https://j.org> angle
+| cell https://g.org | other |
+# comment https://h.org
+: fixed https://i.org
+";
+        // `_under https://f.org_` is no link: the URL would run into the
+        // closing marker of the emphasis around it.
+        let links = link_texts(source, "urls.org");
+        let expected = [
+            "https://a.org/x",
+            "https://b.org/y",
+            "#c",
+            "http://d.org/z",
+            "https://e.org",
+            "https://j.org",
+            "https://g.org",
+            "https://h.org",
+            "https://i.org",
+        ];
+        let targets: Vec<&str> = links.iter().map(|(target, _)| target.as_str()).collect();
+        assert_eq!(targets, expected, "{links:?}");
+        for (target, shown) in &links {
+            let label = if target == "#c" { "label" } else { target };
+            assert_eq!(shown, label);
+        }
+    }
+
+    #[test]
+    fn bare_urls_are_not_links_inside_other_objects_or_blocks() {
+        let cases = [
+            "=https://a.org= and ~https://b.org~\n",
+            "`https://c.org` tick\n",
+            "[[https://d.org][see https://e.org]] and [[https://f.org][f]]\n",
+            "#+begin_src sh\ncurl https://h.org\n#+end_src\n",
+            "#+begin_example\nhttps://i.org\n#+end_example\n",
+            "#+begin_quote\nhttps://j.org\n#+end_quote\n",
+            ":PROPERTIES:\n:URL: https://k.org\n:END:\n",
+            "\\begin{equation}\nhttps://l.org\n\\end{equation}\n",
+            "#+title: https://m.org\n",
+            "\\[ https://n.org \\]\n",
+            "$a https://o.org b$ math\n",
+            "xhttps://p.org prefixed\n",
+            "ftp://q.org other scheme\n",
+        ];
+        for case in cases {
+            let source = format!("* Head\n{case}");
+            // A bracket link shows its label; a bare URL shows its target.
+            let bare: Vec<_> = link_texts(&source, "no.org")
+                .into_iter()
+                .filter(|(target, shown)| target == shown)
+                .collect();
+            assert!(bare.is_empty(), "{case:?}: {bare:?}");
+        }
+    }
+
+    #[test]
+    fn bare_urls_in_markdown_skip_literal_spans() {
+        let source = "# Head\n\nSee https://a.org/x and `https://b.org` and [t](https://d.org) end.\n\n```sh\ncurl https://e.org\n```\n";
+        let links = link_texts(source, "urls.md");
+        let bare: Vec<&str> = links
+            .iter()
+            .filter(|(target, shown)| target == shown)
+            .map(|(target, _)| target.as_str())
+            .collect();
+        assert_eq!(bare, ["https://a.org/x"], "{links:?}");
+        assert!(links
+            .iter()
+            .any(|(target, shown)| target == "https://d.org" && shown == "t"));
+    }
+
+    #[test]
+    fn a_bare_url_wider_than_the_window_is_one_target() {
+        let url = "https://example.org/a/very/long/path/that/cannot/fit/on/one/row/of/this/window";
+        let source = format!("* Head\nSee {url} then https://b.org\n");
+        let app = App::new(&source, Path::new("wrap.org"), 40, 20);
+        let rows: Vec<usize> = app
+            .links
+            .iter()
+            .filter(|hit| hit.target == url)
+            .map(|hit| hit.row)
+            .collect();
+        assert_eq!(rows.len(), 1, "{:?}", app.plain_lines);
+        assert!(app.links.iter().any(|hit| hit.target == "https://b.org"));
     }
 
     #[test]

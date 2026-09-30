@@ -326,7 +326,13 @@ any backtrace, print after the terminal is restored. Org links and bare `http://
 `https://` URLs in source comments (after `//`, or on lines starting with
 `#`, `/*` or `*`) keep their literal text, are styled as links in place, and
 can be clicked to follow; a bare URL ends before trailing punctuation such as
-`).` and an unmatched closing bracket.
+`).` and an unmatched closing bracket. Org and Markdown prose link bare
+`http://` and `https://` URLs the same way (headings, paragraphs, list items,
+table cells, comments), and they hover and open like any link, with the same
+prompt. A URL is not linked inside code, verbatim or math, a Markdown code
+span, a source, example or quote block, a drawer, another link (bracket or
+Markdown link text), or right after a letter or digit; it ends at whitespace,
+`<`, `>`, `"`, `|` or a backtick.
 Esc or `q` returns to the Org file. In Org view, Alt-click opens a link
 externally.
 Clicking an `http` or `https` link asks `Open link in browser? y/N`; `y` opens
