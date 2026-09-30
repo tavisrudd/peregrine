@@ -50,3 +50,5 @@ Literal spans and Markdown rules through the pass.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 Delete the reference renderer and the dependency once nothing falls back.
+
+Also ends the last quadratic cases [[file-rev:6f09e94:notes/C212/index.org][C212]] left inside orgize: deep nesting (the pass refuses past 32 levels, so it falls back today) and unclosed =[[= links. Add both to the broken-input receipt when the reference goes.
