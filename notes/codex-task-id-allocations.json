@@ -2087,8 +2087,17 @@
       "last": 243,
       "purpose": "Header breadcrumb shows raw link syntax",
       "sequence": 232
+    },
+    {
+      "count": 1,
+      "first": 244,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 244,
+      "purpose": "More standard input options",
+      "sequence": 233
     }
   ],
-  "next_id": 244,
+  "next_id": 245,
   "schema": "codex-task-id-allocations-v1"
 }
