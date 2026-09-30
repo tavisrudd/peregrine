@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C212
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: the reference renderer is quadratic on broken inline markup
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,11 @@
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 - Card state STARTED → WAITING [2026-09-30 Wed 11:14]
   Note: Deep nesting and unclosed [[ still quadratic inside orgize; patch orgize, cap, or wait for the fused render? Pre-mask costs 2-4% on Org renders.
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state WAITING → DONE [2026-09-30 Wed 12:18]
+  Note: Fixed in 79c6efc, 5d66cb6; deep nesting and unclosed [[ go to the fused pass
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -50,10 +55,16 @@ the same inputs ([[id:org:01a0f337-d290-7ad2-bb33-3491079e1022][Broken Org]] in 
   repository corpus, a regression test that fails on the quadratic version
   within its time budget, a =bench_ab.py= receipt.
 
-* TODO Linear inline pass
+* DONE Linear inline pass
 :PROPERTIES:
 :ID:       org:01a0f352-e562-7c25-a001-3974cca955d5
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:18] \\
+  Deep nesting and unclosed [[ left to the fused pass (user: coordinator call); pre-mask cost accepted.
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 Bound each opener's look-ahead to its paragraph with forward cursors and a
 miss cache per marker, and index a line's spans once instead of per span, as
