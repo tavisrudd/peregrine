@@ -23,6 +23,21 @@
 =--print= of a generated 2.4 MB Org file takes about 12 billion
 instructions and 1.65 s. Profile it and fix the biggest costs.
 
+Since this card was written: [[file-rev:81c3b1d:notes/C208/index.org][C208]]
+fused the paragraph reflow (Org --print 13 to 21 per cent fewer
+instructions per copy), [[file-rev:81c3b1d:notes/C209/index.org][C209]]
+lists the remaining repeated passes and allocations in the render path, and
+a spike on a single fused Org render pass is under way; take the biggest
+costs from those rather than profiling from scratch. The rendering now lives
+in =src/render.rs= and =src/render/=, not =src/main.rs=.
+
+Profiling recipe that works here: perf's DWARF unwinding shows no Rust
+frames, so build a release binary with line tables
+(=CARGO_PROFILE_RELEASE_DEBUG=line-tables-only=, own =CARGO_TARGET_DIR=
+under =~/.cache/org-view/=) and run it under =valgrind --tool=callgrind=
+(=nix shell nixpkgs#valgrind=); compare =callgrind_annotate --inclusive=yes=
+of two builds for exact per-function instruction deltas.
+
 =src/tui.rs= has also grown past the 512 KiB full-cache limit, so the
 large-Rust scroll recipe in =performance.org= now measures cold scrolling
 only; fix the recipe or the limit.
@@ -33,7 +48,7 @@ only; fix the recipe or the limit.
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-- Allowed paths: the rendering in =src/main.rs=, the source cache limit,
+- Allowed paths: the rendering in =src/render.rs= and =src/render/=, the source cache limit,
   =performance.org=, the bench scripts.
 - Gate:
   - Each task below is =DONE=.

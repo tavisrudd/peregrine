@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C17
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Style Markdown inline code
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-64fc-7b51-b336-0d4af44de81b
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-30 Wed 07:49]
+  Note: Delivered by C205 (5f60fe3): code spans in the code face, fences as markers
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 #+title: C17 — Markdown inline code face
 #+date: 2026-09-28
