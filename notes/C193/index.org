@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C193
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29 ~23:10: our file-picker scroll render lag issue is back; feels like it just regressed (C65 fixed it earlier today)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0ee-ff6a-7428-87bf-b5e735ea61e7
+:ADDED:    [2026-09-29 Tue 23:09]
+:END:
+#+title: C193 — Find-file preview lags again
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0ee-ff74-7e19-8967-a865f0047d39
+:ADDED:    [2026-09-29 Tue 23:09]
+:END:
+
+User 2026-09-29, about 23:10: "our file-picker scroll render lag issue is
+back", "feels like it just regressed". C65 fixed this earlier the same day
+(ccf26d8: the =x f= preview follows a held key or wheel run; before, it
+updated only after the run stopped; tests
+=preview_follows_a_held_key_during_the_run= and
+=a_held_key_gets_results_while_it_is_held=). Those tests still pass, so
+the regression is in a path they do not cover.
+
+Suspects merged and deployed since, by likelihood: C47 (53fedfc: the
+event loop's wake list gained =Overlay::due= deadlines), C94 (67f84bb:
+=hold_window_frame= now holds any source view frame until its rows are
+coloured, not only while a picker previews), C33 (the modeline and header
+caches), C155 (683e239: picker page step), C184 (the generated picker
+removed). Every deploy is a profile generation:
+=~/.local/state/nix/profiles/profile-<N>-link/bin/org-view= for N from
+about 1317 upwards, so the deployed builds can be bisected without
+building, then narrowed within a range with =scripts/retain-bin.sh=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0ee-ff79-76a4-bf53-cf72865bcae5
+:ADDED:    [2026-09-29 Tue 23:09]
+:END:
+
+- Allowed paths: whatever the culprit commit touched, the picker preview
+  path (=src/tui/file_picker.rs=, =src/tui/preview.rs=), the event loop
+  wake and hold handling in =src/tui.rs=, tests, =performance.org=.
+- Gate: the commit that introduced it is named with evidence; the preview
+  follows a held key and a wheel run again; a regression test on the path
+  the C65 tests missed; typing, Esc, =C-g= and cursor stability on a large
+  synthetic listing (=notes/file-picker-regression-2026-09-28.md=); a
+  =bench_ab.py= key-latency comparison; tmux check at 100 and 54 columns.
+
+* TODO Bisect and fix
+:PROPERTIES:
+:ID:       org:01a0f0ee-ff7f-7d95-a4c4-dbb76b7b1bdd
+:ADDED:    [2026-09-29 Tue 23:09]
+:END:
+
+Bisect the deployed builds, find the cause, fix it, pin it with a test.
