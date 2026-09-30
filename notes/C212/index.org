@@ -54,3 +54,120 @@ Bound each opener's look-ahead to its paragraph with forward cursors and a
 miss cache per marker, and index a line's spans once instead of per span, as
 the fused pass does. Reproduce first with the spike's broken-input
 generators (in =~/.cache/org-view/c210/receipts/=).
+
+User decision 2026-09-30: pre-mask unclosed markers before orgize parses;
+do not patch orgize.
+
+** Profile
+:PROPERTIES:
+:ID:       org:01a0f352-e9a1-7c11-8d0a-5b2f4c6e7a10
+:ADDED:    [2026-09-30 Wed 10:40]
+:END:
+
+Release build at revision d8d030b, =perf record= of =--print --width 100= on
+10000-byte inputs from the spike's =gen_broken.py=. Instructions are user
+mode =perf stat= of the same command; per byte is instructions divided by
+input bytes.
+
+| Case             | Dominant symbol                                 | Share | Owner              |
+|------------------+-------------------------------------------------+-------+--------------------|
+| openers-one-line | =bytecount::count=                              | 96%   | orgize emphasis.rs |
+| deep-nesting     | =bytecount::count=                              | 89%   | orgize emphasis.rs |
+| slash-masking    | =bytecount::count=                              | 91%   | orgize emphasis.rs |
+| unclosed-links   | =orgize::syntax::object::standard_object_nodes= | 95%   | orgize objects     |
+| backticks        | =render::inline_text::render_range=             | 73%   | org-view           |
+
+orgize's =emphasis()= (=src/syntax/emphasis.rs=) loops over every later
+marker byte and, for each, counts newlines in =bytes[1..idx]= from the
+start, so an opener with no valid closer costs quadratic time, and every
+opener repeats it (cubic on one line of openers). =render_range= walked all
+of the line's spans for each nested span.
+
+** Results: indexed spans in =render_range=
+:PROPERTIES:
+:ID:       org:01a0f352-e9a1-7c12-8d0a-5b2f4c6e7a11
+:ADDED:    [2026-09-30 Wed 10:40]
+:END:
+
+=render_range= now recurses over the sub-slice of the sorted line spans that
+start inside its range (=partition_point=) and jumps past the spans nested
+in each one it draws. Instructions per byte, =--print --width 100=, before
+and after (the two-point difference, 2N minus N, is 410 per byte after):
+
+| Case              | Bytes | Before instr/byte | After instr/byte |
+|-------------------+-------+-------------------+------------------|
+| backticks         | 5000  | 3752              | 1310             |
+| backticks         | 10000 | 5796              | 859              |
+| backticks         | 20000 | 10564             | 633              |
+| openers-one-line  | 5000  | 383311            | 383312           |
+| openers-one-line  | 10000 | 1447114           | 1447114          |
+| openers-one-line  | 20000 | 5618146           | 5618144          |
+| deep-nesting      | 20000 | 1695732           | 1695732          |
+| slash-masking     | 20000 | 633252            | 633252           |
+| unclosed-links    | 20000 | 53243             | 53243            |
+| openers-paragraph | 20000 | 1157              | 1158             |
+| wide-table        | 20000 | 3311              | 3315             |
+
+Only backticks changed, as the profile predicts; the rest are orgize's.
+Parity: =--print --width 100= output hashes equal between control and
+candidate for =README.md=, =AGENTS.md=, =performance.org=, =docs/*.org=, the
+C1 review report and every generated input at 5000 and 10000 bytes.
+=bench_ab.py= receipt =~/.cache/org-view/ab/20260930T102856-c212-spans/=
+(control d8d030b, candidate dirty tree, cpu 5, six rounds): instruction
+ratio candidate over control 0.9995 to 1.0040 medians on every corpus
+document at 100 and 54 columns, inside the control's own layout spread;
+the A/A null is 1.0000; output parity ok everywhere. A 500 KB backtick line
+took 5 s at the control and 0.02 s now. Regression test:
+=org_line_of_many_backtick_spans_renders_in_linear_time=.
+
+** Results: pre-masking unclosed markers
+
+=mask_unclosed_markers= runs once per Org document before the first parse
+and replaces with =x= each emphasis marker orgize cannot close: it follows
+whitespace or starts the text, has a non-space after it, and no later
+occurrence of it up to the second newline follows a non-space (orgize's own
+closer search, =emphasis()= in orgize's =syntax/emphasis.rs=, without its
+post-character check, so the mask is never wider than orgize's scope). Such
+a marker neither opens nor closes anything. Left alone: a =*= in column 0, a
+line that starts with =|= or =+= (table rows, table.el rows), and a =+=
+followed by a digit or =+= (timestamp repeaters); a random-text test found
+the last two by comparing parse trees. The other pass that hid work,
+=italic_hides_markup=, searched to the next blank line once per italic span;
+it remembers its last search. Instructions per byte, =--print --width 100=:
+
+| Case              | Bytes | Before instr/byte | After instr/byte | Two-point 2N-N |
+|-------------------+-------+-------------------+------------------+----------------|
+| openers-one-line  | 5000  | 383311            | 1071             |                |
+| openers-one-line  | 10000 | 1447114           | 614              |                |
+| openers-one-line  | 20000 | 5618146           | 381              | 154            |
+| slash-masking     | 5000  | 46319             | 1643             |                |
+| slash-masking     | 10000 | 165980            | 1186             |                |
+| slash-masking     | 20000 | 633252            | 952              | 724            |
+| backticks         | 20000 | 10564             | 640              | 407            |
+| openers-paragraph | 20000 | 1157              | 1190             |                |
+
+Still super-linear, both inside orgize and not fixable by masking because
+their markers do close: deep-nesting (=*(*(…x)*)*=, 137384, 464876 and
+1695759 instr/byte at 5000, 10000 and 20000 bytes, 95% in
+=bytecount::count= of =emphasis()=: each of the n openers counts newlines
+from itself to each of its later candidate closers) and unclosed-links
+(14563, 27232 and 53250; 95% in =orgize::syntax::object::standard_object_nodes=,
+each unclosed =[[= re-parsing the rest of the line). Both need a change in
+orgize or a cap on behaviour; not done.
+
+Parity: =--print --width 100= output, plain and with =CLICOLOR_FORCE=1=,
+equal to the control for every tracked =.org= and =.md= file and every
+generated input at 5000, 10000 and 20000 bytes. Tests:
+=masking_unclosed_markers_keeps_the_parse_tree= (parse trees of 40000
+random texts and four repository documents, masked and unmasked, have equal
+node kinds and ranges),
+=masking_unclosed_markers_masks_only_what_cannot_close=,
+=org_line_of_unclosed_markers_renders_in_linear_time=,
+=org_paragraph_of_italics_hiding_markup_renders_in_linear_time=.
+
+Cost on normal documents (=bench_ab.py=, control d8d030b, receipt
+=~/.cache/org-view/ab/*-c212-premask3/=, cpu 5, six rounds, A/A null 1.0000,
+output parity ok): instructions candidate over control 1.023 to 1.040 on the
+Org documents (about 10 instructions per byte for the one backward pass),
+1.001 to 1.005 on README.md, AGENTS.md (Markdown) and the source-heavy
+document. That is above noise; see the report for options.

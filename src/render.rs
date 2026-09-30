@@ -693,7 +693,9 @@ pub(crate) fn visible_source_with_rules(
         // `org-use-sub-superscripts '{}`: `x_{1}` is a subscript, `x_1` text.
         config.use_sub_superscript = UseSubSuperscript::Brace;
     }
-    let org = config.clone().parse(source);
+    let premasked = org_rules.then(|| mask_unclosed_markers(source)).flatten();
+    let parse_text = premasked.as_deref().unwrap_or(source);
+    let org = config.clone().parse(parse_text);
     let mut mask = None;
     let structure = scan_org(
         &org,
@@ -702,7 +704,7 @@ pub(crate) fn visible_source_with_rules(
         show_drawers,
         rules,
         literals,
-        org_rules.then_some(&mut mask),
+        org_rules.then_some((&mut mask, parse_text)),
     );
     match mask {
         Some(bytes) => match String::from_utf8(bytes) {
@@ -722,9 +724,11 @@ pub(crate) fn visible_source_with_rules(
 }
 
 /// The objects, headings and blocks of one parse. `mask`, given on the
-/// first pass of Org rules, receives a copy of `source` in which the
-/// slashes of italic spans hiding other markup are letters (see
-/// `italic_hides_markup`); the caller parses that copy and scans it again.
+/// first pass of Org rules with the text that pass parsed (`source` with its
+/// unclosed markers masked, see `mask_unclosed_markers`), receives a copy of
+/// that text in which the slashes of italic spans hiding other markup are
+/// letters (see `italic_hides_markup`); the caller parses that copy and
+/// scans it again.
 fn scan_org(
     org: &orgize::Org,
     source: &str,
@@ -732,7 +736,7 @@ fn scan_org(
     show_drawers: bool,
     rules: MarkupRules,
     literals: LiteralView<'_>,
-    mut mask: Option<&mut Option<Vec<u8>>>,
+    mut mask: Option<(&mut Option<Vec<u8>>, &str)>,
 ) -> OrgStructure {
     let org_rules = rules == MarkupRules::Org;
     let mut entities = Vec::new();
@@ -746,6 +750,7 @@ fn scan_org(
     let mut display_math = Vec::new();
     let mut blocks = Vec::new();
     let mut centers = Vec::new();
+    let mut blank_line = None;
     for node in org.document().syntax().descendants() {
         if is_block_kind(node.kind())
             && !node.ancestors().skip(1).any(|ancestor| {
@@ -901,11 +906,11 @@ fn scan_org(
                 SyntaxKind::ENTITY | SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT
             );
         if node.kind() == SyntaxKind::ITALIC {
-            if let Some(mask) = mask.as_deref_mut() {
+            if let Some((mask, parse_text)) = mask.as_mut() {
                 let range = node.text_range();
                 let (start, end): (usize, usize) = (range.start().into(), range.end().into());
-                if italic_hides_markup(source, start, end) {
-                    let bytes = mask.get_or_insert_with(|| source.as_bytes().to_vec());
+                if italic_hides_markup(source, start, end, &mut blank_line) {
+                    let bytes = mask.get_or_insert_with(|| parse_text.as_bytes().to_vec());
                     bytes[start] = b'x';
                     bytes[end - 1] = b'x';
                 }
@@ -1035,21 +1040,130 @@ fn entity_glyph(utf8: &str) -> Option<Box<str>> {
         .map(String::into_boxed_str)
 }
 
+/// Emphasis markers that orgize cannot close, as `x`, so the parse does not
+/// search for a closer it will not find. Orgize's `emphasis` tries each
+/// later occurrence of the marker up to the second newline, which makes a
+/// line of `*a *a *a` (or a paragraph of such lines) take time quadratic in
+/// its length. A marker is masked only when it follows whitespace or starts
+/// the text (so it can close nothing), is followed by a non-space, and no
+/// later occurrence of it up to the second newline follows a non-space,
+/// the most that orgize accepts as a closer whatever text surrounds it. Such
+/// a marker opens no emphasis in any context, and as it closes none the
+/// tree is unchanged. A `*` in column 0 (a possible headline) and a line
+/// that starts with `|` or `+` (Org and table.el table rows) are left alone,
+/// as is a `+` that starts a timestamp's repeater. Offsets do not change, as
+/// in `italic_hides_markup`. One backward pass remembers, per marker, its
+/// two nearest closers, so the cost is linear. `None` when nothing is masked.
+fn mask_unclosed_markers(source: &str) -> Option<String> {
+    const NEWLINE: u8 = 7;
+    // One more than the marker's index, `NEWLINE` for a newline, else 0.
+    const CLASS: [u8; 256] = {
+        let mut class = [0; 256];
+        class[b'*' as usize] = 1;
+        class[b'+' as usize] = 2;
+        class[b'/' as usize] = 3;
+        class[b'_' as usize] = 4;
+        class[b'=' as usize] = 5;
+        class[b'~' as usize] = 6;
+        class[b'\n' as usize] = NEWLINE;
+        class
+    };
+    let bytes = source.as_bytes();
+    let mut masked: Option<Vec<u8>> = None;
+    // Nearest two closer candidates after the current byte, per marker,
+    // and nearest two newlines; `usize::MAX` for none.
+    let mut closers = [[usize::MAX; 2]; 6];
+    let mut newlines = [usize::MAX; 2];
+    // Markers of the line being read that have no closer, which are masked
+    // unless the line turns out to be a table row: its first characters are
+    // read last.
+    let mut unclosed: Vec<usize> = Vec::new();
+    let mut end = bytes.len();
+    loop {
+        let at = bytes[..end]
+            .iter()
+            .rposition(|byte| CLASS[usize::from(*byte)] != 0);
+        // The start of the line the pending markers are on: just after the
+        // newline found, or the beginning of the text.
+        let line_start = at.filter(|at| bytes[*at] == b'\n').map_or(0, |at| at + 1);
+        if at.is_none_or(|at| bytes[at] == b'\n') && !unclosed.is_empty() {
+            let first = bytes[line_start..]
+                .iter()
+                .find(|byte| !byte.is_ascii_whitespace());
+            if !matches!(first, Some(b'|' | b'+')) {
+                for marker in &unclosed {
+                    // A star in column 0 may head a headline.
+                    if *marker > line_start || bytes[*marker] != b'*' {
+                        masked.get_or_insert_with(|| bytes.to_vec())[*marker] = b'x';
+                    }
+                }
+            }
+            unclosed.clear();
+        }
+        let Some(at) = at else {
+            break;
+        };
+        end = at;
+        let marker = match CLASS[usize::from(bytes[at])] {
+            NEWLINE => {
+                newlines = [at, newlines[0]];
+                continue;
+            }
+            class => usize::from(class - 1),
+        };
+        let prev_space = at == 0 || bytes[at - 1].is_ascii_whitespace();
+        let next_opens = bytes.get(at + 1).is_some_and(|next| {
+            // A timestamp's repeater mark, `+1w` or `++1w`, is not markup.
+            !next.is_ascii_whitespace()
+                && !(marker == 1 && (next.is_ascii_digit() || *next == b'+'))
+        });
+        if prev_space && next_opens {
+            let [nearest, next] = closers[marker];
+            let closer = if nearest < at + 2 { next } else { nearest };
+            if closer >= newlines[1] {
+                unclosed.push(at);
+            }
+        }
+        if !prev_space {
+            closers[marker] = [at, closers[marker][0]];
+        }
+    }
+    // Only ASCII marker bytes were replaced, by an ASCII byte.
+    masked.and_then(|bytes| String::from_utf8(bytes).ok())
+}
+
 /// Org rules drop orgize's italics (`/` is not emphasis for the user), but
 /// orgize parsed them first, so markup that overlaps an italic span is lost:
 /// `/a *b/ c*` has no bold in the tree. Such a span holds an emphasis marker
 /// that its paragraph closes after the span. The renderer parses again with
 /// the span's two slashes replaced by a letter, which forms no emphasis and
 /// gives the other markers the neighbours Emacs sees. Offsets do not change.
-fn italic_hides_markup(source: &str, start: usize, end: usize) -> bool {
+///
+/// `blank_line` remembers the last search for the paragraph's end as
+/// (where it started, where it ended): the first blank line at or after a
+/// later span's end is the same one, so the search is not repeated for each
+/// span of a long paragraph.
+fn italic_hides_markup(
+    source: &str,
+    start: usize,
+    end: usize,
+    blank_line: &mut Option<(usize, usize)>,
+) -> bool {
     if end - start < 2 {
         return false;
     }
     let bytes = source.as_bytes();
     let inner = &bytes[start + 1..end - 1];
-    let paragraph_end = source[end..]
-        .find("\n\n")
-        .map_or(bytes.len(), |at| end + at);
+    let paragraph_end = match *blank_line {
+        Some((from, found)) if from <= end && found >= end => found,
+        _ => {
+            let found = source[end..]
+                .find("\n\n")
+                .map_or(bytes.len(), |at| end + at);
+            *blank_line = Some((end, found));
+            found
+        }
+    };
     [b'*', b'_', b'+', b'=', b'~'].into_iter().any(|marker| {
         inner.iter().filter(|byte| **byte == marker).count() % 2 == 1
             && bytes[end..paragraph_end].contains(&marker)
@@ -1571,15 +1685,21 @@ fn inline_text(
         let mut out = String::with_capacity(range.len());
         let mut cursor = range.start;
         let spans = markup.spans;
-        for (span_start, span_end, kind) in spans {
+        // Only the spans that start inside the range can be drawn here, and
+        // once one is drawn the spans nested in it are passed by a binary
+        // search, so a line's spans are visited about once however deeply
+        // they nest.
+        let first = spans.partition_point(|(start, _, _)| *start < range.start);
+        let last = first + spans[first..].partition_point(|(start, _, _)| *start <= range.end);
+        let spans_in_range = &spans[first..last];
+        let mut index = 0;
+        while let Some((span_start, span_end, kind)) = spans_in_range.get(index) {
+            index += 1;
             // Free text is drawn as typed between the spans inside it.
-            if *kind == LITERAL_TEXT
-                || *span_start < cursor
-                || *span_end > range.end
-                || *span_start < range.start
-            {
+            if *kind == LITERAL_TEXT || *span_start < cursor || *span_end > range.end {
                 continue;
             }
+            index += spans_in_range[index..].partition_point(|(start, _, _)| start < span_end);
             out.push_str(&line[cursor - base..span_start - base]);
             let text = &line[span_start - base..span_end - base];
             if *kind == LITERAL_ESCAPED {
@@ -1682,9 +1802,11 @@ fn inline_text(
                 let upper = *kind == SyntaxKind::SUPERSCRIPT;
                 let inner = span_start + 2..span_end - 1;
                 let content = &line[inner.start - base..inner.end - base];
-                let nested = spans
+                let inside = spans.partition_point(|(start, _, _)| *start < inner.start);
+                let nested = spans[inside..]
                     .iter()
-                    .any(|(start, end, _)| *start >= inner.start && *end <= inner.end);
+                    .take_while(|(start, _, _)| *start <= inner.end)
+                    .any(|(_, end, _)| *end <= inner.end);
                 match (!nested)
                     .then(|| latex::org_script(content, upper))
                     .flatten()
@@ -5656,6 +5778,185 @@ mod tests {
         assert!(rows.iter().any(|row| row.contains("Link `y`.")), "{rows:?}");
         faces::activate(&[]);
         assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER.ansi));
+    }
+
+    #[test]
+    fn org_line_of_many_backtick_spans_renders_in_linear_time() {
+        // Every span is a nested range, so a renderer that walks all of the
+        // line's spans for each one takes minutes here; the indexed one takes
+        // a fraction of a second.
+        faces::show_emphasis_markers();
+        let source = format!("{}\n", "` `x ".repeat(100_000));
+        let started = std::time::Instant::now();
+        let (_, rows) = org_rows(&source, 100);
+        let elapsed = started.elapsed();
+        faces::activate(&[]);
+        assert!(rows.iter().any(|row| row.contains("` `x ` `x")), "{rows:?}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "took {elapsed:?}"
+        );
+    }
+
+    /// Every node's kind and range in a parse, tokens included.
+    fn parse_shape(text: &str) -> Vec<(orgize::SyntaxKind, usize, usize)> {
+        use orgize::rowan::ast::AstNode;
+        let config = orgize::ParseConfig {
+            use_sub_superscript: orgize::config::UseSubSuperscript::Brace,
+            ..Default::default()
+        };
+        config
+            .parse(text)
+            .document()
+            .syntax()
+            .descendants_with_tokens()
+            .map(|element| {
+                let range = element.text_range();
+                (element.kind(), range.start().into(), range.end().into())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn masking_unclosed_markers_keeps_the_parse_tree() {
+        // Text in which every marker, bracket and line shape meets every
+        // other, so a mask that changed orgize's tree would show.
+        let alphabet: Vec<&str> = vec![
+            "*",
+            "/",
+            "+",
+            "=",
+            "~",
+            "_",
+            "a",
+            "b",
+            "1",
+            " ",
+            " ",
+            "\n",
+            "\n",
+            "[",
+            "]",
+            "<",
+            ">",
+            "|",
+            "-",
+            ":",
+            ".",
+            "(",
+            ")",
+            "{",
+            "}",
+            "#",
+            "\\",
+            "$",
+            "^",
+            "\t",
+            "@",
+            "#+begin_src ",
+            "#+end_src",
+            "\n* H ",
+            ":PROPERTIES:",
+            ":END:",
+            "<2024-01-01 +1w>",
+            "[[*h][",
+            "]]",
+            "[fn:1:",
+            "- ",
+            "1. ",
+            "src_a{",
+            "{{{m(",
+            "\\alpha",
+            "\n\n",
+            "=>",
+            "#+title: ",
+            "#+begin_example",
+            "CLOCK: ",
+            "[1/2]",
+            "+1w",
+            "file:/a/b",
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut masked_cases = 0;
+        for _ in 0..40_000 {
+            let mut text = String::new();
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            for _ in 0..(state % 60) + 3 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                text.push_str(alphabet[(state % alphabet.len() as u64) as usize]);
+            }
+            if let Some(masked) = super::mask_unclosed_markers(&text) {
+                masked_cases += 1;
+                assert_eq!(text.len(), masked.len());
+                assert_eq!(parse_shape(&text), parse_shape(&masked), "{text:?}");
+            }
+        }
+        assert!(masked_cases > 1000, "{masked_cases}");
+        for (path, bytes) in [
+            crate::test_fixtures::fixture!("README.md"),
+            crate::test_fixtures::fixture!("AGENTS.md"),
+            crate::test_fixtures::fixture!("performance.org"),
+            crate::test_fixtures::fixture!("notes/C1/report--code-review-2026-09-28.org"),
+        ] {
+            let text = std::str::from_utf8(bytes).unwrap();
+            let masked = super::mask_unclosed_markers(text);
+            assert_eq!(
+                parse_shape(text),
+                parse_shape(masked.as_deref().unwrap_or(text)),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn masking_unclosed_markers_masks_only_what_cannot_close() {
+        let mask = |text: &str| super::mask_unclosed_markers(text);
+        assert_eq!(mask("*a *a *a").as_deref(), Some("*a xa xa"));
+        assert_eq!(mask("a /b/ c"), None);
+        assert_eq!(mask("*a b*"), None);
+        // A column-0 star may head a headline; a table row holds rules.
+        assert_eq!(mask("** Head"), None);
+        assert_eq!(mask("|-+-|"), None);
+        // A closer more than one line away is out of orgize's reach.
+        assert_eq!(mask("x =a\n\nb= c").as_deref(), Some("x xa\n\nb= c"));
+        assert_eq!(mask("x =a\nb= c"), None);
+        assert_eq!(mask("<2024-01-01 +1w>"), None);
+    }
+
+    #[test]
+    fn org_line_of_unclosed_markers_renders_in_linear_time() {
+        let source = format!("{}\n", "*a /b +c =d ~e _f ".repeat(60_000));
+        let started = std::time::Instant::now();
+        let (_, rows) = org_rows(&source, 100);
+        let elapsed = started.elapsed();
+        assert!(rows.iter().any(|row| row.contains("*a /b +c =d ~e _f")));
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn org_paragraph_of_italics_hiding_markup_renders_in_linear_time() {
+        // Each italic span holds an opener that its paragraph never closes
+        // and the paragraph has no blank line, so a search for the
+        // paragraph's end from every span takes quadratic time.
+        let source = format!("{}\n", "/a *b/ c ".repeat(20_000));
+        let started = std::time::Instant::now();
+        let (_, rows) = org_rows(&source, 100);
+        let elapsed = started.elapsed();
+        assert!(
+            rows.iter().any(|row| row.contains("/a *b/ c /a *b/ c")),
+            "{rows:?}"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "took {elapsed:?}"
+        );
     }
 
     #[test]
