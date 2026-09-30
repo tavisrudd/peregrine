@@ -1619,8 +1619,17 @@
       "last": 191,
       "purpose": "Staged preview shows one frame of the old layout",
       "sequence": 180
+    },
+    {
+      "count": 1,
+      "first": 192,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 192,
+      "purpose": "Flaky far mark preview test",
+      "sequence": 181
     }
   ],
-  "next_id": 192,
+  "next_id": 193,
   "schema": "codex-task-id-allocations-v1"
 }
