@@ -2172,7 +2172,9 @@ impl Fused {
                     self.inline(ctx, &mut table.cells, from, to)?;
                     // The cell's links wait for its rows (`take_cell_drawn`).
                     let cell_drawn = table.drawn.len();
-                    table.drawn.extend(self.drawn.drain(drawn_before..));
+                    if self.drawn.len() > drawn_before {
+                        table.drawn.extend(self.drawn.drain(drawn_before..));
+                    }
                     table.cell_drawn.push((cell_drawn, table.drawn.len()));
                     let text = &table.cells[written..];
                     let width = visible_width(text);
@@ -2248,8 +2250,10 @@ impl Fused {
             table.visual.clear();
             table.visual_rows.clear();
             table.column_rows.clear();
-            table.drawn_next.clear();
-            table.drawn_next.resize(count, 0);
+            if !table.drawn.is_empty() {
+                table.drawn_next.clear();
+                table.drawn_next.resize(count, 0);
+            }
             let mut height = 1;
             for column in 0..table.widths.len() {
                 let (from, to, width) = if column < count {
@@ -2291,7 +2295,7 @@ impl Fused {
                         row.map_or(("", 0), |row| (&table.visual[row.1..row.2], row.3));
                     let padding = table.widths[column].saturating_sub(shown);
                     let number = column < count && table.cell_recs[first_cell + column].4;
-                    if column < count {
+                    if column < count && !table.drawn.is_empty() {
                         let (from, to) = table.cell_drawn[first_cell + column];
                         take_cell_drawn(
                             text,

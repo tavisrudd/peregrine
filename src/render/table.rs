@@ -416,7 +416,7 @@ pub(super) fn render_table_row(
     let mut wrapped = Vec::new();
     // Each cell's links as it drew them, taken as its rows are written.
     let mut cell_drawn = Vec::new();
-    for width in widths {
+    for (index, width) in widths.iter().enumerate() {
         let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
         let mut links = Vec::new();
@@ -429,7 +429,9 @@ pub(super) fn render_table_row(
             "",
             &mut links,
         );
-        cell_drawn.push((links, 0));
+        if !links.is_empty() {
+            cell_drawn.push((index, links, 0));
+        }
         let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell
                 .trim()
@@ -450,8 +452,11 @@ pub(super) fn render_table_row(
             for (index, width) in widths.iter().enumerate() {
                 let (lines, right_align) = &wrapped[index];
                 let content = lines.get(row).map(String::as_str).unwrap_or("");
-                let (links, next) = &mut cell_drawn[index];
-                take_cell_drawn(content, links, next, drawn);
+                if let Some((_, links, next)) =
+                    cell_drawn.iter_mut().find(|(cell, _, _)| *cell == index)
+                {
+                    take_cell_drawn(content, links, next, drawn);
+                }
                 let padding = width.saturating_sub(visible_width(content));
                 out.push(' ');
                 if *right_align {
