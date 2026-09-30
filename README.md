@@ -775,6 +775,9 @@ a one-line summary; details such as the files that share an Org ID or the rest
 of a multi-line error are the heading's body; a `PERF` entry lists the frame's
 phases (input, update, code hold, canvas, terminal write) and what was on
 screen, and never shows in the echo area. File names are links to the file.
+Message text shows as typed, as in `*help*`: stars, `=`, `~`, backticks,
+`\alpha` or `<<target>>` in a message are never read as Org markup, while a
+bare `https://` URL in it is still a link.
 
 Heading movement, `t`, `M-t` and folding work on entries as on any Org file.
 While `*log*` is shown it follows new entries: with point on the last entry,

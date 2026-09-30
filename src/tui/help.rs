@@ -8,6 +8,7 @@
 //! like any Org buffer; nothing here draws.
 
 use super::keymap::{key_order, Command, Keymap, Mode, Name, NameDisplay, Scope};
+use crate::document::Projection;
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ impl Generator for HelpBuffer {
         0
     }
 
-    fn generate(&self, session: &SessionData) -> String {
+    fn generate(&self, session: &SessionData) -> Projection<'static> {
         help_source(session.keymap, session.mode)
     }
 }
@@ -329,7 +330,7 @@ fn effective_bindings(
 }
 
 /// The Org text of `*help*` for a buffer in `mode`.
-pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
+pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projection<'static> {
     let bindings = effective_bindings(keymap, mode);
     // The mode every mode derives from: its keys are every buffer's.
     let root = mode.lineage_names().last().unwrap_or(mode.name);
@@ -529,6 +530,29 @@ mod tests {
 
     fn help_for(path: &str) -> String {
         help_source(&Keymap::document_defaults(), mode_for(Path::new(path)))
+            .text
+            .into_owned()
+    }
+
+    /// Doc strings are free text: `*log*` and `*help*` keep their stars.
+    #[test]
+    fn doc_strings_show_as_typed() {
+        let path = Path::new(crate::mode::HELP_PATH);
+        let document = crate::document::OutlineDocument::from_projection(
+            mode_for(path),
+            help_source(&Keymap::document_defaults(), mode_for(Path::new("a.org"))),
+        );
+        let app = super::super::App::from_document(&document, path, 300, 40);
+        let text: Vec<String> = app
+            .lines
+            .iter()
+            .map(|line| super::super::strip_ansi(line))
+            .collect();
+        assert!(
+            text.iter()
+                .any(|row| row.contains("(a link, a picker, *log* or *help*)")),
+            "{text:#?}"
+        );
     }
 
     /// Every bound command, in every scope, is listed with its keys and

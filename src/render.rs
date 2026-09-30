@@ -93,6 +93,11 @@ const BACKTICK_CODE: SyntaxKind = SyntaxKind::INLINE_SRC;
 /// face of its own. Orgize objects of these kinds are never collected.
 const LITERAL_CODE: SyntaxKind = SyntaxKind::INLINE_CALL;
 const LITERAL_ESCAPED: SyntaxKind = SyntaxKind::MACROS;
+/// A generated buffer's free text (`LiteralKind::Text`): as typed, like an
+/// escaped character, but a bare URL inside it is still a link, so the
+/// renderer draws the text between the spans it holds rather than skipping
+/// over it.
+const LITERAL_TEXT: SyntaxKind = SyntaxKind::COOKIE;
 
 /// The inline objects of one document and the rules they render under.
 #[derive(Clone, Copy)]
@@ -1025,6 +1030,7 @@ fn add_literal_spans(
     let kind = |span: LiteralSpan| match span.kind {
         LiteralKind::Code => LITERAL_CODE,
         LiteralKind::Escaped => LITERAL_ESCAPED,
+        LiteralKind::Text => LITERAL_TEXT,
     };
     let overlaps = |start: usize, end: usize| literals.overlaps(start, end);
     inline.retain(|&(start, end, kind)| {
@@ -1102,9 +1108,19 @@ fn add_backtick_spans(
     }
     let mut dropped = vec![false; inline.len()];
     let mut accepted = Vec::new();
+    // Free text shows its backticks as typed.
+    let free_text: Vec<Range> = inline
+        .iter()
+        .filter(|span| span.2 == LITERAL_TEXT)
+        .map(|span| (span.0, span.1))
+        .collect();
     for (start, end) in found {
         let math = display_math.partition_point(|range| range.1 <= start);
         if display_math.get(math).is_some_and(|range| range.0 < end) {
+            continue;
+        }
+        let text = free_text.partition_point(|range| range.1 <= start);
+        if free_text.get(text).is_some_and(|range| range.0 < end) {
             continue;
         }
         let first = inline.partition_point(|span| span.0 < start);
@@ -1263,7 +1279,8 @@ fn bare_urls(line: &str, offset: usize, spans: &[InlineSpan], mut found: impl Fn
         }
         let (abs_start, abs_end) = (offset + at, offset + end);
         let blocked = spans.iter().any(|&(start, stop, kind)| {
-            start < abs_end
+            kind != LITERAL_TEXT
+                && start < abs_end
                 && stop > abs_start
                 && !(matches!(
                     kind,
@@ -1511,7 +1528,12 @@ fn inline_text(
         let mut cursor = range.start;
         let spans = markup.spans;
         for (span_start, span_end, kind) in spans {
-            if *span_start < cursor || *span_end > range.end || *span_start < range.start {
+            // Free text is drawn as typed between the spans inside it.
+            if *kind == LITERAL_TEXT
+                || *span_start < cursor
+                || *span_end > range.end
+                || *span_start < range.start
+            {
                 continue;
             }
             out.push_str(&line[cursor - base..span_start - base]);
@@ -1682,6 +1704,7 @@ fn inline_text(
                     | BACKTICK_CODE
                     | LITERAL_CODE
                     | LITERAL_ESCAPED
+                    | LITERAL_TEXT
             ) && *span_start < offset + end
                 && *span_end > offset + start
         }) {
@@ -1727,6 +1750,7 @@ fn inline_text(
                         | BACKTICK_CODE
                         | LITERAL_CODE
                         | LITERAL_ESCAPED
+                        | LITERAL_TEXT
                 ) && *span_start <= offset + open
                     && offset + open < *span_end
             })
@@ -2572,6 +2596,25 @@ pub(crate) fn render_view(
     folded: &Folds,
     show_drawers: bool,
 ) -> RenderOutput {
+    render_view_with_literals(
+        source,
+        width,
+        color,
+        folded,
+        show_drawers,
+        LiteralView::NONE,
+    )
+}
+
+/// [`render_view`] of text with literal spans.
+pub(crate) fn render_view_with_literals(
+    source: &str,
+    width: usize,
+    color: bool,
+    folded: &Folds,
+    show_drawers: bool,
+    literals: LiteralView<'_>,
+) -> RenderOutput {
     render_view_with_layout(
         source,
         width,
@@ -2584,7 +2627,7 @@ pub(crate) fn render_view(
             keywords: None,
             headings: HeadingDisplay::default(),
         },
-        LiteralView::NONE,
+        literals,
     )
 }
 

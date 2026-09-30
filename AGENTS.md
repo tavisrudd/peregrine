@@ -86,12 +86,13 @@ performance, and the workflow rules every session follows.
   slots of small traits with default methods, looked up along the parent chain), and
   `mode_for`, the mode loader: the file type rules, the only code that names file types.
 - `src/document.rs`: `OutlineDocument`, text a mode has prepared with its literal spans
-  (`Literals`: Markdown code spans and escaped characters, which the renderer and link
-  hits show as typed), and the Org and Markdown document capabilities (the Markdown to
+  (`Literals`: Markdown code spans and escaped characters, and a generated buffer's
+  free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to
   Org projection).
 - `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers whose text is
   typed (`OrgText`: free text or links), and its one serializer to Org text (all
-  escaping; only a typed link becomes link syntax).
+  escaping; only a typed link becomes link syntax), which returns the text with its
+  free text as literal spans (a `Projection`); a mode's `Generator` hands that on.
 - `src/org_scan.rs`: the one Org line scanner (headings, property drawers, blocks) for
   every text lookup that runs without a full parse; follows the renderer's rules. Also
   `startup_visibility`, a buffer's first folds from `#+STARTUP:` and `:VISIBILITY:`,

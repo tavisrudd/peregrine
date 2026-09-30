@@ -7,9 +7,9 @@ use crate::org_scan::list_item_indent;
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
 use crate::render::{
-    document_title, heading_style, plain_title_text, render_view, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_source_with_rules, visible_width,
-    CodeHighlightCache, HeadingRow, RenderOutput,
+    document_title, heading_style, plain_title_text, render_view_with_layout,
+    render_view_with_literals, render_view_with_source_highlighting, visible_source,
+    visible_source_with_rules, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -1171,27 +1171,41 @@ pub(super) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
     Ok(id_source_section(source, wanted)?.is_some())
 }
 
+/// The tree of `source`'s `outline`. Each heading line renders with its
+/// literal spans from `literals`, so a title shows as it does in the view.
 fn build_tree_outline(
     source: &str,
+    literals: crate::document::LiteralView<'_>,
     outline: &[OutlineItem],
     width: usize,
     origin_cursor: usize,
     origin_top: usize,
 ) -> TreeOutline {
     let mut headings_only = String::new();
+    let mut heading_literals = Vec::new();
     for item in outline {
         let end = source[item.offset..]
             .find('\n')
             .map_or(source.len(), |length| item.offset + length);
+        let shift = headings_only.len();
+        heading_literals.extend(literals.within(item.offset..end).map(|span| {
+            crate::document::LiteralSpan {
+                start: span.start - item.offset + shift,
+                end: span.end - item.offset + shift,
+                kind: span.kind,
+            }
+        }));
         headings_only.push_str(&source[item.offset..end]);
         headings_only.push('\n');
     }
-    let rendered = render_view(
+    let heading_literals = crate::document::Literals::new(heading_literals);
+    let rendered = render_view_with_literals(
         &headings_only,
         width.saturating_sub(1).max(20),
         true,
         &Folds::new(),
         true,
+        heading_literals.view(0..headings_only.len()),
     );
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
     let mut lines = Vec::with_capacity(outline.len());
@@ -1261,6 +1275,7 @@ impl App {
 
     /// A view of `source`, text `major_mode` has already prepared with no
     /// literal spans, such as Org text or a generated buffer.
+    #[cfg(test)]
     fn new_with_view(
         source: &str,
         major_mode: &'static MajorMode,
@@ -1526,6 +1541,7 @@ impl App {
     fn build_tree(&self) -> TreeOutline {
         build_tree_outline(
             &self.source,
+            self.literals.view(0..self.source.len()),
             &self.outline,
             self.width,
             self.cursor,
@@ -6317,7 +6333,14 @@ pub(super) fn print_tree(
     if target_offset.is_some_and(|offset| !outline.iter().any(|item| item.offset == offset)) {
         outline = outline_items(source, true);
     }
-    let mut tree = build_tree_outline(source, &outline, width, 0, 0);
+    let mut tree = build_tree_outline(
+        source,
+        source.literals().view(0..source.len()),
+        &outline,
+        width,
+        0,
+        0,
+    );
     if let Some(offset) = target_offset {
         tree.cursor = tree
             .offsets
@@ -10816,7 +10839,7 @@ mod tests {
             nav.app.echo_message.as_deref(),
             Some("Link failed: a/b.org not in c18f656")
         );
-        let log = messages.org_source();
+        let log = messages.org_source().text;
         assert!(
             log.contains("git show failed: fatal: path 'a/b.org' does not exist in 'c18f656'"),
             "{log}"
@@ -11974,8 +11997,11 @@ mod tests {
                 "* First\nBody one.\n* Second\nBody two.\n".to_owned(),
             ),
             ("x.md", "# First\n\nBody one.\n\n# Second\n".to_owned()),
-            (super::message_log::LOG_PATH, log.org_source()),
-            (crate::mode::HELP_PATH, help),
+            (
+                super::message_log::LOG_PATH,
+                log.org_source().text.into_owned(),
+            ),
+            (crate::mode::HELP_PATH, help.text.into_owned()),
         ];
         let (width, height) = (80, 18);
         for (path, source) in buffers {
@@ -12115,7 +12141,7 @@ mod tests {
         assert!(!app.hold_for_code_highlighting(now));
         assert_eq!(app.code_hold_since, None);
         // The frame drawn now has every code row on screen coloured.
-        let expected = super::render_view(&source, 79, true, &Default::default(), false);
+        let expected = crate::render::render_view(&source, 79, true, &Default::default(), false);
         let expected: Vec<_> = expected.text.lines().collect();
         let block = app.view.code_blocks[0];
         let on_screen = app.viewport_height();
@@ -12283,7 +12309,7 @@ mod tests {
         assert_eq!(app.view.code_blocks.len(), 2);
         assert!(app.highlighted_code.iter().all(Option::is_none));
 
-        let expected = super::render_view(&source, 69, true, &Default::default(), false);
+        let expected = crate::render::render_view(&source, 69, true, &Default::default(), false);
         let expected: Vec<_> = expected.text.lines().collect();
         let first = app.view.code_blocks[0];
         app.highlighted_code_line(first.start_row + 1);
@@ -17137,7 +17163,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         app.marks = vec![first, second, third];
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
-            source,
+            &crate::document::OutlineDocument::org(source),
             super::mark_picker::Ring::Global,
         );
         assert_eq!(picker.matches, vec![2, 1, 0]);
@@ -17176,7 +17202,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         origin.marks = vec![first, second];
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(origin, &super::GlobalMarkRing::default(), path),
-            source,
+            &crate::document::OutlineDocument::org(source),
             super::mark_picker::Ring::Global,
         );
         let rows = picker.rows(24);
@@ -17245,7 +17271,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(
             &nav,
-            source,
+            &crate::document::OutlineDocument::org(source),
             crate::tui::mark_picker::Ring::Global,
         );
         assert_eq!(picker.labels[0].line, "Second unique line");
@@ -17292,7 +17318,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(
             &nav,
-            &source,
+            &crate::document::OutlineDocument::org(&source),
             crate::tui::mark_picker::Ring::Global,
         );
         // The raw Markdown line is read off the UI thread.
@@ -17331,8 +17357,11 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             std::path::PathBuf::from("origin.org"),
         );
         nav.global_marks = ring;
-        let mut picker =
-            super::mark_picker::MarkPicker::new(&nav, "", crate::tui::mark_picker::Ring::Global);
+        let mut picker = super::mark_picker::MarkPicker::new(
+            &nav,
+            &crate::document::OutlineDocument::org(""),
+            crate::tui::mark_picker::Ring::Global,
+        );
         assert_eq!(picker.matches, vec![1, 0]);
         picker.show_selection(&mut nav, 24);
         assert!(nav.source_view.is_none(), "shown only once highlighted");
@@ -17516,7 +17545,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let app = App::new("* A\n", Path::new("a.org"), 80, 24);
         let picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
-            "* A\n",
+            &crate::document::OutlineDocument::org("* A\n"),
             super::mark_picker::Ring::Global,
         );
         let half = super::half_page(picker.rows(24)) as isize;
@@ -17547,7 +17576,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let app = App::new("* Here\n", Path::new("here.org"), 80, 24);
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &ring, Path::new("here.org")),
-            "* Here\n",
+            &crate::document::OutlineDocument::org("* Here\n"),
             super::mark_picker::Ring::Global,
         );
         assert_eq!(picker.labels[0].line, "…");

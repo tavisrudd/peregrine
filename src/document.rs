@@ -25,6 +25,9 @@ pub(crate) enum LiteralKind {
     Code,
     /// A character a Markdown backslash escaped; the backslash is gone.
     Escaped,
+    /// Free text of a generated buffer (`OrgText` in `org_node`): it shows
+    /// as typed, except that a bare URL in it is still a link.
+    Text,
 }
 
 /// A byte range of projected text that shows as typed: the renderer reads
@@ -47,7 +50,8 @@ pub(crate) struct Literals {
 }
 
 impl Literals {
-    fn new(spans: Vec<LiteralSpan>) -> Self {
+    /// `spans`, sorted, disjoint and each within one line.
+    pub(crate) fn new(spans: Vec<LiteralSpan>) -> Self {
         Self {
             spans: (!spans.is_empty()).then(|| spans.into()),
             base: 0,
@@ -116,6 +120,20 @@ impl<'a> LiteralView<'a> {
         self.spans.get(index).is_some_and(|span| span.start <= at)
     }
 
+    /// The spans wholly inside the viewed text's `range`, sorted, by
+    /// offsets in the viewed text.
+    pub(crate) fn within(&self, range: Range<usize>) -> impl Iterator<Item = LiteralSpan> + 'a {
+        let (start, end) = (self.base + range.start, self.base + range.end);
+        let first = self.spans.partition_point(|span| span.start < start);
+        let last = first + self.spans[first..].partition_point(|span| span.end <= end);
+        let base = self.base;
+        self.spans[first..last].iter().map(move |span| LiteralSpan {
+            start: span.start - base,
+            end: span.end - base,
+            kind: span.kind,
+        })
+    }
+
     /// Each span, sorted, by offsets in the viewed text.
     pub(crate) fn iter(&self) -> impl Iterator<Item = LiteralSpan> + 'a {
         let base = self.base;
@@ -157,6 +175,17 @@ impl Deref for Projection<'_> {
     }
 }
 
+impl Projection<'static> {
+    /// Owned `text` with its literal `spans`, as a generated buffer's text is
+    /// made: already its mode's projection.
+    pub(crate) fn generated(text: String, spans: Vec<LiteralSpan>) -> Self {
+        Self {
+            text: Cow::Owned(text),
+            literals: Literals::new(spans),
+        }
+    }
+}
+
 /// Text that has passed its major mode's projection and is safe for the
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
@@ -176,6 +205,24 @@ impl<'a> OutlineDocument<'a> {
             mode,
             literals,
         }
+    }
+
+    /// Text that is already `mode`'s projection, such as a generated
+    /// buffer's, with its literal spans.
+    pub(crate) fn from_projection(mode: &'static MajorMode, projection: Projection<'a>) -> Self {
+        let Projection { text, literals } = projection;
+        Self {
+            text: crate::input_safety::sanitize_text(text),
+            mode,
+            literals,
+        }
+    }
+
+    /// Org `text`, for tests.
+    #[cfg(test)]
+    pub(crate) fn org(text: &'a str) -> Self {
+        let path = Path::new("test.org");
+        Self::from_source(crate::mode::mode_for(path), text, path)
     }
 
     /// The major mode that prepared the text.

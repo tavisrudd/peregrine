@@ -26,7 +26,7 @@ use super::{
     FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
 };
 use crate::{
-    document::OutlineDocument,
+    document::{OutlineDocument, Projection},
     mode::{mode_for, MajorMode},
     paths::display_path,
     render::{document_title, render_view_with_layout, visible_width},
@@ -37,6 +37,7 @@ use bat::{
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::{
+    borrow::Cow,
     collections::HashMap,
     io,
     path::{Path, PathBuf},
@@ -99,7 +100,7 @@ pub(super) struct MarkPicker {
     listed: usize,
     /// The text of the buffer on screen when it is no file on disk, such
     /// as `*log*`, for previews of its marks.
-    own_text: Option<(BufferKey, Arc<String>)>,
+    own_text: Option<(BufferKey, Arc<Projection<'static>>)>,
 }
 
 /// Marks by file for the label worker: candidate index and mark.
@@ -650,9 +651,10 @@ impl MarkPicker {
     }
 
     /// The picker over `ring`: the global ring and the marks of the buffer
-    /// on screen in `nav`, whose document text is `current_source`, or only
+    /// on screen in `nav`, whose document is `document`, or only
     /// that buffer's marks.
-    pub(super) fn new(nav: &Navigation, current_source: &str, ring: Ring) -> Self {
+    pub(super) fn new(nav: &Navigation, document: &OutlineDocument<'_>, ring: Ring) -> Self {
+        let current_source: &str = document;
         let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();
         candidates.extend(nav.window().own_marks().into_iter().map(|mark| FileMark {
@@ -669,9 +671,13 @@ impl MarkPicker {
         let listed = in_scope.iter().filter(|listed| **listed).count();
         // A buffer on screen that is no file on disk, such as `*log*`, has
         // only the text in memory.
-        let own_text = nav
-            .is_virtual()
-            .then(|| (current.clone(), Arc::new(current_source.to_owned())));
+        let own_text = nav.is_virtual().then(|| {
+            let text = Projection {
+                text: Cow::Owned(current_source.to_owned()),
+                literals: document.literals().clone(),
+            };
+            (current.clone(), Arc::new(text))
+        });
         // The Org document on screen, and a buffer that is no file, label
         // their marks from memory; every other file is read by a worker, so
         // the picker never waits for a disk read, `git show` or delta.
