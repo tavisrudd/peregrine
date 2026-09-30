@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C232
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C44: the symbol list still holds about 50 MB for an 11 MB Rust file; qualified repeats every ancestor label
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3c6-f480-7562-9621-63d6f566402c
+:ADDED:    [2026-09-30 Wed 12:24]
+:END:
+#+title: C232 — Outline symbols without repeated qualified names
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3c6-f486-78c9-9976-3aa11b2a6e2f
+:ADDED:    [2026-09-30 Wed 12:24]
+:END:
+
+After [[file-rev:cf7d679:notes/C44/index.org][C44]] parsed large sources in pieces, the peak for an 11 MB
+Rust file fell from 487 MB to 107 MB, but the symbol list itself still
+holds about 50 MB (181,755 entries). About 30 per cent of that is
+=qualified=, which repeats every ancestor's label in each symbol. It is
+built in =src/source_outline.rs= and =src/commit_outline.rs=, and the
+symbol picker matches over it.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3c6-f48a-786d-a5b7-eca280ae1594
+:ADDED:    [2026-09-30 Wed 12:24]
+:END:
+
+- Allowed paths: =src/source_outline.rs=, =src/commit_outline.rs=, the
+  symbol picker's matching, their tests.
+- Gate: the symbol list's memory measured before and after on the 11 MB
+  file; picker matches unchanged (a test over qualified queries); a
+  =bench_ab.py= receipt.
+
+* TODO Qualified names on demand
+:PROPERTIES:
+:ID:       org:01a0f3c7-27c3-7f9b-89c6-0b3a43b59907
+:ADDED:    [2026-09-30 Wed 12:25]
+:END:
+Store a parent index instead of the joined name; build the qualified text when the picker or a path lookup needs it.
