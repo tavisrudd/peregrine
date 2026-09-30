@@ -11,7 +11,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:b8b6ef1:notes/C33/index.org][C33]] — Warm redraw allocations.
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
 - [[file-rev:783df6a:notes/C37/index.org][C37]] — Source view header and outline pickers.
 - [[file-rev:783df6a:notes/C38/index.org][C38]] — Which-key and file info layout.
