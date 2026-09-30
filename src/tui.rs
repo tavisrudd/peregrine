@@ -3590,10 +3590,12 @@ impl App {
     /// The buffer's folds after a fold depth command (`f <digit>`,
     /// `f <arrow>`): [`Folds::to_depth`] over the headings of the whole
     /// buffer, or of the narrowed subtree, whose top heading is level 1.
-    /// `FoldLevel(n)` shows levels 1 to `n`; `FoldLevel(0)` opens every heading. `FoldMoreLevels` and
-    /// `FoldFewerLevels` move one level from the depth now, the deepest
-    /// level shown ([`Folds::shown_depth`]), staying between the top level
-    /// and the deepest heading. Other commands leave the folds alone.
+    /// `FoldLevel(n)` shows levels 1 to `n`; `FoldLevel(0)`, or a level
+    /// deeper than the deepest heading, opens every heading and body.
+    /// `FoldMoreLevels` and `FoldFewerLevels` move one level from the depth
+    /// now, the deepest level shown ([`Folds::shown_depth`]): one more than
+    /// the deepest heading opens everything, and one less stops at the top
+    /// level. Other commands leave the folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let items: Vec<(usize, usize)> = self
             .outline
@@ -3612,20 +3614,19 @@ impl App {
         let deepest = relative.iter().map(|(_, level)| *level).max().unwrap_or(1);
         let now = self.folded.shown_depth(relative.iter().copied());
         let shown = match command {
-            ViewCommand::FoldLevel(0) => {
-                let mut folded = self.folded.clone();
-                for (offset, _) in &items {
-                    folded.remove(offset);
-                }
-                return Ok(folded);
-            }
             ViewCommand::FoldLevel(level) => usize::from(level),
-            ViewCommand::FoldMoreLevels => (now + 1).min(deepest),
+            ViewCommand::FoldMoreLevels => now + 1,
             ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
             _ => return Ok(self.folded.clone()),
         };
         let mut folded = self.folded.clone();
-        folded.merge(&Folds::to_depth(relative, shown), |_| true);
+        if shown == 0 || shown > deepest {
+            for (offset, _) in &items {
+                folded.remove(offset);
+            }
+        } else {
+            folded.merge(&Folds::to_depth(relative, shown), |_| true);
+        }
         Ok(folded)
     }
 
@@ -12939,10 +12940,17 @@ mod tests {
         assert_eq!(depth(&app), 2);
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
         assert_eq!(depth(&app), 3);
-        // The deepest heading is level 3: one more stays there.
-        let before = app.folded.clone();
+        // The deepest heading is level 3: one more opens everything, as
+        // does a digit deeper than it, and then one more changes nothing.
+        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
-        assert_eq!(app.folded, before);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        fold_depth(&mut app, ViewCommand::FoldLevel(4));
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        fold_depth(&mut app, ViewCommand::FoldLevel(2));
         // Mixed folds: a subtree folded by hand hides what is below it.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
         app.folded.set(two, Some(crate::folds::Fold::Subtree));

@@ -300,7 +300,7 @@ list, and the matched text is highlighted in the buffer.
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
 | `f 1` to `f 5`  | Show headline levels 1 to the digit                                     |
-| `f 0`           | Show everything: open every heading and body                            |
+| `f 0`           | Show everything: open every heading and body (as does a deeper digit)   |
 | `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
 | `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
 
@@ -318,8 +318,9 @@ opens: `f 3` shows the headings of levels 1 to 3, hides the bodies above level
 top-level headings only, and `f 0` shows everything, opening every heading and
 body. `f <right>` and `f <up>` show one more level than now, and `f <left>`
 and `f <down>` one less. The current depth is the deepest level shown, so a
-heading inside a folded subtree does not count; one more stops at the deepest
-heading, and one less stops at the top level. In a narrowed subtree its top
+heading inside a folded subtree does not count. A digit deeper than the
+deepest heading, or one more level than it, shows everything like `f 0`; one
+less stops at the top level. In a narrowed subtree its top
 heading is level 1, and headings outside it keep their folds. Pausing after
 `f` shows these keys. Source files keep their own symbol folds, which have no
 levels, so `f` is not bound there.
