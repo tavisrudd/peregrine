@@ -1394,8 +1394,17 @@
       "last": 166,
       "purpose": "One narrowing list for pickers",
       "sequence": 155
+    },
+    {
+      "count": 1,
+      "first": 167,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 167,
+      "purpose": "Orderless searches",
+      "sequence": 156
     }
   ],
-  "next_id": 167,
+  "next_id": 168,
   "schema": "codex-task-id-allocations-v1"
 }
