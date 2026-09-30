@@ -1673,8 +1673,17 @@
       "last": 197,
       "purpose": "Syntax colours as faces",
       "sequence": 186
+    },
+    {
+      "count": 1,
+      "first": 198,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 198,
+      "purpose": "Nondeterministic --print of source-heavy documents",
+      "sequence": 187
     }
   ],
-  "next_id": 198,
+  "next_id": 199,
   "schema": "codex-task-id-allocations-v1"
 }
