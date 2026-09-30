@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C177
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C168 agent 2026-09-29: f <n> right after a resize or fold change echoes 'Still loading; try again'
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f088-b8c0-7ec4-8096-18e9e6761448
 :ADDED:    [2026-09-29 Tue 21:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 22:54]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C177 — Fold depth refused while a large buffer restages
 #+date: 2026-09-29

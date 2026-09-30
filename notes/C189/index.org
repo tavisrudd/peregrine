@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C189
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: do we have list item folding queued? (TAB org-cycle on list items, C181)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f0e0-54ed-791d-b462-2c12a18c2a67
 :ADDED:    [2026-09-29 Tue 22:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 22:54]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C189 — Fold plain list items
 #+date: 2026-09-29
