@@ -71,8 +71,16 @@ if ((tree)); then
   foreign="$(IFS=,; printf '%s' "${files[*]}" | tr '\t\n' '??')"
   if [[ -n "$foreign" ]]; then
     diff_hash="$( { git -C "$repo" diff HEAD --binary
+                    # A symlink (such as a lane's card link to a directory)
+                    # is hashed by its target path, not followed.
                     git -C "$repo" ls-files --others --exclude-standard -z |
-                      xargs -0r sha256sum --; } | sha256sum | cut -c1-8)"
+                      while IFS= read -r -d '' path; do
+                        if [[ -L "$repo/$path" ]]; then
+                          printf 'link %s -> %s\n' "$path" "$(readlink "$repo/$path")"
+                        else
+                          (cd "$repo" && sha256sum -- "$path")
+                        fi
+                      done; } | sha256sum | cut -c1-8)"
     suffix="$sha-dirty-$diff_hash"
     dirty="dirty:$foreign"
   else

@@ -71,10 +71,15 @@ SIMD: words average a few bytes, so a vector search inside the word loop
 does not pay; the remaining whole-text scans (newline count, the tab probe
 of a short line) already compile to vector loops.
 
-* TODO =retain-bin.sh= hashes a directory symlink
+* DONE =retain-bin.sh= hashes a directory symlink
 :PROPERTIES:
 :ID:       org:01a0f2c1-8e60-7e1f-b949-1540a77b22cd
 :ADDED:    [2026-09-30 Wed 07:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 07:45] \\
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
 
 With an untracked lane symlink such as =notes/org-view/active/C208=,
