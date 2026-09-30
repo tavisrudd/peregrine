@@ -226,14 +226,14 @@ flags. Explicit `--session-id` and `--agent` overrides remain available.
 For direct `dss-org-agent` calls, use the observed harness session and signature;
 never invent provenance.
 
-Agent reads: `c C<ID> --plain` returns a bounded Org work packet with the current
-task, scope, notes and one level of linked context, without bookkeeping drawers
-or completed-task bodies. Batch with `c C1 C2 --plain`; `--chars` controls the
-shared budget. `c peek id:org:... --plain` follows an ID from cwd; relative file
-links can use `--from FILE`. `c status --plain` gives lane counts and five next
-cards; `c list --state next --plain` groups cards by state. TTY output is viewed
+Agent reads use plain output implicitly; omit `--plain`. `c C<ID>` returns a
+bounded Org work packet with the current task, scope, notes and one level of
+linked context, without bookkeeping drawers or completed-task bodies. Batch with `c C1 C2`; `--chars` controls the
+shared budget. `c peek id:org:...` follows an ID from cwd; relative file
+links can use `--from FILE`. `c status` gives lane counts and five next
+cards; `c list --state next` groups cards by state. TTY output is viewed
 through `ov -`; `--pretty` selects it explicitly. Use `--json` for metadata and
-`c check --plain` for validation. `c path` remains a plain path.
+`c check` for validation. `c path` remains a plain path.
 
 ### 3. Commits and code checks
 
