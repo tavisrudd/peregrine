@@ -47,7 +47,8 @@ Small files to try each feature by hand, with the keys to try, are listed in
 ### Command line
 
 ```sh
-ov                         # open the project file picker
+ov                         # open the file picker at the current directory
+ov ~/notes/                # open the file picker at a directory
 ov document.org
 ov document.org --tree
 ov document.org --jump 'heading: ** Review' --zoom
@@ -113,6 +114,19 @@ shows as Unicode. Links keep their targets as Org writes them, `[[target][label]
 or `[[target]]`, and targets show as typed, `<<name>>` and `<<<name>>>`, with no
 anchor glyph; a bare URL stays as typed. `--plain` also applies to
 `--zoom --print`.
+
+#### Directory
+
+`ov DIR` (and `ov` alone, which means the current directory) opens the project file
+picker (`x f`, `find-file-mode`) searching from `DIR`, as Emacs's `find-file` on a
+directory lists it; `M-.` switches to the project root above it. No document is open
+behind the picker: the window shows an empty `*files*` buffer until a file is chosen,
+and the echo area says "Choose a file in DIR". Choosing a file opens it as the window's
+first buffer, as if `ov FILE` had been run, so `q` from it quits. `Esc` or `C-g` in the picker quits the viewer. A directory needs a
+terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
+`--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
+With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
+(see [Org ID lookup](#org-id-lookup)).
 
 #### Standard input
 

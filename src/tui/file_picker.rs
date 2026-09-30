@@ -265,12 +265,23 @@ impl FilePicker {
     /// Find file from `current`, listing `recent` first; `origin` is the
     /// buffer on screen.
     pub(super) fn new(current: &Path, recent: &[PathBuf], origin: BufferKey) -> Self {
+        Self::starting_at(current, recent, origin, None)
+    }
+
+    /// A picker for the buffer `current`, searching from `root` when given
+    /// and otherwise from the related-files root or project root.
+    fn starting_at(
+        current: &Path,
+        recent: &[PathBuf],
+        origin: BufferKey,
+        root: Option<PathBuf>,
+    ) -> Self {
         let project = project_root(current);
         let home = current
             .parent()
             .map_or_else(|| PathBuf::from("."), Path::to_owned);
-        let root = related_map(current, &super::link_repo_roots(current))
-            .alt_root
+        let root = root
+            .or_else(|| related_map(current, &super::link_repo_roots(current)).alt_root)
             .or_else(|| project.clone())
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
@@ -313,8 +324,15 @@ impl FilePicker {
         }
     }
 
+    /// The directory launcher: searches from `directory` itself, as Emacs's
+    /// `find-file` on a directory lists it; `M-.` goes to the project root.
     pub(super) fn from_directory(directory: &Path, origin: BufferKey) -> Self {
-        Self::new(&directory.join(crate::mode::LAUNCHER_NAME), &[], origin)
+        Self::starting_at(
+            &directory.join(crate::mode::LAUNCHER_NAME),
+            &[],
+            origin,
+            Some(directory.to_owned()),
+        )
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
@@ -1109,11 +1127,41 @@ mod tests {
         let root = toggle_fixture("toggle-dir");
         let start = root.join("notes");
         let mut picker = FilePicker::from_directory(&start, test_origin());
-        assert_eq!(picker.root, root);
-        assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, start);
         assert_eq!(picker.toggle_root(), Ok(true));
         assert_eq!(picker.root, root);
+        assert_eq!(picker.toggle_root(), Ok(true));
+        assert_eq!(picker.root, start);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_directory_start_lists_that_directorys_files_not_the_projects() {
+        let root = toggle_fixture("start-dir");
+        let start = root.join("notes");
+        let mut picker = FilePicker::from_directory(&start, test_origin());
+        assert_eq!(picker.root, start);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !picker.poll_scan() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let listed: Vec<_> = picker
+            .candidates
+            .iter()
+            .map(|path| path.strip_prefix(&start).unwrap().to_owned())
+            .collect();
+        assert!(
+            listed.contains(&PathBuf::from("deep/leaf.org")),
+            "{listed:?}"
+        );
+        assert!(
+            picker
+                .candidates
+                .iter()
+                .all(|path| path.starts_with(&start)),
+            "{listed:?}"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
