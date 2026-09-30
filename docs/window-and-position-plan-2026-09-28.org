@@ -285,9 +285,12 @@ Zoom is per window, including when two windows display the same buffer.
   card C156, picker and overlays in card C157.
 - <<decision-mode-names>> Minor modes and their commands are named as in
   Emacs (decided 2026-09-29). Every minor mode, including each picker, has
-  a kebab-case =…-mode= name (the file picker is =find-file-mode=), and a
-  command bound only in a minor mode's map is named =<mode>-<cmd>=, such
-  as =find-file-toggle-root=. The same holds for all behaviour (user,
+  a kebab-case =…-mode= name (the file picker is =find-file-mode=). Unlike
+  Emacs, commands have real namespaces (user, same day): a command's
+  identity is its mode's namespace plus a short name, kept as data, and its
+  full name is built in one place with =/= as the separator, such as
+  =find-file/toggle-root=, so a mode's commands can be listed, rebound and
+  documented as a group. The same holds for all behaviour (user,
   same day): every key and mouse interaction (click, wheel, hover action)
   is bound in a mode's keymap to a named interactive command with a doc
   string, so =M-x= and =*help*= list it; no view reacts to raw input

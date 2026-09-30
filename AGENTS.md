@@ -62,8 +62,10 @@ performance, and the workflow rules every session follows.
   as in Emacs: a key, a mouse click, the wheel or a hover action is bound in
   a keymap (global, a major mode's, or a minor mode's such as a picker's) to
   a command with a name and a doc string, and no view reacts to raw input
-  outside a keymap. Minor modes have kebab-case `…-mode` names, and a
-  command bound only in a minor mode's map is named `<mode>-<cmd>`. New
+  outside a keymap. Minor modes have kebab-case `…-mode` names, and
+  commands have real namespaces: a command's identity is its mode's
+  namespace plus a short name, and its full name is built in one place
+  (`find-file/toggle-root`). New
   behaviour arrives as a new command in the right map, so `M-x` and
   `*help*` list it. The point: a mode's related commands are then easy to
   find, customize (rebind) and document together.
