@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C229
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: performance.org and AGENTS.md grow task-specific detail; keep global rules and load area docs on demand
 :CREATED_BY: opus-5.5-medium
@@ -17,6 +17,10 @@
   Effort: medium
 - Card state STARTED → WAITING [2026-09-30 Wed 12:12]
   Note: User OK on the docs split proposal
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+- Card state WAITING → STARTED [2026-09-30 Wed 12:21]
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
@@ -70,3 +74,10 @@ Propose the area list (for example render, input and drawing, navigation and pic
 Move the text, add the routing tables, update references.
 
 Proposal: [[file-rev:6e6e3b4:notes/C229/report--docs-split.org][the docs split]], waiting for the user's OK.
+
+User OK 2026-09-30 ("ok, yc"): the proposal as written, with the
+coordinator's answers to its open questions. Pin frozen copies of
+=AGENTS.md= and =performance.org= as corpus fixtures before shrinking them;
+keep the card rules in =AGENTS.md= (move only the Emacs command blocks);
+one doc per area; Org; a test that fails when a =src/**/*.rs= path matches
+no routing row.

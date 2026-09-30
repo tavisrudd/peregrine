@@ -13,6 +13,7 @@ own status index and is outside this order.
 
 - [[file-rev:a0fcd9d:notes/C227/index.org][C227]] — Fallback logging cleanup.
 - [[file-rev:1432875:notes/C230/index.org][C230]] — Token-lean --plain output for agents.
+- [[file-rev:37805a5:notes/C231/index.org][C231]] — Structured error and perf log on disk.
 - [[file-rev:ccef8f4:notes/C217/index.org][C217]] — Rows and link hits from the pass (after C216).
 - [[file-rev:ccef8f4:notes/C218/index.org][C218]] — Outline from the pass (after C216).
 - [[file-rev:ccef8f4:notes/C219/index.org][C219]] — Revision cache (after C218).
