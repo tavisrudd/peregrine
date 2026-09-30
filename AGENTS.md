@@ -65,7 +65,8 @@ performance, and the workflow rules every session follows.
   outside a keymap. Every name is qualified by a
   namespace, as data: built-ins are in `core` (`core/org-mode`,
   `core/find-file-mode`, `core/find-file-toggle-root`), extensions name
-  theirs explicitly; a mode's command is `<ns>/<mode>-<cmd>`; `M-x` drops
+  theirs explicitly; a mode's command is `<ns>/<mode>-<cmd>`; key bindings name commands
+  fully qualified; `M-x` drops
   the `core/` prefix from its display for now; one function renders names
   (window plan, `decision-mode-names`). New
   behaviour arrives as a new command in the right map, so `M-x` and

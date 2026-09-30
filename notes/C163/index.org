@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C163
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: built-ins in an explicit core namespace (core/org-mode, core/find-file-mode, major-mode = 'core/org-mode); extensions explicit; key bindings name commands fully qualified; M-x drops core/ for now
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f019-7da1-712c-9dd4-83aae6f1fa81
+:ADDED:    [2026-09-29 Tue 19:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 19:16]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C163 — The core namespace
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f019-7da9-74d7-b3c0-90778a6d8724
+:ADDED:    [2026-09-29 Tue 19:16]
+:END:
+
+User decision 2026-09-29 (window plan =decision-mode-names=, revised):
+every name is qualified by a namespace, as data. Built-ins are in =core=:
+major modes (=core/org-mode=), minor modes (=core/find-file-mode=),
+commands (=core/find-file-toggle-root=, =core/next-line=), and values that
+name them (=major-mode= is ='core/org-mode=). No implicit namespace;
+extensions name theirs explicitly. Key bindings name commands fully
+qualified. For now =M-x= drops =core/= from its display (completion still
+matches it).
+
+C159 built =CommandName { namespace, mode, short }= with
+=Namespace::GLOBAL= rendering as nothing; this card makes it =core=,
+qualifies mode names (=MajorMode::name=, =Mode::name=) the same way, and
+makes the keymap tables refer to commands by qualified name. Runs after
+C161 (every command named) in the same session, so each command is named
+once.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f019-7dad-7d89-9383-6685c0ea0e8f
+:ADDED:    [2026-09-29 Tue 19:16]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =src/mode.rs= (mode names),
+  =src/tui/help.rs=, =src/tui/command_palette.rs=, frame reports and the
+  modeline where they show a mode's name, =README.md=, tests.
+- Gate: =Namespace::CORE= named =core= holds every built-in; mode and
+  command names render qualified (=core/org-mode=) everywhere except the
+  =M-x= display, which drops =core/=; =M-x= completion matches with or
+  without the prefix; keymap tables state qualified names; a test-only
+  namespace renders with its prefix in =M-x= too; the modeline keeps its
+  short labels (=Org=), which are labels, not names; tests.
+
+* TODO Qualify every name
+:PROPERTIES:
+:ID:       org:01a0f019-7db2-703f-bef7-706320815166
+:ADDED:    [2026-09-29 Tue 19:16]
+:END:
+
+Rename the global namespace to =core= and qualify mode and command names.
