@@ -14,7 +14,7 @@ use crate::render::{
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
     event::{
-        self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
+        Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent,
         MouseEventKind,
     },
     terminal,
@@ -48,6 +48,7 @@ mod frame_timing;
 mod header_line;
 pub(crate) mod help;
 mod input_pace;
+mod key_input;
 pub(crate) mod keymap;
 mod mark_picker;
 pub(crate) mod message_log;
@@ -7438,13 +7439,13 @@ fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -
     let wait = ramp.tail_due(pace).map_or(wait, |due| {
         wait.min(due.saturating_duration_since(Instant::now()))
     });
-    event::poll(wait)
+    key_input::poll(wait)
 }
 
 fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io::Result<usize> {
     let mut count = 1;
-    while count < 256 && deferred.is_none() && event::poll(Duration::ZERO)? {
-        let next = event::read()?;
+    while count < 256 && deferred.is_none() && key_input::poll(Duration::ZERO)? {
+        let next = key_input::read()?;
         if ignored_input(&next) {
             continue;
         }
@@ -9072,8 +9073,8 @@ fn run_core(
                 let pacing = Instant::now();
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
-                } else if event::poll(remaining)? {
-                    early_event = Some(event::read()?);
+                } else if key_input::poll(remaining)? {
+                    early_event = Some(key_input::read()?);
                 }
                 frame_timer.add_paced(pacing.elapsed());
             }
@@ -9083,8 +9084,8 @@ fn run_core(
                 frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
                     early_event = Some(input);
-                } else if event::poll(CODE_HOLD_POLL)? {
-                    early_event = Some(event::read()?);
+                } else if key_input::poll(CODE_HOLD_POLL)? {
+                    early_event = Some(key_input::read()?);
                 } else {
                     continue;
                 }
@@ -9192,7 +9193,7 @@ fn run_core(
             .flatten()
             .min();
             if let Some(due) = pulse_due {
-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     // Each pulse frame loops back before the source view's
                     // own poll below, so take the highlight worker's rows
                     // here too; otherwise rows reached during a pulse stay
@@ -9230,7 +9231,7 @@ fn run_core(
                         Err(error) => return Err(io::Error::other(error)),
                     }
                 }
-                if !event::poll(Duration::from_millis(16))? {
+                if !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -9288,7 +9289,7 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if !event::poll(Duration::from_millis(16))? {
+                if !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -9326,16 +9327,16 @@ fn run_core(
                     continue;
                 }
                 let interval = preview.poll_interval();
-                if preview.waiting() && !event::poll(interval)? {
+                if preview.waiting() && !key_input::poll(interval)? {
                     continue;
                 }
             }
             if let Overlay::MarkPicker(picker) = &mut overlay {
-                if picker.label_job.is_some() && !event::poll(Duration::from_millis(16))? {
+                if picker.label_job.is_some() && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
-            if pending_source_open.is_some() && !event::poll(Duration::from_millis(16))? {
+            if pending_source_open.is_some() && !key_input::poll(Duration::from_millis(16))? {
                 continue;
             }
             if let Overlay::Xref(picker) = &mut overlay {
@@ -9360,7 +9361,7 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if picker.waiting() && !event::poll(Duration::from_millis(16))? {
+                if picker.waiting() && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -9369,12 +9370,12 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if view.waiting() && !event::poll(Duration::from_millis(16))? {
+                if view.waiting() && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
             // Input takes priority over a completed background render.
-            let input_ready = nav.stage_rx.is_some() && event::poll(Duration::ZERO)?;
+            let input_ready = nav.stage_rx.is_some() && key_input::poll(Duration::ZERO)?;
             // A command waiting for the stage holds input back anyway.
             if nav.stage_rx.is_some()
                 && (!input_ready || input_burst >= 32 || nav.stage_wait.is_some())
@@ -9430,33 +9431,33 @@ fn run_core(
                 redraw = false;
                 continue;
             }
-            if nav.source_view.is_none() && !event::poll(Duration::ZERO)? {
+            if nav.source_view.is_none() && !key_input::poll(Duration::ZERO)? {
                 if nav.app.poll_code_highlighting() {
                     redraw = true;
                     continue;
                 }
                 if nav.app.waiting_for_code_highlighting()
-                    && !event::poll(Duration::from_millis(16))?
+                    && !key_input::poll(Duration::from_millis(16))?
                 {
                     continue;
                 }
             }
             if nav.source_view.is_none()
                 && nav.stage_rx.is_none()
-                && !event::poll(Duration::ZERO)?
+                && !key_input::poll(Duration::ZERO)?
                 && nav.app.prefetch_code_row()
             {
                 continue;
             }
             if matches!(&overlay, Overlay::FilePicker(picker) if picker.waiting())
-                && !event::poll(Duration::from_millis(30))?
+                && !key_input::poll(Duration::from_millis(30))?
             {
                 continue;
             }
         }
         if early_event.is_none() && deferred_event.is_none() {
             if let Some(due) = which_key_due {
-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
             }
@@ -9487,7 +9488,7 @@ fn run_core(
                 continue;
             }
             if matches!(&overlay, Overlay::FileInfo(info) if info.waiting())
-                && !event::poll(Duration::from_millis(30))?
+                && !key_input::poll(Duration::from_millis(30))?
             {
                 continue;
             }
@@ -9509,23 +9510,23 @@ fn run_core(
             .flatten()
             .min();
             if let Some(due) = flash_due {
-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
             }
             if let Some(due) = wheel_ramp.tail_due(&nav.pace) {
-                if !event::poll(due.saturating_duration_since(Instant::now()))? {
+                if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
                     continue;
                 }
             }
             match missed_resize(
                 &winch,
                 screen,
-                || event::poll(Duration::ZERO),
+                || key_input::poll(Duration::ZERO),
                 terminal::size,
             )? {
                 Some(resize) => resize,
-                None => event::read()?,
+                None => key_input::read()?,
             }
         };
         if wake::is_wake(&input, screen.width, screen.height) {

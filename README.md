@@ -254,6 +254,10 @@ one and does nothing in the document view unless it is bound, and `C-d` or
 `C-q` is not `d` or `q`. Key releases and bare modifier presses from terminals
 with the kitty keyboard protocol are ignored.
 
+Terminals that send Alt as an ESC before the key work as Alt: an `ESC`
+followed by a key within 10 ms is that key with Alt, and `ESC ESC [ C` is
+`M-<right>` (Emacs's ESC prefix). A lone `ESC` stays `ESC` and acts 10 ms late.
+
 When the terminal closes (`SIGHUP`) or the viewer gets `SIGTERM`, it restores
 the terminal, kills the child processes it started, and exits by that signal.
 
