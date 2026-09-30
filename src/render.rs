@@ -1565,15 +1565,21 @@ fn inline_text(
         let mut out = String::with_capacity(range.len());
         let mut cursor = range.start;
         let spans = markup.spans;
-        for (span_start, span_end, kind) in spans {
+        // Only the spans that start inside the range can be drawn here, and
+        // once one is drawn the spans nested in it are passed by a binary
+        // search, so a line's spans are visited about once however deeply
+        // they nest.
+        let first = spans.partition_point(|(start, _, _)| *start < range.start);
+        let last = first + spans[first..].partition_point(|(start, _, _)| *start <= range.end);
+        let spans_in_range = &spans[first..last];
+        let mut index = 0;
+        while let Some((span_start, span_end, kind)) = spans_in_range.get(index) {
+            index += 1;
             // Free text is drawn as typed between the spans inside it.
-            if *kind == LITERAL_TEXT
-                || *span_start < cursor
-                || *span_end > range.end
-                || *span_start < range.start
-            {
+            if *kind == LITERAL_TEXT || *span_start < cursor || *span_end > range.end {
                 continue;
             }
+            index += spans_in_range[index..].partition_point(|(start, _, _)| start < span_end);
             out.push_str(&line[cursor - base..span_start - base]);
             let text = &line[span_start - base..span_end - base];
             if *kind == LITERAL_ESCAPED {
@@ -1676,9 +1682,11 @@ fn inline_text(
                 let upper = *kind == SyntaxKind::SUPERSCRIPT;
                 let inner = span_start + 2..span_end - 1;
                 let content = &line[inner.start - base..inner.end - base];
-                let nested = spans
+                let inside = spans.partition_point(|(start, _, _)| *start < inner.start);
+                let nested = spans[inside..]
                     .iter()
-                    .any(|(start, end, _)| *start >= inner.start && *end <= inner.end);
+                    .take_while(|(start, _, _)| *start <= inner.end)
+                    .any(|(_, end, _)| *end <= inner.end);
                 match (!nested)
                     .then(|| latex::org_script(content, upper))
                     .flatten()
@@ -5649,6 +5657,24 @@ mod tests {
         assert!(rows.iter().any(|row| row.contains("Link `y`.")), "{rows:?}");
         faces::activate(&[]);
         assert!(!markdown_view("A `c` span.\n", 80).contains(MARKER.ansi));
+    }
+
+    #[test]
+    fn org_line_of_many_backtick_spans_renders_in_linear_time() {
+        // Every span is a nested range, so a renderer that walks all of the
+        // line's spans for each one takes minutes here; the indexed one takes
+        // a fraction of a second.
+        faces::show_emphasis_markers();
+        let source = format!("{}\n", "` `x ".repeat(100_000));
+        let started = std::time::Instant::now();
+        let (_, rows) = org_rows(&source, 100);
+        let elapsed = started.elapsed();
+        faces::activate(&[]);
+        assert!(rows.iter().any(|row| row.contains("` `x ` `x")), "{rows:?}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "took {elapsed:?}"
+        );
     }
 
     #[test]
