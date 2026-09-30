@@ -137,6 +137,18 @@ impl WindowRows {
         self.reveal(end);
     }
 
+    /// Moves the top row and point by `delta` together, so point keeps its
+    /// screen row while the end rule allows (`SPC`: a whole page).
+    pub(super) fn page(&mut self, delta: isize, end: EndRule) {
+        let max_top = self.max_top(end) as isize;
+        self.top = (self.top + delta).clamp(self.start as isize, max_top.max(self.start as isize));
+        self.point = self
+            .point
+            .saturating_add_signed(delta)
+            .clamp(self.start, self.last());
+        self.reveal(end);
+    }
+
     /// Scrolls the top row by `delta`; point keeps its row while it stays
     /// on screen and otherwise sits on the nearest edge row.
     pub(super) fn scroll(&mut self, delta: isize, options: MotionOptions) {
@@ -309,6 +321,14 @@ pub(super) trait PointMotion {
         self.set_window_rows(rows, Moved::Wheel);
     }
 
+    /// Moves the window and point a page of `delta` rows together.
+    fn page(&mut self, delta: isize) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.page(delta, end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
     fn point_to_start(&mut self) {
         let mut rows = self.window_rows();
         rows.go_start();
@@ -344,7 +364,7 @@ pub(super) trait PointMotion {
         match motion {
             Move::Lines(lines) => self.move_point(lines),
             Move::HalfPages(pages) => self.move_point(pages * half_page(page) as isize),
-            Move::Page => self.move_point(page as isize),
+            Move::Page => self.page(page as isize),
             Move::Start => self.point_to_start(),
             Move::End => self.point_to_end(),
         }
@@ -573,6 +593,48 @@ mod tests {
         window.step(1000, EndRule::Padded);
         assert_eq!((window.point, window.top), (99, 85));
         assert_eq!(window.max_top(EndRule::Padded), 85);
+    }
+
+    #[test]
+    fn a_page_scrolls_the_window_from_the_top_row_too() {
+        let mut window = rows(0, 0, 100, 20);
+        window.page(20, EndRule::Padded);
+        assert_eq!((window.point, window.top), (20, 20));
+        window.page(20, EndRule::Padded);
+        assert_eq!((window.point, window.top), (40, 40));
+        // Point from mid-window keeps its screen row.
+        let mut window = rows(5, 0, 100, 20);
+        window.page(20, EndRule::Padded);
+        assert_eq!((window.point, window.top), (25, 20));
+        // The end rule holds and point reaches the last row.
+        window.page(1000, EndRule::Padded);
+        assert_eq!((window.point, window.top), (99, 85));
+    }
+
+    struct Window(WindowRows, RecenterCycle);
+
+    impl PointMotion for Window {
+        fn motion_options(&self) -> MotionOptions {
+            MotionOptions::TEXT
+        }
+        fn window_rows(&self) -> WindowRows {
+            self.0
+        }
+        fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+            self.0 = rows;
+        }
+        fn recenter_cycle(&mut self) -> &mut RecenterCycle {
+            &mut self.1
+        }
+    }
+
+    #[test]
+    fn the_first_space_from_the_top_scrolls_a_whole_page() {
+        let mut window = Window(rows(0, 0, 100, 20), RecenterCycle::default());
+        window.apply_move(Move::Page);
+        assert_eq!((window.0.point, window.0.top), (20, 20));
+        window.apply_move(Move::Page);
+        assert_eq!((window.0.point, window.0.top), (40, 40));
     }
 
     #[test]

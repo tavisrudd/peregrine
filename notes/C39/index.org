@@ -50,10 +50,15 @@ also changes how =Space= moves point; read it before the paging task.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO First Space from the top
+* DONE First Space from the top
 :PROPERTIES:
 :ID:       org:01a0ec40-f793-7a99-be93-69827f85f77f
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:12] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 From the top of =README.md= at 100x30, the first =Space= moves the cursor
@@ -63,10 +68,16 @@ scrolls a full page. The first press should scroll a page like the others.
 Repro: open =README.md= at 100x30, press =Space= twice, and note the first
 visible line after each press. QA screenshot: =qa-space1.png=.
 
-* TODO Line highlight after resize
+* DONE Line highlight after resize
 :PROPERTIES:
 :ID:       org:01a0ec40-f798-7d17-9a26-45e080e6ee03
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:15] \\
+  Already fixed on main (C113 carries the line through background renders); checked in tmux at 100 and 54 columns.
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 After any resize, the line highlight on a body line (not a heading)
@@ -75,10 +86,15 @@ disappears until point moves. Keep it through the reflow.
 Repro: open a small Org file with a heading and a paragraph at 100 columns,
 move point to a paragraph line, resize the window to 54 columns.
 
-* TODO Cosmetic resize and search gaps
+* DONE Cosmetic resize and search gaps
 :PROPERTIES:
 :ID:       org:01a0ec40-f79c-76f4-915b-d2c8c47b2cd9
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:31] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 Four small gaps; fix each or record it as won't-fix here:
@@ -95,3 +111,17 @@ Repro: resize a long Org file from 100 to 54 columns and watch the first
 frames; open an Org file whose body is one 20,000-character word; press
 =C-s= in an Org file and type a common word; open an Org file with
 =#+STARTUP: overview= and several levels of headings.
+
+Results:
+
+- Resize cut-off: by design. There is no debounce timer. The last styled
+  view stays on screen, clipped, until the background stage for the new
+  width lands (see "Current implementation and debt" in
+  [[file-rev:0391b0b:performance.org][performance.org]]); the 250 ms in the report is the header's hold. Won't-fix.
+- The 20,000-character word: fixed. A paragraph breaks a word wider than a
+  row at the edge, as headings and list items do, so all of it shows.
+- Match count: fixed. The Org search prompt starts with =N/M= like the
+  source view's.
+- =#+STARTUP: overview=: already fixed on main; checked in tmux.
+- The Org and source prompts are two copies of the same prompt drawing
+  (=src/tui.rs= and =src/tui/source_view.rs=); merge them on a card.
