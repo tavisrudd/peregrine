@@ -14,7 +14,8 @@ support code.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- =src/alloc_count.rs= (test only): per-thread counting allocator, =count_allocations=.
+- =src/alloc_count.rs= (test only): per-thread counting allocator, =count_allocations=, and
+  =assert_linear_time=, which checks that work takes linear CPU time.
 - =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
   executable and =FixtureDir= writes them to a temporary directory, so tests pass from
   a retained test executable run away from its checkout. Tests read no file through
@@ -151,6 +152,16 @@ not charged to the UI thread. A regression warms the path first, then counts
 over repeated frames. =src/tui/alloc_regression.rs= holds the redraw-path
 regressions; their current results are listed in
 =docs/context/drawing-and-input.org= under "Current implementation and debt".
+
+** Tests that must not depend on load
+
+A test never bounds work by wall-clock seconds, which a loaded machine
+breaks. A linear-time test calls =crate::alloc_count::assert_linear_time=,
+which compares the thread's CPU time at a size and at twice that size (a
+ratio near 2 is linear, near 4 quadratic). A test that waits for a background
+result blocks on the worker's channel through =SourceView::wait_until= (and
+=wait_for_outline=), which ends when the worker sends or exits and has no
+deadline.
 
 ** Source scroll harness
 :PROPERTIES:

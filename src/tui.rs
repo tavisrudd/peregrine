@@ -16435,15 +16435,15 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             ["#outside"]
         );
         // One math kind absent used to make each step rescan to the end.
-        let mut large = String::from("* Math\n");
-        for _ in 0..40_000 {
-            large.push_str("Inline \\(x\\) and more text.\n");
-        }
-        large.push_str("[[#end][end]]\n");
-        let started = std::time::Instant::now();
-        let targets = super::visible_link_targets(&large, &Folds::new(), false);
-        assert_eq!(targets, ["#end"]);
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        crate::alloc_count::assert_linear_time("math link scan", 20_000, |lines| {
+            let mut large = String::from("* Math\n");
+            for _ in 0..lines {
+                large.push_str("Inline \\(x\\) and more text.\n");
+            }
+            large.push_str("[[#end][end]]\n");
+            let targets = super::visible_link_targets(&large, &Folds::new(), false);
+            assert_eq!(targets, ["#end"]);
+        });
     }
 
     #[test]

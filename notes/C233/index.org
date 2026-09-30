@@ -50,9 +50,25 @@ C212 linear-time tests, which have wall-clock budgets.
   tests compare instruction or step counts at N and 2N instead of seconds;
   =make test= passes three times running under a parallel build.
 
-* TODO Deterministic waits
+* DONE Deterministic waits
 :PROPERTIES:
 :ID:       org:01a0f3d0-55bb-7734-b07c-851c2a2fb2ce
 :ADDED:    [2026-09-30 Wed 12:35]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 14:10] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Find why a 30 second wait can miss (starved worker, shared permits) and replace deadlines with deterministic waits.
+
+Cause: each source view's highlight worker loads bat's syntax assets and
+parses, so a test binary that runs many views in parallel on a loaded
+machine starves them for longer than the tests' 2 to 60 second deadlines
+(reproduced with 60 CPU hogs and =--test-threads=64=: four source view
+tests failed on deadlines). Nothing in production lost a result. Tests now
+block on the worker's channel (=SourceView::wait_until=), linear-time tests
+compare thread CPU time at N and 2N (=alloc_count::assert_linear_time=), and
+the alloc regression fixture stages under a unique name per call: two tests
+of one process raced on =fixture.rs.<pid>= and one renamed the other's
+half-written file (NotFound in the Nix build).
