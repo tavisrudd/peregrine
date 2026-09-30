@@ -1,17 +1,20 @@
-//! `Folds`: a buffer's fold state, one entry per folded heading, keyed by
-//! the heading's byte offset in the buffer's text. Folds belong to the
-//! buffer (see "User decisions" in the window plan): every view of the
-//! buffer renders with them, and they are a key of its render cache.
+//! `Folds`: a buffer's fold state, one entry per folded outline element (a
+//! heading or a plain list item), keyed by the byte offset of its first
+//! line in the buffer's text. Folds belong to the buffer (see "User
+//! decisions" in the window plan): every view of the buffer renders with
+//! them, and they are a key of its render cache.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher};
 use std::ops::Range;
 
-/// What a fold on a heading hides. A heading with no entry is open.
+/// What a fold on a heading hides. A heading with no entry is open. A
+/// plain list item folds only its subtree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fold {
     /// The heading line shows; its body and every heading below it are
-    /// hidden. Drawn with ` ⤷` after the heading.
+    /// hidden. Drawn with ` ⤷` after the heading. On a list item, its
+    /// first line shows and the rest of it, sub-items included, is hidden.
     Subtree,
     /// The heading line and its child headings show; its own body, the
     /// text before its first child heading, is hidden. Drawn with ` …`.
@@ -37,9 +40,11 @@ pub(crate) enum DepthText {
     Shown,
 }
 
-/// A heading as `org-cycle` reads it: its offset, its level (1 is the top)
-/// and whether it has text of its own, anything but blank lines between
-/// its heading line and the next heading.
+/// An outline element as `org-cycle` reads it, a heading or a plain list
+/// item: its offset, its level (1 is the top, or the item cycled) and
+/// whether it has text of its own: for a heading anything but blank lines
+/// between its heading line and the next heading, for an item any text
+/// below its first line outside its sub-items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CycleEntry {
     pub(crate) offset: usize,
@@ -119,6 +124,15 @@ impl Fold {
     pub(crate) fn hides_headings(self) -> bool {
         matches!(self, Fold::Subtree | Fold::Children)
     }
+
+    /// The mark drawn after a folded heading or list item's line.
+    pub(crate) fn mark(self) -> &'static str {
+        match self {
+            Fold::Subtree => " ⤷",
+            Fold::Body => " …",
+            Fold::Children => " ↴",
+        }
+    }
 }
 
 /// The fold of each folded heading. Fixed hash keys, so instruction counts
@@ -152,6 +166,14 @@ impl Folds {
     /// Open the heading, whatever its fold; whether it had one.
     pub(crate) fn remove(&mut self, offset: &usize) -> bool {
         self.0.remove(offset).is_some()
+    }
+
+    /// Open every heading and item whose first line starts in `range`;
+    /// whether any was folded.
+    pub(crate) fn open_within(&mut self, range: Range<usize>) -> bool {
+        let before = self.0.len();
+        self.0.retain(|offset, _| !range.contains(offset));
+        self.0.len() != before
     }
 
     /// Set the heading's fold, `None` to open it; whether that changed it.
@@ -225,20 +247,23 @@ impl Folds {
         }
     }
 
-    /// `TAB` on a heading, as Org's `org-cycle` (`org-cycle-internal-local`):
-    /// `subtree` is the heading, then every heading below it, in order. A
-    /// heading with children rotates FOLDED → CHILDREN → SUBTREE → FOLDED;
+    /// `TAB` on a heading or a plain list item, as Org's `org-cycle`
+    /// (`org-cycle-internal-local`): `subtree` is the element, then every
+    /// element below it (headings under a heading, sub-items under an
+    /// item), in order, and `end` where its subtree ends. An element with
+    /// children rotates FOLDED → CHILDREN → SUBTREE → FOLDED;
     /// one without goes FOLDED → SUBTREE → FOLDED; one with neither text
     /// nor children stays as it is. The state now is read from the folds,
     /// where Org remembers its last command: a heading whose subtree is all
     /// hidden is FOLDED, one open with every direct child that has text or
     /// children all hidden (and at least one such child) is CHILDREN, and
     /// any other state counts as SUBTREE, so it folds next.
-    /// CHILDREN opens the heading, folds each direct child that has
-    /// anything to hide and opens every deeper heading; SUBTREE opens the
-    /// heading and every heading below it; FOLDED folds the heading's
+    /// CHILDREN opens the heading and any item folded in its own text,
+    /// folds each direct child that has anything to hide and opens every
+    /// deeper heading; SUBTREE opens everything up to `end`, list items
+    /// included, as Org shows the whole subtree; FOLDED folds the heading's
     /// subtree and keeps the folds below it. Returns the state reached.
-    pub(crate) fn cycle(&mut self, subtree: &[CycleEntry]) -> Cycle {
+    pub(crate) fn cycle(&mut self, subtree: &[CycleEntry], end: usize) -> Cycle {
         let Some((head, below)) = subtree.split_first() else {
             return Cycle::Empty;
         };
@@ -286,16 +311,15 @@ impl Folds {
                 self.insert(head.offset);
             }
             Cycle::Children => {
-                self.remove(&head.offset);
+                let own_text_end = below.first().map_or(end, |child| child.offset);
+                self.open_within(head.offset..own_text_end.max(head.offset + 1));
                 for (entry, has_children, direct) in entries {
                     let hide = direct && (entry.body || has_children);
                     self.set(entry.offset, hide.then_some(Fold::Subtree));
                 }
             }
             Cycle::Subtree => {
-                for entry in subtree {
-                    self.remove(&entry.offset);
-                }
+                self.open_within(head.offset..end.max(head.offset + 1));
             }
             Cycle::Empty => {}
         }
@@ -499,6 +523,9 @@ mod tests {
         assert!(folds.is_empty());
     }
 
+    /// Where the subtrees in these tests end: past every offset.
+    const END: usize = 1000;
+
     fn entry(offset: usize, level: usize, body: bool) -> CycleEntry {
         CycleEntry {
             offset,
@@ -519,17 +546,17 @@ mod tests {
         ];
         let mut folds = Folds::new();
         // Everything open is SUBTREE, so FOLDED comes next.
-        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Folded);
         assert_eq!(folds, Folds::from([0]));
-        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Children);
         // Each direct child with anything to hide folds; deeper opens.
         assert_eq!(folds, Folds::from([10]));
-        assert_eq!(folds.cycle(&subtree), Cycle::Subtree);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Subtree);
         assert!(folds.is_empty());
-        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Folded);
         // Deeper folds stay under FOLDED; CHILDREN opens them.
         folds.insert(20);
-        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Children);
         assert_eq!(folds, Folds::from([10]));
     }
 
@@ -538,22 +565,22 @@ mod tests {
         let subtree = [entry(0, 1, true), entry(10, 2, true), entry(20, 2, true)];
         // One child open is not CHILDREN: it folds.
         let mut folds = Folds::from([10]);
-        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Folded);
         // A body fold with children shows something: it folds too.
         let mut folds = Folds::new();
         folds.set(0, Some(Fold::Body));
-        assert_eq!(folds.cycle(&subtree), Cycle::Folded);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Folded);
         // A children fold over no text hides everything: FOLDED.
         let bare = [entry(0, 1, false), entry(10, 2, true)];
         let mut folds = Folds::new();
         folds.set(0, Some(Fold::Children));
-        assert_eq!(folds.cycle(&bare), Cycle::Children);
+        assert_eq!(folds.cycle(&bare, END), Cycle::Children);
         assert_eq!(folds, Folds::from([10]));
         // A body fold with no children hides everything: it opens.
         let leaf = [entry(0, 1, true)];
         let mut folds = Folds::new();
         folds.set(0, Some(Fold::Body));
-        assert_eq!(folds.cycle(&leaf), Cycle::Subtree);
+        assert_eq!(folds.cycle(&leaf, END), Cycle::Subtree);
         assert!(folds.is_empty());
     }
 
@@ -561,18 +588,18 @@ mod tests {
     fn cycle_without_children_toggles_and_without_text_does_nothing() {
         let leaf = [entry(4, 2, true)];
         let mut folds = Folds::new();
-        assert_eq!(folds.cycle(&leaf), Cycle::Folded);
-        assert_eq!(folds.cycle(&leaf), Cycle::Subtree);
+        assert_eq!(folds.cycle(&leaf, END), Cycle::Folded);
+        assert_eq!(folds.cycle(&leaf, END), Cycle::Subtree);
         assert!(folds.is_empty());
         let bare = [entry(4, 2, false)];
-        assert_eq!(folds.cycle(&bare), Cycle::Empty);
+        assert_eq!(folds.cycle(&bare, END), Cycle::Empty);
         assert!(folds.is_empty());
         // Children with nothing to hide: CHILDREN shows all, so it toggles.
         let empty_children = [entry(0, 1, true), entry(10, 2, false)];
-        assert_eq!(folds.cycle(&empty_children), Cycle::Folded);
-        assert_eq!(folds.cycle(&empty_children), Cycle::Children);
+        assert_eq!(folds.cycle(&empty_children, END), Cycle::Folded);
+        assert_eq!(folds.cycle(&empty_children, END), Cycle::Children);
         assert!(folds.is_empty());
-        assert_eq!(folds.cycle(&empty_children), Cycle::Folded);
+        assert_eq!(folds.cycle(&empty_children, END), Cycle::Folded);
     }
 
     #[test]
@@ -586,8 +613,49 @@ mod tests {
             entry(30, 3, true),
         ];
         let mut folds = Folds::from([0]);
-        assert_eq!(folds.cycle(&subtree), Cycle::Children);
+        assert_eq!(folds.cycle(&subtree, END), Cycle::Children);
         assert_eq!(folds, Folds::from([10, 20]));
+    }
+
+    #[test]
+    fn cycle_on_a_heading_opens_list_items_as_org_shows_them() {
+        // An item folded at 5 in Top's own text, one at 15 in Child's.
+        let subtree = [entry(0, 1, true), entry(10, 2, true)];
+        let mut folds = Folds::from([0, 5, 15]);
+        // CHILDREN shows Top's own text, items opened; Child folds whole.
+        assert_eq!(folds.cycle(&subtree, 20), Cycle::Children);
+        assert_eq!(folds, Folds::from([10, 15]));
+        // SUBTREE opens everything to the subtree's end, and no further.
+        folds.insert(25);
+        assert_eq!(folds.cycle(&subtree, 20), Cycle::Subtree);
+        assert_eq!(folds, Folds::from([25]));
+    }
+
+    #[test]
+    fn cycle_rotates_a_list_item_like_a_heading() {
+        // `- a` with text, its sub-items `- b` (with `- c` below it and no
+        // text) and `- d` (one line).
+        let items = [
+            entry(0, 1, true),
+            entry(10, 2, false),
+            entry(20, 3, true),
+            entry(30, 2, false),
+        ];
+        let mut folds = Folds::new();
+        assert_eq!(folds.cycle(&items, 40), Cycle::Folded);
+        assert_eq!(folds, Folds::from([0]));
+        // CHILDREN folds `- b`, which has a sub-item; `- d` has nothing.
+        assert_eq!(folds.cycle(&items, 40), Cycle::Children);
+        assert_eq!(folds, Folds::from([10]));
+        assert_eq!(folds.cycle(&items, 40), Cycle::Subtree);
+        assert!(folds.is_empty());
+        // One item of one line: nothing to fold.
+        assert_eq!(folds.cycle(&[entry(30, 1, false)], 36), Cycle::Empty);
+        // One with text but no sub-items toggles.
+        let leaf = [entry(20, 1, true)];
+        assert_eq!(folds.cycle(&leaf, 30), Cycle::Folded);
+        assert_eq!(folds.cycle(&leaf, 30), Cycle::Subtree);
+        assert!(folds.is_empty());
     }
 
     #[test]

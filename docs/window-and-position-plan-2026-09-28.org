@@ -365,10 +365,14 @@ Zoom is per window, including when two windows display the same buffer.
   cycling as =org-global-cycle=: OVERVIEW (top-level headings) → CONTENTS
   (every heading, no body text) → SHOW ALL. The old =TAB= and =S-TAB=
   heading motion is dropped, not moved to other keys (the user did not
-  use it). Status: done in card C181 for headings and global cycling. The
+  use it). Status: done in cards C181 (headings, global cycling) and
+  C189 (list items). The
   mode answers what element is at point (=Elements=); in other text =TAB=
   moves point to the heading above, as Org does in a read-only buffer.
-  List items, blocks and drawers do not fold one by one yet, so =TAB=
+  For list items =Folds= keys an item's fold by
+  its first line's offset, the mode answers the item's extent and
+  sub-items (=Elements::list_items=), and the same =Folds::cycle= runs
+  over them. Blocks and drawers do not fold one by one yet, so =TAB=
   says so on them.
 - <<decision-narrow-toggle>> =z= is =outline-narrow-to-subtree-toggle=
   in every outline window, both trees included: narrowed, it widens;

@@ -306,7 +306,7 @@ list, and the matched text is highlighted in the buffer.
 | `t`             | Show the full heading tree                                                                   |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
-| `TAB`           | `org-cycle`: cycle the heading at point, as Org does                                         |
+| `TAB`           | `org-cycle`: cycle the heading or list item at point, as Org does                            |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                         |
 | `RET`           | `toggle-fold`: toggle the fold of the heading at point                                       |
 | `Left`, `Right` | Fold and unfold the heading at point                                                         |
@@ -333,10 +333,16 @@ only), CHILDREN (its text and its child headings, each folded) and SUBTREE
 and open, and one with neither text nor children says EMPTY ENTRY. The next
 state follows from what is hidden now, so a heading folded some other way
 (by `RET`, `f` or the startup settings) starts again at FOLDED or, when
-nothing under it shows, at CHILDREN. In other text `TAB` moves point to the
-heading above, as in a read-only Org buffer. List items, blocks and drawers
-do not fold one by one yet, so on those `TAB` says so and changes nothing
-(`d` shows or hides every drawer). The echo area names the state reached.
+nothing under it shows, at CHILDREN. On the first line of a plain list item,
+in Org and in Markdown, `TAB` cycles the item the same way: FOLDED shows only
+that line, with ` ⤷` after it, CHILDREN shows the item's text and its direct
+sub-items, each folded, and SUBTREE shows it all; an item of one line says
+EMPTY ENTRY. Point stays on the item. A search match inside a folded item
+opens it, and SUBTREE on a heading, `S-TAB`'s SHOW ALL and `f 0` open the
+items below too, as in Org. In other text `TAB` moves point to the heading above,
+as in a read-only Org buffer. Blocks and drawers do not fold one by one yet,
+so on those `TAB` says so and changes nothing (`d` shows or hides every
+drawer). The echo area names the state reached.
 
 `S-TAB` (`org-shifttab`) cycles the whole buffer as Org's `org-global-cycle`
 does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text),
