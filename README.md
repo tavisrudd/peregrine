@@ -242,7 +242,8 @@ A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 in the middle of the window when the heading and everything under it fit,
 raised only as far as the end of that subtree needs to show; otherwise one
 fifth of the way down, so its start fills the window. Wrapped lines count as
-the rows they take.
+the rows they take. `l`, `n`, `h`, `p` and `u` (sibling and parent headings or
+symbols) place the window the same way, in documents, source views and trees.
 
 `C-l` repaints the whole screen, which also refreshes every tmux client showing
 the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus

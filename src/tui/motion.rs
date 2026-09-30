@@ -484,7 +484,8 @@ pub(super) trait OutlineMotion: PointMotion {
     fn entry_range(&self) -> Range<usize> {
         0..self.outline_levels().entry_count()
     }
-    /// Moves point to `entry`'s row and shows it.
+    /// Moves point to `entry`'s row and shows it; the caller places the
+    /// window ([`Self::place_jump`]).
     fn go_to_entry(&mut self, entry: usize);
     /// Moving up from `entry`, which the window may be zoomed on, to
     /// `parent`: returns whether the window handled it by zooming out.
@@ -508,7 +509,8 @@ pub(super) trait OutlineMotion: PointMotion {
         self.set_window_rows(rows, Moved::Point);
     }
 
-    /// To the next (or previous) entry of the same level in the parent.
+    /// To the next (or previous) entry of the same level in the parent,
+    /// placed as a jump places it.
     fn sibling_entry(&mut self, forward: bool) {
         let Some(entry) = self.entry_at_point() else {
             return;
@@ -516,6 +518,7 @@ pub(super) trait OutlineMotion: PointMotion {
         let range = self.entry_range();
         if let Some(sibling) = self.outline_levels().sibling(entry, forward, range) {
             self.go_to_entry(sibling);
+            self.place_jump();
         }
     }
 
@@ -526,6 +529,7 @@ pub(super) trait OutlineMotion: PointMotion {
         };
         if !self.point_on_entry(entry) {
             self.go_to_entry(entry);
+            self.place_jump();
             return;
         }
         let range = self.entry_range();
@@ -535,6 +539,7 @@ pub(super) trait OutlineMotion: PointMotion {
         }
         if let Some(parent) = parent {
             self.go_to_entry(parent);
+            self.place_jump();
         }
     }
 }

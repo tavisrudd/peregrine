@@ -1927,11 +1927,18 @@ impl SourceView {
         }
     }
 
-    fn jump_to(&mut self, line: usize) {
+    /// Point to `line`, shown, leaving a mark where it was; the caller
+    /// places the window.
+    fn show_line_with_mark(&mut self, line: usize) {
         if line.clamp(1, self.total.max(1)) != self.point {
             self.push_mark(self.current_mark());
         }
-        self.go_to(line);
+        self.show_line(line);
+    }
+
+    fn jump_to(&mut self, line: usize) {
+        self.show_line_with_mark(line);
+        self.place_source_jump();
     }
 
     fn source_line(&self, line: usize) -> String {
@@ -3381,7 +3388,7 @@ impl OutlineMotion for SourceView {
     }
 
     fn go_to_entry(&mut self, entry: usize) {
-        self.jump_to(self.outline[entry].line);
+        self.show_line_with_mark(self.outline[entry].line);
     }
 
     /// Up from the zoomed symbol zooms out to its parent, or widens.
@@ -4606,6 +4613,20 @@ mod tests {
         let line = line_starting(&source, "fn long");
         let (view, path) = open_ready("jump-open", "rs", &source, Some(line));
         assert_placed(&view, line, false);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn sibling_motion_in_a_source_view_places_by_the_jump_rule() {
+        let source = jump_source();
+        let (mut view, path) = open_ready("jump-sibling", "rs", &source, None);
+        let short = line_starting(&source, "fn short");
+        let long = line_starting(&source, "fn long");
+        view.land_on_link(short, None);
+        key(&mut view, KeyCode::Char('l'), KeyModifiers::NONE);
+        assert_placed(&view, long, false);
+        key(&mut view, KeyCode::Char('h'), KeyModifiers::NONE);
+        assert_placed(&view, short, true);
         std::fs::remove_file(path).unwrap();
     }
 
