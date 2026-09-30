@@ -837,7 +837,7 @@ not set by faces; the frames, links and targets drawn around it are.
 | `italic`                        | italic                  | Italic text.                                                          |
 | `underline`                     | underline               | Underlined text.                                                      |
 | `strike-through`                | strike-through          | Struck-through text.                                                  |
-| `org-emphasis-marker`           | #484d58                 | Emphasis markers and Markdown backticks.                              |
+| `org-emphasis-marker`           | #363a42                 | Emphasis markers and Markdown backticks.                              |
 | `org-date`                      | #1e90ff                 | Timestamps.                                                           |
 | `org-latex-and-related`         | #bc8fcb                 | LaTeX fragments and environments.                                     |
 | `org-superscript`               | #84648e                 | Superscripts with no Unicode superscript characters.                  |

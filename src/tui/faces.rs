@@ -276,7 +276,7 @@ faces! {
     /// Struck-through text.
     STRIKE_THROUGH "strike-through" = attrs(Face::STRIKE);
     /// Emphasis markers and Markdown backticks.
-    ORG_EMPHASIS_MARKER "org-emphasis-marker" = fg(72, 77, 88);
+    ORG_EMPHASIS_MARKER "org-emphasis-marker" = fg(54, 58, 66);
     /// Timestamps.
     ORG_DATE "org-date" = fg(30, 144, 255);
     /// LaTeX fragments and environments.
