@@ -1089,7 +1089,7 @@ impl Command {
             Self::FoldLevel(_) => Id::global("outline-show-levels"),
             Self::FoldMoreLevels => Id::global("outline-show-more-levels"),
             Self::FoldFewerLevels => Id::global("outline-show-fewer-levels"),
-            Self::NarrowToSubtree => Id::global("org-narrow-to-subtree"),
+            Self::NarrowToSubtree => Id::global("outline-narrow-to-subtree"),
             Self::Widen => Id::global("widen"),
             Self::PopMark => Id::global("pop-to-mark-command"),
             Self::MenuNext => Id::global("menu-next"),
