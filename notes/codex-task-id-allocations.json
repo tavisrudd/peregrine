@@ -1223,8 +1223,17 @@
       "last": 147,
       "purpose": "Literal spans beyond the body",
       "sequence": 136
+    },
+    {
+      "count": 1,
+      "first": 148,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 148,
+      "purpose": "Generated buffers out of r",
+      "sequence": 137
     }
   ],
-  "next_id": 148,
+  "next_id": 149,
   "schema": "codex-task-id-allocations-v1"
 }
