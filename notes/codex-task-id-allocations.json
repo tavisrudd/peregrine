@@ -1943,8 +1943,17 @@
       "last": 227,
       "purpose": "Fallback logging cleanup",
       "sequence": 216
+    },
+    {
+      "count": 1,
+      "first": 228,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 228,
+      "purpose": "Orphaned viewer spins after its terminal closes",
+      "sequence": 217
     }
   ],
-  "next_id": 228,
+  "next_id": 229,
   "schema": "codex-task-id-allocations-v1"
 }
