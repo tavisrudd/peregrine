@@ -1349,8 +1349,17 @@
       "last": 161,
       "purpose": "Every command named",
       "sequence": 150
+    },
+    {
+      "count": 1,
+      "first": 162,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 162,
+      "purpose": "Echo hidden under pickers",
+      "sequence": 151
     }
   ],
-  "next_id": 162,
+  "next_id": 163,
   "schema": "codex-task-id-allocations-v1"
 }
