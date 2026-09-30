@@ -1538,8 +1538,17 @@
       "last": 182,
       "purpose": "z toggles narrowing",
       "sequence": 171
+    },
+    {
+      "count": 1,
+      "first": 183,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 183,
+      "purpose": "Drawer toggle flashes past the narrowing",
+      "sequence": 172
     }
   ],
-  "next_id": 183,
+  "next_id": 184,
   "schema": "codex-task-id-allocations-v1"
 }
