@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C47
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   User report 2026-09-29: the 'INFO Open link in browser? y/N' prompt flashes unreadably; wants a non-blocking modal that answers No after 5 seconds
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 21:42]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 22:22]
+  Note: fe53be6, 53fedfc, f014d17; one App click path still logs only its echo
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
