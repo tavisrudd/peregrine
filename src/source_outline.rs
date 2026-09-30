@@ -153,6 +153,7 @@ fn declaration(kind: &str) -> bool {
         kind,
         "function_item"
             | "function_signature_item"
+            | "function_signature"
             | "struct_item"
             | "enum_item"
             | "union_item"
@@ -229,6 +230,13 @@ fn go_receiver(node: Node<'_>, source: &[u8]) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Whether `node` is inside a TypeScript `declare …` (an ambient context,
+/// where a signature is all a function has).
+fn is_ambient(node: Node<'_>) -> bool {
+    std::iter::successors(node.parent(), Node::parent)
+        .any(|ancestor| ancestor.kind() == "ambient_declaration")
+}
+
 fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
     if node.kind() == "variable_declarator" {
         let value = node.child_by_field_name("value")?;
@@ -266,13 +274,25 @@ fn names(node: Node<'_>, source: &[u8]) -> Option<Names> {
         .child_by_field_name("name")
         .or_else(|| node.child_by_field_name("type"))
         .or_else(|| node.child_by_field_name("declarator"))?;
-    let text = compact_text(name, source)?;
+    // An overload signature outside an ambient declaration sits beside its
+    // implementation, which is the entry a path should find.
+    if node.kind() == "function_signature" && !is_ambient(node) {
+        return None;
+    }
+    let text = if name.kind() == "string" {
+        // `declare module "foo"` is addressed as `foo`.
+        let quoted = compact_text(name, source)?;
+        quoted.trim_matches(['"', '\'']).to_owned()
+    } else {
+        compact_text(name, source)?
+    };
     if text.is_empty() {
         return None;
     }
     let kind = match node.kind() {
         "function_item"
         | "function_signature_item"
+        | "function_signature"
         | "function_definition"
         | "function_declaration"
         | "generator_function_declaration" => "fn",
@@ -1013,5 +1033,29 @@ mod tests {
             peak_kib < 160 * 1024,
             "parsing {source_len} bytes peaked at {peak_kib} KiB"
         );
+    }
+
+    #[test]
+    fn typescript_declare_module_lists_its_signatures_under_the_bare_name() {
+        let source = b"declare module \"foo\" {\n  export function bar(): void;\n  export interface Baz { a: number }\n}\ndeclare namespace Legacy {\n  function old(): void;\n}\nfunction over(a: string): void;\nfunction over(a: number): void;\nfunction over(a: any) {}\n";
+        let symbols = parse(Path::new("x.d.ts"), source);
+        let shown: Vec<_> = symbols
+            .iter()
+            .map(|symbol| (symbol.depth, symbol.label.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (0, "namespace foo"),
+                (1, "fn bar"),
+                (1, "interface Baz"),
+                (0, "namespace Legacy"),
+                (1, "fn old"),
+                (0, "fn over"),
+            ]
+        );
+        assert_eq!(resolve_target(&symbols, "symbol:foo/bar"), Ok(Some(2)));
+        assert_eq!(resolve_target(&symbols, "symbol:Legacy/old"), Ok(Some(6)));
+        assert_eq!(resolve_target(&symbols, "symbol:over"), Ok(Some(10)));
     }
 }

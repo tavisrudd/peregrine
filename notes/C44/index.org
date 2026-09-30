@@ -95,10 +95,15 @@ paths) and cut it.
   =src/commit_outline.rs=; dropping the field (about 30 per cent of the
   symbol memory) needs that file and the picker's matching to change.
 
-* TODO TypeScript declare module outline
+* DONE TypeScript declare module outline
 :PROPERTIES:
 :ID:       org:01a0ed1c-868a-7924-a24f-03ff2f417134
 :ADDED:    [2026-09-29 Tue 05:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 12:20] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 In TypeScript, =declare module "foo"= keeps its quotes in the outline and
@@ -107,3 +112,19 @@ does not list its function signatures, so a path through it is not found.
 Repro: a =.d.ts= file with =declare module "foo" { export function
 bar(): void; }=. The outline shows ="foo"= with quotes and no =bar= child,
 and a jump to =foo.bar= fails.
+
+** Result
+:PROPERTIES:
+:ID:       org:01a0f3c3-35ac-73d3-9873-265a67bf0b2f
+:ADDED:    [2026-09-30 Wed 12:20]
+:END:
+- A string module name loses its quotes (=namespace foo=), and a function
+  signature inside a =declare= (=function_signature=) is listed as =fn=.
+  Overload signatures outside a =declare= stay unlisted, so a path to an
+  overloaded function still finds its one implementation.
+- Test: =typescript_declare_module_lists_its_signatures_under_the_bare_name=
+  (=symbol:foo/bar= resolves; before the change the outline had ="foo"=
+  and no =bar=).
+- tmux at 100 and 54 columns on a =.d.ts= with =declare module "foo"=: the
+  tree lists =namespace foo= and its =fn= children, and the header
+  breadcrumb shows =namespace foo= after scrolling.
