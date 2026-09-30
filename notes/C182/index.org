@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C182
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: z = outline-narrow-to-subtree-toggle; if already narrowed it should widen
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0b4-784a-7d18-b001-ff06e56c794d
+:ADDED:    [2026-09-29 Tue 22:05]
+:END:
+#+title: C182 — z toggles narrowing
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0b4-7851-72e7-9d23-53fa7331afd2
+:ADDED:    [2026-09-29 Tue 22:05]
+:END:
+
+User 2026-09-29: "make z = a more generic
+outline-narrow-to-subtree-toggle", and "if already narrowed it should
+widen". The narrow command is =core/outline-narrow-to-subtree= since
+8339de6 (it was =org-narrow-to-subtree=, but it works in every outline).
+
+Today =z= and =w= are bound in the outline keymap (=src/mode.rs=), but the
+views still react to the raw keys: =src/tui/source_view.rs= matches
+=KeyCode::Char('z')= and =KeyCode::Char('w')= in the symbol view and its
+tree, and =M-x= runs the commands by synthesizing the key
+(=palette_event= in =src/tui.rs=). AGENTS.md wants every interaction to
+reach a view as a named command, so the toggle should be one command the
+views run, not a third raw-key branch per view.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0b4-7856-720c-b6cb-a0308c1567aa
+:ADDED:    [2026-09-29 Tue 22:05]
+:END:
+
+- Allowed paths: =src/tui/keymap.rs=, =src/mode.rs=, the narrow and
+  widen handling in =src/tui.rs= and =src/tui/source_view.rs=,
+  =src/tui/help.rs=, =README.md=, tests.
+- Starts after C181 (which changes the same key handlers).
+- Gate: a =core/outline-narrow-to-subtree-toggle= command bound to =z= in
+  documents, source views and both trees: it narrows to the subtree at
+  point (from a tree, the selected entry), and widens when already
+  narrowed; =outline-narrow-to-subtree= and =widen= stay in =M-x= and =w=;
+  the views run commands instead of matching raw =z= / =w=; tests; README
+  and =*help*=; tmux check.
+
+* TODO Toggle on z
+:PROPERTIES:
+:ID:       org:01a0f0b4-785b-7f1c-93bf-a8afa86eeeca
+:ADDED:    [2026-09-29 Tue 22:05]
+:END:
+
+Add the toggle command and route =z= and =w= through commands.
