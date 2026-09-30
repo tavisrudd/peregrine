@@ -1511,8 +1511,17 @@
       "last": 179,
       "purpose": "One hover update for documents and source views",
       "sequence": 168
+    },
+    {
+      "count": 1,
+      "first": 180,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 180,
+      "purpose": "Linked source rows skip typed syntax",
+      "sequence": 169
     }
   ],
-  "next_id": 180,
+  "next_id": 181,
   "schema": "codex-task-id-allocations-v1"
 }
