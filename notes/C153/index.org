@@ -38,10 +38,16 @@ looks the same before C139. Seen in the C139 tmux check.
   weight), through the same inline styling as body links; the tree and
   header labels unchanged; a test; tmux screenshot.
 
-* TODO Link colour in headings
+* DONE Link colour in headings
 :PROPERTIES:
 :ID:       org:01a0efe7-c4e3-75a2-8270-4c94f46345d8
 :ADDED:    [2026-09-29 Tue 18:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:31] \\
+  Markdown bracket links in headings stay plain text: the projection drops them (src/document.rs).
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Style heading links with the link face.

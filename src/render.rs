@@ -2686,13 +2686,8 @@ pub(crate) fn render_view_with_source_highlighting(
             let title_start = heading.title_start;
             current_level = level;
             style = heading_style(level, face == Some("DONE"));
-            // Org titles keep the heading face after an emphasis or link;
-            // Markdown titles keep their earlier rendering.
-            let title_style = if inline.rules == MarkupRules::Org {
-                style
-            } else {
-                ""
-            };
+            // A title keeps the heading face after an emphasis or link.
+            let title_style = style;
             let mut headline = String::new();
             for _ in 1..level {
                 if color {
@@ -4420,6 +4415,32 @@ mod tests {
         // A heading keeps its face after an emphasis span.
         let heading = super::heading_style(1, false);
         assert!(colored.contains(&format!("{MARKER}*\x1b[0m{heading} rest")));
+    }
+
+    #[test]
+    fn heading_links_take_the_link_face_and_the_heading_resumes() {
+        let link = "\x1b[1;4;38;2;81;175;239m";
+        let heading = super::heading_style(2, false);
+        // Org: a bracket link and a bare URL inside a heading.
+        let org = render(
+            "* A\n** Head [[https://x.org][site]] https://y.org end\n",
+            100,
+            true,
+        );
+        assert!(
+            org.contains(&format!("{link}site\x1b[0m{heading} ")),
+            "{org:?}"
+        );
+        assert!(
+            org.contains(&format!("{link}https://y.org\x1b[0m{heading} end")),
+            "{org:?}"
+        );
+        // Markdown: a bare URL, then the heading face again.
+        let markdown = markdown_view("# A\n## Head https://y.org end\n", 100);
+        assert!(
+            markdown.contains(&format!("{link}https://y.org\x1b[0m{heading} end")),
+            "{markdown:?}"
+        );
     }
 
     #[test]
