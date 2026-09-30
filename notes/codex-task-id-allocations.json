@@ -1376,8 +1376,17 @@
       "last": 164,
       "purpose": "Every named command in M-x",
       "sequence": 153
+    },
+    {
+      "count": 1,
+      "first": 165,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 165,
+      "purpose": "Fast theme preview on large files",
+      "sequence": 154
     }
   ],
-  "next_id": 165,
+  "next_id": 166,
   "schema": "codex-task-id-allocations-v1"
 }
