@@ -184,6 +184,27 @@ stderr for `--print` (the exit status stays 0), and to the echo area on the
 first frame for `--jump` in the viewer and for a followed link, with the full
 list in `*log*`. An ID that no file holds is an error.
 
+### C-card work packets
+
+The companion `c` tool loads cards as Org work packets. On a TTY it sends them
+to `ov -`; `--plain`/`--print` writes lean Org text, and `--pretty` explicitly
+selects rich viewing. Packets include scope, the current task, notes and bounded
+linked context, with bookkeeping drawers hidden. Additional files have foldable
+linked headings, and section line labels link to the source Org IDs.
+
+```sh
+c C230 C231 --plain --chars 6000 > cards.org
+ov cards.org
+c peek id:org:example --plain
+c status --plain
+c list --state next --pretty
+```
+
+`c status` shows lane counts and five next cards; `c check` validates the lane.
+Listing limits default to 200 in the rich view and 20 in plain output. The
+[card workflow](../agentic-workflow/ORG-CARDS.org) documents provenance, clocks
+and the other commands.
+
 ### Displaying file contents
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file

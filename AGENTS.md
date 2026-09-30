@@ -196,7 +196,7 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
   under the task heading they belong to. Create a separate
   `notes/C<ID>/report--<slug>.org` only when the output would bury the card,
   such as a multi-section review or a measurement write-up. No other Org files.
-- Create cards with `c new TITLE --origin ... --session-id ... --agent ...`,
+- Create cards with `c new TITLE --origin ...`,
   or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
 - Change card state only with `c set C<ID> active|next|waiting|done`. Change
   a task or finding heading's state only with `dss/org-agent-todo-by-id`. Both
@@ -219,9 +219,20 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 The Emacs commands that mark a finding or task heading `DONE` and stamp new headings are in
 `docs/context/cards.org`.
 
-Provenance: use the session ID the harness exposes (for Claude Code, the UUID
-in the scratchpad path) for every `c` and `dss-org-agent` call. If none is
-observable, ask rather than invent one.
+Provenance: `c` infers the harness session, model and effort, including subagent
+identity. Use `c agent` only when inspecting it; mutations need no provenance
+flags. Explicit `--session-id` and `--agent` overrides remain available.
+For direct `dss-org-agent` calls, use the observed harness session and signature;
+never invent provenance.
+
+Agent reads: `c C<ID> --plain` returns a bounded Org work packet with the current
+task, scope, notes and one level of linked context, without bookkeeping drawers
+or completed-task bodies. Batch with `c C1 C2 --plain`; `--chars` controls the
+shared budget. `c peek id:org:... --plain` follows an ID from cwd; relative file
+links can use `--from FILE`. `c status --plain` gives lane counts and five next
+cards; `c list --state next --plain` groups cards by state. TTY output is viewed
+through `ov -`; `--pretty` selects it explicitly. Use `--json` for metadata and
+`c check --plain` for validation. `c path` remains a plain path.
 
 ### 3. Commits and code checks
 
