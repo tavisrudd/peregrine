@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C212
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: the reference renderer is quadratic on broken inline markup
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :ID:       org:01a0f352-9204-7541-897f-a4764862173a
 :ADDED:    [2026-09-30 Wed 10:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 10:22]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 #+title: C212 — Quadratic time on unclosed emphasis
 #+date: 2026-09-30
