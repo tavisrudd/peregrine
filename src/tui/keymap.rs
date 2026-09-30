@@ -917,7 +917,7 @@ impl Command {
             Self::FindFileChildDirectory => "Search one directory down, toward the selected file.",
             Self::FindFileAnchorDirectory => "Search again from the selected file's directory.",
             Self::FindFileToggleRoot => "Search from the directory this picker was opened in (or the start directory), or from the project root when already there.",
-            Self::OrgCycle => "Cycle the heading at point, as Org does: folded (heading only), then children (its text and its child headings, each folded), then subtree (everything); a heading without children toggles between folded and open. In other text, move to the heading above; list items, blocks and drawers do not fold one by one yet.",
+            Self::OrgCycle => "Cycle the heading or plain list item at point, as Org does: folded (its first line only), then children (its text and its child headings or sub-items, each folded), then subtree (everything); one without children toggles between folded and open. In other text, move to the heading above; blocks and drawers do not fold one by one yet.",
             Self::OrgShifttab => "Cycle the whole buffer (or the narrowed subtree), as Org does: overview (top-level headings), then contents (every heading, no text), then everything.",
             Self::NextItem => "Move to the next list item, or else the next heading.",
             Self::PreviousItem => "Move to the previous list item, or else the previous heading.",

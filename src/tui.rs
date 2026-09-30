@@ -2277,18 +2277,30 @@ impl App {
     }
 
     /// A fold command's `folded` as the change a large buffer stages in the
-    /// background, anchored where point lands under them
-    /// ([`App::landing_heading`]), as when they apply at once; `None` when it
-    /// changes no fold, or the buffer is small enough to fold at once.
-    fn staged_fold_change(&self, folded: Folds) -> Option<(bool, Folds, Option<usize>)> {
+    /// background, anchored where point lands under them (`landing`), as
+    /// when they apply at once; `None` when it changes no fold, or the
+    /// buffer is small enough to fold at once.
+    fn staged_fold_change(
+        &self,
+        folded: Folds,
+        landing: FoldLanding,
+    ) -> Option<(bool, Folds, Option<usize>)> {
         if self.source.len() <= 64 * 1024 || self.search().is_some() || folded == self.folded {
             return None;
         }
-        let row = self
-            .landing_heading(&folded)
-            .and_then(|index| self.shown_heading(self.outline[index].offset))
-            .map_or(self.cursor, |heading| heading.row);
-        let source_line = self.view.source_lines.get(row).copied().flatten();
+        let source_line = match landing {
+            FoldLanding::Heading => {
+                let row = self
+                    .landing_heading(&folded)
+                    .and_then(|index| self.shown_heading(self.outline[index].offset))
+                    .map_or(self.cursor, |heading| heading.row);
+                self.view.source_lines.get(row)
+            }
+            // The row's first line: a folded item keeps only that one.
+            FoldLanding::Point => self.view.source_first_lines.get(self.cursor),
+        }
+        .copied()
+        .flatten();
         Some((self.show_drawers, folded, source_line))
     }
 
@@ -2307,7 +2319,7 @@ impl App {
             // which says so.
             let folded =
                 self.child_folds(self.outline_index_at_cursor(), key.code == KeyCode::Right)?;
-            return self.staged_fold_change(folded);
+            return self.staged_fold_change(folded, FoldLanding::Heading);
         }
         if !key.modifiers.is_empty() {
             return None;
@@ -2956,6 +2968,7 @@ impl App {
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
         let matcher = Orderless::new(query);
+        let mut matched_lines = Vec::new();
         let mut headings = self.full_view.headings.iter().peekable();
         let mut ancestors: Vec<&HeadingRow> = Vec::new();
         for (row, line) in self.full_plain_lines.iter().enumerate() {
@@ -2977,8 +2990,31 @@ impl App {
                         self.folded.reveal(heading.offset, depth == innermost);
                     }
                 }
+                if let Some(line) = self.full_view.source_lines.get(row).copied().flatten() {
+                    matched_lines.push(line);
+                }
             }
         }
+        self.reveal_list_items(&matched_lines);
+    }
+
+    /// Open every folded list item that hides one of these source lines
+    /// (local, one-based); whether any opened. Nested items that hide the
+    /// line all open; an item whose first line it is stays folded.
+    fn reveal_list_items(&mut self, lines: &[usize]) -> bool {
+        let items = crate::render::folded_list_items(&self.source, &self.folded);
+        let mut opened = false;
+        for (item, hidden) in items {
+            let hides = lines.iter().any(|line| {
+                self.source_line_offsets
+                    .get(line.wrapping_sub(1))
+                    .is_some_and(|offset| hidden.contains(offset))
+            });
+            if hides {
+                opened |= self.folded.remove(&item);
+            }
+        }
+        opened
     }
 
     /// Put the cursor on `line` in the current view before a background render
@@ -3373,6 +3409,7 @@ impl App {
             own_body = false;
             next = self.outline[index].parent;
         }
+        unfold |= self.reveal_list_items(&[local_line]);
         if unfold {
             self.reflow(self.width, self.height);
         }
@@ -3609,8 +3646,9 @@ impl App {
     /// past it, opens every heading and body. `FoldMoreLevels` and
     /// `FoldFewerLevels` move one level from the depth now, the deepest
     /// level shown ([`Folds::shown_depth`]); one more stops at the deepest
-    /// level, which shows everything, and one less at the top level. Other
-    /// commands leave the folds alone.
+    /// level, which shows everything, and one less at the top level. Showing
+    /// everything opens folded list items too. Other commands leave the
+    /// folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let headings = self.narrowed_levels()?;
         let deepest = headings.iter().map(|(_, level)| *level).max().unwrap_or(1);
@@ -3626,7 +3664,12 @@ impl App {
         } else {
             Folds::new()
         };
-        Ok(self.with_folds_of(&headings, &folds))
+        let mut folded = self.with_folds_of(&headings, &folds);
+        if folds.is_empty() {
+            // Everything shows: list items open too, as with SHOW ALL.
+            folded.open_within(self.narrowed_source_range());
+        }
+        Ok(folded)
     }
 
     /// The offsets and levels of the outline's headings, in order: of the
@@ -3663,7 +3706,8 @@ impl App {
 
     /// `S-TAB` (`org-shifttab`): the buffer's folds for the next view of
     /// [`Folds::global_cycle`] over the whole buffer, or the narrowed
-    /// subtree, and that view.
+    /// subtree, and that view. SHOW ALL opens the list items there too, as
+    /// Org shows everything.
     fn global_cycle_folds(&self) -> Result<(Folds, GlobalCycle), &'static str> {
         let headings = self.narrowed_levels()?;
         let now = self.folded.rebased(|offset| {
@@ -3673,23 +3717,28 @@ impl App {
                 .then_some(offset)
         });
         let (folds, view) = now.global_cycle(&headings);
-        Ok((self.with_folds_of(&headings, &folds), view))
+        let mut folded = self.with_folds_of(&headings, &folds);
+        if view == GlobalCycle::ShowAll {
+            folded.open_within(self.narrowed_source_range());
+        }
+        Ok((folded, view))
     }
 
     /// `TAB` (`org-cycle`): what it does at point, by the element the
     /// buffer's mode finds on point's line ([`crate::mode::Elements`]), as
     /// Org's `org-cycle` dispatches in a read-only buffer. On a heading
-    /// line it cycles that heading ([`Folds::cycle`]); in other text it
-    /// moves point to the heading above, as Org's `org-back-to-heading`.
-    /// List items, blocks and drawers do not fold one by one here yet, so
-    /// on those it says so.
+    /// line it cycles that heading, and on a plain list item's first line
+    /// that item and its sub-items (the mode's `list_items`), both with
+    /// [`Folds::cycle`]; in other text it moves point to the heading above,
+    /// as Org's `org-back-to-heading`. Blocks and drawers do not fold one
+    /// by one here yet, so on those it says so.
     fn cycle_at_point(&self) -> CycleAt {
         let Some(elements) = self.major_mode.elements() else {
             return CycleAt::Message("No outline for this buffer");
         };
         let line = self
             .view
-            .source_lines
+            .source_first_lines
             .get(self.cursor)
             .copied()
             .flatten()
@@ -3712,11 +3761,28 @@ impl App {
         });
         match (element, heading) {
             (Element::Heading, Some(index)) if line == Some(start) => {
+                let (entries, subtree_end) = self.cycle_entries(index);
                 let mut folded = self.folded.clone();
-                let state = folded.cycle(&self.cycle_entries(index));
-                CycleAt::Folds(folded, state.message())
+                let state = folded.cycle(&entries, subtree_end);
+                CycleAt::Folds(folded, FoldLanding::Heading, state.message())
             }
-            (Element::Item, _) => CycleAt::Message("List items do not fold yet"),
+            (Element::Item, _) => {
+                // Only a line has an element other than text.
+                let line = line.unwrap_or(start);
+                let items = elements.list_items(&self.source[start..end], line - start);
+                let entries: Vec<CycleEntry> = items
+                    .iter()
+                    .map(|item| CycleEntry {
+                        offset: start + item.offset,
+                        level: item.depth,
+                        body: item.body,
+                    })
+                    .collect();
+                let item_end = items.first().map_or(line, |item| start + item.end);
+                let mut folded = self.folded.clone();
+                let state = folded.cycle(&entries, item_end);
+                CycleAt::Folds(folded, FoldLanding::Point, state.message())
+            }
             (Element::Block, _) => CycleAt::Message("Blocks do not fold yet"),
             (Element::Drawer, _) => {
                 CycleAt::Message("Drawers show and hide all together (toggle-drawers)")
@@ -3727,14 +3793,18 @@ impl App {
     }
 
     /// The outline item at `index` and every item below it, as
-    /// [`Folds::cycle`] reads them.
-    fn cycle_entries(&self, index: usize) -> Vec<CycleEntry> {
+    /// [`Folds::cycle`] reads them, and where its subtree ends.
+    fn cycle_entries(&self, index: usize) -> (Vec<CycleEntry>, usize) {
         let level = self.outline[index].level;
         let end = self.outline[index + 1..]
             .iter()
             .position(|item| item.level <= level)
             .map_or(self.outline.len(), |count| index + 1 + count);
-        (index..end)
+        let subtree_end = self
+            .outline
+            .get(end)
+            .map_or(self.source.len(), |item| item.offset);
+        let entries = (index..end)
             .map(|at| {
                 let item = &self.outline[at];
                 let next = self
@@ -3750,7 +3820,8 @@ impl App {
                     ),
                 }
             })
-            .collect()
+            .collect();
+        (entries, subtree_end)
     }
 
     fn outline_index_at_cursor(&self) -> Option<usize> {
@@ -3765,21 +3836,38 @@ impl App {
             self.echo_message = Some("No child headings".to_owned().into());
             return;
         };
-        self.apply_folds(folded);
+        self.apply_folds(folded, FoldLanding::Heading);
     }
 
     /// Show the buffer with `folded`. Point goes to where it lands under
-    /// them; see [`App::landing_heading`].
-    fn apply_folds(&mut self, folded: Folds) {
-        let landing = self
-            .landing_heading(&folded)
-            .map(|index| self.outline[index].offset);
+    /// them (`landing`).
+    fn apply_folds(&mut self, folded: Folds, landing: FoldLanding) {
+        let heading = match landing {
+            FoldLanding::Heading => self
+                .landing_heading(&folded)
+                .map(|index| self.outline[index].offset),
+            FoldLanding::Point => None,
+        };
+        // The row's first line: a folded item keeps only that one.
+        let line = self
+            .view
+            .source_first_lines
+            .get(self.cursor)
+            .copied()
+            .flatten();
         if folded != self.folded {
             self.folded = folded;
             self.reflow(self.width, self.height);
         }
-        if let Some(offset) = landing {
-            self.select_heading(offset);
+        match (landing, heading, line) {
+            (FoldLanding::Heading, Some(offset), _) => self.select_heading(offset),
+            (FoldLanding::Point, _, Some(line)) => {
+                if let Some(row) = self.view.row_for_line(line) {
+                    self.cursor = row;
+                    self.keep_point_visible();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -7982,19 +8070,34 @@ fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
         nav.echo("Still loading; try again".to_owned());
     } else {
         match nav.app.depth_folds(command) {
-            Ok(folded) => match nav.app.staged_fold_change(folded.clone()) {
+            Ok(folded) => match nav
+                .app
+                .staged_fold_change(folded.clone(), FoldLanding::Heading)
+            {
                 Some(change) => stage_view_change(nav, change),
-                None => nav.app.apply_folds(folded),
+                None => nav.app.apply_folds(folded, FoldLanding::Heading),
             },
             Err(message) => nav.echo(message.to_owned()),
         }
     }
 }
 
+/// Where point goes when a fold change shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FoldLanding {
+    /// On the heading point is in, or its nearest ancestor that still
+    /// shows; see [`App::landing_heading`].
+    Heading,
+    /// On point's own line, which the change keeps shown: `TAB` on a
+    /// heading or a list item line.
+    Point,
+}
+
 /// What `TAB` does at point; see [`App::cycle_at_point`].
 enum CycleAt {
-    /// Show the buffer with these folds, and echo the state reached.
-    Folds(Folds, &'static str),
+    /// Show the buffer with these folds, point landing as given, and echo
+    /// the state reached.
+    Folds(Folds, FoldLanding, &'static str),
     /// Move point to the heading at this offset.
     Heading(usize),
     /// Change nothing; say why.
@@ -8018,17 +8121,17 @@ fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
     }
     let at = if command == ViewCommand::OrgShifttab {
         match nav.app.global_cycle_folds() {
-            Ok((folded, view)) => CycleAt::Folds(folded, view.message()),
+            Ok((folded, view)) => CycleAt::Folds(folded, FoldLanding::Heading, view.message()),
             Err(message) => CycleAt::Message(message),
         }
     } else {
         nav.app.cycle_at_point()
     };
     match at {
-        CycleAt::Folds(folded, state) => {
-            match nav.app.staged_fold_change(folded.clone()) {
+        CycleAt::Folds(folded, landing, state) => {
+            match nav.app.staged_fold_change(folded.clone(), landing) {
                 Some(change) => stage_view_change(nav, change),
-                None => nav.app.apply_folds(folded),
+                None => nav.app.apply_folds(folded, landing),
             }
             nav.echo(state.to_owned());
         }
@@ -10134,9 +10237,9 @@ mod tests {
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
         line_search_result_rows, link_target_needle, parse_jump, print_tree, print_zoomed_contents,
-        run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt, InitialTarget, JumpTarget,
-        LinkPulse, Orderless, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
-        WordCase, HEADER_ROWS,
+        run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt, FoldLanding, InitialTarget,
+        JumpTarget, LinkPulse, Orderless, PageRamp, ScrollBurst, SearchMode, ViewportPreview,
+        WheelRamp, WordCase, HEADER_ROWS,
     };
     use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
@@ -12655,13 +12758,15 @@ mod tests {
         app.cursor = row_of("Child B");
         app.top = row_of("Parent") - 3;
         let folded = app.depth_folds(ViewCommand::FoldLevel(1)).unwrap();
-        let (show_drawers, folded, anchor) = app.staged_fold_change(folded).unwrap();
+        let (show_drawers, folded, anchor) = app
+            .staged_fold_change(folded, FoldLanding::Heading)
+            .unwrap();
         // Applied at once, point goes to the parent; the staged change
         // anchors there too.
         let mut direct = App::new(&source, path, 80, 22);
         direct.cursor = app.cursor;
         direct.top = app.top;
-        direct.apply_folds(folded.clone());
+        direct.apply_folds(folded.clone(), FoldLanding::Heading);
         assert!(plain_rows(&direct)[direct.cursor].contains("Parent"));
         assert_eq!(anchor, direct.view.source_lines[direct.cursor]);
         let preview = app
@@ -12723,7 +12828,10 @@ mod tests {
             .viewport_change(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))
             .unwrap();
         let levels = app
-            .staged_fold_change(app.depth_folds(ViewCommand::FoldLevel(1)).unwrap())
+            .staged_fold_change(
+                app.depth_folds(ViewCommand::FoldLevel(1)).unwrap(),
+                FoldLanding::Heading,
+            )
             .unwrap();
         for (show_drawers, folded, anchor) in [drawers, levels] {
             let preview = app
@@ -13688,7 +13796,7 @@ mod tests {
     /// Show the depth command's folds, as the window does for a small buffer.
     fn fold_depth(app: &mut App, command: ViewCommand) {
         let folded = app.depth_folds(command).unwrap();
-        app.apply_folds(folded);
+        app.apply_folds(folded, FoldLanding::Heading);
     }
 
     const FOUR_LEVELS_ORG: &str = "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
@@ -14039,8 +14147,8 @@ mod tests {
     /// the echo, or `"moved"` when point went to a heading.
     fn org_cycle(app: &mut App) -> &'static str {
         match app.cycle_at_point() {
-            CycleAt::Folds(folded, state) => {
-                app.apply_folds(folded);
+            CycleAt::Folds(folded, landing, state) => {
+                app.apply_folds(folded, landing);
                 state
             }
             CycleAt::Heading(offset) => {
@@ -14121,8 +14229,6 @@ mod tests {
         assert_eq!(org_cycle(&mut app), "moved");
         assert!(plain_rows(&app)[app.cursor].contains("Child"));
         // Elements that do not fold one by one say so and change nothing.
-        point_to_text(&mut app, "item");
-        assert_eq!(org_cycle(&mut app), "List items do not fold yet");
         point_to_text(&mut app, "echo block");
         assert_eq!(org_cycle(&mut app), "Blocks do not fold yet");
         app.set_show_drawers(true);
@@ -14133,6 +14239,138 @@ mod tests {
         let mut app = App::new("Intro.\n* A\nbody\n", Path::new("intro.org"), 80, 20);
         point_to_text(&mut app, "Intro");
         assert_eq!(org_cycle(&mut app), "Before first heading");
+    }
+
+    const CYCLE_LIST_ORG: &str = "* Tasks\n- first\n  first text\n  - sub one\n    sub text\n\
+                                  \x20 - sub two\n    - deep\n- second\n- third\n  third text\n\
+                                  * After\nafter body\n";
+
+    #[test]
+    fn org_cycle_rotates_a_list_item_with_sub_items() {
+        let mut app = App::new(CYCLE_LIST_ORG, Path::new("list.org"), 80, 30);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        let text = rows(&app);
+        assert!(text.contains("first ⤷"), "{text}");
+        for hidden in ["first text", "sub one", "sub two", "deep"] {
+            assert!(!text.contains(hidden), "{hidden}:\n{text}");
+        }
+        // The next item and the heading after the list still show.
+        assert!(text.contains("second") && text.contains("After"), "{text}");
+        assert!(plain_rows(&app)[app.cursor].contains("first"));
+        assert_eq!(org_cycle(&mut app), "CHILDREN");
+        let text = rows(&app);
+        // Its text and its direct sub-items show, each folded.
+        assert!(text.contains("first text"), "{text}");
+        assert!(
+            text.contains("sub one ⤷") && text.contains("sub two ⤷"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("sub text") && !text.contains("deep"),
+            "{text}"
+        );
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        let text = rows(&app);
+        for shown in ["first text", "sub text", "deep"] {
+            assert!(text.contains(shown), "{shown}:\n{text}");
+        }
+        assert!(!text.contains('⤷'), "{text}");
+        assert!(app.folded.is_empty());
+        assert!(plain_rows(&app)[app.cursor].contains("first"));
+        // One line: nothing to fold. Text but no sub-items: it toggles.
+        point_to_text(&mut app, "second");
+        assert_eq!(org_cycle(&mut app), "EMPTY ENTRY");
+        point_to_text(&mut app, "third");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        assert!(!rows(&app).contains("third text"));
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(rows(&app).contains("third text"));
+    }
+
+    #[test]
+    fn org_cycle_folds_markdown_list_items() {
+        let source = "# List\n\n- first\n  first text\n  - sub\n    sub text\n- second\n";
+        let mut app = App::new(source, Path::new("list.md"), 80, 20);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        let text = rows(&app);
+        assert!(
+            text.contains("first ⤷") && !text.contains("first text"),
+            "{text}"
+        );
+        assert!(text.contains("second"), "{text}");
+        assert_eq!(org_cycle(&mut app), "CHILDREN");
+        let text = rows(&app);
+        assert!(
+            text.contains("first text") && text.contains("sub ⤷"),
+            "{text}"
+        );
+        assert!(!text.contains("sub text"), "{text}");
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(rows(&app).contains("sub text"));
+    }
+
+    #[test]
+    fn item_folds_survive_reflow_and_open_for_search_and_show_all() {
+        let mut app = App::new(CYCLE_LIST_ORG, Path::new("list.org"), 80, 30);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        app.reflow(40, 30);
+        assert!(!rows(&app).contains("sub text"), "{}", rows(&app));
+        // A match inside the folded item opens it.
+        app.reveal_line_matches("sub text");
+        app.reflow(app.width, app.height);
+        let text = rows(&app);
+        assert!(
+            text.contains("sub text") && text.contains("first text"),
+            "{text}"
+        );
+        // A heading's SUBTREE opens the items in it, as Org shows all.
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        point_to_text(&mut app, "Tasks");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        assert_eq!(org_cycle(&mut app), "SUBTREE");
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        // `f 0` shows everything, items included.
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        let folded = app.depth_folds(ViewCommand::FoldLevel(0)).unwrap();
+        assert!(folded.is_empty(), "{folded:?}");
+        app.apply_folds(folded, FoldLanding::Heading);
+        // S-TAB's SHOW ALL opens them too.
+        point_to_text(&mut app, "first");
+        assert_eq!(org_cycle(&mut app), "FOLDED");
+        let mut view = GlobalCycle::Overview;
+        while view != GlobalCycle::ShowAll {
+            let (folded, next) = app.global_cycle_folds().unwrap();
+            app.apply_folds(folded, FoldLanding::Heading);
+            view = next;
+        }
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+    }
+
+    #[test]
+    fn a_staged_item_fold_keeps_point_on_the_item() {
+        let filler = "* Filler\n".to_owned() + &"filler text line\n".repeat(5000);
+        let source = format!("{CYCLE_LIST_ORG}{filler}");
+        assert!(source.len() > 64 * 1024);
+        let mut app = App::new(&source, Path::new("list.org"), 80, 30);
+        point_to_text(&mut app, "first");
+        // The row joins the item's first line and its text: it anchors on
+        // the first, which stays shown.
+        let line = app.view.source_first_lines[app.cursor];
+        assert_ne!(line, app.view.source_lines[app.cursor]);
+        let CycleAt::Folds(folded, landing, state) = app.cycle_at_point() else {
+            panic!("no fold change");
+        };
+        assert_eq!((landing, state), (FoldLanding::Point, "FOLDED"));
+        let (_, _, anchor) = app.staged_fold_change(folded, landing).unwrap();
+        assert_eq!(anchor, line);
     }
 
     #[test]
@@ -14155,7 +14393,7 @@ mod tests {
         let rows = |app: &App| plain_rows(app).join("\n");
         let shifttab = |app: &mut App| {
             let (folded, view) = app.global_cycle_folds().unwrap();
-            app.apply_folds(folded);
+            app.apply_folds(folded, FoldLanding::Heading);
             view
         };
         assert_eq!(shifttab(&mut app), GlobalCycle::Overview);
@@ -14189,7 +14427,7 @@ mod tests {
         // The subtree's top heading is its level 1.
         assert_eq!(folded.get(outline_offset(&app, "One")), Some(Fold::Subtree));
         assert_eq!(folded.get(other), Some(Fold::Subtree));
-        app.apply_folds(folded);
+        app.apply_folds(folded, FoldLanding::Heading);
         let (folded, view) = app.global_cycle_folds().unwrap();
         assert_eq!(view, GlobalCycle::Contents);
         assert_eq!(folded.get(other), Some(Fold::Subtree));
