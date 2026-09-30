@@ -181,7 +181,10 @@ impl CommandPalette {
                         return Action::Run(command);
                     }
                 }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
+                if let Some(pages) = search_ui::page_key_direction(key) {
+                    self.page(pages, self.rows(screen_height));
+                    changed = true;
+                } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     changed = true;
                 } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)
@@ -322,6 +325,22 @@ mod tests {
             Action::Cancel
         );
         assert_eq!(app.picker_rows, None);
+    }
+
+    #[test]
+    fn page_keys_move_the_selection_half_a_page_of_the_list() {
+        let mut app = App::new("* Root\n", Path::new("x.org"), 80, 24);
+        let mut view = None;
+        let mut palette = palette_for(&ORG_MODE);
+        palette.adjust_viewport(&mut app, &mut view, 24);
+        let half = crate::tui::half_page(palette.rows(24));
+        assert!(half > 1 && palette.match_count() > 3 * half);
+        palette.handle(key(KeyCode::PageDown), &mut app, &mut view, 24);
+        assert_eq!(palette.selected, half);
+        palette.handle(key(KeyCode::PageDown), &mut app, &mut view, 24);
+        assert_eq!(palette.selected, 2 * half);
+        palette.handle(key(KeyCode::PageUp), &mut app, &mut view, 24);
+        assert_eq!(palette.selected, half);
     }
 
     #[test]

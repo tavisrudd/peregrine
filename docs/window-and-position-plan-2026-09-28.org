@@ -339,7 +339,9 @@ Zoom is per window, including when two windows display the same buffer.
   (decided 2026-09-29).
 - <<decision-picker-page-step>> A page key in every picker (=x f=, =x b=,
   =r=, =g m=, xref, isearch, =M-x=) moves the selection half a page of
-  the picker's list (decided 2026-09-29, card C155).
+  the picker's list (decided 2026-09-29, card C155). Status: done in
+  card C155; the one step is =SearchSelection::page= in
+  =src/tui/search_ui.rs=, with no per-picker option.
 - <<decision-fold-levels>> Fold depth is set by an =f= prefix: =f <n>=
   shows headline levels 1 to =n= exactly, =f <arrow>= one level more or
   less (decided 2026-09-29, card C168); =RET= stays a two-way toggle.

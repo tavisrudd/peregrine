@@ -299,7 +299,10 @@ impl ThemePicker {
                     Self::clear_viewport(app, source_view);
                     return Action::Accept(self.shown.clone());
                 }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
+                if let Some(pages) = search_ui::page_key_direction(key) {
+                    self.page(pages, self.rows(screen_height));
+                    changed = true;
+                } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     changed = true;
                 } else if source_view::edit_query(&mut self.query, &mut self.input_cursor, key)

@@ -217,25 +217,6 @@ pub(super) fn mouse_selection(
     }
 }
 
-/// How far the page keys move a picker's selection.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum PageStep {
-    /// The list's rows on screen.
-    Whole,
-    /// Half of them, as the page keys move point in a window.
-    Half,
-}
-
-impl PageStep {
-    /// The step for a list showing `rows`.
-    pub(super) fn rows(self, rows: usize) -> usize {
-        match self {
-            Self::Whole => rows.max(1),
-            Self::Half => super::half_page(rows),
-        }
-    }
-}
-
 /// `PageDown` and `PageUp`, unmodified, as in the document view.
 pub(super) fn page_key_direction(key: KeyEvent) -> Option<isize> {
     if !key.modifiers.is_empty() {
@@ -274,10 +255,10 @@ pub(super) trait SearchSelection {
         true
     }
 
-    /// The page keys: `direction` pages of a list showing `rows`, clamped
-    /// at its ends.
-    fn page(&mut self, direction: isize, rows: usize, step: PageStep) -> bool {
-        self.step(direction * step.rows(rows) as isize, false)
+    /// The page keys: `direction` half pages of a list showing `rows`,
+    /// clamped at its ends; the step of every picker, as in a window.
+    fn page(&mut self, direction: isize, rows: usize) -> bool {
+        self.step(direction * super::half_page(rows) as isize, false)
     }
 
     fn mouse(&mut self, kind: MouseEventKind, row: usize, results_row: usize, rows: usize) -> bool {
@@ -553,13 +534,13 @@ mod tests {
             page_key_direction(KeyEvent::new(KeyCode::PageUp, KeyModifiers::SHIFT)),
             None
         );
-        selection.page(1, 6, PageStep::Half);
+        selection.page(1, 6);
         assert_eq!(selection.selected, 3);
-        selection.page(1, 6, PageStep::Whole);
-        assert_eq!(selection.selected, 9);
-        selection.page(1, 60, PageStep::Whole);
+        selection.page(1, 6);
+        assert_eq!(selection.selected, 6);
+        selection.page(1, 60);
         assert_eq!(selection.selected, 19);
-        selection.page(-1, 7, PageStep::Half);
+        selection.page(-1, 7);
         assert_eq!(selection.selected, 15);
     }
 

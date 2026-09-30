@@ -7,12 +7,12 @@ use super::faces::{self, FaceId};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
 use super::motion::{
-    scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion,
-    RecenterCycle, WindowRows,
+    half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion,
+    PointMotion, RecenterCycle, WindowRows,
 };
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
-    match_patch, rebase_line_matches, rotate_line_matches, selection_counter,
+    match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
     selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
     PanelRows, SearchSelection,
 };
@@ -2634,7 +2634,9 @@ impl SourceView {
                         self.complete_selected_search_word();
                         return false;
                     }
-                    if let Some(direction) = selection_key_direction(key) {
+                    if let Some(pages) = page_key_direction(key) {
+                        self.step_search(pages * half_page(self.picker_rows()) as isize, false);
+                    } else if let Some(direction) = selection_key_direction(key) {
                         self.step_search(direction, selection_key_wrap(key));
                     } else {
                         let search = self.search_mut().unwrap();
@@ -2688,7 +2690,11 @@ impl SourceView {
                     self.refresh_picker();
                     return false;
                 }
-                if let Some(direction) = selection_key_direction(key) {
+                if let Some(pages) = page_key_direction(key) {
+                    let amount = pages * half_page(self.picker_rows()) as isize;
+                    self.picker.as_mut().unwrap().step(amount, false);
+                    self.preview_picker();
+                } else if let Some(direction) = selection_key_direction(key) {
                     self.picker
                         .as_mut()
                         .unwrap()
@@ -5523,6 +5529,34 @@ mod tests {
         assert_eq!(view.point, point);
         assert!(view.point <= view.top + view.viewport());
         assert_eq!(view.picker_rows(), 4);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_search_and_symbol_picker_page_half_the_list() {
+        let source = "fn line() {}\n".repeat(60);
+        let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
+        view.start_search(false);
+        for ch in "line".chars() {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        let half = half_page(view.picker_rows());
+        let search = |view: &SourceView| {
+            let search = view.search().unwrap();
+            assert!(search.matches.len() > 3 * half);
+            search.selected
+        };
+        let start = search(&view);
+        key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
+        assert_eq!(search(&view), start + half);
+        key(&mut view, KeyCode::PageUp, KeyModifiers::NONE);
+        assert_eq!(search(&view), start);
+        key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        let half = half_page(view.picker_rows());
+        assert!(view.picker.as_ref().unwrap().matches.len() > 3 * half);
+        key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
+        assert_eq!(view.picker.as_ref().unwrap().selected, half);
         std::fs::remove_file(path).unwrap();
     }
 

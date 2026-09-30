@@ -451,6 +451,10 @@ none, it says "No marks in this buffer" in the echo area.
 
 ### Pickers and the minibuffer
 
+In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-x`,
+the theme commands, text search and `M-t`), PageUp and PageDown move the
+selection half a page of the list on screen, stopping at the ends.
+
 #### Project files
 
 `x f` opens a project file picker. Recently viewed files appear first; `rg`
@@ -471,7 +475,7 @@ Type [search terms](#searching) to filter paths. These keys work in the picker, 
 |----------------------|-------------------------------------------------------------------------------------------------------------------------------|
 | Arrows, `C-n`, `C-p` | Move the selection                                                                                                            |
 | `M-<down>`, `M-<up>` | Move, wrapping around                                                                                                         |
-| PageUp, PageDown     | Move a page, stopping at the ends                                                                                             |
+| PageUp, PageDown     | Move half a page of the list, stopping at the ends                                                                            |
 | `RET`                | Keep the previewed file                                                                                                       |
 | `C-l` (within `x f`) | Move to the parent directory (`find-file-parent-directory`)                                                                   |
 | `M-o`                | Move one directory toward the selected file (`find-file-child-directory`)                                                     |
