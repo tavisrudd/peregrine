@@ -856,7 +856,7 @@ bat installed on your system may be another version than the one built into
 | `org-todo-waiting`              | #ffa500 dim             | The WAITING keyword.                                                  |
 | `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
 | `org-tag`                       | #62686e                 | A heading's tags.                                                     |
-| `org-level-number`              | #151618 dim             | The level number after a heading's bullet.                            |
+| `org-level-number`              | #34373c dim             | The level number after a heading's bullet.                            |
 | `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |
 | `org-meta-line`                 | #7e7e87                 | `#+RESULTS:` lines.                                                   |
 | `link`                          | #51afef bold underline  | Links.                                                                |

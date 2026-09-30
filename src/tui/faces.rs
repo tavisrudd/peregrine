@@ -262,7 +262,7 @@ faces! {
     /// A heading's tags.
     ORG_TAG "org-tag" = fg(98, 104, 110);
     /// The level number after a heading's bullet.
-    ORG_LEVEL_NUMBER "org-level-number" = fg(21, 22, 24).with(Face::DIM);
+    ORG_LEVEL_NUMBER "org-level-number" = fg(52, 55, 60).with(Face::DIM);
     /// Comment lines and the COMMENT heading keyword.
     ORG_COMMENT "org-comment" = fg(96, 101, 111);
     /// `#+RESULTS:` lines.

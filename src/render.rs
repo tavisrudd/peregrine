@@ -3569,7 +3569,7 @@ mod tests {
         assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;21;22;24m₂\x1b[0m\x1b[38;2;153;153;153m "
+            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;52;55;60m₂\x1b[0m\x1b[38;2;153;153;153m "
         ));
         assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }
