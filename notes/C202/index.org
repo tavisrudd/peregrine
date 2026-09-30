@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C202
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: those tests feel brittle; queue something later to make them less so (every default colour change broke several tests)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f14b-9033-7e81-ad66-e9e980d46a8e
+:ADDED:    [2026-09-30 Wed 00:50]
+:END:
+#+title: C202 — Tests pin the default palette
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f14b-9038-7a4e-a62b-e2ee8df7ace0
+:ADDED:    [2026-09-30 Wed 00:50]
+:END:
+
+User 2026-09-30, while tuning the default heading look: "those tests feel
+brittle". Each change to a default face or bullet broke several tests
+that assert literal SGR sequences or glyphs: for example
+=colors_headings_states_and_link_labels_like_org_faces= and
+=a_long_heading_wraps_under_its_title_at_54_columns= in =src/render.rs=,
+=heading_paths_keep_outline_colors_and_line_highlight= and
+=a_search_match_in_a_wrapped_heading_lands_on_its_row= in =src/tui.rs=,
+and =faces_file_overrides_and_reports_each_problem_once= and
+=tables_are_interned_by_content_with_their_own_generation= in
+=src/tui/faces.rs=, which assume the built-in heading faces are bold.
+
+A test should state the behaviour it guards, not today's palette: build
+expected escapes from the face (=faces::ORG_LEVEL_1.ansi=, a face's
+=default_style()=), compare bullets through =heading_bullet=, and give
+layout tests their own fixed display settings or compute widths from the
+bullet, so a palette or glyph change touches only the tests about the
+palette itself (the face table test and the README table check).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f14b-903c-7177-93a4-0621b4ab3c04
+:ADDED:    [2026-09-30 Wed 00:50]
+:END:
+
+- Allowed paths: tests in =src/render.rs=, =src/tui.rs=,
+  =src/tui/faces.rs=, =src/tui/message_log.rs=; small test helpers.
+- Gate: changing any heading face's colour or weight, or any bullet
+  glyph, fails only the tests about the face table and the README; the
+  rest still assert the behaviour (a colour applies, a wrap aligns under
+  the title) without literal palette values.
+
+* TODO Tests independent of the palette
+:PROPERTIES:
+:ID:       org:01a0f14b-9040-7282-bd07-8e36cc0bf659
+:ADDED:    [2026-09-30 Wed 00:50]
+:END:
+
+Derive expected colours and glyphs from the face table and bullet function.
