@@ -1952,8 +1952,17 @@
       "last": 228,
       "purpose": "Orphaned viewer spins after its terminal closes",
       "sequence": 217
+    },
+    {
+      "count": 1,
+      "first": 229,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 229,
+      "purpose": "Global rules and routed context docs",
+      "sequence": 218
     }
   ],
-  "next_id": 229,
+  "next_id": 230,
   "schema": "codex-task-id-allocations-v1"
 }
