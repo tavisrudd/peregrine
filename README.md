@@ -373,6 +373,13 @@ heading is level 1, and headings outside it keep their folds. Pausing after
 `f` shows these keys. Source files keep their own symbol folds, which have no
 levels, so `f` is not bound there.
 
+A resize, a file's first load and, in a file over 64 KiB, each fold or drawer
+change render the whole document in the background; a fold change shows the
+text around point at once meanwhile. A fold, drawer or narrowing key given
+while that render runs waits for it and then runs, and the keys given after
+it wait behind it, so a key pressed right after a resize or another fold key
+is never lost and every key runs in the order given.
+
 A folded heading ends in `⤷`: its body and every heading below it are hidden.
 A heading ending in `…` has only its body hidden, the text before its first
 child heading; its child headings still show. A heading ending in `↴` shows

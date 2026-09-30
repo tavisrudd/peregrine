@@ -2344,56 +2344,6 @@ impl App {
         }
     }
 
-    fn preview_viewport_change(&self, key: KeyEvent) -> Option<(bool, Folds, Option<usize>)> {
-        if key.kind == KeyEventKind::Release {
-            return None;
-        }
-        let preview = self.viewport_preview.as_ref()?;
-        if key.modifiers == KeyModifiers::ALT && matches!(key.code, KeyCode::Left | KeyCode::Right)
-        {
-            let line = preview.source_line();
-            let index = line
-                .and_then(|line| self.source_line_offsets.get(line - 1))
-                .and_then(|offset| {
-                    self.outline
-                        .partition_point(|heading| heading.offset <= *offset)
-                        .checked_sub(1)
-                });
-            let folded = self.child_folds(index, key.code == KeyCode::Right)?;
-            if folded == self.folded {
-                return None;
-            }
-            let line = index
-                .map(|index| {
-                    let offset = self.outline[index].offset;
-                    self.source_line_offsets
-                        .partition_point(|start| *start <= offset)
-                })
-                .or(line);
-            return Some((self.show_drawers, folded, line));
-        }
-        if !key.modifiers.is_empty() {
-            return None;
-        }
-        let mut folded = self.folded.clone();
-        if key.code == KeyCode::Char('d') {
-            return Some((!self.show_drawers, folded, preview.source_line()));
-        }
-        if !matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right) {
-            return None;
-        }
-        let line = preview.source_line()?;
-        let offset = *self.source_line_offsets.get(line - 1)?;
-        let heading_index = self
-            .outline
-            .partition_point(|heading| heading.offset <= offset)
-            .checked_sub(1)?;
-        let heading_offset = self.outline[heading_index].offset;
-        folded
-            .toggle(heading_offset, fold_key(key.code))
-            .then_some((self.show_drawers, folded, Some(line)))
-    }
-
     fn preview_key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
@@ -7397,32 +7347,36 @@ fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option
     }
 }
 
-/// Most input queued while the first source file opens; mouse motion is dropped.
-const MAX_STARTUP_QUEUE: usize = 256;
+/// Most input held while the first source file opens or a command waits
+/// for a stage ([`Navigation::stage_wait`]); mouse motion is dropped.
+const MAX_TYPEAHEAD: usize = 256;
 
+/// What becomes of input given while the window waits: for the first
+/// source file to open, or for a stage a command waits for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum StartupInput {
-    /// `q` quits at once rather than after the file has opened.
+enum TypeaheadInput {
+    /// `q`: while the first file opens, it quits at once rather than after
+    /// the file has opened; behind a waiting command it waits like any key.
     Quit,
-    /// Keys, clicks and wheel events wait for the file, then run in order.
+    /// Keys, clicks and wheel events wait, then run in order.
     Queue,
     Resize(u16, u16),
     /// Pointer motion and focus changes carry nothing to replay.
     Ignore,
 }
 
-fn startup_input(input: &Event) -> StartupInput {
+fn typeahead_input(input: &Event) -> TypeaheadInput {
     match input {
         Event::Key(key) if key.modifiers.is_empty() && key.code == KeyCode::Char('q') => {
-            StartupInput::Quit
+            TypeaheadInput::Quit
         }
-        Event::Key(_) | Event::Paste(_) => StartupInput::Queue,
+        Event::Key(_) | Event::Paste(_) => TypeaheadInput::Queue,
         Event::Mouse(mouse) => match mouse.kind {
-            MouseEventKind::Moved | MouseEventKind::Drag(_) => StartupInput::Ignore,
-            _ => StartupInput::Queue,
+            MouseEventKind::Moved | MouseEventKind::Drag(_) => TypeaheadInput::Ignore,
+            _ => TypeaheadInput::Queue,
         },
-        Event::Resize(width, height) => StartupInput::Resize(*width, *height),
-        _ => StartupInput::Ignore,
+        Event::Resize(width, height) => TypeaheadInput::Resize(*width, *height),
+        _ => TypeaheadInput::Ignore,
     }
 }
 
@@ -8055,8 +8009,9 @@ impl Narrowing for DocumentNarrowing<'_, '_> {
 
 /// `z` (the narrowing toggle), `w` and their `M-x` names: run a narrowing
 /// command ([`narrowing::run`]) in the window on screen, a source view or
-/// the document, from the buffer or its tree. A large document still
-/// showing its staged preview asks to wait, as the fold commands do.
+/// the document, from the buffer or its tree. Called through
+/// [`run_visibility_command`], which holds it back while the document
+/// stages.
 fn run_narrowing(
     nav: &mut Navigation,
     startup: &OutlineDocument<'_>,
@@ -8066,8 +8021,6 @@ fn run_narrowing(
 ) {
     let result = if let Some(view) = nav.source_view.as_mut() {
         narrowing::run(view, command)
-    } else if nav.app.viewport_preview.is_some() {
-        Err("Still loading; try again".to_owned())
     } else {
         narrowing::run(
             &mut DocumentNarrowing {
@@ -8166,9 +8119,6 @@ fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>))
 fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
     if nav.source_view.is_some() {
         nav.echo("Fold levels need an Org or Markdown outline".to_owned());
-    } else if nav.stage_rx.is_some() || nav.app.viewport_preview.is_some() {
-        // Headings the stage has not reached yet would keep their folds.
-        nav.echo("Still loading; try again".to_owned());
     } else {
         match nav.app.depth_folds(command) {
             Ok(folded) => match nav
@@ -8215,11 +8165,6 @@ fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
         nav.echo("Cycling needs an Org or Markdown outline".to_owned());
         return;
     }
-    if nav.stage_rx.is_some() || nav.app.viewport_preview.is_some() {
-        // Headings the stage has not reached yet would keep their folds.
-        nav.echo("Still loading; try again".to_owned());
-        return;
-    }
     let at = if command == ViewCommand::OrgShifttab {
         match nav.app.global_cycle_folds() {
             Ok((folded, view)) => CycleAt::Folds(folded, FoldLanding::Heading, view.message()),
@@ -8241,6 +8186,63 @@ fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
     }
 }
 
+/// Run a command that changes what the window shows of its buffer, its
+/// folds, drawers or narrowing ([`ViewCommand::changes_visibility`]), from
+/// a key, `M-x` or the wait below. While the document is still staging
+/// ([`Navigation::staging`]: its first load, a resize, another fold
+/// change) the command waits in [`Navigation::stage_wait`] instead of
+/// acting on the view the stage replaces; the event loop runs it here once
+/// the stage lands, and holds the input given after it until then, so
+/// every command runs, in the order given, on the whole buffer. Returns the
+/// key to handle for a command the window's key handler carries out
+/// ([`palette_event`]: `RET`, `d`, `M-<right>` and the like).
+fn run_visibility_command(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    target: Option<&InitialTarget>,
+    command: ViewCommand,
+    screen: ScreenSize,
+) -> Option<Event> {
+    if nav.staging() {
+        // Input is held while a command waits, so none waits already.
+        debug_assert!(nav.stage_wait.is_none());
+        nav.stage_wait = Some(command);
+        return None;
+    }
+    match command {
+        ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
+            run_fold_depth(nav, command);
+        }
+        ViewCommand::OrgCycle | ViewCommand::OrgShifttab => run_org_cycle(nav, command),
+        ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
+            run_narrowing(nav, startup, target, command, screen);
+        }
+        _ => return palette_event(command),
+    }
+    None
+}
+
+/// The command waiting for the stage ([`run_visibility_command`]), run
+/// once the stage has landed. Returns whether one ran, and the key to
+/// handle for it, if any.
+fn run_waiting_command(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    target: Option<&InitialTarget>,
+    screen: ScreenSize,
+) -> (bool, Option<Event>) {
+    if nav.staging() {
+        return (false, None);
+    }
+    match nav.stage_wait.take() {
+        Some(command) => (
+            true,
+            run_visibility_command(nav, startup, target, command, screen),
+        ),
+        None => (false, None),
+    }
+}
+
 fn palette_event(command: ViewCommand) -> Option<Event> {
     let (code, modifiers) = match command {
         ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
@@ -8251,6 +8253,9 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
         ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
         ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
+        ViewCommand::ToggleFold => (KeyCode::Enter, KeyModifiers::NONE),
+        ViewCommand::FoldEntry => (KeyCode::Left, KeyModifiers::NONE),
+        ViewCommand::UnfoldEntry => (KeyCode::Right, KeyModifiers::NONE),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
         ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
         ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
@@ -8508,8 +8513,10 @@ fn run_core(
     // has left. Every file switch goes through `Navigation::switch_buffer`.
     let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
     let mut pending_initial_source = initial_source_job;
-    // Input typed while the first source file opens, replayed once it is shown.
-    let mut startup_queue: VecDeque<Event> = VecDeque::new();
+    // Input given while the first source file opens, or while a command
+    // waits for a stage (`Navigation::stage_wait`), replayed in order once
+    // the file is shown or the command has run.
+    let mut typeahead: VecDeque<Event> = VecDeque::new();
     // The one minibuffer menu or panel over the window, if any.
     let mut overlay = if launch_from_directory {
         let mut picker =
@@ -8564,8 +8571,14 @@ fn run_core(
     // measured from launch.
     let mut frame_timer = FrameTimer::at_launch(Instant::now());
     loop {
-        if pending_initial_source.is_none() && deferred_event.is_none() {
-            deferred_event = startup_queue.pop_front();
+        if deferred_event.is_none() {
+            let (ran, key) = run_waiting_command(&mut nav, source, target.as_ref(), screen);
+            deferred_event = key;
+            redraw |= ran;
+        }
+        if pending_initial_source.is_none() && nav.stage_wait.is_none() && deferred_event.is_none()
+        {
+            deferred_event = typeahead.pop_front();
         }
         let now = Instant::now();
         frame_timer.pass(now);
@@ -9094,7 +9107,10 @@ fn run_core(
             }
             // Input takes priority over a completed background render.
             let input_ready = nav.stage_rx.is_some() && event::poll(Duration::ZERO)?;
-            if nav.stage_rx.is_some() && (!input_ready || input_burst >= 32) {
+            // A command waiting for the stage holds input back anyway.
+            if nav.stage_rx.is_some()
+                && (!input_ready || input_burst >= 32 || nav.stage_wait.is_some())
+            {
                 input_burst = 0;
                 let rx = nav.stage_rx.as_ref().unwrap();
                 match rx.try_recv() {
@@ -9301,19 +9317,19 @@ fn run_core(
             presenter.invalidate();
             redraw = true;
         }
-        if pending_initial_source.is_some() {
-            match startup_input(&input) {
-                StartupInput::Quit => return Ok(()),
-                StartupInput::Queue => {
-                    if startup_queue.len() < MAX_STARTUP_QUEUE {
-                        startup_queue.push_back(input);
+        if pending_initial_source.is_some() || nav.stage_wait.is_some() {
+            match typeahead_input(&input) {
+                TypeaheadInput::Quit if pending_initial_source.is_some() => return Ok(()),
+                TypeaheadInput::Quit | TypeaheadInput::Queue => {
+                    if typeahead.len() < MAX_TYPEAHEAD {
+                        typeahead.push_back(input);
                     }
                 }
-                StartupInput::Resize(width, height) => {
+                TypeaheadInput::Resize(width, height) => {
                     nav.app.record_resize(width as usize, height as usize);
                     redraw = true;
                 }
-                StartupInput::Ignore => {}
+                TypeaheadInput::Ignore => {}
             }
             continue;
         }
@@ -9478,28 +9494,22 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::FoldLevel(_)
-                        | ViewCommand::FoldMoreLevels
-                        | ViewCommand::FoldFewerLevels),
-                    ) => {
-                        run_fold_depth(&mut nav, command);
-                        redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::OrgCycle | ViewCommand::OrgShifttab),
-                    ) => {
-                        run_org_cycle(&mut nav, command);
-                        redraw = true;
-                        continue;
-                    }
-                    KeyResolution::Command(
-                        command @ (ViewCommand::NarrowToSubtreeToggle
-                        | ViewCommand::NarrowToSubtree
-                        | ViewCommand::Widen),
-                    ) => {
-                        run_narrowing(&mut nav, source, target.as_ref(), command, screen);
+                    // A fold, drawer or narrowing command, which waits while
+                    // the document stages; one the window's key handler
+                    // carries out (`RET`, `d`) goes on as its key otherwise.
+                    KeyResolution::Command(command)
+                        if command.changes_visibility()
+                            && (nav.staging() || !command.passes_key_through()) =>
+                    {
+                        if let Some(key) = run_visibility_command(
+                            &mut nav,
+                            source,
+                            target.as_ref(),
+                            command,
+                            screen,
+                        ) {
+                            deferred_event = Some(key);
+                        }
                         redraw = true;
                         continue;
                     }
@@ -9899,17 +9909,13 @@ fn run_core(
                         screen.height,
                     );
                 }
-                PaletteAction::Run(
-                    command @ (ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels),
-                ) => run_fold_depth(&mut nav, command),
-                PaletteAction::Run(
-                    command @ (ViewCommand::OrgCycle | ViewCommand::OrgShifttab),
-                ) => run_org_cycle(&mut nav, command),
-                PaletteAction::Run(
-                    command @ (ViewCommand::NarrowToSubtreeToggle
-                    | ViewCommand::NarrowToSubtree
-                    | ViewCommand::Widen),
-                ) => run_narrowing(&mut nav, source, target.as_ref(), command, screen),
+                PaletteAction::Run(command) if command.changes_visibility() => {
+                    if let Some(key) =
+                        run_visibility_command(&mut nav, source, target.as_ref(), command, screen)
+                    {
+                        deferred_event = Some(key);
+                    }
+                }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
@@ -10093,23 +10099,9 @@ fn run_core(
                     } else if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
                         nav.app.enter_tree();
                         redraw = true;
-                    } else if let Some((show_drawers, folded, anchor)) =
-                        nav.app.preview_viewport_change(key)
-                    {
-                        nav.app.viewport_preview =
-                            nav.app
-                                .prepare_viewport_preview(show_drawers, &folded, anchor);
-                        if nav.app.viewport_preview.is_none() {
-                            if let Some(line) = anchor {
-                                nav.app.select_line_for_stage(line);
-                            }
-                        }
-                        nav.app.stage_show_drawers(show_drawers);
-                        nav.app.folded = folded;
-                        nav.stage_rx = Some(spawn_view_update(&nav.app));
-                        input_burst = 0;
-                        redraw = true;
                     } else {
+                        // Fold keys wait for the stage behind the preview
+                        // (`run_visibility_command`); the rest move in it.
                         redraw = nav.app.preview_key(key);
                     }
                 } else if nav.stage_rx.is_none() {
@@ -13024,8 +13016,21 @@ mod tests {
         app.viewport_preview = Some(preview);
         app.folded = folded.clone();
         let folded_screen_row = app.viewport_preview.as_ref().unwrap().screen_offset();
+        // A fold key given behind the preview waits for the stage
+        // (`run_visibility_command`), then acts on the landed view.
+        app.adopt_stage(App::new_with_view(
+            &source,
+            &crate::mode::ORG_MODE,
+            path,
+            80,
+            22,
+            show_drawers,
+            folded,
+        ));
+        assert_eq!(app.view.source_lines[app.cursor], Some(target_line));
+        assert_eq!(app.cursor - app.top, folded_screen_row);
         let (show_drawers, unfolded, anchor) = app
-            .preview_viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE))
+            .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE))
             .unwrap();
         let unfolded_preview = app
             .prepare_viewport_preview(show_drawers, &unfolded, anchor)
@@ -13036,9 +13041,18 @@ mod tests {
             .any(|line| line.contains("Target body.")));
         assert_eq!(unfolded_preview.screen_offset(), folded_screen_row);
         app.viewport_preview = Some(unfolded_preview);
-        app.folded = unfolded;
+        app.folded = unfolded.clone();
+        app.adopt_stage(App::new_with_view(
+            &source,
+            &crate::mode::ORG_MODE,
+            path,
+            80,
+            22,
+            show_drawers,
+            unfolded,
+        ));
         let (_, refolded, anchor) = app
-            .preview_viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
+            .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
             .unwrap();
         app.viewport_preview = app.prepare_viewport_preview(show_drawers, &refolded, anchor);
         app.folded = refolded.clone();
@@ -14550,13 +14564,93 @@ mod tests {
         assert!(nav.stage_rx.is_some());
         assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
         assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
-        // A second cycle waits for the stage.
-        run_org_cycle(&mut nav, ViewCommand::OrgCycle);
-        assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
+    }
+
+    /// Land the stage the window waits for, as the event loop does.
+    fn land_stage(nav: &mut super::navigation::Navigation) {
+        let next = nav.stage_rx.take().unwrap().recv().unwrap();
+        nav.app.adopt_stage(next);
+    }
+
+    #[test]
+    fn visibility_commands_wait_for_the_stage_then_run() {
+        use super::{run_visibility_command, run_waiting_command, spawn_view_update, ScreenSize};
+        use crossterm::event::Event;
+        let mut source = String::from("* Big\n** Inner\n");
+        for line in 0..400 {
+            source.push_str(&format!("Body line {line} {}\n", "x".repeat(200)));
+        }
+        source.push_str("* Second\nTail\n");
+        assert!(source.len() > 64 * 1024);
+        let path = Path::new("big.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let app = App::new(&source, path, 80, 24);
+        let [big, second] = ["Big", "Second"].map(|t| outline_offset(&app, t));
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
+        let screen = ScreenSize {
+            width: 54,
+            height: 24,
+        };
+        // A resize restages the whole buffer; `f 1` right after it waits.
+        nav.app.record_resize(screen.width, screen.height);
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        let before = nav.app.folded.clone();
+        let run = |nav: &mut super::navigation::Navigation, command| {
+            run_visibility_command(nav, &document, None, command, screen)
+        };
+        assert_eq!(run(&mut nav, ViewCommand::FoldLevel(1)), None);
+        assert_eq!(nav.stage_wait, Some(ViewCommand::FoldLevel(1)));
+        assert_eq!(nav.app.folded, before);
+        assert!(nav.app.echo_message.is_none());
         assert_eq!(
-            nav.app.echo_message.as_deref(),
-            Some("Still loading; try again")
+            run_waiting_command(&mut nav, &document, None, screen),
+            (false, None)
         );
+        land_stage(&mut nav);
+        assert_eq!(nav.app.width, 54);
+        let depth = nav.app.depth_folds(ViewCommand::FoldLevel(1)).unwrap();
+        assert_eq!(
+            run_waiting_command(&mut nav, &document, None, screen),
+            (true, None)
+        );
+        assert_eq!(nav.stage_wait, None);
+        assert_eq!(nav.app.folded, depth);
+        // It staged: `TAB` right after it waits for that stage.
+        assert!(nav.staging());
+        assert_eq!(run(&mut nav, ViewCommand::OrgShifttab), None);
+        land_stage(&mut nav);
+        run_waiting_command(&mut nav, &document, None, screen);
+        assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
+        assert_eq!(nav.app.folded.get(big), Some(Fold::Subtree));
+        assert_eq!(nav.app.folded.get(second), Some(Fold::Subtree));
+        // `z` behind a stage narrows once it lands.
+        land_stage(&mut nav);
+        nav.app.record_resize(80, 24);
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        assert_eq!(run(&mut nav, ViewCommand::NarrowToSubtreeToggle), None);
+        assert_eq!(nav.app.narrowed_to, None);
+        land_stage(&mut nav);
+        run_waiting_command(&mut nav, &document, None, screen);
+        assert_eq!(nav.app.narrowed_to, Some(big));
+        // A command the key handler carries out (`d`) comes back as its key.
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        assert_eq!(run(&mut nav, ViewCommand::ToggleDrawers), None);
+        land_stage(&mut nav);
+        assert_eq!(
+            run_waiting_command(&mut nav, &document, None, screen),
+            (
+                true,
+                Some(Event::Key(KeyEvent::new(
+                    KeyCode::Char('d'),
+                    KeyModifiers::NONE
+                )))
+            )
+        );
+        // With no stage, a command runs at once.
+        assert_eq!(run(&mut nav, ViewCommand::Widen), None);
+        assert_eq!(nav.stage_wait, None);
+        assert_eq!(nav.app.narrowed_to, None);
     }
 
     #[test]
@@ -17145,8 +17239,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     mod meta_minus_quits {
         use super::super::{
-            file_info::FileInfo, override_quits, startup_input, FileInfoAction, KeyMode, Keymap,
-            StartupInput,
+            file_info::FileInfo, override_quits, typeahead_input, FileInfoAction, KeyMode, Keymap,
+            TypeaheadInput,
         };
         use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -17276,7 +17370,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         fn while_the_first_source_view_loads() {
             // Startup queues every other key for later.
             let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
-            assert!(matches!(startup_input(&key), StartupInput::Queue));
+            assert!(matches!(typeahead_input(&key), TypeaheadInput::Queue));
             assert_quits(&crate::mode::RUST_MODE, &[]);
         }
     }
@@ -17640,16 +17734,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     #[test]
     fn input_typed_while_the_first_file_opens_is_queued() {
-        use super::{startup_input, StartupInput};
+        use super::{typeahead_input, TypeaheadInput};
         use crossterm::event::Event;
         let key = |ch| Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         for ch in ['/', 'r', 'e', 'a', 'd', 'm'] {
-            assert_eq!(startup_input(&key(ch)), StartupInput::Queue);
+            assert_eq!(typeahead_input(&key(ch)), TypeaheadInput::Queue);
         }
-        assert_eq!(startup_input(&key('q')), StartupInput::Quit);
+        assert_eq!(typeahead_input(&key('q')), TypeaheadInput::Quit);
         assert_eq!(
-            startup_input(&Event::Resize(54, 30)),
-            StartupInput::Resize(54, 30)
+            typeahead_input(&Event::Resize(54, 30)),
+            TypeaheadInput::Resize(54, 30)
         );
         let mouse = |kind| {
             Event::Mouse(MouseEvent {
@@ -17660,14 +17754,14 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             })
         };
         assert_eq!(
-            startup_input(&mouse(MouseEventKind::Down(MouseButton::Left))),
-            StartupInput::Queue
+            typeahead_input(&mouse(MouseEventKind::Down(MouseButton::Left))),
+            TypeaheadInput::Queue
         );
         assert_eq!(
-            startup_input(&mouse(MouseEventKind::Moved)),
-            StartupInput::Ignore
+            typeahead_input(&mouse(MouseEventKind::Moved)),
+            TypeaheadInput::Ignore
         );
-        assert_eq!(startup_input(&Event::FocusGained), StartupInput::Ignore);
+        assert_eq!(typeahead_input(&Event::FocusGained), TypeaheadInput::Ignore);
     }
 
     #[test]

@@ -1186,6 +1186,31 @@ impl Command {
                 | Self::HalfPageUp
         )
     }
+
+    /// Commands that change what the window shows of its buffer: its folds,
+    /// its drawers or its narrowing. While a large document is still being
+    /// rendered in the background, such a command waits for that render
+    /// rather than act on the view it replaces (see `run_visibility_command`
+    /// in `src/tui.rs`).
+    pub(super) fn changes_visibility(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleDrawers
+                | Self::FoldChildren
+                | Self::UnfoldChildren
+                | Self::ToggleFold
+                | Self::FoldEntry
+                | Self::UnfoldEntry
+                | Self::OrgCycle
+                | Self::OrgShifttab
+                | Self::FoldLevel(_)
+                | Self::FoldMoreLevels
+                | Self::FoldFewerLevels
+                | Self::NarrowToSubtree
+                | Self::Widen
+                | Self::NarrowToSubtreeToggle
+        )
+    }
 }
 
 /// A key as Emacs writes it, such as `C-n` or `M-x`.

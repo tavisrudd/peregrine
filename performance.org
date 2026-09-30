@@ -399,6 +399,19 @@ diagnostic figures, not a terminal frame-latency claim.
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
+- A document stage (the first load, a resize, a large file's fold or drawer
+  change) replaces the whole view when it lands. A fold, drawer or
+  narrowing command given meanwhile (=Command::changes_visibility=) waits
+  for it in =Navigation::stage_wait= rather than act on the view the stage
+  replaces, and the input given after it waits behind it in the loop's
+  typeahead queue (shared with the first source file's open), so frames
+  never mix the two states and no key is lost or reordered. While a
+  command waits, the landing stage is adopted before further input is read.
+  The cost is latency: the command runs once the stage lands, about 90 ms
+  after a resize for a 2.5 MB Org file (release), and a burst of fold keys
+  on such a file runs one stage per key; none is coalesced, since each
+  lands point where the one before left it. =scripts/frame_check.py='s
+  stage run checks this.
 - An Org or Markdown document highlights each code block on a worker
   thread (=CodeHighlightCache=), started when a row of the block is drawn,
   prefetched or about to be shown. A document frame whose code blocks on
