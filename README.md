@@ -41,6 +41,9 @@ such as the `x f` scan after `C-l` or `ESC`.
 
 ## Use
 
+Small files to try each feature by hand, with the keys to try, are listed in
+[examples/readme.org](examples/readme.org).
+
 ### Command line
 
 ```sh

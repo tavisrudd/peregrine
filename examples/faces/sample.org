@@ -1,0 +1,44 @@
+#+TITLE: Faces sample
+
+This file uses most faces a faces file can recolour. Open it with
+=OV_FACES=examples/faces/faces.toml= and compare with a plain =ov= run. Try =M-x=
+then =disable-theme= and =enable-theme= to switch the overlays, and =M-x load-theme=
+to walk themes with a live preview.
+
+* Level one heading
+** Level two heading
+*** Level three heading
+**** Level four heading
+***** Level five heading
+****** Level six heading
+******* Level seven heading
+******** Level eight heading
+* TODO Write the migration guide :docs:urgent:
+* STARTED [#A] Port the importer
+* WAITING Review from the platform team
+* DONE Ship the parser fix
+* Inline faces
+Text with *bold*, /slashes/, _underline_, +strike+, =verbatim= and ~code~.
+A `backtick span`, a link to [[https://example.com/faces][an example page]], a
+timestamp <2026-09-29 Tue> and a target <<faces-target>>.
+
+- [ ] An open checkbox
+- [X] A checked box
+- Water is H_{2}O and E = mc^{2}, with \alpha and \to as entities.
+
+| Face    | Role          |
+|---------+---------------|
+| link    | Links         |
+| org-tag | Heading tags  |
+
+#+begin_src python
+def greet(name):
+    return f"hello {name}"
+#+end_src
+
+# A comment line
+* COMMENT Hidden until d
+:PROPERTIES:
+:ID: faces-comment
+:END:
+This subtree is hidden until you press =d=.

@@ -1,0 +1,126 @@
+#+title: Examples
+
+Small files to try the viewer's features by hand. Each file starts with a short
+paragraph saying what it shows and which keys to try. Run the commands from the
+repository root, with =ov= (or =org-view=) on =PATH=; the key tables are in
+the README.
+
+* Startup visibility
+What it shows: how an Org file opens folded. One file per =#+STARTUP:= word,
+and one file whose headings carry each =:VISIBILITY:= value.
+
+Open one:
+
+#+begin_src sh
+ov examples/startup/overview.org       # also fold.org, content.org, show2levels.org
+ov examples/startup/show3levels.org    # also showall.org, nofold.org, showeverything.org
+ov examples/startup/visibility.org     # the :VISIBILITY: property
+#+end_src
+
+| Key                     | Try                                               |
+|-------------------------+---------------------------------------------------|
+| =TAB=                   | Walk the headings                                 |
+| =RET=                   | Open or fold the heading at point                 |
+| =M-<right>=, =M-<left>= | Fold or unfold every heading below point          |
+| =d=                     | Toggle drawers (=showeverything.org= starts open) |
+
+* Faces and themes
+What it shows: a faces file with a heading colour gradation and an overlay
+theme, and a broken file whose mistakes are reported once in =*log*=.
+=faces/sample.org= has every kind of text a face can recolour.
+
+#+begin_src sh
+OV_FACES=examples/faces/faces.toml ov examples/faces/sample.org
+OV_FACES=examples/faces/broken.toml ov examples/faces/sample.org
+#+end_src
+
+| Key                                   | Try                                       |
+|---------------------------------------+-------------------------------------------|
+| =M-x= =disable-theme=, =enable-theme= | Switch the =warm-todo= overlay off and on |
+| =M-x= =load-theme=                    | Walk themes with a live preview           |
+| =g l=                                 | Read the reported problems (broken file)  |
+
+* Markdown literals and links
+What it shows: code spans, escapes, prose that looks like Org syntax, bare
+URLs, links to headings (including repeated ones) and fenced code, all kept as
+typed.
+
+#+begin_src sh
+ov examples/markdown/literals.md
+#+end_src
+
+Try =t= for the outline, =RET= or a click on a link, =b= to come back, and
+=/= to search.
+
+* Org markup
+What it shows: emphasis, slashes that stay plain, overlapping markup, sub and
+superscripts, entities, narrow and wide tables (including wide characters),
+source blocks with emoji, checkboxes and drawers.
+
+#+begin_src sh
+ov examples/org-markup/markup.org
+#+end_src
+
+Try =d= for drawers, and resize the window to watch the tables and source
+blocks wrap.
+
+* Long headings and list items
+What it shows: headings that wrap with a hanging indent, tags after the title,
+words wider than the screen, and long list items, best at phone width.
+
+#+begin_src sh
+ov examples/phone/long-headings.org
+#+end_src
+
+Open it in a 54 column window. Try =t= for the tree and =M-t= for heading
+search.
+
+* Source comments and outline
+What it shows: bare URLs and bracket links in comments, and the tree-sitter
+symbol outline of a Rust and a Python file.
+
+#+begin_src sh
+ov examples/source/comments.rs
+ov examples/source/comments.py
+#+end_src
+
+| Key   | Try                                   |
+|-------+---------------------------------------|
+| =t=   | The symbol tree                       |
+| =M-t= | Search symbols (try =area=)           |
+| =/=   | Search the text                       |
+| click | Follow a link (a web link asks first) |
+
+* Commit views
+What it shows: commit hashes in Markdown backticks that open a commit view.
+Run it from a checkout of this repository, because the hashes are its commits.
+
+#+begin_src sh
+ov examples/commits/commits.md
+#+end_src
+
+Click a hash, then try =t= for the outline (Summary, Stats, Files, hunks),
+=M-t= to search it, and =q= to return.
+
+* Marks, pickers and search
+What it shows: a notebook with enough headings and repeated words to scroll
+past a screen and to give the pickers something to filter.
+
+#+begin_src sh
+ov examples/marks-and-search/notebook.org
+#+end_src
+
+| Key   | Try                                                   |
+|-------+-------------------------------------------------------|
+| =/=   | Type =harbour tides=, then =C-s= and =C-r= to step    |
+| =M-t= | Heading search: =ferry=, =^quarry=, =!chapel=         |
+| =r=   | The global mark ring, after jumping to a few headings |
+| =g m= | This buffer's marks only                              |
+| =b=   | Return to the last mark                               |
+
+* Existing examples
+- =examples/latex.org= shows terminal math preview of LaTeX fragments.
+- =examples/link-test/= holds Org links, duplicate IDs and a source file
+  (=links.org= is the entry point).
+- =examples/pandoc-tex-preview/= is a TeX preview sample.
+

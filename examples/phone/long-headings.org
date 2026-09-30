@@ -1,0 +1,20 @@
+#+TITLE: Long headings and list items at phone width
+
+Open this at 54 columns or narrower (or resize the window). Headings wrap with
+a hanging indent under their title, tags stay after the title text, and long
+words break at the row edge. Try =t= for the tree and =M-t= to search headings.
+
+* TODO [#A] A very long heading that keeps going past the edge of a phone screen so it has to wrap :work:urgent:
+** A heading with a very long path in it: /home/tavis/src/org-view/crates/ov-render/src/window_surface.rs
+*** DONE Shorter heading :done:
+* A list with long items
+- A short item.
+- A long item whose text continues past the width of a phone screen and must wrap under the item text rather than under the bullet, reading as one paragraph.
+- An item holding a long path that cannot wrap at a space: /home/tavis/src/org-view/examples/phone/some/deeply/nested/directory/with_a_long_file_name_that_keeps_going.org
+- An item with a link: see [[https://example.com/a/very/long/url/that/goes/on/and/on][a link label that is also fairly long]] and more text after it.
+  1. A nested numbered item with enough words in it to wrap onto a second and even a third row.
+  2. Another one.
+* Long unbroken word
+Supercalifragilisticexpialidocious_and_then_some_more_characters_without_any_break_at_all_so_the_row_must_break_it.
+* Paragraph
+A paragraph of prose reflows to the window width, so at phone width it becomes many short rows and at desktop width it fills at most eighty columns, even on a very wide terminal.

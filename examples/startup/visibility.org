@@ -1,0 +1,59 @@
+#+TITLE: Startup visibility property
+
+Each top-level heading below carries a different =:VISIBILITY:= value, so the
+file opens with a different fold state under each. There is no =#+STARTUP:=
+line, so the default (=showall=) applies first and each property then sets its
+heading. Try =TAB= to walk headings, =RET= to open or fold one, and =d= to show
+drawers.
+
+* Folded
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+This body is hidden because the heading is folded.
+** Child of folded
+Hidden with its parent.
+
+* Children
+:PROPERTIES:
+:VISIBILITY: children
+:END:
+This body shows; the children below show, each folded.
+** First child
+Hidden until you open this child.
+*** Grandchild
+Hidden too.
+** Second child
+Hidden until you open this child.
+
+* Content
+:PROPERTIES:
+:VISIBILITY: content
+:END:
+This body is hidden, and so is the body of every heading below it.
+** Content child
+Its body is hidden.
+*** Content grandchild
+Its body is hidden too, but the heading shows.
+
+* All
+:PROPERTIES:
+:VISIBILITY: all
+:END:
+Everything below this heading shows.
+** All child
+Visible.
+*** All grandchild
+Visible.
+
+* Nested override
+:PROPERTIES:
+:VISIBILITY: folded
+:END:
+The parent is folded, so this body is hidden.
+** Child that asks to be shown
+:PROPERTIES:
+:VISIBILITY: all
+:END:
+A child's property applies after its parent's, so this heading is open, though
+it is still hidden under the folded parent until you open the parent.

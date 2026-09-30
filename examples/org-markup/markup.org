@@ -1,0 +1,68 @@
+#+TITLE: Org markup
+
+Emphasis, overlapping markup, sub and superscripts, entities, tables and source
+blocks. Try =d= to toggle drawers, =j= and =k= to move, and resize the window to
+see the tables adapt.
+
+* Emphasis
+Markers stay visible: *bold*, =verbatim=, ~code~, _underline_ and +strike+.
+A `backtick span` shows in the code face in prose.
+
+Slashes are plain text, never italic: /not italic/ and a path like /usr/bin/env.
+Markup that overlaps a slash span keeps its emphasis: /a *b/ c* ends here.
+
+Sub and superscripts: x_1 stays literal, while x_{12} and y^{2} become small glyphs.
+Braced content with no Unicode form, as in z_{abc}, shows in a subscript colour.
+Entities show as glyphs: \alpha, \beta, \to, \Rightarrow and \alpha{}.
+
+* Tables
+A narrow table:
+
+| Key | Action |
+|-----+--------|
+| j   | down   |
+| k   | up     |
+
+A wide table whose columns need wrapping when the window is narrow:
+
+| Feature       | Description                                                                 | Notes                              |
+|---------------+-----------------------------------------------------------------------------+------------------------------------|
+| Startup       | Folds are set from the STARTUP keyword and the VISIBILITY property          | Applies when a buffer is first shown |
+| Faces         | Every colour is a named face that a faces file can change                   | Set OV_FACES to try a file         |
+| Orderless     | Search terms match in any order, as regular expressions or word prefixes    | Affixes change the style           |
+| Wide chars    | 日本語のテキスト and emoji 🚀 keep the columns aligned                        | Width comes from unicode-width     |
+
+* Source blocks
+#+begin_src rust
+fn main() {
+    // Emoji in strings must not shift the frame.
+    let banner = "rocket 🚀 party 🎉 done ✅";
+    println!("{banner}");
+}
+#+end_src
+
+#+begin_src sh
+# A long line that wraps at phone width: find . -name '*.org' -not -path './.git/*' -print0 | xargs -0 grep -l 'STARTUP'
+echo "tick ✔ cross ✘"
+#+end_src
+
+#+begin_example
+Example blocks keep text as typed: *not bold*, [[not a link]].
+#+end_example
+
+* Lists and checkboxes
+- [ ] Draft the announcement
+- [X] Tag the release
+- Term list item that wraps under its own text when the line is longer than the window is wide.
+  1. A nested numbered item.
+  2. Another, with a [[https://example.com/nested][link inside]].
+* Drawer :notes:
+:PROPERTIES:
+:ID: markup-drawer
+:CUSTOM_ID: markup-drawer
+:END:
+:LOGBOOK:
+- Note taken on [2026-09-29 Tue 10:00] \\
+  A logbook entry, hidden until =d=.
+:END:
+The drawers above are hidden until you press =d=.

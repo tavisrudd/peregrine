@@ -1,0 +1,31 @@
+#+TITLE: Startup content
+#+STARTUP: content
+
+This file sets =#+STARTUP: content=: every heading shown, every body hidden.
+Try =TAB= to walk headings, =RET= to fold or open one, =M-<right>= and =M-<left>= to fold and unfold below point, =d= to toggle drawers.
+
+* Release checklist
+Prepare the 2.4 release. This body sits under a level-1 heading.
+** Build
+The build section holds the compile and packaging steps.
+*** Compile
+:PROPERTIES:
+:OWNER: build-team
+:END:
+Run the release build on a clean checkout and keep the log.
+**** Warnings
+Zero warnings are allowed; treat any as a failure.
+*** Package
+Create the tarball and the checksum file.
+** Verify
+Smoke tests run after the build.
+*** Install
+Install the package into a scratch prefix.
+*** Run
+Start the service and request the health endpoint.
+* Retrospective
+What went well and what to change next time.
+** Went well
+The staged rollout caught the migration problem early.
+** To change
+Automate the changelog check.
