@@ -11,7 +11,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:0ff58f1:notes/C183/index.org][C183]] — Drawer toggle flashes past the narrowing (user report).
 - [[file-rev:a2661bc:notes/C182/index.org][C182]] — z toggles narrowing (user request; after C181).
 - [[file-rev:b8b6ef1:notes/C33/index.org][C33]] — Warm redraw allocations.
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
