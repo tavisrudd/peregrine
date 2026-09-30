@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C238
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C235 review and user 2026-09-30: plain keeps - bullets; --tree --plain uses * stars
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f412-11e0-74f7-bda1-7945a6f96192
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 13:47]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+:END:
+#+title: C238 — Plain list bullets and tree stars
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f412-11e8-7b91-8c06-585fb551cd76
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+
+=--plain= (after [[file-rev:ed05173:notes/C235/index.org][C235]]) still prints list items with =–= (an en dash,
+three bytes) instead of the =-= the source has, and =--tree= prints its
+entries as depth stars plus a bullet glyph (=*● Install=, =**○ Runtime
+tools=). The user wants =--tree --plain= to use Org stars only: =*=, =**=,
+=***= (2026-09-30), and plain output is meant to be close to the Org
+source. A Markdown code span holding =-= at the start of a line also shows
+as =–= (README.md's standard input section), in every mode.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f412-11ec-7b52-b768-11821c687828
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+
+- Allowed paths: list bullets in =src/render.rs= and =src/render/fused.rs=,
+  the =--tree= printer in =src/cli.rs= and the outline code it calls,
+  their tests.
+- Gate: =--plain= list items keep their source bullet (=-=, =+=, =*=, =1.=);
+  =--tree --plain= prints =* title=, =** title= with no glyphs; coloured
+  =--print= and =--tree= unchanged; the code span prints as typed; fused
+  pass and reference agree.
+
+* TODO Source bullets and stars in plain
+:PROPERTIES:
+:ID:       org:01a0f412-5147-7e1a-93d9-94fb6b35e07b
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+Keep list bullets as typed in plain mode; print tree entries as Org stars under --plain; fix the code span.

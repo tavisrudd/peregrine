@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C239
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: ov DIR opens the picker at DIR
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f412-13d1-7baf-8954-80f9d2b5daa7
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+#+title: C239 — Directory argument opens the file picker
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f412-13d7-7d60-818d-dcce65826c40
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+
+=ov DIR= with a directory today does not open the viewer on it. The user
+wants a directory argument to open the file picker (=x f=,
+=core/find-file-mode=) rooted at that directory (2026-09-30), as Emacs's
+=find-file= on a directory lands in a listing.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f412-13dc-73f0-97a4-731e50a61987
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+
+- Allowed paths: =src/cli.rs=, the startup path in =src/tui.rs= and
+  =src/tui/navigation.rs=, the file picker's root option, their tests,
+  =README.md=.
+- Gate: =ov DIR= opens the picker at =DIR= with no document behind it
+  (what the window shows until a file is picked is decided and
+  documented); Esc from the picker quits or shows an empty window (decide
+  and document); =--print= or =--plain= with a directory is an error; a
+  tmux check at 100 and 54 columns.
+
+* TODO Picker at a directory argument
+:PROPERTIES:
+:ID:       org:01a0f412-526e-75fd-bbab-3aad89a5ae28
+:ADDED:    [2026-09-30 Wed 13:47]
+:END:
+Route a directory argument to the file picker rooted there; decide what the window shows behind it.
