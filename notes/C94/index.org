@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C94
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C16 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee70-c438-7f42-b2c6-0b2cdf892fc1
 :ADDED:    [2026-09-29 Tue 11:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 21:08]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C94 — Plain source rows after a jump
 #+date: 2026-09-29
