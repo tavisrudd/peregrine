@@ -7000,6 +7000,25 @@ fn frame_interval(width: usize) -> Duration {
     }
 }
 
+/// The frame interval at `now`: the terminal's (`frame_interval`), or
+/// `FAST_RUN_FRAME` while a fast run moves a picker that previews
+/// (`previewing`). It is asked when a frame waits, not when the previous
+/// one was drawn, so the frame after a run ends is not held to the run's
+/// slower rate.
+fn paced_frame_interval(
+    width: usize,
+    pace: &input_pace::InputPace,
+    previewing: bool,
+    now: Instant,
+) -> Duration {
+    let interval = frame_interval(width);
+    if previewing && pace.in_fast_run(now) {
+        interval.max(input_pace::FAST_RUN_FRAME)
+    } else {
+        interval
+    }
+}
+
 fn frame_wait(deadline: Option<Instant>, now: Instant) -> Duration {
     deadline.map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
@@ -8395,7 +8414,8 @@ fn run_core(
     let mut input_burst = 0;
     let mut frame = Canvas::default();
     let mut presenter = ScreenPresenter::default();
-    let mut frame_deadline: Option<Instant> = None;
+    // When the latest frame was drawn; the next waits a paced interval.
+    let mut last_frame: Option<Instant> = None;
     let mut wheel_ramp = WheelRamp::default();
     let mut page_ramp = PageRamp::default();
     let mut deferred_event: Option<Event> = None;
@@ -8683,6 +8703,10 @@ fn run_core(
                     position_notice = None;
                 }
             }
+            let previewing = overlay.preview_mut().is_some();
+            let frame_deadline = last_frame.map(|drawn| {
+                drawn + paced_frame_interval(screen.width, &nav.pace, previewing, Instant::now())
+            });
             let remaining = frame_wait(frame_deadline, Instant::now());
             if !remaining.is_zero() {
                 let pacing = Instant::now();
@@ -8786,7 +8810,7 @@ fn run_core(
                         .as_ref()
                         .map_or_else(|| nav.app.hovering_link(), SourceView::hovering_link);
                 presenter.set_pointer_shape(&mut output, hand_pointer)?;
-                frame_deadline = Some(Instant::now() + frame_interval(screen_width));
+                last_frame = Some(Instant::now());
                 redraw = false;
             }
         } else {
@@ -9185,7 +9209,7 @@ fn run_core(
             if nav.pace.input(now, frame_interval(screen.width)) {
                 // The first input after a pause draws at once, even right
                 // after a background frame; only later inputs are paced.
-                frame_deadline = None;
+                last_frame = None;
             }
         }
         if let Event::Resize(width, height) = input {
@@ -10234,10 +10258,10 @@ mod tests {
     use super::{
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
-        line_search_result_rows, link_target_needle, parse_jump, print_tree, print_zoomed_contents,
-        run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt, InitialTarget, JumpTarget,
-        LinkPulse, Orderless, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
-        WordCase, HEADER_ROWS,
+        input_pace, line_search_result_rows, link_target_needle, paced_frame_interval, parse_jump,
+        print_tree, print_zoomed_contents, run_org_cycle, stage_ends, strip_ansi, App, Canvas,
+        CycleAt, InitialTarget, JumpTarget, LinkPulse, Orderless, PageRamp, ScrollBurst,
+        SearchMode, ViewportPreview, WheelRamp, WordCase, HEADER_ROWS,
     };
     use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
@@ -10307,6 +10331,35 @@ mod tests {
         assert_eq!(
             frame_wait(Some(now + frame_interval(40)), now + Duration::from_secs(1)),
             Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn a_fast_run_in_a_previewing_picker_draws_thirty_frames_a_second() {
+        use input_pace::{InputPace, Motion, FAST_RUN_FRAME, FAST_RUN_GAP};
+        let now = Instant::now();
+        let mut pace = InputPace::default();
+        pace.motion(Motion::Line(1), now);
+        pace.motion(Motion::Line(1), now + Duration::from_millis(11));
+        let during = now + Duration::from_millis(12);
+        assert_eq!(
+            paced_frame_interval(100, &pace, true, during),
+            FAST_RUN_FRAME
+        );
+        // Only pickers that preview are capped; phone width is 30 already.
+        assert_eq!(
+            paced_frame_interval(100, &pace, false, during),
+            frame_interval(100)
+        );
+        assert_eq!(
+            paced_frame_interval(54, &pace, true, during),
+            FAST_RUN_FRAME
+        );
+        // The run ends a gap after its last motion: the full rate is back.
+        let after = now + Duration::from_millis(11) + FAST_RUN_GAP;
+        assert_eq!(
+            paced_frame_interval(100, &pace, true, after),
+            frame_interval(100)
         );
     }
 

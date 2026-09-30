@@ -1847,6 +1847,48 @@ mod tests {
     }
 
     #[test]
+    fn a_fast_run_publishes_previews_at_most_thirty_a_second() {
+        use crate::tui::input_pace::{Motion, FAST_RUN_FRAME};
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ov-preview-fast-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        let origin = root.join("origin.org");
+        fs::write(&origin, "* Origin\n").unwrap();
+        let files = notes(&root, 30, 1);
+        let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
+        let mut nav = window(&origin, 24);
+        // Every move is a scroll motion close to the one before, as a held
+        // key records them, so the whole run is fast.
+        let mut published = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        for _ in 0..files.len() {
+            nav.pace.motion(Motion::Line(1), std::time::Instant::now());
+            picker.show_selection(&mut nav, &SessionData::with_log(&MessageLog::default()), 24);
+            while picker.preview.waiting() {
+                nav.pace.motion(Motion::Line(1), std::time::Instant::now());
+                if picker.preview.poll(&mut nav).is_some() {
+                    published.push(std::time::Instant::now());
+                }
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            }
+            picker.step(1, false);
+        }
+        assert!(published.len() > 5, "{published:?}");
+        for pair in published.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= FAST_RUN_FRAME,
+                "two previews {:?} apart during a fast run",
+                pair[1] - pair[0]
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn rapid_selection_ends_on_the_final_file() {
         let unique = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)

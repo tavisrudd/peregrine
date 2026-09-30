@@ -365,7 +365,7 @@ impl Preview {
         }
         view.set_picker(Some(picker));
         let ready = view.visible_rows_styled() || pending.since.elapsed() >= STYLE_HOLD_LIMIT;
-        if !ready || !self.frame_allows(size.0) {
+        if !ready || !self.frame_allows(nav, size.0) {
             return changed.then_some(false);
         }
         let pending = self.pending.take().unwrap();
@@ -385,18 +385,22 @@ impl Preview {
         Duration::from_millis(1)
     }
 
-    /// Whether a candidate may be published now: at most one per terminal
-    /// frame interval, so a burst of ready results shows only the newest.
-    fn frame_allows(&self, width: usize) -> bool {
-        self.published
-            .is_none_or(|published| published.elapsed() >= super::frame_interval(width))
+    /// Whether a candidate may be published now: at most one per frame
+    /// interval (`paced_frame_interval`: 30 a second during a fast run), so
+    /// a burst of ready results shows only the newest.
+    fn frame_allows(&self, nav: &Navigation, width: usize) -> bool {
+        self.published.is_none_or(|published| {
+            let now = Instant::now();
+            now.saturating_duration_since(published)
+                >= super::paced_frame_interval(width, &nav.pace, true, now)
+        })
     }
 
     /// Show the superseded candidate if it is ready and the frame pacing
     /// allows; called only when a new selection arrives.
     fn follow_run(&mut self, nav: &mut Navigation) {
         let size = nav.window_mut().fitted();
-        if !self.frame_allows(size.0) {
+        if !self.frame_allows(nav, size.0) {
             return;
         }
         let picker = self.picker();

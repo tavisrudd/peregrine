@@ -467,7 +467,11 @@ diagnostic figures, not a terminal frame-latency claim.
   =LatestWorker=. The candidate is readied off screen and published only
   once its rows on screen are styled, at most one publish per terminal
   frame interval (60 a second, 30 at phone width), so the previous preview
-  stays whole. A candidate whose selection the picker moved past is shown
+  stays whole. During a fast run (scroll motions closer than
+  =FAST_RUN_GAP=, 33 ms, in =src/tui/input_pace.rs=) frames and publishes
+  in a picker that previews drop to 30 a second (=FAST_RUN_FRAME=), and
+  the full rate returns 33 ms after the last motion (window plan,
+  =decision-fast-scroll-rate=). A candidate whose selection the picker moved past is shown
   only when the next selection arrives, if it is ready by then, so the
   preview follows a held key; once input stops, only the landed selection
   is published. The event loop polls the pipeline every millisecond while

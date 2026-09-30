@@ -67,10 +67,16 @@ building, then narrowed within a range with =scripts/retain-bin.sh=.
   synthetic listing (=notes/file-picker-regression-2026-09-28.md=); a
   =bench_ab.py= key-latency comparison; tmux check at 100 and 54 columns.
 
-* TODO Bisect and fix
+* DONE Bisect and fix
 :PROPERTIES:
 :ID:       org:01a0f0ee-ff7f-7d95-a4c4-dbb76b7b1bdd
 :ADDED:    [2026-09-29 Tue 23:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 00:01] \\
+  Culprit ccf26d8 (C65).
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Bisect the deployed builds, find the cause, fix it, pin it with a test.
@@ -108,3 +114,39 @@ and wheel). Tests: =results_that_pile_up_between_polls_deliver_only_the_newest=,
 =a_held_key_that_outruns_the_polls_lands_on_its_selection_at_once=,
 =a_wheel_run_that_outruns_the_polls_lands_on_its_selection_at_once=; all
 three fail on the old poll.
+
+30 frames a second during a fast run (user direction, window plan
+=decision-fast-scroll-rate=): =InputPace::in_fast_run= (scroll motions
+closer than =FAST_RUN_GAP=, 33 ms) caps frames and preview publishes in a
+picker that previews at =FAST_RUN_FRAME= (33 ms). The frame interval is
+asked when a frame waits, so the full rate returns 33 ms after the last
+motion. Every selection still requests its preview and cancels the one
+before. Tests: =a_fast_run_publishes_previews_at_most_thirty_a_second=,
+=a_fast_run_in_a_previewing_picker_draws_thirty_frames_a_second=,
+=a_fast_run_needs_close_motions_and_ends_a_gap_after_the_last=.
+
+Measured with the tmux run (130 keys or wheel ticks 11 ms apart over the
+repository, three runs each; last key to the landed preview on screen,
+and bytes written during the run):
+
+| Build                    | Size   | Keys landed (ms) | Wheel landed (ms) | Bytes (keys)  |
+|--------------------------+--------+------------------+-------------------+---------------|
+| =3a76e2f= (before)       | 200x60 | 474, 460, 304    | 462, 445, 441     | about 420 000 |
+| =51967e0= (newest only)  | 200x60 | 17, 12, 24       | 17, 24, 19        | about 480 000 |
+| with the 30 fps cap      | 200x60 | 29, 40, 31       | 36, 34, 34        | about 270 000 |
+| =3a76e2f= (before)       | 54x30  | 1333, 643, 1001  | 1254, 1278, 1213  | about 130 000 |
+| =51967e0= (newest only)  | 54x30  | 50, 30, 55       | 38, 40, 46        | about 118 000 |
+| with the 30 fps cap      | 54x30  | 62, 25, 51       | 43, 26, 61        | about 117 000 |
+
+The cap roughly halves what a desktop-size run writes to the terminal and
+costs up to one 30 fps frame on the landed preview (about 15 ms at
+200x60); phone width already ran at 30 frames a second.
+
+Benchmark receipt =~/.cache/org-view/ab/20260929T234956-c193-preview/=
+(control =3a76e2f=, candidate both changes, six rounds, core 13):
+=--print= output identical; instruction ratios within the control's own
+layout band on every document (medians 0.9990 to 1.0075, null within
+0.99998 to 1.00006); =source_scroll_harness= p50 and p95 equal to the
+control and the null at 100x30 and 54x30. Typing, Backspace, Esc, =C-g=
+and a held Down run on a 5000-file listing, and the screen at 100 and 54
+columns, checked in tmux: the list and the preview agree after the run.

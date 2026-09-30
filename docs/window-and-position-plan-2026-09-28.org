@@ -436,6 +436,18 @@ Zoom is per window, including when two windows display the same buffer.
   buffers become explicit, it becomes the first transient window with its
   own generated buffer; the keymap, commands, countdown and drawing carry
   over. Status: done in card C47.
+- <<decision-fast-scroll-rate>> A fast run in a picker that previews
+  drops to 30 frames a second (user direction 2026-09-29, card C193: "drop
+  to 30fps" during fast scrolls). A fast run is scroll motions (arrow keys,
+  page keys, wheel ticks) closer together than 33 ms, as the one
+  =InputPace= tracker reports it (=FAST_RUN_GAP=); while it lasts, frames
+  and preview publishes are at most one per =FAST_RUN_FRAME= (33 ms). The
+  run ends 33 ms after its last motion and the normal rate is back at
+  once: the frame interval is asked when a frame waits, not fixed when the
+  previous one was drawn. Every selection still requests its preview and
+  cancels the one before, so the landed selection's load starts at its
+  own key, and its preview is published as soon as its rows are styled.
+  Other views keep their rate. Status: done in card C193.
 
 * Source position model
 
