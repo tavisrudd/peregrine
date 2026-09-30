@@ -2015,8 +2015,17 @@
       "last": 235,
       "purpose": "Leaner --plain: no wrapping or depth indent",
       "sequence": 224
+    },
+    {
+      "count": 1,
+      "first": 236,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 236,
+      "purpose": "Plain output when there is no terminal",
+      "sequence": 225
     }
   ],
-  "next_id": 236,
+  "next_id": 237,
   "schema": "codex-task-id-allocations-v1"
 }
