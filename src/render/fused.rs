@@ -800,6 +800,10 @@ fn render_range(
                     push_all(out, styles);
                 }
             }
+        } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET)
+            && ctx.layout.decorations.is_plain()
+        {
+            out.push_str(text);
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
             if color {
                 out.push_str(super::ORG_ANCHOR_STYLE.ansi);
@@ -854,6 +858,29 @@ fn link_labels(
             return Ok(());
         };
         let link = &after[..end];
+        if ctx.layout.decorations.is_plain() {
+            // Org's own link: the target kept, and the label when there is one.
+            out.push_str("[[");
+            match link.split_once("][") {
+                Some((target, label)) if !label.is_empty() => {
+                    if label.contains('$') {
+                        return unsupported(rest_offset + start, "math in a link label");
+                    }
+                    out.push_str(target);
+                    out.push_str("][");
+                    let from = rest_offset + start + 4 + target.len();
+                    let to = from + label.len();
+                    let first = spans.partition_point(|span| span.0 < from);
+                    let last = spans.partition_point(|span| span.0 < to);
+                    render_range(out, &plain, &spans[first..last], styles, drawn, (from, to))?;
+                }
+                split => out.push_str(split.map_or(link, |(target, _)| target)),
+            }
+            out.push_str("]]");
+            rest_offset += start + 2 + end + 2;
+            rest = &after[end + 2..];
+            continue;
+        }
         if ctx.color {
             out.push_str(faces::LINK.ansi);
             let from = rest_offset + start + 2;
@@ -923,6 +950,7 @@ impl Fused {
         self.paragraph.text.clear();
         self.paragraph.line_starts.clear();
         self.paragraph.list_continuation_indent = None;
+        self.paragraph.per_line = false;
     }
 
     fn rows(&self) -> usize {
@@ -1027,12 +1055,13 @@ impl Fused {
             color,
             highlight,
             hide_markers: faces::settings().hides_emphasis_markers(),
-            width,
+            width: layout.columns(width),
             fill_width: layout.width(width),
             layout,
             rules: &Rules::ORG,
         };
         let fill_width = ctx.fill_width;
+        self.paragraph.per_line = layout.decorations.is_plain();
         self.todo.load(source);
         let reserve = source.len() + source.len() / 2;
         if self.text.capacity() < reserve {
@@ -1102,7 +1131,7 @@ impl Fused {
                     }
                     Some(Fold::Block | Fold::Drawer) | None => None,
                 };
-                current_level = level.min((width / 3).max(1));
+                current_level = level.min((ctx.width / 3).max(1));
                 self.render_heading(&ctx, &heading, fold, current_level, line_no)?;
                 self.heading_level = Some(level);
                 self.last_visible_was_table = false;
@@ -2022,8 +2051,11 @@ impl Fused {
             && !looks_like_numbered_list(line);
         if let Some((source_indent, continuation)) = marker.filter(|_| style.is_empty()) {
             self.flush(fill_width);
-            self.paragraph
-                .append(&text, line_no, current_level + 1 + source_indent);
+            self.paragraph.append(
+                &text,
+                line_no,
+                ctx.layout.body_indent(current_level) + source_indent,
+            );
             self.paragraph.list_continuation_indent = Some(continuation);
             if hard_break {
                 self.flush(fill_width);
@@ -2031,8 +2063,11 @@ impl Fused {
             }
         } else if list_continuation {
             let needed = self.paragraph.list_continuation_indent.unwrap_or(0);
-            self.paragraph
-                .append(&text, line_no, current_level + 1 + needed);
+            self.paragraph.append(
+                &text,
+                line_no,
+                ctx.layout.body_indent(current_level) + needed,
+            );
             if hard_break {
                 self.flush(fill_width);
                 self.paragraph.list_continuation_indent = Some(needed);
@@ -2041,7 +2076,8 @@ impl Fused {
             if self.paragraph.list_continuation_indent.is_some() {
                 self.flush(fill_width);
             }
-            self.paragraph.append(&text, line_no, current_level + 1);
+            self.paragraph
+                .append(&text, line_no, ctx.layout.body_indent(current_level));
             if hard_break {
                 self.flush(fill_width);
             }
@@ -2049,7 +2085,10 @@ impl Fused {
             self.flush(fill_width);
             let mut head = std::mem::take(&mut self.head);
             head.clear();
-            head.extend(std::iter::repeat_n(' ', current_level + 1));
+            head.extend(std::iter::repeat_n(
+                ' ',
+                ctx.layout.body_indent(current_level),
+            ));
             head.push_str(&text);
             let count = push_formatted(
                 &mut self.text,
@@ -2188,8 +2227,10 @@ impl Fused {
         for index in 0..table.lines.len() {
             let (_, number, first_cell, count, cells) = table.lines[index];
             if !cells {
-                push_spaces(&mut self.text, current_level);
-                self.text.push_str("  ");
+                if !plain {
+                    push_spaces(&mut self.text, current_level);
+                    self.text.push_str("  ");
+                }
                 self.text.push_str(border);
                 self.text.push_str(if plain { "|" } else { "├" });
                 for (column, width) in table.widths.iter().enumerate() {
@@ -2224,13 +2265,17 @@ impl Fused {
                 }
             }
             for visual in 0..height {
-                push_spaces(&mut self.text, current_level);
-                if visual == 0 || plain {
+                if plain {
+                    // Table rows start at the margin.
+                } else if visual == 0 {
+                    push_spaces(&mut self.text, current_level);
                     self.text.push_str("  ");
                 } else if color {
+                    push_spaces(&mut self.text, current_level);
                     self.text.push_str(WRAP_SIGIL_COLOR.ansi);
                     self.text.push_str("↳\x1b[0m ");
                 } else {
+                    push_spaces(&mut self.text, current_level);
                     self.text.push_str("↳ ");
                 }
                 self.push_table_border(color, plain);
@@ -2304,7 +2349,7 @@ impl Fused {
         // Blocks of elements (quote, special, center) hide the drawers and
         // keywords inside them; not covered.
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
-        let indent = current_level + 1;
+        let indent = ctx.layout.body_indent(current_level);
         if ctx.layout.decorations.is_plain() {
             return self.render_plain_block(
                 ctx,
@@ -2951,6 +2996,9 @@ mod tests {
             text.push_str("+ second :: described item ~c~\n1. third item\n\n");
             text.push_str("# a comment line\n: fixed width *x*\n  indented text line\n\n");
             text.push_str("A <<target>> and <<<radio>>> here.\n\n");
+            text.push_str("- outer item with a long line of words that wraps at narrow widths\n");
+            text.push_str("  - nested item of the outer one, also long enough to wrap around\n");
+            text.push_str("    continuation of the nested item\n  back in the outer item\n\n");
             let _ = writeln!(
                 text,
                 "| Key | Value | Count |\n|-----+-------+-------|\n| *a* | {} | 12.5 |\n\
@@ -3008,6 +3056,9 @@ mod tests {
         let synthetic = covered(40);
         let documents = [
             synthetic.as_str(),
+            "* A\n:PROPERTIES:\n:CUSTOM_ID: here\n:END:\nSee [[#here]] and [[#here][the *spot*]] \
+             and [[file:x.org]].\n** B\n*** C\n- item\n  more\n  - nested\n    deeper\n\
+             | a | bb |\n|---+----|\n| long cell text | c |\n",
             std::str::from_utf8(fixture!("docs/source-row-cell-migration.org").1).unwrap(),
             std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
         ];

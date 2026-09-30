@@ -79,8 +79,17 @@ previews. `--print` output is colored on a terminal and plain when piped, unless
 costs fewer bytes to read: headings show Org stars (`*`, `**`, `***`), wrapped
 table rows carry no `↳` sigil, source, example, quote and other blocks keep their
 `#+begin_` and `#+end_` lines around their own unwrapped lines with no frame, and
-tables use `|`, `-` and `+` as Org does, with no box-drawing characters. Prose
-still wraps at the width. `--plain` also applies to `--zoom --print`.
+tables use `|`, `-` and `+` as Org does, with no box-drawing characters.
+
+`--plain` never wraps or re-flows: each source line is one output line, however
+long, so `--width` and the fill columns do not change it. Text is not indented to
+its heading's depth (a list keeps the indent it has in the source, which Org needs
+to nest items), table rows are one line each with their columns padded to the
+widest cell, the text of `#+begin_center` is not centred, and LaTeX math still
+shows as Unicode. Links keep their targets as Org writes them, `[[target][label]]`
+or `[[target]]`, and targets show as typed, `<<name>>` and `<<<name>>>`, with no
+anchor glyph; a bare URL stays as typed. `--plain` also applies to
+`--zoom --print`.
 
 #### Standard input
 
@@ -103,6 +112,9 @@ error that lists the known ones. `--cwd` and `--mime` need `-`. `--print`,
 `--plain`, `--tree` and the viewer all take it; in the viewer keys come from
 `/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
 and `x i` (file information) say there is no file.
+
+`--print` starts with the buffer's name line (`*stdin*`); `--plain` leaves it and the
+blank line after it out, so its output starts with the text.
 
 #### Jump targets
 

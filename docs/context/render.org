@@ -14,7 +14,12 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
 
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
-  ASCII tables and no =↳=; the fused pass and the reference both read it. =Renderer= is
+  ASCII tables and no =↳=; the fused pass and the reference both read it. Plain rows also
+  never wrap (=ParagraphLayout::width= and =columns= give =PLAIN_COLUMNS=, and a
+  =Paragraph= with =per_line= keeps each source line its own row), have no depth indent
+  (=body_indent=; a list keeps its source indent), keep tables whole and uncentred
+  (=table_layouts= takes =plain=), and keep link targets and =<<anchors>>= as typed
+  (=Markup::plain=). =Renderer= is
   the one entry every render goes through (=render_view*= make a fresh one; a document
   window keeps its own, so its arenas are reused): it runs the fused pass and, when the
   pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,

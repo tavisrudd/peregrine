@@ -29,13 +29,17 @@
 [[file-rev:0d407dd:notes/C230/index.org][C230]] made =--plain= drop the terminal decorations. The user
 answered its open questions on 2026-09-30:
 
-| Question                                     | Decision                             |
-|----------------------------------------------+--------------------------------------|
-| Wrap prose at =--width=?                     | No: one output line per source line  |
-| Body text indented to its heading depth?     | Drop the indent                      |
-| Wrapped table cells read as new rows         | Never wrap tables; one line per row  |
-| Centring spaces of =#+begin_center= text     | Drop them                            |
-| LaTeX math as Unicode (=√=, =∑=)             | Keep                                 |
+| Question                                               | Decision                                                                          |
+|--------------------------------------------------------+-----------------------------------------------------------------------------------|
+| Wrap prose at =--width=?                               | No: one output line per source line                                               |
+| Body text indented to its heading depth?               | Drop the indent                                                                   |
+| Wrapped table cells read as new rows                   | Never wrap tables; one line per row                                               |
+| Centring spaces of =#+begin_center= text               | Drop them                                                                         |
+| LaTeX math as Unicode (=√=, =∑=)                       | Keep                                                                              |
+| Link targets in =--plain=                              | Keep, as Org writes them: =[[target][label]]= or =[[target]]=; bare URLs as typed |
+| Anchors in =--plain=                                   | Keep as typed: =<<name>>=, =<<<name>>>=, no anchor glyph                          |
+| Links and anchors in coloured =--print= and the viewer | Unchanged: labels and the glyph                                                   |
+| =*stdin*= title line and blank line in =ov - --plain=  | Drop; real files keep their title and name line                                   |
 
 With these, =--plain= is close to the Org source with links and markup
 resolved, which is what agents want: fewer tokens, nothing re-flowed.
@@ -56,9 +60,44 @@ resolved, which is what agents want: fewer tokens, nothing re-flowed.
 - Design note: the same =Decorations::Plain= option, read where layout
   decides width and indent; not a second renderer.
 
-* TODO Plain layout without wrapping
+* DONE Plain layout without wrapping
 :PROPERTIES:
 :ID:       org:01a0f3ec-c37c-7a6f-9f57-7038dccd9aa3
 :ADDED:    [2026-09-30 Wed 13:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 13:21] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 In plain mode, lay text out at unbounded width with no depth indent, keep tables whole, drop centring.
+
+Notes, [2026-09-30]:
+
+- Design: the same =Decorations::Plain= option. =ParagraphLayout::width= and
+  =columns= give =PLAIN_COLUMNS= (no row is that wide), so headings, prose and
+  tables never wrap; a =Paragraph= with =per_line= writes each source line as
+  its own row instead of filling them together; =body_indent= is 0 in plain rows
+  (list items keep their source indent, continuation lines the item's text
+  column); =table_layouts= does not stretch a centred table; =Markup::plain=
+  keeps link targets and =<<anchors>>= (and =\label{}=) as typed. The fused
+  pass refuses centre blocks, so they go to the reference renderer.
+- Bytes of =--plain= output, before and after (=README.md= and =AGENTS.md= are
+  Markdown, the report is Org). Links now keep their targets, which adds bytes;
+  dropping the wrap and the indent removes more where text is indented or tables
+  wrapped.
+
+| File                                          | Before | After |
+|-----------------------------------------------+--------+-------|
+| =AGENTS.md=                                   |  23945 | 25927 |
+| =README.md=                                   |  83600 | 72217 |
+| =notes/C1/report--code-review-2026-09-28.org= |  88100 | 91787 |
+
+- Coloured =--print= hashes over every repository Org and Markdown file at
+  width 100 (=CLICOLOR_FORCE=1=) are identical before and after. Receipt of
+  =scripts/bench_ab.py= (control =bba6ff6=, release):
+  =~/.cache/org-view/ab/20260930T131739-c235/receipt.json=: output parity ok on
+  all documents; instruction ratios 0.993 to 1.004, inside the control's own
+  spread over path layouts; a wash.
+- Open: plain list bullets still show as =–= (three bytes); Markdown's inline
+  code =`-`= at the start of a line also becomes =–=.
