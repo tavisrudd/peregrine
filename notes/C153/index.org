@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C153
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C139 report 2026-09-29: a link in a heading (bracket or bare) renders as a grey underline instead of the link colour; pre-existing
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efe7-c4d0-7aa6-b07e-95cbafb24afc
+:ADDED:    [2026-09-29 Tue 18:22]
+:END:
+#+title: C153 — Link face in headings
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efe7-c4d8-7f52-8eb1-92807fc5a2e2
+:ADDED:    [2026-09-29 Tue 18:22]
+:END:
+
+A link inside an Org or Markdown heading, bracket or bare (C139), renders
+as a grey underline in the heading's colour instead of the link colour
+that links in body text get. Pre-existing: a bracket link in a heading
+looks the same before C139. Seen in the C139 tmux check.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efe7-c4de-7279-a7c1-d5b9487e0f25
+:ADDED:    [2026-09-29 Tue 18:22]
+:END:
+
+- Allowed paths: heading and inline link styling in =src/render.rs=,
+  =src/tui/faces.rs=, tests.
+- Gate: a link in a heading takes the link face (keeping the heading's
+  weight), through the same inline styling as body links; the tree and
+  header labels unchanged; a test; tmux screenshot.
+
+* TODO Link colour in headings
+:PROPERTIES:
+:ID:       org:01a0efe7-c4e3-75a2-8270-4c94f46345d8
+:ADDED:    [2026-09-29 Tue 18:22]
+:END:
+
+Style heading links with the link face.
