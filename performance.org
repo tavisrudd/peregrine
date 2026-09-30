@@ -533,8 +533,9 @@ diagnostic figures, not a terminal frame-latency claim.
   and drawer folds, blocks highlighted as they render, which is coloured
   =--print=, and timestamps, entities, LaTeX, scripts, footnotes and the
   other objects =Unsupported= names) goes to the reference renderer; the
-  refusal is counted (=reference_renders=) and a document window's is
-  logged to =*log*= once per file and construct. A refusal costs the pass
+  refusal is kept in =RenderOutput::fallback= and a document window's
+  refusal at a construct (not of the whole render) is logged to =*log*=
+  once per file and construct. A refusal costs the pass
   up to where it stopped: a refusal of the whole render (Markdown, drawers
   shown, a highlighted block) is found before any text is read, one met in
   the text repeats on every relayout until the revision cache keeps the

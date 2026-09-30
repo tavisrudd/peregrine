@@ -41,7 +41,8 @@ fn unsupported<T>(offset: usize, what: &'static str) -> Result<T> {
     })
 }
 
-/// Refuses the whole render, before reading the text.
+/// Refuses the whole render, before reading the text: a setting or fold
+/// state the pass never covers, which is no news for `*log*`.
 fn outside<T>(what: &'static str) -> Result<T> {
     Err(Unsupported { offset: None, what })
 }
@@ -1005,7 +1006,7 @@ impl Fused {
                 .is_some_and(|rest| heading_level(rest).is_some())
                 && (at == 0 || source.as_bytes()[at - 1] == b'\n');
             if !heading || matches!(fold, Fold::Block | Fold::Drawer) {
-                return unsupported(at, "item, block or drawer fold");
+                return outside("item, block or drawer fold");
             }
         }
         let highlight = color && highlight_source_blocks;
@@ -3161,6 +3162,26 @@ mod tests {
         assert_repository_parity(30);
     }
 
+    /// With `hide-emphasis-markers` off the markers stay in the text; the
+    /// pass and the reference must still agree on the wrapped rows.
+    #[test]
+    fn repository_org_files_render_as_the_reference_does_with_markers_shown() {
+        let source = "a *bold* and ~code~ and /it/ =verb=\n";
+        let none = Folds::new();
+        let hidden = render_reference(&input(source, 60, false, &none)).text;
+        crate::tui::faces::show_emphasis_markers();
+        let shown = render_reference(&input(source, 60, false, &none)).text;
+        assert_ne!(shown, hidden, "the setting changes the text");
+        assert!(shown.contains("*bold*"), "{shown}");
+        let mut out = RenderOutput::default();
+        Renderer::default().render(&input(source, 60, false, &none), &mut out);
+        assert_eq!(out.fallback, None);
+        assert_eq!(out.text, shown);
+        for width in [100, 54, 30] {
+            assert_repository_parity(width);
+        }
+    }
+
     /// Parity over the Org files below `OV_PARITY_DIR` at 100, 54 and 30
     /// columns, printing the refusals. The synthetic corpus is the output of
     /// the C210 spike's generators (`~/.cache/org-view/c210/receipts/`:
@@ -3256,16 +3277,21 @@ mod tests {
                 "literal spans",
             ),
         ];
-        let before = crate::render::reference_renders();
         for (case, what) in &cases {
             let mut out = RenderOutput::default();
             Renderer::default().render(case, &mut out);
             assert_eq!(out.fallback.map(|refused| refused.what), Some(*what));
+            // Only a refusal at a construct has an offset: the rest refuse
+            // the whole render and are not news for `*log*`.
+            let whole = matches!(
+                *what,
+                "item, block or drawer fold" | "drawers shown" | "literal spans"
+            );
+            assert_eq!(out.fallback.unwrap().offset.is_none(), whole, "{what}");
             let expected = render_reference(case);
             assert_eq!(out.text, expected.text, "{what}");
             assert_eq!(out.source_lines, expected.source_lines, "{what}");
         }
-        assert!(crate::render::reference_renders() >= before + cases.len());
         // A plain render highlights nothing, so the pass draws it.
         let mut out = RenderOutput::default();
         Renderer::default().render(
