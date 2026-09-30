@@ -1655,8 +1655,17 @@
       "last": 195,
       "purpose": "b on a folded heading bypasses the stage wait",
       "sequence": 184
+    },
+    {
+      "count": 1,
+      "first": 196,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 196,
+      "purpose": "Themes choose a syntax theme",
+      "sequence": 185
     }
   ],
-  "next_id": 196,
+  "next_id": 197,
   "schema": "codex-task-id-allocations-v1"
 }
