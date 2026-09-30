@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C210
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-09-30: spike a holistic fused single-pass Org render per performance.org
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f2ca-d85b-7b23-97d9-fbf28f8a66fe
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 07:49]
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:END:
+#+title: C210 — Fused single-pass Org render spike
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f2ca-d862-7768-b796-e0f0c3b3636c
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+
+A spike, not a feature: find out what a whole Org render looks like when it
+follows [[file-rev:3b19e4b:performance.org][performance.org]] end to end,
+and what it would gain. Today a render reads the source many times: orgize
+parses it (twice when an italic hides markup), =scan_org= and several
+whole-document scans build the structure, then each line goes through
+inline markup, reflow, tables and code blocks with strings built and copied
+per line, row and span. [[file-rev:3b19e4b:notes/C208/index.org][C208]]
+fused the paragraph reflow; [[file-rev:3b19e4b:notes/C209/index.org][C209]]
+lists what remains. This spike asks the bigger question those cards
+circle: one pass from source to rows.
+
+The user's constraints for the prototype: no repeated work over the same
+bytes, no allocation in the steady state (reused arenas, offsets into
+packed buffers), no needless copies.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f2ca-d867-7c1a-ae15-4e79b53d1cb9
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+
+- Spike only: work in a worktree branch that is not merged. The deliverable
+  is =report--fused-render-spike.org= in this card's directory, plus the
+  branch with the prototype for reference.
+- The prototype may cover a subset of Org (say headings, paragraphs with
+  inline markup and links, lists, blocks, tables) as long as the report
+  says what is left out and why the design would still hold for it.
+- Gate: the report answers each task below with evidence (profiles,
+  instruction counts, allocation counts, output parity on the covered
+  subset against the current renderer) and recommends whether and how to
+  migrate, as a sequence of cards.
+
+* TODO Map today's passes
+:PROPERTIES:
+:ID:       org:01a0f2cb-18f8-750c-8883-8fd2656dbc5b
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+Every pass over the source or rendered text between file bytes and
+=RenderOutput= for Org: what it reads, what it allocates, what it produces,
+who consumes it (the renderer, the tree, search, links, folds, the header).
+Measure each pass's share on the C1 report and a large synthetic Org file
+(callgrind with a line-table release build; see C34 for the recipe).
+
+* TODO Design one pass
+:PROPERTIES:
+:ID:       org:01a0f2cb-18fe-75d9-8204-191bd8033bb2
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+The data model and the one pass: what state the pass carries, which arenas
+it owns and reuses across renders, how inline markup, emphasis that spans
+lines, links, folds, drawers, blocks, tables (which need column widths
+before their rows) and display math fit, and what the TUI's other
+consumers (outline, link hits, search, row maps) read from its output
+instead of parsing again. Name where a second pass is unavoidable and why.
+
+* TODO Prototype and measure
+:PROPERTIES:
+:ID:       org:01a0f2cb-1904-784e-93da-6d0a9491ca44
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+Build the prototype for the covered subset beside the current renderer.
+Compare instructions, cycles, allocations and peak memory against the
+current renderer on the same inputs, and output parity on the covered
+subset.
+
+* TODO Migration plan
+:PROPERTIES:
+:ID:       org:01a0f2cb-1909-7c0f-918e-d429b5297e14
+:ADDED:    [2026-09-30 Wed 07:49]
+:END:
+Whether to migrate, and the sequence of cards that would get there without
+a flag day, with the risk of each.
