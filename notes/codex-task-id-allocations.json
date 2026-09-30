@@ -1196,8 +1196,17 @@
       "last": 144,
       "purpose": "Narrow table columns",
       "sequence": 133
+    },
+    {
+      "count": 1,
+      "first": 145,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 145,
+      "purpose": "One hover state",
+      "sequence": 134
     }
   ],
-  "next_id": 145,
+  "next_id": 146,
   "schema": "codex-task-id-allocations-v1"
 }
