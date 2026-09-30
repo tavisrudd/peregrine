@@ -736,6 +736,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "syntect",
+ "toml",
  "tree-sitter",
  "tree-sitter-elisp",
  "tree-sitter-go",

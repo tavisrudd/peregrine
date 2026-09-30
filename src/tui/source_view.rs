@@ -241,9 +241,6 @@ pub(super) enum QueryEdit {
     Ignored,
 }
 
-/// The Org link face used for links inside source comments.
-const COMMENT_LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-
 /// Advance a display column over one character, expanding tabs to the same
 /// eight-column stops the canvas uses.
 /// A link's line target, or the same "outside the file" failure an Org
@@ -416,7 +413,7 @@ fn style_link_columns(text: &str, spans: &[LinkHit], origin: usize) -> String {
             span += 1;
         }
         if !inside && spans.get(span).is_some_and(|hit| column >= hit.start) {
-            output.push_str(COMMENT_LINK_STYLE);
+            output.push_str(faces::LINK.ansi); // links inside source comments
             inside = true;
         }
         output.push(ch);
@@ -5356,7 +5353,7 @@ mod tests {
             crate::tui::strip_ansi(&styled),
             "// See [[file:other.org::*Target][the target]]."
         );
-        assert!(styled.starts_with(&format!("{comment}// See {COMMENT_LINK_STYLE}[[file:")));
+        assert!(styled.starts_with(&format!("{comment}// See {}[[file:", super::faces::LINK)));
         assert!(styled.contains(&format!("]]\x1b[0m{comment}.")));
         let mut row = Canvas::new(80, 1);
         row.text(

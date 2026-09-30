@@ -13,35 +13,35 @@
 
 use super::buffer::PickerRows;
 use super::canvas::Canvas;
-use super::faces::{self, FaceSpec};
+use super::faces::{self, FaceId};
 
 /// Where the highlight's uses differ.
 #[derive(Clone, Copy)]
 pub(super) struct CurrentLineOptions {
     /// The line's face.
-    face: &'static FaceSpec,
+    face: FaceId,
     /// The line's face while an incremental search in the window is active.
-    search_face: &'static FaceSpec,
+    search_face: FaceId,
 }
 
 impl CurrentLineOptions {
     /// Org, Markdown and generated buffers (`*log*`, `*help*`): the darker
     /// line of the search results keeps it while searching.
     pub(super) const DOCUMENT: Self = Self {
-        face: &faces::SELECTED_LINE,
-        search_face: &faces::SEARCH_SELECTED_RESULT,
+        face: faces::SELECTED_LINE,
+        search_face: faces::SEARCH_SELECTED_RESULT,
     };
     /// Source and commit views: the lighter search line while searching.
     /// C60 decides whether both windows take one face; unifying them is
     /// this one line (`search_face: DOCUMENT.search_face`, or the reverse).
     pub(super) const SOURCE: Self = Self {
-        face: &faces::SELECTED_LINE,
-        search_face: &faces::SEARCH_SELECTED_LINE,
+        face: faces::SELECTED_LINE,
+        search_face: faces::SEARCH_SELECTED_LINE,
     };
     /// The heading and symbol tree: its selected row, always shown.
     pub(super) const TREE: Self = Self {
-        face: &faces::SELECTED_LINE,
-        search_face: &faces::SEARCH_SELECTED_RESULT,
+        face: faces::SELECTED_LINE,
+        search_face: faces::SEARCH_SELECTED_RESULT,
     };
 }
 

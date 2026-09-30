@@ -1,133 +1,1009 @@
-//! Named UI faces: the one table of interface colours. The canvas applies a
-//! face's fields to cells; the few labels still composed as styled text use
-//! its `ansi` string, which `face!` builds from the same literals, so the
-//! two can never disagree. The current theme is static; render
-//! configuration can later resolve these names once when a theme changes,
-//! outside the frame path.
+//! Named faces: the one table of every colour the viewer draws, as in
+//! Emacs. Each face has a kebab-case name (`org-level-1`, `link`,
+//! `hl-line`) and a built-in default; together the defaults are the
+//! complete default theme.
+//!
+//! A theme is a sparse map from face names to attributes (foreground,
+//! background, bold, italic, underline and the other SGR attributes; any
+//! subset). The active theme is a stack, the default theme at the bottom
+//! and sparse overlays above it, later overlays winning. The stack is
+//! composited once, off the frame path, into a flat [`ResolvedTheme`]: one
+//! [`FaceSpec`] per face with its channels and its SGR string precomputed.
+//! Everything on the render and draw paths reads that flat table through a
+//! [`FaceId`], an index: no name lookup, no merging and no allocation.
+//!
+//! [`activate`] swaps the table. Each distinct table carries its own
+//! generation, and every cache holding styled output records the
+//! generation it was drawn with ([`generation`]), so a swap redraws the
+//! visible buffer and interface on the next frame. Tables are leaked and
+//! interned by content: a table stays valid for the rest of the process,
+//! so styled strings keep `'static` lifetimes, and switching back to an
+//! earlier stack reuses its table and generation, which keeps the leak
+//! bounded by the number of distinct stacks.
+//!
+//! The user's faces file (`faces.toml`, see [`load_user_faces`]) is read
+//! once at start-up, before the first frame.
+
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ov_render::Face;
 
+/// A face's resolved channels and the SGR sequence that selects it in
+/// styled text. `None` is the terminal's default colour.
 pub(crate) struct FaceSpec {
     pub fg: Option<[u8; 3]>,
     pub bg: Option<[u8; 3]>,
     pub attrs: u16,
-    /// The SGR sequence that selects this face in styled text.
+    /// The SGR sequence that selects this face in styled text: empty for a
+    /// face that sets nothing.
     pub ansi: &'static str,
 }
 
-macro_rules! face {
-    ($(#[$doc:meta])* $name:ident, fg($r:literal, $g:literal, $b:literal)) => {
-        $(#[$doc])*
-        pub(crate) const $name: FaceSpec = FaceSpec {
-            fg: Some([$r, $g, $b]),
-            bg: None,
-            attrs: 0,
-            ansi: concat!("\x1b[38;2;", $r, ";", $g, ";", $b, "m"),
-        };
-    };
-    ($(#[$doc:meta])* $name:ident, fg($r:literal, $g:literal, $b:literal), bold) => {
-        $(#[$doc])*
-        pub(crate) const $name: FaceSpec = FaceSpec {
-            fg: Some([$r, $g, $b]),
-            bg: None,
-            attrs: Face::BOLD,
-            ansi: concat!("\x1b[1;38;2;", $r, ";", $g, ";", $b, "m"),
-        };
-    };
-    ($(#[$doc:meta])* $name:ident, bg($r:literal, $g:literal, $b:literal)) => {
-        $(#[$doc])*
-        pub(crate) const $name: FaceSpec = FaceSpec {
+/// A face: an index into the active [`ResolvedTheme`]. Dereferencing reads
+/// the active table, so `faces::LINK.ansi` is always the current theme's.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(crate) struct FaceId(u16);
+
+impl FaceId {
+    /// This face in the active theme.
+    pub(crate) fn get(self) -> &'static FaceSpec {
+        &current().specs[self.0 as usize]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn name(self) -> &'static str {
+        DEFAULTS[self.0 as usize].0
+    }
+
+    /// The face called `name`.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        DEFAULTS
+            .iter()
+            .position(|(face, _, _)| *face == name)
+            .map(|index| Self(index as u16))
+    }
+
+    /// Every face, in table order.
+    #[cfg(test)]
+    pub(crate) fn all() -> impl Iterator<Item = Self> {
+        (0..DEFAULTS.len()).map(|index| Self(index as u16))
+    }
+
+    /// What the face is for, as the README lists it.
+    #[cfg(test)]
+    pub(crate) fn doc(self) -> &'static str {
+        DEFAULTS[self.0 as usize].2.trim()
+    }
+
+    /// The built-in default of this face.
+    #[cfg(test)]
+    pub(crate) fn default_style(self) -> FaceStyle {
+        DEFAULTS[self.0 as usize].1
+    }
+}
+
+/// Formats as the face's SGR sequence, so `format!("{FACE}text")` styles.
+impl std::fmt::Display for FaceId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.ansi)
+    }
+}
+
+impl Deref for FaceId {
+    type Target = FaceSpec;
+
+    fn deref(&self) -> &FaceSpec {
+        self.get()
+    }
+}
+
+/// A complete face: every channel decided.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub(crate) struct FaceStyle {
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    pub attrs: u16,
+}
+
+impl FaceStyle {
+    const fn plain() -> Self {
+        Self {
             fg: None,
-            bg: Some([$r, $g, $b]),
+            bg: None,
             attrs: 0,
-            ansi: concat!("\x1b[48;2;", $r, ";", $g, ";", $b, "m"),
-        };
-    };
-    ($(#[$doc:meta])* $name:ident,
-     fg($r:literal, $g:literal, $b:literal), bg($br:literal, $bg:literal, $bb:literal)) => {
-        $(#[$doc])*
-        pub(crate) const $name: FaceSpec = FaceSpec {
-            fg: Some([$r, $g, $b]),
-            bg: Some([$br, $bg, $bb]),
-            attrs: 0,
-            ansi: concat!(
-                "\x1b[38;2;", $r, ";", $g, ";", $b, "m",
-                "\x1b[48;2;", $br, ";", $bg, ";", $bb, "m"
-            ),
-        };
-    };
-    ($(#[$doc:meta])* $name:ident,
-     fg($r:literal, $g:literal, $b:literal), bg($br:literal, $bg:literal, $bb:literal), bold) => {
-        $(#[$doc])*
-        pub(crate) const $name: FaceSpec = FaceSpec {
-            fg: Some([$r, $g, $b]),
-            bg: Some([$br, $bg, $bb]),
-            attrs: Face::BOLD,
-            ansi: concat!(
-                "\x1b[38;2;", $r, ";", $g, ";", $b, "m\x1b[1m",
-                "\x1b[48;2;", $br, ";", $bg, ";", $bb, "m"
-            ),
-        };
+        }
+    }
+    const fn fg(self, r: u8, g: u8, b: u8) -> Self {
+        Self {
+            fg: Some([r, g, b]),
+            ..self
+        }
+    }
+    const fn bg(self, r: u8, g: u8, b: u8) -> Self {
+        Self {
+            bg: Some([r, g, b]),
+            ..self
+        }
+    }
+    const fn with(self, attr: u16) -> Self {
+        Self {
+            attrs: self.attrs | attr,
+            ..self
+        }
+    }
+    const fn bold(self) -> Self {
+        self.with(Face::BOLD)
+    }
+
+    /// The SGR parameter groups that select this face, in a fixed order:
+    /// attributes, then foreground, then background.
+    fn sgr_groups(self) -> Vec<String> {
+        let mut groups: Vec<String> = ATTRIBUTES
+            .iter()
+            .filter(|(_, bit, _)| self.attrs & bit != 0)
+            .map(|(_, _, code)| (*code).to_owned())
+            .collect();
+        if let Some([r, g, b]) = self.fg {
+            groups.push(format!("38;2;{r};{g};{b}"));
+        }
+        if let Some([r, g, b]) = self.bg {
+            groups.push(format!("48;2;{r};{g};{b}"));
+        }
+        groups
+    }
+
+    /// The one SGR sequence that selects this face, or nothing.
+    fn sgr(self) -> String {
+        sgr_of(&self.sgr_groups())
+    }
+}
+
+fn sgr_of(groups: &[String]) -> String {
+    if groups.is_empty() {
+        String::new()
+    } else {
+        format!("\x1b[{}m", groups.join(";"))
+    }
+}
+
+/// Attribute names as a faces file spells them (Emacs's where it has
+/// one), their bits, and their SGR codes, in the order the SGR string
+/// lists them.
+const ATTRIBUTES: &[(&str, u16, &str)] = &[
+    ("bold", Face::BOLD, "1"),
+    ("dim", Face::DIM, "2"),
+    ("italic", Face::ITALIC, "3"),
+    ("underline", Face::UNDERLINE, "4"),
+    ("inverse-video", Face::REVERSE, "7"),
+    ("strike-through", Face::STRIKE, "9"),
+    ("overline", Face::OVERLINE, "53"),
+];
+
+const fn fg(r: u8, g: u8, b: u8) -> FaceStyle {
+    FaceStyle::plain().fg(r, g, b)
+}
+const fn bg(r: u8, g: u8, b: u8) -> FaceStyle {
+    FaceStyle::plain().bg(r, g, b)
+}
+const fn attrs(attrs: u16) -> FaceStyle {
+    FaceStyle::plain().with(attrs)
+}
+
+/// Declares every face: its constant, its name, its default and its
+/// documentation, which the README's face table repeats (a test keeps the
+/// two in step).
+macro_rules! faces {
+    ($($(#[doc = $doc:literal])+ $id:ident $name:literal = $style:expr;)*) => {
+        // The variants only number the faces, named as their constants,
+        // and are never constructed.
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms, dead_code)]
+        #[repr(u16)]
+        enum Index {
+            $($id),*
+        }
+        $(
+            $(#[doc = $doc])+
+            pub(crate) const $id: FaceId = FaceId(Index::$id as u16);
+        )*
+        /// Every face's name, default and documentation, indexed by `FaceId`.
+        const DEFAULTS: &[(&str, FaceStyle, &str)] = &[
+            $(($name, $style, concat!($($doc),+))),*
+        ];
     };
 }
 
-face!(
-    /// The modeline band. Segments set their own foreground.
-    MODELINE_BAR, bg(34, 34, 34)
-);
-face!(MODELINE_DIRECTORY, fg(160, 160, 160));
-face!(MODELINE_FILENAME, fg(231, 231, 231), bold);
-face!(MODELINE_ICON_ORG, fg(197, 123, 219));
-face!(MODELINE_ICON_MARKDOWN, fg(84, 166, 219));
-face!(MODELINE_ICON_RUST, fg(222, 143, 74));
-face!(MODELINE_ICON_PYTHON, fg(113, 166, 218));
-face!(MODELINE_ICON_JAVASCRIPT, fg(219, 193, 89));
-face!(MODELINE_ICON_TYPESCRIPT, fg(90, 153, 215));
-face!(MODELINE_ICON_JSON, fg(195, 179, 89));
-face!(MODELINE_ICON_TOML, fg(174, 174, 174));
-face!(MODELINE_ICON_ELISP, fg(157, 116, 198));
-face!(MODELINE_ICON_OTHER, fg(164, 164, 164));
+faces! {
+    // Org and Markdown documents.
+    /// Level 1 headings.
+    ORG_LEVEL_1 "org-level-1" = fg(81, 175, 239).bold();
+    /// Level 2 headings.
+    ORG_LEVEL_2 "org-level-2" = fg(197, 123, 219);
+    /// Level 3 headings.
+    ORG_LEVEL_3 "org-level-3" = fg(169, 145, 241).bold();
+    /// Level 4 headings.
+    ORG_LEVEL_4 "org-level-4" = fg(124, 195, 243).bold();
+    /// Level 5 headings.
+    ORG_LEVEL_5 "org-level-5" = fg(211, 156, 228).bold();
+    /// Level 6 headings.
+    ORG_LEVEL_6 "org-level-6" = fg(168, 215, 247).bold();
+    /// Level 7 headings.
+    ORG_LEVEL_7 "org-level-7" = fg(226, 189, 237).bold();
+    /// Level 8 headings and deeper.
+    ORG_LEVEL_8 "org-level-8" = fg(220, 239, 251).bold();
+    /// The title of a heading marked DONE.
+    ORG_HEADLINE_DONE "org-headline-done" = fg(153, 153, 153);
+    /// The leading stars of a heading.
+    ORG_HIDE "org-hide" = fg(36, 39, 48);
+    /// The TODO keyword.
+    ORG_TODO "org-todo" = fg(0, 95, 255).bold();
+    /// The DONE and CANCELLED keywords.
+    ORG_DONE "org-done" = fg(34, 139, 34).bold();
+    /// The STARTED keyword.
+    ORG_TODO_STARTED "org-todo-started" = fg(255, 165, 0).bold();
+    /// The WAITING keyword.
+    ORG_TODO_WAITING "org-todo-waiting" = fg(255, 165, 0).bold();
+    /// A heading's priority cookie.
+    ORG_PRIORITY "org-priority" = fg(255, 165, 0);
+    /// A heading's tags.
+    ORG_TAG "org-tag" = fg(98, 104, 110);
+    /// Comment lines and the COMMENT heading keyword.
+    ORG_COMMENT "org-comment" = fg(96, 101, 111);
+    /// `#+RESULTS:` lines.
+    ORG_META_LINE "org-meta-line" = fg(126, 126, 135);
+    /// Links.
+    LINK "link" = fg(81, 175, 239).bold().with(Face::UNDERLINE);
+    /// Link anchors (`<<target>>`).
+    ORG_TARGET "org-target" = fg(198, 164, 108).bold();
+    /// Link targets inside source blocks.
+    ORG_CODEREF "org-coderef" = fg(198, 164, 108);
+    /// Inline code, Markdown code spans and fixed-width lines.
+    ORG_CODE "org-code" = fg(255, 211, 155);
+    /// Verbatim text.
+    ORG_VERBATIM "org-verbatim" = fg(123, 194, 117);
+    /// Bold text.
+    BOLD "bold" = attrs(Face::BOLD);
+    /// Italic text.
+    ITALIC "italic" = attrs(Face::ITALIC);
+    /// Underlined text.
+    UNDERLINE "underline" = attrs(Face::UNDERLINE);
+    /// Struck-through text.
+    STRIKE_THROUGH "strike-through" = attrs(Face::STRIKE);
+    /// Emphasis markers and Markdown backticks.
+    ORG_EMPHASIS_MARKER "org-emphasis-marker" = fg(72, 77, 88);
+    /// Timestamps.
+    ORG_DATE "org-date" = fg(30, 144, 255);
+    /// LaTeX fragments and environments.
+    ORG_LATEX_AND_RELATED "org-latex-and-related" = fg(188, 143, 203);
+    /// Superscripts with no Unicode superscript characters.
+    ORG_SUPERSCRIPT "org-superscript" = fg(188, 143, 203);
+    /// Subscripts with no Unicode subscript characters.
+    ORG_SUBSCRIPT "org-subscript" = fg(86, 182, 194);
+    /// List checkboxes.
+    ORG_CHECKBOX "org-checkbox" = fg(123, 194, 117).bold();
+    /// Drawer delimiters (`:PROPERTIES:`, `:END:`).
+    ORG_DRAWER "org-drawer" = fg(98, 104, 110);
+    /// Property keys and CLOCK outside a logbook.
+    ORG_SPECIAL_KEYWORD "org-special-keyword" = fg(85, 85, 85);
+    /// Property values.
+    ORG_PROPERTY_VALUE "org-property-value" = fg(126, 126, 135);
+    /// Logbook entries.
+    ORG_LOGBOOK "org-logbook" = fg(177, 180, 183);
+    /// Table borders and rules.
+    ORG_TABLE_BORDER "org-table-border" = fg(98, 104, 110);
+    /// Source block backgrounds.
+    ORG_BLOCK "org-block" = bg(26, 29, 36);
+    /// Source block frames.
+    ORG_BLOCK_BORDER "org-block-border" = fg(98, 104, 110);
+    /// The sigil that starts a wrapped continuation row.
+    WRAP_SIGIL "wrap-sigil" = fg(68, 72, 78);
+    /// The title in a document preview's header.
+    DOCUMENT_HEADER_TITLE "document-header-title" = fg(197, 123, 219).bold();
+    /// The file name in a document preview's header.
+    DOCUMENT_HEADER_FILE "document-header-file" = attrs(Face::DIM);
+    /// ERROR entries in `*log*`.
+    LOG_ERROR "log-error" = fg(220, 95, 95).bold();
+    /// WARN entries in `*log*`.
+    LOG_WARN "log-warn" = fg(255, 165, 0).bold();
+    /// PERF entries in `*log*`.
+    LOG_PERF "log-perf" = fg(188, 143, 203).bold();
+    /// INFO entries in `*log*`.
+    LOG_INFO "log-info" = fg(137, 140, 145);
 
-face!(
+    // Interface.
+    /// The mode line band; segments set their own foreground.
+    MODELINE_BAR "mode-line" = bg(34, 34, 34);
+    /// The directory in the mode line.
+    MODELINE_DIRECTORY "mode-line-directory" = fg(160, 160, 160);
+    /// The file name in the mode line.
+    MODELINE_FILENAME "mode-line-buffer-id" = fg(231, 231, 231).bold();
+    /// The Org mode icon in the mode line.
+    MODELINE_ICON_ORG "mode-line-icon-org" = fg(197, 123, 219);
+    /// The Markdown mode icon in the mode line.
+    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = fg(84, 166, 219);
+    /// The Rust mode icon in the mode line.
+    MODELINE_ICON_RUST "mode-line-icon-rust" = fg(222, 143, 74);
+    /// The Python mode icon in the mode line.
+    MODELINE_ICON_PYTHON "mode-line-icon-python" = fg(113, 166, 218);
+    /// The JavaScript mode icon in the mode line.
+    MODELINE_ICON_JAVASCRIPT "mode-line-icon-javascript" = fg(219, 193, 89);
+    /// The TypeScript mode icon in the mode line.
+    MODELINE_ICON_TYPESCRIPT "mode-line-icon-typescript" = fg(90, 153, 215);
+    /// The JSON mode icon in the mode line.
+    MODELINE_ICON_JSON "mode-line-icon-json" = fg(195, 179, 89);
+    /// The TOML mode icon in the mode line.
+    MODELINE_ICON_TOML "mode-line-icon-toml" = fg(174, 174, 174);
+    /// The Emacs Lisp mode icon in the mode line.
+    MODELINE_ICON_ELISP "mode-line-icon-elisp" = fg(157, 116, 198);
+    /// Every other mode's icon in the mode line.
+    MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header band.
-    HEADER, bg(17, 17, 17)
-);
-
-face!(FILE_PICKER_DIRECTORY_NEAR, fg(199, 199, 199));
-face!(FILE_PICKER_DIRECTORY_MIDDLE, fg(181, 181, 181));
-face!(FILE_PICKER_DIRECTORY_FAR, fg(163, 163, 163));
-face!(FILE_PICKER_DIRECTORY_DISTANT, fg(154, 154, 154));
-
-face!(
+    HEADER "header-line" = bg(17, 17, 17);
+    /// The nearest directory of a file picker path.
+    FILE_PICKER_DIRECTORY_NEAR "file-picker-directory-near" = fg(199, 199, 199);
+    /// The second directory of a file picker path.
+    FILE_PICKER_DIRECTORY_MIDDLE "file-picker-directory-middle" = fg(181, 181, 181);
+    /// The third directory of a file picker path.
+    FILE_PICKER_DIRECTORY_FAR "file-picker-directory-far" = fg(163, 163, 163);
+    /// Directories further out in a file picker path.
+    FILE_PICKER_DIRECTORY_DISTANT "file-picker-directory-distant" = fg(154, 154, 154);
     /// The current line's background.
-    SELECTED_LINE, bg(38, 38, 38)
-);
-face!(
+    SELECTED_LINE "hl-line" = bg(38, 38, 38);
     /// The current line's background while an incremental search is active.
-    SEARCH_SELECTED_LINE, bg(48, 48, 48)
-);
-face!(
+    SEARCH_SELECTED_LINE "hl-line-search" = bg(48, 48, 48);
     /// The background under a hovered link; the link keeps its foreground.
-    LINK_HOVER, bg(64, 61, 57)
-);
-face!(SEARCH_MATCH, fg(223, 223, 223), bg(56, 122, 167), bold);
-face!(SEARCH_CURRENT_MATCH, fg(255, 255, 255), bg(139, 0, 0));
-face!(SEARCH_LINE, fg(125, 128, 136));
-face!(SEARCH_WRAPPED_LINE, fg(219, 181, 89));
-face!(SEARCH_MARKER, fg(84, 166, 219));
-face!(
+    LINK_HOVER "link-hover" = bg(64, 61, 57);
+    /// Search matches.
+    SEARCH_MATCH "lazy-highlight" = fg(223, 223, 223).bg(56, 122, 167).bold();
+    /// The current search match.
+    SEARCH_CURRENT_MATCH "isearch" = fg(255, 255, 255).bg(139, 0, 0);
+    /// Line numbers of search results.
+    SEARCH_LINE "search-line-number" = fg(125, 128, 136);
+    /// Line numbers of search results after the search wrapped.
+    SEARCH_WRAPPED_LINE "search-wrapped-line-number" = fg(219, 181, 89);
+    /// The marker of the selected search result.
+    SEARCH_MARKER "search-marker" = fg(84, 166, 219);
     /// Delta's hunk header in a commit view: file name, line number and box.
-    HUNK_HEADER, fg(84, 166, 219)
-);
-face!(
+    HUNK_HEADER "diff-hunk-header" = fg(84, 166, 219);
     /// A minibuffer prompt's label.
-    SEARCH_PROMPT, fg(194, 155, 185)
-);
-face!(
+    SEARCH_PROMPT "minibuffer-prompt" = fg(194, 155, 185);
     /// The minibuffer, echo area and picker result rows.
-    SEARCH_RESULT, bg(14, 14, 14)
-);
-face!(
+    SEARCH_RESULT "search-result" = bg(14, 14, 14);
     /// The selected picker result and the selected tree row while searching.
-    SEARCH_SELECTED_RESULT, bg(24, 24, 24)
-);
+    SEARCH_SELECTED_RESULT "search-selected-result" = bg(24, 24, 24);
+}
+
+/// Heading faces by level, deeper levels taking the last.
+const LEVELS: [FaceId; 8] = [
+    ORG_LEVEL_1,
+    ORG_LEVEL_2,
+    ORG_LEVEL_3,
+    ORG_LEVEL_4,
+    ORG_LEVEL_5,
+    ORG_LEVEL_6,
+    ORG_LEVEL_7,
+    ORG_LEVEL_8,
+];
+
+/// The face of a heading at `level` (1 and up).
+pub(crate) fn level(level: usize) -> FaceId {
+    LEVELS[level.clamp(1, LEVELS.len()) - 1]
+}
+
+/// A composited, flat theme: every face resolved, with its SGR string.
+pub(crate) struct ResolvedTheme {
+    generation: u64,
+    styles: Box<[FaceStyle]>,
+    specs: Box<[FaceSpec]>,
+    link_continuation: &'static str,
+}
+
+impl ResolvedTheme {
+    fn build(styles: Vec<FaceStyle>, generation: u64) -> Self {
+        let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+        let mut specs: Vec<FaceSpec> = styles
+            .iter()
+            .map(|style| FaceSpec {
+                fg: style.fg,
+                bg: style.bg,
+                attrs: style.attrs,
+                ansi: leak(style.sgr()),
+            })
+            .collect();
+        // Link hit testing finds links by their sequence, so the link face
+        // always has one: "not underlined" when it sets nothing.
+        let mut link = styles[LINK.0 as usize].sgr_groups();
+        if link.is_empty() {
+            link.push("24".to_owned());
+        }
+        specs[LINK.0 as usize].ansi = leak(sgr_of(&link));
+        let link_continuation = leak(link_continuation_sgr(link));
+        Self {
+            generation,
+            styles: styles.into_boxed_slice(),
+            specs: specs.into_boxed_slice(),
+            link_continuation,
+        }
+    }
+}
+
+/// The SGR sequence that restarts a link on a wrapped row, from the link
+/// face's parameter groups. It renders as the link face does but differs
+/// from its sequence, so link hit testing can tell a continued link from a
+/// new one: the first two groups swapped, or the only one repeated.
+fn link_continuation_sgr(mut groups: Vec<String>) -> String {
+    match groups.len() {
+        0 => {}
+        1 => groups.push(groups[0].clone()),
+        _ => groups.swap(0, 1),
+    }
+    sgr_of(&groups)
+}
+
+/// The SGR sequence that restarts a link on a wrapped row (see
+/// [`link_continuation_sgr`]).
+pub(crate) fn link_continuation() -> &'static str {
+    current().link_continuation
+}
+
+static DEFAULT_THEME: OnceLock<&'static ResolvedTheme> = OnceLock::new();
+/// The active table, or null for the default theme.
+static CURRENT: AtomicPtr<ResolvedTheme> = AtomicPtr::new(std::ptr::null_mut());
+/// Every table built so far, for reuse by content.
+static TABLES: Mutex<Vec<&'static ResolvedTheme>> = Mutex::new(Vec::new());
+
+fn default_theme() -> &'static ResolvedTheme {
+    DEFAULT_THEME.get_or_init(|| {
+        let theme: &'static ResolvedTheme = Box::leak(Box::new(ResolvedTheme::build(
+            DEFAULTS.iter().map(|(_, style, _)| *style).collect(),
+            0,
+        )));
+        TABLES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(theme);
+        theme
+    })
+}
+
+/// The active theme.
+pub(crate) fn current() -> &'static ResolvedTheme {
+    let active = CURRENT.load(Ordering::Acquire);
+    if active.is_null() {
+        default_theme()
+    } else {
+        // SAFETY: `CURRENT` only ever holds pointers from `Box::leak` in
+        // `intern`, which are never freed.
+        unsafe { &*active }
+    }
+}
+
+/// The active theme's generation, which caches of styled output compare
+/// with the one they were drawn with.
+#[allow(dead_code)] // TEMP: the theme swap's caches read it in the next commit
+pub(crate) fn generation() -> u64 {
+    current().generation
+}
+
+/// The table for `styles`: an earlier one with the same content, or a new
+/// one with the next generation.
+fn intern(styles: Vec<FaceStyle>) -> &'static ResolvedTheme {
+    default_theme();
+    let mut tables = TABLES.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(table) = tables.iter().find(|table| *table.styles == *styles) {
+        return table;
+    }
+    let generation = tables.len() as u64;
+    let table: &'static ResolvedTheme =
+        Box::leak(Box::new(ResolvedTheme::build(styles, generation)));
+    tables.push(table);
+    table
+}
+
+/// A sparse set of face attributes: `None` leaves the layer below.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct FaceAttributes {
+    /// `Some(None)` is the terminal's default colour.
+    pub fg: Option<Option<[u8; 3]>>,
+    pub bg: Option<Option<[u8; 3]>>,
+    /// The attribute bits this layer decides...
+    pub attrs_mask: u16,
+    /// ...and their values.
+    pub attrs: u16,
+}
+
+impl FaceAttributes {
+    fn apply(self, style: &mut FaceStyle) {
+        if let Some(fg) = self.fg {
+            style.fg = fg;
+        }
+        if let Some(bg) = self.bg {
+            style.bg = bg;
+        }
+        style.attrs = (style.attrs & !self.attrs_mask) | (self.attrs & self.attrs_mask);
+    }
+}
+
+/// A sparse theme: attributes for some faces.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Theme {
+    pub name: String,
+    pub faces: Vec<(FaceId, FaceAttributes)>,
+}
+
+/// The default theme with `overlays` applied in order, later ones winning;
+/// unspecified attributes fall through to the layer below.
+pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
+    let mut styles: Vec<FaceStyle> = DEFAULTS.iter().map(|(_, style, _)| *style).collect();
+    for theme in overlays {
+        for (face, attributes) in &theme.faces {
+            attributes.apply(&mut styles[face.0 as usize]);
+        }
+    }
+    styles
+}
+
+/// Makes the default theme with `overlays` the active theme and returns
+/// its generation. Off the frame path: a user action or start-up.
+pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
+    let table = intern(composite(overlays));
+    CURRENT.store(std::ptr::from_ref(table).cast_mut(), Ordering::Release);
+    table.generation
+}
+
+/// A faces file: named sparse themes, the stack of them active at
+/// start-up, and the user's own faces, always on top.
+#[derive(Debug, Default)]
+pub(crate) struct FacesFile {
+    /// By name.
+    pub themes: std::collections::BTreeMap<String, Theme>,
+    pub active: Vec<String>,
+    pub faces: Theme,
+}
+
+impl FacesFile {
+    /// The overlays of the start-up stack: the active themes in order,
+    /// then the file's own faces.
+    pub(crate) fn stack(&self) -> Vec<&Theme> {
+        self.active
+            .iter()
+            .filter_map(|name| self.themes.get(name))
+            .chain(std::iter::once(&self.faces))
+            .collect()
+    }
+}
+
+/// Parses a faces file. Each problem is one line naming the face and
+/// field; the rest of the file still applies.
+pub(crate) fn parse_faces_file(text: &str) -> (FacesFile, Vec<String>) {
+    let mut file = FacesFile::default();
+    let mut problems = Vec::new();
+    let table = match text.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(error) => {
+            problems.push(format!("not valid TOML: {}", error.message()));
+            return (file, problems);
+        }
+    };
+    for (key, value) in &table {
+        match (key.as_str(), value) {
+            ("active", toml::Value::Array(names)) => {
+                for name in names {
+                    match name.as_str() {
+                        Some(name) => file.active.push(name.to_owned()),
+                        None => problems.push(format!("active: {name} is not a theme name")),
+                    }
+                }
+            }
+            ("faces", toml::Value::Table(faces)) => {
+                file.faces = parse_theme("faces", faces, &mut problems);
+            }
+            ("themes", toml::Value::Table(themes)) => {
+                for (name, theme) in themes {
+                    match theme {
+                        toml::Value::Table(faces) => {
+                            let theme = parse_theme(name, faces, &mut problems);
+                            file.themes.insert(name.clone(), theme);
+                        }
+                        _ => problems.push(format!("themes.{name}: not a table of faces")),
+                    }
+                }
+            }
+            _ => problems.push(format!(
+                "{key}: unknown key (expected active, [faces] or [themes.NAME])"
+            )),
+        }
+    }
+    file.active.retain(|name| {
+        let known = file.themes.contains_key(name);
+        if !known {
+            problems.push(format!("active: no theme named {name}"));
+        }
+        known
+    });
+    (file, problems)
+}
+
+fn parse_theme(name: &str, faces: &toml::Table, problems: &mut Vec<String>) -> Theme {
+    let mut theme = Theme {
+        name: name.to_owned(),
+        faces: Vec::new(),
+    };
+    for (face_name, value) in faces {
+        let Some(face) = FaceId::named(face_name) else {
+            problems.push(format!("{name}: unknown face {face_name}"));
+            continue;
+        };
+        let toml::Value::Table(fields) = value else {
+            problems.push(format!(
+                "{name}: {face_name}: expected a table such as {{ fg = \"#51afef\", bold = true }}"
+            ));
+            continue;
+        };
+        let mut attributes = FaceAttributes::default();
+        for (field, value) in fields {
+            let at = || format!("{name}: {face_name}.{field}");
+            match field.as_str() {
+                "fg" | "bg" => match value.as_str().map(parse_colour) {
+                    Some(Some(colour)) => {
+                        if field == "fg" {
+                            attributes.fg = Some(colour);
+                        } else {
+                            attributes.bg = Some(colour);
+                        }
+                    }
+                    _ => problems.push(format!(
+                        "{}: bad colour {value} (use \"#rrggbb\", \"#rgb\" or \"default\")",
+                        at()
+                    )),
+                },
+                _ => match ATTRIBUTES
+                    .iter()
+                    .find(|(attribute, _, _)| attribute == field)
+                {
+                    Some((_, bit, _)) => match value.as_bool() {
+                        Some(on) => {
+                            attributes.attrs_mask |= bit;
+                            if on {
+                                attributes.attrs |= bit;
+                            }
+                        }
+                        None => problems.push(format!("{}: expected true or false", at())),
+                    },
+                    None => problems.push(format!(
+                        "{}: unknown attribute (expected fg, bg, {})",
+                        at(),
+                        ATTRIBUTES
+                            .iter()
+                            .map(|(attribute, _, _)| *attribute)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+                },
+            }
+        }
+        theme.faces.push((face, attributes));
+    }
+    theme
+}
+
+/// `"#rrggbb"`, `"#rgb"`, or `"default"` for the terminal's own colour.
+fn parse_colour(text: &str) -> Option<Option<[u8; 3]>> {
+    if text == "default" {
+        return Some(None);
+    }
+    let hex = text.strip_prefix('#')?;
+    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |index: usize, len: usize| {
+        let value = u8::from_str_radix(&hex[index * len..(index + 1) * len], 16).ok()?;
+        Some(if len == 1 { value * 17 } else { value })
+    };
+    let len = match hex.len() {
+        6 => 2,
+        3 => 1,
+        _ => return None,
+    };
+    Some(Some([channel(0, len)?, channel(1, len)?, channel(2, len)?]))
+}
+
+/// Where the faces file is: `$OV_FACES`, else `faces.toml` in
+/// `$XDG_CONFIG_HOME/org-view` or `~/.config/org-view`.
+pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
+    if let Some(path) = std::env::var_os("OV_FACES").filter(|path| !path.is_empty()) {
+        return Some((PathBuf::from(path), true));
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".config")))?;
+    Some((config.join("org-view").join("faces.toml"), false))
+}
+
+/// The faces file read at start-up, for choosing themes later.
+static LOADED: OnceLock<FacesFile> = OnceLock::new();
+/// Problems found while loading, until the viewer shows them.
+static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Reads the user's faces file, if there is one, and activates its
+/// start-up stack. Runs once, before the first frame; problems wait for
+/// [`take_problems`]. A missing file at the default place is no problem;
+/// a missing `$OV_FACES` file is.
+pub(crate) fn load_user_faces() {
+    let Some((path, explicit)) = faces_file_path() else {
+        return;
+    };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if !explicit && error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            report(&path, vec![format!("could not read: {error}")]);
+            return;
+        }
+    };
+    let (file, problems) = parse_faces_file(&text);
+    report(&path, problems);
+    activate(&file.stack());
+    let _ = LOADED.set(file);
+}
+
+fn report(path: &Path, problems: Vec<String>) {
+    let shown = crate::paths::display_home_path(path);
+    PROBLEMS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend(
+            problems
+                .into_iter()
+                .map(|problem| format!("{shown}: {problem}")),
+        );
+}
+
+/// The faces file read at start-up, if any.
+#[allow(dead_code)] // TEMP: the theme swap reads it in the next commit
+pub(crate) fn faces_file() -> Option<&'static FacesFile> {
+    LOADED.get()
+}
+
+/// Takes the faces file's problems, each once.
+pub(crate) fn take_problems() -> Vec<String> {
+    std::mem::take(&mut *PROBLEMS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn theme(name: &str, faces: &[(FaceId, FaceAttributes)]) -> Theme {
+        Theme {
+            name: name.to_owned(),
+            faces: faces.to_vec(),
+        }
+    }
+
+    #[test]
+    fn default_sgr_strings_are_the_renderers_historic_literals() {
+        let theme = default_theme();
+        let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
+        assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;81;175;239m");
+        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[38;2;197;123;219m");
+        assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
+        assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
+        assert_eq!(ansi(BOLD), "\x1b[1m");
+        assert_eq!(ansi(DOCUMENT_HEADER_FILE), "\x1b[2m");
+        assert_eq!(ansi(ORG_BLOCK), "\x1b[48;2;26;29;36m");
+        assert_eq!(
+            ansi(SEARCH_MATCH),
+            "\x1b[1;38;2;223;223;223;48;2;56;122;167m"
+        );
+    }
+
+    #[test]
+    fn names_are_unique_kebab_case_and_documented() {
+        let mut seen = std::collections::HashSet::new();
+        for face in FaceId::all() {
+            let name = face.name();
+            assert!(seen.insert(name), "{name} twice");
+            assert!(
+                name.bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'),
+                "{name}"
+            );
+            assert!(!face.doc().trim().is_empty(), "{name}");
+            assert_eq!(FaceId::named(name), Some(face));
+        }
+        assert_eq!(level(0), ORG_LEVEL_1);
+        assert_eq!(level(3), ORG_LEVEL_3);
+        assert_eq!(level(12), ORG_LEVEL_8);
+    }
+
+    #[test]
+    fn later_overlays_win_and_unspecified_attributes_fall_through() {
+        let blue = FaceAttributes {
+            fg: Some(Some([0, 0, 255])),
+            attrs_mask: Face::ITALIC,
+            attrs: Face::ITALIC,
+            ..FaceAttributes::default()
+        };
+        let red_not_bold = FaceAttributes {
+            fg: Some(Some([255, 0, 0])),
+            attrs_mask: Face::BOLD,
+            ..FaceAttributes::default()
+        };
+        let under = theme("under", &[(ORG_LEVEL_1, blue), (ORG_TAG, blue)]);
+        let over = theme("over", &[(ORG_LEVEL_1, red_not_bold)]);
+        let styles = composite(&[&under, &over]);
+        // The top overlay's foreground and bold; the lower one's italic.
+        assert_eq!(
+            styles[ORG_LEVEL_1.0 as usize],
+            FaceStyle {
+                fg: Some([255, 0, 0]),
+                bg: None,
+                attrs: Face::ITALIC,
+            }
+        );
+        // Only the lower overlay names this face: its fg, the default's rest.
+        assert_eq!(
+            styles[ORG_TAG.0 as usize],
+            FaceStyle {
+                fg: Some([0, 0, 255]),
+                bg: None,
+                attrs: Face::ITALIC,
+            }
+        );
+        // No overlay names this one: the default.
+        assert_eq!(styles[LINK.0 as usize], LINK.default_style());
+        // A default background cleared by an overlay.
+        let clear = theme(
+            "clear",
+            &[(
+                ORG_BLOCK,
+                FaceAttributes {
+                    bg: Some(None),
+                    ..FaceAttributes::default()
+                },
+            )],
+        );
+        assert_eq!(composite(&[&clear])[ORG_BLOCK.0 as usize].bg, None);
+    }
+
+    #[test]
+    fn tables_are_interned_by_content_with_their_own_generation() {
+        let a = theme(
+            "a",
+            &[(
+                ORG_LEVEL_7,
+                FaceAttributes {
+                    fg: Some(Some([1, 2, 3])),
+                    ..FaceAttributes::default()
+                },
+            )],
+        );
+        let first = intern(composite(&[&a]));
+        let again = intern(composite(&[&a]));
+        assert!(std::ptr::eq(first, again));
+        assert_ne!(first.generation, 0);
+        // An empty overlay is the default theme itself.
+        assert_eq!(intern(composite(&[&Theme::default()])).generation, 0);
+        assert_eq!(
+            first.specs[ORG_LEVEL_7.0 as usize].ansi,
+            "\x1b[1;38;2;1;2;3m"
+        );
+    }
+
+    #[test]
+    fn a_link_continuation_always_differs_from_the_link() {
+        for style in [
+            LINK.default_style(),
+            fg(1, 2, 3),
+            fg(1, 2, 3).bold(),
+            attrs(Face::UNDERLINE),
+            fg(1, 2, 3).bg(4, 5, 6),
+        ] {
+            let continuation = link_continuation_sgr(style.sgr_groups());
+            assert_ne!(continuation, style.sgr());
+            assert!(continuation.starts_with("\x1b["), "{continuation:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_face_that_sets_nothing_still_marks_links() {
+        let none = FaceAttributes {
+            fg: Some(None),
+            attrs_mask: Face::BOLD | Face::UNDERLINE,
+            ..FaceAttributes::default()
+        };
+        let styles = composite(&[&theme("plain", &[(LINK, none)])]);
+        let table = ResolvedTheme::build(styles, 99);
+        assert_eq!(table.specs[LINK.0 as usize].ansi, "\x1b[24m");
+        assert_eq!(table.link_continuation, "\x1b[24;24m");
+    }
+
+    #[test]
+    fn faces_file_overrides_and_reports_each_problem_once() {
+        let text = r##"
+active = ["pastel", "missing"]
+
+[faces]
+link = { fg = "#7aa2f7", underline = true }
+org-levl-1 = { fg = "#fff" }
+org-tag = { fg = "blue", sparkle = true, bold = "yes" }
+
+[themes.pastel]
+org-level-1 = { fg = "#abc", bold = false }
+org-level-8 = { bg = "default", italic = true }
+"##;
+        let (file, problems) = parse_faces_file(text);
+        assert_eq!(file.active, ["pastel"]);
+        let stack = file.stack();
+        assert_eq!(stack.len(), 2);
+        let styles = composite(&stack);
+        assert_eq!(
+            styles[ORG_LEVEL_1.0 as usize],
+            FaceStyle {
+                fg: Some([0xaa, 0xbb, 0xcc]),
+                bg: None,
+                attrs: 0,
+            }
+        );
+        assert_eq!(
+            styles[ORG_LEVEL_8.0 as usize].attrs,
+            Face::BOLD | Face::ITALIC
+        );
+        assert_eq!(
+            styles[LINK.0 as usize],
+            FaceStyle {
+                fg: Some([0x7a, 0xa2, 0xf7]),
+                bg: None,
+                attrs: Face::BOLD | Face::UNDERLINE,
+            }
+        );
+        // The bad fields are skipped; the face keeps its default.
+        assert_eq!(styles[ORG_TAG.0 as usize], ORG_TAG.default_style());
+        let joined = problems.join("\n");
+        assert_eq!(problems.len(), 5, "{joined}");
+        for expected in [
+            "active: no theme named missing",
+            "faces: unknown face org-levl-1",
+            "faces: org-tag.fg: bad colour \"blue\"",
+            "faces: org-tag.sparkle: unknown attribute",
+            "faces: org-tag.bold: expected true or false",
+        ] {
+            assert!(joined.contains(expected), "{expected} in {joined}");
+        }
+        let (_, problems) = parse_faces_file("org-level-1 = ");
+        assert!(problems[0].starts_with("not valid TOML"), "{problems:?}");
+        let (_, problems) = parse_faces_file("org-level-1 = { fg = \"#fff\" }");
+        assert!(problems[0].contains("unknown key"), "{problems:?}");
+    }
+
+    #[test]
+    fn colours_parse_as_hex_or_default() {
+        assert_eq!(parse_colour("#51afef"), Some(Some([0x51, 0xaf, 0xef])));
+        assert_eq!(parse_colour("#fff"), Some(Some([255, 255, 255])));
+        assert_eq!(parse_colour("default"), Some(None));
+        for bad in ["51afef", "#51afe", "#ggg", "red", "#+1+2+3", ""] {
+            assert_eq!(parse_colour(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_readme_lists_every_face() {
+        let (_, readme) = crate::test_fixtures::fixture!("README.md");
+        let readme = std::str::from_utf8(readme).unwrap();
+        for face in FaceId::all() {
+            let (name, doc) = (face.name(), face.doc());
+            let row = readme
+                .lines()
+                .find(|line| line.starts_with(&format!("| `{name}` ")))
+                .unwrap_or_else(|| panic!("README has no row for face {name}"));
+            assert!(
+                row.contains(doc),
+                "README row for {name} should say {doc:?}: {row}"
+            );
+        }
+    }
+}

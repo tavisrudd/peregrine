@@ -98,6 +98,8 @@ pub(crate) fn run() {
     install_worker_panic_hook();
     let program = env::args().next().unwrap_or_default();
     let args = Cli::parse();
+    // Faces resolve once, before anything renders.
+    tui::faces::load_user_faces();
     let default_fill = args.fill_column.unwrap_or(80);
     let _ = FILL_COLUMNS.set(FillColumns {
         org: args.org_fill_column.unwrap_or(default_fill),
@@ -155,6 +157,13 @@ pub(crate) fn run() {
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !args.print && !args.plain && args.bench.is_none()));
+    // The viewer shows the faces file's problems in *log*; output without
+    // it prints them.
+    if !interactive {
+        for problem in tui::faces::take_problems() {
+            eprintln!("org-view: {problem}");
+        }
+    }
     let resolved =
         resolve_input_path(input_file, initial_target.as_ref()).unwrap_or_else(|error| {
             eprintln!("org-view: {error}");

@@ -582,6 +582,136 @@ point moves to each new one, as in Emacs's `*Messages*`. A file opened from a
 `*log*` link returns to `*log*` with `q`. Crash reports, with file, line and any
 backtrace, print after the terminal is restored.
 
+### Faces and colours
+
+Every colour the viewer draws is a named face, as in Emacs: `org-level-1`,
+`org-todo`, `link`, `hl-line` and the rest in the table below. The built-in
+faces make up the default theme. A faces file changes any of them. `ov` reads
+it once at start-up, before the first frame, from the first of:
+
+1. the file `OV_FACES` names, to try a file without touching your own;
+2. `$XDG_CONFIG_HOME/org-view/faces.toml`;
+3. `~/.config/org-view/faces.toml`.
+
+No file at the default places leaves the default theme. `--print` output uses
+the faces too; with no faces file it is unchanged.
+
+Each face takes any of `fg` and `bg` (`"#rrggbb"`, `"#rgb"`, or `"default"`
+for the terminal's own colour) and `bold`, `italic`, `underline`, `dim`,
+`strike-through`, `inverse-video` and `overline` (`true` or `false`). A face
+or attribute the file leaves out keeps its value from the layer below.
+
+The file holds named sparse themes under `[themes.NAME]`, the list `active` of
+themes applied at start-up (in order, a later theme winning where two set the
+same attribute), and your own faces under `[faces]`, applied last. For
+example, a cool gradation of heading colours kept as a theme and made active,
+and your own link colour:
+
+```toml
+active = ["cool-headings"]
+
+[faces]
+link = { fg = "#7aa2f7" }
+
+[themes.cool-headings]
+org-level-1 = { fg = "#5fd7ff", bold = true }
+org-level-2 = { fg = "#5fafff", bold = true }
+org-level-3 = { fg = "#5f87ff", bold = true }
+org-level-4 = { fg = "#8787ff" }
+org-level-5 = { fg = "#af87ff" }
+org-level-6 = { fg = "#af87d7" }
+org-level-7 = { fg = "#8787af" }
+org-level-8 = { fg = "#6c6c8a" }
+```
+
+An unknown face, attribute or theme name, a bad colour or a file that is not
+valid TOML is reported once in `*log*` (and briefly in the echo area); the
+rest of the file still applies. Output without the viewer (`--print`,
+`--tree`) prints the problems on stderr.
+
+Syntax highlighting in source files and source blocks keeps bat's theme and is
+not set by faces; the frames, links and targets drawn around it are.
+
+| Face                            | Default                 | Used for                                                              |
+|---------------------------------|-------------------------|-----------------------------------------------------------------------|
+| `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
+| `org-level-2`                   | #c57bdb                 | Level 2 headings.                                                     |
+| `org-level-3`                   | #a991f1 bold            | Level 3 headings.                                                     |
+| `org-level-4`                   | #7cc3f3 bold            | Level 4 headings.                                                     |
+| `org-level-5`                   | #d39ce4 bold            | Level 5 headings.                                                     |
+| `org-level-6`                   | #a8d7f7 bold            | Level 6 headings.                                                     |
+| `org-level-7`                   | #e2bded bold            | Level 7 headings.                                                     |
+| `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
+| `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
+| `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
+| `org-todo`                      | #005fff bold            | The TODO keyword.                                                     |
+| `org-done`                      | #228b22 bold            | The DONE and CANCELLED keywords.                                      |
+| `org-todo-started`              | #ffa500 bold            | The STARTED keyword.                                                  |
+| `org-todo-waiting`              | #ffa500 bold            | The WAITING keyword.                                                  |
+| `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
+| `org-tag`                       | #62686e                 | A heading's tags.                                                     |
+| `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |
+| `org-meta-line`                 | #7e7e87                 | `#+RESULTS:` lines.                                                   |
+| `link`                          | #51afef bold underline  | Links.                                                                |
+| `org-target`                    | #c6a46c bold            | Link anchors (`<<target>>`).                                          |
+| `org-coderef`                   | #c6a46c                 | Link targets inside source blocks.                                    |
+| `org-code`                      | #ffd39b                 | Inline code, Markdown code spans and fixed-width lines.               |
+| `org-verbatim`                  | #7bc275                 | Verbatim text.                                                        |
+| `bold`                          | bold                    | Bold text.                                                            |
+| `italic`                        | italic                  | Italic text.                                                          |
+| `underline`                     | underline               | Underlined text.                                                      |
+| `strike-through`                | strike-through          | Struck-through text.                                                  |
+| `org-emphasis-marker`           | #484d58                 | Emphasis markers and Markdown backticks.                              |
+| `org-date`                      | #1e90ff                 | Timestamps.                                                           |
+| `org-latex-and-related`         | #bc8fcb                 | LaTeX fragments and environments.                                     |
+| `org-superscript`               | #bc8fcb                 | Superscripts with no Unicode superscript characters.                  |
+| `org-subscript`                 | #56b6c2                 | Subscripts with no Unicode subscript characters.                      |
+| `org-checkbox`                  | #7bc275 bold            | List checkboxes.                                                      |
+| `org-drawer`                    | #62686e                 | Drawer delimiters (`:PROPERTIES:`, `:END:`).                          |
+| `org-special-keyword`           | #555555                 | Property keys and CLOCK outside a logbook.                            |
+| `org-property-value`            | #7e7e87                 | Property values.                                                      |
+| `org-logbook`                   | #b1b4b7                 | Logbook entries.                                                      |
+| `org-table-border`              | #62686e                 | Table borders and rules.                                              |
+| `org-block`                     | on #1a1d24              | Source block backgrounds.                                             |
+| `org-block-border`              | #62686e                 | Source block frames.                                                  |
+| `wrap-sigil`                    | #44484e                 | The sigil that starts a wrapped continuation row.                     |
+| `document-header-title`         | #c57bdb bold            | The title in a document preview's header.                             |
+| `document-header-file`          | dim                     | The file name in a document preview's header.                         |
+| `log-error`                     | #dc5f5f bold            | ERROR entries in `*log*`.                                             |
+| `log-warn`                      | #ffa500 bold            | WARN entries in `*log*`.                                              |
+| `log-perf`                      | #bc8fcb bold            | PERF entries in `*log*`.                                              |
+| `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
+| `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
+| `mode-line-directory`           | #a0a0a0                 | The directory in the mode line.                                       |
+| `mode-line-buffer-id`           | #e7e7e7 bold            | The file name in the mode line.                                       |
+| `mode-line-icon-org`            | #c57bdb                 | The Org mode icon in the mode line.                                   |
+| `mode-line-icon-markdown`       | #54a6db                 | The Markdown mode icon in the mode line.                              |
+| `mode-line-icon-rust`           | #de8f4a                 | The Rust mode icon in the mode line.                                  |
+| `mode-line-icon-python`         | #71a6da                 | The Python mode icon in the mode line.                                |
+| `mode-line-icon-javascript`     | #dbc159                 | The JavaScript mode icon in the mode line.                            |
+| `mode-line-icon-typescript`     | #5a99d7                 | The TypeScript mode icon in the mode line.                            |
+| `mode-line-icon-json`           | #c3b359                 | The JSON mode icon in the mode line.                                  |
+| `mode-line-icon-toml`           | #aeaeae                 | The TOML mode icon in the mode line.                                  |
+| `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
+| `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
+| `header-line`                   | on #111111              | The breadcrumb header band.                                           |
+| `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
+| `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |
+| `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
+| `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
+| `hl-line`                       | on #262626              | The current line's background.                                        |
+| `hl-line-search`                | on #303030              | The current line's background while an incremental search is active.  |
+| `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
+| `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
+| `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |
+| `search-line-number`            | #7d8088                 | Line numbers of search results.                                       |
+| `search-wrapped-line-number`    | #dbb559                 | Line numbers of search results after the search wrapped.              |
+| `search-marker`                 | #54a6db                 | The marker of the selected search result.                             |
+| `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
+| `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
+| `search-result`                 | on #0e0e0e              | The minibuffer, echo area and picker result rows.                     |
+| `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |
+
 ## Develop
 
 ```sh

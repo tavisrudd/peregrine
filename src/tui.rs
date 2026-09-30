@@ -5474,9 +5474,12 @@ fn link_hits(
     lines: &[String],
     view: &RenderOutput,
 ) -> Vec<LinkHit> {
-    const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
-    const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
-    const ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
+    // Links and anchors are found by the SGR sequences of their faces.
+    let (link_style, link_continuation_style, anchor_style) = (
+        faces::LINK.ansi,
+        faces::link_continuation(),
+        faces::ORG_TARGET.ansi,
+    );
     let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
     let anchors = visible_anchor_occurrences(source, literals);
     let mut target_cursor = 0;
@@ -5500,7 +5503,7 @@ fn link_hits(
                         break;
                     }
                 }
-                if sequence == LINK_STYLE {
+                if sequence == link_style {
                     active = first_source_line
                         .zip(last_source_line)
                         .and_then(|(first, last)| {
@@ -5518,7 +5521,7 @@ fn link_hits(
                         });
                     last_target = active.clone();
                     start = active.as_ref().map(|_| column);
-                } else if sequence == ANCHOR_STYLE {
+                } else if sequence == anchor_style {
                     active = first_source_line
                         .zip(last_source_line)
                         .and_then(|(first, last)| {
@@ -5535,7 +5538,7 @@ fn link_hits(
                             Some(format!("#{}", anchor.target))
                         });
                     start = active.as_ref().map(|_| column);
-                } else if sequence == LINK_CONTINUATION_STYLE {
+                } else if sequence == link_continuation_style {
                     active = last_target.clone();
                     start = active.as_ref().map(|_| column);
                 } else if sequence == "\x1b[0m" {
@@ -7230,6 +7233,22 @@ fn follow_id_elsewhere(
     }
 }
 
+/// Logs each problem of the faces file and says so in the echo area.
+fn announce_face_problems(nav: &mut Navigation, messages: &mut MessageLog, problems: Vec<String>) {
+    let Some(first) = problems.first() else {
+        return;
+    };
+    let summary = if problems.len() == 1 {
+        format!("Faces: {first} (M-x messages)")
+    } else {
+        format!("Faces: {} problems (M-x messages)", problems.len())
+    };
+    for problem in problems {
+        messages.push_warning(format!("Faces: {problem}"));
+    }
+    nav.echo(summary);
+}
+
 /// Logs a duplicate ID and shows its one-line summary in the echo area.
 fn announce_duplicate_id(
     nav: &mut Navigation,
@@ -7961,6 +7980,7 @@ fn run_core(
     if let Some(duplicate) = duplicate {
         announce_duplicate_id(&mut nav, &mut messages, duplicate);
     }
+    announce_face_problems(&mut nav, &mut messages, faces::take_problems());
     let mut last_echo_path: Option<PathBuf> = None;
     let mut echo_notice: Option<(String, Option<Instant>)> = None;
     let mut echo_pulse: Option<LinkPulse> = None;
