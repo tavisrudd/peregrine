@@ -35,7 +35,7 @@ misses per byte are its gate.
 
 - Allowed paths: the pass, a new index module, their tests.
 - Gate: output unchanged; instructions and branch misses per byte down on
-  the synthetic file with a receipt; a scalar fallback. After C222.
+  the synthetic file with a receipt; a scalar fallback. After [[file-rev:ccef8f4:notes/C222/index.org][C222]].
 
 * TODO Bitmap index of the source
 :PROPERTIES:

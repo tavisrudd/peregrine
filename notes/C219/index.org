@@ -37,7 +37,7 @@ most of the relayouts a user makes.
   tests, =performance.org=.
 - Gate: a resize does no scan of the source; a colour-only theme change
   does no layout (counted in a test); output unchanged; a receipt for
-  resize and theme change. After C218.
+  resize and theme change. After [[file-rev:ccef8f4:notes/C218/index.org][C218]].
 
 * TODO Text facts by revision
 :PROPERTIES:

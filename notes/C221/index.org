@@ -35,7 +35,7 @@ the pass keeps for parity can each become Emacs Org's rule on its own card
 - Allowed paths: the pass, =src/document.rs=, =src/render.rs=,
   =Cargo.toml=, their tests, docs.
 - Gate: Markdown output byte-identical on the corpus; orgize and the
-  reference renderer gone; a receipt. After C220.
+  reference renderer gone; a receipt. After [[file-rev:ccef8f4:notes/C220/index.org][C220]].
 
 * TODO Markdown rules in the pass
 :PROPERTIES:

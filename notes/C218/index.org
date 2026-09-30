@@ -33,8 +33,8 @@ its parent and ID.
 - Allowed paths: =outline_items= and heading lookups in =src/tui.rs=, the
   pass, their tests.
 - Gate: the tree, header and jumps unchanged on the corpus except where
-  C214 fixed them; open instructions per the spike (about 0.20 of
-  today's). After C216.
+  [[file-rev:ccef8f4:notes/C214/index.org][C214]] fixed them; open instructions per the spike (about 0.20 of
+  today's). After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
 
 * TODO Outline entries from the pass
 :PROPERTIES:

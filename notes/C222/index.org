@@ -33,7 +33,7 @@ open style directly.
 
 - Allowed paths: the pass and its wrapper, their tests.
 - Gate: output unchanged; no escape re-read in the wrapper; a receipt.
-  After C216.
+  After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
 
 * TODO Words straight to the wrapper
 :PROPERTIES:

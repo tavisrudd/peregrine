@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C210
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   user request 2026-09-30: spike a holistic fused single-pass Org render per performance.org
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 07:49]
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+- Card state STARTED → DONE [2026-09-30 Wed 10:19]
+  Note: Spike report a7a60bd, prototype on branch c210; migration C216-C223 with C59, bugs C212-C215
   Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:

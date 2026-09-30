@@ -34,8 +34,8 @@ row starts, plain rows and the drawn links.
 - Allowed paths: =App::lines=, =plain_lines= and link hits in =src/tui.rs=,
   the pass, their tests.
 - Gate: relayout instructions per the spike (about 0.25 of today's); link
-  hits identical to the viewer's except where C213 fixed them; tmux
-  checks of search and link clicks at 100 and 54 columns. After C216.
+  hits identical to the viewer's except where [[file-rev:ccef8f4:notes/C213/index.org][C213]] fixed them; tmux
+  checks of search and link clicks at 100 and 54 columns. After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
 
 * TODO Row index from the pass
 :PROPERTIES:

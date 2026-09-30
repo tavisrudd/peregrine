@@ -33,7 +33,7 @@ takes nothing.
 :END:
 
 - Allowed paths: the pass, its tests.
-- Gate: no fallback on the repository corpus; output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. After C216.
+- Gate: no fallback on the repository corpus; output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
 
 * TODO Cover the rest of Org
 :PROPERTIES:

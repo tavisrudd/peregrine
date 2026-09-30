@@ -11,6 +11,19 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
+- [[file-rev:ccef8f4:notes/C212/index.org][C212]] — Quadratic time on unclosed emphasis.
+- [[file-rev:ccef8f4:notes/C213/index.org][C213]] — Wrapped table row link hits.
+- [[file-rev:ccef8f4:notes/C214/index.org][C214]] — Outline ID from a hidden heading.
+- [[file-rev:ccef8f4:notes/C215/index.org][C215]] — Fenced block highlighted on the UI thread.
+- [[file-rev:ccef8f4:notes/C216/index.org][C216]] — Fused render with fallback.
+- [[file-rev:ccef8f4:notes/C217/index.org][C217]] — Rows and link hits from the pass (after C216).
+- [[file-rev:ccef8f4:notes/C218/index.org][C218]] — Outline from the pass (after C216).
+- [[file-rev:ccef8f4:notes/C219/index.org][C219]] — Revision cache (after C218).
+- [[file-rev:ccef8f4:notes/C220/index.org][C220]] — Remaining Org objects in the pass (after C216).
+- [[file-rev:ccef8f4:notes/C221/index.org][C221]] — Markdown through the pass (after C220).
+- [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (fused render step 7, after C217).
+- [[file-rev:ccef8f4:notes/C222/index.org][C222]] — Streamed reflow (after C216).
+- [[file-rev:ccef8f4:notes/C223/index.org][C223]] — Vector structural index (after C222).
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
 - [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
 - [[file-rev:faa358e:notes/C42/index.org][C42]] — Signal and terminal edge cases.
@@ -24,7 +37,6 @@ own status index and is outside this order.
 - [[file-rev:de436fb:notes/C56/index.org][C56]] — Binary exits on first tmux launch.
 - [[file-rev:601e40f:notes/C58/index.org][C58]] — Heading search cuts TODO keywords (after C46).
 - [[file-rev:601e40f:notes/C61/index.org][C61]] — Link hover in tmux checks.
-- [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C46).
 - [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.
 - [[file-rev:a854e25:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file-rev:0d16c1c:notes/C72/index.org][C72]] — Emacs paging keys.

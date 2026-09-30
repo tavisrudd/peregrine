@@ -27,6 +27,13 @@ runs directly, so no escape text is built or parsed on the way to the
 screen. =PaintPlan= and =ThemePalette= in =crates/ov-render= lost their last
 caller in C46; this card either gives them one or deletes them.
 
+Step 7 of the fused render migration
+([[id:org:01a0f309-fc16-7776-a833-b5586de92add][the C210 spike's card sequence]]):
+once rows come from the pass ([[file-rev:ccef8f4:notes/C217/index.org][C217]]),
+the pass writes text, face runs and hit spans, the canvas reads the runs,
+and the row index pass goes away (about a fifth of opening a window in the
+spike's measurements).
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee18-e8b5-7254-999a-287ce8e009d4

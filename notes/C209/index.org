@@ -28,6 +28,13 @@ on each such render, not only in =--print=. Costs below are estimates from
 reading; profile before fixing (callgrind with a line-table release build,
 as C208 did). Line numbers are as of 43fb12d.
 
+The fused render migration makes most of these tasks moot once
+[[file-rev:ccef8f4:notes/C216/index.org][C216]] to
+[[file-rev:ccef8f4:notes/C218/index.org][C218]] land (the second parse,
+table cells rendered twice, per-line strings, the separate whole-document
+passes); input sanitising, the print output copy and the Markdown
+projection stand on their own. Fix one here only if it cannot wait.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f2c5-cd61-7065-bc23-214c23c5964b
