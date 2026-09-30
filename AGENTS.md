@@ -126,6 +126,10 @@ performance, and the workflow rules every session follows.
   its Org rendering (one heading per entry).
 - `src/tui/overlay.rs`: `Overlay`, the frame's one menu or panel, and the commands that
   open one. Each picker's input handler lives with the picker and returns an `Action`.
+- `src/tui/confirm.rs`: `Confirmation`, the confirmation window of
+  `core/confirm-mode`: every yes-or-no question (today opening a web link),
+  drawn over the window as an `Overlay`, with clickable buttons and a
+  countdown to an automatic No that the event loop wakes for (`due`, `tick`).
 - `src/tui/canvas.rs`: `Canvas`, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
   controls dropped), and row effects (current line, matches, hover, pulse) are
@@ -413,7 +417,7 @@ $T kill-server                             # always stop the private server
   desktop and at phone width.
 - Before clicking links or opening URLs in a test session, put logging stubs
   named `xdg-open` and `emacsclient` first on `PATH`, so no real browser or
-  editor launches: a web link asks "Open link in browser? y/N" and `y` runs
+  editor launches: a web link opens the confirmation window and `y` runs
   `xdg-open`; Alt-click and external file links run `emacsclient`.
 - Mouse and kitty-protocol keys are injected as raw bytes with
   `$T send-keys -l`. `-l` writes the bytes to the pane as they are, whether or

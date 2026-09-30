@@ -368,6 +368,10 @@ pub(super) fn refresh_generated_view(app: &mut App, generate: impl FnOnce() -> S
         next.top = next.clamp_top(top);
     }
     next.picker_rows = app.picker_rows;
+    // The same buffer stays in the window, so its message stays too: a
+    // prompt raised in `*log*` adds an entry, and the refresh that shows it
+    // must not wipe the prompt off the echo area.
+    next.echo_message = app.echo_message.take();
     app.carry_current_line(&mut next);
     *app = next;
     true
@@ -3292,6 +3296,38 @@ mod tests {
         log.push("third".to_owned());
         assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("3 messages"), "{}", nav.app.source);
+    }
+
+    /// A message raised in a shown `*log*` (a click on a link there) adds an
+    /// entry; the refresh that shows the entry keeps the message on screen.
+    #[test]
+    fn a_generated_buffer_refresh_keeps_its_echo_message() {
+        let files = Files::new("refresh-echo");
+        let mut nav = navigation_at(&files.a);
+        let log_path = PathBuf::from(message_log::LOG_PATH);
+        let mut log = MessageLog::default();
+        log.push("first".to_owned());
+        let app = App::new("", &log_path, WIDTH, HEIGHT);
+        nav.switch_buffer(
+            (log_path, None),
+            Buffer::Document(Box::new(DocumentBuffer {
+                app,
+                source: None,
+                stage_rx: None,
+                partial_zoom: false,
+                fold_return: None,
+            })),
+            Leave::FORWARD,
+        );
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+        nav.app.echo_message = Some("Open link in browser? y/N".to_owned());
+        log.note_echo("Open link in browser? y/N");
+        assert!(nav.refresh_generated(&SessionData::with_log(&log)));
+        assert!(nav.app.source.contains("Open link"), "{}", nav.app.source);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Open link in browser? y/N")
+        );
     }
 
     /// A picker previews a generated buffer in the window while the window

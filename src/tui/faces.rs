@@ -421,6 +421,16 @@ faces! {
     FILE_INFO_WARM_SHA "file-info-warm-sha" = fg(178, 167, 112);
     /// The file info panel's mode line band in its warm skin.
     FILE_INFO_WARM_MODE_LINE "file-info-warm-mode-line" = bg(37, 31, 29);
+    /// The confirmation window's text and background.
+    CONFIRM_WINDOW "confirm-window" = fg(208, 208, 208).bg(30, 30, 30);
+    /// The confirmation window's border.
+    CONFIRM_BORDER "confirm-border" = fg(105, 108, 113);
+    /// The link or file a confirmation asks about.
+    CONFIRM_TARGET "confirm-target" = fg(81, 175, 239);
+    /// The confirmation window's buttons.
+    CONFIRM_BUTTON "custom-button" = fg(231, 231, 231).bg(62, 62, 62).bold();
+    /// The confirmation window's countdown to its automatic No.
+    CONFIRM_COUNTDOWN "confirm-countdown" = fg(219, 181, 89);
 }
 
 /// Heading faces by level, deeper levels taking the last.

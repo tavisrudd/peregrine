@@ -34,7 +34,7 @@ such as the `x f` scan after `C-l` or `ESC`.
 | `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`           | Those features report an error               |
 | `git`                     | `file-rev:` links, commit views, file info history                | Those features report an error               |
 | `delta`                   | Coloring commit views                                             | Commit views show plain `git show` output    |
-| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the browser prompt         | The echo area reports the error              |
+| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window    | The echo area reports the error              |
 | `emacsclient`             | Alt-click links, and the default `M-RET` editor                   | The echo area reports the error              |
 | `OV_EDITOR` and fallbacks | `M-RET`                                                           | The echo area reports the error              |
 | `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux            | Nothing; the refresh is skipped              |
@@ -668,13 +668,28 @@ and the header use it as they do a source file's symbols.
 ### Mouse
 
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
-opens a link externally. Clicking an `http` or `https` link asks
-`Open link in browser? y/N`; `y` opens it with `xdg-open` (`open` on macOS), and
-any other key or a new click cancels. Releasing the button or moving the pointer
-keeps the question open.
+opens a link externally. Clicking an `http` or `https` link opens the
+confirmation window (below).
 
 In source files the mouse wheel scrolls the view and keeps point on screen; a
 picker's preview follows the selection while the wheel turns.
+
+### Confirmation window
+
+A question the viewer asks before acting outside itself, such as opening a web
+link in the browser, appears in a small window over the view: the question as
+its title, the whole link (control characters shown as `?`, wrapped over as many
+rows as it needs), an `[y] Open` and an `[n] Cancel` button, and a countdown.
+With no answer after 5 seconds it answers No by itself. `y` or a click on
+`[y] Open` opens the link with `xdg-open` (`open` on macOS); `n`, `q`, `ESC`,
+`C-g` or a click on `[n] Cancel` closes it. While it is open, other keys, pointer
+motion, the wheel and clicks outside its buttons do nothing, and `M--` still
+quits. The echo area reports the outcome.
+
+| Key                    | Command            | Action                         |
+|------------------------|--------------------|--------------------------------|
+| `y`                    | `core/confirm-yes` | Answer yes: open the link      |
+| `n`, `q`, `ESC`, `C-g` | `core/confirm-no`  | Answer no and close the window |
 
 ### Echo area and log
 
@@ -690,15 +705,19 @@ them all.
 
 A message wider than the row (one column short of the screen, as the modeline
 is) loses the middle of its longest path, or the middle of the message, so the
-reason stays visible. A prompt such as the browser question stays until it is
-answered.
+reason stays visible.
 
 #### The log buffer
 
 `g l` or `M-x messages` shows `*log*`, the in-memory message log; `q`, `ESC` or
 `C-g` goes back to the buffer before it, and `g l` on `*log*` stays there. File
 opens are recorded in `*log*` without appearing in the echo area; errors still
-appear there. An internal error in a background thread appears in the echo area
+appear there. Every link a click follows or opens is recorded with its target:
+`Following` for a heading, ID or file link, `Opening … externally` for an
+Alt-click, and for a web link the question (`Opening … in browser: asking`)
+followed by its answer (`Opened … in browser`, `Did not open …: declined` or
+`no answer in time`); an opener that fails or exits with an error adds an
+`ERROR` entry. An internal error in a background thread appears in the echo area
 and `*log*`, and a background job that panics reports the same detail. `*log*`
 keeps the most recent 1000 entries.
 
@@ -867,6 +886,11 @@ not set by faces; the frames, links and targets drawn around it are.
 | `file-info-warm-section`        | #ad9482                 | The file info panel's section headings in its warm skin.              |
 | `file-info-warm-sha`            | #b2a770                 | Commit hashes in the file info panel's warm skin.                     |
 | `file-info-warm-mode-line`      | on #251f1d              | The file info panel's mode line band in its warm skin.                |
+| `confirm-window`                | #d0d0d0 on #1e1e1e      | The confirmation window's text and background.                        |
+| `confirm-border`                | #696c71                 | The confirmation window's border.                                     |
+| `confirm-target`                | #51afef                 | The link or file a confirmation asks about.                           |
+| `custom-button`                 | #e7e7e7 on #3e3e3e bold | The confirmation window's buttons.                                    |
+| `confirm-countdown`             | #dbb559                 | The confirmation window's countdown to its automatic No.              |
 
 #### Choosing themes
 

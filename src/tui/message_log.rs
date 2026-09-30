@@ -62,6 +62,49 @@ pub(super) enum EntryKind {
     },
     /// A frame or the startup over its budget, with its phases and context.
     FrameOutlier(Box<FrameReport>),
+    /// A link being followed or opened, and how that went. The target is
+    /// kept as the link names it, sanitized for display.
+    Link { target: String, event: LinkEvent },
+}
+
+/// What happened to a link, for its `*log*` entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum LinkEvent {
+    /// Followed in this window: a heading, an Org ID, a file or a spot.
+    Follow,
+    /// Handed to the editor or the external opener (Alt-click).
+    Editor,
+    /// The confirmation window asks whether to open it in the browser.
+    AskBrowser,
+    /// Handed to the browser opener after a yes.
+    Opened,
+    /// The confirmation was answered no.
+    Declined,
+    /// The confirmation had no answer in time.
+    TimedOut,
+    /// The browser opener could not start.
+    Failed(String),
+}
+
+impl LinkEvent {
+    fn level(&self) -> Level {
+        match self {
+            Self::Failed(_) => Level::Error,
+            _ => Level::Info,
+        }
+    }
+
+    fn summary(&self, target: &str) -> String {
+        match self {
+            Self::Follow => format!("Following {target}"),
+            Self::Editor => format!("Opening {target} externally"),
+            Self::AskBrowser => format!("Opening {target} in browser: asking"),
+            Self::Opened => format!("Opened {target} in browser"),
+            Self::Declined => format!("Did not open {target}: declined"),
+            Self::TimedOut => format!("Did not open {target}: no answer in time"),
+            Self::Failed(error) => format!("Browser open failed for {target}: {error}"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -136,6 +179,12 @@ impl MessageLog {
                 others: duplicate.others.clone(),
             },
         );
+    }
+
+    /// Records a link being followed or opened, or the answer to opening it.
+    pub(super) fn push_link(&mut self, target: &str, event: LinkEvent) {
+        let target = crate::input_safety::sanitize_label(target).into_owned();
+        self.push_entry(event.level(), EntryKind::Link { target, event });
     }
 
     /// Records a frame over budget. It goes to the log only, never to the
@@ -239,6 +288,9 @@ impl From<&LogEntry> for OrgNode {
                 node.title = format!("{stamp} {}", report.summary()).into();
                 report.fill(&mut node);
             }
+            EntryKind::Link { target, event } => {
+                node.title = format!("{stamp} {}", event.summary(target)).into();
+            }
         }
         node
     }
@@ -324,6 +376,37 @@ mod tests {
             out.push('\n');
         }
         out
+    }
+
+    #[test]
+    fn each_link_event_is_logged_with_its_target() {
+        use super::LinkEvent;
+        let mut log = MessageLog::default();
+        let url = "https://example.com/x";
+        log.push_link("*Far target", LinkEvent::Follow);
+        log.push_link("file:notes.org", LinkEvent::Editor);
+        for event in [
+            LinkEvent::AskBrowser,
+            LinkEvent::Opened,
+            LinkEvent::Declined,
+            LinkEvent::TimedOut,
+            LinkEvent::Failed("No such file".to_owned()),
+        ] {
+            log.push_link(url, event);
+        }
+        log.push_link("https://e.com/\u{1b}[31m", LinkEvent::AskBrowser);
+        assert_eq!(
+            untimed(&log),
+            "#+TODO: INFO WARN PERF ERROR | DONE\n\
+             * INFO T Following *Far target\n\
+             * INFO T Opening file:notes.org externally\n\
+             * INFO T Opening https://example.com/x in browser: asking\n\
+             * INFO T Opened https://example.com/x in browser\n\
+             * INFO T Did not open https://example.com/x: declined\n\
+             * INFO T Did not open https://example.com/x: no answer in time\n\
+             * ERROR T Browser open failed for https://example.com/x: No such file\n\
+             * INFO T Opening https://e.com/?[31m in browser: asking\n"
+        );
     }
 
     #[test]

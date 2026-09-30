@@ -37,6 +37,7 @@ mod async_open;
 mod buffer;
 mod canvas;
 mod command_palette;
+mod confirm;
 mod current_line;
 mod external;
 pub(crate) mod faces;
@@ -70,6 +71,7 @@ use async_open::{
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
+use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, Tick};
 use current_line::{
     CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, LineContext,
 };
@@ -84,7 +86,7 @@ use keymap::{
     Resolution as KeyResolution,
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
-use message_log::MessageLog;
+use message_log::{LinkEvent, MessageLog};
 use motion::{
     entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
@@ -7043,37 +7045,110 @@ fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io:
     Ok(count)
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum UrlPromptAnswer {
-    /// `y`: open the link.
-    Open,
-    /// Any other key: cancel, and the key does nothing else.
-    Cancel,
-    /// A mouse press or wheel: cancel, then handle the event as usual.
-    CancelAndHandle,
-    /// Mouse release, drag and motion: keep asking and ignore the event.
-    Keep,
-    /// Resize, focus and similar events: keep asking and handle the event.
-    KeepAndHandle,
+/// Whether `link` is a web link, which opens in the browser after the
+/// confirmation window.
+fn is_web_link(link: &str) -> bool {
+    link.starts_with("https://") || link.starts_with("http://")
 }
 
-/// How an event answers the "Open link in browser? y/N" prompt. The click
-/// that raised the prompt is always followed by its release, and all-motion
-/// mouse tracking reports every pointer move, so neither may cancel it.
-fn url_prompt_answer(input: &Event) -> UrlPromptAnswer {
-    match input {
-        Event::Key(key) if key.modifiers.is_empty() && key.code == KeyCode::Char('y') => {
-            UrlPromptAnswer::Open
-        }
-        Event::Key(_) => UrlPromptAnswer::Cancel,
-        Event::Mouse(mouse) => match mouse.kind {
-            MouseEventKind::Up(_) | MouseEventKind::Drag(_) | MouseEventKind::Moved => {
-                UrlPromptAnswer::Keep
-            }
-            _ => UrlPromptAnswer::CancelAndHandle,
-        },
-        _ => UrlPromptAnswer::KeepAndHandle,
+/// Ask in the confirmation window whether to open `url` in the browser.
+/// The window takes the echo area's place, so the link's hover echo goes.
+fn ask_to_open_url(
+    nav: &mut Navigation,
+    overlay: &mut Overlay,
+    messages: &mut MessageLog,
+    url: String,
+) {
+    set_echo(&mut nav.app, nav.source_view.as_mut(), None);
+    messages.push_link(&url, LinkEvent::AskBrowser);
+    *overlay = Overlay::Confirm(Confirmation::new(
+        ConfirmAction::OpenUrl(url),
+        Instant::now(),
+    ));
+}
+
+/// Close an answered confirmation: a Yes does what it asked. Every answer
+/// is logged with its target and leaves its outcome in the echo area.
+fn settle_confirmation(
+    nav: &mut Navigation,
+    messages: &mut MessageLog,
+    confirmation: Confirmation,
+    answer: Answer,
+) {
+    let target = confirmation.shown_target().to_owned();
+    let opened = match (confirmation.into_action(), answer) {
+        (ConfirmAction::OpenUrl(url), Answer::Yes) => Some(external::open_url(&url)),
+        (ConfirmAction::OpenUrl(_), Answer::No | Answer::TimedOut) => None,
+    };
+    let (event, status) = confirmation_outcome(&target, answer, opened);
+    messages.push_link(&target, event);
+    // The entry above records the outcome; no INFO copy of the echo.
+    messages.mark_echo_logged(&status);
+    set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
+}
+
+/// The `*log*` event and the echo message of a confirmation's `answer`;
+/// `opened` is the opener's start result after a Yes.
+fn confirmation_outcome(
+    target: &str,
+    answer: Answer,
+    opened: Option<io::Result<()>>,
+) -> (LinkEvent, String) {
+    match (answer, opened) {
+        (Answer::Yes, Some(Err(error))) => (
+            LinkEvent::Failed(error.to_string()),
+            format!("Browser open failed: {error}"),
+        ),
+        (Answer::Yes, _) => (LinkEvent::Opened, format!("Opened {target}")),
+        (Answer::No, _) => (LinkEvent::Declined, "Browser link cancelled".to_owned()),
+        (Answer::TimedOut, _) => (
+            LinkEvent::TimedOut,
+            format!(
+                "Browser link cancelled: no answer in {} s",
+                confirm::TIMEOUT.as_secs()
+            ),
+        ),
     }
+}
+
+/// The minor modes whose maps are active, innermost last: the overlay's,
+/// else the window's (a search, the tree), below the minibuffer's editing
+/// map for every search and picker.
+fn active_minor_modes(overlay: &Overlay, nav: &Navigation) -> Vec<KeyMode> {
+    let overlay_mode = overlay.key_mode();
+    let minor = if overlay_mode.is_some() {
+        overlay_mode
+    } else if let Some(view) = &nav.source_view {
+        view.input_mode()
+    } else if nav.app.tree_search().is_some() {
+        Some(KeyMode::TreeSearch)
+    } else if let Some(search) = nav.app.search() {
+        Some(if search.mode == SearchMode::Lines {
+            KeyMode::Isearch
+        } else {
+            KeyMode::HeadingSearch
+        })
+    } else {
+        nav.app.tree_only().then_some(KeyMode::Tree)
+    };
+    minor.map_or_else(Vec::new, |mode| {
+        if matches!(
+            mode,
+            KeyMode::Isearch
+                | KeyMode::HeadingSearch
+                | KeyMode::TreeSearch
+                | KeyMode::MarkSearch
+                | KeyMode::FindFile
+                | KeyMode::BufferSearch
+                | KeyMode::CommandPalette
+                | KeyMode::Xref
+                | KeyMode::ThemePicker
+        ) {
+            vec![KeyMode::Minibuffer, mode]
+        } else {
+            vec![mode]
+        }
+    })
 }
 
 fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option<String>) {
@@ -8117,7 +8192,6 @@ fn run_core(
         vec![root_path.clone()]
     };
     let mut keymap = Keymap::document_defaults();
-    let mut pending_url: Option<String> = None;
     let mut messages = MessageLog::default();
     if launch_from_directory {
         messages.push(format!(
@@ -8191,6 +8265,23 @@ fn run_core(
         if let Some(amount) = wheel_ramp.take_due(&mut nav.pace, Instant::now()) {
             apply_wheel_delta(&mut nav, amount);
             redraw = true;
+        }
+        if let Overlay::Confirm(confirmation) = &mut overlay {
+            match confirmation.tick(now) {
+                Tick::Unchanged => {}
+                Tick::Changed => redraw = true,
+                Tick::Expired => {
+                    if let Some(confirmation) = overlay.take_confirmation() {
+                        settle_confirmation(
+                            &mut nav,
+                            &mut messages,
+                            confirmation,
+                            Answer::TimedOut,
+                        );
+                    }
+                    redraw = true;
+                }
+            }
         }
         if let Overlay::FileInfo(info) = &mut overlay {
             if info.poll() {
@@ -8409,7 +8500,9 @@ fn run_core(
                     Overlay::FilePicker(picker) => picker.echo(),
                     Overlay::Xref(picker) => picker.error_message(),
                     Overlay::MarkPicker(picker) => picker.preview.error.as_deref(),
-                    Overlay::CommandPalette(_) | Overlay::ThemePicker(_) => None,
+                    Overlay::CommandPalette(_) | Overlay::ThemePicker(_) | Overlay::Confirm(_) => {
+                        None
+                    }
                     Overlay::None | Overlay::FileInfo(_) => echo_notice
                         .as_ref()
                         .map(|(message, _)| message.as_str())
@@ -8469,6 +8562,7 @@ fn run_core(
                 pulse_due,
                 echo_pulse.as_ref().map(LinkPulse::next_deadline),
                 nav.header().due(),
+                overlay.due(),
             ]
             .into_iter()
             .flatten()
@@ -8782,6 +8876,7 @@ fn run_core(
                 flash_due,
                 echo_pulse.as_ref().map(LinkPulse::next_deadline),
                 nav.header().due(),
+                overlay.due(),
             ]
             .into_iter()
             .flatten()
@@ -8928,35 +9023,27 @@ fn run_core(
             redraw = true;
             continue;
         }
-        if let Some(url) = pending_url.take() {
-            // The browser prompt takes its answer before any key binding runs.
-            match url_prompt_answer(&input) {
-                UrlPromptAnswer::Open => {
-                    let status = match external::open_url(&url) {
-                        Ok(_) => format!("Opened {url}"),
-                        Err(error) => format!("Browser open failed: {error}"),
-                    };
-                    set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
+        if let Overlay::Confirm(confirmation) = &overlay {
+            // The confirmation window takes every input before any other
+            // handler, keys through its mode's map; only a resize or a
+            // focus change goes on as usual.
+            let response = confirmation.respond(&input, |key| {
+                keymap.set_modes(nav.major_mode(), &active_minor_modes(&overlay, &nav), &[]);
+                match keymap.feed(key) {
+                    KeyResolution::Command(command) => Some(command),
+                    _ => None,
+                }
+            });
+            match response {
+                ConfirmResponse::Answer(answer) => {
+                    if let Some(confirmation) = overlay.take_confirmation() {
+                        settle_confirmation(&mut nav, &mut messages, confirmation, answer);
+                    }
                     redraw = true;
                     continue;
                 }
-                UrlPromptAnswer::Cancel => {
-                    set_echo(
-                        &mut nav.app,
-                        nav.source_view.as_mut(),
-                        Some("Browser link cancelled".to_owned()),
-                    );
-                    redraw = true;
-                    continue;
-                }
-                UrlPromptAnswer::CancelAndHandle => {
-                    set_echo(&mut nav.app, nav.source_view.as_mut(), None)
-                }
-                UrlPromptAnswer::Keep => {
-                    pending_url = Some(url);
-                    continue;
-                }
-                UrlPromptAnswer::KeepAndHandle => pending_url = Some(url),
+                ConfirmResponse::Keep => continue,
+                ConfirmResponse::PassThrough => {}
             }
         }
         if clears_buffer_echo(&input) {
@@ -9007,42 +9094,7 @@ fn run_core(
                 }
             }
         }
-        let major = nav.major_mode();
-        let overlay_mode = overlay.key_mode();
-        let minor = if overlay_mode.is_some() {
-            overlay_mode
-        } else if let Some(view) = &nav.source_view {
-            view.input_mode()
-        } else if nav.app.tree_search().is_some() {
-            Some(KeyMode::TreeSearch)
-        } else if let Some(search) = nav.app.search() {
-            Some(if search.mode == SearchMode::Lines {
-                KeyMode::Isearch
-            } else {
-                KeyMode::HeadingSearch
-            })
-        } else {
-            nav.app.tree_only().then_some(KeyMode::Tree)
-        };
-        let minors: Vec<_> = minor.map_or_else(Vec::new, |mode| {
-            if matches!(
-                mode,
-                KeyMode::Isearch
-                    | KeyMode::HeadingSearch
-                    | KeyMode::TreeSearch
-                    | KeyMode::MarkSearch
-                    | KeyMode::FindFile
-                    | KeyMode::BufferSearch
-                    | KeyMode::CommandPalette
-                    | KeyMode::Xref
-                    | KeyMode::ThemePicker
-            ) {
-                vec![KeyMode::Minibuffer, mode]
-            } else {
-                vec![mode]
-            }
-        });
-        keymap.set_modes(major, &minors, &[]);
+        keymap.set_modes(nav.major_mode(), &active_minor_modes(&overlay, &nav), &[]);
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
@@ -9419,6 +9471,7 @@ fn run_core(
             };
             if let Some((origin, link, external)) = clicked {
                 if external {
+                    messages.push_link(&link, LinkEvent::Editor);
                     let status = match follow_link_from_path(&origin, &link) {
                         Ok(()) => format!("Opened {link}"),
                         Err(error) => format!("Link failed: {error}"),
@@ -9427,15 +9480,12 @@ fn run_core(
                     redraw = true;
                     continue;
                 }
-                if link.starts_with("http://") || link.starts_with("https://") {
-                    pending_url = Some(link);
-                    nav.source_view
-                        .as_mut()
-                        .unwrap()
-                        .set_echo_message("Open link in browser? y/N".to_owned());
+                if is_web_link(&link) {
+                    ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
                     redraw = true;
                     continue;
                 }
+                messages.push_link(&link, LinkEvent::Follow);
                 if let Some(id) = link.strip_prefix("id:") {
                     follow_id_elsewhere(&mut nav, &mut messages, &origin, id, screen);
                     redraw = true;
@@ -9732,6 +9782,7 @@ fn run_core(
                     nav.app.update_hover(mouse);
                     if let Some(link) = nav.app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
+                            messages.push_link(&link, LinkEvent::Editor);
                             nav.app.echo_message = Some(match nav.app.follow_link(&link) {
                                 Ok(()) => format!("Opened {link}"),
                                 Err(error) => format!("Link failed: {error}"),
@@ -9742,6 +9793,7 @@ fn run_core(
                         let full_source = nav.document(source);
                         match internal_link(full_source, &nav.current_path, &link) {
                             Ok(Some(InternalLink::Here(target))) => {
+                                messages.push_link(&link, LinkEvent::Follow);
                                 let before = nav.app.current_mark();
                                 if nav.app.source_byte_base != 0
                                     || nav.app.source.len() != full_source.len()
@@ -9775,6 +9827,7 @@ fn run_core(
                                 continue;
                             }
                             Ok(Some(InternalLink::IdElsewhere(id))) => {
+                                messages.push_link(&link, LinkEvent::Follow);
                                 let origin = nav.current_path.clone();
                                 follow_id_elsewhere(&mut nav, &mut messages, &origin, &id, screen);
                                 redraw = true;
@@ -9787,6 +9840,7 @@ fn run_core(
                             }
                             Ok(None) => {
                                 if let Some(file) = file_link_target(&nav.current_path, &link) {
+                                    messages.push_link(&link, LinkEvent::Follow);
                                     if mode_for(&file.path).document().is_some() {
                                         if let Err(error) = nav.follow_document_link(
                                             &file,
@@ -9806,12 +9860,8 @@ fn run_core(
                                         redraw = true;
                                         continue;
                                     }
-                                } else if link.starts_with("https://")
-                                    || link.starts_with("http://")
-                                {
-                                    pending_url = Some(link);
-                                    nav.app.echo_message =
-                                        Some("Open link in browser? y/N".to_owned());
+                                } else if is_web_link(&link) {
+                                    ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
                                 } else {
                                     nav.app.echo_message =
                                         Some("Alt-click to open link externally".to_owned());
@@ -16360,8 +16410,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     mod meta_minus_quits {
         use super::super::{
-            file_info::FileInfo, override_quits, startup_input, url_prompt_answer, FileInfoAction,
-            KeyMode, Keymap, StartupInput, UrlPromptAnswer,
+            file_info::FileInfo, override_quits, startup_input, FileInfoAction, KeyMode, Keymap,
+            StartupInput,
         };
         use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -16481,11 +16531,10 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         }
 
         #[test]
-        fn at_the_browser_link_prompt() {
-            // The y/N prompt would cancel on the key, so the override runs first.
-            let key = meta_minus(KeyModifiers::ALT, KeyEventKind::Press);
-            assert_eq!(url_prompt_answer(&key), UrlPromptAnswer::Cancel);
-            assert_quits(&crate::mode::ORG_MODE, &[]);
+        fn in_the_confirmation_window() {
+            // The window keeps every key it does not bind, so the override
+            // must run first.
+            assert_quits(&crate::mode::ORG_MODE, &[KeyMode::Confirm]);
         }
 
         #[test]
@@ -16725,46 +16774,31 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     }
 
     #[test]
-    fn url_prompt_survives_the_click_release_and_pointer_motion() {
-        use super::{url_prompt_answer, UrlPromptAnswer};
-        use crossterm::event::Event;
-        let mouse = |kind| {
-            Event::Mouse(MouseEvent {
-                kind,
-                column: 3,
-                row: 4,
-                modifiers: KeyModifiers::NONE,
-            })
-        };
-        let key = |ch| Event::Key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
-        for kind in [
-            MouseEventKind::Up(MouseButton::Left),
-            MouseEventKind::Moved,
-            MouseEventKind::Drag(MouseButton::Left),
-        ] {
-            assert_eq!(url_prompt_answer(&mouse(kind)), UrlPromptAnswer::Keep);
-        }
-        assert_eq!(url_prompt_answer(&key('y')), UrlPromptAnswer::Open);
-        // `q` answers the prompt; it must not reach the quit binding.
-        assert_eq!(url_prompt_answer(&key('q')), UrlPromptAnswer::Cancel);
+    fn every_confirmation_answer_has_its_log_event_and_echo() {
+        use super::{confirmation_outcome, Answer, LinkEvent};
+        let url = "https://example.com/x";
         assert_eq!(
-            url_prompt_answer(&Event::Key(KeyEvent::new(
-                KeyCode::Char('y'),
-                KeyModifiers::CONTROL
-            ))),
-            UrlPromptAnswer::Cancel
+            confirmation_outcome(url, Answer::Yes, Some(Ok(()))),
+            (LinkEvent::Opened, format!("Opened {url}"))
+        );
+        let failed = std::io::Error::new(std::io::ErrorKind::NotFound, "no xdg-open");
+        assert_eq!(
+            confirmation_outcome(url, Answer::Yes, Some(Err(failed))),
+            (
+                LinkEvent::Failed("no xdg-open".to_owned()),
+                "Browser open failed: no xdg-open".to_owned()
+            )
         );
         assert_eq!(
-            url_prompt_answer(&mouse(MouseEventKind::Down(MouseButton::Left))),
-            UrlPromptAnswer::CancelAndHandle
+            confirmation_outcome(url, Answer::No, None),
+            (LinkEvent::Declined, "Browser link cancelled".to_owned())
         );
         assert_eq!(
-            url_prompt_answer(&mouse(MouseEventKind::ScrollDown)),
-            UrlPromptAnswer::CancelAndHandle
-        );
-        assert_eq!(
-            url_prompt_answer(&Event::Resize(80, 24)),
-            UrlPromptAnswer::KeepAndHandle
+            confirmation_outcome(url, Answer::TimedOut, None),
+            (
+                LinkEvent::TimedOut,
+                "Browser link cancelled: no answer in 5 s".to_owned()
+            )
         );
     }
 
