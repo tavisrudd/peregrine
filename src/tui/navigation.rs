@@ -1025,7 +1025,7 @@ impl Navigation {
         if let Some(view) = &mut self.source_view {
             view.set_echo_message(message);
         } else {
-            self.app.echo_message = Some(message);
+            self.app.echo_message = Some(message.into());
         }
     }
 
@@ -1488,7 +1488,7 @@ mod tests {
         file_link_target,
         file_picker::FilePicker,
         mark_picker::{open_mark_picker, preview_mark, Action as MarkPickerAction},
-        message_log::{self, MessageLog},
+        message_log::{self, EchoKind, MessageLog},
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
@@ -2162,7 +2162,7 @@ mod tests {
             panic!("the Org file is buried as a document");
         };
         assert_eq!(nav.app.echo_message, None);
-        nav.app.echo_message = Some("Link failed: missing.org".to_owned());
+        nav.app.echo_message = Some("Link failed: missing.org".to_owned().into());
 
         // A later link into the buried source view shows no old message.
         let line = format!("file:{}::line:5", files.rust.display());
@@ -3361,8 +3361,8 @@ mod tests {
             Leave::FORWARD,
         );
         assert!(nav.refresh_generated(&SessionData::with_log(&log)));
-        nav.app.echo_message = Some("Open link in browser? y/N".to_owned());
-        log.note_echo("Open link in browser? y/N");
+        nav.app.echo_message = Some("Open link in browser? y/N".to_owned().into());
+        log.note_echo("Open link in browser? y/N", EchoKind::Logged);
         assert!(nav.refresh_generated(&SessionData::with_log(&log)));
         assert!(nav.app.source.contains("Open link"), "{}", nav.app.source);
         assert_eq!(

@@ -6,6 +6,7 @@ use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceId};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
+use super::message_log::{Echo, EchoKind};
 use super::motion::{
     half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels, OutlineMotion,
     PointMotion, RecenterCycle, WindowRows,
@@ -988,7 +989,7 @@ pub(super) struct SourceView {
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
-    echo_message: Option<String>,
+    echo_message: Option<Echo>,
 }
 
 impl WithHeader for SourceView {
@@ -1415,7 +1416,7 @@ impl SourceView {
             visible_links: Vec::new(),
             hovered_link: None,
             pending_link: None,
-            echo_message: notice,
+            echo_message: notice.map(Echo::from),
         };
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
@@ -1751,7 +1752,7 @@ impl SourceView {
     fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
         let hit = self.link_hit_at(mouse);
         let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
-        let target = hit.map(|hit| hit.target.clone());
+        let target = hit.map(|hit| Echo::transient(hit.target.clone()));
         if hovered.is_some() || self.hovered_link.is_some() {
             self.echo_message = target;
         }
@@ -2013,7 +2014,7 @@ impl SourceView {
     }
 
     pub(super) fn set_echo_message(&mut self, status: String) {
-        self.echo_message = Some(status);
+        self.echo_message = Some(status.into());
     }
 
     pub(super) fn clear_echo_message(&mut self) {
@@ -2021,7 +2022,16 @@ impl SourceView {
     }
 
     pub(super) fn echo_message(&self) -> Option<&str> {
-        self.echo_message.as_deref().or(self.error.as_deref())
+        self.echo().map(|(text, _)| text)
+    }
+
+    /// The echo-area text with how the logger treats it; a load error is an
+    /// ordinary message.
+    pub(super) fn echo(&self) -> Option<(&str, EchoKind)> {
+        match &self.echo_message {
+            Some(echo) => Some((&**echo, echo.kind())),
+            None => self.error.as_deref().map(|text| (text, EchoKind::Logged)),
+        }
     }
 
     fn colored_source_line(&self, line: usize) -> String {
@@ -2744,7 +2754,7 @@ impl SourceView {
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('t') {
                     if let Some(message) = self.tree_unavailable_message() {
-                        self.echo_message = Some(message.to_owned());
+                        self.echo_message = Some(message.to_owned().into());
                     } else {
                         self.set_tree_only(true);
                         self.select_current_symbol();
@@ -2779,7 +2789,7 @@ impl SourceView {
                     && matches!(key.code, KeyCode::Left | KeyCode::Right)
                 {
                     if !self.set_child_folds(key.code == KeyCode::Right) {
-                        self.echo_message = Some("No nested symbols".to_owned());
+                        self.echo_message = Some("No nested symbols".to_owned().into());
                     }
                     return false;
                 }
@@ -3559,6 +3569,35 @@ mod tests {
     use super::super::preview::PreviewOptions;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    /// Hovering a link in a source buffer echoes its target as a transient
+    /// echo that the echo logger skips.
+    #[test]
+    fn a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log() {
+        let (mut view, _path) = open_ready(
+            "hover-log",
+            "rs",
+            "// See [[file:o.org][label]] then x\nfn a() {}\n",
+            None,
+        );
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        view.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: 9,
+            row: 1,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let (text, kind) = view.echo().expect("the hover echoes");
+        assert_eq!(text, "file:o.org");
+        assert_eq!(kind, EchoKind::Transient);
+        let mut log = crate::tui::message_log::MessageLog::default();
+        log.note_echo(text, kind);
+        assert_eq!(log.entries().count(), 0, "a hover adds nothing to *log*");
+        view.set_echo_message("No nested symbols".to_owned());
+        let (text, kind) = view.echo().unwrap();
+        log.note_echo(text, kind);
+        assert_eq!(log.entries().count(), 1);
+    }
 
     #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {

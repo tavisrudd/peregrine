@@ -87,7 +87,7 @@ use keymap::{
     Resolution as KeyResolution,
 };
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
-use message_log::{LinkEvent, MessageLog};
+use message_log::{Echo, EchoKind, LinkEvent, MessageLog};
 use motion::{
     entry_after, half_page, scroll_key_move, MotionOptions, Move, Moved, OutlineLevels,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
@@ -756,7 +756,7 @@ struct App {
     plain_lines: Vec<String>,
     links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
-    echo_message: Option<String>,
+    echo_message: Option<Echo>,
     /// The window's header line over this buffer's outline.
     header: HeaderLine,
     cursor: usize,
@@ -1458,7 +1458,7 @@ impl App {
                         .outline
                         .iter()
                         .find(|item| item.offset == offset)
-                        .map(|item| item.path.clone());
+                        .map(|item| Echo::transient(item.path.clone()));
                     (true, changed)
                 } else {
                     (false, changed)
@@ -1534,7 +1534,7 @@ impl App {
 
     fn enter_tree(&mut self) {
         if self.outline.is_empty() {
-            self.echo_message = Some("No outline for this file".to_owned());
+            self.echo_message = Some("No outline for this file".to_owned().into());
             return;
         }
         self.set_tree_search(None);
@@ -3757,7 +3757,7 @@ impl App {
     /// the heading at point; see [`App::child_folds`].
     fn set_child_folds(&mut self, fold: bool) {
         let Some(folded) = self.child_folds(self.outline_index_at_cursor(), fold) else {
-            self.echo_message = Some("No child headings".to_owned());
+            self.echo_message = Some("No child headings".to_owned().into());
             return;
         };
         self.apply_folds(folded);
@@ -4409,10 +4409,10 @@ impl App {
                 // A click is a position too: the hover follows it.
                 self.update_hover(mouse);
                 if let Some(target) = link {
-                    self.echo_message = Some(match self.follow_link(&target) {
+                    self.echo_message = Some(Echo::from(match self.follow_link(&target) {
                         Ok(()) => format!("Opened {target}"),
                         Err(error) => format!("Link failed: {error}"),
-                    });
+                    }));
                     return true;
                 }
                 self.echo_message = None;
@@ -4478,7 +4478,7 @@ impl App {
     fn update_hover(&mut self, mouse: MouseEvent) -> bool {
         let hit = self.link_hit_at(mouse);
         let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
-        let next = hit.map(|hit| hit.target.clone());
+        let next = hit.map(|hit| Echo::transient(hit.target.clone()));
         let changed = self.echo_message != next || self.hovered_link != hovered;
         self.echo_message = next;
         self.hovered_link = hovered;
@@ -7186,7 +7186,7 @@ fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option
     match (source_view, message) {
         (Some(view), Some(message)) => view.set_echo_message(message),
         (Some(view), None) => view.clear_echo_message(),
-        (None, message) => app.echo_message = message,
+        (None, message) => app.echo_message = message.map(Echo::from),
     }
 }
 
@@ -8474,17 +8474,21 @@ fn run_core(
             }
             last_echo_path = Some(nav.current_path.clone());
         }
-        if let Some(status) = echo_notice
+        if let Some((status, kind)) = echo_notice
             .as_ref()
-            .map(|(message, _)| message.as_str())
+            .map(|(message, _)| (message.as_str(), EchoKind::Logged))
             .or_else(|| match &overlay {
-                Overlay::FilePicker(picker) => picker.echo(),
+                Overlay::FilePicker(picker) => picker.echo().map(|text| (text, EchoKind::Logged)),
                 _ => None,
             })
-            .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
-            .or(nav.app.echo_message.as_deref())
+            .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo))
+            .or(nav
+                .app
+                .echo_message
+                .as_ref()
+                .map(|echo| (&**echo, echo.kind())))
         {
-            messages.note_echo(status);
+            messages.note_echo(status, kind);
         }
         if nav.refresh_generated(&session_data(&messages, &keymap, nav.major_mode())) {
             frame_timer.log_refreshed();
@@ -8905,7 +8909,7 @@ fn run_core(
                         }
                         nav.app.loading = None;
                         nav.app.echo_message =
-                            Some("Could not finish loading this file".to_owned());
+                            Some("Could not finish loading this file".to_owned().into());
                         redraw = true;
                         continue;
                     }
@@ -9294,7 +9298,7 @@ fn run_core(
                             overlay = Overlay::Xref(picker);
                         } else {
                             nav.app.echo_message =
-                                Some("Definition search needs a source buffer".to_owned());
+                                Some("Definition search needs a source buffer".to_owned().into());
                         }
                         redraw = true;
                         continue;
@@ -9765,7 +9769,7 @@ fn run_core(
             {
                 match open_mark_picker(&mut nav, source, screen.height, MarkRing::Global) {
                     Ok(picker) => overlay = Overlay::MarkPicker(Box::new(picker)),
-                    Err(message) => nav.app.echo_message = Some(message),
+                    Err(message) => nav.app.echo_message = Some(message.into()),
                 }
                 redraw = true;
                 continue;
@@ -9912,10 +9916,11 @@ fn run_core(
                     if let Some(link) = nav.app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
                             messages.push_link(&link, LinkEvent::Editor);
-                            nav.app.echo_message = Some(match nav.app.follow_link(&link) {
-                                Ok(()) => format!("Opened {link}"),
-                                Err(error) => format!("Link failed: {error}"),
-                            });
+                            nav.app.echo_message =
+                                Some(Echo::from(match nav.app.follow_link(&link) {
+                                    Ok(()) => format!("Opened {link}"),
+                                    Err(error) => format!("Link failed: {error}"),
+                                }));
                             redraw = true;
                             continue;
                         }
@@ -9949,7 +9954,8 @@ fn run_core(
                                         nav.app.update_hover(mouse);
                                     }
                                     Err(error) => {
-                                        nav.app.echo_message = Some(format!("Link failed: {error}"))
+                                        nav.app.echo_message =
+                                            Some(format!("Link failed: {error}").into())
                                     }
                                 }
                                 redraw = true;
@@ -9963,7 +9969,7 @@ fn run_core(
                                 continue;
                             }
                             Err(error) => {
-                                nav.app.echo_message = Some(format!("Link failed: {error}"));
+                                nav.app.echo_message = Some(format!("Link failed: {error}").into());
                                 redraw = true;
                                 continue;
                             }
@@ -9993,7 +9999,7 @@ fn run_core(
                                     ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
                                 } else {
                                     nav.app.echo_message =
-                                        Some("Alt-click to open link externally".to_owned());
+                                        Some("Alt-click to open link externally".to_owned().into());
                                 }
                                 redraw = true;
                                 continue;
@@ -11050,7 +11056,7 @@ mod tests {
     #[test]
     fn open_notice_is_in_echo_row_and_navigation_clears_it() {
         let mut app = App::new("* Heading\n", Path::new("note.org"), 40, 3);
-        app.echo_message = Some("Could not open file".to_owned());
+        app.echo_message = Some("Could not open file".to_owned().into());
         assert!(!strip_ansi(&app.modeline(40)).contains("Could not open"));
         let mut frame = frame_of(&["header", "modeline"], 40, 3);
         super::draw_echo_area(&mut frame, None, Some("Opened notes/example.org"), None);
@@ -15194,6 +15200,35 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(app.echo_message.as_deref(), Some("#second"));
     }
 
+    /// Hovering a link echoes its target as a transient echo, which the
+    /// echo logger skips; an ordinary echo still logs.
+    #[test]
+    fn a_hover_echo_in_an_org_buffer_is_transient_and_stays_out_of_the_log() {
+        let mut log = super::message_log::MessageLog::default();
+        let mut app = App::new(
+            "* Root\nSee [[#a][label]].\n<<a>>\n",
+            Path::new("h.org"),
+            80,
+            18,
+        );
+        let hit = app.links[0].clone();
+        assert!(app.mouse(MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: hit.start as u16,
+            row: (hit.row + HEADER_ROWS) as u16,
+            modifiers: KeyModifiers::NONE,
+        }));
+        let echo = app.echo_message.as_ref().expect("the hover echoes");
+        assert_eq!(&**echo, "#a");
+        assert_eq!(echo.kind(), super::message_log::EchoKind::Transient);
+        log.note_echo(&echo.to_string(), echo.kind());
+        assert_eq!(log.entries().count(), 0, "a hover adds nothing to *log*");
+
+        let ordinary = super::message_log::Echo::from("No child headings".to_owned());
+        log.note_echo(&ordinary, ordinary.kind());
+        assert_eq!(log.entries().count(), 1);
+    }
+
     #[test]
     fn bracketed_pandoc_link_label_targets_the_whole_link() {
         let source = "* Proof\nSee [[#eq:sample][[eq:sample]]].\n";
@@ -15265,11 +15300,11 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         for event in &events {
             assert_eq!(app.link_at(*event).as_deref(), Some(target));
         }
-        app.echo_message = Some("Link failed: target missing".to_owned());
+        app.echo_message = Some("Link failed: target missing".to_owned().into());
         for event in events {
             assert!(app.mouse(event));
             assert_eq!(app.echo_message.as_deref(), Some(target));
-            app.echo_message = Some("Link failed: target missing".to_owned());
+            app.echo_message = Some("Link failed: target missing".to_owned().into());
         }
     }
 
@@ -17227,7 +17262,10 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .org_source()
             .contains("Duplicate Org ID \"x\" in 2 files"));
         // The event loop notes the echo text it shows; no INFO copy follows.
-        messages.note_echo(nav.app.echo_message.as_deref().unwrap());
+        messages.note_echo(
+            nav.app.echo_message.as_deref().unwrap(),
+            super::message_log::EchoKind::Logged,
+        );
         assert_eq!(messages.entries().count(), 1);
     }
 

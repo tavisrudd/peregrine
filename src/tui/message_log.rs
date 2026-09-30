@@ -114,6 +114,60 @@ pub(super) struct LogEntry {
     pub(super) kind: EntryKind,
 }
 
+/// How the echo logger treats an echo-area message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EchoKind {
+    /// Recorded in `*log*` once while it stays on screen.
+    Logged,
+    /// Shown but never recorded, such as the target a hovered link echoes.
+    Transient,
+}
+
+/// A message in the echo area: its text and whether the logger records it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Echo {
+    text: String,
+    kind: EchoKind,
+}
+
+impl Echo {
+    /// A message shown but not logged, as a hover echo is.
+    pub(super) fn transient(text: String) -> Self {
+        Self {
+            text,
+            kind: EchoKind::Transient,
+        }
+    }
+
+    pub(super) fn kind(&self) -> EchoKind {
+        self.kind
+    }
+}
+
+impl From<String> for Echo {
+    /// An ordinary message: logged.
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            kind: EchoKind::Logged,
+        }
+    }
+}
+
+impl std::fmt::Display for Echo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::ops::Deref for Echo {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
 /// The session's `*log*`, bounded to the most recent [`LOG_LIMIT`] entries.
 #[derive(Default)]
 pub(crate) struct MessageLog {
@@ -145,8 +199,9 @@ impl MessageLog {
     }
 
     /// Records the message on screen in the echo area, once while it stays.
-    pub(super) fn note_echo(&mut self, text: &str) {
-        if text != self.last_notice {
+    /// A [`EchoKind::Transient`] message is left out.
+    pub(super) fn note_echo(&mut self, text: &str, kind: EchoKind) {
+        if kind == EchoKind::Logged && text != self.last_notice {
             self.push(text.to_owned());
         }
     }
@@ -354,7 +409,7 @@ fn guessed_level(text: &str) -> Level {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntryKind, Level, MessageLog, LOG_LIMIT};
+    use super::{EchoKind, EntryKind, Level, MessageLog, LOG_LIMIT};
     use std::path::{Path, PathBuf};
 
     /// The log's Org text with each `HH:MM:SS.mmm` stamp replaced by `T`.
@@ -475,9 +530,9 @@ mod tests {
     #[test]
     fn repeated_notices_are_recorded_once_and_the_log_is_bounded() {
         let mut log = MessageLog::default();
-        log.note_echo("Opening x.rs…");
+        log.note_echo("Opening x.rs…", EchoKind::Logged);
         log.push("Opening x.rs…".to_owned());
-        log.note_echo("Opening x.rs…");
+        log.note_echo("Opening x.rs…", EchoKind::Logged);
         assert_eq!(log.entries().count(), 1);
         for index in 0..LOG_LIMIT + 5 {
             log.push(format!("Opened {index}.org"));
@@ -641,7 +696,7 @@ mod tests {
             },
         });
         // A notice already shown is not repeated after the report.
-        log.note_echo("Opened a.org");
+        log.note_echo("Opened a.org", EchoKind::Logged);
         assert_eq!(
             untimed(&log),
             "#+TODO: INFO WARN PERF ERROR | DONE\n\

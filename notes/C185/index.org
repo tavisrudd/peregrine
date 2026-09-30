@@ -43,10 +43,15 @@ their own since C47.
 - Gate: hovering links adds nothing to =*log*=; other echo messages still
   log; a test.
 
-* TODO Keep hover echoes out of the log
+* DONE Keep hover echoes out of the log
 :PROPERTIES:
 :ID:       org:01a0f0c3-f9b9-7a9b-8084-ea8802a0789c
 :ADDED:    [2026-09-29 Tue 22:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:45] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Mark hover echoes as transient in the echo type and skip them when logging.
