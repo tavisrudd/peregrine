@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C224
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C213 review: anchor hits use order-based matching in wrapped table cells
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f35c-aec2-7a9d-bb0d-e6652c47d4ba
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+#+title: C224 — Anchors in wrapped table rows
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f35c-aeca-78a6-9e8f-4ab7fbbdd073
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+In a wrapped table row an anchor (=<<x>>=) hit can land on another cell's
+anchor. Link hits in wrapped table rows now follow the cell that drew them
+(=TableRowLinks= in =src/tui.rs=, from [[file-rev:0e8e441:notes/C213/index.org][C213]]),
+but anchor hits still pair drawn anchor faces with a line's anchors in
+order, and a wrapped row draws its cells side by side.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f35c-aecf-7dff-b633-16dbdbf5e7d4
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+- Allowed paths: anchor hits in =src/tui.rs= (=link_hits=), their tests.
+- Gate: every anchor in a wrapped table row maps to its own target; a
+  regression test at 100 and 54 columns. Moot if [[file-rev:ccef8f4:notes/C217/index.org][C217]]
+  lands first and takes hits from the drawn links.
+
+* TODO Anchors by cell
+:PROPERTIES:
+:ID:       org:01a0f35c-aed4-74f9-bdc1-fd775f5f4971
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+Match an anchor face to its cell's anchors, through the same per-cell state as links.

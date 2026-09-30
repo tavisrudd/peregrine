@@ -43,3 +43,7 @@ row starts, plain rows and the drawn links.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 Row starts and the plain arena replace the split and strip; link hits come from the drawn links.
+
+Delete =TableRowLinks= in =src/tui.rs= (the per-cell link matching from
+C213) once hits come from the drawn links; C213's test
+=wrapped_table_row_links_open_their_own_targets= must still pass.

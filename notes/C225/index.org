@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C225
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C214 tmux check: M-x outline-toggle-ids says Tree IDs on but no IDs appear; tree showed *● Child
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f35c-b07e-7f89-af25-ed6d67304bb8
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+#+title: C225 — Tree IDs toggle shows nothing
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f35c-b085-7483-9871-40b724e08813
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+In the running viewer, =M-x outline-toggle-ids= echoes "Tree IDs on" but
+the tree shows no IDs, on the installed build and on main, even on a plain
+file with no hidden headings. =--tree= prints the IDs, and the unit test
+passes only because it calls =fit_active_view= by hand. The same tree
+screenshot showed a row drawn as =*● Child=, a stray star before the
+bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux check.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f35c-b08a-7576-a5da-af6a082af5e7
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+- Allowed paths: the tree view and =outline-toggle-ids= in =src/tui.rs=,
+  their tests.
+- Gate: IDs appear in the tree after the toggle, in tmux at 100 and 54
+  columns; the star before the bullet explained and fixed or carded; a
+  test that drives the toggle the way the event loop does.
+
+* TODO Reproduce and fix the toggle
+:PROPERTIES:
+:ID:       org:01a0f35c-b08f-7000-8c16-5963869d90ae
+:ADDED:    [2026-09-30 Wed 10:28]
+:END:
+
+Reproduce in tmux on a small Org file with IDs; find why the toggle's redraw drops them.

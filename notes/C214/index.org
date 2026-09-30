@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C214
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: found comparing the fused outline with the viewer
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 10:23]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+- Card state STARTED → DONE [2026-09-30 Wed 10:29]
+  Note: Fixed in 09288f0
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
