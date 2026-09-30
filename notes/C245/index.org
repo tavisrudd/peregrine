@@ -1,0 +1,44 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C245
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C242: a \| b in a Markdown table cell renders as a \ | b and splits the cell
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f451-96dc-7148-b6d1-fce2e0eefbbc
+:ADDED:    [2026-09-30 Wed 14:56]
+:END:
+#+title: C245 — Escaped pipe in Markdown table cells
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f451-96e4-716f-9d61-954439b678e8
+:ADDED:    [2026-09-30 Wed 14:56]
+:END:
+
+An escaped pipe inside a Markdown table cell (=a \| b=) renders as
+=a \ | b= in both =--plain= and =--pretty=: the Markdown projection skips
+the escaped pipe, and the Org table then splits the cell at it. Found by
+[[file-rev:b8230c2:notes/C242/index.org][C242]]; no tracked file has one yet.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f451-96e9-73e4-9505-d17530fbc284
+:ADDED:    [2026-09-30 Wed 14:56]
+:END:
+
+- Allowed paths: the Markdown table projection in =src/document.rs=, table
+  rows in =src/render/table.rs=, their tests.
+- Gate: =| a \| b | c |= keeps =a | b= in one cell in every mode
+  (=--plain= shows =a \| b=); a test per mode.
+
+* TODO Escaped pipes stay in their cell
+:PROPERTIES:
+:ID:       org:01a0f451-f83d-79ad-a5b8-290590c2d910
+:ADDED:    [2026-09-30 Wed 14:56]
+:END:
+Project an escaped pipe so the Org table does not split on it.
