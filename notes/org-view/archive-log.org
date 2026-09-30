@@ -137,6 +137,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 10:29] [[file-rev:69254c1:notes/C213/index.org][C213]] — Fixed in 0e8e441
 - [2026-09-30 Wed 10:29] [[file-rev:69254c1:notes/C214/index.org][C214]] — Fixed in 09288f0
 - [2026-09-30 Wed 10:54] [[file-rev:033edd9:notes/C215/index.org][C215]] — Fixed in f3b1d55
+- [2026-09-30 Wed 11:26] [[file-rev:5e31e87:notes/C42/index.org][C42]] — Fixed in bc843b8, b019ac7
 * meta
 :PROPERTIES:
 :LANE:     org-view
