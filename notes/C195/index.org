@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C195
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C177 agent 2026-09-29: unfold_on_mark_key rewrites b to RET after keymap lookup, so it toggles a fold during a render on the UI thread
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f10c-d9d1-7c98-91fc-5671e00a313a
+:ADDED:    [2026-09-29 Tue 23:42]
+:END:
+#+title: C195 — b on a folded heading bypasses the stage wait
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f10c-d9d9-7c00-81e8-f3223c473909
+:ADDED:    [2026-09-29 Tue 23:42]
+:END:
+
+Found by the C177 agent. Since C177, commands that change folds,
+drawers or narrowing wait for a running background render
+(=Command::changes_visibility=, =Navigation::stage_wait=). But =b= on a
+folded heading is rewritten to =RET= after the keymap lookup
+(=unfold_on_mark_key=), so it skips the wait and toggles the fold
+directly during a render, redrawing the whole buffer on the UI thread.
+Rewriting a key after lookup is also outside the keymap model: the
+behaviour should be a command.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f10c-d9de-7652-a6fd-8870280d7051
+:ADDED:    [2026-09-29 Tue 23:42]
+:END:
+
+- Allowed paths: =unfold_on_mark_key= and the =b= binding in
+  =src/tui.rs= and =src/tui/keymap.rs=, tests.
+- Gate: =b= on a folded heading is a named command (or =pop-to-mark= asks
+  the fold question itself) that goes through the stage wait; a test
+  with a render running.
+
+* TODO b through the keymap
+:PROPERTIES:
+:ID:       org:01a0f10c-d9e3-7eaf-a311-692d2efc4443
+:ADDED:    [2026-09-29 Tue 23:42]
+:END:
+
+Replace the post-lookup rewrite with a command that respects the wait.
