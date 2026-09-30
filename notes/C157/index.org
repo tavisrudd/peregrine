@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C157
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: a theme picker that updates the UI and visible buffer live while scrolling choices; sparse theme overlays stacked on the current theme; no runtime cost once chosen (composited to a flat lookup)
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f001-7119-7433-ab0b-82de512adcef
+:ADDED:    [2026-09-29 Tue 18:50]
+:END:
+#+title: C157 — Theme picker and overlays
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f001-711f-77dd-bc49-54e3d373344b
+:ADDED:    [2026-09-29 Tue 18:50]
+:END:
+
+User requests 2026-09-29:
+
+- "a theme picker menu that updates the current UI and visible buffer on
+  the fly as I scroll through the choices";
+- "sparse theme overlays which can be stacked on top of whatever the
+  current underlying theme is";
+- "without a runtime cost after the choice is made and the themes are
+  composited to a flat lookup".
+
+C156 builds the model: every colour a named face; themes and overlays as
+sparse face maps; the active stack (base plus overlays) composited once
+into a flat resolved table with a generation; caches keyed by the
+generation. This card adds the UI on top: a picker (=M-x load-theme=, like
+Emacs) over the available themes whose selection previews live by
+swapping the flat table (Esc/=C-g= restores the previous stack, =RET=
+keeps it), and a way to toggle overlays on the stack (=M-x enable-theme=
+/ =disable-theme=, or a second picker with checkmarks). The chosen stack
+persists for the next start.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f001-7123-74d0-a1bb-45c2a4b4297b
+:ADDED:    [2026-09-29 Tue 18:50]
+:END:
+
+- Starts after C156.
+- Allowed paths: a theme picker module under =src/tui/=, =src/tui/keymap.rs=
+  (commands), =src/tui/preview.rs= only if the picker shares its restore
+  rules, the theme loading from C156, =README.md=, tests.
+- Gate: scrolling the picker recolours the UI and the visible buffer on
+  the next frame; Esc restores exactly; overlays stack and unstack; the
+  choice persists; after the choice, frame cost equals a fixed theme
+  (=bench_ab.py= scroll harness); picker checks per
+  =notes/file-picker-regression-2026-09-28.md=; tmux screenshots of two
+  themes and an overlay.
+
+* TODO Picker and overlay stack
+:PROPERTIES:
+:ID:       org:01a0f001-7128-7e6e-9dd3-56a7249ef635
+:ADDED:    [2026-09-29 Tue 18:50]
+:END:
+
+A load-theme picker with live preview, overlay toggles, persistence.
