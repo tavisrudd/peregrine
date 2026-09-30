@@ -1205,8 +1205,17 @@
       "last": 145,
       "purpose": "One hover state",
       "sequence": 134
+    },
+    {
+      "count": 1,
+      "first": 146,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 146,
+      "purpose": "Spacing in the help buffer",
+      "sequence": 135
     }
   ],
-  "next_id": 146,
+  "next_id": 147,
   "schema": "codex-task-id-allocations-v1"
 }
