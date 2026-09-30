@@ -2,16 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C170
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: at the start of the next session, a Sonnet sub creates more examples/ for various features and an examples/readme.org index
-:CREATED_BY: Claude-Code
+:CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0f044-1d68-7323-b97f-fb7be92e672f
 :ADDED:    [2026-09-29 Tue 20:03]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 20:58]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 21:06]
+  Note: Examples and index in 167fba1, 6b1697d
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
