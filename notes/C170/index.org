@@ -12,7 +12,7 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 20:58]
-  Agent: Claude Code
+  Agent: opus-5.5, effort low
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 #+title: C170 — Feature examples
