@@ -33,6 +33,26 @@ biggest source is =clip_ansi=, once per visible row; others are
 =src/tui/alloc_regression.rs=; the goal is zero, per =performance.org=
 invariant 5.
 
+
+Measured again on 2026-09-29 at d798a5d, after the cell canvas (C46), with
+a temporary tracing allocator over the tests in =src/tui/alloc_regression.rs=
+(=FRAMES= of 20 each):
+
+| Case                            | Allocations | Sources                            |
+|---------------------------------+-------------+------------------------------------|
+| Document, unchanged, 100×30     |         220 | modeline: 11 per frame             |
+| Document, paging, 100×30        |         303 | modeline 220, header layout 83     |
+| Document, unchanged, 54×30      |         200 | modeline: 10 per frame             |
+| Document, paging, 54×30         |         266 | modeline 200, header layout 66     |
+| Source view, arrows, 100×30     |         200 | modeline: 10 per frame             |
+
+=clip_ansi=, =paint_background_line=, =breadcrumb_layout=,
+=App::breadcrumb_segments= and =header_breadcrumb_segments= no longer
+exist: rows are decoded into the canvas, and the breadcrumb is the header
+line's (=src/tui/header_line.rs=). The closure in =App::draw= is the header
+line's draw. =SourceView::request_visible= no longer allocates once the
+chunks near the screen are cached.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ec17-734d-7063-a67a-3a7528966a24
@@ -51,10 +71,16 @@ invariant 5.
 - The warm-redraw ceilings in =src/tui/alloc_regression.rs= drop to zero, or
   each remaining allocation is recorded as debt in =performance.org=.
 
-* TODO Row clipping without allocation
+* DONE Row clipping without allocation
 :PROPERTIES:
 :ID:       org:01a0ec18-607e-7472-a92f-b188e78922e2
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:44] \\
+  Nothing left: the C46 cell canvas removed clip_ansi and paint_background_line; rows allocate nothing.
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the per-row allocation in =clip_ansi= and =paint_background_line=,
