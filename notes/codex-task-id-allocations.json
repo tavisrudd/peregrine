@@ -1367,8 +1367,17 @@
       "last": 163,
       "purpose": "The core namespace",
       "sequence": 152
+    },
+    {
+      "count": 1,
+      "first": 164,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 164,
+      "purpose": "Every named command in M-x",
+      "sequence": 153
     }
   ],
-  "next_id": 164,
+  "next_id": 165,
   "schema": "codex-task-id-allocations-v1"
 }
