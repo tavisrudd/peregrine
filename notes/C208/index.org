@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C208
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   user request 2026-09-30: C205 bench showed Markdown +3-6% instructions from the code face
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:ID:       org:01a0f2b4-bb7b-78ad-ab28-deb03c4cfa73
+:ADDED:    [2026-09-30 Wed 07:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 07:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+:END:
+#+title: C208 — Markdown code span colouring cost
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f2b4-bb83-7899-8f3b-2c6565fcc234
+:ADDED:    [2026-09-30 Wed 07:25]
+:END:
+
+[[file-rev:5f60fe3:notes/C205/index.org][C205]] gave Markdown code spans the
+code face; its =bench_ab.py= receipt showed Markdown =--print= +3 to +6 per
+cent instructions. Related: [[file-rev:5f60fe3:notes/C17/index.org][C17]]
+(Markdown inline code face, which C205 delivered) and
+[[file-rev:5f60fe3:notes/C34/index.org][C34]] (large print cost).
+
+Measured on README.md repeated 20 times (=~/.cache/org-view/c208/big.md=),
+coloured =--print= at 100 columns, HEAD against HEAD with only the code
+face removed: +45 M instructions (5.8 per cent), about 2,700 per code span,
++18 branch misses per span, cycles within 1 per cent. The face itself is
+about 22 escape bytes per span; the cost is every later pass over those
+bytes. Callgrind placed it in the reflow: =Paragraph::append= counting
+words, =wrap_rows= measuring the whole line, then =Words=, =visible_width=
+per word and =update_active_sgr= (a =str::find= substring searcher per
+styled word), a =String= per wrapped row copied into the output, and the
+document-sized output growing by doubling, then copied once more and
+scanned four times for its line count.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f2b4-bb88-730b-9a84-c5f28f41d4db
+:ADDED:    [2026-09-30 Wed 07:25]
+:END:
+
+- Allowed paths: the reflow and output assembly in =src/render.rs=, its
+  tests, =performance.org=.
+- Gate: output byte-identical to the control; an allocation regression for
+  the reused wrap arena; =bench_ab.py= receipt.
+
+* TODO Fused reflow pass
+:PROPERTIES:
+:ID:       org:01a0f2b4-bb8d-773a-b01b-c491ef0ad0fe
+:ADDED:    [2026-09-30 Wed 07:25]
+:END:
+
+One word scan measures each word's width, notes escapes and counts the
+line's columns, so the fit check, per-word widths and the escape probe share
+it. Rows are written straight into the output as ranges of a reused
+=WrapRows= arena; a paragraph maps rows to source lines by word offsets
+instead of counting words on append. The output and its row maps are
+reserved from the source size, and the trailing newline is fixed in place.
+
+SIMD: words average a few bytes, so a vector search inside the word loop
+does not pay; the remaining whole-text scans (newline count, the tab probe
+of a short line) already compile to vector loops.
+
+* TODO =retain-bin.sh= hashes a directory symlink
+:PROPERTIES:
+:ID:       org:01a0f2c1-8e60-7e1f-b949-1540a77b22cd
+:ADDED:    [2026-09-30 Wed 07:39]
+:END:
+
+With an untracked lane symlink such as =notes/org-view/active/C208=,
+=scripts/retain-bin.sh --tree= fails: =sha256sum: ... Is a directory= (line
+75 hashes untracked paths). Worked around by committing the card first.
