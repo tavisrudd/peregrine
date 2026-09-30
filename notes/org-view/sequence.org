@@ -12,6 +12,7 @@ cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
 - [[file-rev:2475bc2:notes/C170/index.org][C170]] — Feature examples (user request: first in the next session, Sonnet sub).
+- [[file-rev:d5e5e38:notes/C171/index.org][C171]] — Emoji width in example blocks (C67 follow-up, user report).
 - [[file-rev:414d5f0:notes/C94/index.org][C94]] — Plain source rows after a jump (frame invariant 2).
 - [[file-rev:515a7ec:notes/C66/index.org][C66]] — Link labels in source comments (user report, after C46).
 - [[file-rev:39dca9c:notes/C47/index.org][C47]] — Modal confirmation for opening links.
