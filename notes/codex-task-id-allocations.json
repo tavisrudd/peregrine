@@ -1556,8 +1556,17 @@
       "last": 184,
       "purpose": "? opens a buffer picker instead of help",
       "sequence": 173
+    },
+    {
+      "count": 1,
+      "first": 185,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 185,
+      "purpose": "Hover echoes fill the message log",
+      "sequence": 174
     }
   ],
-  "next_id": 185,
+  "next_id": 186,
   "schema": "codex-task-id-allocations-v1"
 }
