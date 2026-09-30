@@ -647,7 +647,9 @@ impl Keymap {
         self.pending.clear();
     }
 
-    pub(super) fn which_key(&self) -> Option<String> {
+    /// The which-key hint for the pending prefix, at most `width` columns:
+    /// whole entries only, with a trailing `…` when some do not fit.
+    pub(super) fn which_key(&self, width: usize) -> Option<String> {
         if self.pending.is_empty() {
             return None;
         }
@@ -705,7 +707,7 @@ impl Keymap {
             })
             .collect();
         choices.sort();
-        Some(format!("{prefix} →  {}", choices.join("   ·   ")))
+        Some(fit_which_key(&format!("{prefix} →  "), &choices, width))
     }
 
     /// The command `key` runs from the override scope, whatever mode,
@@ -1232,14 +1234,56 @@ impl KeyChord {
                 out.push_str(&format!("<f{number}>"));
                 return out;
             }
-            other => {
-                out.push_str(&format!("<{other:?}>").to_ascii_lowercase());
-                return out;
-            }
+            KeyCode::Insert => "<insert>",
+            KeyCode::Delete => "<delete>",
+            KeyCode::Null => "C-@",
+            KeyCode::CapsLock => "<caps-lock>",
+            KeyCode::ScrollLock => "<scroll-lock>",
+            KeyCode::NumLock => "<num-lock>",
+            KeyCode::PrintScreen => "<print>",
+            KeyCode::Pause => "<pause>",
+            KeyCode::Menu => "<menu>",
+            KeyCode::KeypadBegin => "<kp-begin>",
+            KeyCode::Media(_) => "<media>",
+            KeyCode::Modifier(_) => "<modifier>",
         };
         out.push_str(name);
         out
     }
+}
+
+/// `head` then as many whole `entries` as fit in `width` columns, and `…`
+/// when some were left out (or the first does not fit).
+fn fit_which_key(head: &str, entries: &[String], width: usize) -> String {
+    const SEPARATOR: &str = "   ·   ";
+    const ELLIPSIS: &str = "…";
+    let total: usize = super::visible_width(head)
+        + entries
+            .iter()
+            .map(|e| super::visible_width(e))
+            .sum::<usize>()
+        + super::visible_width(SEPARATOR) * entries.len().saturating_sub(1);
+    if total <= width {
+        return format!("{head}{}", entries.join(SEPARATOR));
+    }
+    let mut out = head.to_owned();
+    let mut used = super::visible_width(head);
+    for (index, entry) in entries.iter().enumerate() {
+        let separator = if index == 0 { "" } else { SEPARATOR };
+        let next = used + super::visible_width(separator) + super::visible_width(entry);
+        // Keep room for the ellipsis after this entry.
+        if next + super::visible_width(SEPARATOR) + super::visible_width(ELLIPSIS) > width
+            && index + 1 < entries.len()
+            || next > width
+        {
+            break;
+        }
+        out.push_str(separator);
+        out.push_str(entry);
+        used = next;
+    }
+    out.push_str(ELLIPSIS);
+    out
 }
 
 /// The order key sequences are listed in: shorter sequences first, then
@@ -1325,6 +1369,7 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
 mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
+    use crate::tui::visible_width;
 
     #[test]
     fn shifted_csi_u_text_keeps_printed_characters() {
@@ -1510,7 +1555,7 @@ mod tests {
             Resolution::Prefix
         );
         assert_eq!(map.feed(meta_minus), Resolution::Command(Command::Quit));
-        assert!(map.which_key().is_none());
+        assert!(map.which_key(200).is_none());
         assert_eq!(
             map.where_is(Scope::Override, Command::Quit),
             vec!["M--".to_owned()]
@@ -2113,7 +2158,7 @@ mod tests {
         }
         // The prefix names its choices.
         feed(&mut map, KeyCode::Char('f'));
-        let hint = map.which_key().unwrap();
+        let hint = map.which_key(200).unwrap();
         assert!(hint.contains("0/1/2/3/4/5 levels"), "{hint}");
         assert!(hint.contains("more levels"), "{hint}");
         assert!(hint.contains("<down>/<left> fewer levels"), "{hint}");
@@ -2154,6 +2199,46 @@ mod tests {
     }
 
     #[test]
+    fn key_labels_use_emacs_names() {
+        let label = |code| KeyChord::from(KeyEvent::new(code, KeyModifiers::NONE)).label();
+        assert_eq!(label(KeyCode::F(7)), "<f7>");
+        assert_eq!(label(KeyCode::Insert), "<insert>");
+        assert_eq!(label(KeyCode::Delete), "<delete>");
+        assert_eq!(label(KeyCode::Menu), "<menu>");
+        assert_eq!(label(KeyCode::Pause), "<pause>");
+    }
+
+    #[test]
+    fn which_key_keeps_whole_entries_at_every_width() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[], &[]);
+        map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        let full = map.which_key(200).unwrap();
+        assert!(!full.contains('…'), "{full}");
+        let entries: Vec<&str> = full.split_once("→  ").unwrap().1.split("   ·   ").collect();
+        for width in [100, 54, 30, 12, 6, 1, 0] {
+            let hint = map.which_key(width).unwrap();
+            let shown = hint.split_once("→  ").map_or("", |(_, rest)| rest);
+            for part in shown
+                .trim_end_matches('…')
+                .split("   ·   ")
+                .filter(|p| !p.is_empty())
+            {
+                assert!(entries.contains(&part), "cut entry {part:?} in {hint:?}");
+            }
+            if width >= 30 {
+                assert!(visible_width(&hint) <= width, "{width}: {hint:?}");
+                assert_eq!(
+                    hint.ends_with('…'),
+                    width < visible_width(&full),
+                    "{hint:?}"
+                );
+            }
+        }
+        assert!(map.which_key(54).unwrap().contains("b marked buffers"));
+    }
+
+    #[test]
     fn which_key_lists_every_key_that_feed_accepts_after_a_prefix() {
         let mut map = Keymap::document_defaults();
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "x z", Command::Quit)
@@ -2163,7 +2248,7 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             Resolution::Prefix
         );
-        let hint = map.which_key().unwrap();
+        let hint = map.which_key(200).unwrap();
         assert!(hint.contains("z quit"), "{hint}");
         assert!(hint.contains("f project file"), "{hint}");
         assert_eq!(
