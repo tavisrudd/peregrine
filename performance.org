@@ -490,7 +490,9 @@ diagnostic figures, not a terminal frame-latency claim.
   citing them.
 - The allocation regressions in =src/tui/alloc_regression.rs= count UI-thread
   allocations after warm-up. =ScreenPresenter::present= repainting a warm
-  frame allocates nothing, and the test asserts zero. The draw calls above it
+  frame allocates nothing, and the test asserts zero; so does the
+  current-line highlight (=src/tui/current_line.rs=), decided once per frame
+  and filled on point's row. The draw calls above it
   still allocate, and their tests assert the measured count as a ceiling;
   the constants in =src/tui/alloc_regression.rs= are the current figures.
   Both warm-ups wait for background highlighting (source block highlight

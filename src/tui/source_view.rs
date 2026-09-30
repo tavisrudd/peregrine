@@ -16,8 +16,8 @@ use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match, half_page,
     initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
     previous_char_boundary, previous_word_start, query_ranges, search_line_in_bytes, search_prompt,
-    strip_ansi, CurrentLineHighlight, FileLink, FileMark, HeadingMatcher, LineContext, LinkHit,
-    WordCase, SEARCH_PROMPT_STYLE,
+    strip_ansi, CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, FileLink,
+    FileMark, HeadingMatcher, LineContext, LinkHit, WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
@@ -1301,7 +1301,7 @@ impl SourceView {
             total,
             top,
             point,
-            current_line_highlight: CurrentLineHighlight::default(),
+            current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
             point_column: None,
             width,
             height,
@@ -3016,16 +3016,7 @@ impl SourceView {
     /// composed for a chosen instant instead of the wall clock.
     fn draw_at(&mut self, canvas: &mut Canvas, now: Instant) -> io::Result<()> {
         self.visible_links.clear();
-        let line_context = if self.tree_only() {
-            LineContext::Hidden
-        } else if self.previewing() {
-            LineContext::Picker
-        } else {
-            LineContext::Normal
-        };
-        let highlight_current_line = self
-            .current_line_highlight
-            .visible(self.point, line_context);
+        let current_line = self.current_line_frame();
         let width = self.width;
         self.with_header(|header, view| header.draw(view, canvas, width, now));
         let content_width = self.width.saturating_sub(1);
@@ -3046,6 +3037,8 @@ impl SourceView {
             let matcher = tree_search
                 .filter(|search| !search.query.is_empty())
                 .map(|search| HeadingMatcher::new(&search.query));
+            let tree_line =
+                CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
             for row in 0..rows {
                 let Some(symbol) = self.outline.get(self.tree_top + row) else {
                     break;
@@ -3070,12 +3063,7 @@ impl SourceView {
                     canvas.patch_chars(row + 1, &ranges, match_patch(selected));
                 }
                 if selected {
-                    let face = if tree_search.is_some() {
-                        &faces::SEARCH_SELECTED_RESULT
-                    } else {
-                        &faces::SELECTED_LINE
-                    };
-                    canvas.fill_background(row + 1, 0, content_width, face.bg.unwrap());
+                    tree_line.draw(canvas, row + 1, content_width);
                 }
             }
             if let Some(search) = tree_search {
@@ -3174,21 +3162,18 @@ impl SourceView {
                 let column = canvas.text(screen_row, end, " ", 1);
                 canvas.text_face(screen_row, column, "…", 1, &FOLD_MARKER);
             }
-            let selected_background = selected && (highlight_current_line || search.is_some());
-            if selected_background {
-                let face = if search.is_some() {
-                    &faces::SEARCH_SELECTED_LINE
-                } else {
-                    &faces::SELECTED_LINE
-                };
-                canvas.fill_background(screen_row, 0, content_width, face.bg.unwrap());
-            }
+            let under = if selected {
+                current_line.draw(canvas, screen_row, content_width);
+                current_line.background()
+            } else {
+                None
+            };
             if let Some((pulse, (from, to))) = pulse {
                 canvas.pulse(
                     screen_row,
                     from,
                     to,
-                    pulse.background_rgb(now, selected_background),
+                    pulse.background_rgb(now, under),
                     pulse.strength(now),
                 );
             }
@@ -3433,7 +3418,31 @@ impl buffer::StyledRows for SourceView {
 impl buffer::PickerPanel for SourceView {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         self.set_external_picker_rows(picker.map(|picker| picker.rows));
-        self.current_line_highlight.in_picker = picker.is_some_and(|picker| picker.current_line);
+        self.current_line_highlight.set_picker(picker);
+    }
+}
+
+impl CurrentLine for SourceView {
+    fn current_line_highlight(&mut self) -> &mut CurrentLineHighlight {
+        &mut self.current_line_highlight
+    }
+
+    fn point_line(&self) -> usize {
+        self.point
+    }
+
+    fn line_context(&self) -> LineContext {
+        if self.tree_only() {
+            LineContext::Hidden
+        } else if self.previewing() {
+            LineContext::Picker
+        } else {
+            LineContext::Normal
+        }
+    }
+
+    fn contents_searching(&self) -> bool {
+        self.mode.search().is_some() && self.external_picker_rows.is_none()
     }
 }
 
@@ -4144,7 +4153,7 @@ mod tests {
         );
         assert!(view.previewing());
         assert_eq!(
-            view.current_line_highlight.in_picker,
+            view.current_line_highlight.in_picker(),
             PreviewOptions::FILE_MARKS.current_line
         );
         // The picker moved to the far mark in place; the frame is held until
@@ -4483,6 +4492,69 @@ mod tests {
 
     fn key(view: &mut SourceView, code: KeyCode, modifiers: KeyModifiers) {
         view.handle(Event::Key(KeyEvent::new(code, modifiers)));
+    }
+
+    /// Rust and plain text source views draw point's row through the one
+    /// highlight: the whole content width takes the line face once point
+    /// moves, the row's text is unchanged, and a search swaps in the source
+    /// search face.
+    #[test]
+    fn source_views_draw_one_current_line() {
+        use super::super::current_line::cell_background;
+        for (name, extension, source) in [
+            (
+                "line-rust",
+                "rs",
+                "fn first() {}\nfn second() {}\nfn third() {}\n",
+            ),
+            ("line-text", "txt", "first line\nsecond line\nthird line\n"),
+        ] {
+            let (mut view, path) = open_ready(name, extension, source, None);
+            let draw = |view: &mut SourceView| {
+                let mut frame = Canvas::new(80, 24);
+                view.draw(&mut frame).unwrap();
+                frame
+            };
+            let frame = draw(&mut view);
+            assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
+            let before = frame.row_text(2);
+            view.go_to(2);
+            let frame = draw(&mut view);
+            assert_eq!(frame.row_text(2), before, "{extension}: text unchanged");
+            for x in [0, 78] {
+                assert_eq!(
+                    cell_background(&frame, 2, x),
+                    faces::SELECTED_LINE.bg,
+                    "{extension}: column {x}"
+                );
+            }
+            assert_eq!(cell_background(&frame, 2, 79), None, "{extension}");
+            assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
+            key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
+            assert!(view.search().is_some(), "{extension}");
+            let frame = draw(&mut view);
+            assert_eq!(
+                cell_background(&frame, 2, 0),
+                faces::SEARCH_SELECTED_LINE.bg,
+                "{extension}: searching"
+            );
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    /// The symbol tree's selected row takes the tree's line face, and the
+    /// tree search face while a tree search runs.
+    #[test]
+    fn source_tree_selection_uses_the_tree_line() {
+        use super::super::current_line::cell_background;
+        let source = "fn first() {}\nfn second() {}\n";
+        let (mut view, path) = open_ready("line-tree", "rs", source, None);
+        view.set_tree_only(true);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let row = 1 + view.tree_selected - view.tree_top;
+        assert_eq!(cell_background(&frame, row, 0), faces::SELECTED_LINE.bg);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

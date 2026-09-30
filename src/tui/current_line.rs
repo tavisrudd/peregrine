@@ -1,0 +1,299 @@
+//! The current-line highlight: a window behaviour every view draws the same
+//! way, as Emacs's `hl-line-mode` does for any buffer. The view answers
+//! small questions through [`CurrentLine`]: which line point is on, what
+//! the window is doing (viewing, previewed by a picker, a stand-in render,
+//! the tree), and whether an incremental search is active. The highlight
+//! owns everything else: when the line first appears, whether a picker's
+//! preview shows it, which face it takes, and the fill of the row.
+//!
+//! Where uses differ they set [`CurrentLineOptions`] instead of copying the
+//! code: the face while searching differs between document and source
+//! windows (C60 is open; see [`CurrentLineOptions::SOURCE`]), and each
+//! picker's `PreviewOptions` says whether its preview shows the line.
+
+use super::buffer::PickerRows;
+use super::canvas::Canvas;
+use super::faces::{self, FaceSpec};
+
+/// Where the highlight's uses differ.
+#[derive(Clone, Copy)]
+pub(super) struct CurrentLineOptions {
+    /// The line's face.
+    face: &'static FaceSpec,
+    /// The line's face while an incremental search in the window is active.
+    search_face: &'static FaceSpec,
+}
+
+impl CurrentLineOptions {
+    /// Org, Markdown and generated buffers (`*log*`, `*help*`): the darker
+    /// line of the search results keeps it while searching.
+    pub(super) const DOCUMENT: Self = Self {
+        face: &faces::SELECTED_LINE,
+        search_face: &faces::SEARCH_SELECTED_RESULT,
+    };
+    /// Source and commit views: the lighter search line while searching.
+    /// C60 decides whether both windows take one face; unifying them is
+    /// this one line (`search_face: DOCUMENT.search_face`, or the reverse).
+    pub(super) const SOURCE: Self = Self {
+        face: &faces::SELECTED_LINE,
+        search_face: &faces::SEARCH_SELECTED_LINE,
+    };
+    /// The heading and symbol tree: its selected row, always shown.
+    pub(super) const TREE: Self = Self {
+        face: &faces::SELECTED_LINE,
+        search_face: &faces::SEARCH_SELECTED_RESULT,
+    };
+}
+
+/// What the window is doing, for the current-line highlight.
+#[derive(Clone, Copy)]
+pub(super) enum LineContext {
+    /// Ordinary viewing: the highlight appears once point moves.
+    Normal,
+    /// A picker previews this view: the picker's `current_line` decides.
+    Picker,
+    /// A bounded render stands in while the whole view renders again (a
+    /// drawer or fold change): the line stays as it was, on the stand-in's
+    /// point, and this frame does not change whether it is shown.
+    Standin,
+    /// No current line: the tree, which draws its own selection with
+    /// [`CurrentLineFrame::always`].
+    Hidden,
+}
+
+/// One window's current-line highlight. It appears once point has moved
+/// from where the view opened, and never in a view that only previews
+/// text, unless the picker previewing it asks for the line (`in_picker`,
+/// a preview knob).
+pub(super) struct CurrentLineHighlight {
+    options: CurrentLineOptions,
+    initial_point: Option<usize>,
+    activated: bool,
+    /// Shown while a picker previews this view.
+    in_picker: bool,
+}
+
+/// The highlight decided for one frame: the background of point's row, if
+/// it is drawn. Decided once before the row loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CurrentLineFrame {
+    background: Option<[u8; 3]>,
+}
+
+/// The questions the highlight asks the view that holds it.
+pub(super) trait CurrentLine {
+    fn current_line_highlight(&mut self) -> &mut CurrentLineHighlight;
+    /// The line point is on, in the view's own numbering.
+    fn point_line(&self) -> usize;
+    /// What the window is doing now.
+    fn line_context(&self) -> LineContext;
+    /// Whether an incremental search in the contents is active and drawn
+    /// (not while a picker covers it).
+    fn contents_searching(&self) -> bool;
+
+    /// This frame's highlight. Call once per frame, before drawing rows:
+    /// it records where point is, which decides when the line first shows.
+    fn current_line_frame(&mut self) -> CurrentLineFrame {
+        let point = self.point_line();
+        let context = self.line_context();
+        let searching = self.contents_searching();
+        self.current_line_highlight()
+            .frame(point, context, searching)
+    }
+}
+
+impl CurrentLineHighlight {
+    pub(super) fn new(options: CurrentLineOptions) -> Self {
+        Self {
+            options,
+            initial_point: None,
+            activated: false,
+            in_picker: false,
+        }
+    }
+
+    /// The same highlight state for a fresh render of the window's buffer,
+    /// where point is now row `point`: a shown line stays shown, and one not
+    /// yet shown still waits for point to move from that line.
+    pub(super) fn carried_to(&self, point: usize) -> Self {
+        Self {
+            options: self.options,
+            initial_point: self.initial_point.map(|_| point),
+            activated: self.activated,
+            in_picker: self.in_picker,
+        }
+    }
+
+    /// Shows the window above a picker, or with `None` alone again.
+    pub(super) fn set_picker(&mut self, picker: Option<PickerRows>) {
+        self.in_picker = picker.is_some_and(|picker| picker.current_line);
+    }
+
+    /// Whether a picker previewing this view shows the line.
+    #[cfg(test)]
+    pub(super) fn in_picker(&self) -> bool {
+        self.in_picker
+    }
+
+    /// The frame's highlight for point on `point`. An active search draws
+    /// point's line in the search face even before the line would show.
+    pub(super) fn frame(
+        &mut self,
+        point: usize,
+        context: LineContext,
+        searching: bool,
+    ) -> CurrentLineFrame {
+        let visible = self.visible(point, context);
+        let face = if searching {
+            Some(self.options.search_face)
+        } else if visible {
+            Some(self.options.face)
+        } else {
+            None
+        };
+        CurrentLineFrame {
+            background: face.and_then(|face| face.bg),
+        }
+    }
+
+    fn visible(&mut self, point: usize, context: LineContext) -> bool {
+        match context {
+            LineContext::Hidden => return false,
+            LineContext::Standin => return self.activated,
+            LineContext::Picker if !self.in_picker => return false,
+            LineContext::Picker => {
+                // The line stays highlighted once the preview is kept.
+                self.initial_point.get_or_insert(point);
+                self.activated = true;
+                return true;
+            }
+            LineContext::Normal => {}
+        }
+        match self.initial_point {
+            Some(initial) if initial != point => self.activated = true,
+            None => self.initial_point = Some(point),
+            _ => {}
+        }
+        self.activated
+    }
+}
+
+impl CurrentLineFrame {
+    /// A list's selected row, such as the tree's: always drawn.
+    pub(super) fn always(options: CurrentLineOptions, searching: bool) -> Self {
+        let face = if searching {
+            options.search_face
+        } else {
+            options.face
+        };
+        Self {
+            background: face.bg,
+        }
+    }
+
+    /// The background point's row takes, if the line is drawn; a landing
+    /// pulse on that row fades into it.
+    pub(super) fn background(self) -> Option<[u8; 3]> {
+        self.background
+    }
+
+    /// Fills point's row `y` of `canvas`, columns `0..width`, once its text
+    /// and matches are written.
+    pub(super) fn draw(self, canvas: &mut Canvas, y: usize, width: usize) {
+        if let Some(background) = self.background {
+            canvas.fill_background(y, 0, width, background);
+        }
+    }
+}
+
+/// The background of cell `x` on row `y`, for tests of each view's line.
+#[cfg(test)]
+pub(super) fn cell_background(canvas: &Canvas, y: usize, x: usize) -> Option<[u8; 3]> {
+    canvas.palette.rgb_of(canvas.row(y)[x].bg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn background(frame: CurrentLineFrame) -> Option<[u8; 3]> {
+        frame.background()
+    }
+
+    #[test]
+    fn the_line_shows_once_point_moves_and_a_search_takes_the_option_face() {
+        for options in [CurrentLineOptions::DOCUMENT, CurrentLineOptions::SOURCE] {
+            let mut highlight = CurrentLineHighlight::new(options);
+            let normal = LineContext::Normal;
+            assert_eq!(background(highlight.frame(3, normal, false)), None);
+            assert_eq!(background(highlight.frame(3, normal, false)), None);
+            assert_eq!(
+                background(highlight.frame(3, normal, true)),
+                options.search_face.bg
+            );
+            assert_eq!(
+                background(highlight.frame(4, normal, false)),
+                faces::SELECTED_LINE.bg
+            );
+            // Once shown it stays shown, and the stand-in keeps it.
+            assert_eq!(
+                background(highlight.frame(3, normal, false)),
+                faces::SELECTED_LINE.bg
+            );
+            assert_eq!(
+                background(highlight.frame(9, LineContext::Standin, false)),
+                faces::SELECTED_LINE.bg
+            );
+            assert_eq!(
+                background(highlight.frame(3, LineContext::Hidden, false)),
+                None
+            );
+        }
+        assert_eq!(
+            CurrentLineOptions::DOCUMENT.search_face.bg,
+            faces::SEARCH_SELECTED_RESULT.bg
+        );
+        assert_eq!(
+            CurrentLineOptions::SOURCE.search_face.bg,
+            faces::SEARCH_SELECTED_LINE.bg
+        );
+    }
+
+    #[test]
+    fn a_picker_preview_shows_the_line_only_when_the_picker_asks() {
+        let mut highlight = CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT);
+        let picker = LineContext::Picker;
+        assert_eq!(background(highlight.frame(0, picker, false)), None);
+        highlight.set_picker(Some(PickerRows {
+            rows: 5,
+            current_line: true,
+        }));
+        assert_eq!(
+            background(highlight.frame(0, picker, false)),
+            faces::SELECTED_LINE.bg
+        );
+        // The kept preview keeps the line.
+        highlight.set_picker(None);
+        assert_eq!(
+            background(highlight.frame(0, LineContext::Normal, false)),
+            faces::SELECTED_LINE.bg
+        );
+        let carried = highlight.carried_to(7);
+        assert!(carried.activated);
+    }
+
+    #[test]
+    fn a_tree_row_is_always_drawn_and_fills_the_row() {
+        let mut canvas = Canvas::new(10, 2);
+        canvas.text(1, 0, "row", 10);
+        CurrentLineFrame::always(CurrentLineOptions::TREE, false).draw(&mut canvas, 1, 8);
+        let bg = |column: usize| canvas.palette.rgb_of(canvas.row(1)[column].bg);
+        assert_eq!(bg(0), faces::SELECTED_LINE.bg);
+        assert_eq!(bg(7), faces::SELECTED_LINE.bg);
+        assert_eq!(bg(8), None);
+        assert_eq!(
+            CurrentLineFrame::always(CurrentLineOptions::TREE, true).background(),
+            faces::SEARCH_SELECTED_RESULT.bg
+        );
+    }
+}

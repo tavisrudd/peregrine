@@ -35,6 +35,7 @@ mod async_open;
 mod buffer;
 mod canvas;
 mod command_palette;
+mod current_line;
 mod external;
 pub(crate) mod faces;
 mod file_info;
@@ -64,6 +65,9 @@ use async_open::{
 };
 use canvas::{Canvas, Patch};
 use command_palette::{Action as PaletteAction, CommandPalette};
+use current_line::{
+    CurrentLine, CurrentLineFrame, CurrentLineHighlight, CurrentLineOptions, LineContext,
+};
 use file_info::Action as FileInfoAction;
 use file_picker::{Action as FilePickerAction, FilePicker};
 pub(crate) use frame_timing::LAUNCHED;
@@ -799,33 +803,6 @@ struct App {
 /// `buffer::STYLE_HOLD_LIMIT` (see `buffer::hold_for_styling`).
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
-/// The current-line highlight, shared by every view. It appears once point
-/// has moved from where the view opened, and never in a view that only
-/// previews text, unless the picker previewing it asks for the line
-/// (`in_picker`, a preview knob).
-#[derive(Default)]
-struct CurrentLineHighlight {
-    initial_point: Option<usize>,
-    activated: bool,
-    /// Shown while a picker previews this view.
-    in_picker: bool,
-}
-
-/// What the view on screen is doing, for the current-line highlight.
-#[derive(Clone, Copy)]
-enum LineContext {
-    /// Ordinary viewing: the highlight appears once point moves.
-    Normal,
-    /// A picker previews this view: `in_picker` decides.
-    Picker,
-    /// A bounded render stands in while the whole view renders again (a
-    /// drawer or fold change): the line stays as it was, on the stand-in's
-    /// point, and this frame does not change whether it is shown.
-    Standin,
-    /// No current line: the tree.
-    Hidden,
-}
-
 impl App {
     fn search(&self) -> Option<&Search> {
         match &self.mode {
@@ -918,37 +895,29 @@ impl App {
     }
 }
 
-impl CurrentLineHighlight {
-    /// The same highlight state for a fresh render of the window's buffer,
-    /// where point is now row `point`: a shown line stays shown, and one not
-    /// yet shown still waits for point to move from that line.
-    fn carried_to(&self, point: usize) -> Self {
-        Self {
-            initial_point: self.initial_point.map(|_| point),
-            activated: self.activated,
-            in_picker: self.in_picker,
+impl CurrentLine for App {
+    fn current_line_highlight(&mut self) -> &mut CurrentLineHighlight {
+        &mut self.current_line_highlight
+    }
+
+    fn point_line(&self) -> usize {
+        self.cursor
+    }
+
+    fn line_context(&self) -> LineContext {
+        if self.viewport_preview.is_some() {
+            LineContext::Standin
+        } else if self.picker_rows.is_some() {
+            LineContext::Picker
+        } else if self.tree_only() {
+            LineContext::Hidden
+        } else {
+            LineContext::Normal
         }
     }
 
-    fn visible(&mut self, point: usize, context: LineContext) -> bool {
-        match context {
-            LineContext::Hidden => return false,
-            LineContext::Standin => return self.activated,
-            LineContext::Picker if !self.in_picker => return false,
-            LineContext::Picker => {
-                // The line stays highlighted once the preview is kept.
-                self.initial_point.get_or_insert(point);
-                self.activated = true;
-                return true;
-            }
-            LineContext::Normal => {}
-        }
-        match self.initial_point {
-            Some(initial) if initial != point => self.activated = true,
-            None => self.initial_point = Some(point),
-            _ => {}
-        }
-        self.activated
+    fn contents_searching(&self) -> bool {
+        self.search().is_some() && self.picker_rows.is_none()
     }
 }
 
@@ -961,7 +930,7 @@ impl buffer::StyledRows for App {
 impl buffer::PickerPanel for App {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         self.picker_rows = picker.map(|picker| picker.rows);
-        self.current_line_highlight.in_picker = picker.is_some_and(|picker| picker.current_line);
+        self.current_line_highlight.set_picker(picker);
     }
 }
 
@@ -1305,7 +1274,7 @@ impl App {
             echo_message: None,
             header: HeaderLine::default(),
             cursor: 0,
-            current_line_highlight: CurrentLineHighlight::default(),
+            current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),
             point_column: None,
             top: 0,
             marks: Vec::new(),
@@ -4565,17 +4534,8 @@ impl App {
             .filter(|pulse| pulse.active(now))
             .cloned();
         let external_menu = self.picker_rows.is_some();
-        let line_context = if self.viewport_preview.is_some() {
-            LineContext::Standin
-        } else if external_menu {
-            LineContext::Picker
-        } else {
-            LineContext::Normal
-        };
-        let highlight_current_line = self
-            .current_line_highlight
-            .visible(self.cursor, line_context);
-        let searching = self.search().is_some() && !external_menu;
+        let current_line = self.current_line_frame();
+        let searching = self.contents_searching();
         let query = if external_menu {
             String::new()
         } else {
@@ -4588,6 +4548,8 @@ impl App {
             let matcher = tree_search
                 .filter(|search| !search.query.is_empty())
                 .map(|search| HeadingMatcher::new(&search.query));
+            let tree_line =
+                CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
             for screen_row in 0..viewport {
                 let row = tree.top + screen_row;
                 if row >= tree.range_end {
@@ -4603,12 +4565,7 @@ impl App {
                     canvas.patch_chars(y, &ranges, match_patch(row == tree.cursor));
                 }
                 if row == tree.cursor {
-                    let face = if tree_search.is_some() {
-                        &faces::SEARCH_SELECTED_RESULT
-                    } else {
-                        &faces::SELECTED_LINE
-                    };
-                    canvas.fill_background(y, 0, content_width, face.bg.unwrap());
+                    tree_line.draw(canvas, y, content_width);
                 }
             }
         } else {
@@ -4678,20 +4635,18 @@ impl App {
                 };
                 canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
                 let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
-                if selected && (highlight_current_line || searching) {
-                    let face = if searching {
-                        &faces::SEARCH_SELECTED_RESULT
-                    } else {
-                        &faces::SELECTED_LINE
-                    };
-                    canvas.fill_background(y, 0, content_width, face.bg.unwrap());
-                }
+                let under = if selected {
+                    current_line.draw(canvas, y, content_width);
+                    current_line.background()
+                } else {
+                    None
+                };
                 if let (Some(pulse), Some((from, to))) = (pulse, pulse_columns) {
                     canvas.pulse(
                         y,
                         from,
                         to,
-                        pulse.background_rgb(now, selected && highlight_current_line),
+                        pulse.background_rgb(now, under),
                         pulse.strength(now),
                     );
                 }
@@ -5890,7 +5845,7 @@ fn draw_echo_area(
     let width = canvas.width();
     search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
     if let Some(pulse) = pulse.filter(|_| which_key.is_none() && echo.is_some()) {
-        draw_link_pulse(canvas, row, pulse, Instant::now(), false);
+        draw_link_pulse(canvas, row, pulse, Instant::now(), None);
     }
 }
 
@@ -5900,7 +5855,7 @@ fn draw_link_pulse(
     row: usize,
     pulse: &LinkPulse,
     now: Instant,
-    selected: bool,
+    under: Option<[u8; 3]>,
 ) {
     if let Some((from, to)) = canvas.pulse_columns(&pulse.needle) {
         let to = pulse.max_columns.map_or(to, |limit| to.min(from + limit));
@@ -5908,7 +5863,7 @@ fn draw_link_pulse(
             row,
             from,
             to,
-            pulse.background_rgb(now, selected),
+            pulse.background_rgb(now, under),
             pulse.strength(now),
         );
     }
@@ -5980,18 +5935,14 @@ impl LinkPulse {
         phase * phase * (3.0 - 2.0 * phase)
     }
 
-    fn background_rgb(&self, now: Instant, selected: bool) -> [u8; 3] {
+    /// The pulse's background at `now`, fading into `under`, the row's own
+    /// background (the current line's), or the pulse's resting colour.
+    fn background_rgb(&self, now: Instant, under: Option<[u8; 3]>) -> [u8; 3] {
         let strength = self.strength(now);
-        let base = if selected {
-            [38.0, 38.0, 38.0]
-        } else {
-            [12.0, 19.0, 27.0]
-        };
+        let base = under.unwrap_or([12, 19, 27]).map(f32::from);
         let peak = [44.0, 93.0, 164.0];
-        let color = base.map(|value| value as u8);
-        let channel = |index: usize| {
-            (f32::from(color[index]) + (peak[index] - base[index]) * strength).round() as u8
-        };
+        let channel =
+            |index: usize| (base[index] + (peak[index] - base[index]) * strength).round() as u8;
         [channel(0), channel(1), channel(2)]
     }
 }
@@ -10999,6 +10950,88 @@ mod tests {
         assert!(!frame.ansi().contains(super::faces::SELECTED_LINE.ansi));
     }
 
+    /// Org, Markdown, `*log*` and `*help*` draw point's row through the one
+    /// highlight: the whole content width takes the line face, the row's
+    /// text is unchanged, and a search swaps in the document search face.
+    #[test]
+    fn every_document_buffer_draws_one_current_line() {
+        use super::current_line::cell_background;
+        let mut log = super::message_log::MessageLog::default();
+        log.push("Opened a.org".to_owned());
+        log.push("Opened b.org".to_owned());
+        let help = super::help::help_source(
+            &super::keymap::Keymap::document_defaults(),
+            crate::mode::mode_for(Path::new("a.org")),
+        );
+        let buffers = [
+            (
+                "x.org",
+                "* First\nBody one.\n* Second\nBody two.\n".to_owned(),
+            ),
+            ("x.md", "# First\n\nBody one.\n\n# Second\n".to_owned()),
+            (super::message_log::LOG_PATH, log.org_source()),
+            (crate::mode::HELP_PATH, help),
+        ];
+        let (width, height) = (80, 18);
+        for (path, source) in buffers {
+            let mut app = App::new(&source, Path::new(path), width, height);
+            let draw = |app: &mut App| {
+                let mut frame = Canvas::new(width, height);
+                app.draw(&mut frame).unwrap();
+                frame
+            };
+            let y = |app: &App| app.cursor - app.top + HEADER_ROWS;
+            let frame = draw(&mut app);
+            let row = y(&app);
+            assert_eq!(cell_background(&frame, row, 0), None, "{path}");
+            let before = frame.row_text(row + 1);
+            app.cursor += 1;
+            let frame = draw(&mut app);
+            let row = y(&app);
+            assert_eq!(frame.row_text(row), before, "{path}: text unchanged");
+            for x in [0, width - 2] {
+                assert_eq!(
+                    cell_background(&frame, row, x),
+                    super::faces::SELECTED_LINE.bg,
+                    "{path}: column {x}"
+                );
+            }
+            assert_eq!(cell_background(&frame, row, width - 1), None, "{path}");
+            app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+            assert!(app.search().is_some(), "{path}");
+            let frame = draw(&mut app);
+            assert_eq!(
+                cell_background(&frame, y(&app), 0),
+                super::faces::SEARCH_SELECTED_RESULT.bg,
+                "{path}: searching"
+            );
+        }
+    }
+
+    /// A picker's `current_line` knob decides the line in its preview of a
+    /// document, on point where the view opened.
+    #[test]
+    fn a_document_preview_draws_the_line_when_the_picker_asks() {
+        use super::buffer::{PickerPanel, PickerRows};
+        use super::current_line::cell_background;
+        for current_line in [false, true] {
+            let mut app = App::new("* First\nBody.\n* Second\n", Path::new("x.org"), 80, 18);
+            app.set_picker(Some(PickerRows {
+                rows: 5,
+                current_line,
+            }));
+            let mut frame = Canvas::new(80, 18);
+            app.draw(&mut frame).unwrap();
+            let expected = current_line
+                .then_some(super::faces::SELECTED_LINE.bg)
+                .flatten();
+            assert_eq!(
+                cell_background(&frame, app.cursor - app.top + HEADER_ROWS, 0),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn render_system_adr_draws_at_phone_width() {
         let source = include_str!("../docs/adr-0001-render-system.org");
@@ -12768,7 +12801,7 @@ mod tests {
     fn pulsed(line: &str, pulse: &LinkPulse, at: std::time::Instant) -> Canvas {
         let mut canvas = Canvas::new(40, 1);
         canvas.text_mapped(0, 0, line, 40);
-        super::draw_link_pulse(&mut canvas, 0, pulse, at, false);
+        super::draw_link_pulse(&mut canvas, 0, pulse, at, None);
         canvas
     }
 
@@ -12787,11 +12820,11 @@ mod tests {
         assert_eq!(rgb(&painted, row[6].bg), None);
         assert!((7..13).all(|column| rgb(&painted, row[column].bg) == Some([44, 93, 164])));
         assert_eq!(rgb(&painted, row[13].bg), None);
-        let start_bg = pulse.background_rgb(start, false);
-        let rising = pulse.background_rgb(start + Duration::from_millis(150), false);
-        let peak = pulse.background_rgb(start + Duration::from_millis(300), false);
-        let falling = pulse.background_rgb(start + Duration::from_millis(550), false);
-        let end_bg = pulse.background_rgb(start + Duration::from_millis(800), false);
+        let start_bg = pulse.background_rgb(start, None);
+        let rising = pulse.background_rgb(start + Duration::from_millis(150), None);
+        let peak = pulse.background_rgb(start + Duration::from_millis(300), None);
+        let falling = pulse.background_rgb(start + Duration::from_millis(550), None);
+        let end_bg = pulse.background_rgb(start + Duration::from_millis(800), None);
         assert_eq!(start_bg, end_bg);
         assert_eq!(rising, falling);
         assert_ne!(start_bg, rising);
@@ -14782,6 +14815,28 @@ mod tests {
         assert_eq!(labels[0], "Summary: preview fixture");
         assert!(labels.contains(&"example.txt"), "{labels:?}");
         assert!(colored.iter().any(|line| line.contains("\x1b[")));
+        // The commit view draws point's row through the one current-line
+        // highlight, over delta's colours.
+        let link = super::FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = super::source_view::SourceView::open(&link, 80, 24).unwrap();
+        view.draw(&mut Canvas::new(80, 24)).unwrap();
+        view.go_to(3);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let line_rows: Vec<usize> = (1..23)
+            .filter(|&y| {
+                [0, 78].iter().all(|&x| {
+                    super::current_line::cell_background(&frame, y, x)
+                        == super::faces::SELECTED_LINE.bg
+                })
+            })
+            .collect();
+        assert_eq!(line_rows.len(), 1, "one current line: {line_rows:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
