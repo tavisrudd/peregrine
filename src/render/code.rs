@@ -3,7 +3,7 @@
 //! cache the viewer fills off the UI thread.
 
 use super::{
-    glyph_len, org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR,
+    glyph_len, org_link_close, visible_width, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR,
     ORG_TARGET_COLOR, WRAP_SIGIL_COLOR,
 };
 use crate::tui::faces::{self, SyntaxTheme};
@@ -133,7 +133,10 @@ fn block_highlighter(language: &str, theme: &'static Theme) -> HighlightLines<'s
     HighlightLines::new(syntax, theme)
 }
 
-fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
+/// `source` with each bracket link shown as its label, and per link the
+/// label's range of the shown text and the target's range of `source`.
+#[allow(clippy::type_complexity)] // Two ranges per link, used together.
+fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<((usize, usize), (usize, usize))>) {
     if !source.contains("[[") {
         return (Cow::Borrowed(source), Vec::new());
     }
@@ -156,7 +159,11 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<(usize, usize)>) {
         };
         let label_start = display.len();
         display.push_str(label);
-        links.push((label_start, display.len()));
+        let target_start = start + 2;
+        links.push((
+            (label_start, display.len()),
+            (target_start, target_start + target.len()),
+        ));
         cursor = end;
     }
     display.push_str(&source[cursor..]);
@@ -230,9 +237,19 @@ impl CodeBlock {
         }
     }
 
-    pub(super) fn content(&mut self, source: &str, color: bool) -> Vec<String> {
+    /// One content line's rows. With `drawn` (the line's source offset and
+    /// a list), the links the rows draw are added to the list.
+    pub(super) fn content(
+        &mut self,
+        source: &str,
+        color: bool,
+        mut drawn: Option<(usize, &mut Vec<Drawn>)>,
+    ) -> Vec<String> {
+        let line_len = source.len();
         let source = comma_unescape(source);
         let source = source.as_ref();
+        // A comma the unescape dropped comes before every link.
+        let unescaped = line_len - source.len();
         let trimmed = source.trim_start();
         let marker = trimmed.chars().next().unwrap_or(' ');
         let marker_len = trimmed.chars().take_while(|ch| *ch == marker).count();
@@ -299,13 +316,13 @@ impl CodeBlock {
                     .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
                 while links
                     .get(link_cursor)
-                    .is_some_and(|(_, end)| *end <= byte_offset)
+                    .is_some_and(|((_, end), _)| *end <= byte_offset)
                 {
                     link_cursor += 1;
                 }
                 let is_link = links
                     .get(link_cursor)
-                    .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
+                    .is_some_and(|((start, end), _)| *start <= byte_offset && byte_offset < *end);
                 let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
                 for _ in 0..spaces.max(1) {
                     let shown = if spaces > 0 { " " } else { glyph };
@@ -339,6 +356,13 @@ impl CodeBlock {
                                 } else {
                                     faces::LINK.ansi
                                 });
+                                if let (false, Some((offset, drawn))) =
+                                    (link_continuation, drawn.as_mut())
+                                {
+                                    let (_, (from, to)) = links[link_cursor];
+                                    let base = *offset + unescaped;
+                                    drawn.push(Drawn::link(base + from, base + to));
+                                }
                                 link_active = true;
                                 link_continuation = false;
                                 target_active = false;
@@ -502,7 +526,7 @@ impl CodeHighlightCache {
                             } else {
                                 rows.extend(
                                     block
-                                        .content(line, true)
+                                        .content(line, true, None)
                                         .into_iter()
                                         .map(|visual| format!("{indent}{visual}")),
                                 );
@@ -579,7 +603,7 @@ mod tests {
 
     fn content_row(color: bool) -> String {
         CodeBlock::new("src", "rust", Some("rust"), 60, color)
-            .content("fn main() { let answer = \"forty-two\"; }", color)
+            .content("fn main() { let answer = \"forty-two\"; }", color, None)
             .remove(0)
     }
 
@@ -662,9 +686,9 @@ mod tests {
         // The render on the UI thread draws blocks plain for the worker:
         // it must not build a highlighter for a fence inside one.
         let mut block = CodeBlock::new("src", "markdown", Some("markdown"), 60, false);
-        block.content("```rust", true);
+        block.content("```rust", true, None);
         assert!(block.fenced_highlighter.is_none());
-        let row = block.content("fn main() {}", true).remove(0);
+        let row = block.content("fn main() {}", true, None).remove(0);
         // Only the two frame bars are coloured.
         assert_eq!(foregrounds(&row).len(), 2, "{row:?}");
         let plain = fence_row(false);

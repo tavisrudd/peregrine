@@ -386,6 +386,105 @@ pub(crate) struct HeadingRow {
     pub(crate) title: String,
 }
 
+/// A link or anchor a render drew in the link or anchor face, in drawing
+/// order: its target as a range of the rendered source. The link hits are
+/// the drawn faces matched to these in order, so nothing finds the links
+/// again. Both renderers write them as they draw, and a table writes a
+/// row's cells in the order its wrapped rows show them
+/// ([`take_cell_drawn`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub(crate) target: (usize, usize),
+    pub(crate) anchor: bool,
+}
+
+impl Drawn {
+    pub(crate) fn link(start: usize, end: usize) -> Self {
+        Self {
+            target: (start, end),
+            anchor: false,
+        }
+    }
+
+    pub(crate) fn anchor(start: usize, end: usize) -> Self {
+        Self {
+            target: (start, end),
+            anchor: true,
+        }
+    }
+
+    /// The target as link following names it: a link's text, or `#name`
+    /// for an anchor.
+    pub(crate) fn target_text(self, source: &str) -> String {
+        let text = source.get(self.target.0..self.target.1).unwrap_or("");
+        if self.anchor {
+            format!("#{text}")
+        } else {
+            text.to_owned()
+        }
+    }
+}
+
+/// A drawn link or anchor on a row: the row, its columns, and what it goes
+/// to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RowLink {
+    pub(crate) row: usize,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) drawn: Drawn,
+}
+
+/// What a window reads from the rendered rows besides drawing them, filled
+/// by [`RenderOutput::index_rows`]: where each row is in the text, the rows
+/// without their escapes (what search matches), and the link hits. Its
+/// buffers are kept between relayouts, so a warm one allocates nothing.
+#[derive(Default)]
+pub(crate) struct RowIndex {
+    rows: Vec<(usize, usize)>,
+    plain: String,
+    plain_rows: Vec<(usize, usize)>,
+    links: Vec<RowLink>,
+    /// The link each table cell of the current table line drew last, which
+    /// that cell's continuation rows go on.
+    cell_links: Vec<Option<Drawn>>,
+}
+
+/// Moves the links and anchors one table cell draws in `segment` (a piece of
+/// one of its wrapped rows) from the cell's own list, `pending`, from
+/// `*next` on, to `drawn`. A table renders each cell once, which writes its
+/// links in cell order, then shows the cells of a wrapped row side by side;
+/// taking each cell's links as its rows are written keeps `drawn` in the
+/// order the rows show the faces. A face a segment does not write (two
+/// links run together in one style) leaves its link untaken, so a cell
+/// never takes another cell's links.
+pub(crate) fn take_cell_drawn(
+    segment: &str,
+    pending: &[Drawn],
+    next: &mut usize,
+    drawn: &mut Vec<Drawn>,
+) {
+    if *next >= pending.len() {
+        return;
+    }
+    let link = faces::LINK.ansi.as_bytes();
+    let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
+    let bytes = segment.as_bytes();
+    let mut at = 0;
+    while let Some(relative) = memchr::memchr(0x1b, &bytes[at..]) {
+        let start = at + relative;
+        let end = crate::input_safety::escape_end(bytes, start);
+        let sequence = &bytes[start..end];
+        if sequence == link || sequence == anchor {
+            if let Some(entry) = pending.get(*next) {
+                drawn.push(*entry);
+            }
+            *next += 1;
+        }
+        at = end;
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct RenderOutput {
     pub(crate) text: String,
@@ -396,9 +495,229 @@ pub(crate) struct RenderOutput {
     /// Why the fused pass refused this text, when the reference renderer
     /// drew it instead.
     pub(crate) fallback: Option<Unsupported>,
+    /// The links and anchors drawn, in drawing order; written only by a
+    /// coloured render.
+    pub(crate) drawn: Vec<Drawn>,
+    /// Filled by [`RenderOutput::index_rows`].
+    index: RowIndex,
 }
 
 impl RenderOutput {
+    /// Indexes the rendered rows in one pass over the text: each row's
+    /// place, the rows without escapes, and the link hits, each link or
+    /// anchor face matched to the next entry of [`RenderOutput::drawn`] of
+    /// its kind. A continuation face goes on the link drawn last, or in a
+    /// table row the link its cell drew last. A face on a row that shows no
+    /// source line takes its entry but makes no hit. Run it after the rows
+    /// are final (a title row prepended); until then the index describes
+    /// the rows before.
+    pub(crate) fn index_rows(&mut self) {
+        let link = faces::LINK.ansi.as_bytes();
+        let continuation = faces::link_continuation().as_bytes();
+        let anchor = ORG_ANCHOR_STYLE.ansi.as_bytes();
+        let border = faces::ORG_TABLE_BORDER.ansi.as_bytes();
+        let Self {
+            text,
+            source_first_lines,
+            source_lines,
+            drawn,
+            index,
+            ..
+        } = self;
+        let RowIndex {
+            rows,
+            plain,
+            plain_rows,
+            links,
+            cell_links,
+        } = index;
+        rows.clear();
+        plain.clear();
+        plain_rows.clear();
+        links.clear();
+        cell_links.clear();
+        plain.reserve(text.len());
+        let bytes = text.as_bytes();
+        let mapped = |row: usize| {
+            source_first_lines.get(row).copied().flatten().is_some()
+                && source_lines.get(row).copied().flatten().is_some()
+        };
+        let mut next_link = 0;
+        let mut next_anchor = 0;
+        let mut take = |anchor: bool| {
+            let next = if anchor {
+                &mut next_anchor
+            } else {
+                &mut next_link
+            };
+            while drawn.get(*next).is_some_and(|entry| entry.anchor != anchor) {
+                *next += 1;
+            }
+            let entry = drawn.get(*next).copied();
+            *next += 1;
+            entry
+        };
+        let mut active: Option<Drawn> = None;
+        let mut last_link: Option<Drawn> = None;
+        let mut start: Option<usize> = None;
+        let mut column = 0;
+        let mut row = 0;
+        let mut row_start = 0;
+        let mut plain_row_start = 0;
+        let mut plain_from = 0;
+        let mut borders = 0;
+        // The source line of the table row whose cells `cell_links` holds.
+        let mut cell_line = None;
+        let mut at = 0;
+        while at < bytes.len() {
+            match bytes[at] {
+                b'\n' => {
+                    plain.push_str(&text[plain_from..at]);
+                    plain_from = at + 1;
+                    if let (Some(target), Some(from)) = (active, start) {
+                        if column > from {
+                            links.push(RowLink {
+                                row,
+                                start: from,
+                                end: column,
+                                drawn: target,
+                            });
+                        }
+                    }
+                    rows.push((row_start, at));
+                    plain_rows.push((plain_row_start, plain.len()));
+                    row += 1;
+                    row_start = at + 1;
+                    plain_row_start = plain.len();
+                    column = 0;
+                    borders = 0;
+                    start = active.map(|_| 0);
+                    at += 1;
+                }
+                0x1b => {
+                    plain.push_str(&text[plain_from..at]);
+                    // An escape ends at its row's end at the latest.
+                    let end = crate::input_safety::escape_end(bytes, at);
+                    let end = memchr::memchr(b'\n', &bytes[at..end]).map_or(end, |nl| at + nl);
+                    let sequence = &bytes[at..end];
+                    if sequence == border {
+                        borders += 1;
+                        if borders == 1 {
+                            let line = source_first_lines.get(row).copied().flatten();
+                            if cell_line != line {
+                                cell_line = line;
+                                cell_links.clear();
+                            }
+                        }
+                    } else if sequence == link {
+                        active = take(false).filter(|_| mapped(row));
+                        if borders > 0 {
+                            let cell = borders - 1;
+                            if cell_links.len() <= cell {
+                                cell_links.resize(cell + 1, None);
+                            }
+                            cell_links[cell] = active;
+                        } else {
+                            last_link = active;
+                        }
+                        start = active.map(|_| column);
+                    } else if sequence == continuation {
+                        active = if borders > 0 {
+                            cell_links.get(borders - 1).copied().flatten()
+                        } else {
+                            last_link
+                        };
+                        start = active.map(|_| column);
+                    } else if sequence == anchor {
+                        active = take(true).filter(|_| mapped(row));
+                        start = active.map(|_| column);
+                    } else if sequence == b"\x1b[0m" {
+                        if let (Some(target), Some(from)) = (active.take(), start.take()) {
+                            if column > from {
+                                links.push(RowLink {
+                                    row,
+                                    start: from,
+                                    end: column,
+                                    drawn: target,
+                                });
+                            }
+                        }
+                    }
+                    plain_from = end;
+                    at = end;
+                }
+                byte if byte.is_ascii() => {
+                    column += usize::from((0x20..0x7f).contains(&byte));
+                    at += 1;
+                }
+                _ => {
+                    let ch = text[at..].chars().next().unwrap_or(' ');
+                    column += UnicodeWidthChar::width(ch).unwrap_or(0);
+                    at += ch.len_utf8();
+                }
+            }
+        }
+        if row_start < bytes.len() {
+            plain.push_str(&text[plain_from..]);
+            if let (Some(target), Some(from)) = (active, start) {
+                if column > from {
+                    links.push(RowLink {
+                        row,
+                        start: from,
+                        end: column,
+                        drawn: target,
+                    });
+                }
+            }
+            rows.push((row_start, bytes.len()));
+            plain_rows.push((plain_row_start, plain.len()));
+        }
+    }
+
+    /// The number of rows [`RenderOutput::index_rows`] found.
+    pub(crate) fn row_count(&self) -> usize {
+        self.index.rows.len()
+    }
+
+    /// Row `row` as drawn, with its escapes; empty past the end.
+    pub(crate) fn row(&self, row: usize) -> &str {
+        self.index
+            .rows
+            .get(row)
+            .map_or("", |(start, end)| &self.text[*start..*end])
+    }
+
+    /// Row `row` without its escapes, as search matches it; empty past the
+    /// end.
+    pub(crate) fn plain_row(&self, row: usize) -> &str {
+        self.index
+            .plain_rows
+            .get(row)
+            .map_or("", |(start, end)| &self.index.plain[*start..*end])
+    }
+
+    /// Every row without its escapes, in order.
+    pub(crate) fn plain_rows(&self) -> impl ExactSizeIterator<Item = &str> + Clone + '_ {
+        self.index
+            .plain_rows
+            .iter()
+            .map(|(start, end)| &self.index.plain[*start..*end])
+    }
+
+    /// The link hits, in row order.
+    #[cfg(test)]
+    pub(crate) fn links(&self) -> &[RowLink] {
+        &self.index.links
+    }
+
+    /// The link hits on `row`.
+    pub(crate) fn links_on(&self, row: usize) -> &[RowLink] {
+        let links = &self.index.links;
+        let first = links.partition_point(|link| link.row < row);
+        let last = first + links[first..].partition_point(|link| link.row == row);
+        &links[first..last]
+    }
+
     pub(crate) fn row_contains_line(&self, row: usize, line: usize) -> bool {
         self.source_first_lines
             .get(row)
@@ -1558,6 +1877,7 @@ fn bare_urls(line: &str, offset: usize, spans: &[InlineSpan], mut found: impl Fn
 }
 
 /// A bare URL in prose, for the mouse targets.
+#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
 pub(crate) struct BareUrl<'a> {
     /// One-based source line.
     pub(crate) line: usize,
@@ -1570,6 +1890,7 @@ pub(crate) struct BareUrl<'a> {
 /// the lines it draws as prose (not blocks, drawers, LaTeX environments,
 /// keywords or hidden lines). `structure` must come from the same source,
 /// folds, drawers setting, rules and literal spans as the render.
+#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
 pub(crate) fn bare_url_occurrences<'a>(
     source: &'a str,
     structure: &OrgStructure,
@@ -1668,6 +1989,7 @@ fn link_labels(
     markup: Markup<'_>,
     color: bool,
     labels: &StableHashMap<String, String>,
+    drawn: &mut Vec<Drawn>,
 ) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
@@ -1695,6 +2017,7 @@ fn link_labels(
                         false,
                         labels,
                         "",
+                        drawn,
                     ));
                 }
                 split => out.push_str(split.map_or(link, |(target, _)| target)),
@@ -1705,14 +2028,26 @@ fn link_labels(
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
                 out.push_str(faces::LINK.ansi);
+                let from = rest_offset + start + 2;
+                drawn.push(Drawn::link(from, from + target.len()));
             }
-            out.push_str(&inline_text(label, label_offset, markup, false, labels, ""));
+            out.push_str(&inline_text(
+                label,
+                label_offset,
+                markup,
+                false,
+                labels,
+                "",
+                drawn,
+            ));
             if color {
                 out.push_str("\x1b[0m");
             }
         } else {
             if color {
                 out.push_str(faces::LINK.ansi);
+                let from = rest_offset + start + 2;
+                drawn.push(Drawn::link(from, from + link.len()));
             }
             // A link without a description shows its target, or the heading
             // a `#custom-id` target names.
@@ -1746,9 +2081,17 @@ const ORG_TARGET_COLOR: FaceId = faces::ORG_CODEREF;
 const ORG_ANCHOR_STYLE: FaceId = faces::ORG_TARGET;
 const ORG_ANCHOR_GLYPH: &str = "🏳";
 
-fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
+/// An anchor's glyph; `target` is the range of its name in the source.
+fn append_anchor(
+    out: &mut String,
+    color: bool,
+    parent_style: &str,
+    target: (usize, usize),
+    drawn: &mut Vec<Drawn>,
+) {
     if color {
         out.push_str(ORG_ANCHOR_STYLE.ansi);
+        drawn.push(Drawn::anchor(target.0, target.1));
     }
     out.push_str(ORG_ANCHOR_GLYPH);
     if color {
@@ -1757,21 +2100,33 @@ fn append_anchor(out: &mut String, color: bool, parent_style: &str) {
     }
 }
 
-/// The anchors of the `\label{}` commands in a LaTeX `fragment`, which the
-/// rendered math leaves out: a glyph each, or in plain rows the label as typed.
-fn push_label_anchors(out: &mut String, fragment: &str, plain: bool, color: bool, parent: &str) {
+/// The anchors of the `\label{}` commands in a LaTeX `fragment` at `offset`,
+/// which the rendered math leaves out: a glyph each, or in plain rows the
+/// label as typed.
+fn push_label_anchors(
+    out: &mut String,
+    (fragment, offset): (&str, usize),
+    plain: bool,
+    color: bool,
+    parent: &str,
+    drawn: &mut Vec<Drawn>,
+) {
     for (at, _) in fragment.match_indices("\\label{") {
+        let label = &fragment[at..];
+        let close = label.find('}');
         if plain {
-            let label = &fragment[at..];
-            out.push_str(&label[..label.find('}').map_or(label.len(), |close| close + 1)]);
+            out.push_str(&label[..close.map_or(label.len(), |close| close + 1)]);
         } else {
-            append_anchor(out, color, parent);
+            let name = offset + at + "\\label{".len();
+            let end = offset + at + close.unwrap_or(label.len());
+            append_anchor(out, color, parent, (name, end.max(name)), drawn);
         }
     }
 }
 
 /// Render one line's inline markup. `parent_style` is the style the line is
 /// drawn in, such as a heading's face, restored after each styled span.
+/// A coloured render adds the links and anchors it draws to `drawn`.
 fn inline_text(
     line: &str,
     offset: usize,
@@ -1779,6 +2134,7 @@ fn inline_text(
     color: bool,
     labels: &StableHashMap<String, String>,
     parent_style: &str,
+    drawn: &mut Vec<Drawn>,
 ) -> String {
     /// A marker of an Org emphasis or backtick span, in the marker face.
     /// An opening marker follows text in `parent_style`; a closing one
@@ -1807,6 +2163,7 @@ fn inline_text(
         }
     }
     /// `markup.spans` holds this line's spans, rescanned links and math included.
+    #[allow(clippy::too_many_arguments)] // `inline_text`'s inputs, and the range.
     fn render_range(
         line: &str,
         base: usize,
@@ -1815,6 +2172,7 @@ fn inline_text(
         color: bool,
         labels: &StableHashMap<String, String>,
         parent_style: &str,
+        drawn: &mut Vec<Drawn>,
     ) -> String {
         let mut out = String::with_capacity(range.len());
         let mut cursor = range.start;
@@ -1874,6 +2232,7 @@ fn inline_text(
                 // (angle links) keep their plain text.
                 if color {
                     out.push_str(faces::LINK.ansi);
+                    drawn.push(Drawn::link(*span_start, *span_end));
                 }
                 out.push_str(text);
                 if color {
@@ -1881,7 +2240,14 @@ fn inline_text(
                     out.push_str(parent_style);
                 }
             } else if *kind == SyntaxKind::LINK {
-                out.push_str(&link_labels(text, *span_start, markup, color, labels));
+                out.push_str(&link_labels(
+                    text,
+                    *span_start,
+                    markup,
+                    color,
+                    labels,
+                    drawn,
+                ));
                 if color {
                     out.push_str(parent_style);
                 }
@@ -1889,7 +2255,11 @@ fn inline_text(
                 if markup.plain {
                     out.push_str(text);
                 } else {
-                    append_anchor(&mut out, color, parent_style);
+                    // The anchor's name as link following looks it up: the
+                    // text after the first `<<`, up to the first `>>`.
+                    let name = span_start + 2;
+                    let close = text[2..].find(">>").map_or(*span_end, |at| name + at);
+                    append_anchor(&mut out, color, parent_style, (name, close), drawn);
                 }
             } else if matches!(
                 kind,
@@ -1911,7 +2281,14 @@ fn inline_text(
                 if color {
                     out.push_str("\x1b[0m");
                 }
-                push_label_anchors(&mut out, text, markup.plain, color, "");
+                push_label_anchors(
+                    &mut out,
+                    (text, *span_start),
+                    markup.plain,
+                    color,
+                    "",
+                    drawn,
+                );
                 if color {
                     out.push_str(parent_style);
                 }
@@ -1966,6 +2343,7 @@ fn inline_text(
                             color,
                             labels,
                             &nested_style,
+                            drawn,
                         ));
                         if color {
                             out.push_str("\x1b[0m");
@@ -1992,6 +2370,7 @@ fn inline_text(
                     color,
                     labels,
                     &nested_style,
+                    drawn,
                 ));
                 if markers {
                     push_marker(
@@ -2124,6 +2503,7 @@ fn inline_text(
         color,
         labels,
         parent_style,
+        drawn,
     )
 }
 
@@ -2156,6 +2536,7 @@ fn org_text_with_display_math(
     color: bool,
     labels: &StableHashMap<String, String>,
     math: &mut DisplayMath<'_>,
+    drawn: &mut Vec<Drawn>,
 ) -> (String, bool) {
     let end = offset + line.len();
     while math
@@ -2179,6 +2560,7 @@ fn org_text_with_display_math(
                 color,
                 labels,
                 "",
+                drawn,
             ));
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
@@ -2189,7 +2571,14 @@ fn org_text_with_display_math(
             if color {
                 output.push_str("\x1b[0m");
             }
-            push_label_anchors(&mut output, fragment, markup.plain, color, "");
+            push_label_anchors(
+                &mut output,
+                (fragment, math_start),
+                markup.plain,
+                color,
+                "",
+                drawn,
+            );
         }
         if math_end > end {
             math.resume = math_end;
@@ -2207,6 +2596,7 @@ fn org_text_with_display_math(
             color,
             labels,
             "",
+            drawn,
         ));
     }
     (output, display)
@@ -2314,7 +2704,13 @@ fn color_dates(text: &str, base: &str) -> String {
     result
 }
 
-fn render_drawer_value(text: &str, base: &str, labels: &StableHashMap<String, String>) -> String {
+/// A drawer line's value `text`, which starts at `offset` in the source.
+fn render_drawer_value(
+    (text, offset): (&str, usize),
+    base: &str,
+    labels: &StableHashMap<String, String>,
+    drawn: &mut Vec<Drawn>,
+) -> String {
     let mut rendered = String::new();
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
@@ -2325,10 +2721,11 @@ fn render_drawer_value(text: &str, base: &str, labels: &StableHashMap<String, St
         rendered.push_str(&color_dates(&rest[..start], base));
         rendered.push_str(&link_labels(
             &rest[start..start + end + 4],
-            0,
+            offset + (text.len() - rest.len()) + start,
             Markup::new(&[], &[], &[]),
             true,
             labels,
+            drawn,
         ));
         rest = &after[end + 2..];
     }
@@ -2342,10 +2739,13 @@ fn render_drawer_line(
     drawer: DrawerRange,
     color: bool,
     labels: &StableHashMap<String, String>,
+    drawn: &mut Vec<Drawn>,
 ) -> String {
     if !color {
         return line.to_owned();
     }
+    // Where a value, a slice of `line`, starts in the source.
+    let at = |value: &str| offset + (value.as_ptr() as usize - line.as_ptr() as usize);
     let trimmed = line.trim_start();
     let leading = &line[..line.len() - trimmed.len()];
     if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
@@ -2358,7 +2758,12 @@ fn render_drawer_line(
                 return format!(
                     "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
                     &trimmed[..key_end],
-                    render_drawer_value(&trimmed[key_end..], PROPERTY_VALUE_COLOR.ansi, labels)
+                    render_drawer_value(
+                        (&trimmed[key_end..], at(&trimmed[key_end..])),
+                        PROPERTY_VALUE_COLOR.ansi,
+                        labels,
+                        drawn,
+                    )
                 );
             }
         }
@@ -2372,26 +2777,28 @@ fn render_drawer_line(
         return format!(
             "{leading}{base}CLOCK:\x1b[0m{}",
             render_drawer_value(
-                value,
+                (value, at(value)),
                 if drawer.logbook {
                     LOGBOOK_ENTRY_COLOR.ansi
                 } else {
                     ""
                 },
                 labels,
+                drawn,
             )
         );
     }
     format!(
         "{leading}{}",
         render_drawer_value(
-            trimmed,
+            (trimmed, at(trimmed)),
             if drawer.logbook {
                 LOGBOOK_ENTRY_COLOR.ansi
             } else {
                 ""
             },
             labels,
+            drawn,
         )
     )
 }
@@ -3255,6 +3662,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let mut source_first_lines = Vec::with_capacity(source_rows);
     let mut source_lines = Vec::with_capacity(source_rows);
     let mut code_blocks: Vec<CodeBlockSpan> = Vec::new();
+    let mut drawn = Vec::new();
     let mut active_code_span: Option<usize> = None;
     let mut row = 0;
     let mut offset = 0;
@@ -3335,6 +3743,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     color,
                     &labels,
                     &mut math,
+                    &mut drawn,
                 );
                 if display {
                     row += paragraph.flush(
@@ -3410,6 +3819,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 color,
                 layout.decorations,
                 &labels,
+                &mut drawn,
             )
             .into_iter()
             .enumerate()
@@ -3479,7 +3889,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 if is_end {
                     vec![block.border(false, color)]
                 } else {
-                    block.content(line, color)
+                    block.content(line, color, Some((offset, &mut drawn)))
                 }
             } else {
                 let kind = trimmed[8..]
@@ -3557,6 +3967,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 color,
                 &labels,
                 &mut math,
+                &mut drawn,
             );
             if text.trim().is_empty() {
                 out.push('\n');
@@ -3727,6 +4138,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         color,
                         &labels,
                         title_style,
+                        &mut drawn,
                     ));
                 } else {
                     headline.push_str(&inline_text(
@@ -3736,6 +4148,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         color,
                         &labels,
                         title_style,
+                        &mut drawn,
                     ));
                 }
             } else {
@@ -3746,6 +4159,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     color,
                     &labels,
                     title_style,
+                    &mut drawn,
                 ));
             }
             let tags = headings.tags(heading);
@@ -3766,7 +4180,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
-            let mut text = render_drawer_line(line, offset, *drawer, color, &labels);
+            let mut text = render_drawer_line(line, offset, *drawer, color, &labels, &mut drawn);
             if folded_lines.binary_search(&offset).is_ok() {
                 text.push_str(Fold::Drawer.mark());
             }
@@ -3798,6 +4212,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 color,
                 &labels,
                 &mut math,
+                &mut drawn,
             );
             if display {
                 // Display math gets its own row: end the paragraph before it
@@ -4022,6 +4437,8 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         source_lines,
         code_blocks,
         fallback: None,
+        drawn,
+        index: RowIndex::default(),
     }
 }
 

@@ -118,6 +118,7 @@ impl<'a> LiteralView<'a> {
     }
 
     /// Whether the byte at `at` of the viewed text is in a literal span.
+    #[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
     pub(crate) fn contains(&self, at: usize) -> bool {
         let at = at + self.base;
         let index = self.spans.partition_point(|span| span.end <= at);

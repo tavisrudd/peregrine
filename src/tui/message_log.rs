@@ -729,7 +729,7 @@ mod tests {
         log.push_opened(Path::new("/tmp/claude-1000/-home-x/_y_/b*c*.org"));
         let mut app = log_app(&log, 100, 30);
         let rows = |app: &super::super::App| -> Vec<String> {
-            app.lines
+            app.rows()
                 .iter()
                 .map(|line| super::super::strip_ansi(line))
                 .collect()
@@ -752,7 +752,7 @@ mod tests {
         assert!(shown.iter().any(|row| row.contains("at frame two")));
         assert_eq!(app.outline.len(), 3);
         assert_eq!(app.outline[1].keyword.as_deref(), Some("ERROR"));
-        assert_eq!(app.links.len(), 2);
+        assert_eq!(app.link_hits().len(), 2);
         // Enter on the error entry folds its details away.
         let error = app.outline[1].offset;
         app.jump_to_heading(error).unwrap();
@@ -783,13 +783,13 @@ mod tests {
         log.push(text.clone());
         let app = log_app(&log, 300, 30);
         let row = app
-            .lines
+            .rows()
             .iter()
             .position(|line| line.contains("Preview"))
             .unwrap();
-        let plain = super::super::strip_ansi(&app.lines[row]);
+        let plain = super::super::strip_ansi(&app.rows()[row]);
         assert!(plain.ends_with(&text), "{plain:?}");
-        let styled = &app.lines[row];
+        let styled = &app.rows()[row];
         for face in [
             crate::tui::faces::BOLD,
             crate::tui::faces::STRIKE_THROUGH,
@@ -801,8 +801,8 @@ mod tests {
             assert!(!styled.contains(face.ansi), "{face:?} in {styled:?}");
         }
         let url = app
-            .links
-            .iter()
+            .link_hits()
+            .into_iter()
             .find(|hit| hit.target == "https://example.com/help")
             .expect("the URL is a link");
         let shown: String = plain
@@ -841,12 +841,12 @@ mod tests {
             &mut app,
             || log.org_source()
         ));
-        let last = app.lines[app.cursor].clone();
+        let last = app.rows()[app.cursor].clone();
         assert!(
             super::super::strip_ansi(&last).ends_with("Opened b.org"),
             "{last:?}"
         );
-        assert!(!app.lines.iter().any(|line| line.contains("at frame one")));
+        assert!(!app.rows().iter().any(|line| line.contains("at frame one")));
         // Point elsewhere stays on its row.
         app.jump_to_heading(app.outline[1].offset).unwrap();
         let cursor = app.cursor;
