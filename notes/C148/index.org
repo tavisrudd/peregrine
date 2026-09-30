@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C148
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-09-29: filter *help* and *log* from mark search r
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efc0-554e-776e-9235-ed6e77368759
+:ADDED:    [2026-09-29 Tue 17:39]
+:END:
+#+title: C148 — Generated buffers out of r
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efc0-5554-7c56-bdae-b033a24948ca
+:ADDED:    [2026-09-29 Tue 17:39]
+:END:
+
+User request 2026-09-29: the global mark picker (=r=) should not list marks
+in =*help*= and =*log*=. Both are generated buffers: their text is remade
+from session data, so a mark there is rarely a place to return to.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efc0-5558-72f9-8792-6b19f672f84a
+:ADDED:    [2026-09-29 Tue 17:39]
+:END:
+
+- Allowed paths: =src/tui/mark_picker.rs=, =src/tui/keymap.rs= (the
+  command doc), =README.md=, tests.
+- Gate: =r= leaves out marks whose buffer's mode is generated, asked
+  through the mode and never by name; the marks stay in the global ring
+  (accepting a mark writes the ring back, so the filter only decides what
+  is listed); =g m= inside those buffers still lists them; a test; a tmux
+  check.
+
+* DONE Leave generated buffers out of r
+:PROPERTIES:
+:ID:       org:01a0efc0-555c-7cf5-9de8-f6b12b00b209
+:ADDED:    [2026-09-29 Tue 17:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:39] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+
+=MarkPicker::in_ring= asks =mode_for(path).is_generated()= for the global
+ring; the picker decides each candidate once when it opens.

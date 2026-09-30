@@ -89,8 +89,8 @@ pub(super) struct MarkPicker {
     pub(super) preview: Preview,
     /// Labels for marks in other files, read off the UI thread.
     pub(super) label_job: Option<WorkerJob<Vec<LoadedMarkSource>>>,
-    /// The buffer whose marks alone are listed (`g m`), or every mark.
-    scope: Option<BufferKey>,
+    /// Whether each candidate is in the listed ring, decided once.
+    in_scope: Vec<bool>,
     /// How many candidates are listed before the query filters them.
     listed: usize,
     /// The text of the buffer on screen when it is no file on disk, such
@@ -622,9 +622,15 @@ impl MarkPicker {
         }
     }
 
-    /// Whether candidate `saved` is in the ring this picker lists.
+    /// Whether candidate `saved` is in the ring this picker lists: the
+    /// scoped buffer's marks (`g m`), or every mark outside a buffer the
+    /// session generates, such as `*log*` or `*help*` (`r`). Those marks stay
+    /// in the global ring; `r` only does not list them.
     fn in_ring(scope: Option<&BufferKey>, saved: &FileMark) -> bool {
-        scope.is_none_or(|key| saved.path == key.0 && saved.revision == key.1)
+        match scope {
+            Some(key) => saved.path == key.0 && saved.revision == key.1,
+            None => !mode_for(&saved.path).is_generated(),
+        }
     }
 
     /// Preview the selected mark, leaving room for the picker below it.
@@ -651,10 +657,11 @@ impl MarkPicker {
         }));
         drop_repeated_marks(&mut candidates);
         let scope = (ring == Ring::Buffer).then(|| current.clone());
-        let listed = candidates
+        let in_scope: Vec<bool> = candidates
             .iter()
-            .filter(|saved| Self::in_ring(scope.as_ref(), saved))
-            .count();
+            .map(|saved| Self::in_ring(scope.as_ref(), saved))
+            .collect();
+        let listed = in_scope.iter().filter(|listed| **listed).count();
         // A buffer on screen that is no file on disk, such as `*log*`, has
         // only the text in memory.
         let own_text = nav
@@ -684,7 +691,7 @@ impl MarkPicker {
                     mark_label(saved, &source.text, &source.line_offsets)
                 } else {
                     // Marks this picker does not list are never read.
-                    if Self::in_ring(scope.as_ref(), saved) {
+                    if in_scope[index] {
                         pending.entry(key).or_default().push((index, saved.clone()));
                     }
                     MarkLabel::loading(saved)
@@ -707,7 +714,7 @@ impl MarkPicker {
             input_cursor: 0,
             preview: Preview::new(ring.preview_options(), current),
             label_job,
-            scope,
+            in_scope,
             listed,
             own_text,
         };
@@ -765,12 +772,10 @@ impl MarkPicker {
 
     pub(super) fn refresh(&mut self) {
         let matcher = HeadingMatcher::new(&self.query);
-        let scope = self.scope.as_ref();
         self.matches = (0..self.candidates.len())
             .rev()
             .filter(|index| {
-                Self::in_ring(scope, &self.candidates[*index])
-                    && matcher.matches(&self.labels[*index].searchable())
+                self.in_scope[*index] && matcher.matches(&self.labels[*index].searchable())
             })
             .collect();
         self.selected = 0;
@@ -909,4 +914,37 @@ pub(super) fn open_mark_picker(
     }
     picker.show_selection(nav, height);
     Ok(picker)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FileMark, MarkPicker};
+    use crate::tui::Mark;
+    use std::path::PathBuf;
+
+    fn mark_in(path: &str) -> FileMark {
+        FileMark {
+            path: PathBuf::from(path),
+            revision: None,
+            mark: Mark {
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: 3,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn the_global_ring_does_not_list_generated_buffers() {
+        for generated in [crate::mode::LOG_PATH, crate::mode::HELP_PATH] {
+            let saved = mark_in(generated);
+            assert!(!MarkPicker::in_ring(None, &saved), "r lists {generated}");
+            // `g m` in that buffer still lists its own marks.
+            let key = (saved.path.clone(), None);
+            assert!(MarkPicker::in_ring(Some(&key), &saved));
+        }
+        assert!(MarkPicker::in_ring(None, &mark_in("notes/a.org")));
+    }
 }

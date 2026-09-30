@@ -654,7 +654,9 @@ impl Command {
             Self::IsearchReverse => "Search the text backward; in a search, the previous match.",
             Self::ToggleTree => "Show the whole heading or symbol tree, or go back to the contents.",
             Self::CancelTree => "Leave the tree for the contents.",
-            Self::ShowMarks => "Search the global mark ring, previewing each mark.",
+            Self::ShowMarks => {
+                "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
+            }
             Self::ShowFileMarks => "Search the marks set in this buffer, previewing each mark.",
             Self::ToggleDrawers => "Show or hide drawers and COMMENT entries.",
             Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
