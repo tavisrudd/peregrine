@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C182
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: z = outline-narrow-to-subtree-toggle; if already narrowed it should widen
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-29 Tue 22:15]
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+- Card state STARTED → DONE [2026-09-29 Tue 22:36]
+  Note: 8a12591
   Agent: opus-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:

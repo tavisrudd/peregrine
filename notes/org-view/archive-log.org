@@ -112,6 +112,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 22:22] [[file-rev:5ab39d3:notes/C47/index.org][C47]] — fe53be6, 53fedfc, f014d17; one App click path still logs only its echo
 - [2026-09-29 Tue 22:22] [[file-rev:5ab39d3:notes/C183/index.org][C183]] — 891bc6e
 - [2026-09-29 Tue 22:35] [[file-rev:7549689:notes/C184/index.org][C184]] — 7549689 (a6e6fa2 superseded)
+- [2026-09-29 Tue 22:36] [[file-rev:f00029b:notes/C182/index.org][C182]] — 8a12591
 * meta
 :PROPERTIES:
 :LANE:     org-view

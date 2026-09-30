@@ -28,6 +28,11 @@ old folds. A key pressed right after a resize (common on a phone) is lost.
 The fold depth command should wait for the stage, or replace it, rather
 than be refused.
 
+Since C182, =z= and =w= (narrowing and widening) are refused the same way
+during a stage, and =TAB= / =S-TAB= (C181) go through the same staged
+path; one fix should cover every command that is refused while a stage
+runs.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f088-b8d3-7d2e-87fa-6dac732d2b94

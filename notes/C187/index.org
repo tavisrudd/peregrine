@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C187
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C182 agent 2026-09-29: the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted failed once (first_frame_is_highlighted), passed on rerun
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f0d0-4383-73a2-b5f9-4142f34acd6d
+:ADDED:    [2026-09-29 Tue 22:36]
+:END:
+#+title: C187 — Flaky buried source view highlight test
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f0d0-438c-7f15-bebf-44fd9922e1e7
+:ADDED:    [2026-09-29 Tue 22:36]
+:END:
+
+=tui::navigation::tests::the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted=
+failed once in the C182 agent's run (the =first_frame_is_highlighted=
+assertion) and passed on rerun. A test that waits on the highlight worker
+by time rather than by a signal is the likely cause.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0d0-4390-7bf9-a713-6c2724b03f9f
+:ADDED:    [2026-09-29 Tue 22:36]
+:END:
+
+- Allowed paths: the test and its helpers in =src/tui/navigation.rs=,
+  the highlight worker's test hooks.
+- Gate: the test waits on the worker's result, not on time; it passes
+  under repeated runs (for example 200 runs with the machine loaded).
+
+* TODO Deterministic wait
+:PROPERTIES:
+:ID:       org:01a0f0d0-4395-79bd-8af5-0b6d539359ba
+:ADDED:    [2026-09-29 Tue 22:36]
+:END:
+
+Find the timing dependence and wait on the worker instead.
