@@ -1,10 +1,11 @@
 //! The frame's overlay: the one minibuffer menu (find file, marked buffers,
-//! mark ring, `M-x`, definitions) or full-frame panel (file info) over the
-//! window, and the commands that open one.
+//! mark ring, `M-x`, definitions), full-frame panel (file info) or
+//! confirmation window over the window, and the commands that open one.
 
 use super::{
     canvas::Canvas,
     command_palette::CommandPalette,
+    confirm::Confirmation,
     faces,
     file_info::FileInfo,
     file_location,
@@ -20,6 +21,7 @@ use super::{
 use std::{
     io,
     path::{Path, PathBuf},
+    time::Instant,
 };
 
 /// What covers the frame besides its window: at most one minibuffer menu or
@@ -44,6 +46,9 @@ pub(super) enum Overlay {
     Xref(XrefPicker),
     /// `M-x load-theme`, `enable-theme` and `disable-theme`.
     ThemePicker(ThemePicker),
+    /// A yes-or-no question in the confirmation window
+    /// (`core/confirm-mode`), such as whether to open a web link.
+    Confirm(Confirmation),
 }
 
 impl Overlay {
@@ -76,6 +81,7 @@ impl Overlay {
                 KeyMode::BufferSearch
             }),
             Self::MarkPicker(_) => Some(KeyMode::MarkSearch),
+            Self::Confirm(_) => Some(KeyMode::Confirm),
             Self::None | Self::FileInfo(_) => None,
         }
     }
@@ -93,7 +99,30 @@ impl Overlay {
                 picker.draw(frame, screen);
                 Ok(())
             }
+            Self::Confirm(confirmation) => {
+                confirmation.draw(frame, screen);
+                Ok(())
+            }
             Self::None | Self::FileInfo(_) => Ok(()),
+        }
+    }
+
+    /// When the event loop must wake for the overlay even with no input:
+    /// the confirmation window's next countdown step.
+    pub(super) fn due(&self) -> Option<Instant> {
+        match self {
+            Self::Confirm(confirmation) => Some(confirmation.due()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn take_confirmation(&mut self) -> Option<Confirmation> {
+        match std::mem::take(self) {
+            Self::Confirm(confirmation) => Some(confirmation),
+            other => {
+                *self = other;
+                None
+            }
         }
     }
 

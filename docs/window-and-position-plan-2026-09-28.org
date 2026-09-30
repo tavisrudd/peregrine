@@ -377,6 +377,33 @@ Zoom is per window, including when two windows display the same buffer.
   scrolling fast, the header shows the current state at once. The header's
   anchor is point today; the top-row rule while scrolling (card C85) is a
   second anchor in the same module. Status: done in card C117.
+- <<decision-confirm-window>> Every yes-or-no question is one
+  confirmation window, not an echo-area prompt (user request 2026-09-29,
+  card C47). The window is small, drawn over the view, and shows the
+  question as its title, the whole target sanitized and wrapped (cut with
+  an ellipsis only when the frame has too few rows), clickable =[y] Open=
+  and =[n] Cancel= buttons, and a countdown: with no answer after 5
+  seconds it answers No. Its keys are the map of its own mode,
+  =core/confirm-mode= (=y= runs =core/confirm-yes=; =n=, =q=, =ESC= and
+  =C-g= run =core/confirm-no=), and that map shadows every map below it,
+  as the minibuffer's does, so no view command runs behind it; the
+  override map (=M--=) still quits. Pointer motion, releases, the wheel
+  and clicks outside the buttons leave it open, so it can be neither
+  missed nor dismissed by accident. The countdown is a deadline the event
+  loop wakes for (=Overlay::due=, next to the pulse and header deadlines),
+  never a sleep, and it redraws only when the seconds shown change. A
+  confirmation carries what a Yes does as data (=ConfirmAction=), and one
+  function in the event loop carries it out; opening a URL stays on the
+  detached opener thread.
+  Placement in the object model: the window is frame-level, held by the
+  frame's one =Overlay= (=src/tui/confirm.rs=), like the minibuffer's
+  menus, because no transient-window type exists yet and building one
+  would mean the window model's refactor. Its mode is a minor-mode keymap
+  scope rather than a buffer's major mode, as Emacs's =y-or-n-p= reads its
+  answer through the minibuffer's =y-or-n-p-map=. When windows and
+  buffers become explicit, it becomes the first transient window with its
+  own generated buffer; the keymap, commands, countdown and drawing carry
+  over. Status: done in card C47.
 
 * Source position model
 

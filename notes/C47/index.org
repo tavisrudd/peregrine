@@ -92,14 +92,38 @@ keeps the prompt on the installed build and on main; the build before the
 C4 fix (=09da797=) drops it on the button release. The refresh now keeps
 the buffer's echo message.
 
-* TODO Confirmation modal window
+* DONE Confirmation modal window
 :PROPERTIES:
 :ID:       org:01a0ed9e-5159-7802-b3a1-cd2a1e12c202
 :ADDED:    [2026-09-29 Tue 07:42]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:14] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Implement the modal window and its mode with the 5-second automatic No,
 used for the browser prompt and any other y/N confirmation.
+
+Built on the frame's one =Overlay= as =Overlay::Confirm=
+(=src/tui/confirm.rs=) with its own keymap scope, =core/confirm-mode=,
+rather than a transient window with its own buffer, which the window model
+cannot hold yet; the design and that choice are recorded as
+=decision-confirm-window= in the window plan. The browser question was the
+only y/N confirmation in the code; it is now a =ConfirmAction=, so another
+question is a new variant, not a new prompt.
+
+Performance: the countdown adds one deadline to the loop's wake list and a
+redraw once a second while the window is open; the warm redraw of the
+window allocates nothing (=a_warm_redraw_allocates_nothing=). Receipts
+=~/.cache/org-view/ab/20260929T220531-c47-confirm= (control a1a046d,
+candidate the working tree over fe53be6): =--print= instruction ratios
+0.997 to 1.002 with nulls within 0.0001, output parity on every document;
+scroll harness p50 within 1 µs of control. The harness code is unchanged
+by this work, so a second run with twelve scroll rounds
+(=20260929T220923-c47-confirm-scroll2=) checked that 1 µs: a wash in both
+directions.
 
 * TODO Log the link being opened
 :PROPERTIES:

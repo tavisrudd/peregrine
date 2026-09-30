@@ -174,6 +174,12 @@ const AREAS: &[Area] = &[
         mode: Some(Mode::FindFile),
     },
     Area {
+        title: "Confirmation window",
+        intro: "A web link asks in a small window before it opens, showing the whole link and a countdown; with no answer it says no after 5 seconds. Its buttons can be clicked, and keys it does not bind do nothing while it is open.",
+        commands: &[],
+        mode: Some(Mode::Confirm),
+    },
+    Area {
         title: "Other",
         intro: "Commands without a key of their own run from M-x by name.",
         commands: &[
@@ -194,7 +200,7 @@ const OTHER_INPUT: &[&str] = &[
     "Mouse wheel: scroll the window; point stays on screen.",
     "Click: move point there; on a link, follow it. Org headings and files open in this window, source files in the source view.",
     "Alt-click on a link: open it externally, in the editor.",
-    "A web link asks Open link in browser? y/N; y opens it with xdg-open.",
+    "A web link opens the confirmation window; y or its [y] Open button opens the link with xdg-open.",
     "M-/ in an Org or Markdown buffer: go back, as q does.",
     "TAB in a text search: complete the word at the selected match.",
 ];

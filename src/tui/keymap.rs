@@ -155,6 +155,8 @@ pub(crate) enum Command {
     LoadTheme,
     EnableTheme,
     DisableTheme,
+    ConfirmYes,
+    ConfirmNo,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -179,6 +181,8 @@ pub(crate) enum Mode {
     Xref,
     ThemePicker,
     Minibuffer,
+    /// The confirmation window's yes-or-no question.
+    Confirm,
     Custom(u32),
 }
 
@@ -198,6 +202,7 @@ impl Mode {
             Self::Xref => "xref-mode",
             Self::ThemePicker => "theme-picker-mode",
             Self::Minibuffer => "minibuffer-mode",
+            Self::Confirm => "confirm-mode",
             Self::Custom(_) => "custom-mode",
         })
     }
@@ -507,6 +512,11 @@ impl Keymap {
             .unwrap();
         map.bind_kbd_in(file, "M-.", Command::FindFileToggleRoot)
             .unwrap();
+        let confirm = Scope::Minor(Mode::Confirm);
+        map.bind_kbd_in(confirm, "y", Command::ConfirmYes).unwrap();
+        for key in ["n", "q", "ESC", "C-g"] {
+            map.bind_kbd_in(confirm, key, Command::ConfirmNo).unwrap();
+        }
         // Each major mode's own map, from its descriptor; a buffer's mode
         // and its parents are active, innermost first. Window keys resolve
         // to a named command and then reach the window's key handler
@@ -664,7 +674,7 @@ impl Keymap {
                 // earlier ones do not bind under this prefix, so they are
                 // choices too. An earlier scope's binding shadows a later one.
             }
-            if matches!(scope, Scope::Minor(mode) if mode.is_text_input()) {
+            if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
         }
@@ -734,7 +744,7 @@ impl Keymap {
                     return Resolution::Prefix;
                 }
             }
-            if matches!(scope, Scope::Minor(mode) if mode.is_text_input()) {
+            if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
                 break;
             }
         }
@@ -748,8 +758,11 @@ impl Keymap {
 }
 
 impl Mode {
-    fn is_text_input(self) -> bool {
-        matches!(self, Self::Minibuffer)
+    /// Whether the maps below this mode's are out of reach while it is
+    /// active: typed text goes into the minibuffer's input, and nothing
+    /// behind the confirmation window runs until it is answered.
+    fn shadows_later_maps(self) -> bool {
+        matches!(self, Self::Minibuffer | Self::Confirm)
     }
 }
 
@@ -839,6 +852,8 @@ impl Command {
             Self::LoadTheme => "load theme",
             Self::EnableTheme => "enable theme",
             Self::DisableTheme => "disable theme",
+            Self::ConfirmYes => "yes",
+            Self::ConfirmNo => "no",
         }
     }
 
@@ -925,6 +940,8 @@ impl Command {
             Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
             Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
             Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
+            Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
+            Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
         }
     }
 
@@ -1018,6 +1035,8 @@ impl Command {
         Self::FindFileChildDirectory,
         Self::FindFileAnchorDirectory,
         Self::FindFileToggleRoot,
+        Self::ConfirmYes,
+        Self::ConfirmNo,
     ];
 
     /// Every command with a fixed identity, that is every command but the
@@ -1119,6 +1138,8 @@ impl Command {
             Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
+            Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
+            Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
         }
     }
 
