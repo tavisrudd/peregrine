@@ -10,6 +10,7 @@ use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 use table::{render_table_row, table_layouts};
 
+use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::latex;
 use crate::mode::{KeywordFaces, MajorMode};
 use crate::paths::display_path;
@@ -79,6 +80,12 @@ pub(crate) enum MarkupRules {
 /// such object, and the renderer never collects inline source blocks, so
 /// their kind names these spans.
 const BACKTICK_CODE: SyntaxKind = SyntaxKind::INLINE_SRC;
+
+/// A span a document's projection marks literal (`LiteralSpan`): a Markdown
+/// code span, or a character a backslash escaped. It shows as typed, with no
+/// face of its own. Orgize objects of these kinds are never collected.
+const LITERAL_CODE: SyntaxKind = SyntaxKind::INLINE_CALL;
+const LITERAL_ESCAPED: SyntaxKind = SyntaxKind::MACROS;
 
 /// The inline objects of one document and the rules they render under.
 #[derive(Clone, Copy)]
@@ -462,7 +469,13 @@ pub(crate) fn visible_source(
     folded: &HashSet<usize>,
     show_drawers: bool,
 ) -> OrgStructure {
-    visible_source_with_rules(source, folded, show_drawers, MarkupRules::Org)
+    visible_source_with_rules(
+        source,
+        folded,
+        show_drawers,
+        MarkupRules::Org,
+        LiteralView::NONE,
+    )
 }
 
 fn visible_source_with_rules(
@@ -470,6 +483,7 @@ fn visible_source_with_rules(
     folded: &HashSet<usize>,
     show_drawers: bool,
     rules: MarkupRules,
+    literals: LiteralView<'_>,
 ) -> OrgStructure {
     let org_rules = rules == MarkupRules::Org;
     let mut config = ParseConfig {
@@ -673,6 +687,9 @@ fn visible_source_with_rules(
     drawers.sort_unstable_by_key(|drawer| drawer.start);
     latex_environments.sort_unstable_by_key(|range| range.0);
     display_math.sort_unstable();
+    if !literals.is_empty() {
+        add_literal_spans(literals, &mut inline, &mut display_math);
+    }
     if org_rules {
         add_backtick_spans(source, &paragraphs, &display_math, &mut inline);
     }
@@ -707,6 +724,45 @@ fn entity_glyph(utf8: &str) -> Option<Box<str>> {
         .map(|hex| u32::from_str_radix(hex, 16).ok().and_then(char::from_u32))
         .collect::<Option<String>>()
         .map(String::into_boxed_str)
+}
+
+/// Add a projection's literal spans to `inline`, which stays sorted. An
+/// object that overlaps one is dropped, so its text shows as typed; only
+/// emphasis whose markers both lie outside every literal span stays, around
+/// it. Multi-line math that overlaps one is dropped too.
+fn add_literal_spans(
+    literals: LiteralView<'_>,
+    inline: &mut Vec<InlineSpan>,
+    display_math: &mut Vec<Range>,
+) {
+    let kind = |span: LiteralSpan| match span.kind {
+        LiteralKind::Code => LITERAL_CODE,
+        LiteralKind::Escaped => LITERAL_ESCAPED,
+    };
+    let overlaps = |start: usize, end: usize| literals.overlaps(start, end);
+    inline.retain(|&(start, end, kind)| {
+        if matches!(
+            kind,
+            SyntaxKind::BOLD | SyntaxKind::ITALIC | SyntaxKind::UNDERLINE | SyntaxKind::STRIKE
+        ) {
+            !overlaps(start, start + 1) && !overlaps(end - 1, end)
+        } else {
+            !overlaps(start, end)
+        }
+    });
+    display_math.retain(|&(start, end)| !overlaps(start, end));
+    // Both lists are sorted and no kept object starts inside a literal
+    // span, so a merge keeps `inline` sorted.
+    let objects = std::mem::take(inline);
+    inline.reserve(objects.len() + literals.len());
+    let mut spans = literals.iter().peekable();
+    for object in objects {
+        while let Some(span) = spans.next_if(|span| span.start < object.0) {
+            inline.push((span.start, span.end, kind(span)));
+        }
+        inline.push(object);
+    }
+    inline.extend(spans.map(|span| (span.start, span.end, kind(span))));
 }
 
 /// Add the backtick code spans of Org paragraphs and list items, found as
@@ -1011,7 +1067,7 @@ fn inline_text(
         labels: &StableHashMap<String, String>,
         parent_style: &str,
     ) -> String {
-        let mut out = String::new();
+        let mut out = String::with_capacity(range.len());
         let mut cursor = range.start;
         let spans = markup.spans;
         for (span_start, span_end, kind) in spans {
@@ -1020,7 +1076,9 @@ fn inline_text(
             }
             out.push_str(&line[cursor - base..span_start - base]);
             let text = &line[span_start - base..span_end - base];
-            if *kind == SyntaxKind::LINK {
+            if matches!(*kind, LITERAL_CODE | LITERAL_ESCAPED) {
+                out.push_str(text);
+            } else if *kind == SyntaxKind::LINK {
                 out.push_str(&link_labels(text, *span_start, markup, color, labels));
                 if color {
                     out.push_str(parent_style);
@@ -1151,7 +1209,9 @@ fn inline_text(
     let spans = markup.spans;
     let first = spans.partition_point(|(start, _, _)| *start < offset);
     let last = spans.partition_point(|(start, _, _)| *start < offset + line.len());
-    let mut line_spans = spans[first..last].to_vec();
+    // Borrowed until a rescanned link or math span is added, which most
+    // lines never need.
+    let mut line_spans: Cow<'_, [InlineSpan]> = Cow::Borrowed(&spans[first..last]);
     let mut search_from = 0;
     while let Some(relative) = line[search_from..].find("[[") {
         let start = search_from + relative;
@@ -1166,13 +1226,17 @@ fn inline_text(
                     | SyntaxKind::VERBATIM
                     | SyntaxKind::LATEX_FRAGMENT
                     | BACKTICK_CODE
+                    | LITERAL_CODE
+                    | LITERAL_ESCAPED
             ) && *span_start < offset + end
                 && *span_end > offset + start
         }) {
-            line_spans.retain(|(span_start, span_end, _)| {
+            line_spans.to_mut().retain(|(span_start, span_end, _)| {
                 *span_start >= offset + end || *span_end <= offset + start
             });
-            line_spans.push((offset + start, offset + end, SyntaxKind::LINK));
+            line_spans
+                .to_mut()
+                .push((offset + start, offset + end, SyntaxKind::LINK));
         }
         search_from = end;
     }
@@ -1193,6 +1257,8 @@ fn inline_text(
                         | SyntaxKind::VERBATIM
                         | SyntaxKind::LATEX_FRAGMENT
                         | BACKTICK_CODE
+                        | LITERAL_CODE
+                        | LITERAL_ESCAPED
                 ) && *span_start <= offset + open
                     && offset + open < *span_end
             })
@@ -1214,7 +1280,7 @@ fn inline_text(
             && !matches!(last, b' ' | b'\t' | b',' | b'.')
             && after.is_none_or(|ch| ch.is_whitespace() || ch.is_ascii_punctuation())
         {
-            line_spans.push((
+            line_spans.to_mut().push((
                 offset + open,
                 offset + close + 1,
                 SyntaxKind::LATEX_FRAGMENT,
@@ -1222,7 +1288,9 @@ fn inline_text(
             index = close + 1;
         }
     }
-    line_spans.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+    if let Cow::Owned(owned) = &mut line_spans {
+        owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
+    }
     render_range(
         line,
         offset,
@@ -2006,9 +2074,12 @@ pub(crate) fn render_view(
             markdown: false,
             keywords: None,
         },
+        LiteralView::NONE,
     )
 }
 
+/// Render `source` at `width`. `literals` are the spans of `source` its
+/// projection marked literal.
 pub(crate) fn render_view_with_layout(
     source: &str,
     width: usize,
@@ -2016,10 +2087,21 @@ pub(crate) fn render_view_with_layout(
     folded: &HashSet<usize>,
     show_drawers: bool,
     layout: ParagraphLayout,
+    literals: LiteralView<'_>,
 ) -> RenderOutput {
-    render_view_with_source_highlighting(source, width, color, folded, show_drawers, true, layout)
+    render_view_with_source_highlighting(
+        source,
+        width,
+        color,
+        folded,
+        show_drawers,
+        true,
+        layout,
+        literals,
+    )
 }
 
+#[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(crate) fn render_view_with_source_highlighting(
     source: &str,
     width: usize,
@@ -2028,13 +2110,14 @@ pub(crate) fn render_view_with_source_highlighting(
     show_drawers: bool,
     highlight_source_blocks: bool,
     layout: ParagraphLayout,
+    literals: LiteralView<'_>,
 ) -> RenderOutput {
     let rules = if layout.markdown {
         MarkupRules::Markdown
     } else {
         MarkupRules::Org
     };
-    let structure = visible_source_with_rules(source, folded, show_drawers, rules);
+    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literals);
     let labels = custom_id_labels(source, &structure.headings);
     let fill_width = layout.width(width);
     let table_widths = table_layouts(
@@ -2773,6 +2856,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
             markdown: false,
             keywords: None,
         },
+        LiteralView::NONE,
     )
     .text;
     let text = rendered
@@ -2788,6 +2872,7 @@ pub(crate) fn plain_title_text(title: &str) -> String {
 
 pub(crate) fn render_document(
     source: &str,
+    literals: LiteralView<'_>,
     path: &Path,
     layout: ParagraphLayout,
     width: usize,
@@ -2795,7 +2880,16 @@ pub(crate) fn render_document(
 ) -> String {
     let title = document_title(source);
     let filename = display_path(path);
-    let body = render_view_with_layout(source, width, color, &HashSet::new(), false, layout).text;
+    let body = render_view_with_layout(
+        source,
+        width,
+        color,
+        &HashSet::new(),
+        false,
+        layout,
+        literals,
+    )
+    .text;
     match (color, title) {
         (true, Some(title)) => format!(
             "\x1b[1;38;2;197;123;219m{title}\x1b[0m\n\x1b[2m{filename}\x1b[0m\n\n{}",
@@ -2833,6 +2927,7 @@ mod tests {
         render, render_document, render_view, render_view_with_layout, visible_width,
         ParagraphLayout,
     };
+    use crate::document::LiteralView;
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::paths::{display_home_path, display_path};
     use std::collections::HashSet;
@@ -3062,6 +3157,7 @@ mod tests {
     fn document_without_explicit_title_uses_path_only_in_header() {
         let preview = render_document(
             "* COMMENT org config\n* Links\n",
+            LiteralView::NONE,
             Path::new("/tmp/dentatle.org"),
             ParagraphLayout::for_mode(&ORG_MODE),
             80,
@@ -3113,6 +3209,7 @@ mod tests {
         let source = "* COMMENT meta\n#+title: Visible document title\n* Body\nDetails.\n";
         let preview = render_document(
             source,
+            LiteralView::NONE,
             Path::new("/tmp/example.org"),
             ParagraphLayout::for_mode(&ORG_MODE),
             76,
@@ -3137,10 +3234,10 @@ mod tests {
         let home_label = display_home_path(&evil);
         assert!(home_label.ends_with("evil?]2;PWNED???.org"));
         let org = ParagraphLayout::for_mode(&ORG_MODE);
-        let printed = render_document("* Heading\n", &evil, org, 80, true);
+        let printed = render_document("* Heading\n", LiteralView::NONE, &evil, org, 80, true);
         assert!(!printed.contains(['\x07', '\r', '\u{009b}']));
         assert!(!printed.contains("\x1b]"));
-        let plain = render_document("* Heading\n", &evil, org, 80, false);
+        let plain = render_document("* Heading\n", LiteralView::NONE, &evil, org, 80, false);
         assert!(plain.contains("evil?]2;PWNED???.org"));
         fs::remove_dir_all(root).unwrap();
     }
@@ -3227,8 +3324,17 @@ mod tests {
             markdown: false,
             keywords: None,
         };
-        let render =
-            |source| render_view_with_layout(source, 120, false, &HashSet::new(), false, layout);
+        let render = |source| {
+            render_view_with_layout(
+                source,
+                120,
+                false,
+                &HashSet::new(),
+                false,
+                layout,
+                LiteralView::NONE,
+            )
+        };
         let broken = render(broken);
         let joined = render(joined);
         assert_eq!(broken.text, joined.text);
@@ -3254,16 +3360,30 @@ mod tests {
             "# Note\nFirst line with words\ncontinued on the next line.\n",
             Path::new("note.md"),
         );
-        let soft =
-            render_view_with_layout(&soft_source, 100, false, &HashSet::new(), false, layout);
+        let soft = render_view_with_layout(
+            &soft_source,
+            100,
+            false,
+            &HashSet::new(),
+            false,
+            layout,
+            soft_source.literals().view(0..soft_source.len()),
+        );
         assert!(soft.text.contains("First line with words continued"));
         let hard_source = OutlineDocument::from_source(
             &MARKDOWN_MODE,
             "# Note\nFirst line with words  \ncontinued on the next line.\n",
             Path::new("note.md"),
         );
-        let hard =
-            render_view_with_layout(&hard_source, 100, false, &HashSet::new(), false, layout);
+        let hard = render_view_with_layout(
+            &hard_source,
+            100,
+            false,
+            &HashSet::new(),
+            false,
+            layout,
+            hard_source.literals().view(0..hard_source.len()),
+        );
         assert!(hard.text.contains("First line with words\n"));
         assert!(hard.text.contains("continued on the next line."));
     }
@@ -3280,7 +3400,15 @@ mod tests {
         let joined = "# Note\n- QEC: complete flattened memory DEM, 120 detectors, 1953 error instructions, 502 native matching edges. Noise 0.001 at four circuit sites recorded by the module spike.\n- Recovery: actual counted repair contract.\n";
         let render = |text| {
             let document = OutlineDocument::from_source(&MARKDOWN_MODE, text, Path::new("note.md"));
-            render_view_with_layout(&document, 100, false, &HashSet::new(), false, layout)
+            render_view_with_layout(
+                &document,
+                100,
+                false,
+                &HashSet::new(),
+                false,
+                layout,
+                document.literals().view(0..document.len()),
+            )
         };
         let broken = render(broken);
         let joined = render(joined);
@@ -3299,7 +3427,15 @@ mod tests {
             markdown: false,
             keywords: None,
         };
-        render_view_with_layout(source, 100, false, &HashSet::new(), false, layout)
+        render_view_with_layout(
+            source,
+            100,
+            false,
+            &HashSet::new(),
+            false,
+            layout,
+            LiteralView::NONE,
+        )
     }
 
     fn row_text(view: &super::RenderOutput, line: usize) -> &str {
@@ -3521,6 +3657,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
             },
+            markdown.literal_view(),
         )
         .text;
         let rows: Vec<_> = plain.lines().map(str::trim).collect();
@@ -3838,6 +3975,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
             },
+            markdown.literal_view(),
         )
         .text;
         assert!(plain.contains("Next paragraph keeps spaces."), "{plain}");
@@ -3860,6 +3998,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
             },
+            markdown.literal_view(),
         );
         let rows: Vec<_> = view.text.lines().map(str::trim).collect();
         assert!(
@@ -3910,6 +4049,7 @@ mod tests {
                 markdown: true,
                 keywords: None,
             },
+            markdown.literal_view(),
         )
         .text;
         assert!(plain.contains("* x"), "{plain}");
@@ -3978,8 +4118,66 @@ mod tests {
                 markdown: true,
                 keywords: None,
             },
+            prepared.literal_view(),
         )
         .text
+    }
+
+    /// The trimmed, ANSI-stripped rows of Markdown `source` at 70 columns.
+    fn markdown_rows(source: &str) -> Vec<String> {
+        crate::tui::strip_ansi(&markdown_view(source, 70))
+            .lines()
+            .map(|row| row.trim().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn markdown_inline_code_is_literal() {
+        let rows = markdown_rows(
+            "# Use `$H$` here\n\nMath `$PATH$ and $HOME$` here.\n\nLink `[[x][y]]` and target `<<t>>`.\n\n\
+             Emphasis `*a* and _b_`, a/`x`, [`y`], **`z`**.\n\n\
+             - Path `Job::spawn`; more: `a::b`.\n- term `x::y` :: desc\n\n\
+             | Form | Example |\n|---|---|\n| Link | `[[f:p][label]]` |\n| Math | `<<a>>` `$x$` |\n\n\
+             Wrapped `code\nspan $a$` end.\n",
+        );
+        for shown in [
+            "◉ Use $H$ here",
+            "Math `$PATH$ and $HOME$` here.",
+            "Link `[[x][y]]` and target `<<t>>`.",
+            "Emphasis `*a* and _b_`, a/`x`, [`y`], `z`.",
+            "– Path `Job::spawn`; more: `a::b`.",
+            "– term `x::y` :: desc",
+            "│ Link │ `[[f:p][label]]` │",
+            "│ Math │ `<<a>>` `$x$`    │",
+            "Wrapped `code span $a$` end.",
+        ] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+        }
+    }
+
+    #[test]
+    fn markdown_escaped_characters_show_without_backslashes() {
+        let rows = markdown_rows(
+            "# A \\*b\\*\n\nEscaped \\*not em\\* and \\_u\\_ and \\$5 and \\$6 and \\<<t\\>> and \\[\\[x\\]\\].\n\n\
+             \\- not a bullet\n\n\\* not a heading\n\n1\\. not an item\n\na \\\\[x\\\\] b\n",
+        );
+        for shown in [
+            "◉ A *b*",
+            "Escaped *not em* and _u_ and $5 and $6 and <<t>> and [[x]].",
+            "- not a bullet",
+            "* not a heading",
+            "1. not an item",
+            "a \\[x\\] b",
+        ] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+        }
+    }
+
+    #[test]
+    fn markdown_lone_pipe_line_is_prose_and_a_delimited_table_is_a_table() {
+        let rows = markdown_rows("Before.\n\n| x |\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");
+        assert!(rows.iter().any(|row| row == "| x |"), "{rows:#?}");
+        assert!(rows.iter().any(|row| row == "│ a │ b │"), "{rows:#?}");
     }
 
     const MARKER: &str = super::ORG_MARKER_COLOR;

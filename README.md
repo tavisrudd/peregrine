@@ -124,12 +124,15 @@ Markdown keeps its own rendering: hidden markers and none of the rules above.
 Markdown is shown through an Org projection. Code fences, indented code and
 YAML or TOML front matter are shown as boxes, and their contents stay literal
 even when they look like Org. GitHub tables are shown as tables; a table in
-a block quote stays quote text. Prose lines that Org would read as a keyword,
-drawer or fixed-width line (`#+...`, `:NAME:`, `: text`) stay literal. Other
-Org markup in prose and in inline code is still interpreted: `[[...]]` links,
-`*bold*`-style emphasis, `$...$` math, and a lone `| x |` line, which shows
-as a one-row table. Markdown heading links use GitHub's anchors, including
-`-1`, `-2` for repeated headings.
+a block quote stays quote text; a table needs its delimiter row. Prose lines
+that Org would read as a keyword, drawer, fixed-width line or table row
+(`#+...`, `:NAME:`, `: text`, a lone `| x |` line) stay literal. Inline code
+shows as typed, with no links, targets, math or emphasis inside it: with its
+backticks in prose, list items and table cells, without them in headings. A backslash escape
+(`\*`, `\$`, `\[`) shows the character without the backslash and without any
+Org meaning. Other Org markup in prose is still interpreted: `[[...]]` links,
+`*bold*`-style emphasis and `$...$` math. Markdown heading links use GitHub's
+anchors, including `-1`, `-2` for repeated headings.
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of

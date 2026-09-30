@@ -70,8 +70,10 @@ performance, and the workflow rules every session follows.
 - `src/mode.rs`: `MajorMode`, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   `mode_for`, the mode loader: the file type rules, the only code that names file types.
-- `src/document.rs`: `OutlineDocument`, text a mode has prepared, and the Org and Markdown
-  document capabilities (the Markdown to Org projection).
+- `src/document.rs`: `OutlineDocument`, text a mode has prepared with its literal spans
+  (`Literals`: Markdown code spans and escaped characters, which the renderer and link
+  hits show as typed), and the Org and Markdown document capabilities (the Markdown to
+  Org projection).
 - `src/org_node.rs`: `OrgNode`, a small Org tree for generated buffers whose text is
   typed (`OrgText`: free text or links), and its one serializer to Org text (all
   escaping; only a typed link becomes link syntax).

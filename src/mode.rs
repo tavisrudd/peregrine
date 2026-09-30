@@ -97,10 +97,15 @@ impl MajorMode {
 
     /// The text the outline renderer reads for `source`: the document
     /// capability's projection, or the text itself.
-    pub(crate) fn prepare<'a>(&'static self, source: &'a str, path: Option<&Path>) -> Cow<'a, str> {
-        self.document().map_or(Cow::Borrowed(source), |document| {
-            document.prepare(source, path)
-        })
+    pub(crate) fn prepare<'a>(
+        &'static self,
+        source: &'a str,
+        path: Option<&Path>,
+    ) -> crate::document::Projection<'a> {
+        self.document().map_or_else(
+            || crate::document::Projection::plain(Cow::Borrowed(source)),
+            |document| document.prepare(source, path),
+        )
     }
 
     /// The icon of the nearest mode in the lineage that has one.
@@ -186,13 +191,14 @@ impl MajorMode {
     /// the body, in this mode's paragraph layout.
     pub(crate) fn render_preview(
         &'static self,
-        source: &str,
+        source: &crate::document::OutlineDocument<'_>,
         path: &Path,
         width: usize,
         color: bool,
     ) -> String {
         let layout = crate::render::ParagraphLayout::for_mode(self);
-        crate::render::render_document(source, path, layout, width, color)
+        let literals = source.literals().view(0..source.len());
+        crate::render::render_document(source, literals, path, layout, width, color)
     }
 }
 
@@ -213,9 +219,14 @@ impl fmt::Debug for MajorMode {
 /// A mode whose buffers show as an outline document: the text is projected
 /// into the Org text the shared renderer reads.
 pub(crate) trait Document: Sync {
-    /// The projected text. `path`, when known, resolves relative links.
-    fn prepare<'a>(&self, source: &'a str, _path: Option<&Path>) -> Cow<'a, str> {
-        Cow::Borrowed(source)
+    /// The projected text and its literal spans. `path`, when known,
+    /// resolves relative links.
+    fn prepare<'a>(
+        &self,
+        source: &'a str,
+        _path: Option<&Path>,
+    ) -> crate::document::Projection<'a> {
+        crate::document::Projection::plain(Cow::Borrowed(source))
     }
 
     /// Whether paragraphs follow Markdown rules (list markers, hard
@@ -1047,7 +1058,7 @@ mod tests {
         assert!(RUST_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.document().is_none());
         assert!(GIT_SHOW_MODE.symbols().is_some());
-        assert_eq!(RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
+        assert_eq!(&*RUST_MODE.prepare("fn main() {}", None), "fn main() {}");
         assert_eq!(TSX_MODE.icon().glyph, TYPESCRIPT_MODE.icon().glyph);
         assert_eq!(JS_MODULE_MODE.icon().glyph, JS_MODE.icon().glyph);
         assert_eq!(FILES_MODE.icon().glyph, FUNDAMENTAL_MODE.icon().glyph);

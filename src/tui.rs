@@ -1,6 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-use crate::document::OutlineDocument;
+use crate::document::{LiteralView, OutlineDocument};
 use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
@@ -732,6 +732,8 @@ enum ViewMode {
 
 struct App {
     source: Arc<str>,
+    /// The spans of `source` its projection marked literal.
+    literals: crate::document::Literals,
     source_byte_base: usize,
     source_line_offsets: Vec<usize>,
     source_blocks: Vec<(usize, usize)>,
@@ -1197,8 +1199,9 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
-        Self::new_with_view(
+        Self::with_literals(
             source,
+            source.literals().clone(),
             source.mode(),
             path,
             width,
@@ -1220,9 +1223,35 @@ impl App {
         }
     }
 
-    /// A view of `source`, text `major_mode` has already prepared.
+    /// A view of `source`, text `major_mode` has already prepared with no
+    /// literal spans, such as Org text or a generated buffer.
     fn new_with_view(
         source: &str,
+        major_mode: &'static MajorMode,
+        path: &Path,
+        width: usize,
+        height: usize,
+        show_drawers: bool,
+        folded: HashSet<usize>,
+    ) -> Self {
+        Self::with_literals(
+            source,
+            crate::document::Literals::default(),
+            major_mode,
+            path,
+            width,
+            height,
+            show_drawers,
+            folded,
+        )
+    }
+
+    /// A view of `source`, text `major_mode` has already prepared, and the
+    /// spans of it the projection marked literal.
+    #[allow(clippy::too_many_arguments)] // The view's text and its initial state.
+    fn with_literals(
+        source: &str,
+        literals: crate::document::Literals,
         major_mode: &'static MajorMode,
         path: &Path,
         width: usize,
@@ -1238,6 +1267,7 @@ impl App {
             .ok();
         let mut app = Self {
             source: Arc::from(source),
+            literals,
             source_byte_base: 0,
             source_line_offsets: line_offsets,
             source_blocks,
@@ -2155,6 +2185,7 @@ impl App {
             show_drawers,
             false,
             self.paragraph_layout,
+            self.literals.view(first_byte..last_byte),
         );
         if let Some(row) = org_title_row(
             self,
@@ -2680,6 +2711,7 @@ impl App {
             self.show_drawers,
             false,
             self.paragraph_layout,
+            self.literals.view(0..self.source.len()),
         );
         if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
             prepend_org_title_row(&mut self.view, &row);
@@ -2693,6 +2725,7 @@ impl App {
         self.plain_lines = self.lines.iter().map(|line| strip_ansi(line)).collect();
         self.links = link_hits(
             &self.source,
+            self.literals.view(0..self.source.len()),
             &self.folded,
             self.show_drawers,
             &self.lines,
@@ -2905,6 +2938,7 @@ impl App {
                 &HashSet::new(),
                 self.show_drawers,
                 self.paragraph_layout,
+                self.literals.view(0..self.source.len()),
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
@@ -5326,6 +5360,7 @@ fn visible_link_occurrences<'a>(
     source: &'a str,
     folded: &HashSet<usize>,
     show_drawers: bool,
+    literal_spans: LiteralView<'_>,
 ) -> Vec<VisibleLink<'a>> {
     let crate::render::OrgStructure {
         excluded,
@@ -5346,6 +5381,8 @@ fn visible_link_occurrences<'a>(
         .map(|(start, end, _)| (start, end))
         .collect();
     literals.extend(display_math);
+    // So do the spans the projection marked literal.
+    literals.extend(literal_spans.iter().map(|span| (span.start, span.end)));
     literals.sort_unstable_by_key(|(start, _)| *start);
     let mut excluded_cursor = 0;
     let mut literal_cursor = 0;
@@ -5372,16 +5409,26 @@ fn visible_link_occurrences<'a>(
     targets
 }
 
-fn visible_anchor_occurrences<'a>(source: &'a str) -> Vec<VisibleLink<'a>> {
+/// The anchors (`<<target>>`, `\label{…}`) of `source` by line, except
+/// targets inside a span its projection marked literal, which show as typed.
+fn visible_anchor_occurrences<'a>(
+    source: &'a str,
+    literal_spans: LiteralView<'_>,
+) -> Vec<VisibleLink<'a>> {
     let mut anchors = Vec::new();
-    for (index, raw) in source.lines().enumerate() {
+    let mut next_line = 0;
+    for (index, raw) in source.split_inclusive('\n').enumerate() {
+        let line_offset = next_line;
+        next_line += raw.len();
+        let raw = raw.strip_suffix('\n').unwrap_or(raw);
+        let raw = raw.strip_suffix('\r').unwrap_or(raw);
         let mut cursor = 0;
         while let Some(relative) = raw[cursor..].find("<<") {
             let start = cursor + relative + 2;
             let Some(end) = raw[start..].find(">>").map(|end| start + end) else {
                 break;
             };
-            if !raw[start..end].is_empty() {
+            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + start - 2) {
                 anchors.push(VisibleLink {
                     line: index + 1,
                     target: &raw[start..end],
@@ -5391,11 +5438,12 @@ fn visible_anchor_occurrences<'a>(source: &'a str) -> Vec<VisibleLink<'a>> {
         }
         let mut cursor = 0;
         while let Some(relative) = raw[cursor..].find("\\label{") {
-            let start = cursor + relative + "\\label{".len();
+            let label = cursor + relative;
+            let start = label + "\\label{".len();
             let Some(end) = raw[start..].find('}').map(|end| start + end) else {
                 break;
             };
-            if !raw[start..end].is_empty() {
+            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + label) {
                 anchors.push(VisibleLink {
                     line: index + 1,
                     target: &raw[start..end],
@@ -5410,7 +5458,7 @@ fn visible_anchor_occurrences<'a>(source: &'a str) -> Vec<VisibleLink<'a>> {
 
 #[cfg(test)]
 fn visible_link_targets(source: &str, folded: &HashSet<usize>, show_drawers: bool) -> Vec<String> {
-    visible_link_occurrences(source, folded, show_drawers)
+    visible_link_occurrences(source, folded, show_drawers, LiteralView::NONE)
         .into_iter()
         .map(|link| link.target.to_owned())
         .collect()
@@ -5465,6 +5513,7 @@ fn collect_unparsed_links<'a>(
 
 fn link_hits(
     source: &str,
+    literals: LiteralView<'_>,
     folded: &HashSet<usize>,
     show_drawers: bool,
     lines: &[String],
@@ -5474,8 +5523,8 @@ fn link_hits(
     const LINK_STYLE: &str = "\x1b[1;4;38;2;81;175;239m";
     const LINK_CONTINUATION_STYLE: &str = "\x1b[4;1;38;2;81;175;239m";
     const ANCHOR_STYLE: &str = "\x1b[1;38;2;198;164;108m";
-    let targets = visible_link_occurrences(source, folded, show_drawers);
-    let anchors = visible_anchor_occurrences(source);
+    let targets = visible_link_occurrences(source, folded, show_drawers, literals);
+    let anchors = visible_anchor_occurrences(source, literals);
     let mut target_cursor = 0;
     let mut anchor_cursor = 0;
     let mut hits = Vec::new();
@@ -6069,12 +6118,23 @@ pub(super) fn print_zoomed_contents(
     // Same floor as the full `--print` preview.
     let render_width = width.max(12);
     let layout = crate::render::ParagraphLayout::for_mode(source.mode());
-    let mut output =
-        render_view_with_layout(section, render_width, color, &HashSet::new(), false, layout).text;
+    let at = section.as_ptr() as usize - source.as_ptr() as usize;
+    let literals = source.literals().view(at..at + section.len());
+    let render = |show_drawers| {
+        render_view_with_layout(
+            section,
+            render_width,
+            color,
+            &HashSet::new(),
+            show_drawers,
+            layout,
+            literals,
+        )
+        .text
+    };
+    let mut output = render(false);
     if output.trim().is_empty() {
-        output =
-            render_view_with_layout(section, render_width, color, &HashSet::new(), true, layout)
-                .text;
+        output = render(true);
     }
     Ok(output)
 }
@@ -6640,6 +6700,7 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
 
 fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source = app.source.clone();
+    let literals = app.literals.clone();
     let major_mode = app.major_mode;
     let path = app.path.clone();
     let width = app.width;
@@ -6653,8 +6714,9 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let path_label = app.path_label.clone();
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
-        let mut prepared = App::new_with_view(
+        let mut prepared = App::with_literals(
             &source,
+            literals,
             major_mode,
             &path,
             width,
@@ -13385,6 +13447,18 @@ mod tests {
     }
 
     #[test]
+    fn markdown_code_spans_hold_no_mouse_targets() {
+        let source = "# Links\n\nCode `[[f:a][fake]]` then [real](https://example.com/r), \
+                      code `<<t>>` then a <<here>> target.\n\n\
+                      | Form | Real |\n|---|---|\n| `[[f:b][cell]]` | [[f:c][cell link]] |\n";
+        let app = App::new(source, Path::new("links.md"), 100, 24);
+        let targets: Vec<_> = app.links.iter().map(|hit| hit.target.as_str()).collect();
+        assert_eq!(targets, ["https://example.com/r", "#here", "f:c"]);
+        let real = &app.links[0];
+        assert_eq!(&app.plain_lines[real.row][real.start..real.end], "real");
+    }
+
+    #[test]
     fn table_cell_links_are_mouse_targets() {
         let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]]. |\n";
         let app = App::new(source, Path::new("routes.org"), 70, 24);
@@ -14573,7 +14647,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
         let raw = "# Parent\n## Child\nBody under child\n";
         std::fs::write(&path, raw).unwrap();
-        let source = crate::mode::MARKDOWN_MODE.prepare(raw, None).into_owned();
+        let source = crate::mode::MARKDOWN_MODE
+            .prepare(raw, None)
+            .text
+            .into_owned();
         let mut app = App::new(&source, &path, 80, 24);
         app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone());

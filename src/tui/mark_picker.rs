@@ -286,6 +286,7 @@ pub(super) fn colored_mark_line(source: &MarkSource, line: usize, width: usize) 
         &HashSet::new(),
         true,
         crate::render::ParagraphLayout::for_mode(source.mode),
+        prepared.literal_view(),
     );
     let local_line = line - first + 1;
     let row = rendered.row_for_line(local_line)?;

@@ -13,22 +13,167 @@ use std::{
     borrow::Cow,
     ops::{Deref, Range},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
+/// Why a span of projected text is literal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LiteralKind {
+    /// A Markdown code span: its backticks and text in prose and table
+    /// cells, its text alone in a heading.
+    Code,
+    /// A character a Markdown backslash escaped; the backslash is gone.
+    Escaped,
+}
+
+/// A byte range of projected text that shows as typed: the renderer reads
+/// no Org syntax in it and drops any object it cuts through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LiteralSpan {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) kind: LiteralKind,
+}
+
+/// The literal spans of a projection, sorted, disjoint and each within one
+/// line. Offsets are into the whole projection; `base` is where this text
+/// starts in it, so a section shares its document's spans. A projection
+/// without literal spans holds none and allocates nothing.
+#[derive(Clone, Default)]
+pub(crate) struct Literals {
+    spans: Option<Arc<[LiteralSpan]>>,
+    base: usize,
+}
+
+impl Literals {
+    fn new(spans: Vec<LiteralSpan>) -> Self {
+        Self {
+            spans: (!spans.is_empty()).then(|| spans.into()),
+            base: 0,
+        }
+    }
+
+    /// The spans of the text's `range`, as a section of it.
+    pub(crate) fn section(&self, range: Range<usize>) -> Self {
+        Self {
+            spans: self.spans.clone(),
+            base: self.base + range.start,
+        }
+    }
+
+    /// The spans wholly inside the text's `range`, by offsets in that range.
+    pub(crate) fn view(&self, range: Range<usize>) -> LiteralView<'_> {
+        let Some(spans) = self.spans.as_deref() else {
+            return LiteralView::NONE;
+        };
+        let start = self.base + range.start;
+        let end = self.base + range.end;
+        let first = spans.partition_point(|span| span.start < start);
+        let last = first + spans[first..].partition_point(|span| span.end <= end);
+        LiteralView {
+            spans: &spans[first..last],
+            base: start,
+        }
+    }
+}
+
+/// The literal spans of the text one renderer call reads.
+#[derive(Clone, Copy)]
+pub(crate) struct LiteralView<'a> {
+    spans: &'a [LiteralSpan],
+    base: usize,
+}
+
+impl<'a> LiteralView<'a> {
+    pub(crate) const NONE: Self = Self {
+        spans: &[],
+        base: 0,
+    };
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.spans.is_empty()
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    /// Whether any literal span meets the viewed text's `start..end`.
+    pub(crate) fn overlaps(&self, start: usize, end: usize) -> bool {
+        let index = self
+            .spans
+            .partition_point(|span| span.end <= start + self.base);
+        self.spans
+            .get(index)
+            .is_some_and(|span| span.start < end + self.base)
+    }
+
+    /// Whether the byte at `at` of the viewed text is in a literal span.
+    pub(crate) fn contains(&self, at: usize) -> bool {
+        let at = at + self.base;
+        let index = self.spans.partition_point(|span| span.end <= at);
+        self.spans.get(index).is_some_and(|span| span.start <= at)
+    }
+
+    /// Each span, sorted, by offsets in the viewed text.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = LiteralSpan> + 'a {
+        let base = self.base;
+        self.spans.iter().map(move |span| LiteralSpan {
+            start: span.start - base,
+            end: span.end - base,
+            kind: span.kind,
+        })
+    }
+}
+
+/// A mode's projection of its text: the Org text the outline renderer
+/// reads, and the spans of it that are literal.
+pub(crate) struct Projection<'a> {
+    pub(crate) text: Cow<'a, str>,
+    pub(crate) literals: Literals,
+}
+
+impl<'a> Projection<'a> {
+    /// Text that is its own projection, with no literal spans.
+    pub(crate) fn plain(text: Cow<'a, str>) -> Self {
+        Self {
+            text,
+            literals: Literals::default(),
+        }
+    }
+
+    /// The literal spans of the whole text.
+    pub(crate) fn literal_view(&self) -> LiteralView<'_> {
+        self.literals.view(0..self.text.len())
+    }
+}
+
+impl Deref for Projection<'_> {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.text
+    }
+}
+
 /// Text that has passed its major mode's projection and is safe for the
-/// shared outline renderer, with the mode that prepared it. A raw Markdown
-/// string cannot be passed to `App`.
+/// shared outline renderer, with the mode that prepared it and its literal
+/// spans. A raw Markdown string cannot be passed to `App`.
 #[derive(Clone)]
 pub(crate) struct OutlineDocument<'a> {
     text: Cow<'a, str>,
     mode: &'static MajorMode,
+    literals: Literals,
 }
 
 impl<'a> OutlineDocument<'a> {
     pub(crate) fn from_source(mode: &'static MajorMode, source: &'a str, path: &Path) -> Self {
+        let Projection { text, literals } = mode.prepare(source, Some(path));
+        // Sanitizing replaces bytes in place, so the spans still fit.
         Self {
-            text: crate::input_safety::sanitize_text(mode.prepare(source, Some(path))),
+            text: crate::input_safety::sanitize_text(text),
             mode,
+            literals,
         }
     }
 
@@ -37,8 +182,14 @@ impl<'a> OutlineDocument<'a> {
         self.mode
     }
 
+    /// The spans of the text that show as typed.
+    pub(crate) fn literals(&self) -> &Literals {
+        &self.literals
+    }
+
     pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument<'_> {
         OutlineDocument {
+            literals: self.literals.section(range.clone()),
             text: Cow::Borrowed(&self.text[range]),
             mode: self.mode,
         }
@@ -48,6 +199,7 @@ impl<'a> OutlineDocument<'a> {
         OutlineDocument {
             text: Cow::Owned(self.text.into_owned()),
             mode: self.mode,
+            literals: self.literals,
         }
     }
 }
@@ -77,8 +229,12 @@ impl Document for OrgDocument {
 }
 
 impl Document for MarkdownDocument {
-    fn prepare<'a>(&self, source: &'a str, path: Option<&Path>) -> Cow<'a, str> {
-        Cow::Owned(markdown_outline_source_with_path(source, path))
+    fn prepare<'a>(&self, source: &'a str, path: Option<&Path>) -> Projection<'a> {
+        let (text, literals) = markdown_outline_source_with_path(source, path);
+        Projection {
+            text: Cow::Owned(text),
+            literals: Literals::new(literals),
+        }
     }
 
     fn markdown_dialect(&self) -> bool {
@@ -111,7 +267,7 @@ impl Document for MarkdownDocument {
 
 #[cfg(test)]
 fn markdown_outline_source(source: &str) -> String {
-    markdown_outline_source_with_path(source, None)
+    markdown_outline_source_with_path(source, None).0
 }
 
 /// Markdown extensions the projection understands. `markdown_anchor_line`
@@ -139,17 +295,27 @@ fn comma_escape(line: &mut String) {
 }
 
 /// Protect a Markdown prose line that Org would read as a keyword, fixed-width
-/// line or drawer marker, all of which are plain text in Markdown.
-fn escape_org_prose(line: &mut String) {
+/// line, drawer marker or table row, all of which are plain text in Markdown
+/// (a Markdown table is never prose), or one that starts with an escaped
+/// character (`\*`, `\-`, `1\.`), which must not start a heading or item.
+/// Returns where the escape went, if the line needed one.
+fn escape_org_prose(line: &mut String, escaped_first: bool) -> Option<usize> {
     let indent = line.len() - line.trim_start().len();
     let rest = line[indent..].trim_end();
     let drawer = rest.len() > 1
         && rest.starts_with(':')
         && rest.ends_with(':')
         && !rest.contains(char::is_whitespace);
-    if rest.starts_with("#+") || rest == ":" || rest.starts_with(": ") || drawer {
-        line.insert(indent, MARKDOWN_PROSE_ESCAPE);
-    }
+    (escaped_first
+        || rest.starts_with("#+")
+        || rest.starts_with('|')
+        || rest == ":"
+        || rest.starts_with(": ")
+        || drawer)
+        .then(|| {
+            line.insert(indent, MARKDOWN_PROSE_ESCAPE);
+            indent
+        })
 }
 
 /// Protect a literal line that could not be wrapped in an Org block.
@@ -207,7 +373,39 @@ enum LineKind {
     Table,
 }
 
-fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> String {
+/// A change the projection makes to one span of a Markdown line: new text
+/// (`None` keeps the source text), and whether the result is literal.
+struct Edit<'a> {
+    /// The line the edit is on; an edit never spans lines.
+    line: usize,
+    start: usize,
+    end: usize,
+    text: Option<Cow<'a, str>>,
+    literal: Option<LiteralKind>,
+}
+
+/// Whether the text at `at` follows an escaping backslash: one preceded by
+/// an even run of backslashes. The parser starts a text event there.
+fn after_escape(source: &str, at: usize) -> bool {
+    source.as_bytes()[..at]
+        .iter()
+        .rev()
+        .take_while(|byte| **byte == b'\\')
+        .count()
+        % 2
+        == 1
+        && source
+            .as_bytes()
+            .get(at)
+            .is_some_and(u8::is_ascii_punctuation)
+}
+
+/// The Org projection of Markdown `source`, with its literal spans: code
+/// spans and backslash-escaped characters, which show as typed.
+fn markdown_outline_source_with_path(
+    source: &str,
+    path: Option<&Path>,
+) -> (String, Vec<LiteralSpan>) {
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
         .iter()
@@ -225,11 +423,19 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
             .saturating_sub(1)
     };
 
-    let mut heading: Option<(usize, usize, String, Option<String>)> = None;
+    // Line, level, title, explicit id, and the title's literal spans.
+    type Heading = (
+        usize,
+        usize,
+        String,
+        Option<String>,
+        Vec<(usize, usize, LiteralKind)>,
+    );
+    let mut heading: Option<Heading> = None;
     let mut link: Option<(usize, usize, String, String)> = None;
     let mut links = Vec::new();
     let mut code_spans = Vec::new();
-    let mut escapes: Vec<(usize, usize, String)> = Vec::new();
+    let mut escapes: Vec<Edit> = Vec::new();
     let mut code_block: Option<(usize, Option<String>)> = None;
     let mut item_depth = 0_usize;
     let mut quote_depth = 0_usize;
@@ -249,6 +455,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                     level as usize,
                     String::new(),
                     id.map(|id| id.into_string()),
+                    Vec::new(),
                 ));
             }
             Event::Start(Tag::Link { dest_url, .. }) => {
@@ -260,55 +467,51 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                 ));
             }
             Event::Code(text) if heading.is_none() && link.is_none() => {
-                code_spans.push((range.start, range.end, text.into_string()));
+                code_spans.push((range.start, range.end, text));
             }
-            Event::Text(text) | Event::Code(text) if heading.is_some() => {
-                heading.as_mut().unwrap().2.push_str(&text);
+            Event::Text(ref text) | Event::Code(ref text) if heading.is_some() => {
+                let heading = heading.as_mut().unwrap();
+                let at = heading.2.len();
+                if matches!(event, Event::Code(_)) {
+                    heading.4.push((at, at + text.len(), LiteralKind::Code));
+                } else if after_escape(source, range.start) {
+                    heading.4.push((at, at + 1, LiteralKind::Escaped));
+                }
+                heading.2.push_str(text);
                 if let Some(link) = &mut link {
-                    link.3.push_str(&text);
+                    link.3.push_str(text);
                 }
             }
             Event::Text(text) | Event::Code(text) if link.is_some() => {
                 link.as_mut().unwrap().3.push_str(&text);
             }
-            Event::Text(_) if code_block.is_none() => {
-                // The parser starts the text after an escaping backslash,
-                // which is one preceded by an even run of backslashes.
-                let bytes = source.as_bytes();
-                let run = bytes[..range.start]
-                    .iter()
-                    .rev()
-                    .take_while(|byte| **byte == b'\\')
-                    .count();
-                if run % 2 == 1 {
-                    let at = range.start - 1;
-                    match bytes.get(range.start) {
-                        // An escaped bracket or parenthesis is literal in
-                        // Markdown; left in place, Org would read `\[` as math.
-                        Some(b'[' | b']' | b'(' | b')') => {
-                            escapes.push((at, at + 1, String::new()))
-                        }
-                        // An escaped backslash shows as one backslash; a
-                        // zero-width space keeps it from opening math.
-                        Some(b'\\') => {
-                            let guard = matches!(bytes.get(range.start + 1), Some(b'[' | b'('));
-                            escapes.push((
-                                at,
-                                at + 2,
-                                if guard { "\\\u{200b}" } else { "\\" }.to_owned(),
-                            ));
-                        }
-                        _ => {}
-                    }
-                }
+            // An escaped character shows without its backslash and is
+            // literal: `\*` is no emphasis marker, `\[` no math, `\\` one
+            // backslash.
+            Event::Text(_) if code_block.is_none() && after_escape(source, range.start) => {
+                let at = range.start;
+                escapes.push(Edit {
+                    line: line_at(at),
+                    start: at - 1,
+                    end: at + 1,
+                    text: Some(Cow::Borrowed(&source[at..at + 1])),
+                    literal: Some(LiteralKind::Escaped),
+                });
             }
             Event::SoftBreak | Event::HardBreak if heading.is_some() => {
                 heading.as_mut().unwrap().2.push(' ');
             }
             Event::End(TagEnd::Heading(_)) => {
-                if let Some((start, level, title, id)) = heading.take() {
+                if let Some((start, level, title, id, mut literals)) = heading.take() {
                     let end = line_at(range.end.saturating_sub(1));
-                    headings.push((start, end, level, title.trim().to_owned(), id));
+                    let lead = title.len() - title.trim_start().len();
+                    let title = title.trim();
+                    literals.retain_mut(|span| {
+                        span.0 = span.0.saturating_sub(lead);
+                        span.1 = span.1.saturating_sub(lead);
+                        span.0 < span.1 && span.1 <= title.len()
+                    });
+                    headings.push((start, end, level, title.to_owned(), id, literals));
                 }
             }
             Event::End(TagEnd::Link) => {
@@ -455,92 +658,237 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     }
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
-    for (_, _, _, title, id) in &headings {
+    for (_, _, _, title, id, _) in &headings {
         heading_targets.insert(unique_slug(&mut slugs, title), title.clone());
         if let Some(id) = id {
             heading_targets.insert(id.to_owned(), title.clone());
         }
     }
-    if let Some(path) = path {
-        let mut resolved = StableHashMap::default();
-        let commit_root = project_root(path);
-        for (start, end, label) in code_spans {
-            let line_index = line_at(start);
-            if line_index >= lines.len()
-                || line_at(end.saturating_sub(1)) != line_index
-                || kinds[line_index] == LineKind::Literal
-                || label.contains(char::is_whitespace)
-            {
-                continue;
-            }
-            let target = resolved.entry(label.clone()).or_insert_with(|| {
-                markdown_code_file_target(path, commit_root.as_deref(), &label).or_else(|| {
-                    commit_root
-                        .as_ref()
-                        .filter(|_| looks_like_commit(&label))
-                        .map(|root| crate::mode::git_show_virtual_path(root, &label))
-                })
-            });
-            if let Some(target) = target {
-                links.push((start, end, format!("file:{}", target.display()), label));
-            }
-        }
-    }
-    let mut edits: Vec<(usize, usize, String)> = links
-        .into_iter()
-        .map(|(start, end, destination, label)| {
-            // A target of only dots names no file worth opening: keep the label as text.
-            if is_dot_path(&destination) {
-                return (start, end, label);
-            }
-            let target = markdown_link_target(&destination, &heading_targets);
-            (start, end, format!("[[{target}][{label}]]"))
-        })
-        .collect();
-    edits.sort_unstable_by_key(|edit| edit.0);
-    for escape in escapes {
-        let inside = edits
-            .partition_point(|edit| edit.0 <= escape.0)
-            .checked_sub(1)
-            .is_some_and(|index| escape.0 < edits[index].1);
-        if !inside {
-            edits.push(escape);
-        }
-    }
-    edits.sort_unstable_by_key(|edit| std::cmp::Reverse(edit.0));
-    for (start, end, replacement) in edits {
+    let mut resolved = StableHashMap::default();
+    let commit_root = path.and_then(project_root);
+    let mut edits: Vec<Edit> = Vec::with_capacity(links.len() + code_spans.len() + escapes.len());
+    for (start, end, label) in code_spans {
         let line_index = line_at(start);
-        if line_index >= lines.len()
-            || line_at(end.saturating_sub(1)) != line_index
-            || kinds[line_index] == LineKind::Literal
-        {
+        let one_line = !source[start..end].contains('\n');
+        let target = path
+            .filter(|_| {
+                one_line
+                    && line_index < lines.len()
+                    && kinds[line_index] != LineKind::Literal
+                    && !label.contains(char::is_whitespace)
+            })
+            .and_then(|path| {
+                resolved
+                    .entry(String::from(&*label))
+                    .or_insert_with(|| {
+                        markdown_code_file_target(path, commit_root.as_deref(), &label).or_else(
+                            || {
+                                commit_root
+                                    .as_ref()
+                                    .filter(|_| looks_like_commit(&label))
+                                    .map(|root| crate::mode::git_show_virtual_path(root, &label))
+                            },
+                        )
+                    })
+                    .clone()
+            });
+        if let Some(target) = target {
+            links.push((
+                start,
+                end,
+                format!("file:{}", target.display()),
+                label.into_string(),
+            ));
             continue;
         }
-        let from = start - starts[line_index];
-        let to = end - starts[line_index];
-        if from <= to && to <= lines[line_index].len() {
-            lines[line_index].replace_range(from..to, &replacement);
+        // Any other code span is literal, one piece per line it covers.
+        let last_line = if one_line {
+            line_index
+        } else {
+            line_at(end - 1)
+        };
+        let mut from = start;
+        for line in line_index..=last_line.min(lines.len() - 1) {
+            let line_end = starts[line] + raw_lines[line].trim_end_matches(['\r', '\n']).len();
+            let to = end.min(line_end);
+            if from < to {
+                edits.push(Edit {
+                    line,
+                    start: from,
+                    end: to,
+                    text: None,
+                    literal: Some(LiteralKind::Code),
+                });
+            }
+            from = starts.get(line + 1).copied().unwrap_or(end).max(from);
+            // Skip the continuation line's indentation.
+            if let Some(next) = raw_lines.get(line + 1) {
+                from += next.len() - next.trim_start_matches([' ', '\t']).len();
+            }
         }
     }
-    for (start, end, level, title, _) in headings {
+    // A link over several lines stays as it is.
+    let links = links
+        .into_iter()
+        .filter(|(start, end, _, _)| !source[*start..*end].contains('\n'));
+    edits.extend(links.map(|(start, end, destination, label)| {
+        // A target of only dots names no file worth opening: keep the label as text.
+        let text = if is_dot_path(&destination) {
+            label
+        } else {
+            let target = markdown_link_target(&destination, &heading_targets);
+            format!("[[{target}][{label}]]")
+        };
+        Edit {
+            line: line_at(start),
+            start,
+            end,
+            text: Some(Cow::Owned(text)),
+            literal: None,
+        }
+    }));
+    if !edits.is_sorted_by_key(|edit| edit.start) {
+        edits.sort_unstable_by_key(|edit| edit.start);
+    }
+    if !escapes.is_empty() {
+        for escape in escapes {
+            let inside = edits
+                .partition_point(|edit| edit.start <= escape.start)
+                .checked_sub(1)
+                .is_some_and(|index| escape.start < edits[index].end);
+            if !inside {
+                edits.push(escape);
+            }
+        }
+        edits.sort_unstable_by_key(|edit| edit.start);
+    }
+    // Apply the edits line by line, front to back, and record where each
+    // literal lands: (line, from, to, kind) in the rewritten line.
+    let mut line_literals: Vec<(usize, usize, usize, LiteralKind)> =
+        Vec::with_capacity(edits.len());
+    let mut edits = edits.into_iter().peekable();
+    // A line is copied only once an edit changes its text; until then a
+    // literal span keeps its source offsets. One buffer serves every copied
+    // line: it swaps with the line, whose allocation becomes the next buffer.
+    let mut rewritten = String::new();
+    while let Some(first) = edits.next() {
+        let line_index = first.line;
+        let line_start = starts[line_index];
+        let mut changed = false;
+        let mut cursor = 0;
+        let mut edit = Some(first);
+        while let Some(Edit {
+            line: _,
+            start,
+            end,
+            text,
+            literal,
+        }) = edit
+        {
+            let from = start - line_start;
+            let to = end - line_start;
+            let skip = line_index >= lines.len()
+                || kinds[line_index] == LineKind::Literal
+                || from < cursor
+                || to > lines[line_index].len()
+                // An escaped pipe stays escaped in a table row, where a bare
+                // one would split the cell.
+                || (kinds[line_index] == LineKind::Table
+                    && literal == Some(LiteralKind::Escaped)
+                    && text.as_deref() == Some("|"));
+            if !skip {
+                let line = &lines[line_index];
+                if text.is_some() && !changed {
+                    changed = true;
+                    rewritten.clear();
+                    rewritten.reserve(line.len() + 16);
+                    rewritten.push_str(&line[..cursor]);
+                }
+                let (at, end_at) = if changed {
+                    rewritten.push_str(&line[cursor..from]);
+                    let at = rewritten.len();
+                    rewritten.push_str(text.as_deref().unwrap_or(&line[from..to]));
+                    (at, rewritten.len())
+                } else {
+                    (from, to)
+                };
+                if let Some(kind) = literal {
+                    line_literals.push((line_index, at, end_at, kind));
+                }
+                cursor = to;
+            }
+            edit = edits.next_if(|next| next.line == line_index);
+        }
+        if changed {
+            rewritten.push_str(&lines[line_index][cursor..]);
+            std::mem::swap(&mut lines[line_index], &mut rewritten);
+        }
+    }
+    let mut heading_literals = Vec::new();
+    for (start, end, level, title, _, literals) in headings {
         if start >= lines.len() {
             continue;
         }
         kinds[start] = LineKind::Heading;
         lines[start] = format!("{} {title}", "*".repeat(level));
+        heading_literals.extend(
+            literals
+                .into_iter()
+                .map(|(from, to, kind)| (start, level + 1 + from, level + 1 + to, kind)),
+        );
         for line in start + 1..=end.min(lines.len().saturating_sub(1)) {
             lines[line].clear();
             kinds[line] = LineKind::Heading;
         }
     }
-    for (line, kind) in lines.iter_mut().zip(&kinds) {
+    // A heading line is rebuilt from its title: only its title's spans hold.
+    if line_literals
+        .iter()
+        .any(|span| kinds[span.0] == LineKind::Heading)
+    {
+        line_literals.retain(|span| kinds[span.0] != LineKind::Heading);
+    }
+    if !heading_literals.is_empty() {
+        line_literals.append(&mut heading_literals);
+        line_literals.sort_unstable_by_key(|span| (span.0, span.1));
+    }
+    // Shift the spans of line `index` at or after byte `at` by `delta`.
+    fn shift(spans: &mut [(usize, usize, usize, LiteralKind)], at: usize, delta: isize) {
+        for span in spans.iter_mut().filter(|span| span.1 >= at) {
+            span.1 = span.1.saturating_add_signed(delta);
+            span.2 = span.2.saturating_add_signed(delta);
+        }
+    }
+    let mut first_literal = 0;
+    for (index, (line, kind)) in lines.iter_mut().zip(&kinds).enumerate() {
+        while line_literals
+            .get(first_literal)
+            .is_some_and(|span| span.0 < index)
+        {
+            first_literal += 1;
+        }
+        let count = line_literals[first_literal..]
+            .iter()
+            .take_while(|span| span.0 == index)
+            .count();
+        let spans = &mut line_literals[first_literal..first_literal + count];
         match kind {
             LineKind::Prose => {
                 let indent = line.bytes().take_while(|byte| *byte == b' ').count();
-                if line[indent..].starts_with("* ") {
+                let digits = line[indent..]
+                    .bytes()
+                    .take_while(u8::is_ascii_digit)
+                    .count();
+                let escaped_first = spans.iter().any(|span| {
+                    span.3 == LiteralKind::Escaped
+                        && (span.1 == indent || span.1 == indent + digits)
+                });
+                if !escaped_first && line[indent..].starts_with("* ") {
                     line.replace_range(indent..indent + 1, "-");
                 }
-                escape_org_prose(line);
+                if let Some(at) = escape_org_prose(line, escaped_first) {
+                    shift(spans, at, MARKDOWN_PROSE_ESCAPE.len_utf8() as isize);
+                }
             }
             LineKind::Table => {
                 let trimmed = line.trim();
@@ -549,7 +897,10 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
                     && trimmed.ends_with('|')
                     && !trimmed.ends_with("\\|"))
                 {
+                    let lead = line.len() - line.trim_start().len();
+                    let pipe = if trimmed.starts_with('|') { 0 } else { 2 };
                     *line = org_table_row(line);
+                    shift(spans, 0, pipe - lead as isize);
                 }
             }
             LineKind::Heading | LineKind::Literal => {}
@@ -557,7 +908,17 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
     }
 
     let mut prepared = String::with_capacity(source.len());
-    for (raw, line) in raw_lines.into_iter().zip(lines) {
+    let mut literals = Vec::with_capacity(line_literals.len());
+    let mut spans = line_literals.into_iter().peekable();
+    for (index, (raw, line)) in raw_lines.into_iter().zip(lines).enumerate() {
+        let base = prepared.len();
+        while let Some((_, from, to, kind)) = spans.next_if(|span| span.0 == index) {
+            literals.push(LiteralSpan {
+                start: base + from,
+                end: base + to,
+                kind,
+            });
+        }
         prepared.push_str(&line);
         if raw.ends_with('\n') {
             prepared.push('\n');
@@ -569,7 +930,7 @@ fn markdown_outline_source_with_path(source: &str, path: Option<&Path>) -> Strin
         }
         prepared.push_str("#+end_src\n");
     }
-    prepared
+    (prepared, literals)
 }
 
 /// A backticked word that reads as an abbreviated commit hash: 7 to 40
@@ -757,7 +1118,9 @@ fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
 
 #[cfg(test)]
 mod tests {
-    use super::markdown_outline_source;
+    use super::{
+        markdown_outline_source, markdown_outline_source_with_path, LiteralKind, OutlineDocument,
+    };
     use crate::mode::MARKDOWN_MODE;
     use crate::render::StableHashMap;
     use std::path::Path;
@@ -778,6 +1141,7 @@ mod tests {
             let org = MARKDOWN_MODE.prepare(&source, Some(&path));
             crate::render::render_document(
                 &org,
+                org.literal_view(),
                 &path,
                 crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
                 80,
@@ -879,12 +1243,69 @@ mod tests {
     #[test]
     fn markdown_backslash_escapes_keep_literal_backslashes() {
         assert_eq!(markdown_outline_source("a \\[0] b\n"), "a [0] b\n");
-        assert_eq!(
-            markdown_outline_source("a \\\\[0] b\n"),
-            "a \\\u{200b}[0] b\n"
-        );
+        assert_eq!(markdown_outline_source("a \\\\[0] b\n"), "a \\[0] b\n");
         assert_eq!(markdown_outline_source("a \\\\\\[0] b\n"), "a \\[0] b\n");
         assert_eq!(markdown_outline_source("path \\\\ end\n"), "path \\ end\n");
+    }
+
+    /// The projection of `source` and the text of each literal span.
+    fn literal_texts(source: &str) -> (String, Vec<(String, LiteralKind)>) {
+        let (text, spans) = markdown_outline_source_with_path(source, None);
+        let literals = spans
+            .iter()
+            .map(|span| (text[span.start..span.end].to_owned(), span.kind))
+            .collect();
+        (text, literals)
+    }
+
+    #[test]
+    fn markdown_code_spans_and_escapes_are_literal_spans_of_the_projection() {
+        use LiteralKind::{Code, Escaped};
+        let code = |text: &str| (text.to_owned(), Code);
+        let escaped = |text: &str| (text.to_owned(), Escaped);
+        let (text, literals) = literal_texts(
+            "# Use `$H$` and \\*\n\n\\* a `[[x][y]]` \\$5\n\n#+not `a` keyword\n\n\
+             A | `b`\n--|--\n`c` | d\n\nWrapped `one\n  two` end.\n",
+        );
+        assert_eq!(
+            literals,
+            [
+                code("$H$"),
+                escaped("*"),
+                escaped("*"),
+                code("`[[x][y]]`"),
+                escaped("$"),
+                code("`a`"),
+                code("`b`"),
+                code("`c`"),
+                code("`one"),
+                code("two`"),
+            ],
+            "{text}"
+        );
+        // An escaped first character, a keyword-like line and a table row
+        // without its outer pipes all shift what follows; the spans follow.
+        assert!(text.contains("\n\u{200B}* a `[[x][y]]` $5\n"), "{text}");
+        assert!(text.contains("\n\u{200B}#+not `a` keyword\n"), "{text}");
+        assert!(text.contains("\n| A | `b` |\n"), "{text}");
+    }
+
+    #[test]
+    fn a_section_views_its_documents_literal_spans() {
+        let source = "# A\n\n`x` one\n\n# B\n\n`y` two\n";
+        let document = OutlineDocument::from_source(&MARKDOWN_MODE, source, Path::new("n.md"));
+        let start = document
+            .find("# B")
+            .unwrap_or_else(|| document.find("* B").unwrap());
+        let section = document.section(start..document.len());
+        let view = section.literals().view(0..section.len());
+        let spans: Vec<_> = view
+            .iter()
+            .map(|span| &section[span.start..span.end])
+            .collect();
+        assert_eq!(spans, ["`y`"]);
+        assert!(view.contains(section.find('`').unwrap()));
+        assert!(!view.contains(0));
     }
 
     #[test]
@@ -924,7 +1345,7 @@ mod tests {
         let note = sub.join("note.md");
         let source = "Prose . and .. and ... and wait.... end.\n\
                       `.` `..` `...` `./` `../` `x.md` `../y.org`\n";
-        let view = MARKDOWN_MODE.prepare(source, Some(&note)).into_owned();
+        let view = MARKDOWN_MODE.prepare(source, Some(&note)).text.into_owned();
         assert!(view.starts_with("Prose . and .. and ... and wait.... end.\n"));
         assert_eq!(view.matches("[[").count(), 2, "{view}");
         assert!(view.contains("`.` `..` `...` `./` `../` [[file:"));
@@ -940,7 +1361,7 @@ mod tests {
         let note = root.join("note.md");
         std::fs::write(root.join("source.rs"), "fn main() {}\n").unwrap();
         let source = "`source.rs` and `missing.rs` and `let x = 1`\n```rust\n`source.rs`\n```\n";
-        let view = MARKDOWN_MODE.prepare(source, Some(&note)).into_owned();
+        let view = MARKDOWN_MODE.prepare(source, Some(&note)).text.into_owned();
         assert_eq!(view.matches("[[file:").count(), 1);
         assert!(view.contains("[source.rs]]"));
         assert!(view.contains("`missing.rs`"));
@@ -1021,6 +1442,7 @@ mod tests {
         let source = format!("`{sha}` and `{sha}` and `not-a-sha` and `20260928`\n");
         let view = MARKDOWN_MODE
             .prepare(&source, Some(&root.join("note.md")))
+            .text
             .into_owned();
         assert_eq!(view.matches("[[file:").count(), 2);
         assert!(view.contains(&format!("org-view-commit/{sha}")));

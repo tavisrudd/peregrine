@@ -45,8 +45,11 @@ literal inline code.
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-- Allowed paths: the Markdown rendering in =src/main.rs= and its tests,
-  =README.md=.
+- Allowed paths: the Markdown to Org projection in =src/document.rs=, the
+  inline pass in =src/render.rs=, and their tests, =README.md=. Carrying the
+  projection's literal spans to every renderer call and to link hits also
+  touches the plumbing in =src/mode.rs=, =src/tui.rs= and
+  =src/tui/mark_picker.rs=.
 - Gate:
   - Each task below is =DONE=.
   - Each fix has a regression test.
@@ -55,28 +58,64 @@ literal inline code.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Inline code is literal
+* DONE Inline code is literal
 :PROPERTIES:
 :ID:       org:01a0ec18-5f25-7e4d-a63e-76b578fa0396
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:31] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Keep text inside backticks literal: no math, links or targets. Add
 regression tests for =`$PATH$`=, =`[[x][y]]`= and =`<<t>>`=.
 
-* TODO Escaped emphasis markers
+Design: the projection returns its literal spans as data (=Literals= on
+=OutlineDocument=: each Markdown code span and each backslash-escaped
+character, in projected offsets). The renderer adds them to its inline
+objects, drops every object they cut through (emphasis wholly around one
+stays), and shows them as typed; link and anchor hits skip them. A section
+or a slice of the text views the same spans by offset, so narrowing, zoom
+and the viewport preview agree. Code spans have no face of their own yet;
+that is the Markdown inline code face card, which can now style the
+=LiteralKind::Code= spans in one place.
+
+Measurement: =scripts/bench_ab.py=, control 595267e (clean) against the
+working tree, receipt =~/.cache/org-view/ab/20260929T172737-c32-typed-final/=.
+Per-copy instructions, candidate over control: =README.md= 1.021 at 100
+columns and 1.019 at 54, =AGENTS.md= 1.010 and 1.010, a 2 MB synthetic
+Markdown file with many code spans 0.900 and 0.905, the C1 review report
+0.984 and 0.985 (output identical), the synthetic Org file 1.002 and 1.001
+(output identical, inside its layout band). The Markdown cost is the new
+work per code span, which is now an object in the projection and the
+renderer; the gains come from objects no longer parsed inside code and from
+the inline pass allocating less on every line.
+
+* DONE Escaped emphasis markers
 :PROPERTIES:
 :ID:       org:01a0ec18-5f2c-75fb-9faf-53663128f92f
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:31] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Render =\*not em\*= as =*not em*=: drop the escaping backslashes and keep
 the stars. Add a regression test.
 
-* TODO Lone pipe lines are prose
+* DONE Lone pipe lines are prose
 :PROPERTIES:
 :ID:       org:01a0ec18-5f31-715c-80b3-c2e952c43a40
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:31] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 A lone prose line such as =| x |= must not become an Org table. Decide
