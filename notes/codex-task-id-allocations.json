@@ -1610,8 +1610,17 @@
       "last": 190,
       "purpose": "Fold blocks and drawers one at a time",
       "sequence": 179
+    },
+    {
+      "count": 1,
+      "first": 191,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 191,
+      "purpose": "Staged preview shows one frame of the old layout",
+      "sequence": 180
     }
   ],
-  "next_id": 191,
+  "next_id": 192,
   "schema": "codex-task-id-allocations-v1"
 }
