@@ -1250,8 +1250,17 @@
       "last": 150,
       "purpose": "README link in the installed help",
       "sequence": 139
+    },
+    {
+      "count": 1,
+      "first": 151,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 151,
+      "purpose": "Content visibility",
+      "sequence": 140
     }
   ],
-  "next_id": 151,
+  "next_id": 152,
   "schema": "codex-task-id-allocations-v1"
 }
