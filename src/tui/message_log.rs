@@ -557,14 +557,14 @@ mod tests {
                 .collect()
         };
         let shown = rows(&app);
-        let entry_rows: Vec<&String> = shown.iter().filter(|row| row.starts_with("◉₁ ")).collect();
+        let entry_rows: Vec<&String> = shown.iter().filter(|row| row.starts_with("●₁ ")).collect();
         assert_eq!(entry_rows.len(), 3, "{shown:#?}");
         assert!(
-            entry_rows[0].starts_with("◉₁ INFO ")
+            entry_rows[0].starts_with("●₁ INFO ")
                 && entry_rows[0].ends_with(" Opened /srv/notes/a.org")
         );
         assert!(
-            entry_rows[1].starts_with("◉₁ ERROR ")
+            entry_rows[1].starts_with("●₁ ERROR ")
                 && entry_rows[1].ends_with(" Worker failed: boom")
         );
         assert!(

@@ -186,8 +186,8 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 #### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
-a bullet that loses weight with depth (`◉ ● ○ ◦ ·`), followed by the level
-number in faint subscript digits (`◉₁`, `●₂`). A heading wider
+a bullet that loses weight with depth (`● ⊙ ○ ◦ ·`), followed by the level
+number in faint subscript digits (`●₁`, `⊙₂`). A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
 such as a long file path, breaks at the row edge (in a list item too).
@@ -832,10 +832,10 @@ not set by faces; the frames, links and targets drawn around it are.
 | `org-level-8`                   | #445a63                 | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
-| `org-todo`                      | #005fff                 | The TODO keyword.                                                     |
-| `org-done`                      | #228b22                 | The DONE and CANCELLED keywords.                                      |
-| `org-todo-started`              | #ffa500                 | The STARTED keyword.                                                  |
-| `org-todo-waiting`              | #ffa500                 | The WAITING keyword.                                                  |
+| `org-todo`                      | #005fff dim             | The TODO keyword.                                                     |
+| `org-done`                      | #228b22 dim             | The DONE and CANCELLED keywords.                                      |
+| `org-todo-started`              | #ffa500 dim             | The STARTED keyword.                                                  |
+| `org-todo-waiting`              | #ffa500 dim             | The WAITING keyword.                                                  |
 | `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
 | `org-tag`                       | #62686e                 | A heading's tags.                                                     |
 | `org-level-number`              | #151618 dim             | The level number after a heading's bullet.                            |

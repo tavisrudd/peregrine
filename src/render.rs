@@ -475,8 +475,8 @@ fn heading_bullet(level: usize, keyword: Option<&str>) -> &'static str {
         Some("DONE") => "✔",
         _ => match level {
             // One shape family that loses weight with depth.
-            1 => "◉",
-            2 => "●",
+            1 => "●",
+            2 => "⊙",
             3 => "○",
             4 => "◦",
             _ => "·",
@@ -3402,7 +3402,7 @@ mod tests {
             false,
         );
         assert!(todo.contains("NEXT [#B] Custom  :ops:"), "{todo}");
-        assert!(todo.contains("◉₁ FIXED Done one"), "{todo}");
+        assert!(todo.contains("●₁ FIXED Done one"), "{todo}");
         let view = render_view(
             "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
             80,
@@ -3554,11 +3554,11 @@ mod tests {
     fn indents_entry_bodies_at_their_outline_depth() {
         let source = "* Parent\nParent body with enough words to wrap on a narrow preview window.\n- [ ] Parent task with enough words to wrap.\n** Child\nChild body with enough words to wrap on a narrow preview window.\n#+begin_src sh\necho child\n#+end_src\n* Sibling\nSibling body.\n";
         let preview = render(source, 40, false);
-        assert!(preview.contains("◉₁ Parent\n  Parent body"));
+        assert!(preview.contains("●₁ Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*●₂ Child\n   Child body"));
+        assert!(preview.contains("*⊙₂ Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
-        assert!(preview.contains("◉₁ Sibling\n  Sibling body."));
+        assert!(preview.contains("●₁ Sibling\n  Sibling body."));
     }
 
     #[test]
@@ -3566,12 +3566,12 @@ mod tests {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
         assert!(preview.contains("\x1b[1;38;2;162;213;171m⌖\x1b[0m"));
-        assert!(preview.contains("\x1b[38;2;0;95;255mTODO"));
+        assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
         assert!(preview.contains(
             "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m✔\x1b[0m\x1b[2;38;2;21;22;24m₂\x1b[0m\x1b[38;2;153;153;153m "
         ));
-        assert!(preview.contains("\x1b[38;2;34;139;34mDONE"));
+        assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }
 
     #[test]
@@ -3667,10 +3667,10 @@ mod tests {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = Folds::from([0]);
         let view = render_view(source, 76, false, &folded, false);
-        assert!(view.text.contains("◉₁ First ⤷"));
+        assert!(view.text.contains("●₁ First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
-        assert!(view.text.contains("◉₁ Second"));
+        assert!(view.text.contains("●₁ Second"));
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
@@ -3734,11 +3734,11 @@ mod tests {
             folds.set(source.find(heading).unwrap(), Some(Fold::Body));
         }
         let view = render_view(source, 76, false, &folds, false);
-        assert!(view.text.contains("◉₁ First …"), "{}", view.text);
+        assert!(view.text.contains("●₁ First …"), "{}", view.text);
         assert!(!view.text.contains("First body."));
         assert!(view.text.contains("Child body."));
         // A body fold over an empty body hides nothing and draws no marker.
-        assert!(view.text.contains("◉₁ Empty\n"), "{}", view.text);
+        assert!(view.text.contains("●₁ Empty\n"), "{}", view.text);
         assert_eq!(view.headings.len(), 5);
     }
 
@@ -4489,7 +4489,7 @@ mod tests {
             let rows: Vec<_> = plain.lines().map(str::trim).collect();
             assert_eq!(
                 rows,
-                ["◉₁ T", format!("Text a+b {shown}").as_str()],
+                ["●₁ T", format!("Text a+b {shown}").as_str()],
                 "{plain}"
             );
         }
@@ -4527,7 +4527,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "◉₁ Math",
+                "●₁ Math",
                 "The energy is",
                 "E=mc²+a⁄b",
                 "where m is mass and x+y inline."
@@ -4603,7 +4603,7 @@ mod tests {
              Wrapped `code\nspan $a$` end.\n",
         );
         for shown in [
-            "◉₁ Use $H$ here",
+            "●₁ Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
             "Emphasis `*a* and _b_`, a/`x`, [`y`], `z`.",
@@ -4624,7 +4624,7 @@ mod tests {
              \\- not a bullet\n\n\\* not a heading\n\n1\\. not an item\n\na \\\\[x\\\\] b\n",
         );
         for shown in [
-            "◉₁ A *b*",
+            "●₁ A *b*",
             "Escaped *not em* and _u_ and $5 and $6 and <<t>> and [[x]].",
             "- not a bullet",
             "* not a heading",
@@ -4966,7 +4966,7 @@ mod tests {
                 "⌖₁ TODO [#A] Alpha bravo charlie delta echo foxtrot",
                 "             golf hotel :one:two:",
                 "  body",
-                "*●₂ Next",
+                "*⊙₂ Next",
             ]
             .map(String::from),
             "{rows:?}"
