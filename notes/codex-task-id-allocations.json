@@ -1925,8 +1925,17 @@
       "last": 225,
       "purpose": "Tree IDs toggle shows nothing",
       "sequence": 214
+    },
+    {
+      "count": 1,
+      "first": 226,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 226,
+      "purpose": "One search prompt for Org and source views",
+      "sequence": 215
     }
   ],
-  "next_id": 226,
+  "next_id": 227,
   "schema": "codex-task-id-allocations-v1"
 }
