@@ -49,10 +49,15 @@ toggle belongs in that same value, not a second flag.
   tree search (if it matches on IDs) still works with IDs hidden; tests;
   tmux check at 100 and 54 columns.
 
-* TODO IDs as a toggle
+* DONE IDs as a toggle
 :PROPERTIES:
 :ID:       org:01a0f156-3548-7ae4-ac9d-52d06fcc6d63
 :ADDED:    [2026-09-30 Wed 01:02]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 01:05] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Hide tree IDs by default; add the toggle to the heading display value.

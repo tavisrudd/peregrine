@@ -447,7 +447,8 @@ impl Default for FillColumns {
 
 pub(crate) static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
 
-/// How headings show their level and their TODO keyword: display settings
+/// How headings show their level, their TODO keyword and, in the heading
+/// tree, their Org ID: display settings
 /// of the whole session, which the renderer reads through
 /// [`ParagraphLayout`]. The defaults are what `--print` shows.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -455,6 +456,8 @@ pub(crate) struct HeadingDisplay {
     /// The level in faint subscript digits after the bullet (`●₁`).
     pub(crate) level_numbers: bool,
     pub(crate) keyword_markers: KeywordMarkers,
+    /// Each heading's Org ID after its title in the heading tree.
+    pub(crate) tree_ids: bool,
 }
 
 /// Whether a heading's TODO keyword shows its marker (`☐` for TODO, `☑`
@@ -503,6 +506,7 @@ impl KeywordMarkers {
 impl HeadingDisplay {
     fn encode(self) -> u8 {
         u8::from(self.level_numbers)
+            | if self.tree_ids { 8 } else { 0 }
             | match self.keyword_markers {
                 KeywordMarkers::Off => 0,
                 KeywordMarkers::Complement => 2,
@@ -513,6 +517,7 @@ impl HeadingDisplay {
     fn decode(bits: u8) -> Self {
         Self {
             level_numbers: bits & 1 != 0,
+            tree_ids: bits & 8 != 0,
             keyword_markers: match bits & 6 {
                 2 => KeywordMarkers::Complement,
                 4 => KeywordMarkers::Replace,
@@ -3617,6 +3622,7 @@ mod tests {
             headings: HeadingDisplay {
                 level_numbers: false,
                 keyword_markers: super::KeywordMarkers::Replace,
+                ..HeadingDisplay::default()
             },
             ..ParagraphLayout::for_mode(crate::mode::mode_for(Path::new(crate::mode::LOG_PATH)))
         };
