@@ -44,10 +44,15 @@ hover should follow the click's position.
   highlighted, in document and source views alike, through one hover
   update; a test; tmux check with the AGENTS.md click helper.
 
-* TODO Hover follows clicks
+* DONE Hover follows clicks
 :PROPERTIES:
 :ID:       org:01a0ef84-424b-7ba2-84b7-75552a3e93e6
 :ADDED:    [2026-09-29 Tue 16:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 16:58] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Update the hover from the click position, in the shared hover code.

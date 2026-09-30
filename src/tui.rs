@@ -4279,16 +4279,7 @@ impl App {
         let y = mouse.row as usize;
         let link = self.link_at(mouse);
         match mouse.kind {
-            MouseEventKind::Moved => {
-                let hovered = self
-                    .link_hit_at(mouse)
-                    .map(|hit| (hit.row, hit.start, hit.end));
-                let next = link;
-                let changed = self.echo_message != next || self.hovered_link != hovered;
-                self.echo_message = next;
-                self.hovered_link = hovered;
-                return changed;
-            }
+            MouseEventKind::Moved => return self.update_hover(mouse),
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.echo_message = None;
                 self.hovered_link = None;
@@ -4318,6 +4309,8 @@ impl App {
                 }
             }
             MouseEventKind::Down(MouseButton::Left) => {
+                // A click is a position too: the hover follows it.
+                self.update_hover(mouse);
                 if let Some(target) = link {
                     self.echo_message = Some(match self.follow_link(&target) {
                         Ok(()) => format!("Opened {target}"),
@@ -4380,6 +4373,19 @@ impl App {
             _ => {}
         }
         true
+    }
+
+    /// The one hover update: the link under the pointer (or none) is
+    /// highlighted and its target echoed. Motion and clicks both call it.
+    /// Returns true when the highlight or the echo changed.
+    fn update_hover(&mut self, mouse: MouseEvent) -> bool {
+        let hit = self.link_hit_at(mouse);
+        let hovered = hit.map(|hit| (hit.row, hit.start, hit.end));
+        let next = hit.map(|hit| hit.target.clone());
+        let changed = self.echo_message != next || self.hovered_link != hovered;
+        self.echo_message = next;
+        self.hovered_link = hovered;
+        changed
     }
 
     fn link_at(&self, mouse: MouseEvent) -> Option<String> {
@@ -9508,6 +9514,8 @@ fn run_core(
                     && !nav.app.tree_only()
                     && nav.app.viewport_preview.is_none()
                 {
+                    // A click is a position too: the hover follows it.
+                    nav.app.update_hover(mouse);
                     if let Some(link) = nav.app.link_at(mouse) {
                         if mouse.modifiers.contains(KeyModifiers::ALT) {
                             nav.app.echo_message = Some(match nav.app.follow_link(&link) {
@@ -9542,6 +9550,8 @@ fn run_core(
                                         nav.app.record_link_jump(before);
                                         nav.app.pulse_link_target(&link);
                                         nav.app.echo_message = None;
+                                        // The jump moved the view under the pointer.
+                                        nav.app.update_hover(mouse);
                                     }
                                     Err(error) => {
                                         nav.app.echo_message = Some(format!("Link failed: {error}"))
@@ -13350,6 +13360,24 @@ mod tests {
         app.reflow(80, 24);
         assert!(app.links.is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+    }
+
+    #[test]
+    fn click_off_a_link_clears_the_hover() {
+        let source = "* Root\n[[file:shown.org][Visible]]\n\nplain text\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        let hit = app.links[0].clone();
+        let at = |kind, column: usize, row: usize| MouseEvent {
+            kind,
+            column: column as u16,
+            row: (row + HEADER_ROWS) as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        app.mouse(at(MouseEventKind::Moved, hit.start, hit.row));
+        assert_eq!(app.hovered_link, Some((hit.row, hit.start, hit.end)));
+        app.mouse(at(MouseEventKind::Down(MouseButton::Left), 40, hit.row + 2));
+        assert_eq!(app.hovered_link, None);
+        assert_eq!(app.echo_message, None);
     }
 
     #[test]

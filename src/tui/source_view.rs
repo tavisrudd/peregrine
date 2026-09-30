@@ -1815,6 +1815,21 @@ impl SourceView {
         self.recenter_step = (self.recenter_step + 1) % 3;
     }
 
+    /// The link under the pointer on screen, if any.
+    fn link_hit_at(&self, mouse: crossterm::event::MouseEvent) -> Option<&LinkHit> {
+        self.visible_links.iter().find(|hit| {
+            hit.row == mouse.row as usize && (hit.start..hit.end).contains(&(mouse.column as usize))
+        })
+    }
+
+    /// The one hover update: the link under the pointer (or none) is
+    /// highlighted. Motion and clicks both call it.
+    fn update_hover(&mut self, mouse: crossterm::event::MouseEvent) {
+        self.hovered_link = self
+            .link_hit_at(mouse)
+            .map(|hit| (hit.row, hit.start, hit.end));
+    }
+
     fn header_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
         if mouse.kind == MouseEventKind::Moved && mouse.row != 0 {
             self.header.set_hover(None);
@@ -2552,15 +2567,11 @@ impl SourceView {
             if self.header_mouse(*mouse) {
                 return false;
             }
-            if mouse.kind == MouseEventKind::Moved {
-                self.hovered_link = self
-                    .visible_links
-                    .iter()
-                    .find(|hit| {
-                        hit.row == mouse.row as usize
-                            && (hit.start..hit.end).contains(&(mouse.column as usize))
-                    })
-                    .map(|hit| (hit.row, hit.start, hit.end));
+            if matches!(
+                mouse.kind,
+                MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+            ) {
+                self.update_hover(*mouse);
             } else if matches!(
                 mouse.kind,
                 MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
@@ -2568,10 +2579,7 @@ impl SourceView {
                 self.hovered_link = None;
             }
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                if let Some(hit) = self.visible_links.iter().find(|hit| {
-                    hit.row == mouse.row as usize
-                        && (hit.start..hit.end).contains(&(mouse.column as usize))
-                }) {
+                if let Some(hit) = self.link_hit_at(*mouse) {
                     self.pending_link = Some((
                         hit.target.clone(),
                         mouse.modifiers.contains(KeyModifiers::ALT),
@@ -5660,6 +5668,32 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         }));
         assert_eq!(view.take_pending_link(), None);
+
+        // A click moves the hover with no pointer motion: hover the first
+        // link, then click the second.
+        let second = LinkHit {
+            row: 2,
+            start: 10,
+            end: 20,
+            target: "file:y.org".to_owned(),
+        };
+        view.visible_links.push(second.clone());
+        let at = |kind, column: usize, row: usize| {
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind,
+                column: column as u16,
+                row: row as u16,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        view.handle(at(MouseEventKind::Moved, hits[0].start, 1));
+        assert_eq!(view.hovered_link, Some((1, hits[0].start, hits[0].end)));
+        view.handle(at(MouseEventKind::Down(MouseButton::Left), 12, 2));
+        assert_eq!(view.hovered_link, Some((2, 10, 20)));
+        assert_eq!(view.take_pending_link().unwrap().0, "file:y.org");
+        // A click off every link clears it.
+        view.handle(at(MouseEventKind::Down(MouseButton::Left), 70, 5));
+        assert_eq!(view.hovered_link, None);
 
         // Isearch sees the literal text of link lines.
         view.handle(Event::Key(KeyEvent::new(
