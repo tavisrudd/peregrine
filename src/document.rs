@@ -117,14 +117,6 @@ impl<'a> LiteralView<'a> {
             .is_some_and(|span| span.start < end + self.base)
     }
 
-    /// Whether the byte at `at` of the viewed text is in a literal span.
-    #[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-    pub(crate) fn contains(&self, at: usize) -> bool {
-        let at = at + self.base;
-        let index = self.spans.partition_point(|span| span.end <= at);
-        self.spans.get(index).is_some_and(|span| span.start <= at)
-    }
-
     /// The spans wholly inside the viewed text's `range`, sorted, by
     /// offsets in the viewed text.
     pub(crate) fn within(&self, range: Range<usize>) -> impl Iterator<Item = LiteralSpan> + 'a {
@@ -1447,8 +1439,9 @@ mod tests {
             .map(|span| &section[span.start..span.end])
             .collect();
         assert_eq!(spans, ["`y`"]);
-        assert!(view.contains(section.find('`').unwrap()));
-        assert!(!view.contains(0));
+        let tick = section.find('`').unwrap();
+        assert!(view.overlaps(tick, tick + 1));
+        assert!(!view.overlaps(0, 1));
     }
 
     #[test]

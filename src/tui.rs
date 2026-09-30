@@ -1,14 +1,10 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
-#[cfg(test)]
-use crate::document::LiteralView;
 use crate::document::OutlineDocument;
 use crate::folds::{CycleEntry, DepthText, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
 use crate::paths::{display_home_path, display_path};
-#[cfg(test)]
-use crate::render::visible_source_with_rules;
 use crate::render::{
     document_title, heading_style, plain_title_text, render_view_with_layout,
     render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
@@ -22,8 +18,6 @@ use crossterm::{
     },
     terminal,
 };
-#[cfg(test)]
-use orgize::SyntaxKind;
 use regex::Regex;
 use std::{
     collections::{HashMap, VecDeque},
@@ -5896,408 +5890,6 @@ fn echo_with_right_into(
     }
     output.push_str(right);
     true
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-#[derive(Clone, Copy)]
-struct VisibleLink<'a> {
-    line: usize,
-    /// Byte offset within the line, to order links on one line.
-    column: usize,
-    target: &'a str,
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-fn visible_link_occurrences<'a>(
-    source: &'a str,
-    folded: &Folds,
-    show_drawers: bool,
-    rules: crate::render::MarkupRules,
-    literal_spans: LiteralView<'_>,
-) -> Vec<VisibleLink<'a>> {
-    let structure = visible_source_with_rules(source, folded, show_drawers, rules, literal_spans);
-    let bare_urls = crate::render::bare_url_occurrences(source, &structure);
-    let crate::render::OrgStructure {
-        excluded,
-        inline: spans,
-        display_math,
-        ..
-    } = structure;
-    // Code, verbatim and math (single- and multi-line LaTeX fragments from
-    // orgize) hide link syntax, as in the renderer.
-    let mut literals: Vec<_> = spans
-        .into_iter()
-        .filter(|(_, _, kind)| {
-            matches!(
-                kind,
-                SyntaxKind::CODE | SyntaxKind::VERBATIM | SyntaxKind::LATEX_FRAGMENT
-            )
-        })
-        .map(|(start, end, _)| (start, end))
-        .collect();
-    literals.extend(display_math);
-    // So do the spans the projection marked literal.
-    literals.extend(literal_spans.iter().map(|span| (span.start, span.end)));
-    literals.sort_unstable_by_key(|(start, _)| *start);
-    let mut excluded_cursor = 0;
-    let mut literal_cursor = 0;
-    let mut targets = Vec::new();
-    let mut url_cursor = 0;
-    let mut line_offset = 0;
-    for (line_index, raw) in source.split_inclusive('\n').enumerate() {
-        let line = raw.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim_start();
-        let line_start = targets.len();
-        if !crate::render::starts_ascii_ci(trimmed, "#+begin_")
-            && !crate::render::starts_ascii_ci(trimmed, "#+end_")
-        {
-            collect_unparsed_links(
-                raw,
-                (line_offset, line_index + 1),
-                &excluded,
-                &mut excluded_cursor,
-                &literals,
-                &mut literal_cursor,
-                &mut targets,
-            );
-        }
-        while let Some(url) = bare_urls
-            .get(url_cursor)
-            .filter(|url| url.line <= line_index + 1)
-        {
-            if url.line == line_index + 1 {
-                targets.push(VisibleLink {
-                    line: url.line,
-                    column: url.column,
-                    target: url.target,
-                });
-            }
-            url_cursor += 1;
-        }
-        targets[line_start..].sort_by_key(|link| link.column);
-        line_offset += raw.len();
-    }
-    targets
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-/// The anchors (`<<target>>`, `\label{…}`) of `source` by line, except
-/// targets inside a span its projection marked literal, which show as typed.
-fn visible_anchor_occurrences<'a>(
-    source: &'a str,
-    literal_spans: LiteralView<'_>,
-) -> Vec<VisibleLink<'a>> {
-    let mut anchors = Vec::new();
-    let mut next_line = 0;
-    for (index, raw) in source.split_inclusive('\n').enumerate() {
-        let line_offset = next_line;
-        next_line += raw.len();
-        let raw = raw.strip_suffix('\n').unwrap_or(raw);
-        let raw = raw.strip_suffix('\r').unwrap_or(raw);
-        let mut cursor = 0;
-        while let Some(relative) = raw[cursor..].find("<<") {
-            let start = cursor + relative + 2;
-            let Some(end) = raw[start..].find(">>").map(|end| start + end) else {
-                break;
-            };
-            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + start - 2) {
-                anchors.push(VisibleLink {
-                    line: index + 1,
-                    column: start - 2,
-                    target: &raw[start..end],
-                });
-            }
-            cursor = end + 2;
-        }
-        let mut cursor = 0;
-        while let Some(relative) = raw[cursor..].find("\\label{") {
-            let label = cursor + relative;
-            let start = label + "\\label{".len();
-            let Some(end) = raw[start..].find('}').map(|end| start + end) else {
-                break;
-            };
-            if !raw[start..end].is_empty() && !literal_spans.contains(line_offset + label) {
-                anchors.push(VisibleLink {
-                    line: index + 1,
-                    column: label,
-                    target: &raw[start..end],
-                });
-            }
-            cursor = end + 1;
-        }
-    }
-    anchors.sort_by_key(|anchor| anchor.line);
-    anchors
-}
-
-#[cfg(test)]
-fn visible_link_targets(source: &str, folded: &Folds, show_drawers: bool) -> Vec<String> {
-    visible_link_occurrences(
-        source,
-        folded,
-        show_drawers,
-        crate::render::MarkupRules::Org,
-        LiteralView::NONE,
-    )
-    .into_iter()
-    .map(|link| link.target.to_owned())
-    .collect()
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-fn collect_unparsed_links<'a>(
-    raw: &'a str,
-    position: (usize, usize),
-    excluded: &[(usize, usize)],
-    excluded_cursor: &mut usize,
-    literals: &[(usize, usize)],
-    literal_cursor: &mut usize,
-    targets: &mut Vec<VisibleLink<'a>>,
-) {
-    let mut cursor = 0;
-    while let Some(relative) = raw[cursor..].find("[[") {
-        let start = cursor + relative;
-        let Some(relative_end) = crate::render::org_link_close(&raw[start + 2..]) else {
-            break;
-        };
-        let end = start + 2 + relative_end + 2;
-        let absolute = position.0 + start;
-        while excluded
-            .get(*excluded_cursor)
-            .is_some_and(|(_, to)| *to <= absolute)
-        {
-            *excluded_cursor += 1;
-        }
-        while literals
-            .get(*literal_cursor)
-            .is_some_and(|(_, to)| *to <= absolute)
-        {
-            *literal_cursor += 1;
-        }
-        let hidden = excluded
-            .get(*excluded_cursor)
-            .is_some_and(|(from, to)| *from < position.0 + end && *to > absolute);
-        let literal = literals
-            .get(*literal_cursor)
-            .is_some_and(|(from, to)| *from <= absolute && absolute < *to);
-        if !hidden && !literal {
-            let link = &raw[start + 2..end - 2];
-            let target = link.split_once("][").map_or(link, |(target, _)| target);
-            targets.push(VisibleLink {
-                line: position.1,
-                column: start,
-                target,
-            });
-        }
-        cursor = end;
-    }
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-/// The links of the table rows a view draws, found by cell. The cells of a
-/// wrapped row continue on several drawn rows side by side, so the order in
-/// which their links are drawn is not the order of the source line: the nth
-/// link a cell draws is the nth link of that cell in its source line, and a
-/// link's continuation rows belong to the last link that cell drew.
-#[derive(Default)]
-struct TableRowLinks {
-    line: usize,
-    /// Per cell, how many of its links the drawn rows have shown so far.
-    shown: Vec<usize>,
-    /// Per cell, the target of the link it drew last.
-    last: Vec<Option<String>>,
-    /// Byte offset of each source line, filled when a table row needs it.
-    line_starts: Vec<usize>,
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-impl TableRowLinks {
-    fn enter(&mut self, source: &str, line: usize) {
-        if self.line_starts.is_empty() {
-            self.line_starts.push(0);
-            self.line_starts
-                .extend(source.match_indices('\n').map(|(at, _)| at + 1));
-        }
-        if self.line != line {
-            self.line = line;
-            self.shown.clear();
-            self.last.clear();
-        }
-    }
-
-    /// The target of the link `cell` draws next on source `line`.
-    fn next_link<'a>(
-        &mut self,
-        source: &str,
-        targets: &[VisibleLink<'a>],
-        line: usize,
-        cell: usize,
-    ) -> Option<&'a str> {
-        self.enter(source, line);
-        if self.shown.len() <= cell {
-            self.shown.resize(cell + 1, 0);
-        }
-        let ordinal = self.shown[cell];
-        self.shown[cell] += 1;
-        let line_start = *self.line_starts.get(line - 1)?;
-        let first = targets.partition_point(|link| link.line < line);
-        targets[first..]
-            .iter()
-            .take_while(|link| link.line == line)
-            .filter(|link| {
-                let before = source.as_bytes().get(line_start..line_start + link.column);
-                before.is_some_and(|before| {
-                    before
-                        .iter()
-                        .filter(|byte| **byte == b'|')
-                        .count()
-                        .saturating_sub(1)
-                        == cell
-                })
-            })
-            .nth(ordinal)
-            .map(|link| link.target)
-    }
-
-    fn set_last(&mut self, cell: usize, target: Option<String>) {
-        if self.last.len() <= cell {
-            self.last.resize(cell + 1, None);
-        }
-        self.last[cell] = target;
-    }
-
-    fn last(&self, cell: usize) -> Option<String> {
-        self.last.get(cell).cloned().flatten()
-    }
-}
-
-#[cfg(test)] // The source scan the drawn links replace, kept for the parity test.
-fn link_hits(
-    source: &str,
-    rules: crate::render::MarkupRules,
-    literals: LiteralView<'_>,
-    folded: &Folds,
-    show_drawers: bool,
-    lines: &[String],
-    view: &RenderOutput,
-) -> Vec<LinkHit> {
-    // Links and anchors are found by the SGR sequences of their faces.
-    let (link_style, link_continuation_style, anchor_style, border_style) = (
-        faces::LINK.ansi,
-        faces::link_continuation(),
-        faces::ORG_TARGET.ansi,
-        faces::ORG_TABLE_BORDER.ansi,
-    );
-    let targets = visible_link_occurrences(source, folded, show_drawers, rules, literals);
-    let anchors = visible_anchor_occurrences(source, literals);
-    let mut target_cursor = 0;
-    let mut anchor_cursor = 0;
-    let mut hits = Vec::new();
-    let mut active: Option<String> = None;
-    let mut last_target: Option<String> = None;
-    let mut table = TableRowLinks::default();
-    for (row, line) in lines.iter().enumerate() {
-        let first_source_line = view.source_first_lines.get(row).copied().flatten();
-        let last_source_line = view.source_lines.get(row).copied().flatten();
-        // A wrapped table row draws its cells side by side, so a drawn link
-        // belongs to the cell whose borders enclose it, not to the next link
-        // of the source line.
-        let table_line = first_source_line.filter(|first| Some(*first) == last_source_line);
-        let mut borders = 0;
-        let mut chars = line.chars().peekable();
-        let mut column = 0;
-        let mut start = active.as_ref().map(|_| 0);
-        while let Some(ch) = chars.next() {
-            if ch == '\x1b' && chars.peek() == Some(&'[') {
-                let mut sequence = String::from("\x1b[");
-                chars.next();
-                for code in chars.by_ref() {
-                    sequence.push(code);
-                    if code == 'm' {
-                        break;
-                    }
-                }
-                if sequence == border_style {
-                    borders += 1;
-                } else if sequence == link_style && borders > 0 && table_line.is_some() {
-                    let cell = borders - 1;
-                    active = table_line.and_then(|line| {
-                        table
-                            .next_link(source, &targets, line, cell)
-                            .map(str::to_owned)
-                    });
-                    table.set_last(cell, active.clone());
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_continuation_style && borders > 0 && table_line.is_some()
-                {
-                    active = table.last(borders - 1);
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_style {
-                    active = first_source_line
-                        .zip(last_source_line)
-                        .and_then(|(first, last)| {
-                            while targets
-                                .get(target_cursor)
-                                .is_some_and(|link| link.line < first)
-                            {
-                                target_cursor += 1;
-                            }
-                            let link = targets
-                                .get(target_cursor)
-                                .filter(|link| link.line <= last)?;
-                            target_cursor += 1;
-                            Some(link.target.to_owned())
-                        });
-                    last_target = active.clone();
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == anchor_style {
-                    active = first_source_line
-                        .zip(last_source_line)
-                        .and_then(|(first, last)| {
-                            while anchors
-                                .get(anchor_cursor)
-                                .is_some_and(|anchor| anchor.line < first)
-                            {
-                                anchor_cursor += 1;
-                            }
-                            let anchor = anchors
-                                .get(anchor_cursor)
-                                .filter(|anchor| anchor.line <= last)?;
-                            anchor_cursor += 1;
-                            Some(format!("#{}", anchor.target))
-                        });
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == link_continuation_style {
-                    active = last_target.clone();
-                    start = active.as_ref().map(|_| column);
-                } else if sequence == "\x1b[0m" {
-                    if let (Some(target), Some(from)) = (active.take(), start.take()) {
-                        if column > from {
-                            hits.push(LinkHit {
-                                row,
-                                start: from,
-                                end: column,
-                                target,
-                            });
-                        }
-                    }
-                }
-            } else {
-                column += ch.width().unwrap_or(0);
-            }
-        }
-        if let (Some(target), Some(from)) = (active.as_ref(), start) {
-            if column > from {
-                hits.push(LinkHit {
-                    row,
-                    start: from,
-                    end: column,
-                    target: target.clone(),
-                });
-            }
-        }
-    }
-    hits
 }
 
 fn elisp_string(text: &str) -> String {
@@ -16792,10 +16384,7 @@ mod tests {
     fn table_cell_links_are_mouse_targets() {
         let source = "* Routes\n| Result | Required route |\n|--------+----------------|\n| Cubic | See [[#sec:proof][the proof section]]. |\n";
         let app = App::new(source, Path::new("routes.org"), 70, 24);
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            vec!["#sec:proof"]
-        );
+        assert_eq!(drawn_link_targets(source), vec!["#sec:proof"]);
         assert_eq!(app.link_hits().len(), 1);
         assert_eq!(app.link_hits()[0].target, "#sec:proof");
         assert!(app.plain_rows()[app.link_hits()[0].row].contains("the proof section"));
@@ -16806,7 +16395,7 @@ mod tests {
         let source = "* Routes\n#+begin_center\n| Result | [[#proof][the proof]] | [[#empty][]] |\n#+end_center\n#+begin_src sh\necho [[#other][another proof]]\n#+end_src\n";
         let app = App::new(source, Path::new("routes.org"), 90, 24);
         assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
+            drawn_link_targets(source),
             vec!["#proof", "#empty", "#other"]
         );
         assert_eq!(app.link_hits().len(), 3);
@@ -16930,13 +16519,24 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .any(|hit| hit.target == "https://b.org"));
     }
 
+    /// The targets of the links and anchors a wide window over `source`
+    /// draws, unfolded, each once.
+    fn drawn_link_targets(source: &str) -> Vec<String> {
+        let mut app = App::new(source, Path::new("links.org"), 200, 30);
+        app.folded = Folds::new();
+        app.reflow(200, 30);
+        let mut links = app.view.links().to_vec();
+        links.dedup_by_key(|link| link.drawn);
+        links
+            .into_iter()
+            .map(|link| link.drawn.target_text(&app.source))
+            .collect()
+    }
+
     #[test]
-    fn link_scan_skips_math_in_linear_time() {
+    fn links_skip_math_in_linear_time() {
         let source = "* Math\n\\[\n[[#inside]]\n\\]\nAfter [[#outside][out]].\n";
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            ["#outside"]
-        );
+        assert_eq!(drawn_link_targets(source), ["#outside"]);
         // One math kind absent used to make each step rescan to the end.
         crate::alloc_count::assert_linear_time("math link scan", 20_000, |lines| {
             let mut large = String::from("* Math\n");
@@ -16944,7 +16544,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 large.push_str("Inline \\(x\\) and more text.\n");
             }
             large.push_str("[[#end][end]]\n");
-            let targets = super::visible_link_targets(&large, &Folds::new(), false);
+            let targets = drawn_link_targets(&large);
             assert_eq!(targets, ["#end"]);
         });
     }
@@ -17257,96 +16857,6 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 );
             }
         }
-    }
-
-    /// The rows, plain rows and link hits a window reads from the render's
-    /// index against the row split, `strip_ansi` and the source scan they
-    /// replace, over every repository Org file, the Markdown documents and
-    /// a wrapped-table document, at three widths, with drawers hidden and
-    /// shown (the fused pass and the reference renderer both draw).
-    #[test]
-    fn indexed_rows_and_link_hits_match_the_source_scan() {
-        let markdown = [
-            crate::test_fixtures::fixture!("README.md"),
-            crate::test_fixtures::fixture!("AGENTS.md"),
-            crate::test_fixtures::fixture!("crates/ov-render/README.md"),
-            crate::test_fixtures::fixture!("docs/performance-review-2026-09-26.md"),
-            crate::test_fixtures::fixture!("docs/viewport-performance-2026-09-26.md"),
-            crate::test_fixtures::fixture!("examples/markdown/literals.md"),
-            crate::test_fixtures::fixture!("notes/file-picker-regression-2026-09-28.md"),
-        ];
-        let tables = "* Routes\n\
-| Name | Sources | Notes |\n\
-|------+---------+-------|\n\
-| one | [[https://one.example/a][first alpha link text]] then https://one.example/bare-url-that-wraps?q=1 and [[https://one.example/b][second beta link text]] | [[https://two.example/c][gamma link text in notes]] plus https://two.example/d?q=2 |\n\
-| two | [[https://three.example/e][epsilon]] <<here>> | plain [[#here][back]] |\n";
-        let mut documents: Vec<(&str, &[u8])> = markdown.to_vec();
-        documents.push(("tables.org", tables.as_bytes()));
-        documents.extend(crate::test_fixtures::ORG_FILES.iter().copied());
-        let mut differences = Vec::new();
-        let mut hits = 0;
-        for (path, bytes) in documents {
-            let Ok(source) = std::str::from_utf8(bytes) else {
-                continue;
-            };
-            for width in [101, 55, 31] {
-                for show_drawers in [false, true] {
-                    let mut app = App::new(source, Path::new(path), width, 30);
-                    if show_drawers {
-                        app.show_drawers = true;
-                        app.reflow(width, 30);
-                    }
-                    let lines: Vec<String> = app.view.text.lines().map(str::to_owned).collect();
-                    assert_eq!(app.view.row_count(), lines.len(), "{path} at {width}");
-                    for (row, line) in lines.iter().enumerate() {
-                        assert_eq!(app.view.row(row), line, "{path} row {row}");
-                        assert_eq!(
-                            app.view.plain_row(row),
-                            strip_ansi(line),
-                            "{path} row {row}"
-                        );
-                    }
-                    let old: Vec<_> = super::link_hits(
-                        &app.source,
-                        app.paragraph_layout.markup_rules(),
-                        app.literals.view(0..app.source.len()),
-                        &app.folded,
-                        app.show_drawers,
-                        &lines,
-                        &app.view,
-                    )
-                    .into_iter()
-                    .map(|hit| (hit.row, hit.start, hit.end, hit.target))
-                    .collect();
-                    let new: Vec<_> = app
-                        .link_hits()
-                        .into_iter()
-                        .map(|hit| (hit.row, hit.start, hit.end, hit.target))
-                        .collect();
-                    hits += new.len();
-                    if old != new {
-                        let at = old
-                            .iter()
-                            .zip(&new)
-                            .position(|(a, b)| a != b)
-                            .unwrap_or(old.len().min(new.len()));
-                        differences.push(format!(
-                            "{path} width {width} drawers {show_drawers}: {} old, {} new, \
-                             first at {at}: old {:?} new {:?} row {:?}",
-                            old.len(),
-                            new.len(),
-                            old.get(at),
-                            new.get(at),
-                            old.get(at)
-                                .or(new.get(at))
-                                .map(|hit| app.view.plain_row(hit.0)),
-                        ));
-                    }
-                }
-            }
-        }
-        assert!(hits > 1000, "{hits}");
-        assert!(differences.is_empty(), "{}", differences.join("\n"));
     }
 
     #[test]
@@ -17970,10 +17480,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn org_code_reference_links_target_literal_block_lines() {
         let source = "* Walkthrough\n(ref:outside)\n#+BEGIN_SRC sh -n -r\nif today; then # (ref:is_on_sample_day)\n  echo yes\nfi\n#+END_SRC\nSee [[(is_on_sample_day)]].\n#+begin_example\nA second line (ref:example_line)\n#+end_example\n";
         let path = Path::new("example.org");
-        assert_eq!(
-            super::visible_link_targets(source, &Folds::new(), false),
-            vec!["(is_on_sample_day)"]
-        );
+        assert_eq!(drawn_link_targets(source), vec!["(is_on_sample_day)"]);
         for (link, line) in [("(is_on_sample_day)", 4), ("(example_line)", 10)] {
             let target = super::org_file_search_target(source, path, link).unwrap();
             let mut app = App::new(source, path, 80, 24);
@@ -18755,7 +18262,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     #[test]
     fn link_fixture_exposes_tilde_project_relative_and_revision_links() {
         let source = include_str!("../examples/link-test/links.org");
-        let links = super::visible_link_targets(source, &Folds::new(), false);
+        let links = drawn_link_targets(source);
         for target in [
             "id:ov-link-local",
             "file:examples/link-test/other.org::*Remote target",
