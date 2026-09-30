@@ -48,10 +48,30 @@ while a picker previews them; drop that condition so it covers every jump.
   C71, or raw-byte capture replayed per frame); the hold is bounded as in
   C64; the scroll harness shows no regression.
 
-* TODO Hold the frame until jumped-to rows are coloured
+* DONE Hold the frame until jumped-to rows are coloured
 :PROPERTIES:
 :ID:       org:01a0ee70-c449-7a8c-85f2-9b5cdda5ce3d
 :ADDED:    [2026-09-29 Tue 11:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:35] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Hold the previous frame until the target rows are highlighted, as C64 does for Babel blocks.
+
+The one hold (=buffer::hold_for_styling=) covers every source view frame:
+=hold_window_frame= in =src/tui.rs= asks it for the source view or the
+document on screen, with the one-second
+bound of the document hold.
+
+Evidence: the frame checker's new jumps run (a search typed and stepped,
+=g e=, =g s=, pages) on =src/tui.rs= at 100 and 54 columns. Control
+ec0e801: 34 plain-then-coloured rows per width (search landing, =g e=).
+Candidate: none; the scroll and folds runs stay clean for Rust, Org and
+Markdown. =bench_ab.py= (cpu 21, receipt
+=~/.cache/org-view/ab/20260929T213032-c94/=): =--print= instruction ratios
+within the null and layout band, output parity ok; =source_scroll_harness=
+a wash at 100x30 and 54x30 (the harness draws without the event loop, so it
+does not see the hold).

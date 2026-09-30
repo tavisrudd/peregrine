@@ -786,6 +786,31 @@ struct App {
 /// `buffer::STYLE_HOLD_LIMIT` (see `buffer::hold_for_styling`).
 const CODE_HOLD_POLL: Duration = Duration::from_millis(1);
 
+/// Whether to hold the window's next frame, keeping the previous screen
+/// whole, because rows on screen are not styled yet, so they are never
+/// drawn plain first: a document's code blocks, and a source view's rows
+/// after any jump (search, `g e`, marks, links, pages, a picker moving it in
+/// place). `source_hold_since` is when a source view's frame was first held
+/// (see `buffer::hold_for_styling`); a document keeps its own.
+fn hold_window_frame(
+    nav: &mut Navigation,
+    overlay: &Overlay,
+    source_hold_since: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    if matches!(overlay, Overlay::FileInfo(_)) {
+        // The file info page covers the window.
+        return false;
+    }
+    match &mut nav.source_view {
+        Some(view) => buffer::hold_for_styling(view, source_hold_since, now),
+        None => {
+            *source_hold_since = None;
+            nav.app.hold_for_code_highlighting(now)
+        }
+    }
+}
+
 impl App {
     fn search(&self) -> Option<&Search> {
         match &self.mode {
@@ -7862,9 +7887,9 @@ fn run_core(
     let mut pending_source_open: Option<OpenJob> = None;
     // A return by `q` or `b` to a source file that is being read again.
     let mut pending_visit: Option<PendingVisit> = None;
-    // When the frame of a source view that a picker moved in place was
-    // first held for its rows' colour (see `buffer::hold_for_styling`).
-    let mut preview_hold_since: Option<Instant> = None;
+    // When the frame of the source view on screen was first held for its
+    // rows' colour (see `buffer::hold_for_styling`).
+    let mut source_hold_since: Option<Instant> = None;
     let mut recent_files = if launch_from_directory {
         Vec::new()
     } else {
@@ -8116,25 +8141,8 @@ fn run_core(
                 }
                 frame_timer.add_paced(pacing.elapsed());
             }
-            // A frame whose rows on screen are not styled yet is held,
-            // keeping the previous screen whole, so they are never drawn
-            // plain first: a document's code blocks, and a source view that
-            // a picker moved in place. Input is still handled.
             let window_held = early_event.is_none()
-                && match &mut nav.source_view {
-                    Some(view) => {
-                        view.previewing()
-                            && buffer::hold_for_styling(
-                                view,
-                                &mut preview_hold_since,
-                                Instant::now(),
-                            )
-                    }
-                    None => {
-                        !matches!(overlay, Overlay::FileInfo(_))
-                            && nav.app.hold_for_code_highlighting(Instant::now())
-                    }
-                };
+                && hold_window_frame(&mut nav, &overlay, &mut source_hold_since, Instant::now());
             if window_held {
                 frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
@@ -11115,6 +11123,107 @@ mod tests {
         app.release_code_highlighting();
         assert!(app.hold_for_code_highlighting(Instant::now()));
         wait(&mut app);
+    }
+
+    #[test]
+    fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
+        use super::Overlay;
+        use crossterm::event::{Event, KeyEvent, KeyModifiers};
+        // Past the idle whole-file pass (512 KiB), so far rows are
+        // highlighted only when a jump shows them.
+        let contents = (1..=16_000)
+            .map(|line| format!("fn item_{line}() -> usize {{ {line} }}\n"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!("ov-jump-hold-{}.rs", std::process::id()));
+        std::fs::write(&path, &contents).unwrap();
+        let link = super::FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut nav = super::navigation::Navigation::new(
+            App::new("* Origin\n", Path::new("origin.org"), 80, 24),
+            None,
+            false,
+            path.clone(),
+        );
+        nav.source_view = Some(super::SourceView::open(&link, 80, 24).unwrap());
+        let overlay = Overlay::None;
+        let mut since = None;
+        // Asks at `at` until the rows are coloured, so a slow debug build
+        // never reaches the limit.
+        let wait =
+            |nav: &mut super::navigation::Navigation, since: &mut Option<Instant>, at: Instant| {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                while super::hold_window_frame(nav, &Overlay::None, since, at) {
+                    assert!(Instant::now() < deadline, "the rows were never coloured");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            };
+        wait(&mut nav, &mut since, Instant::now());
+        assert_eq!(since, None);
+
+        // A jump to the end, with no picker previewing the view: the frame
+        // is held until the rows it shows are coloured, for at most the
+        // limit.
+        let view = nav.source_view.as_mut().unwrap();
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::NONE,
+        )));
+        assert!(!view.previewing());
+        assert!(!view.first_viewport_ready(), "the end is not coloured yet");
+        let now = Instant::now();
+        assert!(super::hold_window_frame(
+            &mut nav, &overlay, &mut since, now
+        ));
+        assert!(super::hold_window_frame(
+            &mut nav,
+            &overlay,
+            &mut since,
+            now + CODE_HOLD_LIMIT / 2
+        ));
+        // The file info page covers the window: nothing to hold.
+        let info = Overlay::FileInfo(super::file_info::FileInfo::open(path.clone(), None));
+        assert!(!super::hold_window_frame(&mut nav, &info, &mut since, now));
+        wait(&mut nav, &mut since, now);
+        assert_eq!(since, None);
+        let view = nav.source_view.as_mut().unwrap();
+        assert!(view.first_viewport_has_syntax_color());
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        assert!(frame.text_rows().join("\n").contains("fn item_16000()"));
+
+        // A search far away holds too, and a slow highlighter is waited
+        // for at most the limit.
+        view.go_to(8_000);
+        let now = Instant::now();
+        assert!(super::hold_window_frame(
+            &mut nav, &overlay, &mut since, now
+        ));
+        assert!(!super::hold_window_frame(
+            &mut nav,
+            &overlay,
+            &mut since,
+            now + CODE_HOLD_LIMIT
+        ));
+        // Once coloured, the hold forgets when it started.
+        wait(&mut nav, &mut since, now);
+        assert!(!super::hold_window_frame(
+            &mut nav,
+            &overlay,
+            &mut since,
+            now + CODE_HOLD_LIMIT
+        ));
+        assert_eq!(since, None);
+
+        // A document shown in the window forgets the source view's hold.
+        since = Some(now);
+        nav.source_view = None;
+        let _ = super::hold_window_frame(&mut nav, &overlay, &mut since, Instant::now());
+        assert_eq!(since, None);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
