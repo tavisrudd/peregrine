@@ -64,14 +64,14 @@ performance, and the workflow rules every session follows.
   command with a name and a doc string, and no view reacts to raw input
   outside a keymap. Every name is qualified by a namespace, as data: built-ins
   are in `core` (`core/org-mode`, `core/find-file-mode`,
-  `core/find-file-toggle-root`), extensions name theirs explicitly; a mode's
-  command is `<ns>/<mode>-<cmd>`; key bindings name commands fully qualified;
-  the model is always qualified, and dropping `core/` is an explicit per-UI
-  choice passed to the one function that renders names (only `M-x` makes it,
-  for now) (window plan, `decision-mode-names`). New behaviour arrives as a
-  new command in the right map, so `M-x` and `*help*` list it. The point: a
-  mode's related commands are then easy to find, customize (rebind) and
-  document together.
+  `core/find-file-toggle-root`), extensions name theirs explicitly; namespaces
+  nest as paths (`core/org/…`); a mode's command is `<ns>/<mode>-<cmd>`; key
+  bindings name commands fully qualified; the model is always qualified, and
+  dropping `core/` is an explicit per-UI choice passed to the one function
+  that renders names (only `M-x` makes it, for now) (window plan,
+  `decision-mode-names`). New behaviour arrives as a new command in the right
+  map, so `M-x` and `*help*` list it. The point: a mode's related commands are
+  then easy to find, customize (rebind) and document together.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
   If neither works, stop, ask with the reason, and record the answer on the
