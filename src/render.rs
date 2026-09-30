@@ -614,7 +614,7 @@ const ORG_TAG_COLOR: FaceId = faces::ORG_TAG;
 fn heading_bullet(level: usize) -> &'static str {
     match level {
         1 => "●",
-        2 => "⊙",
+        2 => "●",
         3 => "○",
         4 => "◦",
         _ => "·",
@@ -3512,7 +3512,7 @@ mod tests {
             render_headings(KEYWORD_HEADINGS, HeadingDisplay::default()),
             [
                 "● TODO a",
-                "*⊙ DONE b",
+                "*● DONE b",
                 "**○ STARTED c",
                 "***◦ WAITING d",
                 "****· CANCELLED e",
@@ -3532,11 +3532,11 @@ mod tests {
         let source = "* TODO a\n** b\n*** c\n";
         assert_eq!(
             render_headings(source, on),
-            ["●₁ TODO a", "*⊙₂ b", "**○₃ c"]
+            ["●₁ TODO a", "*●₂ b", "**○₃ c"]
         );
         assert_eq!(
             render_headings(source, HeadingDisplay::default()),
-            ["● TODO a", "*⊙ b", "**○ c"]
+            ["● TODO a", "*● b", "**○ c"]
         );
     }
 
@@ -3551,7 +3551,7 @@ mod tests {
             render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Complement)),
             [
                 "● ☐ TODO a",
-                "*⊙ ☑ DONE b",
+                "*● ☑ DONE b",
                 "**○ ◧ STARTED c",
                 "***◦ ⧗ WAITING d",
                 "****· ☒ CANCELLED e",
@@ -3565,7 +3565,7 @@ mod tests {
             render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Replace)),
             [
                 "● ☐ a",
-                "*⊙ ☑ b",
+                "*● ☑ b",
                 "**○ ◧ c",
                 "***◦ ⧗ d",
                 "****· ☒ e",
@@ -3647,7 +3647,7 @@ mod tests {
             false,
         );
         assert!(printed.contains("● TODO a\n"), "{printed}");
-        assert!(printed.contains("*⊙ DONE b\n"), "{printed}");
+        assert!(printed.contains("*● DONE b\n"), "{printed}");
     }
 
     #[test]
@@ -3890,7 +3890,7 @@ mod tests {
         let preview = render(source, 40, false);
         assert!(preview.contains("● Parent\n  Parent body"));
         assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*⊙ Child\n   Child body"));
+        assert!(preview.contains("*● Child\n   Child body"));
         assert!(preview.contains("   │ echo child"));
         assert!(preview.contains("● Sibling\n  Sibling body."));
     }
@@ -3900,12 +3900,15 @@ mod tests {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
         // Every heading has its level's bullet, whatever its keyword.
-        assert!(preview.contains("\x1b[1;38;2;162;213;171m●\x1b[0m\x1b[1;38;2;162;213;171m "));
+        let level_1 = crate::tui::faces::level(1).ansi;
+        assert!(preview.contains(&format!("{level_1}●\x1b[0m{level_1} ")));
         assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
         assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
-        assert!(preview.contains(
-            "\x1b[38;2;36;39;48m*\x1b[0m\x1b[1;38;2;124;200;180m⊙\x1b[0m\x1b[38;2;153;153;153m "
-        ));
+        assert!(preview.contains(&format!(
+            "\x1b[38;2;36;39;48m*\x1b[0m{}●\x1b[0m{} ",
+            crate::tui::faces::level(2).ansi,
+            crate::tui::faces::ORG_HEADLINE_DONE.ansi
+        )));
         assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
     }
 
@@ -5310,7 +5313,7 @@ mod tests {
                 "● TODO [#A] Alpha bravo charlie delta echo foxtrot",
                 "            golf hotel :one:two:",
                 "  body",
-                "*⊙ Next",
+                "*● Next",
             ]
             .map(String::from),
             "{rows:?}"

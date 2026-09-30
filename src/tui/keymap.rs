@@ -954,7 +954,7 @@ impl Command {
             Self::LoadTheme => "Choose the base theme, previewing each one live; overlays stay on top, and the choice is kept for the next start.",
             Self::EnableTheme => "Stack a theme from the faces file on top as an overlay, previewing it live; kept for the next start.",
             Self::DisableTheme => "Remove an overlay theme from the stack, previewing the result live; kept for the next start.",
-            Self::OrgToggleLevelNumbers => "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ⊙₂), in every buffer of the session.",
+            Self::OrgToggleLevelNumbers => "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ●₂), in every buffer of the session.",
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
             Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
             Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",

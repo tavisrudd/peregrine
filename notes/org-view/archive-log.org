@@ -124,6 +124,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 00:03] [[file-rev:0b39ca9:notes/C193/index.org][C193]] — 51967e0 root cause (ccf26d8); e80b9db 30 fps runs
 - [2026-09-30 Wed 00:03] [[file-rev:0b39ca9:notes/C190/index.org][C190]] — 77a460c
 - [2026-09-30 Wed 00:28] [[file-rev:364d452:notes/C200/index.org][C200]] — ca3b415 (Markdown fenced block in an item); Org case not reproduced
+- [2026-09-30 Wed 00:34] [[file-rev:81a3216:notes/C196/index.org][C196]] — 4529c1f
 * meta
 :PROPERTIES:
 :LANE:     org-view

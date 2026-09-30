@@ -102,10 +102,16 @@ impl SearchSelection for ThemePicker {
     }
 }
 
-/// A theme's note: how many faces it sets.
+/// A theme's note: how many faces it sets, and its syntax theme.
 fn faces_note(file: &FacesFile, name: &str) -> String {
-    let count = file.themes.get(name).map_or(0, |theme| theme.faces.len());
-    format!("sets {count} face{}", if count == 1 { "" } else { "s" })
+    let theme = file.themes.get(name);
+    let count = theme.map_or(0, |theme| theme.faces.len());
+    let mut note = format!("sets {count} face{}", if count == 1 { "" } else { "s" });
+    if let Some(syntax_theme) = theme.and_then(|theme| theme.settings.syntax_theme) {
+        note.push_str(", syntax ");
+        note.push_str(syntax_theme.name());
+    }
+    note
 }
 
 impl ThemePicker {
@@ -396,6 +402,7 @@ mod tests {
 link = { fg = "#010101" }
 
 [themes.cool]
+syntax-theme = "Nord"
 org-level-1 = { fg = "#0000ff" }
 org-level-2 = { fg = "#0000aa" }
 
@@ -432,6 +439,10 @@ org-level-1 = { italic = true }
         faces::ORG_LEVEL_1.fg
     }
 
+    fn syntax_theme() -> Option<&'static str> {
+        faces::settings().syntax_theme.map(faces::SyntaxTheme::name)
+    }
+
     #[test]
     fn notes_match_only_with_an_ampersand() {
         let file = file();
@@ -451,6 +462,9 @@ org-level-1 = { italic = true }
         picker.refresh();
         assert_eq!(labels(&picker), ["warm"]);
         picker.query = "!warm ^c".to_owned();
+        picker.refresh();
+        assert_eq!(labels(&picker), ["cool"]);
+        picker.query = "&nord".to_owned();
         picker.refresh();
         assert_eq!(labels(&picker), ["cool"]);
     }
@@ -478,6 +492,7 @@ org-level-1 = { italic = true }
         picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
         assert_eq!(faces::stack(), stack(Some("cool"), &[]));
         assert_eq!(heading_fg(), Some([0, 0, 255]));
+        assert_eq!(syntax_theme(), Some("Nord"));
         let cool = faces::generation();
         assert_ne!(cool, before);
         assert!(app.restyle());
@@ -487,6 +502,11 @@ org-level-1 = { italic = true }
 
         picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
         assert_eq!(heading_fg(), Some([255, 0, 0]));
+        assert_eq!(
+            syntax_theme(),
+            None,
+            "warm keeps the built-in syntax colours"
+        );
 
         // Esc restores exactly: the same table and generation as before.
         assert_eq!(
@@ -495,6 +515,7 @@ org-level-1 = { italic = true }
         );
         assert_eq!(faces::generation(), before);
         assert_eq!(faces::stack(), origin);
+        assert_eq!(syntax_theme(), None);
         assert_eq!(app.picker_rows, None);
         assert!(app.restyle());
         assert!(!app.lines[0].contains("38;2;255;0;0"));
@@ -565,6 +586,8 @@ org-level-1 = { italic = true }
         // big-tags sets only italic on level 1: cool's colour shows through.
         assert_eq!(heading_fg(), Some([0, 0, 255]));
         assert_eq!(faces::ORG_TAG.fg, Some([0, 255, 0]));
+        // An overlay without a syntax theme keeps the base's.
+        assert_eq!(syntax_theme(), Some("Nord"));
         let Action::Accept(chosen) = picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24)
         else {
             panic!("RET accepts");

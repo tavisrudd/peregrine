@@ -3,7 +3,7 @@ mod highlight;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
-use super::faces::{self, FaceId};
+use super::faces::{self, FaceId, SyntaxTheme};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
 use super::keymap::typed_char;
 use super::message_log::{Echo, EchoKind};
@@ -627,17 +627,23 @@ struct Request {
     /// Chunks the view needs, most urgent first. A newer request replaces
     /// the worker's queue.
     chunks: Vec<usize>,
+    /// The syntax colours to highlight them in. A change starts the full
+    /// pass again in the new colours.
+    syntax_theme: Option<SyntaxTheme>,
 }
 
+/// A worker's answer, with the syntax colours it was highlighted in.
 enum HighlightResult {
-    /// Rows depend only on the source, never on the request that asked for
-    /// them, so the view keeps every chunk it receives.
+    /// Rows depend only on the source and the syntax colours, never on the
+    /// request that asked for them, so the view keeps every chunk it
+    /// receives in its current colours.
     Chunk {
         chunk: usize,
         rows: Result<Vec<String>, String>,
         typed: Option<SyntaxChunk>,
+        syntax_theme: Option<SyntaxTheme>,
     },
-    FullComplete(Result<(), String>),
+    FullComplete(Result<(), String>, Option<SyntaxTheme>),
 }
 
 /// Whether a file gets the whole-file syntax pass: a file of at most 512
@@ -658,6 +664,9 @@ struct WorkerSetup {
     /// The bat syntax the mode names, if bat should not pick it from the
     /// path.
     syntax: Option<&'static str>,
+    /// The syntax colours the view shows: the active theme's when the view
+    /// was made or last restyled.
+    syntax_theme: Option<SyntaxTheme>,
 }
 
 /// The background highlight loop. Assets load once; syntect state is kept
@@ -694,9 +703,11 @@ fn highlight_worker(
         full_eligible,
         typed_eligible,
         syntax,
+        mut syntax_theme,
     } = setup;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
+        // Delta's rows carry delta's colours whatever the syntax theme.
         while let Ok(mut request) = requests.recv() {
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
@@ -712,6 +723,7 @@ fn highlight_worker(
                     chunk,
                     rows: Ok(rows),
                     typed: None,
+                    syntax_theme: request.syntax_theme,
                 };
                 if results.send(message).is_err() {
                     return;
@@ -724,7 +736,7 @@ fn highlight_worker(
         .map_err(|_| "Syntax highlighting failed; showing plain text".to_owned());
     let mut highlighter = match &assets {
         Ok(assets) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            assets.highlighter(&source, &path, syntax)
+            assets.highlighter(&source, &path, syntax, syntax_theme)
         }))
         .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned())),
         Err(error) => Err(error.clone()),
@@ -751,6 +763,15 @@ fn highlight_worker(
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
             }
+            if request.syntax_theme != syntax_theme {
+                // New colours over the same parse: every checkpoint stays.
+                syntax_theme = request.syntax_theme;
+                if let (Ok(assets), Ok(active)) = (&assets, &mut highlighter) {
+                    active.retheme(assets.theme(syntax_theme));
+                }
+                full_next = if full_eligible { 0 } else { chunk_count };
+                full_reported = !full_eligible;
+            }
             queue = request.chunks;
             queue.retain(|chunk| *chunk < chunk_count);
             queue.reverse();
@@ -765,6 +786,7 @@ fn highlight_worker(
                     chunk,
                     rows: Err(error.clone()),
                     typed: None,
+                    syntax_theme,
                 };
                 if results.send(message).is_err() {
                     return;
@@ -772,7 +794,7 @@ fn highlight_worker(
             }
             if !full_reported {
                 full_reported = true;
-                let _ = results.send(HighlightResult::FullComplete(Err(error)));
+                let _ = results.send(HighlightResult::FullComplete(Err(error), syntax_theme));
             }
             continue;
         };
@@ -798,7 +820,10 @@ fn highlight_worker(
                         Some(error) => Err(error.clone()),
                         None => Ok(()),
                     };
-                    if results.send(HighlightResult::FullComplete(result)).is_err() {
+                    if results
+                        .send(HighlightResult::FullComplete(result, syntax_theme))
+                        .is_err()
+                    {
                         return;
                     }
                 }
@@ -820,6 +845,7 @@ fn highlight_worker(
                 chunk,
                 rows: Ok(highlighted.rows),
                 typed: highlighted.typed,
+                syntax_theme,
             },
             Ok(None) => continue,
             Err(error) => {
@@ -834,6 +860,7 @@ fn highlight_worker(
                             chunk: waiting,
                             rows: Err(error.clone()),
                             typed: None,
+                            syntax_theme,
                         };
                         if results.send(message).is_err() {
                             return;
@@ -848,6 +875,7 @@ fn highlight_worker(
                     chunk,
                     rows: Err(error),
                     typed: None,
+                    syntax_theme,
                 }
             }
         };
@@ -957,6 +985,9 @@ pub(super) struct SourceView {
     /// What a highlight worker needs, kept to start a new one when a buried
     /// view is shown again.
     worker_setup: Box<WorkerSetup>,
+    /// The theme generation the view was last restyled for (see
+    /// [`Self::restyle`]).
+    theme_generation: u64,
     /// A highlight worker is running for this view.
     highlighting: bool,
     /// Held by the running worker too, so tests can count live workers.
@@ -1189,6 +1220,37 @@ impl SourceView {
         self.highlighting
     }
 
+    /// Highlights the view again if the active theme's syntax colours
+    /// changed since it was highlighted; returns whether they did. The
+    /// highlighted rows go at once and the window holds its previous frame
+    /// until the rows on screen arrive in the new colours (`StyledRows`,
+    /// performance.org frame invariant 2); the worker keeps its parse, so
+    /// only the chunks asked for are highlighted again. A theme change that
+    /// leaves the syntax colours alone costs one comparison.
+    pub(super) fn restyle(&mut self) -> bool {
+        let generation = faces::generation();
+        if self.theme_generation == generation {
+            return false;
+        }
+        self.theme_generation = generation;
+        let syntax_theme = faces::settings().syntax_theme;
+        if self.worker_setup.syntax_theme == syntax_theme {
+            return false;
+        }
+        self.worker_setup.syntax_theme = syntax_theme;
+        if self.worker_setup.delta_rows.is_some() {
+            return false;
+        }
+        self.cache.clear();
+        self.typed_cache.clear();
+        self.pending.clear();
+        self.results_backlog = false;
+        self.fully_cached = false;
+        self.full_pending = self.highlighting && self.worker_setup.full_eligible;
+        self.request_visible();
+        true
+    }
+
     /// A handle whose strong count is the number of holders alive: this
     /// view and its running highlight worker.
     #[cfg(test)]
@@ -1362,6 +1424,7 @@ impl SourceView {
             full_eligible,
             typed_eligible,
             syntax: major_mode.highlight().syntax(),
+            syntax_theme: faces::settings().syntax_theme,
         };
         let worker_setup = Box::new(setup.clone());
         let worker_token = Arc::new(());
@@ -1396,6 +1459,7 @@ impl SourceView {
             request: request_tx,
             result: result_rx,
             worker_setup,
+            theme_generation: faces::generation(),
             highlighting: true,
             worker_token,
             error: None,
@@ -2269,7 +2333,10 @@ impl SourceView {
             return;
         }
         self.pending = needed.iter().copied().collect();
-        let _ = self.request.send(Request { chunks: needed });
+        let _ = self.request.send(Request {
+            chunks: needed,
+            syntax_theme: self.worker_setup.syntax_theme,
+        });
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
@@ -2364,8 +2431,8 @@ impl SourceView {
                 }
             };
             match result {
-                HighlightResult::FullComplete(result) => {
-                    if !self.full_pending {
+                HighlightResult::FullComplete(result, syntax_theme) => {
+                    if !self.full_pending || syntax_theme != self.worker_setup.syntax_theme {
                         continue;
                     }
                     self.full_pending = false;
@@ -2388,7 +2455,16 @@ impl SourceView {
                 // alone and the source it highlights never changes, so a
                 // chunk's rows are valid whichever request produced them. A
                 // new file or revision gets a new view and a new channel.
-                HighlightResult::Chunk { chunk, rows, typed } => {
+                HighlightResult::Chunk {
+                    chunk,
+                    rows,
+                    typed,
+                    syntax_theme,
+                } => {
+                    if syntax_theme != self.worker_setup.syntax_theme {
+                        // Highlighted in colours the view has left.
+                        continue;
+                    }
                     let requested = self.pending.remove(&chunk);
                     let rows = match rows {
                         Ok(rows) => rows,
@@ -3540,6 +3616,7 @@ impl buffer::Fit for SourceView {
     }
 
     fn fit(&mut self, width: usize, height: usize) {
+        self.restyle();
         if (self.width, self.height) != (width, height) {
             self.resize(width, height);
         }
@@ -3626,8 +3703,14 @@ mod tests {
             full_eligible: true,
             typed_eligible: true,
             syntax: None,
+            syntax_theme: None,
         };
-        request_tx.send(Request { chunks: vec![0] }).unwrap();
+        request_tx
+            .send(Request {
+                chunks: vec![0],
+                syntax_theme: None,
+            })
+            .unwrap();
         let worker = thread::spawn(move || {
             highlight::FAIL_AT_CHUNK.with(|chunk| chunk.set(Some(3)));
             highlight_worker(setup, request_rx, result_tx);
@@ -3637,14 +3720,19 @@ mod tests {
         while complete.is_none() {
             match result_rx.recv_timeout(Duration::from_secs(20)).unwrap() {
                 HighlightResult::Chunk { .. } => messages += 1,
-                HighlightResult::FullComplete(result) => complete = Some(result),
+                HighlightResult::FullComplete(result, _) => complete = Some(result),
             }
             assert!(messages < 20, "the worker keeps resending a failed chunk");
         }
         assert!(complete.unwrap().is_err());
         // Nothing more arrives until the view asks again.
         assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
-        request_tx.send(Request { chunks: vec![6, 1] }).unwrap();
+        request_tx
+            .send(Request {
+                chunks: vec![6, 1],
+                syntax_theme: None,
+            })
+            .unwrap();
         let mut answered = Vec::new();
         while answered.len() < 2 {
             if let HighlightResult::Chunk { chunk, .. } =
@@ -3706,6 +3794,7 @@ mod tests {
                 chunk,
                 rows: Ok(vec![String::new()]),
                 typed: None,
+                syntax_theme: None,
             })
             .unwrap();
         }
@@ -3734,8 +3823,14 @@ mod tests {
             full_eligible: true,
             typed_eligible: true,
             syntax: None,
+            syntax_theme: None,
         };
-        request_tx.send(Request { chunks: vec![6] }).unwrap();
+        request_tx
+            .send(Request {
+                chunks: vec![6],
+                syntax_theme: None,
+            })
+            .unwrap();
         let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
         let mut rows = HashMap::new();
         loop {
@@ -3744,11 +3839,12 @@ mod tests {
                     chunk,
                     rows: got,
                     typed,
+                    ..
                 } => {
                     assert!(typed.is_some());
                     rows.insert(chunk, got.unwrap());
                 }
-                HighlightResult::FullComplete(result) => {
+                HighlightResult::FullComplete(result, _) => {
                     result.unwrap();
                     break;
                 }
@@ -3763,6 +3859,124 @@ mod tests {
         assert_eq!(all, expected);
         drop(request_tx);
         worker.join().unwrap();
+    }
+
+    /// A theme file whose `nord` names bat's Nord and whose `plain` sets a
+    /// face only.
+    fn syntax_themes() -> faces::FacesFile {
+        let (file, problems) = faces::parse_faces_file(
+            "[themes.nord]\nsyntax-theme = \"Nord\"\n\
+             [themes.plain]\norg-tag = { fg = \"#123456\" }\n",
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        file
+    }
+
+    fn wait_until_styled(view: &mut SourceView) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !buffer::StyledRows::visible_rows_styled(view) {
+            assert!(
+                Instant::now() < deadline,
+                "the rows on screen never arrived"
+            );
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_change_of_syntax_theme_highlights_the_source_again() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-syntax-theme-{}", std::process::id()))
+            .with_extension("rs");
+        std::fs::write(&path, "fn main() { let answer = \"forty-two\"; }\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let themes = syntax_themes();
+        faces::activate(&[]);
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        wait_until_styled(&mut view);
+        let default_row = view.cache[&0][0].clone();
+        assert!(!view.restyle(), "nothing changed");
+
+        // Faces alone: the highlighted rows stand.
+        faces::activate(&[&themes.themes["plain"]]);
+        assert!(!view.restyle());
+        assert_eq!(view.cache[&0][0], default_row);
+
+        // Another syntax theme: the rows go at once, so the window holds its
+        // frame until they come back in the new colours.
+        faces::activate(&[&themes.themes["nord"]]);
+        assert!(view.restyle());
+        assert!(!view.first_viewport_ready());
+        wait_until_styled(&mut view);
+        let nord_row = view.cache[&0][0].clone();
+        assert_eq!(strip_ansi(&nord_row), strip_ansi(&default_row));
+        assert_ne!(nord_row, default_row);
+        let nord = themes.themes["nord"].settings.syntax_theme;
+        let assets = highlight::Assets::load();
+        let mut expected = assets
+            .highlighter(
+                b"fn main() { let answer = \"forty-two\"; }\n",
+                &path,
+                None,
+                nord,
+            )
+            .unwrap();
+        assert_eq!(
+            expected.highlight(0, true, false).unwrap().unwrap().rows[0],
+            nord_row
+        );
+
+        // Back to bat's default.
+        faces::activate(&[]);
+        assert!(view.restyle());
+        wait_until_styled(&mut view);
+        assert_eq!(view.cache[&0][0], default_row);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn results_in_colours_the_view_has_left_are_dropped() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-source-stale-theme-{}", std::process::id()))
+            .with_extension("rs");
+        let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        std::fs::write(&path, &source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let themes = syntax_themes();
+        faces::activate(&[]);
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        let (tx, rx) = mpsc::channel();
+        view.result = rx;
+        faces::activate(&[&themes.themes["nord"]]);
+        assert!(view.restyle());
+        assert!(view.full_pending);
+        let nord = themes.themes["nord"].settings.syntax_theme;
+        for (rows, syntax_theme) in [("old colours", None), ("new colours", nord)] {
+            tx.send(HighlightResult::Chunk {
+                chunk: 0,
+                rows: Ok(vec![rows.to_owned()]),
+                typed: None,
+                syntax_theme,
+            })
+            .unwrap();
+        }
+        tx.send(HighlightResult::FullComplete(Ok(()), None))
+            .unwrap();
+        view.poll();
+        assert_eq!(view.cache[&0], ["new colours"]);
+        assert!(view.full_pending, "the old pass's end is not this one's");
+        assert!(view.error.is_none(), "{:?}", view.error);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -3786,6 +4000,7 @@ mod tests {
             chunk: 5,
             rows: Ok(vec!["\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()]),
             typed: None,
+            syntax_theme: None,
         })
         .unwrap();
         view.poll();
@@ -3813,6 +4028,7 @@ mod tests {
             chunk: 0,
             rows: Err("Syntax highlighting failed".to_owned()),
             typed: None,
+            syntax_theme: None,
         })
         .unwrap();
         assert!(view.poll());

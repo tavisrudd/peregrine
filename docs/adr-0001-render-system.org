@@ -123,7 +123,9 @@ pulse) reads faces as it draws. The canvas palette is keyed by colour and
 the presenter diffs cells, so the frame repaints only what changed. The
 user's faces file (=faces.toml=: =[themes.NAME]= overlays, the =active=
 stack and the user's own =[faces]= on top) is read once at start-up.
-Syntax colours still come from bat's theme and are outside the face table;
+Syntax colours still come from a bat theme and are outside the face table;
+a theme may name that bat theme (=syntax-theme=, a theme setting that
+composites through the same stack);
 the canvas does not use =PaintPlan= or =ThemePalette= (see the render
 status below). =M-x load-theme= (the base), =enable-theme= and
 =disable-theme= (overlays) swap stacks at runtime through

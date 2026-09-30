@@ -210,8 +210,11 @@ performance, and the workflow rules every session follows.
   default theme, then sparse overlays such as the user's `faces.toml` or
   `OV_FACES` file) is composited once into a flat `ResolvedTheme` that every
   render and draw path reads by `FaceId` index. `activate` swaps it; caches of
-  styled output compare its generation (`App::restyle`). Syntax colours are
-  bat's theme. `ThemeStack` names the stack (a base theme and overlays),
+  styled output compare its generation (`App::restyle`,
+  `SourceView::restyle`). Besides faces a theme carries `ThemeSettings`,
+  typed settings that composite through the same stack (topmost wins; parsed
+  from the keys in `SETTINGS`): today `syntax-theme`, the bat theme of source
+  files and source blocks (`SyntaxTheme`). `ThemeStack` names the stack (a base theme and overlays),
   `activate_stack` makes one active, and the chosen stack persists in a state
   file beside the faces file.
 - `src/tui/theme_picker.rs`: `ThemePicker`, the minibuffer menu of

@@ -186,7 +186,7 @@ in-app navigation. A Markdown link or backticked path made only of dots (`.`,
 #### Headings
 
 Headings show their TODO keyword, `[#A]` priority and `:tags:`. Each level has
-a bullet that loses weight with depth (`● ⊙ ○ ◦ ·`), whatever the heading's
+a bullet that loses weight with depth (`● ● ○ ◦ ·`, level 1 bold), whatever the heading's
 keyword. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
@@ -205,7 +205,7 @@ Two `M-x` commands change how every buffer of the session shows its headings;
 both start off, and `--print` always shows them off:
 
 - `M-x org-toggle-level-numbers` shows the level in faint subscript digits
-  after the bullet (`●₁`, `⊙₂`), or hides it again.
+  after the bullet (`●₁`, `●₂`), or hides it again.
 - `M-x org-cycle-keyword-markers` cycles the TODO keyword's marker: off, beside
   the keyword (`☐ TODO`), then instead of it (`☐`, in the keyword's colour).
   The markers are `☐` TODO, `◧` STARTED, `⧗` WAITING, `☑` DONE and `☒`
@@ -829,19 +829,37 @@ valid TOML is reported once in `*log*` (and briefly in the echo area); the
 rest of the file still applies. Output without the viewer (`--print`,
 `--tree`) prints the problems on stderr.
 
-Syntax highlighting in source files and source blocks keeps bat's theme and is
-not set by faces; the frames, links and targets drawn around it are.
+Syntax colours in source files and source blocks come from a syntax theme,
+not from faces; the frames, links and targets drawn around them are faces. A
+theme chooses one of bat's themes with the setting `syntax-theme` beside its
+faces:
+
+```toml
+[themes.nord-frost]
+syntax-theme = "Nord"
+org-level-1 = { fg = "#88c0d0", bold = true }
+```
+
+The topmost theme in the stack that sets `syntax-theme` decides (the file's
+`[faces]` may set it too, over every theme). With none, source files keep
+bat's default theme and source blocks syntect's `base16-ocean.dark`. `--print`
+uses the chosen syntax theme too. A name bat does not know is reported in
+`*log*` with the names it does, and so is a theme drawn from the terminal's
+palette (`ansi`, `base16`, `base16-256`), which the viewer cannot draw; the
+theme's faces still apply. `bat --list-themes` lists bat's themes, though the
+bat installed on your system may be another version than the one built into
+`ov`.
 
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
-| `org-level-1`                   | #a2d5ab bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #7cc8b4 bold            | Level 2 headings.                                                     |
-| `org-level-3`                   | #39aea9                 | Level 3 headings.                                                     |
-| `org-level-4`                   | #4a9ea0                 | Level 4 headings.                                                     |
-| `org-level-5`                   | #5b8f95                 | Level 5 headings.                                                     |
-| `org-level-6`                   | #557b83                 | Level 6 headings.                                                     |
-| `org-level-7`                   | #4d6a73                 | Level 7 headings.                                                     |
-| `org-level-8`                   | #445a63                 | Level 8 headings and deeper.                                          |
+| `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
+| `org-level-2`                   | #c57bdb                 | Level 2 headings.                                                     |
+| `org-level-3`                   | #a991f1 bold            | Level 3 headings.                                                     |
+| `org-level-4`                   | #7cc3f3 bold            | Level 4 headings.                                                     |
+| `org-level-5`                   | #d39ce4 bold            | Level 5 headings.                                                     |
+| `org-level-6`                   | #a8d7f7 bold            | Level 6 headings.                                                     |
+| `org-level-7`                   | #e2bded bold            | Level 7 headings.                                                     |
+| `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
 | `org-todo`                      | #005fff dim             | The TODO keyword.                                                     |
@@ -850,7 +868,7 @@ not set by faces; the frames, links and targets drawn around it are.
 | `org-todo-waiting`              | #ffa500 dim             | The WAITING keyword.                                                  |
 | `org-priority`                  | #ffa500                 | A heading's priority cookie.                                          |
 | `org-tag`                       | #62686e                 | A heading's tags.                                                     |
-| `org-level-number`              | #151618 dim             | The level number after a heading's bullet.                            |
+| `org-level-number`              | #34373c dim             | The level number after a heading's bullet.                            |
 | `org-comment`                   | #60656f                 | Comment lines and the COMMENT heading keyword.                        |
 | `org-meta-line`                 | #7e7e87                 | `#+RESULTS:` lines.                                                   |
 | `link`                          | #51afef bold underline  | Links.                                                                |
@@ -952,10 +970,13 @@ completion keys as `M-x`:
 - `M-x disable-theme` removes an overlay.
 
 Moving the selection shows its result at once: the interface and the buffer
-on screen recolour as you scroll through the choices. `ESC` or `C-g` puts back
-the themes you started with; `RET` keeps the one shown. A swap renders the
-buffer on screen again, which takes a moment on a very large file; once
-chosen, a theme costs nothing more than the default.
+on screen recolour as you scroll through the choices, and each theme's note
+names its syntax theme. `ESC` or `C-g` puts back the themes you started with;
+`RET` keeps the one shown. A swap renders the buffer on screen again, which
+takes a moment on a very large file; once chosen, a theme costs nothing more
+than the default. A source file recolours when the syntax theme changes: its
+rows on screen are highlighted again in the background while the previous
+frame stays on screen, and the file is not parsed again.
 
 The choice is kept for the next start in a state file beside the faces file,
 named after it (`faces.toml` keeps `faces.state.toml`), so your faces file is

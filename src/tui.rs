@@ -8463,9 +8463,11 @@ fn fit_active_view(
     stage_rx: &mut Option<mpsc::Receiver<App>>,
 ) -> bool {
     if let Some(view) = source_view {
+        // After a change of syntax theme the rows are highlighted again.
+        let restyled = view.restyle();
         let (width, height, _, _) = view.panel_geometry();
         if (width, height) == (screen.width, screen.height) {
-            return false;
+            return restyled;
         }
         view.resize(screen.width, screen.height);
         return true;
@@ -12884,7 +12886,7 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
-        assert!(plain.contains("● B") && plain.contains("⊙ C"), "{plain}");
+        assert!(plain.contains("● B") && plain.contains("● C"), "{plain}");
         assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
@@ -15835,8 +15837,8 @@ mod tests {
     fn heading_paths_keep_outline_colors_and_line_highlight() {
         let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
         let path = colored_outline_path(&app.outline[1], 40);
-        assert!(path.contains("\x1b[1;38;2;162;213;171mParent"));
-        assert!(path.contains("\x1b[1;38;2;124;200;180mChild"));
+        assert!(path.contains("\x1b[1;38;2;81;175;239mParent"));
+        assert!(path.contains("\x1b[38;2;197;123;219mChild"));
         assert_eq!(strip_ansi(&path), "Parent / Child");
         assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
         let mut line = Canvas::new(14, 1);
@@ -17957,6 +17959,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     ..FaceAttributes::default()
                 },
             )],
+            ..Theme::default()
         };
         let generation = faces::activate(&[&alternative]);
         assert_ne!(shown.theme_generation, generation);
@@ -18019,9 +18022,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             assert_eq!(strip_ansi(&nav.app.lines[0]), shown);
         }
         // A buried buffer restyles when it is fitted to a window again.
-        assert_eq!(strip_ansi(&hidden.lines[0]), "*⊙ DONE Two");
+        assert_eq!(strip_ansi(&hidden.lines[0]), "*● DONE Two");
         super::buffer::Fit::fit(&mut hidden, 80, 24);
-        assert_eq!(strip_ansi(&hidden.lines[0]), "*⊙₂ DONE Two");
+        assert_eq!(strip_ansi(&hidden.lines[0]), "*●₂ DONE Two");
 
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
