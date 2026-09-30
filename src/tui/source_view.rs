@@ -3011,12 +3011,7 @@ impl SourceView {
                         .iter()
                         .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
                 {
-                    canvas.patch(
-                        screen_row,
-                        start,
-                        end,
-                        Patch::background(faces::LINK_HOVER.bg.unwrap()),
-                    );
+                    canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
                 }
             }
         }

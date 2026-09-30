@@ -105,11 +105,11 @@ pub(super) struct HeaderLine {
     /// Until when the window scrolls fast, from its input pace.
     fast_until: Option<Instant>,
     hover: Option<usize>,
-    /// The laid-out row and its segments' columns, for `laid_out`'s width
-    /// and hover.
+    /// The laid-out row and its segments' columns, for `laid_out`'s width,
+    /// hover and theme generation.
     text: String,
     hits: Vec<HeaderHit>,
-    laid_out: Option<(usize, Option<usize>)>,
+    laid_out: Option<(usize, Option<usize>, u64)>,
 }
 
 impl HeaderLine {
@@ -200,7 +200,9 @@ impl HeaderLine {
         if self.shown.is_empty() {
             self.hits.clear();
             self.laid_out = None;
-            canvas.fill_background(0, 0, width, faces::HEADER.bg.unwrap());
+            if let Some(background) = faces::HEADER.bg {
+                canvas.fill_background(0, 0, width, background);
+            }
             return;
         }
         self.lay_out(width);
@@ -208,9 +210,10 @@ impl HeaderLine {
     }
 
     fn lay_out(&mut self, width: usize) {
-        if self.laid_out != Some((width, self.hover)) {
+        let key = Some((width, self.hover, faces::generation()));
+        if self.laid_out != key {
             (self.text, self.hits) = layout(&self.shown, width, self.hover);
-            self.laid_out = Some((width, self.hover));
+            self.laid_out = key;
         }
     }
 

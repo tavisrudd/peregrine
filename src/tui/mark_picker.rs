@@ -80,6 +80,8 @@ pub(super) enum Action {
 pub(super) struct MarkPicker {
     pub(super) candidates: Vec<FileMark>,
     pub(super) labels: Vec<MarkLabel>,
+    /// The theme generation of the labels' `colored` rows.
+    labels_theme: u64,
     pub(super) sources: HashMap<(PathBuf, Option<String>), MarkSource>,
     pub(super) matches: Vec<usize>,
     pub(super) selected: usize,
@@ -707,6 +709,7 @@ impl MarkPicker {
         let mut picker = Self {
             candidates,
             labels,
+            labels_theme: super::faces::generation(),
             sources,
             matches: Vec::new(),
             selected: 0,
@@ -792,6 +795,12 @@ impl MarkPicker {
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = first_visible_match(self.matches.len(), self.selected, rows);
+        if self.labels_theme != super::faces::generation() {
+            self.labels_theme = super::faces::generation();
+            for label in &mut self.labels {
+                label.colored = None;
+            }
+        }
         let matcher = HeadingMatcher::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches

@@ -161,11 +161,14 @@ performance, and the workflow rules every session follows.
 - `crates/ov-render`: cell types, `WindowSurface` and `FrameComposer`, which the
   canvas and presenter use for every row.
 - `src/tui/faces.rs`: the one face table. Every colour the renderer and the
-  interface draw is a named face (Emacs's name where one exists) with a built-in
-  default; nothing else names a colour (`only_the_face_table_names_colours`
-  scans the sources). Sparse themes from the user's faces file (`faces.toml`, or `OV_FACES`) are composited
-  once, at start-up, into a flat `ResolvedTheme` that every render and draw path
-  reads by `FaceId` index; `activate` swaps it. Syntax colours are bat's theme.
+  interface draw is a named face (Emacs's name where one exists) with a
+  built-in default; nothing else names a colour
+  (`only_the_face_table_names_colours` scans the sources). A theme stack (the
+  default theme, then sparse overlays such as the user's `faces.toml` or
+  `OV_FACES` file) is composited once into a flat `ResolvedTheme` that every
+  render and draw path reads by `FaceId` index. `activate` swaps it; caches of
+  styled output compare its generation (`App::restyle`). Syntax colours are
+  bat's theme.
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
   `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
 

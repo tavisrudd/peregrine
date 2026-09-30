@@ -514,8 +514,20 @@ fn default_theme() -> &'static ResolvedTheme {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests run in parallel threads of one process: a test's theme swap
+    /// is its own thread's, so it cannot restyle another test's render.
+    static TEST_THEME: std::cell::Cell<Option<&'static ResolvedTheme>> =
+        const { std::cell::Cell::new(None) };
+}
+
 /// The active theme.
 pub(crate) fn current() -> &'static ResolvedTheme {
+    #[cfg(test)]
+    if let Some(theme) = TEST_THEME.with(std::cell::Cell::get) {
+        return theme;
+    }
     let active = CURRENT.load(Ordering::Acquire);
     if active.is_null() {
         default_theme()
@@ -528,7 +540,6 @@ pub(crate) fn current() -> &'static ResolvedTheme {
 
 /// The active theme's generation, which caches of styled output compare
 /// with the one they were drawn with.
-#[allow(dead_code)] // TEMP: the theme swap's caches read it in the next commit
 pub(crate) fn generation() -> u64 {
     current().generation
 }
@@ -595,7 +606,10 @@ pub(crate) fn composite(overlays: &[&Theme]) -> Vec<FaceStyle> {
 /// its generation. Off the frame path: a user action or start-up.
 pub(crate) fn activate(overlays: &[&Theme]) -> u64 {
     let table = intern(composite(overlays));
+    #[cfg(not(test))]
     CURRENT.store(std::ptr::from_ref(table).cast_mut(), Ordering::Release);
+    #[cfg(test)]
+    TEST_THEME.with(|theme| theme.set(Some(table)));
     table.generation
 }
 
@@ -809,7 +823,9 @@ fn report(path: &Path, problems: Vec<String>) {
 }
 
 /// The faces file read at start-up, if any.
-#[allow(dead_code)] // TEMP: the theme swap reads it in the next commit
+// The theme picker (C157) lists and stacks the file's themes; nothing
+// reads them after start-up yet.
+#[allow(dead_code)]
 pub(crate) fn faces_file() -> Option<&'static FacesFile> {
     LOADED.get()
 }

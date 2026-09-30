@@ -192,6 +192,7 @@ pub(super) struct Patch {
 }
 
 impl Patch {
+    #[cfg(test)]
     pub(super) const fn background(rgb: [u8; 3]) -> Self {
         Self {
             fg: None,

@@ -798,6 +798,9 @@ struct App {
     folded: HashSet<usize>,
     outline: Vec<OutlineItem>,
     view: RenderOutput,
+    /// The theme generation `view` and everything drawn from it were
+    /// styled with; a theme swap renders them again (see `restyle`).
+    theme_generation: u64,
     highlighted_code: Vec<Option<CodeHighlightCache>>,
     full_view: RenderOutput,
     full_plain_lines: Vec<String>,
@@ -1048,7 +1051,9 @@ impl buffer::Fit for App {
     }
 
     fn fit(&mut self, width: usize, height: usize) {
-        if (self.width, self.height) != (width, height) {
+        if (self.width, self.height) != (width, height)
+            || self.theme_generation != faces::generation()
+        {
             self.reflow(width, height);
         }
     }
@@ -1368,6 +1373,7 @@ impl App {
                 source_lines: Vec::new(),
                 code_blocks: Vec::new(),
             },
+            theme_generation: faces::generation(),
             highlighted_code: Vec::new(),
             full_view: RenderOutput {
                 text: String::new(),
@@ -2766,6 +2772,19 @@ impl App {
         }
     }
 
+    /// Renders the view again at its size if it was styled with another
+    /// theme than the active one. A theme swap is a user action: the one
+    /// synchronous render is its cost; frames without a swap compare one
+    /// number.
+    fn restyle(&mut self) -> bool {
+        if self.theme_generation == faces::generation() {
+            return false;
+        }
+        self.viewport_preview = None;
+        self.reflow(self.width, self.height);
+        true
+    }
+
     fn reflow(&mut self, width: usize, height: usize) {
         let render_width = width.saturating_sub(1).max(20);
         let anchor_line = self.search().and_then(|search| {
@@ -2780,6 +2799,7 @@ impl App {
         }
         self.width = width;
         self.height = height;
+        self.theme_generation = faces::generation();
         self.view = render_view_with_source_highlighting(
             &self.source,
             render_width,
@@ -4623,12 +4643,7 @@ impl App {
                 }
                 if let Some((_, start, end)) = hovered.filter(|(hover_row, _, _)| *hover_row == row)
                 {
-                    canvas.patch(
-                        y,
-                        start,
-                        end,
-                        Patch::background(faces::LINK_HOVER.bg.unwrap()),
-                    );
+                    canvas.patch(y, start, end, Patch::face(&faces::LINK_HOVER));
                 }
             }
         }
@@ -7809,8 +7824,11 @@ fn fit_active_view(
         view.resize(screen.width, screen.height);
         return true;
     }
+    // After a theme swap the shown document renders again in the new
+    // theme; other buffers do when they are fitted to a window.
+    let restyled = app.restyle();
     if (app.width, app.height) == (screen.width, screen.height) {
-        return false;
+        return restyled;
     }
     app.record_resize(screen.width, screen.height);
     if app.loading.is_none() && stage_rx.is_none() {
@@ -15611,6 +15629,59 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(!nav.partial_zoom);
         assert!(nav.app.tree_only());
         assert_eq!(nav.app.source.len(), raw.len());
+    }
+
+    #[test]
+    fn a_theme_swap_restyles_the_shown_and_hidden_documents_on_the_next_frame() {
+        use super::faces::{self, FaceAttributes, Theme};
+        use super::{fit_active_view, ScreenSize};
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let default_heading = faces::ORG_LEVEL_1.ansi;
+        let mut shown = App::new("* One\nBody\n", Path::new("shown.org"), 80, 24);
+        let mut hidden = App::new("* Two\n", Path::new("hidden.org"), 80, 24);
+        let mut stage_rx = None;
+        assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert!(shown.lines[0].contains(default_heading));
+        let rows_before = shown.view.text.clone();
+
+        let alternative = Theme {
+            name: "alternative".to_owned(),
+            faces: vec![(
+                faces::ORG_LEVEL_1,
+                FaceAttributes {
+                    fg: Some(Some([1, 2, 3])),
+                    ..FaceAttributes::default()
+                },
+            )],
+        };
+        let generation = faces::activate(&[&alternative]);
+        assert_ne!(shown.theme_generation, generation);
+        // The next frame renders the shown view again: the cached rows
+        // were styled with the old generation.
+        assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert!(stage_rx.is_none(), "a same-size restyle renders in place");
+        assert_eq!(shown.theme_generation, generation);
+        assert_ne!(shown.view.text, rows_before);
+        assert!(
+            shown.lines[0].contains("\x1b[1;38;2;1;2;3m"),
+            "{:?}",
+            shown.lines[0]
+        );
+        assert!(!shown.lines[0].contains(default_heading));
+        assert_eq!(strip_ansi(&shown.lines[0]), "◉ One");
+        // An unchanged theme costs the frame nothing more.
+        assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        // A buried buffer restyles when it is fitted to a window again.
+        super::buffer::Fit::fit(&mut hidden, 80, 24);
+        assert!(hidden.lines[0].contains("\x1b[1;38;2;1;2;3m"));
+
+        // Back to the default theme: its own generation, its own colours.
+        assert_eq!(faces::activate(&[]), 0);
+        assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
+        assert_eq!(shown.view.text, rows_before);
     }
 
     #[test]

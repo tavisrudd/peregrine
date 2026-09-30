@@ -21,6 +21,8 @@ pub(super) enum InfoSkin {
 pub(in crate::tui) struct InfoRenderCache {
     canvas: Canvas,
     skin: InfoSkin,
+    /// The theme generation the cells were drawn with.
+    theme: u64,
 }
 
 impl InfoSkin {
@@ -38,10 +40,9 @@ impl InfoSkin {
         }
     }
 
-    fn header_bg(self) -> [u8; 3] {
+    fn header_bg(self) -> Option<[u8; 3]> {
         self.face(faces::FILE_INFO_HEADER, faces::FILE_INFO_WARM_HEADER)
             .bg
-            .unwrap_or_default()
     }
 
     fn title(self) -> FaceId {
@@ -85,17 +86,20 @@ impl FileInfo {
                 cache.canvas.width() != width
                     || cache.canvas.height() != height
                     || cache.skin != self.skin
+                    || cache.theme != faces::generation()
             });
         if stale {
             let mut cache = self.render_cache.take().unwrap_or_else(|| {
                 Box::new(InfoRenderCache {
                     canvas: Canvas::default(),
                     skin: self.skin,
+                    theme: faces::generation(),
                 })
             });
             cache.canvas.begin_frame(width, height);
             self.render(&mut cache.canvas);
             cache.skin = self.skin;
+            cache.theme = faces::generation();
             self.render_dirty = false;
             self.render_cache = Some(cache);
         }
@@ -113,7 +117,9 @@ impl FileInfo {
         let column = canvas.text(0, column, "  ", content_width.saturating_sub(column));
         canvas.text(0, column, &self.path, content_width.saturating_sub(column));
         // The header band spans every column, the last one included.
-        canvas.fill_background(0, 0, width, self.skin.header_bg());
+        if let Some(background) = self.skin.header_bg() {
+            canvas.fill_background(0, 0, width, background);
+        }
         let modeline_row = height.saturating_sub(2);
         if let Some(facts) = &self.facts {
             let mut lines = Vec::new();
