@@ -78,3 +78,4 @@ User decision 2026-09-30: the flags are two independent axes.
 - With a terminal and =--print=, the style defaults to pretty.
 - With a terminal, =--plain= or =--pretty= alone also means standard
   output (today =--plain= already does).
+- Also accept =--pretty= / =--no-pretty= (user, 2026-09-30): =--no-pretty= is an alias of =--plain=.
