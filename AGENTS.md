@@ -450,7 +450,10 @@ Docs check before each commit:
   the change renames, removes or adds, and fix every stale mention:
   `rg -n NAME README.md AGENTS.md docs notes performance.org`.
 - If behaviour changed and no doc mentions it, add it where the list above
-  says it belongs.
+  says it belongs. In `README.md`, put it in the subsection of its area
+  under Use (a key in that area's table, behaviour in a short paragraph);
+  never append a sentence to an unrelated paragraph, and split a paragraph
+  that grows past a screen at 100 columns.
 - If a doc contradicts itself or another doc, fix it now or record it on a
   card; never leave it unrecorded.
 
