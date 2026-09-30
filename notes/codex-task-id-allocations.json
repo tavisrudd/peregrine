@@ -1754,8 +1754,17 @@
       "last": 206,
       "purpose": "Pickers hide binary files",
       "sequence": 195
+    },
+    {
+      "count": 1,
+      "first": 207,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 207,
+      "purpose": "One binary-file rule for the rg listing",
+      "sequence": 196
     }
   ],
-  "next_id": 207,
+  "next_id": 208,
   "schema": "codex-task-id-allocations-v1"
 }
