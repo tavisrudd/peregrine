@@ -341,8 +341,11 @@ Zoom is per window, including when two windows display the same buffer.
   Refined 2026-09-29: only =f 1= to =f 5= show levels; =f 0= shows
   everything (clears every fold); the arrows cover deeper levels. A
   level deeper than the deepest heading, by digit or arrow, also shows
-  everything (2026-09-29).
-  Status: done in card C168.
+  everything (2026-09-29). Refined again 2026-09-29: =f <n>= shows the
+  text of levels 1 to =n=, not only their headings, and hides every
+  deeper heading and its text; a level =n= heading hides only its child
+  headings. =#+STARTUP: showNlevels= keeps Org's meaning, headings only.
+  Status: done in cards C168 and C178.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

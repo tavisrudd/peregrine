@@ -1,7 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::{LiteralView, OutlineDocument};
-use crate::folds::Folds;
+use crate::folds::{DepthText, Folds};
 use crate::mode::{mode_for, MajorMode};
 use crate::paths::resolve_input_path;
 use crate::paths::{display_home_path, display_path};
@@ -3585,13 +3585,13 @@ impl App {
     }
 
     /// The buffer's folds after a fold depth command (`f <digit>`,
-    /// `f <arrow>`): [`Folds::to_depth`] over the headings of the whole
-    /// buffer, or of the narrowed subtree, whose top heading is level 1.
-    /// `FoldLevel(n)` shows levels 1 to `n`; `FoldLevel(0)`, or a level
-    /// deeper than the deepest heading, opens every heading and body.
-    /// `FoldMoreLevels` and `FoldFewerLevels` move one level from the depth
-    /// now, the deepest level shown ([`Folds::shown_depth`]): one more than
-    /// the deepest heading opens everything, and one less stops at the top
+    /// `f <arrow>`): [`Folds::to_depth`] with [`DepthText::Shown`] over the
+    /// headings of the whole buffer, or of the narrowed subtree, whose top
+    /// heading is level 1. `FoldLevel(n)` shows levels 1 to `n` with their
+    /// text, and nothing deeper; `FoldLevel(0)`, or the deepest level or
+    /// past it, opens every heading and body. `FoldMoreLevels` and
+    /// `FoldFewerLevels` move one level from the depth now, the deepest
+    /// level shown ([`Folds::shown_depth`]); one less stops at the top
     /// level. Other commands leave the folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let items: Vec<(usize, usize)> = self
@@ -3608,7 +3608,6 @@ impl App {
             .iter()
             .map(|(offset, level)| (*offset, level - top + 1))
             .collect();
-        let deepest = relative.iter().map(|(_, level)| *level).max().unwrap_or(1);
         let now = self.folded.shown_depth(relative.iter().copied());
         let shown = match command {
             ViewCommand::FoldLevel(level) => usize::from(level),
@@ -3617,12 +3616,13 @@ impl App {
             _ => return Ok(self.folded.clone()),
         };
         let mut folded = self.folded.clone();
-        if shown == 0 || shown > deepest {
-            for (offset, _) in &items {
-                folded.remove(offset);
-            }
-        } else {
-            folded.merge(&Folds::to_depth(relative, shown), |_| true);
+        for (offset, _) in &items {
+            folded.remove(offset);
+        }
+        if shown > 0 {
+            folded.merge(&Folds::to_depth(relative, shown, DepthText::Shown), |_| {
+                true
+            });
         }
         Ok(folded)
     }
@@ -13045,6 +13045,71 @@ mod tests {
         app.apply_folds(folded);
     }
 
+    const FOUR_LEVELS_ORG: &str = "* One\none body\n** Two\ntwo body\n*** Three\nthree body\n\
+                                   **** Four\nfour body\n* Other\nother body\n";
+
+    #[test]
+    fn fold_depth_shows_the_text_of_every_shown_level() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let bodies = ["one body", "two body", "three body", "four body"];
+        let headings = ["Two", "Three", "Four"];
+        for shown in 1..=3 {
+            fold_depth(&mut app, ViewCommand::FoldLevel(shown));
+            let text = plain_rows(&app).join("\n");
+            let shown = usize::from(shown);
+            // Levels 1 to `shown` show with their text, nothing deeper.
+            for (level, body) in bodies.iter().enumerate() {
+                assert_eq!(
+                    text.contains(body),
+                    level < shown,
+                    "{body} at {shown}:\n{text}"
+                );
+            }
+            for (level, heading) in headings.iter().enumerate() {
+                assert_eq!(
+                    text.contains(heading),
+                    level + 1 < shown,
+                    "{heading}:\n{text}"
+                );
+            }
+            assert!(text.contains("other body"), "{text}");
+            let marked = ["One ↴", "Two ↴", "Three ↴"][shown - 1];
+            assert!(text.contains(marked), "{marked} missing:\n{text}");
+        }
+    }
+
+    #[test]
+    fn fold_depth_arrows_from_everything_open_step_one_level_with_text() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        let rows = |app: &App| plain_rows(app).join("\n");
+        fold_depth(&mut app, ViewCommand::FoldLevel(0));
+        // One less than everything is the deepest level less one, with the
+        // text of every level still shown.
+        fold_depth(&mut app, ViewCommand::FoldFewerLevels);
+        let text = rows(&app);
+        assert!(
+            text.contains("Three ↴") && text.contains("three body") && text.contains("one body"),
+            "{text}"
+        );
+        assert!(!text.contains("Four"), "{text}");
+        fold_depth(&mut app, ViewCommand::FoldFewerLevels);
+        let text = rows(&app);
+        assert!(
+            text.contains("Two ↴") && text.contains("two body"),
+            "{text}"
+        );
+        assert!(!text.contains("Three"), "{text}");
+        // Right steps back one level at a time; past the deepest level
+        // everything shows.
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert!(rows(&app).contains("Three ↴"), "{}", rows(&app));
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(rows(&app).contains("four body"));
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+    }
+
     #[test]
     fn fold_depth_commands_show_exactly_the_levels_asked_for() {
         let mut app = App::new(LEVELS_ORG, Path::new("levels.org"), 80, 24);
@@ -13056,7 +13121,7 @@ mod tests {
             "{text}"
         );
         // 0 shows everything: no fold is left, and every body shows.
-        fold_depth(&mut app, ViewCommand::FoldLevel(3));
+        fold_depth(&mut app, ViewCommand::FoldLevel(2));
         assert!(!app.folded.is_empty());
         fold_depth(&mut app, ViewCommand::FoldLevel(0));
         assert!(app.folded.is_empty());
@@ -13068,15 +13133,50 @@ mod tests {
         fold_depth(&mut app, ViewCommand::FoldLevel(2));
         let text = rows(&app);
         assert!(
-            text.contains("Two") && !text.contains("Three") && !text.contains("one body"),
+            text.contains("Two ↴") && text.contains("two body") && !text.contains("Three"),
             "{text}"
         );
+        // The deepest level shows everything.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
-        let text = rows(&app);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
+    }
+
+    #[test]
+    fn ret_opens_a_children_fold_with_its_children_folded() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        fold_depth(&mut app, ViewCommand::FoldLevel(2));
+        let two = outline_offset(&app, "Two");
+        app.select_heading(two);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(two), None);
+        let text = plain_rows(&app).join("\n");
         assert!(
-            text.contains("Three") && !text.contains("one body") && !text.contains("three body"),
+            text.contains("two body") && text.contains("Three ⤷") && !text.contains("three body"),
             "{text}"
         );
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+    }
+
+    #[test]
+    fn line_search_opens_children_folds_above_the_match() {
+        let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
+        fold_depth(&mut app, ViewCommand::FoldLevel(1));
+        let one = outline_offset(&app, "One");
+        app.start_search(1);
+        for ch in "four body".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(app.view.text.contains("four body"), "{}", app.view.text);
+        assert_eq!(app.folded.get(one), None);
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Children));
+        // A match in the entry's own text needs no change.
+        app.start_search(1);
+        for ch in "one body".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Children));
     }
 
     #[test]
@@ -13103,10 +13203,8 @@ mod tests {
         assert_eq!(depth(&app), 2);
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
         assert_eq!(depth(&app), 3);
-        // The deepest heading is level 3: one more opens everything, as
+        // The deepest heading is level 3: showing it opens everything, as
         // does a digit deeper than it, and then one more changes nothing.
-        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
-        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
         assert!(app.folded.is_empty(), "{:?}", app.folded);
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
         assert!(app.folded.is_empty(), "{:?}", app.folded);
@@ -13114,12 +13212,15 @@ mod tests {
         fold_depth(&mut app, ViewCommand::FoldLevel(4));
         assert!(app.folded.is_empty(), "{:?}", app.folded);
         fold_depth(&mut app, ViewCommand::FoldLevel(2));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Children));
+        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
+        assert_eq!(app.folded.get(one), None);
         // Mixed folds: a subtree folded by hand hides what is below it.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
         app.folded.set(two, Some(crate::folds::Fold::Subtree));
         assert_eq!(depth(&app), 2);
-        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
-        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Body));
+        fold_depth(&mut app, ViewCommand::FoldMoreLevels);
+        assert!(app.folded.is_empty(), "{:?}", app.folded);
     }
 
     #[test]
@@ -13143,7 +13244,7 @@ mod tests {
         app.select_heading(two);
         app.zoom_content().unwrap();
         fold_depth(&mut app, ViewCommand::FoldLevel(1));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Children));
         // Headings outside the narrowing keep their folds.
         assert_eq!(app.folded.get(one), None);
         assert_eq!(app.folded.get(other), None);

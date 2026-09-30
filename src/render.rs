@@ -220,7 +220,8 @@ pub(crate) struct HeadingMeta {
     /// Priority cookie letter, such as `b'A'` for `[#A]`; 0 for none.
     priority: u8,
     /// The heading's fold, when it hides text: a body fold over an empty
-    /// body hides nothing and draws no marker.
+    /// body, or a children fold on a heading without children, hides
+    /// nothing and draws no marker.
     fold: Option<Fold>,
 }
 
@@ -618,17 +619,23 @@ fn scan_org(
                         excluded.push((body_start(), end));
                         Some(Fold::Subtree)
                     }
-                    Some(Fold::Body) => {
-                        // The body runs to the first child heading.
+                    Some(fold @ (Fold::Body | Fold::Children)) => {
+                        // The body runs to the first child heading; a body
+                        // fold hides it, a children fold what follows it.
                         let body_end = headline
                             .syntax()
                             .children()
                             .find(|child| child.kind() == SyntaxKind::HEADLINE)
                             .map_or(end, |child| child.text_range().start().into());
                         let body = body_start().min(body_end);
-                        (!source[body..body_end].trim().is_empty()).then(|| {
-                            excluded.push((body, body_end));
-                            Fold::Body
+                        let hidden = if fold == Fold::Body {
+                            body..body_end
+                        } else {
+                            body_end..end
+                        };
+                        (!source[hidden.clone()].trim().is_empty()).then(|| {
+                            excluded.push((hidden.start, hidden.end));
+                            fold
                         })
                     }
                     None => None,
@@ -2896,6 +2903,7 @@ pub(crate) fn render_view_with_source_highlighting(
             match heading.fold {
                 Some(Fold::Subtree) => headline.push_str(" ⤷"),
                 Some(Fold::Body) => headline.push_str(" …"),
+                Some(Fold::Children) => headline.push_str(" ↴"),
                 None => {}
             }
             (headline, true)

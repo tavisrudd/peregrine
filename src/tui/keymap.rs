@@ -134,7 +134,7 @@ pub(crate) enum Command {
     ToggleFold,
     FoldEntry,
     UnfoldEntry,
-    /// Show exactly headline levels 1 to the number (`f 3`).
+    /// Show headline levels 1 to the number with their text (`f 3`).
     FoldLevel(u8),
     FoldMoreLevels,
     FoldFewerLevels,
@@ -907,9 +907,9 @@ impl Command {
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
-            Self::FoldLevel(_) => "Show exactly the headline levels 1 to the key's digit (1 to 5), as #+STARTUP: shownlevels does: bodies above that level are hidden and its headings are folded; 1 shows the top level only. 0, or a digit deeper than the deepest heading, shows everything: every heading and body open.",
-            Self::FoldMoreLevels => "Show one more headline level than now; the depth is the deepest level shown, so a deeper heading under a fold does not count. One more than the deepest heading shows everything, every body open.",
-            Self::FoldFewerLevels => "Show one headline level less than now, down to the top level only (see core/outline-show-more-levels).",
+            Self::FoldLevel(_) => "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open.",
+            Self::FoldMoreLevels => "Show one more headline level than now, with its text; the depth is the deepest level shown, so a deeper heading under a fold does not count. Reaching the deepest heading's level shows everything, every body open.",
+            Self::FoldFewerLevels => "Show one headline level less than now, with the text of the levels still shown, down to the top level only (see core/outline-show-more-levels).",
             Self::NarrowToSubtree => "Narrow the contents to the subtree at point.",
             Self::Widen => "Show the whole buffer again after narrowing.",
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",

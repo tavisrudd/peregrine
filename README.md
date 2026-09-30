@@ -306,7 +306,7 @@ list, and the matched text is highlighted in the buffer.
 | `Left`, `Right` | Fold and unfold the heading at point                                    |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
-| `f 1` to `f 5`  | Show headline levels 1 to the digit                                     |
+| `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                    |
 | `f 0`           | Show everything: open every heading and body (as does a deeper digit)   |
 | `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
 | `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
@@ -319,26 +319,30 @@ narrowed subtree when narrowed). In source files they do the same with the
 nested symbols of the tree-sitter outline.
 
 `f` followed by a digit (0 to 5) sets the buffer's fold depth in an Org or Markdown
-buffer, `*log*` and `*help*`, as `#+STARTUP: shownlevels` does when the file
-opens: `f 3` shows the headings of levels 1 to 3, hides the bodies above level
-3 and folds the level 3 headings; only `f 1` to `f 5` exist, `f 1` shows the
-top-level headings only, and `f 0` shows everything, opening every heading and
-body. `f <right>` and `f <up>` show one more level than now, and `f <left>`
-and `f <down>` one less. The current depth is the deepest level shown, so a
-heading inside a folded subtree does not count. A digit deeper than the
-deepest heading, or one more level than it, shows everything like `f 0`; one
-less stops at the top level. In a narrowed subtree its top
+buffer, `*log*` and `*help*`: `f 3` shows the headings of levels 1 to 3 with
+all their text, and hides every heading deeper than level 3 and its text. Each
+level 3 heading with child headings ends in `↴`. The text stays, unlike
+`#+STARTUP: shownlevels`, which shows headings only. Only `f 1` to `f 5`
+exist, `f 1` shows the top-level headings and their text, and `f 0` shows
+everything, opening every heading and body. `f <right>` and `f <up>` show one
+more level than now, and `f <left>` and `f <down>` one less. The current
+depth is the deepest level shown, so a heading inside a folded subtree does
+not count. The deepest heading's level, or a digit deeper than it, shows
+everything like `f 0`; one less stops at the top level. In a narrowed subtree its top
 heading is level 1, and headings outside it keep their folds. Pausing after
 `f` shows these keys. Source files keep their own symbol folds, which have no
 levels, so `f` is not bound there.
 
 A folded heading ends in `⤷`: its body and every heading below it are hidden.
 A heading ending in `…` has only its body hidden, the text before its first
-child heading; its child headings still show. `RET` opens either kind and
-folds an open heading's whole subtree; `Left` always folds the subtree and
-`Right` opens it. Only the startup settings below hide a body alone. A search
-match or a mark inside a hidden body opens that body, and a match below a
-folded heading opens the fold, as `RET` would.
+child heading; its child headings still show. A heading ending in `↴` shows
+its body and hides its child headings and everything under them. `RET` opens
+any of the three and folds an open heading's whole subtree; opening a `↴`
+heading shows its child headings folded, as `f` left them. `Left` always
+folds the subtree and `Right` opens it. Only the startup settings below hide a
+body alone, and only `f` hides children alone. A search match or a mark inside
+a hidden body opens that body, and a match below a folded heading opens the
+fold, as `RET` would.
 
 #### Startup visibility
 

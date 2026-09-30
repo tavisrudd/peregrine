@@ -61,10 +61,29 @@ still share one depth computation with the difference as an option.
   staged large-file changes) handles the new kind; tests; tmux check at
   100 and 54 columns; no render regression in =bench_ab.py=.
 
-* TODO Depth shows each level's text
+* DONE Depth shows each level's text
 :PROPERTIES:
 :ID:       org:01a0f098-844b-7ef2-9f93-6b9db514bce9
 :ADDED:    [2026-09-29 Tue 21:35]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Add the children-hidden fold and make the depth commands use it.
+
+Design: a third fold kind, =Fold::Children= (entry text shown, child
+headings hidden, drawn =↴=); =f <n>= opens levels above =n=, folds
+level =n= headings with children this way and folds deeper headings'
+subtrees. =#+STARTUP: showNlevels= keeps headings only through the
+=DepthText= option of the one =Folds::to_depth=. =RET= opens a children
+fold like the other kinds; search opens it for a match below it.
+
+Measurement: =bench_ab.py= receipt
+=~/.cache/org-view/ab/20260929T215108-c178/receipt.json=, control
+=073303e= against the working tree: output parity on every document; per-copy
+instruction ratios 0.997 to 1.001 against an A/A null of 0.9999 to 1.0000,
+a wash (folds apply only interactively, so =--print= does not reach the new
+branch).

@@ -17,7 +17,7 @@
 //!   it; elsewhere under a heading the line is plain text. A drawer before
 //!   the first heading holds the file's own properties.
 
-use crate::folds::{Fold, Folds};
+use crate::folds::{DepthText, Fold, Folds};
 use crate::render::{starts_ascii_ci, todo_keywords};
 
 /// What one source line is.
@@ -366,7 +366,9 @@ pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
     }
     let mut folds = match startup {
         Startup::ShowAll | Startup::Everything => Folds::new(),
-        Startup::Overview => Folds::to_depth(headings.iter().map(|h| (h.0, h.1)), 1),
+        Startup::Overview => {
+            Folds::to_depth(headings.iter().map(|h| (h.0, h.1)), 1, DepthText::Hidden)
+        }
         Startup::Content => {
             let mut folds = Folds::new();
             for heading in &headings {
@@ -374,7 +376,11 @@ pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
             }
             folds
         }
-        Startup::Levels(shown) => Folds::to_depth(headings.iter().map(|h| (h.0, h.1)), shown),
+        Startup::Levels(shown) => Folds::to_depth(
+            headings.iter().map(|h| (h.0, h.1)),
+            shown,
+            DepthText::Hidden,
+        ),
     };
     if startup != Startup::Everything {
         for (index, &(offset, level, visibility)) in headings.iter().enumerate() {
