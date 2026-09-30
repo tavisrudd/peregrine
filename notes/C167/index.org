@@ -1,0 +1,86 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C167
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: M-x should not match descriptions by default (a prefix or toggle enables it, as in Emacs); I want orderless behaviour in our searches
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0f03c-c826-7573-8fad-100e0129c60e
+:ADDED:    [2026-09-29 Tue 19:55]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 19:55]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C167 — Orderless searches
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f03c-c82e-7849-abaa-9bb3f45d8463
+:ADDED:    [2026-09-29 Tue 19:55]
+:END:
+
+User 2026-09-29: "our M-x command search should not match descriptions by
+default. That should be enabled a prefix in front of a term or a key
+toggle", then "I want orderless behaviour in our searches".
+
+The user's Emacs (=~/.emacs.d/init.el=, vertico + orderless + marginalia):
+=completion-styles= is =(orderless partial-completion basic)=,
+=orderless-matching-styles= is =(orderless-literal orderless-regexp
+orderless-prefixes)=, case-insensitive, and orderless's default affix
+dispatch applies (=orderless-affix-dispatch-alist= in the installed
+=orderless.el=): a component starting or ending with
+
+| Affix | Meaning                                           |
+|-------+---------------------------------------------------|
+| =&=   | match the annotation (marginalia's description)   |
+| =!=   | exclude candidates that match                     |
+| =\==   | literal                                           |
+| =^=   | literal prefix                                    |
+| =,=   | initialism                                        |
+| =~=   | flex                                              |
+| =%=   | character folding                                 |
+
+Marginalia annotations are display-only: completion matches the candidate
+(the command name) unless =&= asks for the annotation. No key toggle
+exists in that setup, so none here.
+
+Today =HeadingMatcher= in =src/tui.rs= already splits space-separated
+components matched in any order, each as a literal, a regexp or word
+prefixes; it has no affixes and no annotation, =M-x= matches descriptions,
+and the =/= text search keeps ordered substring matching (its list of
+matching lines is the =consult-line= analogue, which is orderless in the
+user's Emacs).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f03c-c834-7b4a-8be1-4c37dd365803
+:ADDED:    [2026-09-29 Tue 19:55]
+:END:
+
+- Allowed paths: the matcher (move it out of =src/tui.rs= into its own
+  module, named for what it is), every picker and search that builds one
+  (=M-x=, =x f=, =x b=, =r=, =g m=, =M-t=, tree search, =load-theme=, the
+  =/= line search), =README.md= (a Searching subsection per the AGENTS.md
+  README rule), =src/tui/help.rs= if it documents search, tests.
+- Gate: one orderless matcher used by every search; candidates offer their
+  text and an optional annotation (=M-x= doc, =r= context, =x f= path
+  directory, theme description), and only =&= components match the
+  annotation; =M-x= no longer matches descriptions by default; every affix
+  in the table behaves as in orderless, with tests per affix; match
+  highlighting stays on the matched columns; picker checks per
+  =notes/file-picker-regression-2026-09-28.md=; =bench_ab.py= shows no
+  regression on typing in a large =x f= listing and the =/= search.
+
+* TODO One orderless matcher
+:PROPERTIES:
+:ID:       org:01a0f03c-c839-7691-ac8f-6bf18a912073
+:ADDED:    [2026-09-29 Tue 19:55]
+:END:
+
+Affix dispatch and annotations in the shared matcher, used by every search.
