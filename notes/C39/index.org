@@ -81,10 +81,15 @@ disappears until point moves. Keep it through the reflow.
 Repro: open a small Org file with a heading and a paragraph at 100 columns,
 move point to a paragraph line, resize the window to 54 columns.
 
-* TODO Cosmetic resize and search gaps
+* DONE Cosmetic resize and search gaps
 :PROPERTIES:
 :ID:       org:01a0ec40-f79c-76f4-915b-d2c8c47b2cd9
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 11:31] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 
 Four small gaps; fix each or record it as won't-fix here:
@@ -101,3 +106,17 @@ Repro: resize a long Org file from 100 to 54 columns and watch the first
 frames; open an Org file whose body is one 20,000-character word; press
 =C-s= in an Org file and type a common word; open an Org file with
 =#+STARTUP: overview= and several levels of headings.
+
+Results:
+
+- Resize cut-off: by design. There is no debounce timer. The last styled
+  view stays on screen, clipped, until the background stage for the new
+  width lands (see "Current implementation and debt" in
+  [[file-rev:0391b0b:performance.org][performance.org]]); the 250 ms in the report is the header's hold. Won't-fix.
+- The 20,000-character word: fixed. A paragraph breaks a word wider than a
+  row at the edge, as headings and list items do, so all of it shows.
+- Match count: fixed. The Org search prompt starts with =N/M= like the
+  source view's.
+- =#+STARTUP: overview=: already fixed on main; checked in tmux.
+- The Org and source prompts are two copies of the same prompt drawing
+  (=src/tui.rs= and =src/tui/source_view.rs=); merge them on a card.

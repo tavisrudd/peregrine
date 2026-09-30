@@ -195,7 +195,8 @@ a bullet that loses weight with depth (`● ● ○ ◦ ·`, level 1 bold), what
 keyword. A heading wider
 than the window wraps with a hanging indent under its title (at most a third of
 the width), the tags stay after the title text, and a word wider than a row,
-such as a long file path, breaks at the row edge (in a list item too).
+such as a long file path, breaks at the row edge (in a paragraph or a list
+item too), so all of it can be read.
 Nesting indents a heading and its body one column per level, up to a third of
 the width; deeper levels keep their bullet but no more indent. The header
 breadcrumb drops middle ancestors before it shortens the first or the current
@@ -322,7 +323,8 @@ every other term matches the text. What each search matches:
 
 A term with no annotation to match (a search that has none) is ignored. A `/`
 search lists the lines matching every term; `C-s` and `C-r` step through that
-list, and the matched text is highlighted in the buffer.
+list, and the matched text is highlighted in the buffer. The prompt starts with
+the selected match and the number of matches (`2/7`).
 
 ### Outline and folds
 

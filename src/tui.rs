@@ -4910,7 +4910,11 @@ impl App {
                     selection_counter(search.selected, search.matches.len(), self.outline.len())
                 )
             } else {
-                format!("Isearch {}", if search.direction >= 0 { "→" } else { "←" })
+                format!(
+                    "{}  Isearch {}",
+                    selection_counter(search.selected, search.matches.len(), self.lines.len()),
+                    if search.direction >= 0 { "→" } else { "←" }
+                )
             };
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{name}:\x1b[0m {}",
@@ -15645,6 +15649,31 @@ mod tests {
     }
 
     #[test]
+    fn the_org_search_prompt_shows_the_match_count_like_the_source_view() {
+        let source = "* A\ncommon word common\n* B\nmore common here\ncommon again\n";
+        for width in [100, 54] {
+            let mut app = App::new(source, Path::new("x.org"), width, 20);
+            app.start_search(1);
+            for ch in "common".chars() {
+                app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+            }
+            let count = app.search().unwrap().matches.len();
+            assert!(count > 1);
+            let mut canvas = Canvas::new(width, 20);
+            app.draw(&mut canvas).unwrap();
+            let rows = canvas.text_rows();
+            let prompt = rows
+                .iter()
+                .find(|row| row.contains("Isearch"))
+                .unwrap_or_else(|| panic!("{rows:#?}"));
+            assert!(
+                prompt.trim_start().starts_with(&format!("1/{count}")),
+                "{prompt:?}"
+            );
+        }
+    }
+
+    #[test]
     fn repeated_heading_key_restores_the_original_viewport() {
         let source = (1..=30)
             .map(|index| format!("* Heading {index}\nBody {index}.\n"))
@@ -16233,13 +16262,15 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let url = "https://example.org/a/very/long/path/that/cannot/fit/on/one/row/of/this/window";
         let source = format!("* Head\nSee {url} then https://b.org\n");
         let app = App::new(&source, Path::new("wrap.org"), 40, 20);
-        let rows: Vec<usize> = app
-            .links
+        // The word breaks at the edge, and every row of it is a hit on the
+        // same whole target, reading back as the URL.
+        let hits: Vec<_> = app.links.iter().filter(|hit| hit.target == url).collect();
+        assert!(hits.len() > 1, "{:?}", app.plain_lines);
+        let shown: String = hits
             .iter()
-            .filter(|hit| hit.target == url)
-            .map(|hit| hit.row)
+            .map(|hit| app.plain_lines[hit.row][hit.start..hit.end].trim())
             .collect();
-        assert_eq!(rows.len(), 1, "{:?}", app.plain_lines);
+        assert_eq!(shown, url, "{:?}", app.plain_lines);
         assert!(app.links.iter().any(|hit| hit.target == "https://b.org"));
     }
 

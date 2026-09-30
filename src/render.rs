@@ -2335,8 +2335,8 @@ impl WrapRows {
     /// otherwise read from a list marker: rows after the first indent to the
     /// width of that text (a heading passes what precedes its title).
     /// `break_words` (also implied by `hang_under`) breaks a word wider than
-    /// a row at the edge instead of leaving it to be cut; a list item sets
-    /// it. A line that fits is written as it is, whitespace and all.
+    /// a row at the edge instead of leaving it to be cut; paragraphs and
+    /// list items set it. A line that fits is written as it is, whitespace and all.
     fn wrap_into(
         &mut self,
         out: &mut String,
@@ -2754,12 +2754,12 @@ impl Paragraph {
     ) -> usize {
         // A list item kept open across a hard line break ends here too, even
         // when the break left no text behind.
-        let list_item = self.list_continuation_indent.take().is_some();
+        self.list_continuation_indent.take();
         if self.text.is_empty() {
             return 0;
         }
         self.rows
-            .wrap_into(out, &self.text, width, false, None, list_item);
+            .wrap_into(out, &self.text, width, false, None, true);
         // Word offsets only grow from row to row, so one cursor over the
         // line starts maps them all to source lines.
         let starts = &self.line_starts;
@@ -5738,6 +5738,19 @@ mod tests {
             .collect::<Vec<_>>()
             .join("");
         assert!(joined.replace(' ', "").contains(path), "{rows:?}");
+    }
+
+    #[test]
+    fn a_paragraph_breaks_a_word_wider_than_the_row_and_shows_all_of_it() {
+        let word = "x".repeat(20_000);
+        let source = format!("* H\n{word}\n");
+        let (view, rows) = plain_rows(&source, 54);
+        assert!(rows.iter().all(|row| visible_width(row) <= 54), "{rows:?}");
+        let joined: String = rows[1..].iter().map(|row| row.trim()).collect();
+        assert_eq!(joined, word);
+        assert!(view.source_lines[1..rows.len()]
+            .iter()
+            .all(|line| *line == Some(2)));
     }
 
     #[test]
