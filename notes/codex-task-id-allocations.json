@@ -2060,8 +2060,17 @@
       "last": 240,
       "purpose": "Plain keeps emphasis markers",
       "sequence": 229
+    },
+    {
+      "count": 1,
+      "first": 241,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 241,
+      "purpose": "Isearch leaves non-matching headings unfolded",
+      "sequence": 230
     }
   ],
-  "next_id": 241,
+  "next_id": 242,
   "schema": "codex-task-id-allocations-v1"
 }
