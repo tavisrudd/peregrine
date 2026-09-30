@@ -759,6 +759,8 @@ struct App {
     echo_message: Option<String>,
     /// The window's header line over this buffer's outline.
     header: HeaderLine,
+    /// The window's modeline, kept between frames.
+    modeline: ModelineCache,
     cursor: usize,
     current_line_highlight: CurrentLineHighlight,
     /// A clicked position for the editor: the point's mark line, then the
@@ -1341,6 +1343,7 @@ impl App {
             hovered_link: None,
             echo_message: None,
             header: HeaderLine::default(),
+            modeline: ModelineCache::default(),
             cursor: 0,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),
             point_column: None,
@@ -4242,6 +4245,7 @@ impl App {
         )
     }
 
+    #[cfg(test)]
     fn modeline(&self, columns: usize) -> String {
         modeline(self, columns)
     }
@@ -4614,13 +4618,13 @@ impl App {
         let external_menu = self.picker_rows.is_some();
         let current_line = self.current_line_frame();
         let searching = self.contents_searching();
-        let query = if external_menu {
-            String::new()
+        // One matcher per frame, not one per row. It owns its terms, so the
+        // query is not copied.
+        let query_matcher = Orderless::new(if external_menu {
+            ""
         } else {
-            self.active_query().to_owned()
-        };
-        // One matcher per frame, not one per row.
-        let query_matcher = Orderless::new(&query);
+            self.active_query()
+        });
         if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             let tree_search = self.tree_search().filter(|_| !external_menu);
@@ -4824,8 +4828,8 @@ impl App {
                 );
             }
         }
-        let status = self.modeline(cols);
-        canvas.text(search_panel.modeline, 0, &status, cols);
+        let status = self.modeline.text(&self.path_label, self.major_mode, cols);
+        canvas.text(search_panel.modeline, 0, status, cols);
         Ok(())
     }
 }
@@ -5286,19 +5290,18 @@ impl PositionData for App {
     }
 }
 
-fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize) {
-    let path = buffer.modeline_path();
+fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (String, usize) {
     let width = columns.saturating_sub(1);
     let crate::mode::Icon {
         glyph,
         face: icon_face,
-    } = buffer.modeline_mode().icon();
+    } = mode.icon();
     let glyph_width = visible_width(glyph) + 1;
     let show_glyph = width >= glyph_width + 4;
     let label = modeline_file_label(
         path,
         width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
-        buffer.modeline_mode().document().is_some(),
+        mode.document().is_some(),
     );
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
         format!(
@@ -5321,22 +5324,70 @@ fn modeline_parts(buffer: &impl ModelineData, columns: usize) -> (String, usize)
 /// The modeline: the buffer's icon and path on the left and, when it fits
 /// with a space on either side, its major mode's name on the right, as
 /// Emacs writes it: `(Org)`.
+#[cfg(test)]
 fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
-    let (path, padding) = modeline_parts(buffer, columns);
-    let label = buffer.modeline_mode().label;
+    let mut output = String::new();
+    write_modeline(
+        &mut output,
+        buffer.modeline_path(),
+        buffer.modeline_mode(),
+        columns,
+    );
+    output
+}
+
+/// Writes the modeline of the buffer at `path` in `mode` to `output`.
+fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
+    let (path, padding) = modeline_parts(path, mode, columns);
+    let label = mode.label;
     let name_width = visible_width(label) + 2;
     let (fill, open, label, close) = if padding >= name_width + 2 {
         (padding - name_width - 1, "(", label, ") ")
     } else {
         (padding, "", "", "")
     };
-    format!(
-        "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
-        faces::MODELINE_BAR.ansi,
-        faces::MODELINE_BAR.ansi,
-        faces::MODELINE_DIRECTORY.ansi,
-        ""
-    )
+    let _ = std::fmt::Write::write_fmt(
+        output,
+        format_args!(
+            "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
+            faces::MODELINE_BAR.ansi,
+            faces::MODELINE_BAR.ansi,
+            faces::MODELINE_DIRECTORY.ansi,
+            ""
+        ),
+    );
+}
+
+/// A window's modeline, kept between frames: written again only when the
+/// buffer's path label or major mode, the width or the theme changes, so a
+/// warm redraw allocates nothing for it. A compacted label's current-year
+/// prefix is not a key: at the turn of a year it stays until one of those
+/// changes.
+#[derive(Default)]
+struct ModelineCache {
+    /// The path label, major mode, width and theme generation `text` was
+    /// written for.
+    path: String,
+    key: Option<(&'static MajorMode, usize, u64)>,
+    text: String,
+}
+
+impl ModelineCache {
+    /// The modeline of the buffer at `path` in `mode`, `columns` wide.
+    fn text(&mut self, path: &str, mode: &'static MajorMode, columns: usize) -> &str {
+        let generation = faces::generation();
+        let current = self.key.is_some_and(|(shown, width, theme)| {
+            std::ptr::eq(shown, mode) && width == columns && theme == generation
+        }) && self.path == path;
+        if !current {
+            self.text.clear();
+            write_modeline(&mut self.text, path, mode, columns);
+            self.path.clear();
+            self.path.push_str(path);
+            self.key = Some((mode, columns, generation));
+        }
+        &self.text
+    }
 }
 
 fn modeline_filename_hit(
@@ -5346,7 +5397,11 @@ fn modeline_filename_hit(
     column: usize,
     modeline_row: usize,
 ) -> bool {
-    row == modeline_row && column < visible_width(&modeline_parts(buffer, columns).0)
+    row == modeline_row
+        && column
+            < visible_width(
+                &modeline_parts(buffer.modeline_path(), buffer.modeline_mode(), columns).0,
+            )
 }
 
 #[cfg(test)]
@@ -15577,6 +15632,31 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             super::modeline_file_label("notes/team/readme.org", 12, true),
             "readme.org"
         );
+    }
+
+    #[test]
+    fn kept_modeline_follows_path_mode_and_width_without_allocating() {
+        use crate::alloc_count::count_allocations;
+        let mut kept = super::ModelineCache::default();
+        let org = crate::mode::mode_for(Path::new("notes/example.org"));
+        let rust = crate::mode::mode_for(Path::new("src/main.rs"));
+        for (path, mode, columns) in [
+            ("notes/example.org", org, 80),
+            ("notes/example.org", org, 40),
+            ("notes/other.org", org, 40),
+            ("src/main.rs", rust, 40),
+            ("src/main.rs", rust, 12),
+        ] {
+            assert_eq!(
+                kept.text(path, mode, columns),
+                test_modeline(path, columns),
+                "{path} at {columns}"
+            );
+            // Unchanged, the next frame reuses the text.
+            let (text, count) = count_allocations(|| kept.text(path, mode, columns).len());
+            assert_eq!(text, test_modeline(path, columns).len());
+            assert_eq!(count, 0, "{path} at {columns}");
+        }
     }
 
     #[test]

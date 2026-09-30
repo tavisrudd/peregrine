@@ -153,15 +153,14 @@ fn current_line_highlight_does_not_allocate() {
 
 #[test]
 fn warm_document_redraw_allocation_ceiling() {
-    // Measured 2026-09-29 after the header line kept its breadcrumb and row
-    // between frames: (width, unchanged frames, paging frames), FRAMES each,
-    // identical over repeated runs once the warm-up waits for the source
-    // block highlight threads. What remains is the modeline and prompt
-    // labels built as strings each frame, and a header row laid out again
-    // when its breadcrumb changes.
-    // The path is absolute, so its header label and the counts are the same
-    // from every working directory.
-    for (width, unchanged_ceiling, paging_ceiling) in [(100, 220, 303), (54, 200, 266)] {
+    // Measured 2026-09-29 after the modeline was kept between frames:
+    // (width, paging frames), FRAMES each, identical over repeated runs
+    // once the warm-up waits for the source block highlight threads. An
+    // unchanged frame allocates nothing. What paging still allocates is the
+    // header row laid out again when its breadcrumb changes.
+    // The path is absolute, so its labels and the counts are the same from
+    // every working directory.
+    for (width, paging_ceiling) in [(100, 83), (54, 66)] {
         let mut app = App::new(
             &document(),
             Path::new("/ov-alloc-fixture/alloc.org"),
@@ -182,9 +181,13 @@ fn warm_document_redraw_allocation_ceiling() {
         let ((), paging) = count_allocations(|| {
             page_sweep(&mut app, &mut presenter, &mut frame, &mut painted, false);
         });
+        assert_eq!(
+            unchanged, 0,
+            "an unchanged App::draw allocated at width {width}"
+        );
         assert!(
-            unchanged <= unchanged_ceiling && paging <= paging_ceiling,
-            "App::draw allocations rose at width {width}: unchanged {unchanged}, paging {paging}"
+            paging <= paging_ceiling,
+            "App::draw allocations rose at width {width}: paging {paging}"
         );
     }
 }
@@ -227,7 +230,7 @@ fn rust_fixture() -> PathBuf {
 }
 
 #[test]
-fn warm_source_scroll_allocation_ceiling() {
+fn warm_source_scroll_does_not_allocate() {
     let link = FileLink {
         path: rust_fixture(),
         revision: None,
@@ -264,11 +267,9 @@ fn warm_source_scroll_allocation_ceiling() {
     };
     sweep(&mut view);
     let ((), count) = count_allocations(|| sweep(&mut view));
-    // Measured 2026-09-29, after `SourceView::request_visible` stopped
-    // allocating while every chunk near the screen is cached, over FRAMES
-    // arrow frames at 100x30 on the fixed fixture, the same for any checkout
-    // or temporary directory.
-    assert!(count <= 200, "warm source scroll allocations rose: {count}");
+    // Every chunk near the screen is cached, so `request_visible` asks for
+    // nothing, and the modeline is kept between frames.
+    assert_eq!(count, 0, "warm source scrolling allocated");
 }
 
 /// Every movement primitive a key, page, wheel tick or burst runs, on a

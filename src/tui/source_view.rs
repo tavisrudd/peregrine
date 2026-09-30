@@ -984,6 +984,8 @@ pub(super) struct SourceView {
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
+    /// The window's modeline, kept between frames.
+    modeline: super::ModelineCache,
     comment_links: HashMap<usize, CommentLinks>,
     visible_links: Vec<LinkHit>,
     hovered_link: Option<(usize, usize, usize)>,
@@ -1411,6 +1413,7 @@ impl SourceView {
             last_tree_click: None,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
+            modeline: super::ModelineCache::default(),
             comment_links: HashMap::new(),
             visible_links: Vec::new(),
             hovered_link: None,
@@ -3206,10 +3209,12 @@ impl SourceView {
         Ok(())
     }
 
-    fn draw_footer(&self, canvas: &mut Canvas) {
-        let footer = super::modeline(self, self.width);
+    fn draw_footer(&mut self, canvas: &mut Canvas) {
         let (_, _, body_start, viewport) = self.panel_geometry();
-        canvas.text(body_start + viewport, 0, &footer, self.width);
+        let footer = self
+            .modeline
+            .text(&self.path_label, self.major_mode, self.width);
+        canvas.text(body_start + viewport, 0, footer, self.width);
     }
 
     /// Line `index` of the source, without its line ending.

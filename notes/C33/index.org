@@ -86,10 +86,15 @@ chunks near the screen are cached.
 Remove the per-row allocation in =clip_ansi= and =paint_background_line=,
 for example by writing into a presized frame buffer. Lower the ceiling.
 
-* TODO Draw closure and modeline
+* DONE Draw closure and modeline
 :PROPERTIES:
 :ID:       org:01a0ec18-6086-7337-a29b-a994fe6c0357
 :ADDED:    [2026-09-29 Tue 00:36]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Remove the allocations in the =App::draw= closure and the modeline
