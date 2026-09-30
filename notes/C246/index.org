@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C246
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 16:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f496-bc3d-7c10-ba94-cf4a92bd8428
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 16:30]
+  Note: Shared tree controller in c02fdb6; tree parity and zero-allocation redraw gates met.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f496-bc3d-7c10-ba94-cf4a92bd8428
   Model: gpt-6.1-sol

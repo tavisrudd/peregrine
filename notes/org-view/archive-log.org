@@ -160,6 +160,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 15:05] [[file-rev:7d8feb5:notes/C244/index.org][C244]] — Done in f56691a and the wrap_help commit
 - [2026-09-30 Wed 16:09] [[file-rev:f58c431:notes/C217/index.org][C217]] — Done in ea0dd08, 50d8360, 9f0c999, e233c0e; relayout 0.37 of the post-C216 control
 - [2026-09-30 Wed 16:09] [[file-rev:f58c431:notes/C224/index.org][C224]] — Moot after C217
+- [2026-09-30 Wed 16:30] [[file-rev:c02fdb6:notes/C246/index.org][C246]] — Shared tree controller in c02fdb6; tree parity and zero-allocation redraw gates met.
 * meta
 :PROPERTIES:
 :LANE:     org-view
