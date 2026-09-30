@@ -58,11 +58,27 @@ draws.
   screenshot of C67's card and of a fixture at 100 and 54 columns, looked
   at; =bench_ab.py= no regression.
 
-* TODO One glyph width for every framed block
+* DONE One glyph width for every framed block
 :PROPERTIES:
 :ID:       org:01a0f048-ad5b-7f6d-a415-847f3c4e2682
 :ADDED:    [2026-09-29 Tue 20:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:07] \\
+  Agent: opus-5.5
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Find where example blocks measure differently and route every framed
 block through the shared glyph width.
+
+The screenshot came from a stale binary, not from the code on =main=: the
+=c= tool's flake (=~/src/agentic-workflow/flake.lock=) pins org-view at
+=ceeffe2= (2026-09-27, before C67), and =c= opens cards with that pinned
+=c-org-preview=. That binary still draws C67's example row ten columns wide;
+=main= measures every framed block through =glyph_len= and
+=visible_width=, and the canvas draws each rendered row in exactly the
+columns the renderer counted. This task adds a regression test per block
+kind (source, example, quote, verse, drawers, tables, center) and a canvas
+test that draws every kind's rows and checks the right border's column.
+Refreshing the =c= tool's org-view pin is left to the coordinator.
