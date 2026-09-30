@@ -1736,8 +1736,17 @@
       "last": 204,
       "purpose": "Tree view hides Org IDs by default",
       "sequence": 193
+    },
+    {
+      "count": 1,
+      "first": 205,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 205,
+      "purpose": "Hide emphasis markers by default as a theme setting",
+      "sequence": 194
     }
   ],
-  "next_id": 205,
+  "next_id": 206,
   "schema": "codex-task-id-allocations-v1"
 }
