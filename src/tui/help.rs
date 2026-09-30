@@ -105,6 +105,7 @@ const AREAS: &[Area] = &[
             Command::FoldFewerLevels,
             Command::ToggleTree,
             Command::CancelTree,
+            Command::NarrowToSubtreeToggle,
             Command::NarrowToSubtree,
             Command::Widen,
             Command::ToggleDrawers,
@@ -560,6 +561,8 @@ mod tests {
             Command::Quit,
             Command::MenuAccept,
             Command::FindFileToggleRoot,
+            Command::NarrowToSubtreeToggle,
+            Command::Widen,
         ] {
             let row = format!(
                 "{} — {}",

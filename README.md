@@ -301,21 +301,30 @@ list, and the matched text is highlighted in the buffer.
 
 ### Outline and folds
 
-| Key             | Action                                                                  |
-|-----------------|-------------------------------------------------------------------------|
-| `t`             | Show the full heading tree                                              |
-| `z`             | Narrow the contents to a subtree (from the tree: open the selected one) |
-| `w`             | Widen                                                                   |
-| `TAB`           | `org-cycle`: cycle the heading at point, as Org does                    |
-| `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all    |
-| `RET`           | `toggle-fold`: toggle the fold of the heading at point                  |
-| `Left`, `Right` | Fold and unfold the heading at point                                    |
-| `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
-| `M-<left>`      | `unfold-children`: unfold every heading below point                     |
-| `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                    |
-| `f 0`           | Show everything: open every heading and body (as does a deeper digit)   |
-| `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
-| `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
+| Key             | Action                                                                                       |
+|-----------------|----------------------------------------------------------------------------------------------|
+| `t`             | Show the full heading tree                                                                   |
+| `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
+| `w`             | `widen`: show the whole buffer                                                               |
+| `TAB`           | `org-cycle`: cycle the heading at point, as Org does                                         |
+| `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                         |
+| `RET`           | `toggle-fold`: toggle the fold of the heading at point                                       |
+| `Left`, `Right` | Fold and unfold the heading at point                                                         |
+| `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                     |
+| `M-<left>`      | `unfold-children`: unfold every heading below point                                          |
+| `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                                         |
+| `f 0`           | Show everything: open every heading and body (as does a deeper digit)                        |
+| `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)                                   |
+| `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)                                |
+
+`z` (`outline-narrow-to-subtree-toggle`) narrows the window to the subtree at
+point: the heading or source symbol and everything under it. From the heading
+tree or the symbol tree it narrows to the selected entry. When the window is
+already narrowed, `z` widens instead, whatever narrowed it: an earlier `z`, a
+`--zoom` section or `u` on the narrowed root. It widens to the whole buffer,
+not one level up. `w` (`widen`) always widens, and
+`M-x outline-narrow-to-subtree` narrows to the subtree at point even when
+already narrowed. Narrowing opens the fold of the entry it narrows to.
 
 `TAB` (`org-cycle`) acts on the element at point as Org's `TAB` does. On a
 heading line it rotates the heading through three states: FOLDED (the heading
