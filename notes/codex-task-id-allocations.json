@@ -1358,8 +1358,17 @@
       "last": 162,
       "purpose": "Echo hidden under pickers",
       "sequence": 151
+    },
+    {
+      "count": 1,
+      "first": 163,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 163,
+      "purpose": "The core namespace",
+      "sequence": 152
     }
   ],
-  "next_id": 163,
+  "next_id": 164,
   "schema": "codex-task-id-allocations-v1"
 }
