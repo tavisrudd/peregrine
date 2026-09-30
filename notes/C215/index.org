@@ -37,9 +37,22 @@ whose prototype refuses such blocks until this is settled.
 - Gate: no syntect call on the UI thread for any block (a test that counts
   them); the fence's colour arrives with the other blocks'; tmux check.
 
-* TODO Fences highlight in the worker
+* DONE Fences highlight in the worker
 :PROPERTIES:
 :ID:       org:01a0f352-ee44-76b9-b6da-c4d920cf7f25
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 10:49] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:END:
 Create the fence highlighter only on the highlighting path; the UI-thread render draws the fence plain until the worker's result lands.
+
+Result: =CodeBlock::content= creates the fence highlighter only when the
+block has its own highlighter (the worker's and =--print='s path). Test
+=fenced_highlighter_belongs_to_the_highlighting_path=. Control/candidate
+receipt (=bench_ab.py=, six rounds, null 1.000): =--print= instructions
+per copy 1.000 to 1.002 on the fence fixture and a source-heavy Org file at
+100 and 54 columns, output hashes equal coloured and plain;
+=source_scroll_harness= frame times equal at both sizes.

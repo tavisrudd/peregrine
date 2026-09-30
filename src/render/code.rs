@@ -262,8 +262,10 @@ impl CodeBlock {
                 .split_whitespace()
                 .next()
                 .unwrap_or("");
-            self.fenced_highlighter =
-                (!language.is_empty() && color).then(|| block_highlighter(language, self.theme));
+            // Only the highlighting path colours a fence: the render on the
+            // UI thread has no block highlighter and draws it plain.
+            self.fenced_highlighter = (!language.is_empty() && self.highlighter.is_some())
+                .then(|| block_highlighter(language, self.theme));
         }
         let mut rows = Vec::new();
         let mut content = String::new();
@@ -630,5 +632,67 @@ mod tests {
         faces::activate(&[]);
         assert_eq!(content_row(true), default_row);
         assert_eq!(cached_row(), default_row);
+    }
+
+    const FENCED: &str = "#+begin_src markdown\n```rust\nfn main() {}\n```\n#+end_src\n";
+
+    /// The fence's content row of a render with `highlight_source_blocks`.
+    fn fence_row(highlight_source_blocks: bool) -> String {
+        let rendered = crate::render::render_view_with_source_highlighting(
+            FENCED,
+            60,
+            true,
+            &crate::folds::Folds::new(),
+            false,
+            highlight_source_blocks,
+            crate::render::ParagraphLayout {
+                fill_column: 80,
+                markdown: false,
+                keywords: None,
+                headings: Default::default(),
+            },
+            crate::document::LiteralView::NONE,
+        );
+        rendered.text.lines().nth(2).unwrap().to_owned()
+    }
+
+    #[test]
+    fn fenced_highlighter_belongs_to_the_highlighting_path() {
+        // The render on the UI thread draws blocks plain for the worker:
+        // it must not build a highlighter for a fence inside one.
+        let mut block = CodeBlock::new("src", "markdown", Some("markdown"), 60, false);
+        block.content("```rust", true);
+        assert!(block.fenced_highlighter.is_none());
+        let row = block.content("fn main() {}", true).remove(0);
+        // Only the two frame bars are coloured.
+        assert_eq!(foregrounds(&row).len(), 2, "{row:?}");
+        let plain = fence_row(false);
+        assert_eq!(foregrounds(&plain).len(), 2, "{plain:?}");
+
+        // The worker's rows colour the fence with the other blocks' colours.
+        let span = CodeBlockSpan {
+            start_row: 0,
+            end_row: 5,
+            start_byte: 0,
+            end_byte: FENCED.len(),
+            indent: 0,
+        };
+        let mut cache = CodeHighlightCache::new(FENCED, span, 60);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while cache.line(FENCED, 2).is_none() || cache.waiting() {
+            assert!(std::time::Instant::now() < deadline, "no highlighted rows");
+            std::thread::yield_now();
+        }
+        let coloured = cache.line(FENCED, 2).unwrap();
+        let words = |row: &str| {
+            strip_ansi(row)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(words(coloured), words(&plain));
+        assert!(foregrounds(coloured).len() > 2, "{coloured:?}");
+        // --print highlights in the render itself, through the same code.
+        assert_eq!(foregrounds(&fence_row(true)), foregrounds(coloured));
     }
 }
