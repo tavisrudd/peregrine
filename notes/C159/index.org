@@ -61,11 +61,24 @@ is =foo-mode=, and the commands of its map are =foo-bar=.
   recorded; tests; tmux check of =M-.= from a file in a subdirectory and
   from a directory start.
 
-* TODO Mode names and the root toggle
+* DONE Mode names and the root toggle
 :PROPERTIES:
 :ID:       org:01a0f00b-20ff-7073-a033-77da8d17dfe7
 :ADDED:    [2026-09-29 Tue 19:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:09] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Name the minor modes and their commands; add =find-file-toggle-root= on
 =M-.=.
+
+Names are data: a command's identity is (namespace, mode, short name),
+rendered by one function (CommandName::render in src/tui/keymap.rs).
+The one namespace today is the global one, which holds every built-in
+command and shows nothing; a command that belongs to a minor mode renders
+as =<mode>-<cmd>= (=find-file-toggle-root=), and a namespace other than the
+global one renders in front as =<ns>/<mode>-<cmd>=. Minor modes are named
+=…-mode=. Commands of the keymap's own shared menu maps have no name.

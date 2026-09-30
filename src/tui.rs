@@ -8945,7 +8945,8 @@ fn run_core(
                     KeyResolution::Command(
                         command @ (ViewCommand::FindFileParentDirectory
                         | ViewCommand::FindFileChildDirectory
-                        | ViewCommand::FindFileAnchorDirectory),
+                        | ViewCommand::FindFileAnchorDirectory
+                        | ViewCommand::FindFileToggleRoot),
                     ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
                         let location = file_location(
@@ -9319,6 +9320,17 @@ fn run_core(
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);
                     nav.settle(visit, Return::ModeSwitch, &mut pending_visit);
+                }
+                PaletteAction::Run(command)
+                    if command.identity().is_some_and(|id| id.mode.is_some()) =>
+                {
+                    // A mode's own command, run from M-x outside the mode.
+                    let name = command.full_name().unwrap_or_default();
+                    let mode = command.identity().and_then(|id| id.mode);
+                    nav.echo(format!(
+                        "{name} works only in {}",
+                        mode.map_or("its mode", |mode| mode.name())
+                    ));
                 }
                 PaletteAction::Run(command) => {
                     if let Some(opened) =
