@@ -919,7 +919,7 @@ bat installed on your system may be another version than the one built into
 | `diff-hunk-header`              | #54a6db                 | Delta's hunk header in a commit view: file name, line number and box. |
 | `minibuffer-prompt`             | #c29bb9                 | A minibuffer prompt's label.                                          |
 | `cursor`                        | on #dc322f              | The minibuffer's cursor.                                              |
-| `search-result`                 | on #0e0e0e              | The minibuffer, echo area and picker result rows.                     |
+| `search-result`                 | terminal default        | The minibuffer, echo area and picker result rows.                     |
 | `search-selected-result`        | on #181818              | The selected picker result and the selected tree row while searching. |
 | `completions-annotations`       | #898c91                 | Locations and descriptions beside picker results.                     |
 | `xref-location`                 | #8c8c8c                 | The file and line of a definition in the xref picker.                 |

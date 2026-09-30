@@ -390,7 +390,7 @@ faces! {
     /// The minibuffer's cursor.
     MINIBUFFER_CURSOR "cursor" = bg(220, 50, 47);
     /// The minibuffer, echo area and picker result rows.
-    SEARCH_RESULT "search-result" = bg(14, 14, 14);
+    SEARCH_RESULT "search-result" = FaceStyle::plain();
     /// The selected picker result and the selected tree row while searching.
     SEARCH_SELECTED_RESULT "search-selected-result" = bg(24, 24, 24);
     /// Locations and descriptions beside picker results.

@@ -307,14 +307,17 @@ pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> u
     RESULT_INDENT
 }
 
-/// Finish a picker result row `width` columns wide: its background.
+/// Finish a picker result row `width` columns wide: its background, or
+/// the terminal's own when the face sets none.
 pub(super) fn end_result(canvas: &mut Canvas, row: usize, width: usize, selected: bool) {
     let face = if selected {
         &faces::SEARCH_SELECTED_RESULT
     } else {
         &faces::SEARCH_RESULT
     };
-    canvas.fill_background(row, 0, width, face.bg.unwrap());
+    if let Some(bg) = face.bg {
+        canvas.fill_background(row, 0, width, bg);
+    }
 }
 
 /// A picker result row `width` columns wide showing styled `text`, with
