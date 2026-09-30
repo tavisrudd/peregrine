@@ -48,7 +48,7 @@ user likely confirmed it on the phone (narrow, input over SSH) and now sees
 it on the desktop (wide window, fast local key repeat and wheel). User
 direction: "let's decrease the frame rate during fast scrolls" — fewer
 preview loads and publishes while a fast run is in progress, and only the
-landed selection after it stops. Then: "drop to 30fps" — frames and preview publishes capped at 30 per second during a fast run.
+landed selection after it stops. Then: "drop to 30fps" — frames and preview publishes capped at 30 per second during a fast run. And: "the final render must be instant and cancel all before" — when the run stops, every earlier load, render and highlight job is cancelled and the landed preview starts at once.
 
 Suspects merged and deployed since, by likelihood: C47 (53fedfc: the
 event loop's wake list gained =Overlay::due= deadlines), C94 (67f84bb:
