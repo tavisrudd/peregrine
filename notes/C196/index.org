@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C196
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: how could we handle src syntax theming? -> option 1 (a theme names a bat syntax theme) as a stopgap now
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f11b-184d-78df-a44d-cbb8c0a4c129
+:ADDED:    [2026-09-29 Tue 23:57]
+:END:
+#+title: C196 — Themes choose a syntax theme
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f11b-1853-7ddc-8c49-1467f1db30a4
+:ADDED:    [2026-09-29 Tue 23:57]
+:END:
+
+User 2026-09-29, a stopgap before C197: source files and source blocks
+are coloured by bat's syntax theme (syntect), outside the face table, so
+a faces theme cannot change code colours. Let a theme in the faces file
+name a syntax theme, for example
+
+#+begin_src toml
+[themes.nord-frost]
+syntax-theme = "Nord"
+#+end_src
+
+The topmost theme in the stack that names one wins; the default theme
+keeps today's bat theme. bat ships Nord, gruvbox-dark, TwoDark, Dracula,
+Solarized and others; a theme bat lacks (Tokyo Night) could come from a
+=.tmTheme= path. The syntax caches (=CodeHighlightCache= in
+=src/render/code.rs=, the source view's highlight worker in
+=src/tui/source_view/highlight.rs=) hold finished colours, so a change of
+syntax theme must restyle them, as =App::restyle= does for faces by the
+theme generation; keep the live =load-theme= preview responsive (C165
+measured the full-restyle cost on large files).
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f11b-1857-7f27-9d6b-b885d15b597e
+:ADDED:    [2026-09-29 Tue 23:57]
+:END:
+
+- Allowed paths: =src/tui/faces.rs= (the faces file and theme stack),
+  =src/tui/theme_picker.rs=, the syntax theme choice in
+  =src/render/code.rs= and =src/tui/source_view/highlight.rs=,
+  =README.md= (Faces and colours, Choosing themes), tests. Also add a
+  matching =syntax-theme= to each base theme in the user's
+  =~/.config/org-view/faces.toml= (nord-frost: Nord; gruvbox-ember:
+  gruvbox-dark; tokyo-dusk: the closest bat theme or a .tmTheme;
+  paper-ink: a low-colour bat theme).
+- Gate: =syntax-theme= in a theme recolours source files and source
+  blocks when that theme is active, including through =load-theme='s live
+  preview and =enable-theme=; an unknown name is reported in =*log*=;
+  =--print= uses it; tests; tmux screenshots of a Rust file and an Org
+  file with a source block under two themes; =bench_ab.py= no regression
+  when no syntax theme is set.
+
+* TODO Syntax theme per theme
+:PROPERTIES:
+:ID:       org:01a0f11b-185b-7164-8ca5-775b84a497d2
+:ADDED:    [2026-09-29 Tue 23:57]
+:END:
+
+Add =syntax-theme= to themes, pick the topmost, restyle syntax caches on change.

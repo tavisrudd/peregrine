@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C197
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: card option 2 - syntect scopes map to font-lock faces resolved at draw time
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f11b-1a82-7ab8-a863-6bd74801a36f
+:ADDED:    [2026-09-29 Tue 23:58]
+:END:
+#+title: C197 — Syntax colours as faces
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f11b-1a88-771c-a81f-a323c448dde1
+:ADDED:    [2026-09-29 Tue 23:58]
+:END:
+
+User 2026-09-29: the lasting answer to source syntax theming. Today the
+highlighter produces finished RGB colours from bat's theme, bypassing the
+face table (C196 is the stopgap: a theme names a bat syntax theme). As in
+Emacs, syntax colours should be faces: the highlighter tags each run with
+a face, using Emacs's font-lock names (=font-lock-keyword-face=,
+=font-lock-string-face=, =font-lock-comment-face=,
+=font-lock-doc-face=, =font-lock-function-name-face=,
+=font-lock-variable-name-face=, =font-lock-type-face=,
+=font-lock-constant-face=, =font-lock-builtin-face=,
+=font-lock-preprocessor-face=, =font-lock-number-face=,
+=font-lock-operator-face=, =font-lock-punctuation-face= and so on), and
+colours resolve from the active =ResolvedTheme= at draw time.
+
+Gains: themes and =faces.toml= colour code; a theme swap restyles code
+for free (caches hold face ids, not colours); one rule, every colour is a
+face (=only_the_face_table_names_colours=). The default theme derives its
+syntax faces from today's bat theme, so the default look stays. C59
+(typed style runs from the renderer) is a step toward it. Tree-sitter
+highlight queries (=@keyword=, =@string=) could later feed the same
+faces per language.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f11b-1a8d-708f-905c-c005a8dbda1a
+:ADDED:    [2026-09-29 Tue 23:58]
+:END:
+
+- Allowed paths: =src/tui/faces.rs=, =src/render/code.rs=,
+  =src/tui/source_view/highlight.rs=, =src/tui/source_view.rs=, the canvas
+  run types in =src/tui/canvas.rs=, =README.md=, =performance.org=, tests.
+- Gate: a design note first (the syntax face list, the scope-to-face
+  mapping, what the caches store, the default theme's derivation) for the
+  user to review; then syntax colours come from faces in source files and
+  source blocks; a theme swap does not re-highlight; the four themes in
+  the user's faces file get syntax palettes; =bench_ab.py= with the
+  scroll harness no regression; allocation regressions stay at zero.
+
+* TODO Design, then faces for syntax
+:PROPERTIES:
+:ID:       org:01a0f11b-1a91-7e4b-97f8-1a9ca80ee888
+:ADDED:    [2026-09-29 Tue 23:58]
+:END:
+
+Write the design note for review, then move syntax colours onto faces.
