@@ -40,7 +40,7 @@ for the agent to build and report on:
 |                 | only when the text has no =#+title:= of its own                      |
 | =--as PATH=     | Treat the text as the file PATH: its directory is =--cwd=, its       |
 |                 | extension picks the mode, its base name is the title; the explicit   |
-|                 | options still win (=git show HEAD:a.org \| ov --stdin --as a.org=)  |
+|                 | options still win (for text from =git show HEAD:a.org=)  |
 | =--mime= names  | Short names beside MIME types: =org=, =markdown=/=md=, =text=, and   |
 |                 | each source mode's name, from the mode table, not a second list      |
 
@@ -65,3 +65,5 @@ All four are errors without standard input, like =--cwd= and =--mime= today.
 :ADDED:    [2026-09-30 Wed 14:49]
 :END:
 Add =--stdin=, =--title=, =--as= and short =--mime= names; report any other stdin-only option worth adding.
+
+Also (user, 2026-09-30): coloured =--help= and usage through clap's styles, like cargo's; plain when the output is not a terminal or =NO_COLOR= is set.
