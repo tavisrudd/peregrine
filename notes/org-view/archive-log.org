@@ -88,6 +88,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 18:22] [[file-rev:5f6ca21:notes/C150/index.org][C150]] — README installed and found beside the binary, 83b532d
 - [2026-09-29 Tue 18:22] [[file-rev:5f6ca21:notes/C139/index.org][C139]] — Bare URLs in prose, 39bd609; +0.3-0.6% on URL-free docs
 - [2026-09-29 Tue 18:37] [[file-rev:9b8efb6:notes/C154/index.org][C154]] — Use split into subsections and key tables in 83051fe
+- [2026-09-29 Tue 18:45] [[file-rev:3e9148b:notes/C97/index.org][C97]] — Movement primitives in aa0f5a9..eed71cc; three user decisions moved to C155
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C156
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-29: do we have all colors defined via themeable face defs now? I want to experiment with alt color graduations for my org headlines
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0effd-3046-7a52-835c-d6578b746e69
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-29 Tue 18:45]
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
+#+title: C156 — Themeable faces
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0effd-304b-7fb8-8f39-b27855e1a1d9
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+The user wants to experiment with alternative colour gradations for Org
+headline levels. Today the UI faces live in one table (=src/tui/faces.rs=)
+but as compile-time constants with no override, and most document colours
+are not in it at all: the heading levels (=heading_style= in
+=src/render.rs=), TODO keywords, =*log*= levels, inline markup, drawers,
+properties, dates, tags, priorities, targets, table frames and wrap sigils
+are SGR literals in =src/render.rs=; the link style literal is repeated in
+=src/render.rs=, =src/render/table.rs=, =src/render/code.rs= and
+=src/tui/source_view.rs=; a few more sit in the source view (symbols,
+comment links), the header line (background, separator), the mark picker,
+=xref= and =M-x= rows. Syntax highlighting colours come from bat's theme.
+
+Target, as in Emacs: every colour is a named face (=org-level-1= …
+=org-level-8=, =org-todo=, =org-done=, =org-code=, =link=, …) in one table,
+resolved once at startup (and on a future theme change), never per frame,
+with user overrides from a config file (for example
+=~/.config/org-view/faces.toml=: =org-level-1 = { fg = "#51afef", bold =
+true }=). =crates/ov-render/src/theme.rs= already has a resolved-theme
+snapshot type with named IDs; build on it if it fits.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0effd-3050-7d63-9883-cf8905027dce
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+- Allowed paths: =src/tui/faces.rs=, =crates/ov-render/src/theme.rs=,
+  =src/render.rs=, =src/render/table.rs=, =src/render/code.rs=, the named
+  sites in =src/tui/=, config loading (=src/cli.rs= or a new module),
+  =README.md= (the faces file and its names), =AGENTS.md=,
+  =performance.org=, tests.
+- Gate: no colour literal outside the face table in production code (a
+  guard test that scans the embedded sources, like C98's loader guard);
+  a faces file overrides any face, including each heading level, at
+  startup; an unknown face name or bad colour is reported once in =*log*=;
+  output identical with no faces file (=--print= parity on README, AGENTS
+  and the C1 report); =bench_ab.py= shows no regression; a tmux screenshot
+  with an alternative heading gradation.
+
+* TODO All colours as overridable faces
+:PROPERTIES:
+:ID:       org:01a0effd-3054-7f55-9a54-52329c3573b3
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+Move every colour into the face table and load overrides at startup.

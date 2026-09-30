@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C155
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C97 report 2026-09-29: three places where views differ and one shared option now chooses; the user decides
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0effd-2e28-79e3-b98d-37a8ee8bacda
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+#+title: C155 — Movement decisions
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0effd-2e2f-72b0-a0d2-6b0f3d2bec51
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+C97 moved every view, tree and picker onto one set of movement primitives
+(=src/tui/motion.rs=). Three places where views still differ are now
+options, and which way to unify them is the user's call:
+
+- Jumping to a heading or symbol brings point into view in documents but
+  centres it in source views (one hook per view).
+- Org tree search centres a match; symbol tree search only scrolls it into
+  view.
+- The page-key step differs per picker: the whole list for =x f=, half for
+  =r=, xref and isearch, none for =M-x=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0effd-2e33-7824-a221-c837613536f9
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+- Allowed paths: the options in =src/tui/motion.rs= and
+  =src/tui/search_ui.rs=, the window plan's user decisions, tests.
+- Gate: each decision recorded in the window plan with an anchor and
+  applied; a test per option.
+
+* TODO Ask and apply
+:PROPERTIES:
+:ID:       org:01a0effd-2e38-7b9b-adea-2a3a4315c3a8
+:ADDED:    [2026-09-29 Tue 18:45]
+:END:
+
+Ask the user the three questions, record the answers, set the options.
