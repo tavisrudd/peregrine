@@ -1,0 +1,284 @@
+#+TITLE: Marks, pickers and search
+
+A field notebook with enough headings and repeated words to scroll past a
+screen and to give the pickers something to filter. Keys to try:
+
+- =/= searches lines: type =harbour tides=, then =C-s= and =C-r= step through the matches.
+- =M-t= searches headings: try =ferry=, =^quarry= or =!chapel=.
+- =t= shows the heading tree; =RET= opens the selected heading.
+- Jump to a few headings with =M-t=, then =r= lists the global mark ring,
+  =g m= only this buffer's marks, and =b= returns to the last mark.
+- =M-x= lists commands: try =,ff= or a term such as =&project=.
+
+* North shore
+** Harbour notes (north shore)
+The harbour master posts the tide table each morning at six.
+Visit 1: walked from the harbour to the next stop and noted the tides.
+Remember to check the tides again, and ask about the harbour tides at the lighthouse.
+
+*** Questions about the tides
+- Who keeps the tides records?
+- When did the harbour last change?
+
+** Lighthouse notes (north shore)
+The lamp was converted from oil to electric in 1931.
+Visit 2: walked from the lighthouse to the next stop and noted the lamp.
+Remember to check the lamp again, and ask about the lighthouse lamp at the market.
+
+*** Questions about the lamp
+- Who keeps the lamp records?
+- When did the lighthouse last change?
+
+** Market notes (north shore)
+Fish stalls open at dawn; produce stalls follow at eight.
+Visit 3: walked from the market to the next stop and noted the stalls.
+Remember to check the stalls again, and ask about the market stalls at the ferry.
+
+*** Questions about the stalls
+- Who keeps the stalls records?
+- When did the market last change?
+
+** Ferry notes (north shore)
+The ferry timetable changes at the start of summer.
+Visit 4: walked from the ferry to the next stop and noted the timetable.
+Remember to check the timetable again, and ask about the ferry timetable at the library.
+
+*** Questions about the timetable
+- Who keeps the timetable records?
+- When did the ferry last change?
+
+** Library notes (north shore)
+The archive holds parish records back to 1702.
+Visit 5: walked from the library to the next stop and noted the archive.
+Remember to check the archive again, and ask about the library archive at the chapel.
+
+*** Questions about the archive
+- Who keeps the archive records?
+- When did the library last change?
+
+** Chapel notes (north shore)
+The bell was recast after the storm and rehung in spring.
+Visit 6: walked from the chapel to the next stop and noted the bell.
+Remember to check the bell again, and ask about the chapel bell at the quarry.
+
+*** Questions about the bell
+- Who keeps the bell records?
+- When did the chapel last change?
+
+** Quarry notes (north shore)
+Granite from the quarry paved the harbour quay.
+Visit 7: walked from the quarry to the next stop and noted the granite.
+Remember to check the granite again, and ask about the quarry granite at the mill.
+
+*** Questions about the granite
+- Who keeps the granite records?
+- When did the quarry last change?
+
+** Mill notes (north shore)
+The mill wheel still turns on festival days.
+Visit 8: walked from the mill to the next stop and noted the wheel.
+Remember to check the wheel again, and ask about the mill wheel at the bridge.
+
+*** Questions about the wheel
+- Who keeps the wheel records?
+- When did the mill last change?
+
+** Bridge notes (north shore)
+The single arch bridge carries the coast road over the creek.
+Visit 9: walked from the bridge to the next stop and noted the arch.
+Remember to check the arch again, and ask about the bridge arch at the orchard.
+
+*** Questions about the arch
+- Who keeps the arch records?
+- When did the bridge last change?
+
+** Orchard notes (north shore)
+The orchard press makes cider each October.
+Visit 10: walked from the orchard to the next stop and noted the cider.
+Remember to check the cider again, and ask about the orchard cider at the harbour.
+
+*** Questions about the cider
+- Who keeps the cider records?
+- When did the orchard last change?
+
+* South shore
+** Harbour notes (south shore)
+The harbour master posts the tide table each morning at six.
+Visit 11: walked from the harbour to the next stop and noted the tides.
+Remember to check the tides again, and ask about the harbour tides at the lighthouse.
+
+*** Questions about the tides
+- Who keeps the tides records?
+- When did the harbour last change?
+
+** Lighthouse notes (south shore)
+The lamp was converted from oil to electric in 1931.
+Visit 12: walked from the lighthouse to the next stop and noted the lamp.
+Remember to check the lamp again, and ask about the lighthouse lamp at the market.
+
+*** Questions about the lamp
+- Who keeps the lamp records?
+- When did the lighthouse last change?
+
+** Market notes (south shore)
+Fish stalls open at dawn; produce stalls follow at eight.
+Visit 13: walked from the market to the next stop and noted the stalls.
+Remember to check the stalls again, and ask about the market stalls at the ferry.
+
+*** Questions about the stalls
+- Who keeps the stalls records?
+- When did the market last change?
+
+** Ferry notes (south shore)
+The ferry timetable changes at the start of summer.
+Visit 14: walked from the ferry to the next stop and noted the timetable.
+Remember to check the timetable again, and ask about the ferry timetable at the library.
+
+*** Questions about the timetable
+- Who keeps the timetable records?
+- When did the ferry last change?
+
+** Library notes (south shore)
+The archive holds parish records back to 1702.
+Visit 15: walked from the library to the next stop and noted the archive.
+Remember to check the archive again, and ask about the library archive at the chapel.
+
+*** Questions about the archive
+- Who keeps the archive records?
+- When did the library last change?
+
+** Chapel notes (south shore)
+The bell was recast after the storm and rehung in spring.
+Visit 16: walked from the chapel to the next stop and noted the bell.
+Remember to check the bell again, and ask about the chapel bell at the quarry.
+
+*** Questions about the bell
+- Who keeps the bell records?
+- When did the chapel last change?
+
+** Quarry notes (south shore)
+Granite from the quarry paved the harbour quay.
+Visit 17: walked from the quarry to the next stop and noted the granite.
+Remember to check the granite again, and ask about the quarry granite at the mill.
+
+*** Questions about the granite
+- Who keeps the granite records?
+- When did the quarry last change?
+
+** Mill notes (south shore)
+The mill wheel still turns on festival days.
+Visit 18: walked from the mill to the next stop and noted the wheel.
+Remember to check the wheel again, and ask about the mill wheel at the bridge.
+
+*** Questions about the wheel
+- Who keeps the wheel records?
+- When did the mill last change?
+
+** Bridge notes (south shore)
+The single arch bridge carries the coast road over the creek.
+Visit 19: walked from the bridge to the next stop and noted the arch.
+Remember to check the arch again, and ask about the bridge arch at the orchard.
+
+*** Questions about the arch
+- Who keeps the arch records?
+- When did the bridge last change?
+
+** Orchard notes (south shore)
+The orchard press makes cider each October.
+Visit 20: walked from the orchard to the next stop and noted the cider.
+Remember to check the cider again, and ask about the orchard cider at the harbour.
+
+*** Questions about the cider
+- Who keeps the cider records?
+- When did the orchard last change?
+
+* Inland
+** Harbour notes (inland)
+The harbour master posts the tide table each morning at six.
+Visit 21: walked from the harbour to the next stop and noted the tides.
+Remember to check the tides again, and ask about the harbour tides at the lighthouse.
+
+*** Questions about the tides
+- Who keeps the tides records?
+- When did the harbour last change?
+
+** Lighthouse notes (inland)
+The lamp was converted from oil to electric in 1931.
+Visit 22: walked from the lighthouse to the next stop and noted the lamp.
+Remember to check the lamp again, and ask about the lighthouse lamp at the market.
+
+*** Questions about the lamp
+- Who keeps the lamp records?
+- When did the lighthouse last change?
+
+** Market notes (inland)
+Fish stalls open at dawn; produce stalls follow at eight.
+Visit 23: walked from the market to the next stop and noted the stalls.
+Remember to check the stalls again, and ask about the market stalls at the ferry.
+
+*** Questions about the stalls
+- Who keeps the stalls records?
+- When did the market last change?
+
+** Ferry notes (inland)
+The ferry timetable changes at the start of summer.
+Visit 24: walked from the ferry to the next stop and noted the timetable.
+Remember to check the timetable again, and ask about the ferry timetable at the library.
+
+*** Questions about the timetable
+- Who keeps the timetable records?
+- When did the ferry last change?
+
+** Library notes (inland)
+The archive holds parish records back to 1702.
+Visit 25: walked from the library to the next stop and noted the archive.
+Remember to check the archive again, and ask about the library archive at the chapel.
+
+*** Questions about the archive
+- Who keeps the archive records?
+- When did the library last change?
+
+** Chapel notes (inland)
+The bell was recast after the storm and rehung in spring.
+Visit 26: walked from the chapel to the next stop and noted the bell.
+Remember to check the bell again, and ask about the chapel bell at the quarry.
+
+*** Questions about the bell
+- Who keeps the bell records?
+- When did the chapel last change?
+
+** Quarry notes (inland)
+Granite from the quarry paved the harbour quay.
+Visit 27: walked from the quarry to the next stop and noted the granite.
+Remember to check the granite again, and ask about the quarry granite at the mill.
+
+*** Questions about the granite
+- Who keeps the granite records?
+- When did the quarry last change?
+
+** Mill notes (inland)
+The mill wheel still turns on festival days.
+Visit 28: walked from the mill to the next stop and noted the wheel.
+Remember to check the wheel again, and ask about the mill wheel at the bridge.
+
+*** Questions about the wheel
+- Who keeps the wheel records?
+- When did the mill last change?
+
+** Bridge notes (inland)
+The single arch bridge carries the coast road over the creek.
+Visit 29: walked from the bridge to the next stop and noted the arch.
+Remember to check the arch again, and ask about the bridge arch at the orchard.
+
+*** Questions about the arch
+- Who keeps the arch records?
+- When did the bridge last change?
+
+** Orchard notes (inland)
+The orchard press makes cider each October.
+Visit 30: walked from the orchard to the next stop and noted the cider.
+Remember to check the cider again, and ask about the orchard cider at the harbour.
+
+*** Questions about the cider
+- Who keeps the cider records?
+- When did the orchard last change?

@@ -1,0 +1,30 @@
+# A sample faces file. Try it without touching your own:
+#   OV_FACES=examples/faces/faces.toml ov examples/faces/sample.org
+# Turn a theme on or off with M-x enable-theme and M-x disable-theme.
+
+# Themes applied at start-up, in order; a later theme wins where two set the
+# same attribute.
+active = ["cool-headings", "warm-todo"]
+
+# Your own faces, applied last.
+[faces]
+link = { fg = "#7aa2f7" }
+org-code = { fg = "#e0af68", italic = true }
+hl-line = { bg = "#2a2e3a" }
+
+# A heading gradation from cyan to violet.
+[themes.cool-headings]
+org-level-1 = { fg = "#5fd7ff", bold = true }
+org-level-2 = { fg = "#5fafff", bold = true }
+org-level-3 = { fg = "#5f87ff", bold = true }
+org-level-4 = { fg = "#8787ff" }
+org-level-5 = { fg = "#af87ff" }
+org-level-6 = { fg = "#af87d7" }
+org-level-7 = { fg = "#8787af" }
+org-level-8 = { fg = "#6c6c8a" }
+
+# An overlay that recolours the keywords, applied after cool-headings.
+[themes.warm-todo]
+org-todo = { fg = "#ff5f5f", bold = true, underline = true }
+org-done = { fg = "#87d787", bold = true }
+org-tag = { fg = "#d7af5f", italic = true }

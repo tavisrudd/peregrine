@@ -1,0 +1,15 @@
+# A faces file with mistakes, to see how they are reported. The rest of the
+# file still applies. Try:
+#   OV_FACES=examples/faces/broken.toml ov examples/faces/sample.org
+# then press g l to read the problems in *log*.
+
+active = ["cool-headings", "no-such-theme"]
+
+[faces]
+no-such-face = { fg = "#ffffff" }
+link = { fg = "not-a-colour" }
+org-code = { sparkle = true }
+org-level-1 = { fg = "#ff8700", bold = true }
+
+[themes.cool-headings]
+org-level-2 = { fg = "#5fafff", bold = true }
