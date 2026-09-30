@@ -287,7 +287,12 @@ Zoom is per window, including when two windows display the same buffer.
   Emacs (decided 2026-09-29). Every minor mode, including each picker, has
   a kebab-case =…-mode= name (the file picker is =find-file-mode=), and a
   command bound only in a minor mode's map is named =<mode>-<cmd>=, such
-  as =find-file-toggle-root=. Status: card C159.
+  as =find-file-toggle-root=. The same holds for all behaviour (user,
+  same day): every key and mouse interaction (click, wheel, hover action)
+  is bound in a mode's keymap to a named interactive command with a doc
+  string, so =M-x= and =*help*= list it; no view reacts to raw input
+  outside a keymap. Status: cards C159 (names), C141 (keys and mouse input
+  the views still read directly).
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

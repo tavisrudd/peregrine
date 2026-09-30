@@ -58,6 +58,14 @@ performance, and the workflow rules every session follows.
   source modes their tree-sitter symbols, `*log*` its entries; the generic
   primitive owns the behaviour, the mode only answers questions about its
   text.
+- Every interaction is a named interactive command that belongs to a mode,
+  as in Emacs: a key, a mouse click, the wheel or a hover action is bound in
+  a keymap (global, a major mode's, or a minor mode's such as a picker's) to
+  a command with a name and a doc string, and no view reacts to raw input
+  outside a keymap. Minor modes have kebab-case `…-mode` names, and a
+  command bound only in a minor mode's map is named `<mode>-<cmd>`. New
+  behaviour arrives as a new command in the right map, so `M-x` and
+  `*help*` list it.
 - Custom, per-view implementations are a last resort and need the user's
   explicit OK first: extend the shared interface or add an option instead.
   If neither works, stop, ask with the reason, and record the answer on the
