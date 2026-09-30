@@ -22,7 +22,6 @@
 #+title: C78 — M-- quits from anywhere
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

@@ -22,7 +22,6 @@
 #+title: C128 — Help list at phone width
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

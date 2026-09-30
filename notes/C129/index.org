@@ -19,7 +19,6 @@
 #+title: C129 — Help list scrolls
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

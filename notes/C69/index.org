@@ -22,7 +22,6 @@
 #+title: C69 — Org markup follows the user's Emacs settings
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

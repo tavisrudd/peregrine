@@ -13,7 +13,6 @@
 #+title: C84 — retain-bin for older revisions
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

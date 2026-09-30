@@ -13,7 +13,6 @@
 #+title: C24 — Raw and pretty views
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

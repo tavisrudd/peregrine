@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C163
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-29: built-ins in an explicit core namespace (core/org-mode, core/find-file-mode, major-mode = 'core/org-mode); extensions explicit; key bindings name commands fully qualified; M-x drops core/ for now
 :CREATED_BY: Claude-Code
@@ -14,11 +14,14 @@
 - Card state TODO → STARTED [2026-09-29 Tue 19:16]
   Agent: Claude-Code
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+- Card state STARTED → DONE [2026-09-29 Tue 19:31]
+  Note: core namespace in 7865283
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 #+title: C163 — The core namespace
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:
@@ -58,10 +61,27 @@ once.
   namespace renders with its prefix in =M-x= too; the modeline keeps its
   short labels (=Org=), which are labels, not names; tests.
 
-* TODO Qualify every name
+* DONE Qualify every name
 :PROPERTIES:
 :ID:       org:01a0f019-7db2-703f-bef7-706320815166
 :ADDED:    [2026-09-29 Tue 19:16]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:29] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Rename the global namespace to =core= and qualify mode and command names.
+
+Namespaces are paths of segments (=Namespace(&[&str])=); every built-in is
+in =Namespace::CORE=, no sub-namespace is used. =NameDisplay::Qualified= and
+=NameDisplay::DropCore= are a required argument of the one rendering
+function; only the =M-x= entries pass =DropCore=, which removes just a
+leading =core= segment. The keymap tables keep typed references
+(=Command= variants) whose identity is the qualified name; a test proves
+every binding in every scope renders as =core/...=. =Scope::Major= and
+=MajorMode::name= hold a =Name= (namespace and local part). The modeline
+keeps its labels. A test-only nested namespace covers render, split and
+=M-x= matching. Orderless matching splits at punctuation, so =core/widen=
+also finds =core/test/widen=.

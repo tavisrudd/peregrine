@@ -19,7 +19,6 @@
 #+title: C148 — Generated buffers out of r
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

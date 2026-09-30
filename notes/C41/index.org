@@ -29,7 +29,6 @@
 #+title: C41 — History and quit edge cases
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C60
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 discovery 2026-09-29
 :CREATED_BY: Claude Code
@@ -10,10 +10,15 @@
 :ID:       org:01a0ee18-ea57-796d-bb5c-d9ee226fe598
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-29 Tue 19:30]
+  Note: Dark line everywhere in 0fe757d
+  Agent: Claude-Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 #+title: C60 — One current-line face while searching
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:
@@ -38,10 +43,16 @@ the difference.
 - Gate: the user's decision is recorded in the window plan; if unified, one
   face in every view with a test and a tmux check.
 
-* TODO Decide and apply the search line face
+* DONE Decide and apply the search line face
 :PROPERTIES:
 :ID:       org:01a0ee18-ea68-7e34-b0c3-b8c3b731ca0e
 :ADDED:    [2026-09-29 Tue 09:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 19:30] \\
+  User chose the dark line everywhere.
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
 
 Ask the user, record the decision, and apply it.

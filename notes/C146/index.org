@@ -19,7 +19,6 @@
 #+title: C146 — Spacing in the help buffer
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

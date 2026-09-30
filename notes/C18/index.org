@@ -13,7 +13,6 @@
 #+title: C18 — Hidden link targets
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

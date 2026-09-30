@@ -1,6 +1,5 @@
 #+title: C98 — File-type branch inventory
 #+date: 2026-09-29
-#+startup: overview
 
 * Summary
 :PROPERTIES:

@@ -186,7 +186,7 @@ impl FrameTimer {
 /// Where the frame was drawn, gathered only for a frame over budget.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(super) struct FrameContext {
-    pub(super) view: &'static str,
+    pub(super) view: String,
     pub(super) file: OrgPath,
     pub(super) window: String,
     pub(super) rows_written: usize,

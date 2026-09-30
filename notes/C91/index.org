@@ -22,7 +22,6 @@
 #+title: C91 — Landing pulse test timing
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

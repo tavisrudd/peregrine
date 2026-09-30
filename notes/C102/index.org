@@ -13,7 +13,6 @@
 #+title: C102 — Startup over budget on large files
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

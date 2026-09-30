@@ -7,7 +7,7 @@
 //! string ([`Command::doc`]). The buffer is shown by the shared window code
 //! like any Org buffer; nothing here draws.
 
-use super::keymap::{key_order, Command, CommandName, Keymap, Mode, Scope};
+use super::keymap::{key_order, Command, Keymap, Mode, Name, NameDisplay, Scope};
 use crate::mode::{Generator, MajorMode, SessionData, Special};
 use crate::org_node::{write_document, OrgBlock, OrgInline, OrgNode, OrgText, Spacing};
 use std::path::{Path, PathBuf};
@@ -166,7 +166,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "File picker",
-        intro: "The keys of find-file-mode, the picker for project files; the name of each command starts with find-file.",
+        intro: "The keys of core/find-file-mode, the picker for project files; the name of each command starts with core/find-file.",
         commands: &[],
         mode: Some(Mode::FindFile),
     },
@@ -201,7 +201,7 @@ const OTHER_INPUT: &[&str] = &[
 struct Row {
     command: Command,
     keys: Vec<String>,
-    minors: Vec<&'static str>,
+    minors: Vec<Mode>,
 }
 
 impl Row {
@@ -222,8 +222,8 @@ impl Row {
             row.keys.push(keys);
         }
         if let Some(mode) = minor {
-            if !row.minors.contains(&mode.name()) {
-                row.minors.push(mode.name());
+            if !row.minors.contains(&mode) {
+                row.minors.push(mode);
             }
         }
     }
@@ -232,17 +232,19 @@ impl Row {
     /// A command only some minor modes bind says where it works.
     fn cells(mut self, in_buffer: bool) -> Vec<OrgText> {
         self.keys.sort_by(|left, right| key_order(left, right));
-        // A mode's own commands show the name `M-x` knows; the rest keep
-        // their short label.
-        let name = self
-            .command
-            .identity()
-            .filter(|id| id.mode.is_some())
-            .map_or_else(|| self.command.label().to_owned(), CommandName::render);
-        let mut doc = format!("{name} — {}", self.command.doc());
+        let mut doc = format!(
+            "{} — {}",
+            self.command.identity().render(NameDisplay::Qualified),
+            self.command.doc()
+        );
         if !in_buffer && !self.minors.is_empty() && self.minors.len() < 3 {
-            self.minors.sort_unstable();
-            doc.push_str(&format!(" (In {}.)", self.minors.join(", ")));
+            self.minors.sort_by_key(|mode| mode.name());
+            let modes: Vec<_> = self
+                .minors
+                .iter()
+                .map(|mode| mode.name().render(NameDisplay::Qualified))
+                .collect();
+            doc.push_str(&format!(" (In {}.)", modes.join(", ")));
         }
         vec![OrgText::from(self.keys.join(", ")), OrgText::from(doc)]
     }
@@ -293,14 +295,14 @@ pub(super) fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Comman
 fn effective_bindings(
     keymap: &Keymap,
     mode: &'static MajorMode,
-) -> Vec<(String, Command, Option<&'static str>)> {
+) -> Vec<(String, Command, Option<Name>)> {
     let scopes = std::iter::once((Scope::Override, None))
         .chain(
             mode.lineage_names()
                 .map(|name| (Scope::Major(name), Some(name))),
         )
         .chain(std::iter::once((Scope::Global, None)));
-    let mut out: Vec<(String, Command, Option<&'static str>)> = Vec::new();
+    let mut out: Vec<(String, Command, Option<Name>)> = Vec::new();
     for (scope, name) in scopes {
         for (keys, command) in keymap.bindings(scope) {
             if !out.iter().any(|(bound, _, _)| *bound == keys) {
@@ -413,8 +415,8 @@ fn mode_title(mode: &'static MajorMode) -> String {
 /// every buffer has, one table per mode that binds any, innermost first.
 fn mode_section(
     mode: &'static MajorMode,
-    root: &'static str,
-    bindings: &[(String, Command, Option<&'static str>)],
+    root: Name,
+    bindings: &[(String, Command, Option<Name>)],
 ) -> OrgNode {
     let mut node = OrgNode::new(None, mode_title(mode));
     let names: Vec<_> = mode.lineage_names().filter(|name| *name != root).collect();
@@ -433,12 +435,15 @@ fn mode_section(
     }
     let (lineage, adds, own) = if names.len() > 1 {
         (
-            format!("{} and the modes it derives from", names[0]),
+            format!(
+                "{} and the modes it derives from",
+                names[0].render(NameDisplay::Qualified)
+            ),
             "add",
             "their",
         )
     } else {
-        (mode.name.to_owned(), "adds", "its")
+        (mode.name.render(NameDisplay::Qualified), "adds", "its")
     };
     if tables.is_empty() {
         node.body.push(OrgBlock::Paragraph(vec![format!(
@@ -457,7 +462,7 @@ fn mode_section(
         if single {
             node.body.push(block);
         } else {
-            let mut child = OrgNode::new(None, name);
+            let mut child = OrgNode::new(None, name.render(NameDisplay::Qualified));
             child.body.push(block);
             node.children.push(child);
         }
@@ -524,6 +529,29 @@ mod tests {
         }
     }
 
+    /// Every row names its command the way `M-x` does, not by a label.
+    #[test]
+    fn help_rows_show_command_names() {
+        let org = help_for("a.org");
+        for command in [
+            Command::LineDown,
+            Command::PageDown,
+            Command::NextHeading,
+            Command::ToggleFold,
+            Command::CloseFile,
+            Command::Quit,
+            Command::MenuAccept,
+            Command::FindFileToggleRoot,
+        ] {
+            let row = format!(
+                "{} — {}",
+                command.identity().render(NameDisplay::Qualified),
+                command.doc()
+            );
+            assert!(org.contains(&row), "{command:?}: {org}");
+        }
+    }
+
     #[test]
     fn every_command_has_a_doc_sentence() {
         for area in AREAS {
@@ -561,21 +589,29 @@ mod tests {
     fn the_mode_section_lists_the_buffers_own_keys() {
         let org = help_for("a.org");
         assert!(org.contains("* Org mode\n"), "{org}");
-        assert!(org.contains("| TAB | next heading — "), "{org}");
-        assert!(org.contains("| ? | help — "), "{org}");
+        assert!(
+            org.contains("| TAB | core/outline-next-visible-heading — "),
+            "{org}"
+        );
+        assert!(org.contains("| ? | core/describe-bindings — "), "{org}");
         // `k` is Org's next item, so the movement row keeps only the arrow.
-        assert!(org.contains("| <down> | next line — "), "{org}");
-        assert!(org.contains("| k | next list item"), "{org}");
+        assert!(org.contains("| <down> | core/next-line — "), "{org}");
+        assert!(org.contains("| k | core/next-item-or-heading"), "{org}");
 
         let rust = help_for("src/main.rs");
         assert!(rust.contains("* Rust mode\n"), "{rust}");
-        assert!(rust.contains("rust-mode and the modes it derives from add no keys of their own"));
-        assert!(rust.contains("| k, <down> | next line — "), "{rust}");
-        assert!(!rust.contains("| TAB | next heading"), "{rust}");
+        assert!(
+            rust.contains("core/rust-mode and the modes it derives from add no keys of their own")
+        );
+        assert!(rust.contains("| k, <down> | core/next-line — "), "{rust}");
+        assert!(
+            !rust.contains("| TAB | core/outline-next-visible-heading"),
+            "{rust}"
+        );
 
         let log = help_for(crate::mode::LOG_PATH);
-        assert!(log.contains("** log-mode\n") && log.contains("** org-mode\n"));
-        assert!(log.contains("| C-g, ESC | close file — "), "{log}");
+        assert!(log.contains("** core/log-mode\n") && log.contains("** core/org-mode\n"));
+        assert!(log.contains("| C-g, ESC | core/kill-buffer — "), "{log}");
     }
 
     #[test]
@@ -583,7 +619,10 @@ mod tests {
         let org = help_for("a.org");
         let area = org.split("* File picker\n").nth(1).unwrap();
         let area = area.split("\n* ").next().unwrap();
-        assert!(area.contains("| M-. | find-file-toggle-root — "), "{area}");
+        assert!(
+            area.contains("| M-. | core/find-file-toggle-root — "),
+            "{area}"
+        );
         for command in Mode::FindFile.commands() {
             assert!(area.contains(command.doc()), "{command:?}");
         }
@@ -593,11 +632,11 @@ mod tests {
     fn minor_mode_keys_say_where_they_work() {
         let org = help_for("a.org");
         assert!(org.contains(
-            "| C-l | find-file-parent-directory — Search from the parent directory. (In find-file-mode.) |"
+            "| C-l | core/find-file-parent-directory — Search from the parent directory. (In core/find-file-mode.) |"
         ));
-        assert!(org.contains("| C-n, <down> | next result — Select the next result. |"));
+        assert!(org.contains("| C-n, <down> | core/menu-next — Select the next result. |"));
         assert!(org.contains(
-            "| C-a | minibuffer-start-of-input — Move to the start of the input. (In minibuffer-mode.) |"
+            "| C-a | core/minibuffer-start-of-input — Move to the start of the input. (In core/minibuffer-mode.) |"
         ));
         for area in AREAS {
             assert!(

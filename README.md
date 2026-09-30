@@ -420,8 +420,18 @@ returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
 `M-x` opens a temporary command minibuffer with the same completion keys. It
 lists each command's name, its doc (the one `*help*` shows) and its key in the
 buffer you opened it from; its commands include project files, outline search,
-text search, the tree, marks, drawers, recentering, `M-x describe-bindings`
-and the theme commands (see [Choosing themes](#choosing-themes)).
+text search, the tree, marks, drawers, recentering, moving and paging
+(`next-line`, `scroll-up-command`), sibling and parent headings, narrowing and
+`M-x describe-bindings`, and the theme commands (see
+[Choosing themes](#choosing-themes)). Every command has a name, Emacs's where one exists
+(`outline-next-visible-heading`, `org-cycle`, `kill-buffer` for `q`,
+`save-buffers-kill-terminal` for `x q`); `*help*` shows the name of each
+command in its row. Every name is qualified by a namespace, and the built-in
+ones are in `core`: `*help*` and the frame reports write `core/next-line` and
+`core/org-mode`, while `M-x` leaves the `core/` prefix out of what it shows
+(for now); typing `core/` in `M-x` still matches. The names elsewhere in this
+README are written without the prefix. `M-x` lists only the commands it can start from a prompt,
+which excludes those that need a key sequence or a picker's own keys.
 
 Each major mode is an `M-x` command too (`org-mode`, `markdown-mode`,
 `text-mode`, `fundamental-mode`, `prog-mode` and the languages, such as
@@ -707,7 +717,6 @@ not set by faces; the frames, links and targets drawn around it are.
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
 | `hl-line`                       | on #262626              | The current line's background.                                        |
-| `hl-line-search`                | on #303030              | The current line's background while an incremental search is active.  |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

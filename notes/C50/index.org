@@ -13,7 +13,6 @@
 #+title: C50 — Zoomed sections lose custom TODO keywords
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

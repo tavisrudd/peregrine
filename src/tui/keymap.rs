@@ -163,7 +163,7 @@ pub(super) enum Resolution {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[allow(dead_code)] // Custom modes are registered by the planned extension host.
-pub(super) enum Mode {
+pub(crate) enum Mode {
     Tree,
     Isearch,
     HeadingSearch,
@@ -179,9 +179,10 @@ pub(super) enum Mode {
 }
 
 impl Mode {
-    /// The mode's name, as `*help*` and frame reports name it.
-    pub(super) fn name(self) -> &'static str {
-        match self {
+    /// The mode's name, in the namespace of the mode: every built-in one
+    /// is in `core` (`core/find-file-mode`).
+    pub(crate) fn name(self) -> Name {
+        Name::core(match self {
             Self::Tree => "tree-mode",
             Self::Isearch => "isearch-mode",
             Self::HeadingSearch => "heading-search-mode",
@@ -194,14 +195,15 @@ impl Mode {
             Self::ThemePicker => "theme-picker-mode",
             Self::Minibuffer => "minibuffer-mode",
             Self::Custom(_) => "custom-mode",
-        }
+        })
     }
 
-    /// The mode's name without `-mode`: the part of its commands' names
-    /// that says where they belong (`find-file` in `find-file-toggle-root`).
+    /// The mode's name without its namespace and `-mode`: the part of its
+    /// commands' names that says where they belong (`find-file` in
+    /// `core/find-file-toggle-root`).
     pub(super) fn stem(self) -> &'static str {
-        let name = self.name();
-        name.strip_suffix(Self::SUFFIX).unwrap_or(name)
+        let local = self.name().local;
+        local.strip_suffix(Self::SUFFIX).unwrap_or(local)
     }
 
     const SUFFIX: &'static str = "-mode";
@@ -209,44 +211,123 @@ impl Mode {
     /// The commands only this mode's map binds, for `*help*` and for
     /// customizing a mode's commands together.
     pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named()
-            .filter(move |command| command.identity().is_some_and(|id| id.mode == Some(self)))
+        Command::named().filter(move |command| command.identity().mode == Some(self))
     }
 }
 
-/// A group of commands above modes, like an Emacs package prefix.
-/// [`Namespace::GLOBAL`] holds every built-in command and names nothing;
-/// commands that are not built in, such as an extension's, get a
-/// namespace of their own, which their names then show
-/// (`ext/find-file-toggle-root`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct Namespace(Option<&'static str>);
+/// A group of names above modes, like an Emacs package prefix: a path of
+/// segments, root first, joined by `/` (`core`; a nested one would be
+/// `ext/sub`). Every name is qualified by one, as data: the built-in
+/// modes and commands are all in [`Namespace::CORE`], and whatever is not
+/// built in, such as an extension's, names its own.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Namespace(&'static [&'static str]);
 
 impl Namespace {
-    pub(super) const GLOBAL: Self = Self(None);
-    /// Between a namespace and the rest of a command's name.
-    pub(super) const SEPARATOR: char = '/';
+    /// Every built-in mode and command.
+    pub(crate) const CORE: Self = Self(&["core"]);
+    /// Between the segments of a namespace, and between a namespace and a
+    /// name.
+    pub(crate) const SEPARATOR: char = '/';
+
+    /// A namespace from its path, root first.
+    #[cfg(test)]
+    pub(crate) const fn new(path: &'static [&'static str]) -> Self {
+        Self(path)
+    }
 
     /// The commands of this namespace (`M-x` lists them).
     pub(super) fn commands(self) -> impl Iterator<Item = Command> {
-        Command::named()
-            .filter(move |command| command.identity().is_some_and(|id| id.namespace == self))
+        Command::named().filter(move |command| command.identity().namespace == self)
+    }
+
+    /// The path without its leading `core` segment: what a place that
+    /// drops `core/` shows. Only `core` is dropped, only at the root:
+    /// `core/org` becomes `org`, and `ext/core` stays.
+    fn without_core(self) -> &'static [&'static str] {
+        match self.0.split_first() {
+            Some((&"core", rest)) => rest,
+            _ => self.0,
+        }
+    }
+}
+
+/// How a place that shows names writes them. Every stored, compared and
+/// bound name is fully qualified; this is only the display, and every
+/// place that shows a name chooses one, with no default.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum NameDisplay {
+    /// `core/next-line`.
+    Qualified,
+    /// `next-line`: leaves out the leading `core` segment of the
+    /// namespace and nothing else (`M-x` shows names this way for now).
+    DropCore,
+}
+
+impl NameDisplay {
+    /// The one function that writes a name: the namespace's segments, then
+    /// `local`, joined by `/`.
+    pub(crate) fn render(self, namespace: Namespace, local: &str) -> String {
+        let path = match self {
+            Self::Qualified => namespace.0,
+            Self::DropCore => namespace.without_core(),
+        };
+        let mut name = String::new();
+        for segment in path {
+            name.push_str(segment);
+            name.push(Namespace::SEPARATOR);
+        }
+        name.push_str(local);
+        name
+    }
+}
+
+/// A qualified name split at its last `/`: the segments of the namespace
+/// and the local part (`<mode>-<cmd>` or `<cmd>`), as a key binding in a
+/// user's config would write it.
+#[cfg(test)]
+pub(crate) fn split_qualified(text: &str) -> Option<(Vec<&str>, &str)> {
+    let (path, local) = text.rsplit_once(Namespace::SEPARATOR)?;
+    let segments: Vec<_> = path.split(Namespace::SEPARATOR).collect();
+    (!local.is_empty() && segments.iter().all(|segment| !segment.is_empty()))
+        .then_some((segments, local))
+}
+
+/// A name in a namespace: what a mode is called.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Name {
+    pub(crate) namespace: Namespace,
+    pub(crate) local: &'static str,
+}
+
+impl Name {
+    pub(crate) const fn new(namespace: Namespace, local: &'static str) -> Self {
+        Self { namespace, local }
+    }
+
+    /// A name in the `core` namespace.
+    pub(crate) const fn core(local: &'static str) -> Self {
+        Self::new(Namespace::CORE, local)
+    }
+
+    pub(crate) fn render(self, display: NameDisplay) -> String {
+        display.render(self.namespace, self.local)
     }
 }
 
 /// What a command is called: the namespace it lives in, the mode whose map
 /// owns it (none for a command in the global map) and its short name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct CommandName {
-    pub(super) namespace: Namespace,
-    pub(super) mode: Option<Mode>,
-    pub(super) short: &'static str,
+pub(crate) struct CommandName {
+    pub(crate) namespace: Namespace,
+    pub(crate) mode: Option<Mode>,
+    pub(crate) short: &'static str,
 }
 
 impl CommandName {
     const fn global(short: &'static str) -> Self {
         Self {
-            namespace: Namespace::GLOBAL,
+            namespace: Namespace::CORE,
             mode: None,
             short,
         }
@@ -254,28 +335,32 @@ impl CommandName {
 
     const fn in_mode(mode: Mode, short: &'static str) -> Self {
         Self {
-            namespace: Namespace::GLOBAL,
+            namespace: Namespace::CORE,
             mode: Some(mode),
             short,
         }
     }
 
+    /// The command that shows a buffer in the major mode `name`: it is
+    /// named as the mode is.
+    pub(crate) const fn of_mode(name: Name) -> Self {
+        Self {
+            namespace: name.namespace,
+            mode: None,
+            short: name.local,
+        }
+    }
+
     /// The name `M-x`, `*help*` and the README show: `<ns>/<mode>-<cmd>`,
-    /// leaving out the namespace when it is the global one and the mode
-    /// when the command is in the global map. The only place that builds
-    /// one.
-    pub(super) fn render(self) -> String {
-        let mut name = String::new();
-        if let Some(namespace) = self.namespace.0 {
-            name.push_str(namespace);
-            name.push(Namespace::SEPARATOR);
+    /// leaving out the mode when the command is in the global map. The
+    /// namespace part is [`NameDisplay::render`]'s.
+    pub(crate) fn render(self, display: NameDisplay) -> String {
+        match self.mode {
+            Some(mode) => {
+                display.render(self.namespace, &format!("{}-{}", mode.stem(), self.short))
+            }
+            None => display.render(self.namespace, self.short),
         }
-        if let Some(mode) = self.mode {
-            name.push_str(mode.stem());
-            name.push('-');
-        }
-        name.push_str(self.short);
-        name
     }
 }
 
@@ -287,7 +372,7 @@ pub(super) enum Scope {
     Override,
     Global,
     /// A major mode's map, named by the mode.
-    Major(&'static str),
+    Major(Name),
     Minor(Mode),
     Context(Context),
 }
@@ -532,7 +617,7 @@ impl Keymap {
 
     /// The name of the innermost active mode: the most specific minor
     /// mode, else the major mode.
-    pub(super) fn innermost_mode(&self) -> Option<&'static str> {
+    pub(super) fn innermost_mode(&self) -> Option<Name> {
         self.active.iter().find_map(|scope| match scope {
             Scope::Minor(mode) => Some(mode.name()),
             Scope::Major(name) => Some(*name),
@@ -719,7 +804,7 @@ impl Command {
             Self::PageDown => "next page",
             Self::HalfPageDown => "half page down",
             Self::HalfPageUp => "half page up",
-            Self::SetMajorMode(mode) => mode.name,
+            Self::SetMajorMode(mode) => mode.name.local,
             Self::LoadTheme => "load theme",
             Self::EnableTheme => "enable theme",
             Self::DisableTheme => "disable theme",
@@ -832,6 +917,45 @@ impl Command {
         Self::LoadTheme,
         Self::EnableTheme,
         Self::DisableTheme,
+        Self::IsearchReverse,
+        Self::LineDown,
+        Self::LineUp,
+        Self::PageDown,
+        Self::HalfPageDown,
+        Self::HalfPageUp,
+        Self::NextSibling,
+        Self::PreviousSibling,
+        Self::UpHeading,
+        Self::NarrowToSubtree,
+        Self::Widen,
+        Self::PopMark,
+    ];
+
+    /// The commands that only their keys run: `M-x` cannot start them
+    /// (they need a key sequence, a picker or a prompt), so it does not
+    /// list them, but each has a name all the same.
+    #[cfg(test)]
+    const KEYED: &'static [Command] = &[
+        Self::CloseFile,
+        Self::Quit,
+        Self::Start,
+        Self::End,
+        Self::EditInEditor,
+        Self::ShowFileMarks,
+        Self::Execute,
+        Self::NextHeading,
+        Self::PreviousHeading,
+        Self::NextItem,
+        Self::PreviousItem,
+        Self::ToggleFold,
+        Self::FoldEntry,
+        Self::UnfoldEntry,
+        Self::MenuNext,
+        Self::MenuPrevious,
+        Self::MenuNextWrap,
+        Self::MenuPreviousWrap,
+        Self::MenuAccept,
+        Self::MenuCancel,
     ];
 
     /// The commands only one minor mode's map binds: their names carry
@@ -859,18 +983,37 @@ impl Command {
         Self::FindFileToggleRoot,
     ];
 
-    /// Every command that has a name: the ones `M-x` offers and the modal
+    /// Every command with a fixed identity, that is every command but the
+    /// major modes: the ones `M-x` offers, the modal ones and the keyed
     /// ones.
+    #[cfg(test)]
+    pub(super) fn all() -> impl Iterator<Item = Self> {
+        Self::EXECUTABLE
+            .iter()
+            .chain(Self::MODAL)
+            .chain(Self::KEYED)
+            .copied()
+    }
+
+    /// The commands `M-x` lists: the ones it can run.
     fn named() -> impl Iterator<Item = Self> {
         Self::EXECUTABLE.iter().chain(Self::MODAL).copied()
     }
 
-    /// The command's identity, as Emacs names a command; a major mode is
-    /// its own name. `None` for a command with no name, as the menu
-    /// commands shared by every picker.
-    pub(super) fn identity(self) -> Option<CommandName> {
+    /// The command's identity, as Emacs names a command (Emacs's own name
+    /// where one exists); a major mode is its own name. Every command has
+    /// one, so no match arm is missing: the compiler checks it.
+    pub(super) fn identity(self) -> CommandName {
         use CommandName as Id;
-        Some(match self {
+        match self {
+            Self::CloseFile => Id::global("kill-buffer"),
+            Self::Quit => Id::global("save-buffers-kill-terminal"),
+            Self::Start => Id::global("beginning-of-buffer"),
+            Self::End => Id::global("end-of-buffer"),
+            Self::EditInEditor => Id::global("open-in-editor"),
+            Self::Execute => Id::global("execute-extended-command"),
+            Self::ShowFileMarks => Id::global("consult-mark"),
+            Self::IsearchReverse => Id::global("isearch-backward"),
             Self::FindDefinition => Id::global("xref-find-definitions"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
@@ -888,10 +1031,34 @@ impl Command {
             Self::FoldChildren => Id::global("fold-children"),
             Self::UnfoldChildren => Id::global("unfold-children"),
             Self::Recenter => Id::global("recenter-top-bottom"),
-            Self::SetMajorMode(mode) => Id::global(mode.name),
             Self::LoadTheme => Id::global("load-theme"),
             Self::EnableTheme => Id::global("enable-theme"),
             Self::DisableTheme => Id::global("disable-theme"),
+            Self::LineDown => Id::global("next-line"),
+            Self::LineUp => Id::global("previous-line"),
+            Self::PageDown => Id::global("scroll-up-command"),
+            Self::HalfPageDown => Id::global("scroll-up-half-command"),
+            Self::HalfPageUp => Id::global("scroll-down-half-command"),
+            Self::NextHeading => Id::global("outline-next-visible-heading"),
+            Self::PreviousHeading => Id::global("outline-previous-visible-heading"),
+            Self::NextItem => Id::global("next-item-or-heading"),
+            Self::PreviousItem => Id::global("previous-item-or-heading"),
+            Self::NextSibling => Id::global("outline-forward-same-level"),
+            Self::PreviousSibling => Id::global("outline-backward-same-level"),
+            Self::UpHeading => Id::global("outline-up-heading"),
+            Self::ToggleFold => Id::global("org-cycle"),
+            Self::FoldEntry => Id::global("outline-hide-entry"),
+            Self::UnfoldEntry => Id::global("outline-show-entry"),
+            Self::NarrowToSubtree => Id::global("org-narrow-to-subtree"),
+            Self::Widen => Id::global("widen"),
+            Self::PopMark => Id::global("pop-to-mark-command"),
+            Self::MenuNext => Id::global("menu-next"),
+            Self::MenuPrevious => Id::global("menu-previous"),
+            Self::MenuNextWrap => Id::global("menu-next-wrapping"),
+            Self::MenuPreviousWrap => Id::global("menu-previous-wrapping"),
+            Self::MenuAccept => Id::global("menu-accept"),
+            Self::MenuCancel => Id::global("menu-cancel"),
+            Self::SetMajorMode(mode) => Id::of_mode(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
@@ -912,14 +1079,7 @@ impl Command {
             Self::FindFileChildDirectory => Id::in_mode(Mode::FindFile, "child-directory"),
             Self::FindFileAnchorDirectory => Id::in_mode(Mode::FindFile, "file-directory"),
             Self::FindFileToggleRoot => Id::in_mode(Mode::FindFile, "toggle-root"),
-            _ => return None,
-        })
-    }
-
-    /// The name `M-x` matches and `*help*` shows, from
-    /// [`CommandName::render`]. `None` for a command without a name.
-    pub(super) fn full_name(self) -> Option<String> {
-        self.identity().map(CommandName::render)
+        }
     }
 
     /// Commands that the window's own key handler carries out from the key
@@ -1310,14 +1470,20 @@ mod tests {
         let map = Keymap::document_defaults();
         for mode in map.minor_modes() {
             let name = mode.name();
-            assert!(name.ends_with("-mode"), "{name}");
+            assert_eq!(name.namespace, Namespace::CORE);
+            assert!(name.local.ends_with("-mode"), "{name:?}");
             assert!(
-                name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'),
-                "{name}"
+                name.local
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b == b'-'),
+                "{name:?}"
             );
-            assert_eq!(format!("{}-mode", mode.stem()), name);
+            assert_eq!(format!("{}-mode", mode.stem()), name.local);
         }
-        assert_eq!(Mode::FindFile.name(), "find-file-mode");
+        assert_eq!(
+            Mode::FindFile.name().render(NameDisplay::Qualified),
+            "core/find-file-mode"
+        );
     }
 
     /// A command that only one minor mode's map binds is named after the
@@ -1349,47 +1515,189 @@ mod tests {
                 let only_here = owners == [mode] && !elsewhere.contains(&command);
                 let id = command.identity();
                 if only_here {
-                    let id = id.unwrap_or_else(|| panic!("{keys}: {command:?} has no name"));
                     assert_eq!(id.mode, Some(mode), "{command:?}");
                     assert!(
-                        id.render().starts_with(&format!("{}-", mode.stem())),
+                        id.render(NameDisplay::DropCore)
+                            .starts_with(&format!("{}-", mode.stem())),
                         "{command:?}"
                     );
                     assert!(mode.commands().any(|listed| listed == command));
                 } else {
-                    assert!(id.is_none_or(|id| id.mode.is_none()), "{command:?}");
+                    assert!(id.mode.is_none(), "{keys}: {command:?}");
                 }
             }
         }
         assert_eq!(
-            Command::FindFileToggleRoot.full_name().as_deref(),
-            Some("find-file-toggle-root")
+            Command::FindFileToggleRoot
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/find-file-toggle-root"
         );
         assert_eq!(
-            Command::FindFileParentDirectory.full_name().as_deref(),
-            Some("find-file-parent-directory")
+            Command::FindFileParentDirectory
+                .identity()
+                .render(NameDisplay::Qualified),
+            "core/find-file-parent-directory"
+        );
+    }
+
+    /// Every command has a name and no two share one; every command the
+    /// default keymap binds, in any scope, is on the list of all commands.
+    #[test]
+    fn every_bound_command_has_a_unique_name() {
+        let names: Vec<(String, Command)> = Command::all()
+            .map(|command| (command.identity().render(NameDisplay::Qualified), command))
+            .collect();
+        for (name, command) in &names {
+            assert!(!name.is_empty(), "{command:?}");
+            assert_eq!(
+                names.iter().filter(|(other, _)| other == name).count(),
+                1,
+                "{name} names two commands"
+            );
+        }
+        let map = Keymap::document_defaults();
+        let mut scopes = vec![Scope::Override, Scope::Global];
+        scopes.extend(
+            crate::mode::MODES
+                .iter()
+                .map(|mode| Scope::Major(mode.name)),
+        );
+        scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
+        let mut bound = 0;
+        for scope in scopes {
+            for (keys, command) in map.bindings(scope) {
+                bound += 1;
+                assert!(
+                    Command::all().any(|listed| listed == command),
+                    "{keys} runs {command:?}, which the list of all commands lacks"
+                );
+            }
+        }
+        assert!(bound > 0);
+    }
+
+    const EXT_SUB: Namespace = Namespace::new(&["ext", "sub"]);
+    const CORE_TEST: Namespace = Namespace::new(&["core", "test"]);
+
+    #[test]
+    fn a_namespace_is_a_path_and_display_drops_only_the_leading_core() {
+        let name = |namespace, mode, short| CommandName {
+            namespace,
+            mode,
+            short,
+        };
+        let core = name(Namespace::CORE, None, "next-line");
+        assert_eq!(core.render(NameDisplay::Qualified), "core/next-line");
+        assert_eq!(core.render(NameDisplay::DropCore), "next-line");
+        let in_mode = name(Namespace::CORE, Some(Mode::FindFile), "toggle-root");
+        assert_eq!(
+            in_mode.render(NameDisplay::Qualified),
+            "core/find-file-toggle-root"
+        );
+        assert_eq!(
+            in_mode.render(NameDisplay::DropCore),
+            "find-file-toggle-root"
+        );
+        // A nested namespace under core keeps its other segments.
+        let nested = name(CORE_TEST, Some(Mode::Tree), "leave");
+        assert_eq!(
+            nested.render(NameDisplay::Qualified),
+            "core/test/tree-leave"
+        );
+        assert_eq!(nested.render(NameDisplay::DropCore), "test/tree-leave");
+        // An extension keeps its root in both displays, and a segment
+        // named core below the root is not the built-in prefix.
+        for namespace in [
+            Namespace::new(&["ext"]),
+            EXT_SUB,
+            Namespace::new(&["ext", "core"]),
+        ] {
+            let shown = name(namespace, None, "next-line");
+            assert_eq!(
+                shown.render(NameDisplay::DropCore),
+                shown.render(NameDisplay::Qualified)
+            );
+        }
+        assert_eq!(
+            name(EXT_SUB, Some(Mode::Xref), "find").render(NameDisplay::DropCore),
+            "ext/sub/xref-find"
+        );
+        // A mode's name renders through the same function.
+        assert_eq!(
+            Name::new(EXT_SUB, "odd-mode").render(NameDisplay::Qualified),
+            "ext/sub/odd-mode"
+        );
+        assert_eq!(
+            Name::core("org-mode").render(NameDisplay::DropCore),
+            "org-mode"
         );
     }
 
     #[test]
-    fn built_in_names_are_plain_and_a_namespace_shows_up_in_front() {
-        let plain = Command::FindDefinition.identity().unwrap();
-        assert_eq!(plain.render(), "xref-find-definitions");
-        assert!(Namespace::GLOBAL
+    fn a_qualified_name_splits_at_its_last_slash() {
+        assert_eq!(
+            split_qualified("core/find-file-toggle-root"),
+            Some((vec!["core"], "find-file-toggle-root"))
+        );
+        assert_eq!(
+            split_qualified("ext/sub/xref-find"),
+            Some((vec!["ext", "sub"], "xref-find"))
+        );
+        for bad in ["next-line", "core/", "/next-line", "core//x", ""] {
+            assert_eq!(split_qualified(bad), None, "{bad}");
+        }
+        // Parsing agrees with rendering for every command.
+        for command in Command::all() {
+            let text = command.identity().render(NameDisplay::Qualified);
+            let (path, local) = split_qualified(&text).unwrap();
+            assert_eq!(path, ["core"], "{text}");
+            assert!(!local.contains('/'), "{text}");
+        }
+    }
+
+    #[test]
+    fn built_ins_are_all_in_core_and_commands_list_by_namespace() {
+        assert!(Namespace::CORE
             .commands()
-            .any(|c| c == Command::FindFileToggleRoot));
-        let extension = Namespace(Some("ext"));
-        let modal = CommandName {
-            namespace: extension,
-            ..Command::FindFileToggleRoot.identity().unwrap()
-        };
-        assert_eq!(modal.render(), "ext/find-file-toggle-root");
-        let global = CommandName {
-            namespace: extension,
-            ..plain
-        };
-        assert_eq!(global.render(), "ext/xref-find-definitions");
-        assert_eq!(extension.commands().count(), 0);
+            .any(|command| command == Command::FindFileToggleRoot));
+        assert_eq!(EXT_SUB.commands().count(), 0);
+        for command in Command::all() {
+            assert_eq!(command.identity().namespace, Namespace::CORE);
+        }
+    }
+
+    /// Key bindings name their commands fully qualified. The tables refer
+    /// to a command by its `Command` variant, a typed reference whose
+    /// identity is the qualified name; this proves that every binding, in
+    /// every scope, renders as `core/...`, so a table cannot bind an
+    /// unqualified or foreign name by accident.
+    #[test]
+    fn every_binding_names_its_command_fully_qualified() {
+        let map = Keymap::document_defaults();
+        let mut scopes = vec![Scope::Override, Scope::Global];
+        scopes.extend(
+            crate::mode::MODES
+                .iter()
+                .map(|mode| Scope::Major(mode.name)),
+        );
+        scopes.extend(map.minor_modes().into_iter().map(Scope::Minor));
+        let mut bindings = 0;
+        for scope in scopes {
+            for (keys, command) in map.bindings(scope) {
+                bindings += 1;
+                let name = command.identity().render(NameDisplay::Qualified);
+                let (path, local) = split_qualified(&name)
+                    .unwrap_or_else(|| panic!("{keys}: {command:?} renders as {name}"));
+                assert_eq!(path, ["core"], "{keys}: {name}");
+                assert!(!local.is_empty(), "{keys}: {name}");
+                // Every map is keyed by qualified names too.
+                if let Scope::Major(mode) = scope {
+                    assert!(mode.render(NameDisplay::Qualified).starts_with("core/"));
+                }
+            }
+        }
+        assert!(bindings > 0);
     }
 
     #[test]

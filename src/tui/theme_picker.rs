@@ -11,10 +11,12 @@
 //! table is interned and comes back with its own generation.
 
 use super::faces::{self, FacesFile, ThemeStack};
+use super::keymap::NameDisplay;
 use super::search_ui::{self, draw_blank_results, draw_prompt, draw_result, SearchSelection};
 use super::{
     canvas::Canvas, first_visible_match, fixed_panel_rows, search_prompt, selection_counter,
-    source_view, App, HeadingMatcher, PanelRows, ScreenSize, SourceView, SEARCH_PROMPT_STYLE,
+    source_view, App, HeadingMatcher, PanelRows, ScreenSize, SourceView, ViewCommand,
+    SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
@@ -30,13 +32,19 @@ pub(super) enum Purpose {
 }
 
 impl Purpose {
-    /// The command's name, as the prompt shows it.
-    fn name(self) -> &'static str {
+    /// The command that opens the picker for this purpose.
+    fn command(self) -> ViewCommand {
         match self {
-            Self::Load => "load-theme",
-            Self::Enable => "enable-theme",
-            Self::Disable => "disable-theme",
+            Self::Load => ViewCommand::LoadTheme,
+            Self::Enable => ViewCommand::EnableTheme,
+            Self::Disable => ViewCommand::DisableTheme,
         }
+    }
+
+    /// The command's name as the prompt shows it: as `M-x` shows names,
+    /// since the picker continues an `M-x` command.
+    fn name(self) -> String {
+        self.command().identity().render(NameDisplay::DropCore)
     }
 }
 

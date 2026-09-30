@@ -22,7 +22,6 @@
 #+title: C103 — Size check on focus
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:

@@ -1,6 +1,5 @@
 #+title: org-view forward sequence
 #+date: 2026-09-28
-#+startup: overview
 
 * Forward priority order
 :PROPERTIES:
@@ -31,7 +30,6 @@ own status index and is outside this order.
 - [[file-rev:de436fb:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
 - [[file-rev:de436fb:notes/C56/index.org][C56]] — Binary exits on first tmux launch.
 - [[file-rev:601e40f:notes/C58/index.org][C58]] — Heading search cuts TODO keywords (after C46).
-- [[file-rev:601e40f:notes/C60/index.org][C60]] — One current-line face while searching (user decision, after C46).
 - [[file-rev:601e40f:notes/C61/index.org][C61]] — Link hover in tmux checks.
 - [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C46).
 - [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.

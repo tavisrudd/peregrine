@@ -22,7 +22,6 @@
 #+title: C117 — Header minor mode and one input pace
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
-#+startup: overview
 
 * Context
 :PROPERTIES:
