@@ -17,19 +17,50 @@ pub(crate) enum Fold {
     /// text before its first child heading, is hidden. Drawn with ` …`.
     /// Org's `content` view and `showNlevels` start headings this way.
     Body,
+    /// The heading line and its own body show; its child headings and
+    /// everything under them are hidden (Emacs's `outline-hide-subtree`
+    /// then `outline-show-entry`). Drawn with ` ↴`. The fold depth
+    /// commands (`f <n>`) fold the headings of the deepest shown level
+    /// this way.
+    Children,
+}
+
+/// What a fold depth shows of the headings above its deepest level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DepthText {
+    /// Headings only: `#+STARTUP: showNlevels` and `overview`, as in Org.
+    /// A shown heading hides its body, and a heading of the deepest shown
+    /// level folds its subtree.
+    Hidden,
+    /// Headings with their text: `f <n>`. A shown heading is open, and a
+    /// heading of the deepest shown level hides only its child headings.
+    Shown,
 }
 
 impl Fold {
-    /// The fold `#+STARTUP: showNlevels` gives a heading of `level` (1 is
-    /// the top) when levels 1 to `shown` show: a heading above level
-    /// `shown` hides its own body, and a heading at or below it folds its
-    /// subtree. `overview` is one level shown.
-    pub(crate) fn at_depth(level: usize, shown: usize) -> Fold {
-        if level < shown {
-            Fold::Body
-        } else {
-            Fold::Subtree
+    /// The fold a heading of `level` (1 is the top) gets when levels 1 to
+    /// `shown` show, `text` saying whether their text shows too;
+    /// `children` is whether headings sit below it. A heading deeper than
+    /// `shown` folds its subtree, so opening its parent shows it folded.
+    /// `None` leaves the heading open.
+    pub(crate) fn at_depth(
+        level: usize,
+        shown: usize,
+        text: DepthText,
+        children: bool,
+    ) -> Option<Fold> {
+        match text {
+            DepthText::Hidden if level < shown => Some(Fold::Body),
+            DepthText::Hidden => Some(Fold::Subtree),
+            DepthText::Shown if level < shown => None,
+            DepthText::Shown if level == shown => children.then_some(Fold::Children),
+            DepthText::Shown => Some(Fold::Subtree),
         }
+    }
+
+    /// Whether the fold hides the headings below its heading.
+    pub(crate) fn hides_headings(self) -> bool {
+        matches!(self, Fold::Subtree | Fold::Children)
     }
 }
 
@@ -47,8 +78,7 @@ impl Folds {
         self.0.get(&offset).copied()
     }
 
-    /// Whether the heading at `offset` hides anything: a subtree or a body
-    /// fold.
+    /// Whether the heading at `offset` has a fold of any kind.
     pub(crate) fn contains(&self, offset: &usize) -> bool {
         self.0.contains_key(offset)
     }
@@ -77,22 +107,27 @@ impl Folds {
     }
 
     /// The folds that show exactly levels 1 to `shown` of `headings`, each
-    /// an offset and a level (1 is the top): [`Fold::at_depth`] for every
-    /// heading. `shown` below 1 counts as 1.
+    /// an offset and a level (1 is the top), in document order:
+    /// [`Fold::at_depth`] for every heading. `shown` below 1 counts as 1.
     pub(crate) fn to_depth(
         headings: impl IntoIterator<Item = (usize, usize)>,
         shown: usize,
+        text: DepthText,
     ) -> Self {
-        Self(
-            headings
-                .into_iter()
-                .map(|(offset, level)| (offset, Fold::at_depth(level, shown.max(1))))
-                .collect(),
-        )
+        let shown = shown.max(1);
+        let mut headings = headings.into_iter().peekable();
+        let mut folds = Self::new();
+        while let Some((offset, level)) = headings.next() {
+            let children = headings.peek().is_some_and(|(_, next)| *next > level);
+            if let Some(fold) = Fold::at_depth(level, shown, text, children) {
+                folds.0.insert(offset, fold);
+            }
+        }
+        folds
     }
 
     /// The deepest level a heading shows at among `headings` (offsets and
-    /// levels, in order): a heading below a subtree-folded heading is
+    /// levels, in order): a heading below a subtree or children fold is
     /// hidden and does not count. 0 without headings.
     pub(crate) fn shown_depth(&self, headings: impl IntoIterator<Item = (usize, usize)>) -> usize {
         let mut hiding: Option<usize> = None;
@@ -103,7 +138,7 @@ impl Folds {
             }
             hiding = None;
             deepest = deepest.max(level);
-            if self.get(offset) == Some(Fold::Subtree) {
+            if self.get(offset).is_some_and(Fold::hides_headings) {
                 hiding = Some(level);
             }
         }
@@ -112,9 +147,9 @@ impl Folds {
 
     /// `RET`, `Left` and `Right` on a heading: `Some(true)` folds its
     /// subtree, `Some(false)` opens it, and `None` toggles: a heading with
-    /// either fold opens, an open one folds its subtree. A body fold counts
-    /// as folded, as Emacs's `org-cycle` reads a heading whose body is
-    /// hidden. Whether the folds changed.
+    /// any fold opens fully, an open one folds its subtree. A body or
+    /// children fold counts as folded, as Emacs's `org-cycle` reads a
+    /// heading with anything hidden. Whether the folds changed.
     pub(crate) fn toggle(&mut self, offset: usize, fold: Option<bool>) -> bool {
         let fold = fold.unwrap_or(!self.contains(&offset));
         self.set(offset, fold.then_some(Fold::Subtree))
@@ -122,13 +157,14 @@ impl Folds {
 
     /// Show a heading line and, when `own_body`, the heading's own body:
     /// what it takes to reveal a match in the heading's body (`own_body`)
-    /// or in a heading below it. Only a subtree fold hides the headings
-    /// below, and only the innermost heading's body holds the match.
-    /// Whether the folds changed.
+    /// or in a heading below it. A subtree fold hides both, a children fold
+    /// only the headings below, and a body fold only the body. Whether the
+    /// folds changed.
     pub(crate) fn reveal(&mut self, offset: usize, own_body: bool) -> bool {
         match self.get(offset) {
             Some(Fold::Subtree) => self.remove(&offset),
             Some(Fold::Body) if own_body => self.remove(&offset),
+            Some(Fold::Children) if !own_body => self.remove(&offset),
             _ => false,
         }
     }
@@ -206,7 +242,7 @@ impl Extend<usize> for Folds {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fold, Folds};
+    use super::{DepthText, Fold, Folds};
 
     #[test]
     fn toggle_treats_a_body_fold_as_folded() {
@@ -238,25 +274,59 @@ mod tests {
     #[test]
     fn to_depth_folds_bodies_above_the_level_and_subtrees_from_it() {
         let headings = [(0, 1), (10, 2), (20, 3), (30, 1)];
-        let folds = Folds::to_depth(headings, 2);
+        let folds = Folds::to_depth(headings, 2, DepthText::Hidden);
         assert_eq!(folds.get(0), Some(Fold::Body));
         assert_eq!(folds.get(10), Some(Fold::Subtree));
         assert_eq!(folds.get(20), Some(Fold::Subtree));
         assert_eq!(folds.get(30), Some(Fold::Body));
         // 0 and 1 both show the top level only.
-        assert_eq!(Folds::to_depth(headings, 0), Folds::to_depth(headings, 1));
-        assert_eq!(Folds::to_depth(headings, 1).get(0), Some(Fold::Subtree));
+        let hidden = |shown| Folds::to_depth(headings, shown, DepthText::Hidden);
+        assert_eq!(hidden(0), hidden(1));
+        assert_eq!(hidden(1).get(0), Some(Fold::Subtree));
+    }
+
+    #[test]
+    fn to_depth_with_text_opens_levels_above_and_hides_children_at_it() {
+        let headings = [(0, 1), (10, 2), (20, 3), (30, 1), (40, 2)];
+        let shown = |shown| Folds::to_depth(headings, shown, DepthText::Shown);
+        let folds = shown(2);
+        assert_eq!(folds.get(0), None);
+        assert_eq!(folds.get(10), Some(Fold::Children));
+        assert_eq!(folds.get(20), Some(Fold::Subtree));
+        assert_eq!(folds.get(30), None);
+        // A heading without children at the level has nothing to hide.
+        assert_eq!(folds.get(40), None);
+        assert_eq!(shown(1).get(0), Some(Fold::Children));
+        assert_eq!(shown(1).get(30), Some(Fold::Children));
+        // The deepest level shows everything.
+        assert!(shown(3).is_empty());
     }
 
     #[test]
     fn shown_depth_skips_headings_under_a_subtree_fold() {
         let headings = [(0, 1), (10, 2), (20, 3), (30, 1)];
+        let depth = |shown, text| Folds::to_depth(headings, shown, text).shown_depth(headings);
         assert_eq!(Folds::new().shown_depth(headings), 3);
-        assert_eq!(Folds::to_depth(headings, 2).shown_depth(headings), 2);
-        assert_eq!(Folds::to_depth(headings, 1).shown_depth(headings), 1);
+        assert_eq!(depth(2, DepthText::Hidden), 2);
+        assert_eq!(depth(1, DepthText::Hidden), 1);
+        assert_eq!(depth(2, DepthText::Shown), 2);
+        assert_eq!(depth(1, DepthText::Shown), 1);
         // A body fold hides no heading.
         assert_eq!(Folds::from([10]).shown_depth(headings), 2);
         assert_eq!(Folds::new().shown_depth([]), 0);
+    }
+
+    #[test]
+    fn a_children_fold_opens_on_toggle_and_for_a_match_below_it() {
+        let mut folds = Folds::new();
+        folds.set(4, Some(Fold::Children));
+        assert!(folds.toggle(4, None));
+        assert!(folds.is_empty());
+        folds.set(4, Some(Fold::Children));
+        // A match in its own body is already shown.
+        assert!(!folds.reveal(4, true));
+        assert!(folds.reveal(4, false));
+        assert!(folds.is_empty());
     }
 
     #[test]
