@@ -333,6 +333,7 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-fold-levels>> Fold depth is set by an =f= prefix: =f <n>=
   shows headline levels 1 to =n= exactly, =f <arrow>= one level more or
   less (decided 2026-09-29, card C168); =RET= stays a two-way toggle.
+  Status: done in card C168.
 - <<decision-help-buffer>> Help is a =*help*= buffer, not an overlay
   (decided 2026-09-29). An overlay over the current window hides on any
   movement, cannot scroll, and leaves the header showing the outline of the

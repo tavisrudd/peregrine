@@ -364,17 +364,18 @@ pub(crate) fn startup_visibility(source: &str) -> StartupVisibility {
             _ => {}
         }
     }
-    let file_fold = |level: usize| match startup {
-        Startup::ShowAll | Startup::Everything => None,
-        Startup::Overview => Some(Fold::Subtree),
-        Startup::Content => Some(Fold::Body),
-        Startup::Levels(shown) if level < shown => Some(Fold::Body),
-        Startup::Levels(_) => Some(Fold::Subtree),
+    let mut folds = match startup {
+        Startup::ShowAll | Startup::Everything => Folds::new(),
+        Startup::Overview => Folds::to_depth(headings.iter().map(|h| (h.0, h.1)), 1),
+        Startup::Content => {
+            let mut folds = Folds::new();
+            for heading in &headings {
+                folds.set(heading.0, Some(Fold::Body));
+            }
+            folds
+        }
+        Startup::Levels(shown) => Folds::to_depth(headings.iter().map(|h| (h.0, h.1)), shown),
     };
-    let mut folds = Folds::new();
-    for &(offset, level, _) in &headings {
-        folds.set(offset, file_fold(level));
-    }
     if startup != Startup::Everything {
         for (index, &(offset, level, visibility)) in headings.iter().enumerate() {
             let Some(visibility) = visibility else {

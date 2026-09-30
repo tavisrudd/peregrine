@@ -299,6 +299,9 @@ list, and the matched text is highlighted in the buffer.
 | `Left`, `Right` | Fold and unfold the heading at point                                    |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                     |
+| `f 1`, `f 2` .. | Show headline levels 1 to the digit (`f 0` is `f 1`)                    |
+| `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)              |
+| `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)           |
 
 `M-<right>` folds every heading below the heading at point, so it shows only
 its direct children, each collapsed; `M-<left>` unfolds every heading below it,
@@ -306,6 +309,18 @@ at every depth. On a top-level heading with no children, or above the first
 heading, both apply to every heading in the document (in the
 narrowed subtree when narrowed). In source files they do the same with the
 nested symbols of the tree-sitter outline.
+
+`f` followed by a digit sets the buffer's fold depth in an Org or Markdown
+buffer, `*log*` and `*help*`, as `#+STARTUP: shownlevels` does when the file
+opens: `f 3` shows the headings of levels 1 to 3, hides the bodies above level
+3 and folds the level 3 headings. `f 0` and `f 1` show the top-level headings
+only. `f <right>` and `f <up>` show one more level than now, and `f <left>`
+and `f <down>` one less. The current depth is the deepest level shown, so a
+heading inside a folded subtree does not count; one more stops at the deepest
+heading, and one less stops at the top level. In a narrowed subtree its top
+heading is level 1, and headings outside it keep their folds. Pausing after
+`f` shows these keys. Source files keep their own symbol folds, which have no
+levels, so `f` is not bound there.
 
 A folded heading ends in `⤷`: its body and every heading below it are hidden.
 A heading ending in `…` has only its body hidden, the text before its first

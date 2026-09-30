@@ -100,6 +100,9 @@ const AREAS: &[Area] = &[
             Command::UnfoldEntry,
             Command::FoldChildren,
             Command::UnfoldChildren,
+            Command::FoldLevel(1),
+            Command::FoldMoreLevels,
+            Command::FoldFewerLevels,
             Command::ToggleTree,
             Command::CancelTree,
             Command::NarrowToSubtree,
@@ -206,7 +209,10 @@ struct Row {
 
 impl Row {
     fn add(rows: &mut Vec<Row>, command: Command, keys: String, minor: Option<Mode>) {
-        let index = match rows.iter().position(|row| row.command == command) {
+        let index = match rows
+            .iter()
+            .position(|row| row.command.is_same_command(command))
+        {
             Some(index) => index,
             None => {
                 rows.push(Row {
@@ -256,7 +262,7 @@ fn area_order(command: Command) -> usize {
     AREAS
         .iter()
         .flat_map(Area::listed)
-        .position(|listed| listed == command)
+        .position(|listed| listed.is_same_command(command))
         .unwrap_or(usize::MAX)
 }
 
@@ -337,7 +343,11 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
     for row in rows {
         let slot = AREAS
             .iter()
-            .position(|area| area.listed().contains(&row.command))
+            .position(|area| {
+                area.listed()
+                    .iter()
+                    .any(|listed| listed.is_same_command(row.command))
+            })
             .unwrap_or(AREAS.len() - 1);
         areas[slot].1.push(row);
     }
@@ -349,7 +359,9 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> String {
         let mut node = OrgNode::new(None, area.title);
         node.body.push(OrgBlock::Paragraph(vec![area.intro.into()]));
         node.body.push(table(rows.into_iter().map(|row| {
-            let in_buffer = in_buffer.contains(&row.command);
+            let in_buffer = in_buffer
+                .iter()
+                .any(|listed| listed.is_same_command(row.command));
             row.cells(in_buffer)
         })));
         nodes.push(node);
@@ -578,7 +590,10 @@ mod tests {
         for scope in scopes {
             for (keys, command) in keymap.bindings(scope) {
                 assert!(
-                    AREAS.iter().any(|area| area.listed().contains(&command)),
+                    AREAS.iter().any(|area| area
+                        .listed()
+                        .iter()
+                        .any(|listed| listed.is_same_command(command))),
                     "{keys} runs {command:?}, which no area lists"
                 );
             }

@@ -334,6 +334,20 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("<left>", Command::FoldEntry),
     ("<right>", Command::UnfoldEntry),
     ("d", Command::ToggleDrawers),
+    ("f 0", Command::FoldLevel(0)),
+    ("f 1", Command::FoldLevel(1)),
+    ("f 2", Command::FoldLevel(2)),
+    ("f 3", Command::FoldLevel(3)),
+    ("f 4", Command::FoldLevel(4)),
+    ("f 5", Command::FoldLevel(5)),
+    ("f 6", Command::FoldLevel(6)),
+    ("f 7", Command::FoldLevel(7)),
+    ("f 8", Command::FoldLevel(8)),
+    ("f 9", Command::FoldLevel(9)),
+    ("f <right>", Command::FoldMoreLevels),
+    ("f <up>", Command::FoldMoreLevels),
+    ("f <left>", Command::FoldFewerLevels),
+    ("f <down>", Command::FoldFewerLevels),
 ];
 
 /// `*log*` and `*help*` close like a menu, besides `q`.
