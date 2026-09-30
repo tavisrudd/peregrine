@@ -1466,8 +1466,17 @@
       "last": 174,
       "purpose": "Wrapped Markdown quote lines lose their prefix",
       "sequence": 163
+    },
+    {
+      "count": 1,
+      "first": 175,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 175,
+      "purpose": "pane-shot draws emoji rows too wide",
+      "sequence": 164
     }
   ],
-  "next_id": 175,
+  "next_id": 176,
   "schema": "codex-task-id-allocations-v1"
 }
