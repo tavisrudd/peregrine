@@ -18,7 +18,7 @@ use crossterm::{
     terminal,
 };
 use orgize::SyntaxKind;
-use regex::{Regex, RegexBuilder};
+use regex::Regex;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     io::{self, IsTerminal},
@@ -49,6 +49,7 @@ mod mark_picker;
 pub(crate) mod message_log;
 mod motion;
 mod navigation;
+mod orderless;
 mod overlay;
 mod panic_report;
 mod presenter;
@@ -87,6 +88,7 @@ use motion::{
     OutlineMotion, PointMotion, RecenterCycle, WindowRows,
 };
 use navigation::{Navigation, PendingVisit, Return, SourceLink};
+use orderless::Orderless;
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
@@ -436,78 +438,6 @@ struct OutlineItem {
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
     id: Option<String>,
-}
-
-// Orderless components are independent: each may match literally, as a
-// regular expression, or as word prefixes. Keep this confined to the outline
-// picker; incremental text search retains its ordered substring behavior.
-struct HeadingMatcher {
-    components: Vec<Vec<Regex>>,
-}
-
-impl HeadingMatcher {
-    fn new(query: &str) -> Self {
-        let components = query
-            .split_whitespace()
-            .map(|component| {
-                let mut styles = Vec::new();
-                let literal = regex::escape(component);
-                for pattern in std::iter::once(literal.as_str())
-                    .chain((literal != component).then_some(component))
-                {
-                    if let Ok(regex) = RegexBuilder::new(pattern).case_insensitive(true).build() {
-                        styles.push(regex);
-                    }
-                }
-                // Match Orderless' word-ending split: punctuation stays with
-                // the following piece, and every piece begins at a boundary.
-                let mut prefixes = Vec::new();
-                let mut start = 0;
-                let chars: Vec<_> = component.char_indices().collect();
-                for pair in chars.windows(2) {
-                    if pair[0].1.is_alphanumeric() && !pair[1].1.is_alphanumeric() {
-                        prefixes.push(&component[start..pair[1].0]);
-                        start = pair[1].0;
-                    }
-                }
-                prefixes.push(&component[start..]);
-                if prefixes.len() > 1 {
-                    let pattern = prefixes
-                        .into_iter()
-                        .map(|part| format!(r"\b{}", regex::escape(part)))
-                        .collect::<Vec<_>>()
-                        .join(".*");
-                    if let Ok(regex) = RegexBuilder::new(&pattern).case_insensitive(true).build() {
-                        styles.push(regex);
-                    }
-                }
-                styles
-            })
-            .collect();
-        Self { components }
-    }
-
-    fn ranges(&self, text: &str) -> Option<Vec<(usize, usize)>> {
-        let mut ranges = Vec::new();
-        for styles in &self.components {
-            let style = styles.iter().find(|style| style.is_match(text))?;
-            for found in style.find_iter(text) {
-                if found.start() < found.end() {
-                    ranges.push((
-                        text[..found.start()].chars().count(),
-                        text[..found.end()].chars().count(),
-                    ));
-                }
-            }
-        }
-        Some(ranges)
-    }
-
-    fn matches(&self, text: &str) -> bool {
-        self.components
-            .iter()
-            .all(|styles| styles.iter().any(|style| style.is_match(text)))
-    }
 }
 
 #[derive(Clone)]
@@ -1741,9 +1671,9 @@ impl App {
         let Some(tree) = self.tree_cache.as_mut() else {
             return;
         };
-        let matcher = HeadingMatcher::new(&search.query);
+        let matcher = Orderless::new(&search.query);
         search.matches = (tree.range_start..tree.range_end)
-            .filter(|index| matcher.ranges(&strip_ansi(&tree.lines[*index])).is_some())
+            .filter(|index| matcher.matches(&strip_ansi(&tree.lines[*index])))
             .collect();
         // The first match in the search direction from the selection.
         search.selected = if search.direction < 0 {
@@ -2034,7 +1964,7 @@ impl App {
             }
             InitialTarget::Jump(JumpTarget::Heading(query)) => {
                 let (depth, text) = heading_target(query).map_err(&invalid)?;
-                let matcher = HeadingMatcher::new(text);
+                let matcher = Orderless::new(text);
                 let offset = self
                     .outline
                     .iter()
@@ -2049,9 +1979,9 @@ impl App {
                             |keyword| format!("{own_heading} {keyword}"),
                         );
                         matcher.matches(if depth.is_some() {
-                            &own_heading
+                            own_heading.as_str()
                         } else {
-                            &item.path
+                            item.path.as_str()
                         })
                     })
                     .map(|item| item.offset)
@@ -3042,6 +2972,7 @@ impl App {
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
         }
+        let matcher = Orderless::new(query);
         let mut headings = self.full_view.headings.iter().peekable();
         let mut ancestors: Vec<&HeadingRow> = Vec::new();
         for (row, line) in self.full_plain_lines.iter().enumerate() {
@@ -3055,7 +2986,7 @@ impl App {
                 }
                 ancestors.push(heading);
             }
-            if match_ranges(line, query).is_some() {
+            if matcher.matches(line.as_str()) {
                 for heading in &ancestors {
                     if heading.row < row {
                         self.folded.remove(&heading.offset);
@@ -3709,12 +3640,14 @@ impl App {
             return Vec::new();
         }
         let (start, end) = self.content_range();
+        let matcher = Orderless::new(query);
         self.plain_lines
             .iter()
             .enumerate()
             .take(end)
             .skip(start)
-            .filter_map(|(row, line)| match_ranges(line, query).map(|_| row))
+            .filter(|(_, line)| matcher.matches(line.as_str()))
+            .map(|(row, _)| row)
             .collect()
     }
 
@@ -3739,12 +3672,13 @@ impl App {
             SearchMode::Lines if query.is_empty() => Vec::new(),
             SearchMode::Lines => self.matches(query),
             SearchMode::Headings => {
-                let matcher = HeadingMatcher::new(query);
+                let matcher = Orderless::new(query);
                 self.outline
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| self.outline_item_in_narrowing(*index))
-                    .filter_map(|(index, item)| matcher.ranges(&item.path).map(|_| index))
+                    .filter(|(_, item)| matcher.matches(item.path.as_str()))
+                    .map(|(index, _)| index)
                     .collect()
             }
         }
@@ -4535,13 +4469,15 @@ impl App {
         } else {
             self.active_query().to_owned()
         };
+        // One matcher per frame, not one per row.
+        let query_matcher = Orderless::new(&query);
         if self.tree_only() {
             let tree = self.tree_cache.as_ref().unwrap();
             let tree_search = self.tree_search().filter(|_| !external_menu);
             // One matcher per frame, not one per row.
             let matcher = tree_search
                 .filter(|search| !search.query.is_empty())
-                .map(|search| HeadingMatcher::new(&search.query));
+                .map(|search| Orderless::new(&search.query));
             let tree_line =
                 CurrentLineFrame::always(CurrentLineOptions::TREE, tree_search.is_some());
             for screen_row in 0..viewport {
@@ -4555,7 +4491,7 @@ impl App {
                 let y = screen_row + body_start;
                 canvas.text_mapped(y, 0, content, content_width);
                 if let Some(matcher) = &matcher {
-                    let ranges = matcher.ranges(&strip_ansi(content)).unwrap_or_default();
+                    let ranges = matcher.ranges(&strip_ansi(content));
                     canvas.patch_chars(y, &ranges, match_patch(row == tree.cursor));
                 }
                 if row == tree.cursor {
@@ -4616,7 +4552,7 @@ impl App {
                         self.lines[row].as_str()
                     };
                     let matches = if line_search {
-                        query_ranges(&strip_ansi(text), &query)
+                        query_matcher.ranges(&strip_ansi(text))
                     } else {
                         Vec::new()
                     };
@@ -4675,8 +4611,7 @@ impl App {
             draw_prompt(canvas, search_panel.prompt, &prompt, cols);
             let rows = self.search_rows();
             let first = first_visible_match(search.matches.len(), search.selected, rows);
-            let heading_matcher =
-                (search.mode == SearchMode::Headings).then(|| HeadingMatcher::new(&search.query));
+            let result_matcher = Orderless::new(&search.query);
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
                 let y = search_panel.results + screen_row;
                 let candidate = search.matches[index];
@@ -4698,10 +4633,7 @@ impl App {
                         )
                     };
                     let content = format!("{path}{}{badge}", " ".repeat(padding));
-                    let ranges = heading_matcher
-                        .as_ref()
-                        .and_then(|matcher| matcher.ranges(&strip_ansi(&content)))
-                        .unwrap_or_default();
+                    let ranges = result_matcher.ranges(&strip_ansi(&content));
                     draw_result(canvas, y, &content, content_width, current, &ranges);
                     continue;
                 }
@@ -4726,7 +4658,7 @@ impl App {
                     y,
                     &indicator,
                     &self.lines[candidate],
-                    &search.query,
+                    &result_matcher,
                     content_width,
                     current,
                 );
@@ -5710,7 +5642,7 @@ pub(super) fn complete_search_word(
         return None;
     }
     let token: String = chars[start..end].iter().collect();
-    let (found, after) = *match_ranges(content, &token)?.first()?;
+    let (found, after) = *Orderless::new(&token).ranges(content).first()?;
     let content_chars: Vec<char> = content.chars().collect();
     let mut word_start = found;
     while word_start > 0 && is_word_char(content_chars[word_start - 1]) {
@@ -5742,59 +5674,6 @@ fn search_prompt(query: &str, cursor: usize) -> String {
         current,
         &query[end..]
     )
-}
-
-/// The character ranges of `plain` an incremental search for `query`
-/// highlights: every occurrence of each of its words, when the line matches
-/// the whole query.
-fn query_ranges(plain: &str, query: &str) -> Vec<(usize, usize)> {
-    if query.is_empty() {
-        return Vec::new();
-    }
-    let Some(mut ranges) = match_ranges(plain, query) else {
-        return Vec::new();
-    };
-    let mut folded = Vec::new();
-    let mut positions = Vec::new();
-    for (index, ch) in plain.chars().enumerate() {
-        for lower in ch.to_lowercase() {
-            folded.push(lower);
-            positions.push(index);
-        }
-    }
-    for token in query.split_whitespace() {
-        let needle: Vec<char> = token.chars().flat_map(char::to_lowercase).collect();
-        for (index, window) in folded.windows(needle.len()).enumerate() {
-            if window == needle {
-                ranges.push((positions[index], positions[index + needle.len() - 1] + 1));
-            }
-        }
-    }
-    ranges
-}
-
-fn match_ranges(line: &str, query: &str) -> Option<Vec<(usize, usize)>> {
-    let mut folded = Vec::new();
-    let mut source_positions = Vec::new();
-    for (index, ch) in line.chars().enumerate() {
-        for lower in ch.to_lowercase() {
-            folded.push(lower);
-            source_positions.push(index);
-        }
-    }
-    let mut ranges = Vec::new();
-    let mut offset = 0;
-    for token in query.split_whitespace() {
-        let needle: Vec<char> = token.chars().flat_map(char::to_lowercase).collect();
-        let found = folded[offset..]
-            .windows(needle.len())
-            .position(|window| window == needle)?;
-        let start = offset + found;
-        let end = start + needle.len();
-        ranges.push((source_positions[start], source_positions[end - 1] + 1));
-        offset = end;
-    }
-    Some(ranges)
 }
 
 fn clip_outline_path(path: &str, max_width: usize) -> String {
@@ -6591,7 +6470,7 @@ fn property_source_section<'a>(
 fn heading_source_section<'a>(source: &'a str, query: &str) -> io::Result<&'a str> {
     let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
     let (depth, text) = heading_target(query).map_err(&invalid)?;
-    let matcher = HeadingMatcher::new(text);
+    let matcher = Orderless::new(text);
     let mut parents: Vec<(usize, &str)> = Vec::new();
     let mut selected: Option<(usize, usize)> = None;
     for line in crate::org_scan::lines(source) {
@@ -9835,10 +9714,9 @@ mod tests {
     use super::{
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
         first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
-        line_search_result_rows, link_target_needle, match_ranges, parse_jump, print_tree,
-        print_zoomed_contents, stage_ends, strip_ansi, App, Canvas, HeadingMatcher, InitialTarget,
-        JumpTarget, LinkPulse, PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp,
-        WordCase, HEADER_ROWS,
+        line_search_result_rows, link_target_needle, parse_jump, print_tree, print_zoomed_contents,
+        stage_ends, strip_ansi, App, Canvas, InitialTarget, JumpTarget, LinkPulse, Orderless,
+        PageRamp, ScrollBurst, SearchMode, ViewportPreview, WheelRamp, WordCase, HEADER_ROWS,
     };
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
     use crate::tui::motion::{OutlineMotion, PointMotion};
@@ -12117,15 +11995,29 @@ mod tests {
             app.search_candidates(SearchMode::Headings, "xx yy"),
             vec![0, 1]
         );
-        assert!(app
-            .search_candidates(SearchMode::Lines, "yy TODO xx")
-            .is_empty());
-        let matcher = HeadingMatcher::new("TODO x. yy");
-        let ranges = matcher.ranges("xx yy TODO").unwrap();
-        assert_eq!(ranges.len(), 3);
-        assert!(HeadingMatcher::new("zz xx").ranges("xx yy TODO").is_none());
-        assert!(HeadingMatcher::new("fo-ba").ranges("foo-bar").is_some());
-        assert!(HeadingMatcher::new("fo-ba").ranges("foo qux bar").is_none());
+        assert_eq!(
+            app.search_candidates(SearchMode::Lines, "yy TODO xx"),
+            vec![0]
+        );
+        for (query, expected) in [
+            ("xx !only", vec![0, 1]),
+            ("^xx todo", vec![0, 2]),
+            ("^todo", vec![]),
+            (",yxd", vec![1]),
+            ("~yyt", vec![0]),
+            ("&todo", vec![0, 1, 2]),
+        ] {
+            assert_eq!(
+                app.search_candidates(SearchMode::Headings, query),
+                expected,
+                "{query}"
+            );
+        }
+        let matcher = Orderless::new("TODO x. yy");
+        assert_eq!(matcher.ranges("xx yy TODO").len(), 3);
+        assert!(!Orderless::new("zz xx").matches("xx yy TODO"));
+        assert!(Orderless::new("fo-ba").matches("foo-bar"));
+        assert!(!Orderless::new("fo-ba").matches("foo qux bar"));
     }
 
     #[test]
@@ -13612,13 +13504,14 @@ mod tests {
     }
 
     #[test]
-    fn swiper_matches_ordered_words_and_unicode_case() {
-        assert_eq!(
-            match_ranges("One banana again", "ban aga").unwrap().len(),
-            2
-        );
-        assert!(match_ranges("One banana again", "aga ban").is_none());
-        assert_eq!(match_ranges("İstanbul", "i").unwrap()[0], (0, 1));
+    fn line_search_matches_words_in_any_order_and_unicode_case() {
+        let app = App::new("One banana again\n\nİstanbul\n", Path::new("x.org"), 80, 24);
+        assert_eq!(app.matches("ban aga"), vec![0]);
+        assert_eq!(app.matches("aga ban"), vec![0]);
+        assert_eq!(app.matches("i"), vec![0, 2]);
+        assert_eq!(app.matches("!ban i"), vec![2]);
+        assert_eq!(app.matches("^one"), vec![0]);
+        assert_eq!(app.matches("^ban"), Vec::<usize>::new());
     }
 
     #[test]

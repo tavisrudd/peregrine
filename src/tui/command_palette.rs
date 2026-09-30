@@ -2,12 +2,13 @@
 
 use super::help::keys_of;
 use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
+use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
 use super::{
     canvas::Canvas,
     fixed_panel_rows, search_prompt,
     search_ui::{draw_prompt, draw_result},
-    selection_counter, App, HeadingMatcher, PanelRows, ScreenSize, SourceView, ViewCommand,
+    selection_counter, App, Orderless, PanelRows, ScreenSize, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
@@ -111,17 +112,20 @@ impl CommandPalette {
     }
 
     pub(super) fn refresh(&mut self) {
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         self.matches = self
             .entries
             .iter()
             .enumerate()
             .filter_map(|(index, entry)| {
+                // The name as shown and as qualified (`core/` still matches);
+                // the doc string only for `&` components.
+                let text = format!("{} {}", entry.name, entry.qualified);
                 matcher
-                    .matches(&format!(
-                        "{} {} {}",
-                        entry.name, entry.qualified, entry.detail
-                    ))
+                    .matches(Candidate {
+                        text: &text,
+                        annotation: Some(entry.detail),
+                    })
                     .then_some(index)
             })
             .collect();
@@ -223,7 +227,7 @@ impl CommandPalette {
         );
         draw_prompt(canvas, panel.prompt, &prompt, width);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         let keys = self
             .entries
             .iter()
@@ -238,27 +242,18 @@ impl CommandPalette {
             .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &self.entries[index];
-            let (plain, label) = if width < 56 {
-                (
-                    format!("{:<keys$}  {}", entry.binding, entry.name),
-                    format!(
-                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
-                        entry.binding, entry.name
-                    ),
+            let label = if width < 56 {
+                format!(
+                    "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
+                    entry.binding, entry.name
                 )
             } else {
-                (
-                    format!(
-                        "{:<keys$}  {:<names$}  {}",
-                        entry.binding, entry.name, entry.detail
-                    ),
-                    format!(
-                        "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<names$}  {}{}\x1b[0m",
-                        entry.binding,
-                        entry.name,
-                        super::faces::COMPLETIONS_ANNOTATIONS,
-                        entry.detail
-                    ),
+                format!(
+                    "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {:<names$}  {}{}\x1b[0m",
+                    entry.binding,
+                    entry.name,
+                    super::faces::COMPLETIONS_ANNOTATIONS,
+                    entry.detail
                 )
             };
             draw_result(
@@ -267,7 +262,7 @@ impl CommandPalette {
                 &label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
-                &matcher.ranges(&plain).unwrap_or_default(),
+                &matcher.ranges_from(&entry.name, keys + 2),
             );
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
@@ -307,13 +302,13 @@ mod tests {
         let mut view = None;
         let mut palette = palette_for(&ORG_MODE);
         palette.adjust_viewport(&mut app, &mut view, 24);
-        for ch in "log".chars() {
+        for ch in "&log".chars() {
             assert_eq!(
                 palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24),
                 Action::Keep
             );
         }
-        assert_eq!(palette.query, "log");
+        assert_eq!(palette.query, "&log");
         assert_eq!(
             palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
             Action::Run(ViewCommand::ShowLog)
@@ -327,6 +322,34 @@ mod tests {
             Action::Cancel
         );
         assert_eq!(app.picker_rows, None);
+    }
+
+    #[test]
+    fn descriptions_match_only_with_an_ampersand() {
+        let mut palette = palette_for(&ORG_MODE);
+        palette.query = "log".to_owned();
+        palette.refresh();
+        assert!(palette.matches.iter().all(|index| {
+            let entry = &palette.entries[*index];
+            format!("{} {}", entry.name, entry.qualified).contains("log")
+        }));
+        assert!(!palette
+            .matches
+            .iter()
+            .any(|index| palette.entries[*index].command == ViewCommand::ShowLog));
+        palette.query = "&log".to_owned();
+        palette.refresh();
+        assert!(palette
+            .matches
+            .iter()
+            .any(|index| palette.entries[*index].command == ViewCommand::ShowLog));
+        // The qualified name still matches as a name.
+        palette.query = "core/messages".to_owned();
+        palette.refresh();
+        assert_eq!(palette.selected_command(), Some(ViewCommand::ShowLog));
+        palette.query = "!messages ^mes".to_owned();
+        palette.refresh();
+        assert_eq!(palette.match_count(), 0);
     }
 
     #[test]

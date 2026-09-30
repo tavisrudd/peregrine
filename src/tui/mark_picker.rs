@@ -9,6 +9,7 @@
 //! it. `r` lists every mark and `g m` only the buffer's: one list, one
 //! filter, and the same accept for both.
 
+use super::orderless::Candidate;
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
@@ -21,7 +22,7 @@ use super::{
         PageStep, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
-    FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
+    FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
 };
 use crate::{
     document::OutlineDocument,
@@ -178,8 +179,9 @@ impl MarkLabel {
         label
     }
 
-    fn searchable(&self) -> String {
-        format!("{}  {}  {}", self.location, self.line, self.context)
+    /// What the row shows beside the line: its location and context.
+    fn annotation(&self) -> String {
+        format!("{}  {}", self.location, self.context)
     }
 }
 
@@ -774,11 +776,17 @@ impl MarkPicker {
     }
 
     pub(super) fn refresh(&mut self) {
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         self.matches = (0..self.candidates.len())
             .rev()
             .filter(|index| {
-                self.in_scope[*index] && matcher.matches(&self.labels[*index].searchable())
+                self.in_scope[*index] && {
+                    let label = &self.labels[*index];
+                    matcher.matches(Candidate {
+                        text: &label.line,
+                        annotation: Some(&label.annotation()),
+                    })
+                }
             })
             .collect();
         self.selected = 0;
@@ -801,7 +809,7 @@ impl MarkPicker {
                 label.colored = None;
             }
         }
-        let matcher = HeadingMatcher::new(&self.query);
+        let matcher = Orderless::new(&self.query);
         let single_file = self.matches.first().is_some_and(|first| {
             self.matches
                 .iter()
@@ -843,8 +851,8 @@ impl MarkPicker {
             } else {
                 format!("{note}{location}\x1b[0m  {colored_line}")
             };
-            let plain = strip_ansi(&colored);
-            let ranges = matcher.ranges(&plain).unwrap_or_default();
+            let ranges =
+                matcher.ranges_from(&strip_ansi(colored_line), location.chars().count() + 2);
             draw_result(
                 canvas,
                 panel.results + screen_row,

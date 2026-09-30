@@ -2672,6 +2672,22 @@ mod tests {
         assert!(rows[2].contains("Gamma"), "{rows:?}");
         assert!(!rows.iter().any(|row| row.contains("item_")), "{rows:?}");
 
+        // The line is the text; the location and context are annotations,
+        // matched only by `&`.
+        let matched = |picker: &mut crate::tui::mark_picker::MarkPicker, query: &str| {
+            picker.query = query.to_owned();
+            picker.refresh();
+            picker.matches.len()
+        };
+        assert_eq!(matched(&mut picker, "gamma"), 1);
+        assert_eq!(matched(&mut picker, "a.org"), 0);
+        assert_eq!(matched(&mut picker, "&a.org"), 2);
+        assert_eq!(matched(&mut picker, "gamma &a.org"), 1);
+        assert_eq!(matched(&mut picker, "!gamma"), 1);
+        assert_eq!(matched(&mut picker, "&zzz"), 0);
+        picker.query.clear();
+        picker.refresh();
+
         // Enter moves point to the mark in place; the rest stay listed.
         picker.preview.settle(&mut nav);
         let MarkPickerAction::Accepted(visit) = Box::new(picker).handle(
