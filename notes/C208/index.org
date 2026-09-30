@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C208
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   user request 2026-09-30: C205 bench showed Markdown +3-6% instructions from the code face
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 07:25]
+  Agent: opus-5.5-medium
+  Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
+- Card state STARTED → DONE [2026-09-30 Wed 07:46]
+  Note: Fused reflow in fee2ef2; retain-bin fix 485f20d; follow-ups C209
   Agent: opus-5.5-medium
   Session-ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :END:
