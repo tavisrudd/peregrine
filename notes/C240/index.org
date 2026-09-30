@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C240
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: --plain keeps =code=, ~cmd~, *bold*, /it/ and Markdown backticks
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f42a-abe7-7b4d-886b-aae40f076c82
+:ADDED:    [2026-09-30 Wed 14:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 14:14]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+:END:
+#+title: C240 — Plain keeps emphasis markers
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f42a-abed-73dd-89cc-a2c4f7e6c9c4
+:ADDED:    [2026-09-30 Wed 14:13]
+:END:
+
+=--plain= hides emphasis markers, as the viewer does with
+=hide-emphasis-markers=: =code=, =cmd= and =bold= print without their
+=\==, =~= and =*=, and Markdown code spans lose their backticks. For the
+agents and the =c= tool that read =--plain=, that loses meaning: code
+cannot be told from prose, and a code span holding =-= at the start of a
+line reads as a list item. The user decided (2026-09-30) that =--plain=
+keeps the markers as typed: ==code==, =~cmd~=, =*bold*=, =/it/=, =_u_=,
+=+s+=, and backticks in Markdown.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f42a-abf3-74e8-91df-defc86f1981a
+:ADDED:    [2026-09-30 Wed 14:13]
+:END:
+
+- Allowed paths: marker hiding in =src/render.rs= and =src/render/fused.rs=
+  (the =Markup= settings), their tests, =docs/context/render.org=.
+- Gate: in plain mode every emphasis, code and verbatim span keeps its
+  markers, whatever the theme's =hide-emphasis-markers=; Markdown code
+  spans keep their backticks; fused pass and reference agree (plain
+  parity); coloured =--print= and the viewer unchanged (hashes).
+
+* TODO Markers shown in plain
+:PROPERTIES:
+:ID:       org:01a0f42a-e03c-7190-b7df-b1eecede9e55
+:ADDED:    [2026-09-30 Wed 14:14]
+:END:
+Plain mode forces markers on in =Markup=; Markdown code spans print their backticks.
