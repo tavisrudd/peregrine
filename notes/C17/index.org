@@ -31,6 +31,12 @@ The ANSI string path in [[file-rev:4172609:src/tui.rs][tui.rs]] and the cell ren
 carry their own copies of the colours, so the face is added to both (see
 [[file-rev:4172609:AGENTS.md][AGENTS.md]] and [[file-rev:4172609:docs/adr-0001-render-system.org][the render system ADR]]).
 
+
+Since C32 the Markdown projection hands the renderer its code spans as
+literal spans (=src/document.rs=, =src/render.rs=; not =src/main.rs=), so
+the face is a small change where the renderer prints them: backticks in the
+dim marker face, the text in the code face.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebbe-6506-7c17-8223-36f282408b69

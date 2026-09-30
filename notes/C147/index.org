@@ -1,0 +1,52 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C147
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C32 report 2026-09-29: tree and header titles, link labels and table cells do not honour Markdown literal spans yet
+:CREATED_BY: Claude-Code
+:SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:ID:       org:01a0efba-b7cc-74b5-90dd-05bfdfe8551f
+:ADDED:    [2026-09-29 Tue 17:33]
+:END:
+#+title: C147 — Literal spans beyond the body
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+#+startup: overview
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0efba-b7d2-719b-8a2a-ba9d0fb410f8
+:ADDED:    [2026-09-29 Tue 17:33]
+:END:
+
+Since C32, the Markdown projection hands the renderer its literal spans
+(code spans and backslash escapes) as data, and the body honours them.
+Left over from the C32 report:
+
+- Heading titles in the tree (=t=), =M-t= and the header breadcrumb do not
+  read the spans: =# Use `$x$`= is literal in the body but may show math
+  there.
+- Code inside a Markdown link label, such as =[`$x$`](url)=, is not marked
+  literal.
+- An escaped =\|= inside a table cell stays =\|=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0efba-b7d6-7f8d-82aa-0827751baa5a
+:ADDED:    [2026-09-29 Tue 17:33]
+:END:
+
+- Allowed paths: =src/document.rs=, =src/render.rs=, the title
+  functions the tree and header use, tests.
+- Gate: each case shows literally, through the same literal spans; a test
+  per case; =bench_ab.py= shows no regression.
+
+* TODO Literal spans in titles and labels
+:PROPERTIES:
+:ID:       org:01a0efba-b7da-7967-9897-d6e220cbfde8
+:ADDED:    [2026-09-29 Tue 17:33]
+:END:
+
+Carry the literal spans to titles, link labels and escaped pipes.
