@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C236
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: fall back to --plain without a terminal; --pretty forces decorated output
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f3f3-f18c-7fbe-b02c-0ea614ca4ecc
+:ADDED:    [2026-09-30 Wed 13:14]
+:END:
+#+title: C236 — Plain output when there is no terminal
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f3f3-f192-795c-8d72-7f2159fccf57
+:ADDED:    [2026-09-30 Wed 13:14]
+:END:
+
+Run without a terminal (piped, in a script, from an agent's shell),
+=ov FILE= stops with "interactive Org explorer needs a terminal". The user
+wants it to print =--plain= output instead, since that is what an agent
+or a pipe wants, and a new =--pretty= flag for the decorated render
+(bullets, frames, box tables) when there is no terminal (user,
+2026-09-30).
+
+- No terminal on standard output and no output flag: behave as =--plain=.
+- =--pretty=: the decorated render to a pipe; colour still follows the
+  existing rule (=CLICOLOR_FORCE= and friends, see =preview_color= in
+  =src/cli.rs=).
+- =--print= keeps its meaning; decide with the user whether =--print=
+  without a terminal stays decorated (today) or also becomes plain, and
+  whether =--pretty= replaces it.
+- The standard input path (=ov -=) follows the same rule.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f3f3-f197-7a4a-86f3-aace1258fa6e
+:ADDED:    [2026-09-30 Wed 13:14]
+:END:
+
+- Allowed paths: =src/cli.rs=, its tests, =README.md=.
+- Gate: =ov FILE | cat= prints the plain render; =ov --pretty FILE | cat=
+  prints the decorated one; =ov FILE= in a terminal still opens the viewer;
+  integration tests for each; README's flag table and print section.
+
+* TODO Terminal detection picks the output
+:PROPERTIES:
+:ID:       org:01a0f3f3-f319-7bb2-b963-123d8fe9d180
+:ADDED:    [2026-09-30 Wed 13:14]
+:END:
+Make the no-terminal default plain and add =--pretty=.
