@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C179
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C66 agent 2026-09-29: App::update_hover and SourceView::update_hover are two copies
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f09e-9292-7514-96f5-72156b990870
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+#+title: C179 — One hover update for documents and source views
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f09e-9299-7bfd-b066-d55b2fbe03bb
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+The hover update is written twice: =App::update_hover= in =src/tui.rs=
+for documents and =SourceView::update_hover= in
+=src/tui/source_view.rs=. Since C66 both echo a hidden link target, so
+the two copies now carry the same behaviour (hover face over the link's
+cells, the echo, clearing on scroll). AGENTS.md asks for one
+implementation over a shared interface.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f09e-929e-76d4-87b2-9f98dfc45a25
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+- Allowed paths: the two hover functions, =src/tui/buffer.rs= (the
+  view traits), tests.
+- Gate: one hover implementation that both views call through a trait
+  (the view answers only where its link hits are); tests for both views;
+  tmux hover check in an Org file and a Rust file.
+
+* TODO Merge the hover copies
+:PROPERTIES:
+:ID:       org:01a0f09e-92a3-7f52-8729-feb4fbaa553a
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+Write hover once against a link-hit trait and delete the copies.

@@ -104,6 +104,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-29 Tue 21:08] [[file-rev:ba3d72d:notes/C171/index.org][C171]] — Stale c-org-preview pin, not a width bug; tests in 4bfed5d
 - [2026-09-29 Tue 21:18] [[file-rev:91137f9:notes/C168/index.org][C168]] — 2007afa, d27f8a2
 - [2026-09-29 Tue 21:36] [[file-rev:6d397fe:notes/C94/index.org][C94]] — 67f84bb
+- [2026-09-29 Tue 21:41] [[file-rev:931f919:notes/C66/index.org][C66]] — a7ad8fd
 * meta
 :PROPERTIES:
 :LANE:     org-view

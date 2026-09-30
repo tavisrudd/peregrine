@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C180
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C66 agent 2026-09-29: rows with comment links use bat's ANSI cache or plain text, never the typed-syntax path
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:ID:       org:01a0f09e-947a-7399-980b-474205e1922b
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+#+title: C180 — Linked source rows skip typed syntax
+#+date: 2026-09-29
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f09e-9481-76ef-a2b5-65e65c4b6460
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+Since C66, a source row with a comment link is drawn from bat's ANSI
+cache or plain text, never from the typed-syntax path, so while only
+typed syntax is ready a linked row shows plain. The link label display
+should compose with typed syntax spans like any other row.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f09e-9487-7f9a-a682-d29b24ddd465
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+- Allowed paths: =CommentLinks= and row building in
+  =src/tui/source_view.rs=, tests.
+- Gate: a linked row drawn from typed syntax keeps its syntax colours and
+  its link label; a test; =bench_ab.py= scroll harness no regression.
+
+* TODO Typed syntax on linked rows
+:PROPERTIES:
+:ID:       org:01a0f09e-948c-7a5d-b096-77f116748214
+:ADDED:    [2026-09-29 Tue 21:41]
+:END:
+
+Apply the link spans over typed syntax runs.
