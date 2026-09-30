@@ -3,8 +3,8 @@
 //! cache the viewer fills off the UI thread.
 
 use super::{
-    org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR,
-    WRAP_SIGIL_COLOR,
+    glyph_len, org_link_close, visible_width, CodeBlockSpan, FRAME_BG, FRAME_COLOR,
+    ORG_TARGET_COLOR, WRAP_SIGIL_COLOR,
 };
 use std::borrow::Cow;
 use std::sync::{
@@ -17,7 +17,7 @@ use syntect::{
     highlighting::{Color, ThemeSet},
     parsing::SyntaxSet,
 };
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 fn syntax_set() -> &'static SyntaxSet {
     static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
@@ -245,7 +245,12 @@ impl CodeBlock {
         let capacity = self.width.saturating_sub(4).max(1);
         let plain = [(syntect::highlighting::Style::default(), source)];
         for (style, text) in segments.as_deref().unwrap_or(&plain) {
-            for ch in text.chars() {
+            let mut rest: &str = text;
+            while !rest.is_empty() {
+                // A glyph is its first character and the characters that join it.
+                let glyph = &rest[..glyph_len(rest)];
+                rest = &rest[glyph.len()..];
+                let ch = glyph.chars().next().unwrap_or(' ');
                 while targets
                     .as_ref()
                     .and_then(|ranges| ranges.get(target_cursor))
@@ -268,8 +273,16 @@ impl CodeBlock {
                     .is_some_and(|(start, end)| *start <= byte_offset && byte_offset < *end);
                 let spaces = if ch == '\t' { 4 - columns % 4 } else { 0 };
                 for _ in 0..spaces.max(1) {
-                    let character = if spaces > 0 { ' ' } else { ch };
-                    let char_width = character.width().unwrap_or(0);
+                    let shown = if spaces > 0 { " " } else { glyph };
+                    let char_width = if shown.len() == ch.len_utf8() {
+                        shown
+                            .chars()
+                            .next()
+                            .and_then(|shown| shown.width())
+                            .unwrap_or(0)
+                    } else {
+                        UnicodeWidthStr::width(shown)
+                    };
                     if columns + char_width > capacity && columns > 0 {
                         rows.push(self.content_row(&content, columns, color));
                         content = if color {
@@ -319,10 +332,10 @@ impl CodeBlock {
                             target_active = false;
                         }
                     }
-                    content.push(character);
+                    content.push_str(shown);
                     columns += char_width;
                 }
-                byte_offset += ch.len_utf8();
+                byte_offset += glyph.len();
             }
         }
         rows.push(self.content_row(&content, columns, color));

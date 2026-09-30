@@ -143,7 +143,8 @@ nil`, `/` removed from `org-emphasis-alist`, backtick fontification,
 - Emphasis markers (`*bold*`, `=verbatim=`, `~code~`, `_underline_`,
   `+strike+`) always stay visible, in a very dark grey; the text between them
   keeps its face. Headings, tables and link labels show them too.
-- `/text/` is plain text with its slashes, never italic.
+- `/text/` is plain text with its slashes, never italic; markup that overlaps
+  such a span, as `/a *b/ c*`, keeps its emphasis.
 - `` `code` `` in a paragraph or list item shows in the code face, backticks
   kept. Backticks in headings, table cells, fixed-width lines and blocks, and
   spans that hold a link, stay plain.

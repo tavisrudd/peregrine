@@ -503,7 +503,48 @@ pub(crate) fn visible_source_with_rules(
         // `org-use-sub-superscripts '{}`: `x_{1}` is a subscript, `x_1` text.
         config.use_sub_superscript = UseSubSuperscript::Brace;
     }
-    let org = config.parse(source);
+    let org = config.clone().parse(source);
+    let mut mask = None;
+    let structure = scan_org(
+        &org,
+        source,
+        folded,
+        show_drawers,
+        rules,
+        literals,
+        org_rules.then_some(&mut mask),
+    );
+    match mask {
+        Some(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => scan_org(
+                &config.parse(text),
+                source,
+                folded,
+                show_drawers,
+                rules,
+                literals,
+                None,
+            ),
+            Err(_) => structure,
+        },
+        None => structure,
+    }
+}
+
+/// The objects, headings and blocks of one parse. `mask`, given on the
+/// first pass of Org rules, receives a copy of `source` in which the
+/// slashes of italic spans hiding other markup are letters (see
+/// `italic_hides_markup`); the caller parses that copy and scans it again.
+fn scan_org(
+    org: &orgize::Org,
+    source: &str,
+    folded: &HashSet<usize>,
+    show_drawers: bool,
+    rules: MarkupRules,
+    literals: LiteralView<'_>,
+    mut mask: Option<&mut Option<Vec<u8>>>,
+) -> OrgStructure {
+    let org_rules = rules == MarkupRules::Org;
     let mut entities = Vec::new();
     let mut paragraphs = Vec::new();
     let mut excluded = Vec::new();
@@ -644,6 +685,17 @@ pub(crate) fn visible_source_with_rules(
                 node.kind(),
                 SyntaxKind::ENTITY | SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT
             );
+        if node.kind() == SyntaxKind::ITALIC {
+            if let Some(mask) = mask.as_deref_mut() {
+                let range = node.text_range();
+                let (start, end): (usize, usize) = (range.start().into(), range.end().into());
+                if italic_hides_markup(source, start, end) {
+                    let bytes = mask.get_or_insert_with(|| source.as_bytes().to_vec());
+                    bytes[start] = b'x';
+                    bytes[end - 1] = b'x';
+                }
+            }
+        }
         if org_object
             || matches!(
                 node.kind(),
@@ -733,6 +785,27 @@ fn entity_glyph(utf8: &str) -> Option<Box<str>> {
         .map(|hex| u32::from_str_radix(hex, 16).ok().and_then(char::from_u32))
         .collect::<Option<String>>()
         .map(String::into_boxed_str)
+}
+
+/// Org rules drop orgize's italics (`/` is not emphasis for the user), but
+/// orgize parsed them first, so markup that overlaps an italic span is lost:
+/// `/a *b/ c*` has no bold in the tree. Such a span holds an emphasis marker
+/// that its paragraph closes after the span. The renderer parses again with
+/// the span's two slashes replaced by a letter, which forms no emphasis and
+/// gives the other markers the neighbours Emacs sees. Offsets do not change.
+fn italic_hides_markup(source: &str, start: usize, end: usize) -> bool {
+    if end - start < 2 {
+        return false;
+    }
+    let bytes = source.as_bytes();
+    let inner = &bytes[start + 1..end - 1];
+    let paragraph_end = source[end..]
+        .find("\n\n")
+        .map_or(bytes.len(), |at| end + at);
+    [b'*', b'_', b'+', b'=', b'~'].into_iter().any(|marker| {
+        inner.iter().filter(|byte| **byte == marker).count() % 2 == 1
+            && bytes[end..paragraph_end].contains(&marker)
+    })
 }
 
 /// Add a projection's literal spans to `inline`, which stays sorted. An
@@ -2175,6 +2248,32 @@ fn joins_previous(ch: char) -> bool {
     )
 }
 
+/// Whether `ch`, right after `previous`, continues the glyph `previous`
+/// belongs to: it joins by itself, or `previous` is a zero-width joiner.
+pub(crate) fn continues_glyph(previous: char, ch: char) -> bool {
+    joins_previous(ch) || previous == '\u{200d}'
+}
+
+/// Byte length of the glyph at the start of `text`: its first character and
+/// the characters that join it (`continues_glyph`). Measure it with
+/// `UnicodeWidthStr::width`, which counts a selector 16 or a joined emoji
+/// sequence as the two columns a terminal draws; `visible_width` counts the
+/// same way for whole strings.
+pub(crate) fn glyph_len(text: &str) -> usize {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else { return 0 };
+    let mut len = first.len_utf8();
+    let mut previous = first;
+    for ch in chars {
+        if !continues_glyph(previous, ch) {
+            break;
+        }
+        len += ch.len_utf8();
+        previous = ch;
+    }
+    len
+}
+
 fn push_formatted(
     out: &mut String,
     text: &str,
@@ -2686,13 +2785,8 @@ pub(crate) fn render_view_with_source_highlighting(
             let title_start = heading.title_start;
             current_level = level;
             style = heading_style(level, face == Some("DONE"));
-            // Org titles keep the heading face after an emphasis or link;
-            // Markdown titles keep their earlier rendering.
-            let title_style = if inline.rules == MarkupRules::Org {
-                style
-            } else {
-                ""
-            };
+            // A title keeps the heading face after an emphasis or link.
+            let title_style = style;
             let mut headline = String::new();
             for _ in 1..level {
                 if color {
@@ -4423,6 +4517,32 @@ mod tests {
     }
 
     #[test]
+    fn heading_links_take_the_link_face_and_the_heading_resumes() {
+        let link = "\x1b[1;4;38;2;81;175;239m";
+        let heading = super::heading_style(2, false);
+        // Org: a bracket link and a bare URL inside a heading.
+        let org = render(
+            "* A\n** Head [[https://x.org][site]] https://y.org end\n",
+            100,
+            true,
+        );
+        assert!(
+            org.contains(&format!("{link}site\x1b[0m{heading} ")),
+            "{org:?}"
+        );
+        assert!(
+            org.contains(&format!("{link}https://y.org\x1b[0m{heading} end")),
+            "{org:?}"
+        );
+        // Markdown: a bare URL, then the heading face again.
+        let markdown = markdown_view("# A\n## Head https://y.org end\n", 100);
+        assert!(
+            markdown.contains(&format!("{link}https://y.org\x1b[0m{heading} end")),
+            "{markdown:?}"
+        );
+    }
+
+    #[test]
     fn org_markers_wrap_and_align_like_text() {
         let source = "Words before a *strongly emphasised phrase that must wrap* and after.\n\n| *b* | =x= |\n|-----+-----|\n| longer cell | y |\n";
         let (_, rows) = org_rows(source, 30);
@@ -4448,6 +4568,37 @@ mod tests {
         assert!(!colored.contains("\x1b[3m"));
         // Markdown keeps the renderer's earlier rules, slashes included.
         assert!(markdown_view("A /slash/ word.\n", 80).contains("\x1b[3mslash\x1b[0m"));
+    }
+
+    #[test]
+    fn org_markup_overlapping_slashes_survives() {
+        let (colored, rows) = org_rows("A /a *b/ c* d.\n\nx /=v=/ y /p/ z\n", 80);
+        assert!(rows[0].contains("A /a *b/ c* d."), "{rows:?}");
+        assert!(colored.contains("\x1b[1mb/ c\x1b[0m"), "{colored:?}");
+        // Plain slashes still show as typed, with no italics.
+        assert!(!colored.contains("\x1b[3m"), "{colored:?}");
+        // Emacs finds no verbatim after a slash, so `/=v=/` stays as typed.
+        assert!(rows[2].contains("x /=v=/ y /p/ z"), "{rows:?}");
+    }
+
+    #[test]
+    fn source_block_rows_keep_their_border_around_emoji_clusters() {
+        let hearts = "\u{2764}\u{fe0f}".repeat(10);
+        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
+        let source = format!(
+            "#+begin_src rust\nlet x = \"{hearts}\"; // ok\nlet f = \"{family} done\";\n#+end_src\n"
+        );
+        let rows = render_view(&source, 60, false, &HashSet::new(), false).text;
+        let rows: Vec<&str> = rows
+            .lines()
+            .filter(|row| row.contains('│') || row.contains('╭') || row.contains('╰'))
+            .collect();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        let width = visible_width(rows[0]);
+        for row in &rows {
+            assert_eq!(visible_width(row), width, "{row:?}");
+            assert!(row.ends_with(['╮', '│', '╯']), "{row:?}");
+        }
     }
 
     #[test]
