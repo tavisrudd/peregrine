@@ -6347,6 +6347,17 @@ fn internal_link(source: &str, path: &Path, target: &str) -> io::Result<Option<I
             InternalLink::IdElsewhere(id.to_owned())
         }));
     }
+    if let Some(line) = target.strip_prefix("line:") {
+        return match line.trim().parse::<usize>() {
+            Ok(line) if line > 0 => Ok(Some(InternalLink::Here(InitialTarget::Jump(
+                JumpTarget::Line(line),
+            )))),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("line target {target:?} needs a positive line number"),
+            )),
+        };
+    }
     if let Some(id) = target.strip_prefix('#') {
         let line = if let Some(section) = property_source_section(source, "CUSTOM_ID", id)? {
             source[..section.as_ptr() as usize - source.as_ptr() as usize]
@@ -15079,6 +15090,27 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             Some(super::InternalLink::IdElsewhere(_))
         ));
         assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn markdown_link_to_a_repeated_heading_lands_on_that_copy() {
+        let raw = "# Top\n## Dup\ntext\n## Dup\ntext\n[b](#dup-1)\n";
+        let source = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(Path::new("x.md")),
+            raw,
+            Path::new("x.md"),
+        );
+        let source: &str = &source;
+        assert!(source.contains("[[line:4][b]]"), "{source}");
+        let Some(super::InternalLink::Here(target)) =
+            super::internal_link(source, Path::new("x.md"), "line:4").unwrap()
+        else {
+            panic!("expected a local target");
+        };
+        let mut app = App::new(source, Path::new("x.md"), 80, 24);
+        app.apply_initial_target(&target).unwrap();
+        assert_eq!(app.view.source_lines[app.cursor], Some(4));
+        assert!(super::internal_link(source, Path::new("x.md"), "line:0").is_err());
     }
 
     #[test]

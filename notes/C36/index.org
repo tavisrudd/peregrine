@@ -54,10 +54,16 @@ directory and may be gone; each repro is complete without them.
   - A control/candidate comparison with =scripts/bench_ab.py= per
     =performance.org= "Measurement and acceptance", cited in the commit.
 
-* TODO Repeated Markdown heading anchors
+* DONE Repeated Markdown heading anchors
 :PROPERTIES:
 :ID:       org:01a0ec40-f389-7e51-ad17-61bc8414779a
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 21:53] \\
+  Link to a repeated heading carries its own line target.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 A Markdown link to the second copy of a repeated heading, such as
