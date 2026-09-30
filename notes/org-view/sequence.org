@@ -20,7 +20,6 @@ own status index and is outside this order.
 - [[file-rev:ccef8f4:notes/C222/index.org][C222]] — Streamed reflow (after C216).
 - [[file-rev:ccef8f4:notes/C223/index.org][C223]] — Vector structural index (after C222).
 - [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
-- [[file-rev:783df6a:notes/C39/index.org][C39]] — Paging and resize polish.
 - [[file-rev:faa358e:notes/C42/index.org][C42]] — Signal and terminal edge cases.
 - [[file-rev:faa358e:notes/C43/index.org][C43]] — UI-thread loads on link follow.
 - [[file-rev:faa358e:notes/C44/index.org][C44]] — Outline memory.

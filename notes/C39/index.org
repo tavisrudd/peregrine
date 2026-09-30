@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C39
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   QA pass 2026-09-29: findings that predate the merged fixes
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ec3f-9c1e-76e4-9c63-ab2702f37236
 :ADDED:    [2026-09-29 Tue 01:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 10:59]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :END:
 #+title: C39 — Paging and resize polish
 #+date: 2026-09-29
