@@ -1277,8 +1277,17 @@
       "last": 153,
       "purpose": "Link face in headings",
       "sequence": 142
+    },
+    {
+      "count": 1,
+      "first": 154,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 154,
+      "purpose": "Readable README",
+      "sequence": 143
     }
   ],
-  "next_id": 154,
+  "next_id": 155,
   "schema": "codex-task-id-allocations-v1"
 }
