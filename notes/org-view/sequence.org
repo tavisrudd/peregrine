@@ -11,6 +11,7 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
+- [[file-rev:4f99c69:notes/C242/index.org][C242]] — Plain keeps Markdown escapes.
 - [[file-rev:12efa23:notes/C239/index.org][C239]] — Directory argument opens the file picker.
 - [[file-rev:ccef8f4:notes/C217/index.org][C217]] — Rows and link hits from the pass (after C216).
 - [[file-rev:ccef8f4:notes/C218/index.org][C218]] — Outline from the pass (after C216).
