@@ -22,19 +22,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex, PoisonError,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// How long a lone Esc waits for the rest of an Alt key. Shorter than a
 /// frame, so Esc still feels instant, and longer than the gap between the
 /// packets of one key.
 pub(super) const ESC_WINDOW: Duration = Duration::from_millis(10);
-
-/// The longest one wait on the terminal lasts before the decoder looks at
-/// [`Source::ended`] again. crossterm's own wait spins at full speed on a
-/// terminal that hung up (it reads zero bytes and waits again), so this is
-/// also the most CPU one orphaned wait can burn before the viewer quits.
-pub(super) const WAIT_SLICE: Duration = Duration::from_millis(50);
 
 /// Why input can no longer arrive. It is an `io::Error` so that every `?` in
 /// the event loop ends the loop through the normal cleanup; `run_interactive`
@@ -238,20 +232,16 @@ impl Decoder {
         if !self.pending.is_empty() {
             return Ok(true);
         }
-        let deadline = Instant::now() + timeout;
-        loop {
-            if let Some(ended) = source.ended() {
-                return Err(ended.into());
-            }
-            let slice = deadline
-                .saturating_duration_since(Instant::now())
-                .min(WAIT_SLICE);
-            if source.poll(slice)? {
-                return Ok(true);
-            }
-            if Instant::now() >= deadline {
-                return Ok(false);
-            }
+        // A hangup or a fatal signal during the wait wakes it (see
+        // `watch_for_hangup` and `fatal_signal`), so it checks once on each
+        // side of the wait and never wakes on a timer.
+        if let Some(ended) = source.ended() {
+            return Err(ended.into());
+        }
+        let ready = source.poll(timeout)?;
+        match source.ended() {
+            Some(ended) => Err(ended.into()),
+            None => Ok(ready),
         }
     }
 
@@ -259,10 +249,14 @@ impl Decoder {
         let first = match self.pending.pop_front() {
             Some(event) => event,
             None => {
-                // Never block in the source's own read: it cannot notice a
-                // lost terminal or a signal while it waits.
-                while !self.poll(source, WAIT_SLICE)? {}
-                source.read()?
+                if let Some(ended) = source.ended() {
+                    return Err(ended.into());
+                }
+                let event = source.read()?;
+                if let Some(ended) = source.ended() {
+                    return Err(ended.into());
+                }
+                event
             }
         };
         match press(&first) {
@@ -339,30 +333,30 @@ mod tests {
         }
     }
 
-    /// A terminal that hung up: crossterm's wait returns at once with no
-    /// event, as it does on a pty whose other end closed.
-    struct Hung {
-        polls: usize,
+    /// A terminal that hangs up while a wait is blocked: the watcher wakes
+    /// the wait (a same-size resize event) and records the loss, as
+    /// `watch_for_hangup` and the fatal-signal handler do.
+    struct Waking {
+        waits: usize,
         ended: Option<InputEnded>,
-        fail_after: Option<usize>,
+        lost: bool,
     }
 
-    impl Source for Hung {
+    impl Source for Waking {
         fn poll(&mut self, _: Duration) -> io::Result<bool> {
-            self.polls += 1;
-            match self.fail_after {
-                Some(n) if self.polls > n => Err(io::Error::from_raw_os_error(libc::EIO)),
-                _ => Ok(false),
-            }
+            self.waits += 1;
+            self.lost = true;
+            Ok(true)
         }
 
         fn read(&mut self) -> io::Result<Event> {
-            Err(io::Error::from(io::ErrorKind::UnexpectedEof))
+            self.waits += 1;
+            self.lost = true;
+            Ok(Event::Resize(80, 24))
         }
 
         fn ended(&mut self) -> Option<InputEnded> {
-            // Reports the loss once the wait has been tried a few times.
-            if self.polls >= 3 {
+            if self.lost {
                 self.ended.take()
             } else {
                 None
@@ -370,48 +364,50 @@ mod tests {
         }
     }
 
+    fn waking(ended: InputEnded) -> Waking {
+        Waking {
+            waits: 0,
+            ended: Some(ended),
+            lost: false,
+        }
+    }
+
     #[test]
-    fn a_wait_on_a_lost_terminal_ends_instead_of_spinning() {
-        let mut source = Hung {
-            polls: 0,
-            ended: Some(InputEnded::TerminalLost),
-            fail_after: None,
-        };
-        let mut decoder = Decoder::default();
-        // A day-long wait must still end on the loss.
-        let error = decoder
+    fn a_wait_woken_by_a_lost_terminal_ends_instead_of_reporting_input() {
+        let mut source = waking(InputEnded::TerminalLost);
+        let error = Decoder::default()
             .poll(&mut source, Duration::from_secs(86_400))
             .unwrap_err();
         assert!(is_input_ended(&error));
-        assert!(source.polls < 100, "spun {} times", source.polls);
+        assert_eq!(source.waits, 1);
     }
 
     #[test]
-    fn a_blocking_read_on_a_lost_terminal_ends_instead_of_spinning() {
-        let mut source = Hung {
-            polls: 0,
-            ended: Some(InputEnded::TerminalLost),
-            fail_after: None,
-        };
-        let mut decoder = Decoder::default();
-        let error = decoder.read(&mut source).unwrap_err();
+    fn a_read_woken_by_a_lost_terminal_ends_instead_of_returning_the_wake() {
+        let mut source = waking(InputEnded::TerminalLost);
+        let error = Decoder::default().read(&mut source).unwrap_err();
         assert!(is_input_ended(&error));
-        assert!(source.polls < 100, "spun {} times", source.polls);
+        assert_eq!(source.waits, 1);
     }
 
     #[test]
-    fn a_fatal_signal_ends_a_busy_wait() {
-        let mut source = Hung {
-            polls: 0,
-            ended: Some(InputEnded::FatalSignal),
-            fail_after: None,
-        };
-        let mut decoder = Decoder::default();
-        let error = decoder
+    fn a_fatal_signal_ends_a_wait() {
+        let mut source = waking(InputEnded::FatalSignal);
+        let error = Decoder::default()
             .poll(&mut source, Duration::from_secs(86_400))
             .unwrap_err();
         assert!(is_input_ended(&error));
         assert!(error.to_string().contains("signal"));
+    }
+
+    #[test]
+    fn a_wait_on_an_already_ended_input_does_not_start() {
+        let mut source = waking(InputEnded::TerminalLost);
+        source.lost = true;
+        assert!(Decoder::default()
+            .poll(&mut source, Duration::ZERO)
+            .is_err());
+        assert_eq!(source.waits, 0);
     }
 
     #[test]
@@ -425,18 +421,6 @@ mod tests {
         assert!(!is_input_ended(&lost_or(io::Error::from(
             io::ErrorKind::PermissionDenied
         ))));
-    }
-
-    #[test]
-    fn a_short_wait_with_nothing_to_read_returns_false() {
-        let mut source = Hung {
-            polls: 0,
-            ended: None,
-            fail_after: None,
-        };
-        let mut decoder = Decoder::default();
-        assert!(!decoder.poll(&mut source, Duration::ZERO).unwrap());
-        assert!(!decoder.poll(&mut source, Duration::from_millis(5)).unwrap());
     }
 
     fn key(code: KeyCode, modifiers: KeyModifiers) -> Event {
