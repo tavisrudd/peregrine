@@ -12843,7 +12843,7 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
-        assert!(plain.contains("◉ B") && plain.contains("◈ C"), "{plain}");
+        assert!(plain.contains("◉ B") && plain.contains("● C"), "{plain}");
         assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
@@ -15748,7 +15748,7 @@ mod tests {
         let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
         let path = colored_outline_path(&app.outline[1], 40);
         assert!(path.contains("\x1b[1;38;2;81;175;239mParent"));
-        assert!(path.contains("\x1b[38;2;197;123;219mChild"));
+        assert!(path.contains("\x1b[1;38;2;106;160;238mChild"));
         assert_eq!(strip_ansi(&path), "Parent / Child");
         assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
         let mut line = Canvas::new(14, 1);

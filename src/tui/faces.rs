@@ -224,19 +224,19 @@ faces! {
     /// Level 1 headings.
     ORG_LEVEL_1 "org-level-1" = fg(81, 175, 239).bold();
     /// Level 2 headings.
-    ORG_LEVEL_2 "org-level-2" = fg(197, 123, 219);
+    ORG_LEVEL_2 "org-level-2" = fg(106, 160, 238).bold();
     /// Level 3 headings.
-    ORG_LEVEL_3 "org-level-3" = fg(169, 145, 241).bold();
+    ORG_LEVEL_3 "org-level-3" = fg(132, 146, 232);
     /// Level 4 headings.
-    ORG_LEVEL_4 "org-level-4" = fg(124, 195, 243).bold();
+    ORG_LEVEL_4 "org-level-4" = fg(154, 134, 220);
     /// Level 5 headings.
-    ORG_LEVEL_5 "org-level-5" = fg(211, 156, 228).bold();
+    ORG_LEVEL_5 "org-level-5" = fg(160, 124, 203);
     /// Level 6 headings.
-    ORG_LEVEL_6 "org-level-6" = fg(168, 215, 247).bold();
+    ORG_LEVEL_6 "org-level-6" = fg(144, 114, 176);
     /// Level 7 headings.
-    ORG_LEVEL_7 "org-level-7" = fg(226, 189, 237).bold();
+    ORG_LEVEL_7 "org-level-7" = fg(125, 102, 150);
     /// Level 8 headings and deeper.
-    ORG_LEVEL_8 "org-level-8" = fg(220, 239, 251).bold();
+    ORG_LEVEL_8 "org-level-8" = fg(106, 90, 126);
     /// The title of a heading marked DONE.
     ORG_HEADLINE_DONE "org-headline-done" = fg(153, 153, 153);
     /// The leading stars of a heading.
@@ -1074,7 +1074,7 @@ mod tests {
         let theme = default_theme();
         let ansi = |face: FaceId| theme.specs[face.0 as usize].ansi;
         assert_eq!(ansi(ORG_LEVEL_1), "\x1b[1;38;2;81;175;239m");
-        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[38;2;197;123;219m");
+        assert_eq!(ansi(ORG_LEVEL_2), "\x1b[1;38;2;106;160;238m");
         assert_eq!(ansi(LINK), "\x1b[1;4;38;2;81;175;239m");
         assert_eq!(theme.link_continuation, "\x1b[4;1;38;2;81;175;239m");
         assert_eq!(ansi(BOLD), "\x1b[1m");
@@ -1173,10 +1173,7 @@ mod tests {
         assert_ne!(first.generation, 0);
         // An empty overlay is the default theme itself.
         assert_eq!(intern(composite(&[&Theme::default()])).generation, 0);
-        assert_eq!(
-            first.specs[ORG_LEVEL_7.0 as usize].ansi,
-            "\x1b[1;38;2;1;2;3m"
-        );
+        assert_eq!(first.specs[ORG_LEVEL_7.0 as usize].ansi, "\x1b[38;2;1;2;3m");
     }
 
     #[test]
@@ -1238,10 +1235,7 @@ org-level-8 = { bg = "default", italic = true }
                 attrs: 0,
             }
         );
-        assert_eq!(
-            styles[ORG_LEVEL_8.0 as usize].attrs,
-            Face::BOLD | Face::ITALIC
-        );
+        assert_eq!(styles[ORG_LEVEL_8.0 as usize].attrs, Face::ITALIC);
         assert_eq!(
             styles[LINK.0 as usize],
             FaceStyle {

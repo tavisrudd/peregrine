@@ -821,13 +821,13 @@ not set by faces; the frames, links and targets drawn around it are.
 | Face                            | Default                 | Used for                                                              |
 |---------------------------------|-------------------------|-----------------------------------------------------------------------|
 | `org-level-1`                   | #51afef bold            | Level 1 headings.                                                     |
-| `org-level-2`                   | #c57bdb                 | Level 2 headings.                                                     |
-| `org-level-3`                   | #a991f1 bold            | Level 3 headings.                                                     |
-| `org-level-4`                   | #7cc3f3 bold            | Level 4 headings.                                                     |
-| `org-level-5`                   | #d39ce4 bold            | Level 5 headings.                                                     |
-| `org-level-6`                   | #a8d7f7 bold            | Level 6 headings.                                                     |
-| `org-level-7`                   | #e2bded bold            | Level 7 headings.                                                     |
-| `org-level-8`                   | #dceffb bold            | Level 8 headings and deeper.                                          |
+| `org-level-2`                   | #6aa0ee bold            | Level 2 headings.                                                     |
+| `org-level-3`                   | #8492e8                 | Level 3 headings.                                                     |
+| `org-level-4`                   | #9a86dc                 | Level 4 headings.                                                     |
+| `org-level-5`                   | #a07ccb                 | Level 5 headings.                                                     |
+| `org-level-6`                   | #9072b0                 | Level 6 headings.                                                     |
+| `org-level-7`                   | #7d6696                 | Level 7 headings.                                                     |
+| `org-level-8`                   | #6a5a7e                 | Level 8 headings and deeper.                                          |
 | `org-headline-done`             | #999999                 | The title of a heading marked DONE.                                   |
 | `org-hide`                      | #242730                 | The leading stars of a heading.                                       |
 | `org-todo`                      | #005fff                 | The TODO keyword.                                                     |
