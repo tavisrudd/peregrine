@@ -1565,8 +1565,17 @@
       "last": 185,
       "purpose": "Hover echoes fill the message log",
       "sequence": 174
+    },
+    {
+      "count": 1,
+      "first": 186,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 186,
+      "purpose": "f 1 preview keeps point on a hidden heading",
+      "sequence": 175
     }
   ],
-  "next_id": 186,
+  "next_id": 187,
   "schema": "codex-task-id-allocations-v1"
 }
