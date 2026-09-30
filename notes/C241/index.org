@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C241
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   2026-09-30 tmux check of C43: same on the deployed build
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f430-0cd5-720e-aa68-d9a3565296e2
+:ADDED:    [2026-09-30 Wed 14:19]
+:END:
+#+title: C241 — Isearch leaves non-matching headings unfolded
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f430-0cdb-7981-a8cc-4e531a4323eb
+:ADDED:    [2026-09-30 Wed 14:19]
+:END:
+
+On a folded document, typing an isearch query one key at a time leaves
+headings unfolded that the final query does not match. Repro: prepend
+=#+STARTUP: overview= to the 4.5 MB synthetic file from C43
+(=~/.cache/org-view/c43/big-overview.org=, whose headings read "Heading N"
+with a body "Some text for heading N …"), start =/= and type
+=heading 2999=: headings 2996, 2997 and 2998 show their bodies around the
+match; after RET they stay open. The deployed build before C43's staged
+relayout does the same, so it predates C43. Isearch is meant to restore the
+origin folds and reveal only what the current query matches, as Emacs does.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f430-0ce1-7d6d-a577-d41fd6e81874
+:ADDED:    [2026-09-30 Wed 14:19]
+:END:
+
+- Allowed paths: the isearch reveal in =src/tui.rs= and =src/tui/search_ui.rs=,
+  their tests.
+- Gate: after any query, only headings holding a match of that query are
+  revealed; after RET only the landing match's ancestors stay open (decide
+  with Emacs's behaviour as the reference); a test that types a query key
+  by key; tmux check on the repro file.
+
+* TODO Reveal only current matches
+:PROPERTIES:
+:ID:       org:01a0f430-0e2f-7c1c-ad82-31eb7d0ebe91
+:ADDED:    [2026-09-30 Wed 14:19]
+:END:
+Find why earlier keys' reveals survive (orderless terms matching separately, or the narrowed scan) and fix.
