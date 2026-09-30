@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C239
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User 2026-09-30: ov DIR opens the picker at DIR
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f412-13d1-7baf-8954-80f9d2b5daa7
 :ADDED:    [2026-09-30 Wed 13:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 14:37]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C239 — Directory argument opens the file picker
 #+date: 2026-09-30

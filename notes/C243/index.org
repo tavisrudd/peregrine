@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C243
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User 2026-09-30: C210 | done | Fused single-pass Org render spike › Context [[id:org:…][L:26]]
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+:ID:       org:01a0f440-194f-7163-a362-d9c69b678dac
+:ADDED:    [2026-09-30 Wed 14:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 14:37]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
+:END:
+#+title: C243 — Header breadcrumb shows raw link syntax
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f440-1956-7b1c-ade0-b05cfff17b7b
+:ADDED:    [2026-09-30 Wed 14:37]
+:END:
+
+The header line's breadcrumb prints a heading title raw, so a heading
+holding a link shows its Org syntax. The user saw
+=C210 | done | Fused single-pass Org render spike › Context [[id:org:01a0f2ca-d862-7768-b796-e0f0c3b3636c][L:26]]=
+(2026-09-30). Repro: a heading =** Context [[id:org:abc][L:26]]= with
+enough body to scroll past it; the header shows
+=Top card › Context [[id:org:abc][L:26]]=. The decorated tree
+(=ov --tree --pretty=) already shows =Context L:26=, so the viewer has a
+display form of a title; the breadcrumb does not use it. Check the tree
+window, the heading picker (=M-t=), the mark picker labels and =*log*=
+headings for the same raw form.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f440-195b-7b4f-a27a-41c9c31ca066
+:ADDED:    [2026-09-30 Wed 14:37]
+:END:
+
+- Allowed paths: =src/tui/header_line.rs=, the outline title code it reads
+  (=HeaderOutline=, =outline_items= in =src/tui.rs=), the pickers' title
+  labels, their tests.
+- Gate: every place that shows a heading title as a label shows link labels
+  (and other inline markup as the tree does), through one shared title
+  function; a test per place; tmux check of the breadcrumb at 100 and 54
+  columns.
+
+* TODO One display title for headings
+:PROPERTIES:
+:ID:       org:01a0f440-1a93-74b4-88bc-1052f5fcbc63
+:ADDED:    [2026-09-30 Wed 14:37]
+:END:
+Find the tree's title rendering and use it for the breadcrumb and every other title label.

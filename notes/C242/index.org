@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C242
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C240 open item; user 2026-09-30: yes, keep the backslash
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f43d-0c42-74ee-a1dd-418e00c9746b
 :ADDED:    [2026-09-30 Wed 14:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 14:37]
+  Agent: opus-5.5-medium
+  Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
+  Effort: medium
 :END:
 #+title: C242 — Plain keeps Markdown escapes
 #+date: 2026-09-30
