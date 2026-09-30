@@ -65,10 +65,15 @@ Repro: open =src/tui.rs= at 100x30, press =C-s=, type =zzzqqqnotfound=,
 press =C-g=. The view is back at line 1, but the header still names a test
 function. QA screenshot: =qa-structapp.png=.
 
-* TODO Empty outline picker
+* DONE Empty outline picker
 :PROPERTIES:
 :ID:       org:01a0ec40-f51a-7f4b-b6b7-0c5c8973a15e
 :ADDED:    [2026-09-29 Tue 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 23:06] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 =M-t= on a file with no outline, such as a YAML file, opens an empty

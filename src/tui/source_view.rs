@@ -1223,11 +1223,16 @@ impl SourceView {
     pub(super) fn tree_unavailable_message(&self) -> Option<&'static str> {
         if !self.outline_ready {
             Some("Outline is still loading")
-        } else if self.outline.is_empty() {
-            Some("No outline for this file")
         } else {
-            None
+            self.no_outline_message()
         }
+    }
+
+    /// Why no outline command can open: the parse finished and found no
+    /// symbols. Imenu may still open while the parse runs, since its picker
+    /// fills when the outline arrives.
+    fn no_outline_message(&self) -> Option<&'static str> {
+        (self.outline_ready && self.outline.is_empty()).then_some("No outline for this file")
     }
 
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
@@ -2744,6 +2749,10 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('t') {
+                    if let Some(message) = self.no_outline_message() {
+                        self.echo_message = Some(message.to_owned().into());
+                        return false;
+                    }
                     self.picker = Some(SymbolPicker {
                         query: String::new(),
                         input_cursor: 0,
@@ -4181,6 +4190,31 @@ mod tests {
         );
         view.go_to(1);
         assert!(view.header_segments(Instant::now()).is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn imenu_on_a_file_without_an_outline_echoes_instead_of_opening() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-no-outline-imenu-{}", std::process::id()))
+            .with_extension("txt");
+        std::fs::write(&path, "a: 1\nb: 2\n").unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(1),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 24).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !view.outline_ready && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.outline_ready);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        assert!(view.picker.is_none());
+        assert_eq!(view.echo_message(), Some("No outline for this file"));
         std::fs::remove_file(path).unwrap();
     }
 

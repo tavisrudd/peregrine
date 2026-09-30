@@ -597,6 +597,7 @@ tree, and Enter opens a symbol in the source view.
 
 Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML have
 tree-sitter outlines; other source files still open with bat highlighting.
+On a file without an outline, `t` and `M-t` say "No outline for this file" and open nothing.
 
 #### Header and modeline
 
