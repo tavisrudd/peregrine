@@ -1646,8 +1646,17 @@
       "last": 194,
       "purpose": "Markdown lazy continuation lines in folded items",
       "sequence": 183
+    },
+    {
+      "count": 1,
+      "first": 195,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 195,
+      "purpose": "b on a folded heading bypasses the stage wait",
+      "sequence": 184
     }
   ],
-  "next_id": 195,
+  "next_id": 196,
   "schema": "codex-task-id-allocations-v1"
 }
