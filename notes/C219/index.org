@@ -34,7 +34,7 @@ most of the relayouts a user makes.
 :END:
 
 - Allowed paths: the pass, the buffer's cached state, =App::restyle=, their
-  tests, =performance.org=.
+  tests, =performance.org=, =docs/context/render.org=.
 - Gate: a resize does no scan of the source; a colour-only theme change
   does no layout (counted in a test); output unchanged; a receipt for
   resize and theme change. After [[file-rev:ccef8f4:notes/C218/index.org][C218]].

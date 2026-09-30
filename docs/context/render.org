@@ -1,0 +1,100 @@
+#+title: Renderer and documents
+#+routes: src/render.rs src/render/* src/document.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs
+
+This document covers how Org and Markdown text becomes rows: the renderer, the fused
+pass, documents and their projections, the Org scanner and fold state. Read it before
+any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_scan.rs=,
+=src/folds.rs=, or to what a document renders.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
+  in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
+  ASCII tables and no =↳=; the fused pass and the reference both read it. =Renderer= is
+  the one entry every render goes through (=render_view*= make a fresh one; a document
+  window keeps its own, so its arenas are reused): it runs the fused pass and, when the
+  pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,
+  paragraphs). =src/render/fused.rs=: the fused pass, one forward pass from Org source
+  to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
+  literal spans, drawers shown, item, block and drawer folds, highlighted blocks and
+  the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
+  =CodeHighlightCache=; =src/render/table.rs=: table layout and rows.
+- =src/document.rs=: =OutlineDocument=, text a mode has prepared with its literal spans
+  (=Literals=: Markdown code spans and escaped characters, and a generated buffer's
+  free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to
+  Org projection).
+- =src/org_node.rs=: =OrgNode=, a small Org tree for generated buffers whose text is
+  typed (=OrgText=: free text or links), and its one serializer to Org text (all
+  escaping; only a typed link becomes link syntax), which returns the text with its
+  free text as literal spans (a =Projection=); a mode's =Generator= hands that on.
+- =src/org_scan.rs=: the one Org line scanner (headings, property drawers, blocks) for
+  every text lookup that runs without a full parse; follows the renderer's rules. Also
+  =startup_visibility=, a buffer's first folds from =#+STARTUP:= and =:VISIBILITY:=,
+  and =element_at= and =list_items=, the element on a line and a plain list item's
+  extent and sub-items, which Org and Markdown answer through the =Elements=
+  capability for =TAB= (=org-cycle=); the renderer hides folded items by =list_items=.
+- =src/folds.rs=: =Folds=, a buffer's fold state, keyed by the offset of an element's
+  first line: per heading a subtree fold or a body fold (heading and child headings
+  shown, its own text hidden), per item a subtree fold, per block or drawer a block or
+  drawer fold (first line shown), which the renderer, the fold keys and search reveal
+  all read; =org_scan::fold_hides= is what an item, block or drawer fold hides; =Folds::cycle= (headings and
+  items alike) and =Folds::global_cycle= are =TAB= and =S-TAB=, reading the state from
+  the folds.
+- =src/commit_outline.rs=: the commit mode's =Symbols=: Summary, Stats and Files > file > hunk
+  parsed from =git show --stat --patch= text, git's own or delta's rows.
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-7ba6-72fe-8d7e-591d43e8fc52
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- Paragraph and heading reflow reads each line once: one word scan
+  (=Words= in =src/render.rs=) measures every word, notes its escapes and
+  counts the line's columns, and =WrapRows= writes the rows straight into
+  the render's output as ranges of an arena reused for every paragraph. The
+  output and its row maps are reserved from the source size. Other parts of
+  the reference render and the syntax paths still allocate or format on
+  visible updates. Treat those as migration work; do not claim that the
+  global allocation-free invariant is already met.
+- Org renders through the fused pass (=src/render/fused.rs=, from the
+  [[file-rev:a7a60bd:notes/C210/report--fused-render-spike.org][C210 spike]]):
+  one forward pass from source to rows, no parse tree, every buffer an
+  arena that =Renderer= keeps between renders (a document window keeps
+  one), so a warm render allocates nothing
+  (=a_warm_rerender_does_not_allocate=). On =--print= (plain) it runs
+  0.33 of the reference's instructions and 0.23 of its cycles per copy of
+  the 3.46 MB synthetic Org file, 0.52 and 0.32 on the window plan
+  (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
+  pass does not cover (Markdown, literal spans, drawers shown, item, block
+  and drawer folds, blocks highlighted as they render, which is coloured
+  =--print=, and timestamps, entities, LaTeX, scripts, footnotes and the
+  other objects =Unsupported= names) goes to the reference renderer; the
+  refusal is kept in =RenderOutput::fallback= and a document window's
+  refusal at a construct (not of the whole render) is logged to =*log*=
+  once per file and construct. A refusal costs the pass
+  up to where it stopped: a refusal of the whole render (Markdown, drawers
+  shown, a highlighted block) is found before any text is read, one met in
+  the text repeats on every relayout until the revision cache keeps the
+  decision ([[file-rev:033edd9:notes/C219/index.org][C219]]); the C1
+  review report, refused a tenth of the way in, costs 1.006 of the
+  reference.
+- The viewer's own hash maps (Markdown heading slugs and anchor targets,
+  resolved code-span targets, Org =CUSTOM_ID= labels) use =StableHashMap=
+  in =src/render.rs=, whose SipHash keys are fixed. Randomly seeded keys gave
+  each run different probe sequences and a different free order when the
+  maps dropped, so Markdown =--print= instruction counts varied by several
+  thousand per run. Markdown and Org documents without highlighted code
+  blocks now repeat within a few instructions.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-7bab-75bc-8d89-f26dd851566b
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 5 (no allocation or formatting on the warm path) and 6 (untrusted terminal controls replaced once on load) in =performance.org=.

@@ -39,7 +39,7 @@ under =~/.cache/org-view/=) and run it under =valgrind --tool=callgrind=
 of two builds for exact per-function instruction deltas.
 
 =src/tui.rs= has also grown past the 512 KiB full-cache limit, so the
-large-Rust scroll recipe in =performance.org= now measures cold scrolling
+large-Rust scroll recipe in =docs/context/measurement.org= now measures cold scrolling
 only; fix the recipe or the limit.
 
 * Scope and gate
@@ -49,7 +49,7 @@ only; fix the recipe or the limit.
 :END:
 
 - Allowed paths: the rendering in =src/render.rs= and =src/render/=, the source cache limit,
-  =performance.org=, the bench scripts.
+  =docs/context/measurement.org=, the bench scripts.
 - Gate:
   - Each task below is =DONE=.
   - Each fix has a regression test.
@@ -75,6 +75,6 @@ instruction counts.
 :END:
 
 =src/tui.rs= is past the 512 KiB full-cache limit, so the large-Rust
-scroll recipe in =performance.org= measures cold scrolling only. Either
+scroll recipe in =docs/context/measurement.org= measures cold scrolling only. Either
 point the recipe at a fixed input below the limit or change the limit, and
-update =performance.org=.
+update =docs/context/measurement.org=.

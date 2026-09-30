@@ -42,8 +42,7 @@ declarations.
 :END:
 
 - Allowed paths: =src/source_outline.rs=, =src/source_outline/=, the outline
-  use in =src/tui/source_view.rs=, their tests, and =performance.org=
-  "current implementation and debt".
+  use in =src/tui/source_view.rs=, their tests, and =docs/context/source-view.org=.
 - Gate:
   - Each task below is =DONE=.
   - Each fix has a regression test.

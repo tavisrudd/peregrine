@@ -49,7 +49,7 @@ faces per language.
 
 - Allowed paths: =src/tui/faces.rs=, =src/render/code.rs=,
   =src/tui/source_view/highlight.rs=, =src/tui/source_view.rs=, the canvas
-  run types in =src/tui/canvas.rs=, =README.md=, =performance.org=, tests.
+  run types in =src/tui/canvas.rs=, =README.md=, =performance.org=, =docs/context/drawing-and-input.org=, tests.
 - Gate: a design note first (the syntax face list, the scope-to-face
   mapping, what the caches store, the default theme's derivation) for the
   user to review; then syntax colours come from faces in source files and

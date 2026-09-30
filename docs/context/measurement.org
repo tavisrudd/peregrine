@@ -1,0 +1,241 @@
+#+title: Measurement
+#+routes: src/alloc_count.rs src/test_fixtures.rs src/tui/alloc_regression.rs src/tui/source_view/scroll_harness.rs src/context_routes.rs scripts/* bench*.py tests/*
+
+This document covers the tools that compare a change against a retained control and the
+figures they have recorded: retained executables, the comparison harness, allocation
+regressions, the scroll harness and the test support code. Read it before any change
+that needs a control and candidate comparison (anything under drawing, render, caches,
+input or workers), or a change to =scripts/bench*=, =scripts/retain-bin.sh= or the test
+support code.
+
+* Scripts and test support
+:PROPERTIES:
+:ID:       org:01a0f3ca-7833-7d06-ba3c-c3464dcbd539
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/alloc_count.rs= (test only): per-thread counting allocator, =count_allocations=.
+- =src/test_fixtures.rs= (test only): =fixture!= embeds repository files in the test
+  executable and =FixtureDir= writes them to a temporary directory, so tests pass from
+  a retained test executable run away from its checkout. Tests read no file through
+  =CARGO_MANIFEST_DIR= or the working directory. =SOURCES= holds every =src/**/*.rs=
+  file, embedded by =build.rs=, for tests that scan the production source (such as
+  the mode loader's guard); =ORG_FILES= holds a copy of every Org file of the
+  repository, taken when =build.rs= runs (a change under =src/=), for the render
+  parity test.
+  =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
+- =scripts/guarded-cargo=: runs cargo under the host-wide build lock, =choom= and a job cap.
+- =scripts/retain-bin.sh=, =scripts/bench_ab.py=: retained control executables and the
+  interleaved control/candidate comparison; =bench*.py= at the root measure other stages.
+- =scripts/frame_check.py=: the frame consistency checker. It scrolls the viewer, jumps
+  (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
+  drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
+  it through =nix shell= with a Python that has pyte; the script's docstring has the command).
+- =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
+
+* Tools
+:PROPERTIES:
+:ID:       org:01a0f3ca-783a-72c7-92d6-c6e13cd96e6d
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+** Retained controls
+:PROPERTIES:
+:ID: org:4266aba0-230f-4b99-8d56-82b34f21833b
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+=scripts/retain-bin.sh [REV] [--tree] [--tests] [--profile P]= builds
+=org-view= at =REV= (default =HEAD=) in a detached worktree with the shared
+target directory =~/.cache/org-view/target=, copies it to
+=~/.cache/org-view/bin/org-view-<rev>=, hashes it, and appends a row to
+=~/.cache/org-view/bin/MANIFEST.tsv=: time, name, revision, dirty flag with
+the foreign files, =rustc -V=, profile, sha256 and recipe. =--tree= retains
+the working tree as it stands, named with a hash of its diff and marked dirty.
+=--tests= also retains the test executable, so the ignored
+=source_scroll_harness= can run from the control. A name already retained is
+not rebuilt.
+
+A retained executable is not named =ov=, so drive it in tmux with =--tui=
+(=org-view-<rev> --tui FILE=); without it the CLI prints instead of opening
+the viewer.
+
+#+begin_src sh
+scripts/retain-bin.sh --tests          # control at HEAD, before editing
+# ... make the change and commit it, or use --tree for uncommitted work ...
+scripts/retain-bin.sh --tests          # candidate at the new HEAD
+#+end_src
+
+** Comparison harness
+:PROPERTIES:
+:ID: org:2de26559-8d9e-4d1f-8ca8-c05e01802d33
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+=scripts/bench_ab.py CONTROL CANDIDATE= applies the rules in =performance.org= to =--print=
+workloads. Its default corpus is the main repository documents plus a
+generated multi-megabyte Org file with long source blocks and wrapping tables
+(=source_heavy_fixture= in =bench.py=, =--synthetic-blocks= sets its size).
+Each document is printed at widths 100 and 54, at N and 2N, with three arms
+per round in the rotating order of rule 4 of =performance.org= after one discarded warm-up, pinned
+to =--cpu= (default 18) with address randomization off. Rounds also rotate
+through corpus paths of =--layouts= different lengths (default 6), per
+[[file-rev:88342f3:performance.org::input-path-layout][the input path rule]]; the control and the null share
+each round's path, so the null stays exact while the candidate's range
+includes the layout spread. It exits nonzero when
+output hashes or scroll parity differ between arms, when an arm has no scroll
+results for a case, or when a scroll run fails; =--allow-diff= reports these
+without failing. With
+=--control-tests= and =--candidate-tests= it also runs the
+=source_scroll_harness= sweep at 100×30 and 54×30 and reports p50, p95 and
+frames over 8 ms; that harness's background syntax worker shares the pinned
+core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
+cold cases reflect that preemption on every arm. It writes =receipt.json=,
+=summary.txt=, raw rows and the generated synthetic document to
+=~/.cache/org-view/ab/<stamp>-<label>/=. The runs read corpus copies from
+=~/.cache/org-view/ab-corpus/<digest>/=, named by the content, so every
+receipt of the same corpus uses the same paths and receipts compare with
+each other; documents are keyed by their index and source path, so two
+documents with the same file name stay apart. The default corpus reads the frozen
+copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
+=performance.org=), not the live files, so shrinking the live files moves no baseline.
+
+#+begin_src sh
+B=~/.cache/org-view/bin
+choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidate> \
+  --control-tests $B/org-view-tests-<control> \
+  --candidate-tests $B/org-view-tests-<candidate> --label <task>
+#+end_src
+
+The summary lists, per document and width, output parity, the candidate over
+control instruction ratio of the per-copy cost with its range over rounds,
+the null ratio, the cycle ratio, the control's instructions per copy, and the
+control's own per-copy range over rounds (the layout band). Read the
+candidate median against the spread of the null, which depends on the
+content, and against the layout band. For the synthetic Org file on
+2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
+no =--print= code, =~/.cache/org-view/ab/20260929T090959-c45-a2/=) the
+candidate ranged over 0.9974 to 1.0106 at 54 columns with median 1.0013, and
+the control's own band was 0.9975 to 1.0044; a receipt with a different
+label repeated every figure. In the A/A run of 2026-09-28 (six rounds, address randomization off,
+=~/.cache/org-view/ab/20260928T232527-aa2-7418d42/=), the per-copy
+instruction null ranged over:
+
+| Document                                        | Null range        |
+|-------------------------------------------------+-------------------|
+| =README.md=, =AGENTS.md= (Markdown)             | 0.9963 to 1.0036  |
+| =performance.org=, window and position plan     | 0.9995 to 1.0005  |
+| C1 review report, ADR 0001, synthetic Org file  | 1.00000 (exact)   |
+
+That Markdown range predates =StableHashMap=. In the A/A run of 2026-09-29
+(=~/.cache/org-view/ab/20260929T050832-c35-aa-candidate/=), the Markdown
+null ranged over 0.9996 to 1.0005, and Markdown without code blocks was
+exact.
+
+=bench.py=, =bench_tui.py=, =bench_scroll.py= and =bench_bursts.py= measure
+other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
+and wheel bursts) against a given binary; their counter options use the same
+event set.
+
+** Allocation regressions
+:PROPERTIES:
+:ID: org:69cc2044-0b4b-41eb-852a-aea46b8ad01c
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+Tests count allocations with =crate::alloc_count::count_allocations(|| ...)=,
+which returns the closure's result and the number of allocations and
+reallocations the current thread made. The counting allocator is test-only
+and per-thread, so parallel tests do not interfere and background workers are
+not charged to the UI thread. A regression warms the path first, then counts
+over repeated frames. =src/tui/alloc_regression.rs= holds the redraw-path
+regressions; their current results are listed in
+=docs/context/drawing-and-input.org= under "Current implementation and debt".
+
+** Source scroll harness
+:PROPERTIES:
+:ID: org:22430a68-4598-45d3-95a2-6520e41befb2
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The ignored =source_scroll_harness= test drives arrows, Page Down, and mouse
+wheel events through =SourceView= and =ScreenPresenter=. It reports frame-time
+percentiles, emitted bytes, syntax-cache misses, full-cache warmup, and the
+time for the final viewport to receive colors, and splits the slowest frame
+into its handle, poll and draw parts (=worst_*= fields). Run
+=scripts/guarded-cargo test source_scroll_harness -- --ignored --nocapture=; set
+=OV_SCROLL_FILE=/path/to/file.rs= to use another file. This measures in-memory
+rendering and presenter output, not terminal or SSH transport latency.
+Set =OV_SCROLL_SWEEP=1= to start in the middle of the file and alternate rapid
+up and down bursts; the ignored test then asserts that every measured
+input/poll/draw/presenter frame stays below 8 ms; with
+=OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
+instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
+=OV_SCROLL_ROWS= select the terminal size. For a large local Rust case, use
+=OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture=.
+
+The pseudo-terminal scripts =bench_tui.py=, =bench_scroll.py= and
+=bench_bursts.py= run the release binary at 120×44. A frame is everything up
+to the end of synchronized output (=ESC [ ? 2026 l=), which every TUI frame
+emits. A ready view is the last frame before the viewer stays quiet for
+150 ms, so ready timings include background staging but not that quiet
+window. Events sent back to back wait for the frame pacing interval (about
+16.7 ms when wide, 33.3 ms at phone width); pass =--interval-ms= above that
+interval to measure the paint path alone. =python3 -m unittest bench_test=
+checks that frame detection and fold setup still work against the built
+binary.
+
+On 2026-09-27, the debug-build harness on =src/tui/source_view.rs= (100×30,
+134,735 bytes) found that 80 cold Page Down events left visible syntax pending
+for 1,465 ms before the Rust full-cache change. With the background full-cache
+pass, the same run settled in 623 ms; after its roughly 1-second warmup, 80
+Page Down events had zero cache misses and zero settle delay. Warm page frames
+were 0.318 ms median and 0.394 ms at p95 in the in-memory harness. These are
+diagnostic figures, not a terminal frame-latency claim.
+
+* Recorded figures and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-7843-78df-94da-a5b80dbd42ed
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- The release profile uses thin LTO and one codegen unit. On 2026-09-28
+  (rustc 1.93.1, one pinned core, seven interleaved rounds after a warm-up,
+  output identical) it cut instructions by 3.7% on =--print= of the render
+  ADR, 13.2% on =--print= of the README and 3.0% on =source_scroll_harness=,
+  and cycles by 4.7%, 10.0% and 4.6%, against A/A differences under 0.6%.
+  A clean release build takes about twice as long. =cargo build --profile
+  profiling= adds line tables for =perf record --call-graph dwarf=.
+- Documents with highlighted code blocks still vary by a few thousand
+  instructions per run with address randomization off: syntect's own maps
+  (its scope repository and the lazily loaded syntax contexts) use the
+  randomly seeded std hasher, which the viewer cannot configure. Compare such
+  documents against the A/A null.
+- With address randomization off, one binary on one input path lands on
+  one fixed heap layout, and the work done depends on it: glibc =malloc=
+  (free-list scans and consolidation) and, in native profiles, syntect's
+  Oniguruma searches. The input path and any change that only moves heap
+  allocations can therefore shift the per-copy instructions of
+  source-heavy documents by up to about 1.6 per cent in either direction
+  (see [[file-rev:88342f3:performance.org::input-path-layout][the input path rule]]). =bench_ab.py= rotates
+  the corpus path over rounds to measure that band; attribute a shift
+  outside it with callgrind before calling it a regression. A rebuild of
+  one revision with an unrelated text change repeated the control's counts
+  exactly, so code placement alone does not move them.
+- =~/.cache/org-view/bin/control-86ffdd8= and =zoom-baseline-86ffdd8= predate
+  =MANIFEST.tsv= and have no manifest row; retain a fresh control instead of
+  citing them.
+- Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
+  and =docs/performance-review-2026-09-26.md=. Extend those with new retained
+  controls rather than replacing old observations.
+- The Elisp scroll and TSV rendering diagnosis is recorded in
+  =docs/source-scroll-profile-2026-09-27.org=, including the limits of its
+  exploratory profile.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-7848-7dff-9337-bd1181d9ddbe
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+All rules of the measurement section of =performance.org=.

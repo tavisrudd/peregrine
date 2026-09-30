@@ -32,7 +32,7 @@ other changes.
 :END:
 
 - Allowed paths: =scripts/bench_ab.py=, =performance.org= "Measurement and
-  acceptance".
+  acceptance", =docs/context/measurement.org=.
 - Gate: a picker mode in =bench_ab.py= reports key latency percentiles and
   previews shown during a key run, interleaved with an A/A null; documented.
 

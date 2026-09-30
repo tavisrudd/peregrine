@@ -37,10 +37,10 @@ exits. A harness quirk, not a startup bug; the retained binary needs
 :END:
 
 - Allowed paths: startup and terminal setup in =src/tui.rs= and
-  =src/tui/external.rs=, their tests; =AGENTS.md= if the tmux recipe needs a
+  =src/tui/external.rs=, their tests; =docs/context/ui-testing.org= if the tmux recipe needs a
   change.
 - Gate: the cause is found; a fix with a regression test if it is a program
-  bug, or a note in the AGENTS.md recipe if it is a harness quirk.
+  bug, or a note in the =docs/context/ui-testing.org= recipe if it is a harness quirk.
 
 * TODO Find why the first launch exits
 :PROPERTIES:

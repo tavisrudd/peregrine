@@ -43,7 +43,8 @@ projection stand on their own. Fix one here only if it cannot wait.
 
 - Allowed paths: =src/render.rs=, =src/render/table.rs=,
   =src/render/code.rs=, =src/document.rs=, =src/input_safety.rs=, the
-  =--print= path in =src/cli.rs=, their tests, =performance.org=.
+  =--print= path in =src/cli.rs=, their tests, =performance.org=,
+  =docs/context/render.org=, =docs/context/file-info-and-external.org=.
 - Gate: each task below =DONE= or closed with a measured reason; output
   byte-identical to the control unless a task says otherwise; allocation
   regressions for new reused buffers; a =bench_ab.py= receipt per commit,

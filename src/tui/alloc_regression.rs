@@ -3,8 +3,9 @@
 //! Each test warms its caches first, then counts the allocations the UI
 //! thread makes over repeated frames with `count_allocations`, and asserts
 //! zero, the invariant. A path that still allocates would assert its
-//! measured count as a ceiling, recorded as debt in performance.org under
-//! "Current implementation and debt"; never raise one to make a change pass.
+//! measured count as a ceiling, recorded as debt in
+//! docs/context/drawing-and-input.org under "Current implementation and
+//! debt"; never raise one to make a change pass.
 
 use super::*;
 use crate::alloc_count::count_allocations;

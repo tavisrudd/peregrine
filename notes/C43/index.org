@@ -44,7 +44,7 @@ than it needs.
 
 - Allowed paths: =src/tui/navigation.rs=, =src/tui/async_open.rs=, the
   isearch code in =src/tui.rs= and =src/tui/search_ui.rs=, their tests,
-  =performance.org= "current implementation and debt", and new benches under
+  =docs/context/drawing-and-input.org= and =docs/context/background-work.org=, and new benches under
   =scripts/= or the root =bench*.py= if needed.
 - Gate:
   - Each task below is =DONE=.

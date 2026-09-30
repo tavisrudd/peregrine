@@ -32,8 +32,7 @@ finding.
   its source doc, and links the "User decisions" section of the window plan
   as the decision log.
 - Add status lines and "superseded by" pointers to the architecture review,
-  window plan and ADR; fix their contradictions; update =performance.org='s
-  current-state section.
+  window plan and ADR; fix their contradictions; update the current-state sections of =docs/context/=.
 - Update the backlog, split living plans from dated logs, remove counts from
   docs, and note in the picker rollback note that its patch no longer applies
   to HEAD.

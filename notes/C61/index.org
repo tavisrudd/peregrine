@@ -22,7 +22,7 @@
 
 Pointer-motion events sent to a private tmux pane (SGR button 35) did not
 show link hover in either the control or the C46 build, so hover is checked
-only by unit tests. Either the recipe in AGENTS.md is wrong (tmux may need
+only by unit tests. Either the recipe in docs/context/ui-testing.org is wrong (tmux may need
 mouse mode, or an any-event tracking mode reaches the pane differently) or
 hover handling misses these events.
 
@@ -32,10 +32,10 @@ hover handling misses these events.
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-- Allowed paths: the mouse motion handling in =src/tui.rs=, =AGENTS.md=
+- Allowed paths: the mouse motion handling in =src/tui.rs=, =docs/context/ui-testing.org=
   (the tmux recipe), their tests.
 - Gate: the cause is found; a tmux recipe that shows link hover, documented
-  in AGENTS.md, or a fix with a regression test.
+  in docs/context/ui-testing.org, or a fix with a regression test.
 
 * TODO Hover visible in a tmux check
 :PROPERTIES:

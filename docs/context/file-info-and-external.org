@@ -1,0 +1,36 @@
+#+title: File information and external tools
+#+routes: src/main.rs src/cli.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/*
+
+This document covers the command line, =x i= file information, and the handoffs to other
+programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
+the editor handoff, suspend, URL opening or the CLI output modes.
+
+* Modules
+:PROPERTIES:
+:ID:       org:01a0f3ca-770f-7318-9123-20024b74b426
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =src/main.rs=: module list and =main=, which calls =cli::run=.
+- =src/cli.rs=: arguments, =--print=/=--tree=/=--jump=/=--zoom= output, print or TUI choice.
+- =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
+  that share it, editor command parsing, and the URL opener.
+
+* Current implementation and debt
+:PROPERTIES:
+:ID:       org:01a0f3ca-7715-717e-9885-142d9821428d
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+- =x i= collects complete metadata and recent Git records in a deadline-bound
+  worker. Its render cache is a retained canvas, keyed by screen size, skin
+  and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
+  and a skin change redraw it from the records without I/O.
+
+* Invariants this area leans on
+:PROPERTIES:
+:ID:       org:01a0f3ca-771a-717b-98dd-f3d804655f0a
+:ADDED:    [2026-09-30 Wed 12:28]
+:END:
+
+The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 7 (startup budget) in =performance.org=.
