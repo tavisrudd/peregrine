@@ -1094,9 +1094,71 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
+/// Extensions of files the viewer cannot show, matched case-insensitively.
+/// `svg` is text and stays.
+const BINARY_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "psd", "heic", "avif", "mp3",
+    "wav", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "avi", "webm", "gz", "tgz", "bz2", "xz",
+    "zst", "lz4", "zip", "7z", "rar", "tar", "jar", "war", "ttf", "otf", "woff", "woff2", "eot",
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "exe", "dll", "so", "dylib", "a",
+    "o", "obj", "class", "pyc", "wasm", "bin", "dat", "db", "sqlite", "sqlite3", "iso", "dmg",
+];
+
+/// The one rule every file listing uses to hide binary files: a known binary
+/// extension, or, for a file with no extension, a leading sample the viewer
+/// itself would refuse ([`crate::input_safety::looks_binary`]). A file with any other
+/// extension counts as text: sniffing those too cost about 1.5 s warm and
+/// 27 s cold over 130 000 files, against 30 ms for the extensionless ones.
+/// It reads files, so it runs in the scan's background job only.
+pub(crate) fn is_binary(path: &Path) -> bool {
+    match path.extension() {
+        None => sniffed_binary(path),
+        Some(extension) => BINARY_EXTENSIONS
+            .iter()
+            .any(|binary| extension.eq_ignore_ascii_case(binary)),
+    }
+}
+
+/// Whether the first bytes of the file at `path` are binary; an unreadable
+/// file is not.
+fn sniffed_binary(path: &Path) -> bool {
+    use std::io::Read;
+    let mut sample = [0_u8; 8192];
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let Ok(read) = file.read(&mut sample) else {
+        return false;
+    };
+    crate::input_safety::looks_binary(&sample[..read])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_files_are_hidden_by_extension_or_content() {
+        let root = std::env::temp_dir().join(format!("ov-binary-rule-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        for name in ["a.png", "b.PNG", "c.Gz", "d.tar", "e.PdF", "f.wasm"] {
+            assert!(is_binary(&write(name, b"plain text")), "{name}");
+        }
+        for name in ["g.svg", "h.rs", "i.weird", "j.org", "Makefile"] {
+            assert!(!is_binary(&write(name, b"text\n")), "{name}");
+        }
+        assert!(is_binary(&write("blob", b"ab\0cd")));
+        assert!(!is_binary(&write("notes", b"just words\n")));
+        assert!(!is_binary(&root.join("missing")));
+        // A missing file with a binary extension is still hidden by name alone.
+        assert!(is_binary(&root.join("gone.zip")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn loader_picks_modes_from_file_type_rules() {

@@ -545,8 +545,13 @@ to include, one path per line; blank lines and `#` comments are skipped. A scan
 that reaches its deadline, or an include scan that fails, keeps the files found
 so far, and the echo area says the list is partial. Generated caches such as
 `__pycache__` and `.pyc` are excluded, judged by the path below the picker's
-root, so a project inside a directory named `target` still lists its files;
-binary files cannot enter the preview.
+root, so a project inside a directory named `target` still lists its files.
+Binary files are hidden from the list, including the include scan: by
+extension (images, audio and video, archives and compressed files, fonts,
+office documents, executables and object files, databases; `.svg` is text and
+stays), and, for a file with no extension, by a NUL byte or other binary
+content in its first 8 KiB. Any other extension counts as text. A binary file
+can still be opened by path.
 
 Type [search terms](#searching) to filter paths. These keys work in the picker, which is
 `find-file-mode`; the commands of its own map are named after it:

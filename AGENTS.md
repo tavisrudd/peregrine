@@ -84,7 +84,7 @@ performance, and the workflow rules every session follows.
   `CodeHighlightCache`; `src/render/table.rs`: table layout and rows.
 - `src/mode.rs`: `MajorMode`, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
-  `mode_for`, the mode loader: the file type rules, the only code that names file types.
+  `mode_for`, the mode loader: the file type rules, the only code that names file types; also `is_binary`, the one rule every file listing uses to hide binary files.
 - `src/document.rs`: `OutlineDocument`, text a mode has prepared with its literal spans
   (`Literals`: Markdown code spans and escaped characters, which the renderer and link
   hits show as typed), and the Org and Markdown document capabilities (the Markdown to

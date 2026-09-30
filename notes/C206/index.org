@@ -54,10 +54,16 @@ in the walker's background job, never per keystroke. The =*log*= or
   stability per =notes/file-picker-regression-2026-09-28.md=; tests;
   tmux check.
 
-* TODO Binary files out of listings
+* DONE Binary files out of listings
 :PROPERTIES:
 :ID:       org:01a0f15e-4bfd-75e7-b69c-0fb688d3a753
 :ADDED:    [2026-09-30 Wed 01:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 01:20] \\
+  Sniff limited to extensionless files: sniffing all cost 1.5 s warm / 27 s cold on 130k files.
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 One is-binary rule (extension list plus content sniff in the walker job).

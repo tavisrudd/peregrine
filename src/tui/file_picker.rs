@@ -711,6 +711,7 @@ fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<ScanResult, String
         }
     }
     files.retain(|path| !known_junk(path.strip_prefix(root).unwrap_or(path)));
+    files.retain(|path| !crate::mode::is_binary(path));
     files.sort();
     files.dedup();
     Ok(ScanResult { files, notice })
@@ -1566,6 +1567,29 @@ mod tests {
         assert!(picker.parent_directory());
         assert_eq!(picker.root, root.join("outer"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_project_scan_lists_no_binary_files() {
+        let root = std::env::temp_dir().join(format!("ov-binary-scan-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for (name, bytes) in [
+            ("keep.txt", &b"text"[..]),
+            ("keep.svg", b"<svg/>"),
+            ("pic.png", b"x"),
+            ("data.gz", b"x"),
+            ("blob", b"a\0b"),
+        ] {
+            fs::write(root.join(name), bytes).unwrap();
+        }
+        let scan = super::scan_project(&super::WorkerPermit::for_test(), &root).unwrap();
+        let names: Vec<_> = scan
+            .files
+            .iter()
+            .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["keep.svg", "keep.txt"]);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
