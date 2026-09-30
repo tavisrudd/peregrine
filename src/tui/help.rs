@@ -239,8 +239,9 @@ fn section_link(title: &str) -> OrgText {
     .into()
 }
 
-/// The first key bound to `command` for a buffer in `mode`, for prose.
-fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Command) -> String {
+/// The first key bound to `command` for a buffer in `mode`, for prose and
+/// for the `M-x` list.
+pub(super) fn keys_of(keymap: &Keymap, mode: &'static MajorMode, command: Command) -> String {
     let bindings = effective_bindings(keymap, mode);
     let mut keys: Vec<_> = bindings
         .iter()

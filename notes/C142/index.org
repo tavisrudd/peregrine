@@ -39,10 +39,21 @@ There is also no =M-x= command that opens help.
   =C-h b=) opens =*help*=; picker checks per
   =notes/file-picker-regression-2026-09-28.md=; a test.
 
-* TODO One command table
+* DONE One command table
 :PROPERTIES:
 :ID:       org:01a0ef95-3135-7756-a1e5-7a33afbf3ab0
 :ADDED:    [2026-09-29 Tue 16:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:40] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Build the M-x list from Command and add a help command.
+
+The M-x list is built from =Command::EXECUTABLE=, =Command::x_name=,
+=Command::doc= and the first key from =help::keys_of= for the buffer M-x
+was opened from; no second table remains. =describe-bindings= opens
+=*help*= through the same =open_generated= path as =?=. Long docs are cut at
+the panel's right edge without an ellipsis (as details were before).

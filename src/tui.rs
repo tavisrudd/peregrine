@@ -7154,6 +7154,15 @@ fn session_data<'a>(
     }
 }
 
+/// The generated buffer a command shows: `*help*` for help, else `*log*`.
+fn generated_path(command: ViewCommand) -> &'static str {
+    if command == ViewCommand::Help {
+        crate::mode::HELP_PATH
+    } else {
+        message_log::LOG_PATH
+    }
+}
+
 /// Shows the generated buffer at `path`, such as `*log*` (`g l`, `M-x
 /// messages`) or `*help*` (`?`), through the buffer picker, which accepts
 /// it at once; already on it, the window stays, as Emacs's
@@ -8900,7 +8909,7 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Execute) => {
-                        let palette = CommandPalette::new();
+                        let palette = CommandPalette::new(&keymap, nav.major_mode());
                         palette.adjust_viewport(&mut nav.app, &mut nav.source_view, screen.height);
                         overlay = Overlay::CommandPalette(palette);
                         redraw = true;
@@ -8990,14 +8999,12 @@ fn run_core(
                     KeyResolution::Command(
                         command @ (ViewCommand::ShowLog | ViewCommand::Help),
                     ) => {
-                        let path = if command == ViewCommand::Help {
-                            crate::mode::HELP_PATH
-                        } else {
-                            message_log::LOG_PATH
-                        };
-                        if let Some(opened) =
-                            open_generated(&mut nav, path, &mut deferred_event, screen.height)
-                        {
+                        if let Some(opened) = open_generated(
+                            &mut nav,
+                            generated_path(command),
+                            &mut deferred_event,
+                            screen.height,
+                        ) {
                             overlay = opened;
                         }
                         redraw = true;
@@ -9301,10 +9308,10 @@ fn run_core(
             match palette.handle(input, &mut nav.app, &mut nav.source_view, screen.height) {
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
-                PaletteAction::Run(ViewCommand::ShowLog) => {
+                PaletteAction::Run(command @ (ViewCommand::ShowLog | ViewCommand::Help)) => {
                     if let Some(opened) = open_generated(
                         &mut nav,
-                        message_log::LOG_PATH,
+                        generated_path(command),
                         &mut deferred_event,
                         screen.height,
                     ) {
