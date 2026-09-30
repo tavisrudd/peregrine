@@ -27,7 +27,13 @@ a virtual screen (pyte), and every frame is checked:
 - nothing is drawn outside a synchronized update;
 - in the narrow run, once narrowed, no frame shows a row that only the text
   outside the narrowed subtree has (a row of `--print --plain` that
-  `--print --plain --jump line:N --zoom` lacks).
+  `--print --plain --jump line:N --zoom` lacks);
+- in the folds and narrow runs, a key pressed alone moves point at most
+  once: from the frame it lands on to the next key, the current line leaves
+  its text at most once (a fold mark at the end of a heading aside), so a
+  large file's preview of a staged fold change shows point where the final
+  view does. The generated Org file is too small to stage; pass a file over
+  64 KiB with `--org`, such as the C1 review report, to exercise it.
 
 In the folds and narrow runs only the current line (and the narrowing) is
 checked, since folds change which rows exist.
@@ -72,6 +78,9 @@ MODELINE_BG = "222222"
 # SEARCH_MATCH and SEARCH_CURRENT_MATCH: a search's faces over a row's text.
 MATCH_BG = {"387aa7", "8b0000"}
 POSITION = re.compile(r"(\d+)/(\d+)")
+# The mark a folded heading's row ends with (src/render.rs): a fold change
+# redraws it without moving point.
+FOLD_MARK = re.compile(r" [⤷…↴]$")
 SETTLE_S = 0.4
 # HEADER_HOLD and FAST_SCROLL_GAP in src/tui/header_line.rs, and how late the
 # checker may see a frame or a key against the viewer's clock.
@@ -488,6 +497,39 @@ def narrow_line(document: Path) -> int:
     return min(headings[1:-1] or headings, key=lambda number: abs(number - middle))
 
 
+def point_moves(shown: list[Frame], runs: list, keys: list[float]) -> list[tuple[Frame, str, str]]:
+    """The frames where one key moved point a second time.
+
+    A key moves point at most once: once its frames show the current line
+    on new text (a large buffer's preview of a staged change), every later
+    frame until the next key shows it on that text. Only a key written alone
+    (one repeat, then the run settles) owns every frame up to the next key;
+    a held key's frames may lag behind the next press. Returns the first
+    frame of each key whose current line leaves the text it moved to, with
+    that text and the new one.
+    """
+    alone = [repeats == 1 for _, repeats, _ in runs for _ in range(repeats)]
+    moves = []
+    for index, (at, single) in enumerate(zip(keys, alone)):
+        if not single:
+            continue
+        until = keys[index + 1] if index + 1 < len(keys) else float("inf")
+        # From the frame on screen when the key came, where point starts.
+        before = [frame for frame in shown if frame.at <= at][-1:]
+        drawn = before + [frame for frame in shown if at < frame.at <= until]
+        # The current line's text in each frame, a run of equal texts once.
+        points: list[tuple[Frame, str]] = []
+        for frame in drawn:
+            first, last = layout(frame)
+            current = current_rows(frame, first, last)
+            text = FOLD_MARK.sub("", frame.rows[current[0]].strip()) if len(current) == 1 else None
+            if text is not None and (not points or points[-1][1] != text):
+                points.append((frame, text))
+        if len(points) > 2:
+            moves.append((points[2][0], points[1][1], points[2][1]))
+    return moves
+
+
 def check(name: str, binary: Path, document: Path, width: int, height: int, source: bool,
           runs: list, dump: Path | None = None, layout_changes: bool = False) -> Report:
     """Check one run. With `layout_changes` (folds and drawers change which
@@ -578,6 +620,9 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
             return f"{frame.rows[0].strip()!r}, usually {usual.strip()!r} at this offset and point"
         return None
 
+    for frame, before, after in point_moves(shown, runs, captured.keys) if layout_changes else []:
+        report.add(frame, "point moved twice for one key",
+                   f"current line {before[:40]!r}, then {after[:40]!r}")
     reasons = {frame.index: wrong(frame, state) for frame, state in placed}
     kind = "header names a symbol point has left" if source else "header does not match the top row"
     not_held = held_headers([(frame, bool(reasons[frame.index])) for frame, _ in placed], captured.keys)

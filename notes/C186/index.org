@@ -48,10 +48,36 @@ frame but does not flag it.
   checker flags a point that moves between the preview and the final
   frame; a regression test.
 
-* TODO Anchor the preview where point lands
+* DONE Anchor the preview where point lands
 :PROPERTIES:
 :ID:       org:01a0f0c3-fb82-7548-b6c1-bd749b2bb6dc
 :ADDED:    [2026-09-29 Tue 22:22]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:51] \\
+  Agent: opus-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
+:END:
 
 Anchor staged fold changes on the nearest heading the new folds still show.
+
+=App::landing_heading= in =src/tui.rs= is the one rule for where point lands
+under new folds: the heading point is in, or its topmost ancestor whose fold
+hides the headings below it. =apply_folds= and =staged_fold_change= both use
+it. Regression test:
+=large_file_staged_fold_level_lands_point_where_the_final_view_does=.
+
+=scripts/frame_check.py= flags a key pressed alone in the folds and narrow
+runs whose frames move point twice (fold marks aside). On the repro file
+(the C1 report as =--org=) the control flags the narrow run's =f 1= at 100
+and 54 columns; the candidate has no findings, nor on the default documents.
+
+When the landing heading lies above the preview's window (as in the repro),
+=prepare_viewport_preview= still returns none, and the stage fallback moves
+point to it in the old layout until the background render lands: point
+moves once, but the old layout shows for one frame.
+
+Receipt: =~/.cache/org-view/ab/20260929T224522-c186/receipt.json=, control
+3f1b410 against the candidate tree: output parity on every document,
+instruction ratios within the layout spread (medians 0.995 to 1.004, null
+1.000), scroll harness medians unchanged at 100x30 and 54x30.
