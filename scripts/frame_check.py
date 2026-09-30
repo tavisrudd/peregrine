@@ -3,7 +3,8 @@
 
 Runs the viewer in a pseudo-terminal, scrolls with held arrow keys, page keys
 and the wheel (the scroll run), shows and hides drawers and folds and unfolds
-headings (the folds run), and keeps the raw terminal bytes. The bytes are
+headings (the folds run), jumps far with a search typed and stepped and to
+the ends (the jumps run), and keeps the raw terminal bytes. The bytes are
 split at the end of each synchronized update (DEC mode 2026), replayed into
 a virtual screen (pyte), and every frame is checked:
 
@@ -19,7 +20,8 @@ a virtual screen (pyte), and every frame is checked:
   within the fast-scroll gap), for at most the hold;
 - a row has the same colours in every frame at the same offset (its syntax
   colour never lags its text, and a row is never drawn plain after it was
-  drawn coloured);
+  drawn coloured, or plain before its colour arrives, as after a jump); a
+  row a search match covers is left out, since the match face colours it;
 - nothing is drawn outside a synchronized update.
 
 In the folds run only the current line is checked, since folds change which
@@ -62,6 +64,8 @@ FRAME_END = b"\x1b[?2026l"
 # SELECTED_LINE and SEARCH_SELECTED_LINE in src/tui/faces.rs.
 CURRENT_LINE_BG = {"262626", "303030"}
 MODELINE_BG = "222222"
+# SEARCH_MATCH and SEARCH_CURRENT_MATCH: a search's faces over a row's text.
+MATCH_BG = {"387aa7", "8b0000"}
 POSITION = re.compile(r"(\d+)/(\d+)")
 SETTLE_S = 0.4
 # HEADER_HOLD and FAST_SCROLL_GAP in src/tui/header_line.rs, and how late the
@@ -83,6 +87,10 @@ KEYS = {
     "right": b"\x1b[C",
     "fold-children": b"\x1b[1;3C",
     "unfold-children": b"\x1b[1;3D",
+    "end": b"ge",
+    "start": b"gs",
+    "search-next": b"\x13",
+    "enter": b"\r",
 }
 # (key, repeats, interval in seconds): held keys faster than a frame, pages
 # at a typing pace, wheel ticks in a fast burst.
@@ -117,6 +125,19 @@ FOLD_RUNS = [
     ("drawers", 1, 0.0),
     ("held-down", 3, 0.05),
     *FOLD_STEPS,
+]
+
+# Jumps far through a file: a search that moves point as it is typed (a name
+# not in KEYS is typed as it is) and stepped, then the ends. Each lands on
+# rows not highlighted yet in a source file too large for the idle
+# whole-file pass.
+JUMP_RUNS = [
+    *((char, 1, 0.05) for char in "/hold_for"),
+    ("search-next", 4, 0.1),
+    ("enter", 1, 0.05),
+    ("end", 1, 0.1),
+    ("start", 1, 0.1),
+    ("page-down", 2, 0.05),
 ]
 
 
@@ -219,7 +240,7 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list) -
         for key, repeats, interval in runs:
             for _ in range(repeats):
                 keys.append(time.monotonic())
-                os.write(master, KEYS[key])
+                os.write(master, KEYS.get(key) or key.encode())
                 drain(time.monotonic() + interval)
             drain(time.monotonic() + 10, quiet=SETTLE_S)
     finally:
@@ -418,8 +439,12 @@ def current_rows(frame: Frame, first: int, last: int) -> list[int]:
     return rows
 
 
-def colours(fg: tuple[str, ...], text: str) -> tuple[str, ...]:
-    """The foreground of each visible character: a row's syntax colour."""
+def colours(fg: tuple[str, ...], bg: tuple[str, ...], text: str) -> tuple[str, ...] | None:
+    """The foreground of each visible character: a row's syntax colour.
+    None for a row a search match's face covers in part, whose colours
+    are that face's."""
+    if any(back in MATCH_BG for back in bg):
+        return None
     return tuple(colour for colour, char in zip(fg, text) if not char.isspace())
 
 
@@ -475,8 +500,9 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         (carried_at if carried else header_at)[state][frame.rows[0]] += 1
         for y in range(first, last):
             text = frame.rows[y]
-            if text.strip():
-                colour_at[(k + y, text)][colours(frame.fg[y], text)].append(frame.index)
+            seen = colours(frame.fg[y], frame.bg[y], text) if text.strip() else None
+            if seen is not None:
+                colour_at[(k + y, text)][seen].append(frame.index)
         echo = POSITION.search(frame.rows[-1])
         if source and echo:
             left = symbol_left(symbols, frame.rows[0], int(echo.group(1)))
@@ -526,7 +552,7 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=30)
     parser.add_argument("--dump", type=Path, help="write each run's raw bytes and replayed frames here")
     parser.add_argument("--write-org", type=Path, help="write the generated Org file here and exit")
-    parser.add_argument("--runs", default="scroll,folds", help="comma-separated subset of scroll,folds")
+    parser.add_argument("--runs", default="scroll,folds,jumps", help="comma-separated subset of scroll,folds,jumps")
     parser.add_argument("--only", help="comma-separated subset of rust,org,markdown")
     args = parser.parse_args()
     binary = args.binary.resolve()
@@ -542,7 +568,7 @@ def main() -> int:
         if args.only:
             documents = {name: documents[name] for name in args.only.split(",")}
         failed = False
-        runs = {"scroll": RUNS, "folds": FOLD_RUNS}
+        runs = {"scroll": RUNS, "folds": FOLD_RUNS, "jumps": JUMP_RUNS}
         for width in (int(w) for w in args.widths.split(",")):
             for kind, (document, source) in documents.items():
                 for run in args.runs.split(","):
