@@ -2159,8 +2159,17 @@
       "last": 251,
       "purpose": "Frame focus target",
       "sequence": 240
+    },
+    {
+      "count": 1,
+      "first": 252,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 252,
+      "purpose": "Duplex frontend with controller-backed virtual buffers",
+      "sequence": 241
     }
   ],
-  "next_id": 252,
+  "next_id": 253,
   "schema": "codex-task-id-allocations-v1"
 }
