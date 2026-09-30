@@ -4,14 +4,14 @@
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::{
     canvas::Canvas,
-    first_visible_match, fixed_panel_rows, half_page, search_prompt,
-    search_ui::{draw_prompt, draw_result},
+    first_visible_match, fixed_panel_rows, search_prompt,
+    search_ui::{self, draw_prompt, draw_result, SearchSelection},
     selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root;
 use crate::mode::MajorMode;
 use crate::paths::display_home_path;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind};
+use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use regex::Regex;
 use serde_json::Value;
 use std::{
@@ -60,6 +60,18 @@ pub(super) struct XrefPicker {
     error: Option<String>,
     /// The running search; dropping it kills its `rg`.
     job: Option<WorkerJob<Vec<Candidate>>>,
+}
+
+impl SearchSelection for XrefPicker {
+    fn match_count(&self) -> usize {
+        self.results.len()
+    }
+    fn selected_index(&self) -> usize {
+        self.selected
+    }
+    fn select_index(&mut self, index: usize) {
+        self.selected = index;
+    }
 }
 
 fn identifier_char(ch: char) -> bool {
@@ -368,33 +380,19 @@ impl XrefPicker {
                     }
                     return Action::Keep;
                 }
-                if let Some(direction) = super::search_ui::selection_key_direction(key) {
-                    if let Some(next) = super::search_ui::stepped_index(
-                        self.selected,
-                        self.results.len(),
-                        direction,
-                        super::search_ui::selection_key_wrap(key),
-                    ) {
-                        self.selected = next;
-                    }
+                if let Some(direction) = search_ui::selection_key_direction(key) {
+                    self.step(direction, search_ui::selection_key_wrap(key));
                     return Action::Keep;
                 }
-                match key.code {
-                    KeyCode::PageUp if !self.results.is_empty() => {
-                        self.selected = self.selected.saturating_sub(half_page(self.rows(height)));
-                    }
-                    KeyCode::PageDown if !self.results.is_empty() => {
-                        self.selected = (self.selected + half_page(self.rows(height)))
-                            .min(self.results.len() - 1);
-                    }
-                    // The shared minibuffer editing keys, as in every menu.
-                    _ => {
-                        if super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
-                            == super::source_view::QueryEdit::Changed
-                        {
-                            self.invalidate_query();
-                        }
-                    }
+                if let Some(pages) = search_ui::page_key_direction(key) {
+                    self.page(pages, self.rows(height), search_ui::PageStep::Half);
+                    return Action::Keep;
+                }
+                // The shared minibuffer editing keys, as in every menu.
+                if super::source_view::edit_query(&mut self.query, &mut self.cursor, key)
+                    == super::source_view::QueryEdit::Changed
+                {
+                    self.invalidate_query();
                 }
             }
             Event::Mouse(mouse) => {
@@ -403,25 +401,12 @@ impl XrefPicker {
                     height.saturating_sub(3 + self.rows(height)),
                     height,
                 );
-                let rows = panel.results..panel.results + self.rows(height);
-                if rows.contains(&(mouse.row as usize)) && !self.results.is_empty() {
-                    match mouse.kind {
-                        MouseEventKind::ScrollUp => self.selected = self.selected.saturating_sub(1),
-                        MouseEventKind::ScrollDown => {
-                            self.selected = (self.selected + 1).min(self.results.len() - 1)
-                        }
-                        MouseEventKind::Down(MouseButton::Left) => {
-                            let first = first_visible_match(
-                                self.results.len(),
-                                self.selected,
-                                self.rows(height),
-                            );
-                            self.selected = (first + mouse.row as usize - panel.results)
-                                .min(self.results.len() - 1);
-                        }
-                        _ => {}
-                    }
-                }
+                self.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.results,
+                    self.rows(height),
+                );
             }
             _ => {}
         }
@@ -574,6 +559,59 @@ mod tests {
         picker.handle(key(KeyCode::Char('n'), KeyModifiers::CONTROL), 30);
         assert_eq!(picker.selected, 1);
         picker.handle(key(KeyCode::Char('p'), KeyModifiers::CONTROL), 30);
+        assert_eq!(picker.selected, 0);
+    }
+
+    #[test]
+    fn results_page_wheel_and_click_like_every_picker() {
+        let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+        let mouse = |kind, row| {
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind,
+                column: 2,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let mut picker = test_picker("item");
+        picker.results = (1..=30)
+            .map(|line| Candidate {
+                path: PathBuf::from("/repo/a.rs"),
+                line,
+                snippet: String::new(),
+            })
+            .collect();
+        let height = 30;
+        let rows = picker.rows(height);
+        picker.handle(key(KeyCode::PageDown), height);
+        assert_eq!(picker.selected, rows.div_ceil(2));
+        picker.handle(key(KeyCode::PageUp), height);
+        assert_eq!(picker.selected, 0);
+        let panel =
+            PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height).results as u16;
+        picker.handle(
+            mouse(crossterm::event::MouseEventKind::ScrollDown, panel),
+            height,
+        );
+        assert_eq!(picker.selected, 1);
+        picker.handle(
+            mouse(
+                crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                panel + 2,
+            ),
+            height,
+        );
+        assert_eq!(picker.selected, 2);
+        // A click below the last result selects nothing, as in every picker.
+        picker.results.truncate(3);
+        picker.selected = 0;
+        picker.handle(
+            mouse(
+                crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                panel + 5,
+            ),
+            height,
+        );
         assert_eq!(picker.selected, 0);
     }
 

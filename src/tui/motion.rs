@@ -1,0 +1,652 @@
+//! Movement: the one set of point and scroll primitives every window runs
+//! over its buffer, as Emacs's `next-line`, `scroll-up`, `recenter-top-bottom`
+//! and `outline-forward-same-level` run over any buffer. A view answers
+//! small questions through [`PointMotion`]: its rows, point, top row and
+//! height ([`WindowRows`]), and where a motion leaves them. The primitives
+//! own everything else: stepping point and keeping it on screen, pages and
+//! half pages, the edges, wheel scrolling, the recentre cycle, and applying
+//! a burst of held keys or wheel ticks.
+//!
+//! Structural motion asks the major mode where things are in its text:
+//! [`OutlineLevels`] is the outline a mode found (Org and Markdown
+//! headings, the tree's rows, tree-sitter symbols, `*log*` entries) and its
+//! levels; [`OutlineMotion`] moves to a sibling or up to the enclosing entry
+//! over it, and [`entry_after`] finds the next or previous entry's row.
+//!
+//! Where uses differ they set [`MotionOptions`] instead of copying the code:
+//! text windows keep blank padding below the end ([`EndRule::Padded`]),
+//! lists such as the trees end flush and let the wheel move the selection
+//! when every row fits ([`MotionOptions::LIST`]), and the quick preview of
+//! a document ends flush but leaves point to the wheel
+//! ([`MotionOptions::PREVIEW`]). Pickers select from their matches with
+//! `search_ui::SearchSelection`, which is the same kind of primitive for a
+//! list whose display keeps the selection centred.
+
+use crossterm::event::KeyCode;
+use std::ops::Range;
+
+/// Half a page of `rows`, the page keys' step.
+pub(super) fn half_page(rows: usize) -> usize {
+    rows.div_ceil(2).max(1)
+}
+
+/// How a window's rows end.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum EndRule {
+    /// A text window: the top row stops short of the end so the last rows
+    /// show blank padding (`eof_max_top`), and point on the last row shows
+    /// that padding. Before any motion the top is kept inside the rows.
+    Padded,
+    /// A list: the last row may sit on the window's last row, and point
+    /// motion only reveals point.
+    Flush,
+}
+
+/// Where the movement of one kind of window differs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct MotionOptions {
+    pub(super) end: EndRule,
+    /// A wheel over rows that all fit on screen moves point instead of
+    /// the (fixed) top row.
+    pub(super) wheel_moves_point_when_fits: bool,
+}
+
+impl MotionOptions {
+    /// Org, Markdown, generated and source windows.
+    pub(super) const TEXT: Self = Self {
+        end: EndRule::Padded,
+        wheel_moves_point_when_fits: false,
+    };
+    /// The heading and symbol trees.
+    pub(super) const LIST: Self = Self {
+        end: EndRule::Flush,
+        wheel_moves_point_when_fits: true,
+    };
+    /// The quick preview a document shows while its full render is made.
+    pub(super) const PREVIEW: Self = Self {
+        end: EndRule::Flush,
+        wheel_moves_point_when_fits: false,
+    };
+}
+
+/// A window's point and top row over the rows point may take.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct WindowRows {
+    /// Point's row.
+    pub(super) point: usize,
+    /// The row at the window's top. A quick preview may hold it above its
+    /// first row, so point keeps the screen row it had.
+    pub(super) top: isize,
+    /// The rows point may take: `start..end` (a narrowing, or all rows).
+    pub(super) start: usize,
+    pub(super) end: usize,
+    /// Rows the window shows.
+    pub(super) height: usize,
+}
+
+impl WindowRows {
+    fn rows(&self) -> usize {
+        self.height.max(1)
+    }
+
+    /// The last row point may take.
+    fn last(&self) -> usize {
+        self.end.saturating_sub(1).max(self.start)
+    }
+
+    /// The highest top row the end rule allows.
+    pub(super) fn max_top(&self, end: EndRule) -> usize {
+        match end {
+            EndRule::Padded => super::eof_max_top(self.start, self.end, self.rows()),
+            EndRule::Flush => self.end.saturating_sub(self.rows()).max(self.start),
+        }
+    }
+
+    /// Clamps point into the rows and scrolls just far enough to show it.
+    pub(super) fn reveal(&mut self, end: EndRule) {
+        let rows = self.rows() as isize;
+        let last = self.last();
+        self.point = self.point.clamp(self.start, last);
+        if end == EndRule::Padded {
+            self.top = self.top.clamp(self.start as isize, last as isize);
+        }
+        let point = self.point as isize;
+        if point < self.top {
+            self.top = point;
+        } else if point >= self.top + rows {
+            self.top = point + 1 - rows;
+        }
+        if end == EndRule::Padded {
+            let max_top = self.max_top(end) as isize;
+            self.top = self.top.min(max_top);
+            if self.point == self.end.saturating_sub(1) {
+                self.top = max_top;
+            }
+        }
+    }
+
+    /// Moves point `delta` rows and shows it.
+    pub(super) fn step(&mut self, delta: isize, end: EndRule) {
+        self.point = self
+            .point
+            .saturating_add_signed(delta)
+            .clamp(self.start, self.last());
+        self.reveal(end);
+    }
+
+    /// Scrolls the top row by `delta`; point keeps its row while it stays
+    /// on screen and otherwise sits on the nearest edge row.
+    pub(super) fn scroll(&mut self, delta: isize, options: MotionOptions) {
+        let max_top = self.max_top(options.end);
+        if options.wheel_moves_point_when_fits && max_top == self.start {
+            self.step(delta, options.end);
+            return;
+        }
+        self.top = (self.top + delta).clamp(self.start as isize, max_top as isize);
+        let top = self.top as usize;
+        let last = (top + self.rows() - 1).min(self.last());
+        self.point = self.point.clamp(top.min(last), last);
+    }
+
+    /// Point to the first row, shown from the top.
+    pub(super) fn go_start(&mut self) {
+        self.point = self.start;
+        self.top = self.start as isize;
+    }
+
+    /// Point to the last row, with the rows before it filling the window
+    /// (and a text window's end padding below it).
+    pub(super) fn go_end(&mut self, end: EndRule) {
+        self.point = self.last();
+        self.top = self.max_top(end) as isize;
+    }
+
+    /// Point's row on the window's `row`th screen row, as far as the end
+    /// rule allows.
+    pub(super) fn put_point_on(&mut self, row: usize, end: EndRule) {
+        self.top = self
+            .point
+            .saturating_sub(row)
+            .min(self.max_top(end))
+            .max(self.start) as isize;
+    }
+
+    /// Point in the middle of the window. `past_end` lets the top go up to
+    /// the last row, so a match near the end is centred too; otherwise the
+    /// end rule holds.
+    pub(super) fn center(&mut self, end: EndRule, past_end: bool) {
+        let max_top = if past_end {
+            self.last()
+        } else {
+            self.max_top(end)
+        };
+        self.top = self
+            .point
+            .saturating_sub(self.rows() / 2)
+            .clamp(self.start, max_top.max(self.start)) as isize;
+    }
+}
+
+/// The `C-l` cycle: middle, top, bottom. Any other command restarts it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct RecenterCycle(u8);
+
+impl RecenterCycle {
+    /// The screen row for this press in a window `rows` tall, and the
+    /// cycle advanced to the next.
+    fn next_row(&mut self, rows: usize) -> usize {
+        let row = match self.0 {
+            0 => rows / 2,
+            1 => 0,
+            _ => rows.saturating_sub(1),
+        };
+        self.0 = (self.0 + 1) % 3;
+        row
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.0 = 0;
+    }
+}
+
+/// What a motion did, for a view that remembers it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Moved {
+    /// Point moved, or the window was placed around it.
+    Point,
+    /// The wheel moved the top row.
+    Wheel,
+}
+
+/// A motion a key asks for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Move {
+    Lines(isize),
+    HalfPages(isize),
+    /// A whole page down (`SPC`).
+    Page,
+    Start,
+    End,
+}
+
+/// The keys every window binds the same way: the arrows, the page keys
+/// and `SPC`. A view's own keys (`j`, `k`, `TAB`, `g`, `G`, `Home`, `End`)
+/// map to a [`Move`] in its handler.
+pub(super) fn scroll_key_move(code: KeyCode) -> Option<Move> {
+    match code {
+        KeyCode::Up => Some(Move::Lines(-1)),
+        KeyCode::Down => Some(Move::Lines(1)),
+        KeyCode::PageUp => Some(Move::HalfPages(-1)),
+        KeyCode::PageDown => Some(Move::HalfPages(1)),
+        KeyCode::Char(' ') => Some(Move::Page),
+        _ => None,
+    }
+}
+
+/// The questions movement asks a window.
+pub(super) trait PointMotion {
+    fn motion_options(&self) -> MotionOptions;
+    /// Point, top row, the rows point may take, and the window's height.
+    fn window_rows(&self) -> WindowRows;
+    /// Puts point and the top row where a motion left them (`rows.start`,
+    /// `rows.end` and `rows.height` are as `window_rows` gave them).
+    fn set_window_rows(&mut self, rows: WindowRows, moved: Moved);
+    /// The window's `C-l` cycle.
+    fn recenter_cycle(&mut self) -> &mut RecenterCycle;
+
+    /// Moves point `delta` rows, scrolling only as far as point needs.
+    fn move_point(&mut self, delta: isize) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.step(delta, end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    /// Keeps point inside the rows and on screen, after a jump put it
+    /// anywhere.
+    fn keep_point_visible(&mut self) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.reveal(end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    /// Puts point on `row` and shows it.
+    fn point_to_row(&mut self, row: usize) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.point = row;
+        rows.reveal(end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    /// Scrolls the window `delta` rows, as the wheel does.
+    fn scroll(&mut self, delta: isize) {
+        let options = self.motion_options();
+        let mut rows = self.window_rows();
+        rows.scroll(delta, options);
+        self.set_window_rows(rows, Moved::Wheel);
+    }
+
+    fn point_to_start(&mut self) {
+        let mut rows = self.window_rows();
+        rows.go_start();
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    fn point_to_end(&mut self) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.go_end(end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    /// `C-l`: point's row to the middle, then the top, then the bottom.
+    fn recenter(&mut self) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        let row = self.recenter_cycle().next_row(rows.rows());
+        rows.put_point_on(row, end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    /// Point's row to the middle of the window; see [`WindowRows::center`].
+    fn center_point(&mut self, past_end: bool) {
+        let end = self.motion_options().end;
+        let mut rows = self.window_rows();
+        rows.center(end, past_end);
+        self.set_window_rows(rows, Moved::Point);
+    }
+
+    fn apply_move(&mut self, motion: Move) {
+        let page = self.window_rows().rows();
+        match motion {
+            Move::Lines(lines) => self.move_point(lines),
+            Move::HalfPages(pages) => self.move_point(pages * half_page(page) as isize),
+            Move::Page => self.move_point(page as isize),
+            Move::Start => self.point_to_start(),
+            Move::End => self.point_to_end(),
+        }
+    }
+
+    /// A coalesced run of arrow, page or wheel input `amount` rows long:
+    /// keys move point, the wheel scrolls.
+    fn apply_scroll_burst(&mut self, burst: super::ScrollBurst, amount: isize) {
+        self.recenter_cycle().reset();
+        if burst.wheel_direction().is_some() {
+            self.scroll(amount);
+        } else {
+            self.move_point(amount);
+        }
+    }
+}
+
+/// The outline a major mode found in its text, as structural motion asks
+/// for it: entries in text order, each with a level (1 at the top).
+pub(super) trait OutlineLevels {
+    fn entry_count(&self) -> usize;
+    fn entry_level(&self, entry: usize) -> usize;
+
+    /// The next (or previous) entry of `entry`'s level before an entry of
+    /// a lower level ends its parent, within `within`.
+    fn sibling(&self, entry: usize, forward: bool, within: Range<usize>) -> Option<usize> {
+        let level = self.entry_level(entry);
+        let is_sibling = |&index: &usize| self.entry_level(index) == level;
+        let in_parent = |&index: &usize| self.entry_level(index) >= level;
+        if forward {
+            (entry + 1..within.end.min(self.entry_count()))
+                .take_while(in_parent)
+                .find(is_sibling)
+        } else {
+            (within.start..entry)
+                .rev()
+                .take_while(in_parent)
+                .find(is_sibling)
+        }
+    }
+
+    /// The nearest entry before `entry` with a lower level, within
+    /// `within`.
+    fn parent(&self, entry: usize, within: Range<usize>) -> Option<usize> {
+        let level = self.entry_level(entry);
+        (within.start..entry)
+            .rev()
+            .find(|&index| self.entry_level(index) < level)
+    }
+}
+
+impl OutlineLevels for Vec<crate::render::HeadingRow> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry].level
+    }
+}
+
+impl OutlineLevels for Vec<crate::source_outline::Symbol> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry].depth
+    }
+}
+
+/// The index of the first entry whose row is after `point` (or, going
+/// back, the last whose row is before it), for entries `count` long whose
+/// rows ascend.
+pub(super) fn entry_after(
+    count: usize,
+    row_of: impl Fn(usize) -> usize,
+    point: usize,
+    forward: bool,
+) -> Option<usize> {
+    // A binary search over the ascending rows, as `partition_point`.
+    let (mut low, mut high) = (0, count);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let before = if forward {
+            row_of(middle) <= point
+        } else {
+            row_of(middle) < point
+        };
+        if before {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    if forward {
+        (low < count).then_some(low)
+    } else {
+        low.checked_sub(1)
+    }
+}
+
+/// Structural motion over a window's outline: the entry point is in, and
+/// how point reaches an entry. The mode answers where entries are; the
+/// motion is written here once.
+pub(super) trait OutlineMotion {
+    /// The window's outline.
+    fn outline_levels(&self) -> &dyn OutlineLevels;
+    /// The innermost entry that holds point.
+    fn entry_at_point(&self) -> Option<usize>;
+    /// Whether point is on the entry's own first row.
+    fn point_on_entry(&self, entry: usize) -> bool;
+    /// The entries motion may reach (a narrowing, or all).
+    fn entry_range(&self) -> Range<usize> {
+        0..self.outline_levels().entry_count()
+    }
+    /// Moves point to `entry`'s row and shows it.
+    fn go_to_entry(&mut self, entry: usize);
+    /// Moving up from `entry`, which the window may be zoomed on, to
+    /// `parent`: returns whether the window handled it by zooming out.
+    fn zoom_out_from(&mut self, _entry: usize, _parent: Option<usize>) -> bool {
+        false
+    }
+
+    /// To the next (or previous) entry of the same level in the parent.
+    fn sibling_entry(&mut self, forward: bool) {
+        let Some(entry) = self.entry_at_point() else {
+            return;
+        };
+        let range = self.entry_range();
+        if let Some(sibling) = self.outline_levels().sibling(entry, forward, range) {
+            self.go_to_entry(sibling);
+        }
+    }
+
+    /// To the entry's own row, or from there to its parent.
+    fn up_entry(&mut self) {
+        let Some(entry) = self.entry_at_point() else {
+            return;
+        };
+        if !self.point_on_entry(entry) {
+            self.go_to_entry(entry);
+            return;
+        }
+        let range = self.entry_range();
+        let parent = self.outline_levels().parent(entry, range);
+        if self.zoom_out_from(entry, parent) {
+            return;
+        }
+        if let Some(parent) = parent {
+            self.go_to_entry(parent);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(point: usize, top: isize, end: usize, height: usize) -> WindowRows {
+        WindowRows {
+            point,
+            top,
+            start: 0,
+            end,
+            height,
+        }
+    }
+
+    #[test]
+    fn text_point_motion_scrolls_at_the_edges_and_shows_end_padding() {
+        let mut window = rows(0, 0, 100, 20);
+        window.step(19, EndRule::Padded);
+        assert_eq!((window.point, window.top), (19, 0));
+        window.step(1, EndRule::Padded);
+        assert_eq!((window.point, window.top), (20, 1));
+        window.step(-10, EndRule::Padded);
+        assert_eq!((window.point, window.top), (10, 1));
+        window.step(-10, EndRule::Padded);
+        assert_eq!((window.point, window.top), (0, 0));
+        // The last row shows five blank rows below it.
+        window.step(1000, EndRule::Padded);
+        assert_eq!((window.point, window.top), (99, 85));
+        assert_eq!(window.max_top(EndRule::Padded), 85);
+    }
+
+    #[test]
+    fn list_point_motion_ends_flush_and_only_reveals() {
+        let mut window = rows(0, 0, 100, 20);
+        window.step(1000, EndRule::Flush);
+        assert_eq!((window.point, window.top), (99, 80));
+        // A top a resize left past the end stays while point is on screen.
+        let mut window = rows(95, 90, 100, 20);
+        window.step(-1, EndRule::Flush);
+        assert_eq!((window.point, window.top), (94, 90));
+    }
+
+    #[test]
+    fn a_preview_top_above_its_first_row_is_kept_until_the_wheel() {
+        let mut window = rows(3, -5, 50, 20);
+        window.step(1, EndRule::Flush);
+        assert_eq!((window.point, window.top), (4, -5));
+        window.scroll(1, MotionOptions::PREVIEW);
+        assert_eq!((window.point, window.top), (4, 0));
+    }
+
+    #[test]
+    fn the_wheel_moves_the_top_and_drags_point_only_at_the_edges() {
+        let mut window = rows(5, 0, 100, 20);
+        window.scroll(3, MotionOptions::TEXT);
+        assert_eq!((window.point, window.top), (5, 3));
+        window.scroll(10, MotionOptions::TEXT);
+        assert_eq!((window.point, window.top), (13, 13));
+        window.scroll(1000, MotionOptions::TEXT);
+        assert_eq!((window.point, window.top), (85, 85));
+        window.scroll(1000, MotionOptions::LIST);
+        assert_eq!((window.point, window.top), (85, 80));
+    }
+
+    #[test]
+    fn the_wheel_over_a_list_that_fits_moves_the_selection() {
+        let mut list = rows(2, 0, 10, 20);
+        list.scroll(1, MotionOptions::LIST);
+        assert_eq!((list.point, list.top), (3, 0));
+        let mut text = rows(2, 0, 10, 20);
+        text.scroll(1, MotionOptions::TEXT);
+        assert_eq!((text.point, text.top), (2, 0));
+    }
+
+    #[test]
+    fn motion_stays_inside_a_narrowing() {
+        let mut window = WindowRows {
+            point: 45,
+            top: 40,
+            start: 40,
+            end: 60,
+            height: 10,
+        };
+        window.step(-100, EndRule::Padded);
+        assert_eq!((window.point, window.top), (40, 40));
+        window.go_end(EndRule::Padded);
+        assert_eq!((window.point, window.top), (59, 55));
+        window.scroll(-100, MotionOptions::TEXT);
+        assert_eq!((window.point, window.top), (49, 40));
+        window.go_end(EndRule::Flush);
+        assert_eq!((window.point, window.top), (59, 50));
+        window.go_start();
+        assert_eq!((window.point, window.top), (40, 40));
+    }
+
+    #[test]
+    fn recenter_cycles_middle_top_bottom_within_the_end_rule() {
+        let mut cycle = RecenterCycle::default();
+        let mut window = rows(50, 45, 100, 20);
+        let row = cycle.next_row(20);
+        window.put_point_on(row, EndRule::Padded);
+        assert_eq!(window.top, 40);
+        let row = cycle.next_row(20);
+        window.put_point_on(row, EndRule::Padded);
+        assert_eq!(window.top, 50);
+        let row = cycle.next_row(20);
+        window.put_point_on(row, EndRule::Padded);
+        assert_eq!(window.top, 31);
+        cycle.reset();
+        assert_eq!(cycle.next_row(20), 10);
+        let mut end = rows(98, 80, 100, 20);
+        end.put_point_on(10, EndRule::Padded);
+        assert_eq!(end.top, 85);
+        end.put_point_on(10, EndRule::Flush);
+        assert_eq!(end.top, 80);
+    }
+
+    #[test]
+    fn centring_past_the_end_is_an_option() {
+        let mut window = rows(98, 0, 100, 20);
+        window.center(EndRule::Padded, false);
+        assert_eq!(window.top, 85);
+        window.center(EndRule::Padded, true);
+        assert_eq!(window.top, 88);
+    }
+
+    #[test]
+    fn scroll_keys_are_one_binding_for_every_window() {
+        assert_eq!(scroll_key_move(KeyCode::Down), Some(Move::Lines(1)));
+        assert_eq!(scroll_key_move(KeyCode::PageUp), Some(Move::HalfPages(-1)));
+        assert_eq!(scroll_key_move(KeyCode::Char(' ')), Some(Move::Page));
+        assert_eq!(scroll_key_move(KeyCode::Char('j')), None);
+    }
+
+    struct Levels(Vec<usize>);
+    impl OutlineLevels for Levels {
+        fn entry_count(&self) -> usize {
+            self.0.len()
+        }
+        fn entry_level(&self, entry: usize) -> usize {
+            self.0[entry]
+        }
+    }
+
+    #[test]
+    fn siblings_and_parents_follow_the_levels_inside_the_range() {
+        //                   0  1  2  3  4  5  6
+        let levels = Levels(vec![1, 2, 3, 2, 1, 2, 2]);
+        let all = 0..levels.entry_count();
+        assert_eq!(levels.sibling(1, true, all.clone()), Some(3));
+        assert_eq!(levels.sibling(3, true, all.clone()), None);
+        assert_eq!(levels.sibling(3, false, all.clone()), Some(1));
+        assert_eq!(levels.sibling(0, true, all.clone()), Some(4));
+        assert_eq!(levels.sibling(0, true, 0..4), None);
+        assert_eq!(levels.sibling(5, false, 5..7), None);
+        assert_eq!(levels.parent(2, all.clone()), Some(1));
+        assert_eq!(levels.parent(6, all.clone()), Some(4));
+        assert_eq!(levels.parent(6, 5..7), None);
+        assert_eq!(levels.parent(0, all), None);
+    }
+
+    #[test]
+    fn the_next_entry_is_strictly_after_point_and_the_previous_strictly_before() {
+        let entries = [2, 10, 30];
+        let row = |index: usize| entries[index];
+        assert_eq!(entry_after(3, row, 0, true), Some(0));
+        assert_eq!(entry_after(3, row, 2, true), Some(1));
+        assert_eq!(entry_after(3, row, 30, true), None);
+        assert_eq!(entry_after(3, row, 10, false), Some(0));
+        assert_eq!(entry_after(3, row, 11, false), Some(1));
+        assert_eq!(entry_after(3, row, 2, false), None);
+    }
+}

@@ -61,19 +61,213 @@ things in its text.
   fix; tests per view; a tmux check of held keys, paging and wheel runs in
   each; =bench_ab.py= scroll harness shows no regression.
 
-* TODO Inventory the movement code
+* DONE Inventory the movement code
 :PROPERTIES:
 :ID:       org:01a0ee78-7cb8-7552-bfbc-34c80d820437
 :ADDED:    [2026-09-29 Tue 11:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 17:55] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 List every movement implementation, what differs, and why.
 
-* TODO One movement implementation
+Inventory at commit 30ddf69. Every window view keeps a
+point row and a top row over a range of rows, and moves them with the same
+few operations. Today each view has its own copy of each operation.
+
+Point motion (arrow keys, page keys, =SPC=, and every jump that places point
+and keeps it on screen):
+
+| View                    | Code                                                            | Rows point takes          | End of the rows                                    |
+|-------------------------+-----------------------------------------------------------------+---------------------------+----------------------------------------------------|
+| Org and Markdown window | =App::move_by=, =App::ensure_visible= (tui.rs)                  | the narrowed range        | end padding: =eof_max_top=, last row shows padding |
+| Source window           | =SourceView::move_point= (source_view.rs)                       | visible (unfolded) lines  | end padding, the same rule copied                  |
+| Org and Markdown tree   | =TreeOutline::move_by= (tui.rs)                                 | the tree's narrowed range | flush: no padding, top follows point only          |
+| Symbol tree             | =SourceView::move_tree=, =ensure_tree_visible= (source_view.rs) | every symbol              | flush, the same rule copied                        |
+| Quick preview           | =ViewportPreview::move_by= (tui.rs)                             | the preview's rows        | flush; top may sit above row 0 to keep point's row |
+
+All five step point by a signed amount, clamp it into the rows and scroll
+just far enough to keep point on screen. They differ only in the end rule: a
+document or source window stops its top short of the end so the last rows
+show blank padding (=eof_max_top=), and snaps to that padding when point
+reaches the last row; the lists (trees) end flush. The quick preview keeps a
+negative top from =prepare_viewport_preview= so point stays on its screen row
+while the full render is prepared. The half page is =half_page= everywhere,
+but the symbol tree computes its page from =height - 3= instead of its own
+=tree_rows=, one row taller than the tree when a tree search or picker takes
+a row.
+
+Wheel scrolling (the top row moves, point is dragged along only when it
+would leave the screen):
+
+| View                    | Code                                                                | Differs                                                 |
+|-------------------------+---------------------------------------------------------------------+---------------------------------------------------------|
+| Org and Markdown window | =App::mouse= and =App::apply_scroll_burst= (two copies in one file) | end padding                                             |
+| Source window           | =SourceView::scroll=                                                | end padding; point clamp guards a top past the last row |
+| Org and Markdown tree   | =App::tree_mouse=                                                   | flush; a list that fits moves the selection instead     |
+| Symbol tree             | =SourceView::scroll_tree=                                           | the same as the Org tree, copied                        |
+| Quick preview           | =ViewportPreview::scroll_by=                                        | flush; records =wheel_scrolled= for the header          |
+
+Recentring (=C-l=, cycling middle, top, bottom) has five copies:
+=App::recenter=, =SourceView::recenter=, =SourceView::recenter_tree=, the
+=C-l= branch of =App::tree_key= and of =App::preview_key=. Each clamps with
+its view's end rule.
+
+Edges (=g s=, =g e=, =Home=, =End=, =G=, and =g=, =G= in the trees): the
+event loop turns =g s= and =g e= into =Home= and =End= for documents and =g=
+and =G= for source. =App::key= sets point to the first or last row, pushes a
+mark and keeps it visible; the source view calls =jump_to=, which pushes a
+mark and centres point (=go_to=), so at viewports under twelve rows its end
+shows less padding than a document's. =App::tree_key= places the top by hand
+and the symbol tree steps by the whole outline; both end where the
+minimal-scroll rule puts them.
+
+Bursts and ramps are already shared: =ScrollBurst=, =collect_scroll_burst=,
+=PageRamp= and =WheelRamp= in =tui.rs= and the window's =InputPace= serve
+both window kinds, but the result is applied through two copies,
+=App::apply_scroll_burst= and =SourceView::apply_scroll_burst= (wheel
+scrolls, keys move point), plus =apply_wheel_delta= for the wheel's tail.
+Trees and previews take no bursts.
+
+Structural motion over the outline a mode found:
+
+| Motion                       | Copies                                                                                                   |
+|------------------------------+----------------------------------------------------------------------------------------------------------|
+| next or previous entry       | =App::next_heading=, =App::previous_heading= (rendered headings); the =TAB= branch of =App::preview_key= |
+| same-level sibling           | =App::sibling_heading=, =TreeOutline::move_sibling=, =SourceView::sibling_index=                         |
+| parent                       | =App::parent_heading=, =TreeOutline::move_parent=, =SourceView::parent_index= (with =up_symbol=)         |
+| list item (Org and Markdown) | =App::list_item=, the one mode that answers where items are                                              |
+
+Each sibling copy scans the entries after (or before) the current one while
+their level is at least the current level and stops at the first of the
+same level; each parent copy finds the nearest earlier entry of a lower
+level. They differ only in what holds the levels (rendered =HeadingRow=,
+tree =levels=, tree-sitter =Symbol= depth) and in the range they search (the
+tree's narrowing, the source zoom).
+
+Picker selection (a selected index into matches, the list scrolled so the
+selection stays centred by =first_visible_match=):
+
+| Picker                           | Step code                                                | Page keys            | Wheel and click                 |
+|----------------------------------+----------------------------------------------------------+----------------------+---------------------------------|
+| Document isearch, heading search | =SearchSelection= for =Search=, =App::move_search_match= | half the results     | =SearchSelection::mouse=        |
+| Source isearch, symbol picker    | =SearchSelection= (=SourceSearch=, =SymbolPicker=)       | none                 | =SearchSelection::mouse=        |
+| Symbol tree search               | =SearchSelection= (=SourceTreeSearch=)                   | none                 | wheel steps only                |
+| Org tree search                  | =App::tree_search_step= with =stepped_index=             | none                 | the tree's own wheel            |
+| File picker (=x f=)              | its own =step=                                           | a whole list page    | =mouse_selection=               |
+| Mark picker (=r=, =g m=)         | =SearchSelection=                                        | half the list; =TAB= | =SearchSelection::mouse=        |
+| Command palette (=M-x=)          | its own =step=                                           | none                 | =mouse_selection=               |
+| Xref picker (=M-.=)              | inline =stepped_index=                                   | half the list        | its own copy of wheel and click |
+
+The trait =SearchSelection= in [[file-rev:30ddf69:src/tui/search_ui.rs][search_ui.rs]] is the shared step; four
+pickers bypass it with their own copy. The xref copy of the click selects the
+last result when the click lands below the results, where every other picker
+ignores it. Page steps differ per picker (whole page, half page, none) with
+no stated reason. A tree search centres the selected match in the Org tree
+(=App::tree_search_step=) but only reveals it in the symbol tree
+(=step_tree_search=).
+
+Why they differ: the views were written one after another (documents first,
+source views in C16, the symbol tree after), and each copied the nearest
+code rather than sharing it. The real differences are the end rule (padding
+for text windows, flush for lists), the preview's negative top, whether a
+wheel over a list that fits moves the selection, and whether a jump centres
+point or only reveals it. Those become options on one implementation.
+
+* DONE One movement implementation
 :PROPERTIES:
 :ID:       org:01a0ee78-7dfe-7db7-a8e1-710cf97acfda
 :ADDED:    [2026-09-29 Tue 11:41]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 18:43] \\
+  Agent: Claude Code
+  Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
+:END:
 
 Move every view, the tree and the pickers onto one set of movement
 primitives with options.
+
+The primitives live in =src/tui/motion.rs=. A window answers =PointMotion=
+(its rows, point, top row, height and =MotionOptions=) and the primitives
+own point steps, pages and half pages, edges, the wheel, bursts, the =C-l=
+cycle and centring. =MotionOptions::TEXT= (documents, =*log*=, =*help*=,
+source views) keeps the end padding; =LIST= (both trees) ends flush and
+lets the wheel move the selection when every row fits; =PREVIEW= (the
+quick preview) ends flush, keeps a top above its first row and records a
+wheel scroll. Structural motion asks the mode's outline: =OutlineLevels=
+(rendered headings, tree rows, tree-sitter symbols) answers entry levels,
+and =OutlineMotion= moves to a sibling or up, with the window's narrowing
+or zoom as the entry range and =zoom_out_from= as the one place the two
+differ. Pickers step, wrap, page and take the wheel and clicks through
+=search_ui::SearchSelection=, now also for the file picker, the command
+palette, the xref picker and the Org tree search; =PageStep= says whether
+a page is the whole list (file picker) or half of it (mark and xref
+pickers, as the document isearch).
+
+Differences kept as options, each for a stated use: the end rule (text
+windows pad, lists end flush), the wheel over a list that fits, the
+preview's top above its first row, a search match centred past the end
+padding (=center_point(true)=) against a jump centred within it, and the
+whole or half page of a picker. Jumps still reveal point in documents and
+centre it in source views, through each view's =go_to_entry=; unifying
+them is a user decision.
+
+Deliberate fixes:
+- =G= (=g e=) in a source window shows the same end padding as =End= in a
+  document; below twelve viewport rows it used to centre and show less.
+- The symbol tree's page keys page by the tree's own rows, not by the
+  window's height less three.
+- =C-l= in a source window and the symbol tree restarts from the middle
+  after any other key or burst, as in documents; bursts reset it in both.
+- A click below the last xref result selects nothing, as in every other
+  picker, and the xref picker's page keys ignore modified =PageUp= and
+  =PageDown=, as every picker does.
+- The Org tree search centres a match without scrolling above a narrowed
+  subtree.
+- Recentring and jumps in a source window drop the hovered link, as
+  moving and scrolling did.
+- The wheel's slowing tail no longer clears a document's echo message; the
+  wheel tick that started the run already did.
+- =SourceView::request_visible= no longer allocates while the rows near
+  the screen are highlighted, so moving and scrolling a warm source view
+  allocate nothing.
+
+Tests: the =motion= unit tests (end rules, wheel, narrowing, recentring,
+centring, siblings and parents, next entry);
+=tree_pages_edges_recentre_and_wheel_use_the_list_rules=,
+=document_edges_and_page_keys_share_the_window_rules=,
+=preview_keys_and_wheel_move_its_own_rows=,
+=source_edges_and_recentre_follow_the_document_rules=,
+=symbol_tree_moves_by_its_rows_siblings_and_parents=,
+=results_page_wheel_and_click_like_every_picker= (xref), the paging case of
+=navigation_direction_and_bounds_are_shared=, and the allocation regression
+=movement_primitives_do_not_allocate=; the source scroll ceiling fell from
+220 to 200. Every existing movement test passes unchanged apart from
+=move_by= calls renamed =move_point=.
+
+tmux: the same script of held arrows, page keys, =SPC=, wheel runs, =C-l=,
+=g s=, =g e=, =j=, =k=, the tree with arrows, pages, wheel, =End=, =Home=
+and =C-l=, then =x f=, =r= and =M-t= with selection keys, ran on the
+retained control and candidate release builds for Org, Markdown, Rust,
+=*log*= and =*help*= at 100 and 54 columns. Org, Markdown and Rust screens
+match frame for frame; =*log*= differs only in the open time;
+=*help*= differs only in the README link, which a build finds only next to
+its checkout. =scripts/frame_check.py= on the candidate: no findings at
+100 and 54 columns.
+
+Performance: movement adds one trait call and a few comparisons per key or
+wheel step and no per-row work. =bench_ab.py= (control 30ddf69, candidate
+the working tree of this change, receipt
+=~/.cache/org-view/ab/20260929T183938-c97-motion/=): output parity on
+every document; =--print= instruction ratios are a wash, every median
+inside the control's own layout band (the change touches no =--print=
+code). =source_scroll_harness= frame medians control / candidate / null:
+100×30 arrow cold 11 / 10 / 11 µs, warm 17 / 17 / 17; page cold
+13 / 12 / 13, warm 21 / 21 / 21; wheel cold 11 / 10 / 11, warm
+17 / 17 / 17; 54×30 arrow cold 9 / 8 / 9, warm 14 / 14 / 14; page cold
+11 / 10 / 11, warm 18 / 18 / 17.5; wheel cold 9 / 8 / 9, warm 14 / 14 / 14;
+frames over 8 ms at the null's level; scroll parity on every case.

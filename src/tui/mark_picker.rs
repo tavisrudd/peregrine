@@ -12,13 +12,13 @@
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
-    file_link_bytes, half_page, load_buffer_text, modeline_file_label,
+    file_link_bytes, load_buffer_text, modeline_file_label,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
     search_ui::{
         self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
-        stepped_index, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        PageStep, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
     FileLink, FileMark, HeadingMatcher, InitialTarget, JumpTarget, ScreenSize,
@@ -781,12 +781,6 @@ impl MarkPicker {
         self.selected = 0;
     }
 
-    pub(super) fn step(&mut self, amount: isize, wrap: bool) {
-        if let Some(next) = stepped_index(self.selected, self.matches.len(), amount, wrap) {
-            self.selected = next;
-        }
-    }
-
     pub(super) fn draw(&mut self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
         let ScreenSize { width, height } = screen;
         let rows = self.rows(height);
@@ -869,12 +863,12 @@ pub(super) fn mark_picker_page_step(
     picker: &MarkPicker,
     height: usize,
 ) -> Option<isize> {
-    let half = half_page(picker.rows(height)) as isize;
+    if let Some(pages) = search_ui::page_key_direction(key) {
+        return Some(pages * PageStep::Half.rows(picker.rows(height)) as isize);
+    }
     match (key.modifiers, key.code) {
         (KeyModifiers::NONE, KeyCode::Tab) => Some(1),
         (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::BackTab) => Some(-1),
-        (KeyModifiers::NONE, KeyCode::PageDown) => Some(half),
-        (KeyModifiers::NONE, KeyCode::PageUp) => Some(-half),
         _ => None,
     }
 }
