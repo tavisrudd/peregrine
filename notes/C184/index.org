@@ -46,10 +46,15 @@ generated buffer.
   source buffers; a test on the event path, not just the keymap; tmux
   check.
 
-* TODO ? shows *help*
+* DONE ? shows *help*
 :PROPERTIES:
 :ID:       org:01a0f0c3-f7d2-7d41-8888-d719245a2f53
 :ADDED:    [2026-09-29 Tue 22:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-29 Tue 22:32] \\
+  Agent: sonnet-5.5-medium
+  Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:
 
 Find where =?= turns into the buffer picker and fix it; bisect if it is a regression.

@@ -17033,4 +17033,59 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         messages.note_echo(nav.app.echo_message.as_deref().unwrap());
         assert_eq!(messages.entries().count(), 1);
     }
+
+    /// `?` and `M-x help` open `*help*` through `open_generated`. Until the
+    /// preview is ready the buffer picker that carries the accepting Enter
+    /// must draw nothing and leave the window its rows, or a frame shows a
+    /// "Buffers:" picker; the Enter then shows `*help*`.
+    #[test]
+    fn help_from_a_document_never_draws_the_buffer_picker() {
+        let messages = super::message_log::MessageLog::default();
+        let keymap = super::keymap::Keymap::document_defaults();
+        let (width, height) = (80, 24);
+        let screen = super::ScreenSize { width, height };
+        for (path, source) in [
+            ("/srv/notes/a.org", "* One\nBody.\n"),
+            ("/srv/notes/a.md", "# One\n\nBody.\n"),
+        ] {
+            let path = Path::new(path);
+            let app = App::new(source, path, width, height);
+            let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
+            let mut deferred = None;
+            let mut overlay = super::open_generated(
+                &mut nav,
+                super::generated_path(super::keymap::Command::Help),
+                &mut deferred,
+                height,
+            )
+            .expect("the picker waits for the preview");
+            let mut plain = Canvas::new(width, height);
+            nav.app.draw(&mut plain).unwrap();
+            let mut with_overlay = Canvas::new(width, height);
+            nav.app.draw(&mut with_overlay).unwrap();
+            overlay.draw(&mut with_overlay, screen).unwrap();
+            for row in 0..height {
+                assert_eq!(
+                    with_overlay.row_text(row),
+                    plain.row_text(row),
+                    "{path:?} row {row}"
+                );
+            }
+            assert!(!with_overlay.row_text(height - 2).contains("Buffers"));
+            // The queued Enter starts the preview; once it is ready the
+            // loop sends Enter again, which shows `*help*`.
+            let mut picker = overlay.take_file_picker().unwrap();
+            let session = super::session_data(&messages, &keymap, nav.major_mode());
+            let enter = deferred.take().expect("Enter is queued");
+            picker.handle(enter, None, &mut nav, &session, screen);
+            picker.preview.settle(&mut nav);
+            let enter = super::Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            picker.handle(enter, None, &mut nav, &session, screen);
+            assert_eq!(
+                nav.current_path,
+                Path::new(crate::mode::HELP_PATH),
+                "{path:?}"
+            );
+        }
+    }
 }
