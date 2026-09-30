@@ -19344,4 +19344,38 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         }
         eprintln!("bytes={} total={:?}", text.len(), typed.elapsed());
     }
+
+    /// What a relayout costs (a fold, resize or theme change lays the
+    /// window out again: the render, the rows search reads and the link
+    /// hits): opens the document once, then lays it out `OV_RELAYOUT_REPS`
+    /// times. Two runs at N and 2N repetitions difference out the open.
+    /// `OV_RELAYOUT_FILE=FILE [OV_RELAYOUT_COLS=100] [OV_RELAYOUT_REPS=4]
+    /// cargo test --release relayout_harness -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "manual relayout benchmark"]
+    fn relayout_harness() {
+        let path = std::env::var_os("OV_RELAYOUT_FILE").expect("OV_RELAYOUT_FILE names a file");
+        let number = |name: &str, default: usize| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let width = number("OV_RELAYOUT_COLS", 100);
+        let reps = number("OV_RELAYOUT_REPS", 4);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut app = App::new(&text, Path::new(&path), width, 30);
+        let started = std::time::Instant::now();
+        for _ in 0..reps {
+            app.reflow(width, 30);
+        }
+        eprintln!(
+            "file={} bytes={} cols={width} reps={reps} rows={} links={} total={:?}",
+            path.to_string_lossy(),
+            text.len(),
+            app.view.source_lines.len(),
+            app.links.len(),
+            started.elapsed()
+        );
+    }
 }
