@@ -125,6 +125,11 @@ to anything that adds a per-row or per-frame loop.
   recentring and click timing for document and source trees. =TreeWindow=
   implements the shared movement traits once; =TreeEntries= supplies levels,
   styled rows with fold markers, source anchors and search labels.
+  =TreeProjection= inserts a companion-only Front Matter row before the first
+  node when text positions precede it. Its mapping preserves contents outline
+  indices; its label comes from =MajorMode::outline_presentation=. Source
+  extents answer =following_entry= for gaps, including gaps between children
+  within a parent. The preamble uses =outline-front-matter= without a bullet.
   =Companion= gives the buffer explicit ownership of its =OutlineTree= and
   =TreeSearch=, including while hidden; visibility is a layout fact separate
   from contents interaction modes. =TreeRows= prepares only visible entries

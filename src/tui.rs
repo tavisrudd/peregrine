@@ -474,6 +474,7 @@ struct ViewportPreview {
 }
 
 struct TreeOutline {
+    projection: outline_tree::TreeProjection,
     lines: TreeRows,
     offsets: Vec<usize>,
     levels: Vec<usize>,
@@ -530,10 +531,10 @@ struct DocumentTreeLabels<'a> {
 }
 impl OutlineLevels for DocumentTreeLabels<'_> {
     fn entry_count(&self) -> usize {
-        self.outline.len()
+        self.tree.entry_count()
     }
     fn entry_level(&self, entry: usize) -> usize {
-        self.outline[entry].level
+        self.tree.entry_level(entry)
     }
 }
 impl TreeEntries for DocumentTreeLabels<'_> {
@@ -544,6 +545,10 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         self.tree.source_anchor(entry)
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
+        if let Some(label) = self.tree.projection.label(entry) {
+            return label.into();
+        }
+        let node = self.tree.projection.node(entry).unwrap();
         if let Some(text) = self.tree.lines.get(entry).filter(|text| !text.is_empty()) {
             return strip_ansi(text).into();
         }
@@ -552,7 +557,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         let rendered = build_tree_outline(
             self.source,
             self.literals,
-            &self.outline[entry..entry + 1],
+            &self.outline[node..node + 1],
             self.width,
             self.show_ids,
             crate::render::Decorations::Terminal,
@@ -1109,9 +1114,17 @@ impl window::CompanionView for App {
             .map_or(layout.rects.body.height, |tree| tree.body.height)
     }
     fn contents_entry(&self) -> Option<usize> {
-        self.selected_outline_index()
+        let projection = self.tree_cache.as_ref()?.projection;
+        self.contents_outline_index()
+            .map(|node| projection.entry(node))
+            .or_else(|| projection.front_matter.map(|_| 0))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
+        let projection = self.tree_cache.as_ref()?.projection;
+        let Some(entry) = projection.node(entry) else {
+            self.widen_content();
+            return (self.view.row_count() > 0).then_some(0);
+        };
         let offset = self.outline.get(entry)?.offset;
         let row = self
             .view
@@ -1423,6 +1436,7 @@ fn build_tree_outline(
     }
     let range_end = lines.len();
     TreeOutline {
+        projection: outline_tree::TreeProjection::default(),
         lines: TreeRows::from_lines(lines),
         offsets,
         levels,
@@ -1736,11 +1750,24 @@ impl App {
     }
 
     fn build_tree(&self) -> TreeOutline {
+        let projection = outline_tree::TreeProjection::new(
+            self.major_mode,
+            self.source_line_base == 0 && self.outline.first().is_some_and(|item| item.offset > 0),
+        );
+        let mut offsets = Vec::with_capacity(projection.count(self.outline.len()));
+        let mut levels = Vec::with_capacity(offsets.capacity());
+        if projection.front_matter.is_some() {
+            offsets.push(0);
+            levels.push(self.outline[0].level);
+        }
+        offsets.extend(self.outline.iter().map(|item| item.offset));
+        levels.extend(self.outline.iter().map(|item| item.level));
         TreeOutline {
+            projection,
             lines: TreeRows::default(),
-            offsets: self.outline.iter().map(|item| item.offset).collect(),
-            levels: self.outline.iter().map(|item| item.level).collect(),
-            state: Companion::new(self.outline.len()),
+            offsets,
+            levels,
+            state: Companion::new(projection.count(self.outline.len())),
             generation: self.outline_generation,
         }
     }
@@ -1754,18 +1781,23 @@ impl App {
             return;
         };
         tree.lines.configure(
-            self.outline.len(),
+            tree.projection.count(self.outline.len()),
             self.outline_generation,
             width,
             faces::generation(),
             Some(self.paragraph_layout.headings()),
         );
         let range = tree.top..(tree.top + height).min(tree.range_end);
+        let projection = tree.projection;
         tree.lines.prepare(range, |row, text| {
+            if projection.write_label(row, text) {
+                return;
+            }
+            let node = projection.node(row).unwrap();
             let rendered = build_tree_outline(
                 &self.source,
                 self.literals.view(0..self.source.len()),
-                &self.outline[row..row + 1],
+                &self.outline[node..node + 1],
                 width,
                 self.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,
@@ -13554,7 +13586,7 @@ mod tests {
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.modified_label = Some("09-26 12:00".to_owned());
         app.enter_tree();
-        assert_eq!(app.position_indicator(), "1/2");
+        assert_eq!(app.position_indicator(), "1/3");
         let line = strip_ansi(&app.modeline(80));
         assert!(line.contains("x.org"));
         assert!(!line.contains("line "));
@@ -14990,7 +15022,46 @@ mod tests {
     }
 
     #[test]
-    fn contents_before_the_outline_selects_its_first_tree_entry() {
+    fn front_matter_is_a_companion_row_without_a_contents_heading() {
+        use super::window::{self, CompanionView};
+        for extension in ["org", "md"] {
+            let raw = if extension == "org" {
+                "Preamble.\n\n* First\nbody\n* Last\n"
+            } else {
+                "Preamble.\n\n# First\nbody\n# Last\n"
+            };
+            let path = std::path::PathBuf::from(format!("front.{extension}"));
+            let document = crate::document::OutlineDocument::from_source(
+                crate::mode::mode_for(&path),
+                raw,
+                &path,
+            );
+            for width in [100, 54] {
+                let mut app = App::from_document(&document, &path, width, 30);
+                assert_eq!(app.outline.len(), 2);
+                app.enter_tree();
+                let tree = app.tree_cache.as_ref().unwrap();
+                assert_eq!(strip_ansi(&tree.lines[0]), "Front Matter");
+                assert_eq!(tree.offsets.len(), 3);
+                assert_eq!(app.contents_entry(), Some(0));
+                app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                window::synchronize_companion(&mut app);
+                assert_eq!(app.heading_at_cursor().unwrap().title, "First");
+                app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+                window::synchronize_companion(&mut app);
+                assert_eq!(app.cursor, 0);
+                app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+                for ch in "Front Matter".chars() {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                }
+                assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+                assert_eq!(app.outline.len(), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn contents_before_the_outline_selects_front_matter() {
         use super::window::{self, CompanionView};
         let mut app = App::new(
             "#+title: Title\n* First\nbody\n* Last\nbody\n",
@@ -15003,7 +15074,7 @@ mod tests {
         window::synchronize_companion(&mut app);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.point_to_start();
-        assert!(app.contents_entry().is_none());
+        assert_eq!(app.contents_entry(), Some(0));
         window::synchronize_companion(&mut app);
         let tree = app.companion().unwrap();
         assert_eq!((tree.cursor, tree.top), (0, 0));
@@ -18247,19 +18318,19 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
             column: 5,
-            row: (HEADER_ROWS + 1) as u16,
+            row: (HEADER_ROWS + 2) as u16,
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.tree_mouse(click));
         assert!(app.tree_only());
-        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
         assert!(app.tree_mouse(click));
         assert!(!app.tree_only());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
 
         app.enter_tree();
         let root = MouseEvent {
-            row: HEADER_ROWS as u16,
+            row: (HEADER_ROWS + 1) as u16,
             ..click
         };
         assert!(app.tree_mouse(root));

@@ -48,6 +48,7 @@ pub(crate) struct MajorMode {
     document: Option<&'static dyn Document>,
     elements: Option<&'static dyn Elements>,
     symbols: Option<&'static dyn Symbols>,
+    outline_presentation: Option<&'static dyn OutlinePresentation>,
     highlight: Option<&'static dyn Highlight>,
     definitions: Option<&'static dyn Definitions>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
@@ -73,6 +74,7 @@ impl MajorMode {
         document: None,
         elements: None,
         symbols: None,
+        outline_presentation: None,
         highlight: None,
         definitions: None,
         keyword_faces: None,
@@ -125,6 +127,12 @@ impl MajorMode {
             || crate::document::Projection::plain(Cow::Borrowed(source)),
             |document| document.prepare_with(source, path, escapes),
         )
+    }
+
+    pub(crate) fn outline_presentation(&'static self) -> &'static dyn OutlinePresentation {
+        self.lineage()
+            .find_map(|mode| mode.outline_presentation)
+            .unwrap_or(&DefaultOutlinePresentation)
     }
 
     /// The icon of the nearest mode in the lineage that has one.
@@ -414,6 +422,15 @@ pub(crate) trait Elements: Sync {
 struct OrgElements;
 
 impl Elements for OrgElements {}
+
+/// Presentation questions for a mode's outline companion.
+pub(crate) trait OutlinePresentation: Sync {
+    fn front_matter_label(&self) -> &'static str {
+        "Front Matter"
+    }
+}
+struct DefaultOutlinePresentation;
+impl OutlinePresentation for DefaultOutlinePresentation {}
 
 /// A mode whose text has a symbol outline, as imenu's index.
 pub(crate) trait Symbols: Sync {
@@ -1282,6 +1299,36 @@ fn sniffed_binary(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outline_presentation_inherits_a_mode_label() {
+        struct Preamble;
+        impl OutlinePresentation for Preamble {
+            fn front_matter_label(&self) -> &'static str {
+                "Preamble"
+            }
+        }
+        static PARENT: MajorMode = MajorMode {
+            outline_presentation: Some(&Preamble),
+            ..MajorMode::BASE
+        };
+        static CHILD: MajorMode = MajorMode {
+            parent: Some(&PARENT),
+            ..MajorMode::BASE
+        };
+        assert_eq!(
+            CHILD.outline_presentation().front_matter_label(),
+            "Preamble"
+        );
+        assert_eq!(
+            RUST_MODE.outline_presentation().front_matter_label(),
+            "Front Matter"
+        );
+        assert_eq!(
+            ORG_MODE.outline_presentation().front_matter_label(),
+            "Front Matter"
+        );
+    }
 
     #[test]
     fn binary_files_are_hidden_by_extension_or_content() {

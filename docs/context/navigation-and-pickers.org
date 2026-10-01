@@ -15,6 +15,8 @@ buffer switching, the overlay, or how a file picks its mode.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.
+  =OutlinePresentation= supplies the companion's preamble label (Front Matter
+  by default), inherited or overridden by derived modes.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
 - =src/tui/orderless.rs=: =Orderless=, the one matcher of every search and picker (the
   Emacs =orderless= styles and affix dispatch), over a =Candidate=: its text plus an

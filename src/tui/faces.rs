@@ -364,6 +364,8 @@ faces! {
     HEADER "header-line" = bg(17, 17, 17);
     /// A companion header while its window has keyboard focus.
     HEADER_ACTIVE "header-line-active" = bg(40, 48, 64);
+    /// The companion preamble entry, distinct from outline nodes.
+    OUTLINE_FRONT_MATTER "outline-front-matter" = fg(160, 160, 170).with(Face::ITALIC);
     /// The separator between breadcrumbs.
     HEADER_SEPARATOR "header-line-separator" = fg(105, 108, 113);
     /// The nearest directory of a file picker path.

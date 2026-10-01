@@ -24,6 +24,84 @@ pub(super) trait TreeEntries: OutlineLevels {
     }
 }
 
+/// A companion-only preamble row; contents outline indices stay unchanged.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TreeProjection {
+    pub front_matter: Option<&'static str>,
+}
+impl TreeProjection {
+    pub fn new(mode: &'static crate::mode::MajorMode, preamble: bool) -> Self {
+        Self {
+            front_matter: preamble.then(|| mode.outline_presentation().front_matter_label()),
+        }
+    }
+    pub fn count(self, nodes: usize) -> usize {
+        nodes + usize::from(self.front_matter.is_some())
+    }
+    pub fn entry(self, node: usize) -> usize {
+        self.count(node)
+    }
+    pub fn node(self, entry: usize) -> Option<usize> {
+        entry.checked_sub(usize::from(self.front_matter.is_some()))
+    }
+    pub fn label(self, entry: usize) -> Option<&'static str> {
+        (entry == 0).then_some(self.front_matter).flatten()
+    }
+    pub fn write_label(self, entry: usize, text: &mut String) -> bool {
+        let Some(label) = self.label(entry) else {
+            return false;
+        };
+        text.push_str(super::faces::OUTLINE_FRONT_MATTER.ansi);
+        text.push_str(label);
+        text.push_str("\x1b[0m");
+        true
+    }
+}
+
+/// Outline extents, supplied by a mode rather than inferred by the companion.
+pub(super) trait OutlineExtents: OutlineLevels {
+    fn entry_start(&self, entry: usize) -> usize;
+    fn entry_end(&self, entry: usize) -> usize;
+}
+impl OutlineExtents for Vec<crate::source_outline::Symbol> {
+    fn entry_start(&self, entry: usize) -> usize {
+        self[entry].line
+    }
+    fn entry_end(&self, entry: usize) -> usize {
+        self[entry].end_line
+    }
+}
+
+/// In an uncontained gap, select the following entry. Within an enclosing
+/// parent, only a following child takes precedence over that parent.
+pub(super) fn following_entry(
+    outline: &dyn OutlineExtents,
+    point: usize,
+    enclosing: Option<usize>,
+) -> Option<usize> {
+    let mut low = 0;
+    let mut high = outline.entry_count();
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if outline.entry_start(mid) <= point {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    let previous = low.checked_sub(1)?;
+    if outline.entry_end(previous) >= point {
+        return enclosing.or(Some(previous));
+    }
+    if low < outline.entry_count()
+        && enclosing.is_none_or(|parent| outline.entry_level(low) > outline.entry_level(parent))
+    {
+        Some(low)
+    } else {
+        enclosing.or(Some(previous))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct TreeViewport {
     pub body_start: usize,

@@ -503,6 +503,10 @@ Moving the tree selection then previews its heading or symbol in the contents.
 focus. At wide sizes the tree stays visible. From contents, `t` shows and focuses
 the tree, or focuses it if already open. From the tree, `t` hides it and keeps
 the previewed contents position.
+Text before the first outline node has a selectable `Front Matter` entry in the
+companion. It has an italic face and no bullet. In source files, a position between
+symbols selects the following symbol; Org and Markdown retain section containment.
+
 The companion has an `Outline` header whose background indicates tree focus.
 Its selected line and the contents selected line keep the same backgrounds as focus
 moves between them; they share one modeline. Each visible contents window keeps its
@@ -1182,6 +1186,7 @@ buffer on screen again; `--print` follows it too.
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
 | `header-line`                   | on #111111              | The breadcrumb header band.                                           |
 | `header-line-active`            | on #283040              | A companion header while its window has keyboard focus.                      |
+| `outline-front-matter`         | #a0a0aa (italic)        | The companion preamble entry, distinct from outline nodes.             |
 | `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
 | `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
 | `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |

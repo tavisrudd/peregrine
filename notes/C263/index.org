@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C263
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: front matter before first top-level node; source positions between nodes select following node
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f878-f6e3-7819-972e-c6a5ec3f5e2f
+:ADDED: [2026-10-01 Thu 10:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 10:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C263 — Front matter and source outline gaps
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f878-f6e2-7a9d-961b-e97c93bade6b
+:ADDED: [2026-10-01 Thu 10:17]
+:END:
+
+Front Matter is a selectable preamble entry before the first top-level outline
+node. It has no bullet and a distinct face; modes can later override its name.
+Source cursor positions in gaps select the following node. Org and Markdown
+continue to contain subsequent text within the preceding section.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f878-f6e1-7f18-84e5-96b0d13dbb6e
+:ADDED: [2026-10-01 Thu 10:17]
+:END:
+
+Allowed paths: src/tui/outline_tree.rs, src/tui.rs, src/tui/source_view.rs,
+src/tui/faces.rs, src/mode.rs, README.md, docs/context/drawing-and-input.org,
+docs/context/source-view.org, docs/context/navigation-and-pickers.org, this
+card and lane files.
+
+The gate is a selectable Front Matter entry for document and source preambles,
+with a distinct face and no bullet; source gaps select the following node while
+document sections retain containment. Contents outlines stay unchanged, modes
+can override the label, and preview deferral remains intact. Workspace checks,
+wide/phone terminal screenshots and retained comparison pass.
+
+* DONE Outline projection
+:PROPERTIES:
+:ID: org:01a0f878-f6e0-7b80-986d-ef7eafec884e
+:ADDED: [2026-10-01 Thu 10:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 11:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+A shared companion projection maps optional preamble rows to the existing
+outline entries. It does not invent a heading or symbol in the contents buffer.
+Mode capabilities supply presentation labels; source outline extents answer
+the gap-position question. Files without an outline keep the existing no-outline
+behavior. A preamble exists whenever text positions precede the first node,
+including blank lines.
+
+Control: retained C265 candidate =d53859b41235-dirty-86a9f68b=, prepared with
+tests before this change.
+
+Regression coverage includes Org/Markdown preambles without changing their
+contents outline, inherited mode labels, source preambles, top-level and nested
+source gaps, folding indices, and tree-only search. Workspace tests, formatting
+and clippy pass. Private terminal checks and opened screenshots at 100 and
+54 columns cover Org, Markdown and Rust navigation, preambles, source gaps,
+search and same-buffer panel retention.
+
+Comparison receipt: =~/.cache/org-view/c25/ab/20261001T111501-c263-front-matter/receipt.json=.
+Candidate =5197e37d0c0c-dirty-41845c4c=, executable SHA-256
+=0fcfc2ceb0dadb8d69eab815bd81565620440f0f64812ca7a29f8fa4e258b8b1=;
+test executable =7a92aa40cb5ee17b999984c28781ca421d80ffc2dec81f2e2676b7e7ed3ec1d6=.
+Six interleaved rounds include A/A null, instruction counters, print parity and
+source scroll harness at both widths. Counters and scroll output retain parity;
+no candidate scroll failures occur. Warm redraw allocation regressions pass.

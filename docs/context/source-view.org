@@ -74,6 +74,10 @@ or to source highlighting. The scroll harness that measures it is in
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do
   not wait for it to end.
+- The symbol companion maps its optional Front Matter row through
+  =TreeProjection=; the source symbol array, folding and contents header keep
+  their existing indices and containment. Companion selection in source gaps
+  follows the next symbol, including the next child within an enclosing parent.
 - The buffer's =Companion= retains symbol-tree selection, display start and
   search separately from =SourceMode=. Hiding or burying it keeps the
   companion and source folds. =TreeRows= prepares only visible symbols,
