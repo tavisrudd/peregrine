@@ -179,6 +179,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 11:27] [[file:../C266/index.org][C266]] — 39062f9 Front Matter; companion focus styling verified
 - [2026-10-01 Thu 11:41] [[file:../C267/index.org][C267]] — Companion mouse rows and bold-only selection verified
 - [2026-10-01 Thu 11:52] [[file:../C268/index.org][C268]] — Inactive companion click actions verified
+- [2026-10-01 Thu 12:38] [[file:../C269/index.org][C269]] — Distant preview checkpoint reuse verified
 * meta
 :PROPERTIES:
 :LANE:     org-view
