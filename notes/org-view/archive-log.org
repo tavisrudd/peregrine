@@ -182,6 +182,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 12:38] [[file:../C269/index.org][C269]] — Distant preview checkpoint reuse verified
 - [2026-10-01 Thu 12:53] [[file:../C270/index.org][C270]] — Kill and bury commands verified
 - [2026-10-01 Thu 13:10] [[file:../C271/index.org][C271]] — 9f3f1c9; TODO markers and tree search verified
+- [2026-10-01 Thu 14:36] [[file:../C273/index.org][C273]] — Implemented in c1405be; terminal, frame and retained comparison checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
