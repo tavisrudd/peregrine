@@ -557,9 +557,9 @@ fn opens_drawer(line: &str, rest: &str) -> bool {
 }
 
 /// Whether the entry of a heading shows any text below its heading line:
-/// `entry` runs from the heading line to the next heading. Blank lines and
-/// keyword lines (`#+caption:`) never show, and drawers only when
-/// `show_drawers`, as the renderer hides them.
+/// `entry` runs from the heading line to the next heading. Metadata such as
+/// keyword lines (`#+caption:`) and drawers only show when `show_drawers`,
+/// matching the renderer. Blank lines never count as entry text.
 pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
     let mut in_drawer = false;
     for line in structure(entry).skip(1) {
@@ -579,7 +579,8 @@ pub(crate) fn entry_shows_text(entry: &str, show_drawers: bool) -> bool {
             }
             LineKind::Text => {
                 text.is_empty()
-                    || text.starts_with("#+")
+                    || !show_drawers
+                        && text.starts_with("#+")
                         && text[2..]
                             .split_once(':')
                             .is_some_and(|(key, _)| !key.contains(char::is_whitespace))
@@ -1020,6 +1021,8 @@ mod tests {
         assert!(entry_shows_text(logbook, true));
         assert!(entry_shows_text("* A\n:PROPERTIES:\n:END:\nbody\n", false));
         assert!(entry_shows_text("* A\n#+results:\n: 1\n", false));
+        assert!(!entry_shows_text("* A\n#+caption: metadata\n", false));
+        assert!(entry_shows_text("* A\n#+caption: metadata\n", true));
         assert!(!entry_shows_text("* A\n", false));
         assert!(!entry_shows_text("* A", false));
     }

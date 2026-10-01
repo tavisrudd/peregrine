@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C273
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: d should reveal keyword lines and plain meta subtrees as well as drawers and COMMENT entries
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f95b-5a80-7e2b-8848-f23e481ae132
+:ADDED: [2026-10-01 Thu 14:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 14:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C273 — Reveal Org metadata with drawers
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f95b-5a80-728a-a0a7-5b84ac5ca735
+:ADDED: [2026-10-01 Thu 14:25]
+:END:
+
+The drawer switch reveals Org file keywords, drawers, COMMENT entries and
+top-level meta entries. The same visibility state governs rendering and
+outline text queries.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f95b-5a7f-7659-814e-504ccac6c707
+:ADDED: [2026-10-01 Thu 14:25]
+:END:
+
+Allowed paths: src/render.rs, src/org_scan.rs, src/tui/keymap.rs, README.md,
+docs/context/render.org, docs/window-and-position-plan-2026-09-28.org, this
+card and lane files.
+
+Gate: d reveals keyword lines and both plain and COMMENT meta entries;
+toggling it back hides them. Heading folds remain in force. Regression and
+terminal checks pass at desktop and phone widths, with a retained comparison.
+
+* DONE Metadata visibility
+:PROPERTIES:
+:ID: org:01a0f95b-5a7d-7934-8022-895f7572d317
+:ADDED: [2026-10-01 Thu 14:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 14:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Use the existing drawer visibility flag for keyword lines and meta entries.
+Keep literal source blocks and Markdown unchanged, preserve source positions
+and make outline entry-text queries agree with rendered keyword visibility.
+
+Cost estimate: the hidden path adds only visibility-flag checks to existing
+node and line decisions; it adds no traversal. Revealing metadata uses the
+existing reference render and cached window rows. Warm drawing is unchanged.
+Expected print instruction and source-scroll costs are within the control
+layout spread.
+
+Verification on 2026-10-01: workspace tests, formatting and clippy pass.
+Private terminal checks at 100 and 54 columns cover keyword and meta
+visibility, preserved heading folds, a large staged document, toggle round
+trips with a companion and literal code in Org and Markdown. Screenshots
+were inspected.
+
+Retained comparison: =~/.cache/org-view/c25/ab/c273-metadata/receipt.json=.
+Control is cf57b707b9ce-dirty-4e626e38, with the synchronized-fold changes;
+candidate is dce6b2829c7c-dirty-97b2552e. Both use rustc 1.93.1 and release
+builds. Six rounds and six path layouts on CPU 19 use an A/A null and
+fully enabled instruction counters. Printed output and source-scroll output
+match; print instruction ratios are 1.00000 at 100 and 54 columns. No
+material regression is observed. The only post-retention source edit
+clarifies the scanner documentation without changing behavior.
+
+Frame consistency checks for scrolling, folds and jumps report no findings
+for Org, Markdown and Rust at both widths. Receipt and check logs are under
+=~/.cache/org-view/c25/= (=c273-ab.log=, =c273-ui.log=, =c273-frames.log=,
+=c273-tests.log= and =c273-clippy.log=).

@@ -69,6 +69,12 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Org drawer visibility also governs keyword lines, top-level =meta= and
+  =COMMENT= entries. The reference renderer reveals keyword lines literally
+  in the metadata face, preserving their source line positions. Heading folds
+  still hide their contents. =entry_shows_text= uses the same visibility flag
+  so keyword-only entries cycle consistently. The fused renderer retains its
+  existing hidden-metadata path and refuses when drawers are shown.
 - Paragraph and heading reflow reads each line once: one word scan
   (=Words= in =src/render.rs=) measures every word, notes its escapes and
   counts the line's columns, and =WrapRows= writes the rows straight into

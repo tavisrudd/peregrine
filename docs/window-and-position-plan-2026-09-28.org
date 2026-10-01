@@ -480,6 +480,10 @@ Zoom is per window, including when two windows display the same buffer.
   =M-x=. Status: done in card C182; the one rule is =narrowing::run= in
   =src/tui/narrowing.rs=, over the =Narrowing= trait each window
   implements.
+- <<decision-metadata-visibility>> =d= also reveals Org keyword lines and
+  plain top-level =meta= entries, using the same switch as drawers and
+  =COMMENT= entries. Heading folds remain in force (decided 2026-10-01,
+  [[file:notes/C273/index.org][C273]]).
 - <<decision-drawer-folds>> =TAB= on a drawer's =:NAME:= line folds or
   opens that drawer alone, as =org-cycle= does, and on a block's
   =#+begin_= line folds or opens that block. =d= stays the buffer-wide

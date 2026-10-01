@@ -1254,7 +1254,7 @@ fn scan_org(
                 }
             }
             let is_comment = title == "COMMENT" || title.starts_with("COMMENT ");
-            if (headline.level() == 1 && title == "meta") || (is_comment && !show_drawers) {
+            if !show_drawers && ((headline.level() == 1 && title == "meta") || is_comment) {
                 excluded.push((start, end));
                 hidden_headings.push(start);
             } else {
@@ -1327,7 +1327,8 @@ fn scan_org(
             let range = node.text_range();
             latex_environments.push((range.start().into(), range.end().into()));
         }
-        if Keyword::can_cast(node.kind())
+        if !show_drawers
+            && Keyword::can_cast(node.kind())
             && !node
                 .to_string()
                 .trim_start()
@@ -4135,7 +4136,9 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 latex::environment_line(line, layout.decorations.is_plain()),
                 true,
             )
-        } else if starts_ascii_ci(trimmed, "#+results:") {
+        } else if starts_ascii_ci(trimmed, "#+results:")
+            || show_drawers && trimmed.starts_with("#+")
+        {
             (line.to_owned(), false)
         } else if line.starts_with("#+") {
             let count = paragraph.flush(
@@ -4192,7 +4195,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 )
             }
         };
-        if starts_ascii_ci(trimmed, "#+results:") {
+        if starts_ascii_ci(trimmed, "#+results:") || show_drawers && trimmed.starts_with("#+") {
             style = faces::ORG_META_LINE.ansi;
         } else if line.trim_start().starts_with("# ") || line.trim() == "#" {
             style = ORG_COMMENT_COLOR.ansi;
@@ -6345,6 +6348,43 @@ mod tests {
         assert!(shown.contains("visible-on-demand"));
         assert!(!normal.contains("hidden"));
         assert!(shown.contains("hidden"));
+    }
+
+    #[test]
+    fn drawers_reveal_keywords_and_plain_meta_without_changing_folds() {
+        let source = "#+title: Metadata\n#+startup: overview\n#+caption: *typed caption*\n* Visible\n:PROPERTIES:\n:ID: ordinary\n:END:\nBody\n* meta\n:PROPERTIES:\n:ID: bookkeeping\n:END:\nMeta body\n* COMMENT secret\nSecret body\n";
+        for width in [100, 54] {
+            let normal = render_view(source, width, false, &Folds::new(), false);
+            let shown = render_view(source, width, false, &Folds::new(), true);
+            for text in [
+                "#+title: Metadata",
+                "#+startup: overview",
+                "#+caption: *typed caption*",
+                "bookkeeping",
+                "Meta body",
+                "Secret body",
+            ] {
+                assert!(!normal.text.contains(text), "{text}: {}", normal.text);
+                assert!(shown.text.contains(text), "{text}: {}", shown.text);
+            }
+            assert!(shown
+                .text
+                .lines()
+                .any(|line| line.trim() == "#+startup: overview"));
+            assert_eq!(shown.source_lines[0], Some(1));
+            assert_eq!(shown.source_lines[1], Some(2));
+            assert!(shown.headings.iter().any(|heading| heading.title == "meta"));
+            let mut folded = Folds::new();
+            folded.set(source.find("* meta").unwrap(), Some(Fold::Subtree));
+            let folded = render_view(source, width, false, &folded, true);
+            assert!(folded
+                .headings
+                .iter()
+                .any(|heading| heading.title == "meta"));
+            assert!(!folded.text.contains("bookkeeping"));
+            assert!(!folded.text.contains("Meta body"));
+            assert!(folded.text.contains("ordinary"));
+        }
     }
 
     #[test]

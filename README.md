@@ -344,7 +344,7 @@ heading's name.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
 recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A
-level-1 heading titled `meta` is always hidden, and `COMMENT` subtrees are
+level-1 heading titled `meta`, `COMMENT` subtrees and `#+` keyword lines are
 hidden until drawers are shown (`d`).
 
 Three `M-x` commands change how every buffer of the session shows its headings;
@@ -561,7 +561,9 @@ these folds as they are; `S-TAB`'s SHOW ALL opens folded blocks and keeps
 folded drawers, as in Org, and `f 0` opens both. A search match inside a
 folded block or drawer opens it. `d` stays the switch for every drawer: with
 drawers shown it hides them all, with drawers hidden it shows them all, and
-either way no drawer stays folded.
+either way no drawer stays folded. The same switch reveals Org keyword
+lines, top-level `meta` entries and `COMMENT` subtrees. Heading folds remain
+in force: open a folded heading to see its drawers and other metadata.
 
 `S-TAB` (`org-shifttab`) cycles the whole buffer as Org's `org-global-cycle`
 does: OVERVIEW (the top-level headings), CONTENTS (every heading, no text),

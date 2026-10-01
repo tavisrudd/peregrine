@@ -928,7 +928,7 @@ impl Command {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
             }
             Self::ShowFileMarks => "Search the marks set in this buffer, previewing each mark.",
-            Self::ToggleDrawers => "Show or hide drawers and COMMENT entries.",
+            Self::ToggleDrawers => "Show or hide drawers, Org keyword lines, meta and COMMENT entries.",
             Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
             Self::UnfoldChildren => "Unfold every heading below this one, at every depth; on a childless top heading, every heading.",
             Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
