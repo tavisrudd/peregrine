@@ -2168,8 +2168,17 @@
       "last": 252,
       "purpose": "Duplex frontend with controller-backed virtual buffers",
       "sequence": 241
+    },
+    {
+      "count": 1,
+      "first": 253,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 253,
+      "purpose": "Hidden metadata heading appears in marks menu",
+      "sequence": 242
     }
   ],
-  "next_id": 253,
+  "next_id": 254,
   "schema": "codex-task-id-allocations-v1"
 }
