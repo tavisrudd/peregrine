@@ -172,6 +172,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 00:08] [[file:../C25/index.org][C25]] — 6ec4df8 and d5d9a98: synchronized companion windows
 - [2026-10-01 Thu 09:56] [[file:../C260/index.org][C260]] — e23182f and 743e649 on companion-ux
 - [2026-10-01 Thu 10:13] [[file:../C261/index.org][C261]] — Contents-only previews on companion-ux
+- [2026-10-01 Thu 10:25] [[file:../C262/index.org][C262]] — Companion header focus cue on companion-ux
 * meta
 :PROPERTIES:
 :LANE:     org-view
