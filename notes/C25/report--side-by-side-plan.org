@@ -135,6 +135,8 @@ Behaviour of =t= is unchanged.
 :ADDED:    [2026-09-30 Wed 15:14]
 :END:
 
+Implementation complete in [[id:org:01a0f46a-bc82-782a-a470-4cc8d1516c86][the canvas regions card]]; frame layout adoption remains in step 4.
+
 =Canvas::region(rect)= returns a view that offsets every write by the
 rectangle's origin and clips to its width and height (text, mapped text,
 patches, fills, pulses, row reads). Nothing uses it yet.

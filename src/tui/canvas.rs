@@ -233,6 +233,204 @@ pub(super) struct Canvas {
     remap: Vec<u16>,
 }
 
+/// A window rectangle in frame cell coordinates.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Rect {
+    pub x: usize,
+    pub y: usize,
+    pub width: usize,
+    pub height: usize,
+}
+
+/// A borrowed canvas with local coordinates and a clipped cell boundary.
+/// Text and effects use the frame's decoder, palette and scratch storage.
+pub(super) struct CanvasRegion<'a> {
+    canvas: &'a mut Canvas,
+    rect: Rect,
+}
+
+// C249 will connect this API to the frame layout; C248 supplies it unused.
+#[allow(dead_code)]
+impl CanvasRegion<'_> {
+    pub(super) fn width(&self) -> usize {
+        self.rect.width
+    }
+    pub(super) fn height(&self) -> usize {
+        self.rect.height
+    }
+
+    pub(super) fn row(&self, y: usize) -> &[StyledCell] {
+        if y >= self.height() {
+            return &[];
+        }
+        &self.canvas.row(self.rect.y + y)[self.rect.x..self.rect.x + self.width()]
+    }
+
+    pub(super) fn glyph<'a>(
+        &'a self,
+        cell: &StyledCell,
+        scratch: &'a mut [u8; 4],
+    ) -> Option<&'a str> {
+        self.canvas.glyph(cell, scratch)
+    }
+
+    fn write_text(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+        mapped: bool,
+    ) -> (usize, bool) {
+        if y >= self.height() || x >= self.width() || max == 0 {
+            self.canvas.plain.clear();
+            self.canvas.columns.clear();
+            return (x, false);
+        }
+        let origin = self.rect.x;
+        let right = origin + self.width();
+        let result = self.canvas.write_text_in(
+            self.rect.y + y,
+            origin + x,
+            text,
+            max,
+            mapped,
+            origin..right,
+        );
+        (result.0 - origin, result.1)
+    }
+
+    pub(super) fn text(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
+        self.write_text(y, x, text, max, false).0
+    }
+
+    pub(super) fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
+        self.write_text(y, x, text, max, true).0
+    }
+
+    pub(super) fn text_mapped_elided(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+    ) -> usize {
+        let (column, cut) = self.write_text(y, x, text, max, true);
+        if !cut || column == x {
+            return column;
+        }
+        let origin = self.rect.x;
+        self.canvas.elide_text(
+            self.rect.y + y,
+            origin + x,
+            origin + column,
+            origin + x.saturating_add(max).min(self.width()),
+        ) - origin
+    }
+
+    pub(super) fn style_of(&mut self, face: &FaceSpec) -> Style {
+        self.canvas.style_of(face)
+    }
+
+    pub(super) fn text_styled(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+        style: Style,
+    ) -> usize {
+        let end = self.text_mapped(y, x, text, max);
+        self.set_style(y, x, end, style);
+        end
+    }
+
+    pub(super) fn text_face(
+        &mut self,
+        y: usize,
+        x: usize,
+        text: &str,
+        max: usize,
+        face: &FaceSpec,
+    ) -> usize {
+        let style = self.style_of(face);
+        self.text_styled(y, x, text, max, style)
+    }
+
+    pub(super) fn plain(&self) -> &str {
+        self.canvas.plain()
+    }
+
+    fn local_columns(&self, columns: Option<(usize, usize)>) -> Option<(usize, usize)> {
+        let (from, to) = columns?;
+        let origin = self.rect.x;
+        let right = origin + self.width();
+        (from >= origin && from <= to && to <= right).then(|| (from - origin, to - origin))
+    }
+
+    pub(super) fn char_columns(&self, from: usize, to: usize) -> Option<(usize, usize)> {
+        self.local_columns(self.canvas.char_columns(from, to))
+    }
+
+    pub(super) fn byte_columns(&self, from: usize, to: usize) -> Option<(usize, usize)> {
+        self.local_columns(self.canvas.byte_columns(from, to))
+    }
+
+    pub(super) fn pulse_columns(&self, needle: &str) -> Option<(usize, usize)> {
+        self.local_columns(self.canvas.pulse_columns(needle))
+    }
+
+    fn range(&self, y: usize, from: usize, to: usize) -> Option<(usize, usize, usize)> {
+        let to = to.min(self.width());
+        if y >= self.height() || from >= to {
+            return None;
+        }
+        Some((self.rect.y + y, self.rect.x + from, self.rect.x + to))
+    }
+
+    pub(super) fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style) {
+        if let Some((y, from, to)) = self.range(y, from, to) {
+            self.canvas.set_style(y, from, to, style);
+        }
+    }
+
+    pub(super) fn patch(&mut self, y: usize, from: usize, to: usize, patch: Patch) {
+        if let Some((y, from, to)) = self.range(y, from, to) {
+            self.canvas.patch(y, from, to, patch);
+        }
+    }
+
+    pub(super) fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch) {
+        if y < self.height() {
+            let bounds = self.rect.x..self.rect.x + self.width();
+            self.canvas
+                .patch_chars_in(self.rect.y + y, ranges, patch, bounds);
+        }
+    }
+
+    pub(super) fn fill_background(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3]) {
+        if let Some((y, from, to)) = self.range(y, from, to) {
+            self.canvas.fill_background(y, from, to, rgb);
+        }
+    }
+
+    pub(super) fn pulse(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3], strength: f32) {
+        if let Some((y, from, to)) = self.range(y, from, to) {
+            self.canvas.pulse(y, from, to, rgb, strength);
+        }
+    }
+
+    pub(super) fn clear_row(&mut self, y: usize) {
+        if y >= self.height() {
+            return;
+        }
+        let y = self.rect.y + y;
+        let from = self.rect.x;
+        let to = from + self.width();
+        self.canvas.clear_row_in(y, from..to);
+    }
+}
+
 impl Default for Canvas {
     fn default() -> Self {
         Self::new(0, 0)
@@ -256,6 +454,23 @@ impl Canvas {
         };
         canvas.begin_frame(width, height);
         canvas
+    }
+
+    /// Borrow a rectangle, intersected with the frame. Every coordinate
+    /// and returned text column is local to the resulting region. The last
+    /// text map shares the canvas scratch lifetime, just as Canvas::text does.
+    // The frame layout adopts regions in C249.
+    #[allow(dead_code)]
+    pub(super) fn region(&mut self, rect: Rect) -> CanvasRegion<'_> {
+        let x = rect.x.min(self.width());
+        let y = rect.y.min(self.height());
+        let rect = Rect {
+            x,
+            y,
+            width: rect.width.min(self.width() - x),
+            height: rect.height.min(self.height() - y),
+        };
+        CanvasRegion { canvas: self, rect }
     }
 
     /// Clear every cell for a new frame of `width` by `height`. Allocates
@@ -372,6 +587,10 @@ impl Canvas {
             return column;
         }
         let limit = x.saturating_add(max).min(self.width());
+        self.elide_text(y, x, column, limit)
+    }
+
+    fn elide_text(&mut self, y: usize, x: usize, column: usize, limit: usize) -> usize {
         let mut at = column;
         if column >= limit {
             // Make room by dropping the last glyph.
@@ -404,15 +623,29 @@ impl Canvas {
         max: usize,
         mapped: bool,
     ) -> (usize, bool) {
+        self.write_text_in(y, x, styled, max, mapped, 0..self.width())
+    }
+
+    fn write_text_in(
+        &mut self,
+        y: usize,
+        x: usize,
+        styled: &str,
+        max: usize,
+        mapped: bool,
+        bounds: std::ops::Range<usize>,
+    ) -> (usize, bool) {
         self.plain.clear();
         self.columns.clear();
         let width = self.width();
-        if y >= self.height() || x >= width {
+        if y >= self.height() || x >= width || x >= bounds.end || max == 0 {
             return (x, false);
         }
         let mut cut = false;
-        let limit = x.saturating_add(max).min(width);
-        self.erase_cut_lead(y, x);
+        let limit = x.saturating_add(max).min(bounds.end);
+        if x > bounds.start {
+            self.erase_cut_lead(y, x);
+        }
         let bytes = styled.as_bytes();
         let mut style = Style::PLAIN;
         let mut column = x;
@@ -555,7 +788,9 @@ impl Canvas {
             }
         }
         self.finish_cluster();
-        self.erase_cut_continuation(y, column);
+        if column < bounds.end {
+            self.erase_cut_continuation(y, column);
+        }
         (column, cut)
     }
 
@@ -696,14 +931,26 @@ impl Canvas {
     /// default colours and no attributes, so a row drawn over what another
     /// view left there shows none of it.
     pub(super) fn clear_row(&mut self, y: usize) {
+        self.clear_row_in(y, 0..self.width());
+    }
+
+    fn clear_row_in(&mut self, y: usize, bounds: std::ops::Range<usize>) {
         if y >= self.height() {
             return;
         }
-        if self.building_at.is_some_and(|(row, _)| row == y) {
+        if self
+            .building_at
+            .is_some_and(|(row, x)| row == y && bounds.contains(&x))
+        {
             self.building_at = None;
         }
-        self.row_mut(y).fill(BLANK);
-        self.cluster_rows[y] = false;
+        let whole_row = bounds.start == 0 && bounds.end == self.width();
+        self.row_mut(y)[bounds].fill(BLANK);
+        // A partial clear keeps the conservative flag: another window may
+        // still hold clusters on this frame row.
+        if whole_row {
+            self.cluster_rows[y] = false;
+        }
     }
 
     /// Give columns `from..to` of row `y` exactly `style`.
@@ -744,9 +991,19 @@ impl Canvas {
     /// Apply `patch` to each range of characters of the last `text` call.
     /// Ranges are character offsets into `plain`, end exclusive.
     pub(super) fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch) {
+        self.patch_chars_in(y, ranges, patch, 0..self.width());
+    }
+
+    fn patch_chars_in(
+        &mut self,
+        y: usize,
+        ranges: &[(usize, usize)],
+        patch: Patch,
+        bounds: std::ops::Range<usize>,
+    ) {
         for &(from, to) in ranges {
             if let Some((start, end)) = self.char_columns(from, to) {
-                self.patch(y, start, end, patch);
+                self.patch(y, start.max(bounds.start), end.min(bounds.end), patch);
             }
         }
     }
@@ -1262,19 +1519,186 @@ mod tests {
         assert_eq!(target.palette.rgb_of(target.row(0)[0].fg), Some([1, 2, 3]));
     }
 
+    fn rect(x: usize, y: usize, width: usize, height: usize) -> Rect {
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn region_text_and_reads_use_local_coordinates_and_clip_every_edge() {
+        let mut canvas = Canvas::new(10, 5);
+        for y in 0..5 {
+            canvas.text(y, 0, "..........", 10);
+        }
+        {
+            let mut region = canvas.region(rect(2, 1, 4, 2));
+            assert_eq!((region.width(), region.height()), (4, 2));
+            assert_eq!(region.text(0, 0, "abcdef", usize::MAX), 4);
+            assert_eq!(region.text(1, 1, "xyz!", 4), 4);
+            assert_eq!(region.text(2, 0, "outside", 10), 0);
+            assert_eq!(region.text(usize::MAX, 0, "outside", 10), 0);
+            assert_eq!(region.text(0, 4, "outside", 10), 4);
+            assert_eq!(region.text(0, usize::MAX, "outside", 10), usize::MAX);
+            assert_eq!(region.text(0, 0, "outside", 0), 0);
+            assert_eq!(region.row(0).len(), 4);
+            assert_eq!(region.row(2), &[]);
+            assert_eq!(region.row(usize::MAX), &[]);
+            let mut scratch = [0; 4];
+            assert_eq!(region.glyph(&region.row(0)[0], &mut scratch), Some("a"));
+        }
+        assert_eq!(
+            canvas.text_rows(),
+            [
+                "..........",
+                "..abcd....",
+                "...xyz....",
+                "..........",
+                ".........."
+            ]
+        );
+        let region = canvas.region(rect(8, 4, usize::MAX, usize::MAX));
+        assert_eq!((region.width(), region.height()), (2, 1));
+        let mut region = canvas.region(rect(usize::MAX, usize::MAX, 5, 5));
+        assert_eq!((region.width(), region.height()), (0, 0));
+        region.text(0, 0, "x", 1);
+        region.clear_row(0);
+        assert!(region.row(0).is_empty());
+    }
+
+    #[test]
+    fn region_wide_glyphs_and_cleanup_stay_inside_the_rectangle() {
+        let mut canvas = Canvas::new(12, 2);
+        canvas.text(0, 0, "漢....漢....", 12);
+        let outside = [canvas.row(0)[0], canvas.row(0)[7]];
+        {
+            let mut region = canvas.region(rect(1, 0, 6, 2));
+            assert_eq!(region.text(0, 0, "abcdef", 6), 6);
+            assert_eq!(region.text(1, 0, "abcde漢", 6), 5);
+            assert_eq!(region.text(1, 0, "abcd❤\u{fe0f}", 5), 5);
+            assert_eq!(region.row(1)[4].glyph, u32::from(b' '));
+            region.clear_row(1);
+            assert_eq!(region.text(1, 0, "a漢", 6), 3);
+            region.text(1, 2, "x", 1);
+            assert_ne!(region.row(1)[1].flags & StyledCell::ERASED, 0);
+            region.text(1, 0, "a漢", 6);
+            region.text(1, 1, "x", 1);
+            assert!(!region.row(1)[2].is_wide_continuation());
+        }
+        assert_eq!(outside, [canvas.row(0)[0], canvas.row(0)[7]]);
+        assert_eq!(canvas.row_text(1), " ax         ");
+    }
+
+    #[test]
+    fn region_mapped_text_effects_and_elision_use_local_columns() {
+        let mut canvas = Canvas::new(14, 4);
+        let bg = [38, 38, 38];
+        let highlight = [64, 61, 57];
+        {
+            let mut region = canvas.region(rect(3, 1, 8, 2));
+            assert_eq!(region.text_mapped(0, 1, "é漢 link-too-long", 7), 8);
+            assert_eq!(region.plain(), "é漢 lin");
+            assert_eq!(region.char_columns(1, 2), Some((2, 4)));
+            assert_eq!(region.byte_columns(2, 5), Some((2, 4)));
+            assert_eq!(region.pulse_columns("lin"), Some((5, 8)));
+            region.patch_chars(0, &[(1, 2)], Patch::background(highlight));
+            region.fill_background(0, 0, usize::MAX, bg);
+            region.pulse(1, 0, usize::MAX, highlight, 1.0);
+            region.set_style(
+                1,
+                6,
+                usize::MAX,
+                Style {
+                    attrs: Face::BOLD,
+                    ..Style::PLAIN
+                },
+            );
+            region.patch(2, 0, usize::MAX, Patch::background(highlight));
+            region.patch(0, usize::MAX, usize::MAX, Patch::background(highlight));
+            assert_eq!(region.text_mapped_elided(1, 1, "ab漢cd", 4), 4);
+            assert_eq!(region.plain(), "ab");
+            assert_eq!(region.char_columns(0, 2), Some((1, 3)));
+        }
+        for y in 0..4 {
+            for x in 0..14 {
+                if !(1..3).contains(&y) || !(3..11).contains(&x) {
+                    assert_eq!(canvas.row(y)[x], BLANK);
+                }
+            }
+        }
+        assert_eq!(canvas.palette.rgb_of(canvas.row(1)[5].bg), Some(highlight));
+        assert_eq!(canvas.palette.rgb_of(canvas.row(1)[3].bg), Some(bg));
+        assert_eq!(canvas.row_text(2).trim_end(), "    ab…");
+        assert_eq!(canvas.row(2)[9].attrs, Face::BOLD);
+        canvas.region(rect(3, 1, 8, 2)).clear_row(0);
+        assert!(canvas.row(1).iter().all(|cell| *cell == BLANK));
+    }
+
+    #[test]
+    fn region_tabs_styles_and_cluster_row_clearing() {
+        let mut canvas = Canvas::new(20, 2);
+        canvas.text(0, 0, "e\u{301}", 2);
+        {
+            let mut region = canvas.region(rect(3, 0, 12, 2));
+            assert_eq!(region.text_mapped(0, 1, "a\tb", 11), 10);
+            assert_eq!(region.char_columns(1, 2), Some((2, 9)));
+            region.clear_row(0);
+            assert_eq!(
+                region.text_styled(
+                    1,
+                    0,
+                    "x",
+                    12,
+                    Style {
+                        attrs: Face::ITALIC,
+                        ..Style::PLAIN
+                    }
+                ),
+                1
+            );
+            region.text_face(
+                1,
+                1,
+                "y",
+                12,
+                &FaceSpec {
+                    fg: Some([1, 2, 3]),
+                    bg: None,
+                    attrs: Face::BOLD,
+                    ansi: "",
+                },
+            );
+            assert_eq!(region.row(1)[0].attrs, Face::ITALIC);
+            assert_eq!(region.row(1)[1].attrs, Face::BOLD);
+        }
+        assert!(canvas.has_cluster(0));
+        assert_eq!(canvas.row_text(0).trim_end(), "e\u{301}");
+        assert_eq!(canvas.palette.rgb_of(canvas.row(1)[4].fg), Some([1, 2, 3]));
+    }
+
     #[test]
     fn warm_text_and_patches_do_not_allocate() {
         let mut canvas = canvas(40);
         let line = "\x1b[38;2;81;175;239mLink\x1b[0m e\u{301} 漢字\tend";
-        canvas.text(0, 0, line, 39);
-        canvas.patch(0, 0, 4, Patch::background([64, 61, 57]));
+        let rect = rect(2, 1, 37, 1);
+        let mut region = canvas.region(rect);
+        region.text_mapped(0, 0, line, 37);
+        region.patch(0, 0, 4, Patch::background([64, 61, 57]));
+        region.fill_background(0, 0, 37, [38, 38, 38]);
+        region.pulse(0, 0, 4, [64, 61, 57], 1.0);
         let ((), count) = crate::alloc_count::count_allocations(|| {
             for _ in 0..10 {
                 canvas.begin_frame(40, 2);
-                canvas.text(0, 0, line, 39);
-                canvas.patch(0, 0, 4, Patch::background([64, 61, 57]));
-                canvas.fill_background(0, 0, 39, [38, 38, 38]);
-                canvas.clear_row(0);
+                let mut region = canvas.region(rect);
+                region.text(0, 0, line, 37);
+                region.text_mapped(0, 0, line, 37);
+                region.patch_chars(0, &[(0, 4)], Patch::background([64, 61, 57]));
+                region.fill_background(0, 0, 37, [38, 38, 38]);
+                region.pulse(0, 0, 4, [64, 61, 57], 1.0);
+                region.clear_row(0);
             }
         });
         assert_eq!(count, 0);

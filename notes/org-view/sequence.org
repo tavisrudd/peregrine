@@ -11,7 +11,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:c4b98b0:notes/C248/index.org][C248]] — Canvas regions (C25 step 3, Sonnet; parallel with C246).
 - [[file-rev:c4b98b0:notes/C249/index.org][C249]] — Frame layout pass (C25 step 4, after C217 lands).
 - [[file-rev:c4b98b0:notes/C250/index.org][C250]] — Window-local mouse coordinates (after C249).
 - [[file-rev:c4b98b0:notes/C251/index.org][C251]] — Frame focus target (after C249).

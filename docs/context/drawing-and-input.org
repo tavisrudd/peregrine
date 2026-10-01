@@ -22,7 +22,11 @@ to anything that adds a per-row or per-frame loop.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
   controls dropped), and row effects (current line, matches, hover, pulse) are
-  style patches over cell ranges.
+  style patches over cell ranges. =Canvas::region(Rect)= borrows a frame
+  rectangle with local coordinates and clips text, row reads and effects
+  to its intersection with the frame. =CanvasRegion= shares the decoder,
+  palette, cluster arena and last-text mapping scratch; returned text columns
+  are local. The frame layout does not use regions yet.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
   canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
   pointer shape, =TerminalGuard=.
@@ -189,6 +193,8 @@ to anything that adds a per-row or per-frame loop.
   zero:
   - =ScreenPresenter::present= repainting a warm frame, and the frame
     timing around it.
+  - Canvas text and style effects through a non-zero-origin region, including
+    mapped Unicode text, character patches, backgrounds and pulses.
   - The current-line highlight (=src/tui/current_line.rs=), decided once per
     frame and filled on point's row.
   - =App::draw= plus =present= on an Org document with tables and source
