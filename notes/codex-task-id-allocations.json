@@ -2303,8 +2303,17 @@
       "last": 267,
       "purpose": "Companion selection styling and preamble clicks",
       "sequence": 256
+    },
+    {
+      "count": 1,
+      "first": 268,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 268,
+      "purpose": "Inactive companion mouse actions",
+      "sequence": 257
     }
   ],
-  "next_id": 268,
+  "next_id": 269,
   "schema": "codex-task-id-allocations-v1"
 }
