@@ -1857,7 +1857,16 @@ impl SourceView {
         let Some(search) = &mut self.tree.search else {
             return;
         };
-        search.refresh(&self.outline, range, origin, true);
+        search.refresh(
+            &SourceTreeEntries {
+                symbols: &self.outline,
+                lines: &self.tree_lines,
+                folded: &self.folded,
+            },
+            range,
+            origin,
+            true,
+        );
         if let Some(&index) = search.matches.get(search.selected) {
             self.select_tree_match(index);
         }
@@ -3246,25 +3255,11 @@ impl SourceView {
                 faces::generation(),
                 None,
             );
-            let line_style = faces::SEARCH_LINE.ansi;
-            let symbol_style = SYMBOL_STYLE.ansi;
-            let indentation = "                                                ";
             let outline = &self.outline;
             self.tree_lines.prepare(
                 self.tree.top * 2..(self.tree.top + rows).min(self.outline.len()) * 2,
                 |index, text| {
-                    use std::fmt::Write;
-                    let symbol = &outline[index / 2];
-                    text.clear();
-                    write!(
-                        text,
-                        "{line_style}{:>5}\x1b[0m  {}{symbol_style}{}{}\x1b[0m",
-                        symbol.line,
-                        &indentation[..2 * symbol.depth.min(24)],
-                        if index % 2 == 1 { "▸ " } else { "" },
-                        symbol.label
-                    )
-                    .unwrap();
+                    write_source_tree_row(text, &outline[index / 2], index % 2 == 1, true);
                 },
             );
             self.tree.range_end = self.outline.len();
@@ -3912,6 +3907,28 @@ impl buffer::Highlighting for SourceView {
 #[cfg(test)]
 mod scroll_harness;
 
+/// The symbol row is also the tree search's text, including uncached entries.
+fn write_source_tree_row(text: &mut String, symbol: &Symbol, folded: bool, styled: bool) {
+    use std::fmt::Write;
+    let (line_style, symbol_style, reset) = if styled {
+        (faces::SEARCH_LINE.ansi, SYMBOL_STYLE.ansi, "\x1b[0m")
+    } else {
+        ("", "", "")
+    };
+    let indentation = "                                                ";
+    text.clear();
+    write!(
+        text,
+        "{line_style}{:>5}{reset}  {}{symbol_style}{}",
+        symbol.line,
+        &indentation[..2 * symbol.depth.min(24)],
+        if folded { "▸ " } else { "" },
+    )
+    .unwrap();
+    text.push_str(&symbol.label);
+    text.push_str(reset);
+}
+
 struct SourceTreeEntries<'a> {
     symbols: &'a Vec<Symbol>,
     lines: &'a [String],
@@ -3931,6 +3948,19 @@ impl TreeEntries for SourceTreeEntries<'_> {
     }
     fn styled_row(&self, entry: usize) -> &str {
         &self.lines[entry * 2 + usize::from(self.folded.contains(&entry))]
+    }
+    fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
+        let folded = self.folded.contains(&entry);
+        if let Some(row) = self
+            .lines
+            .get(entry * 2 + usize::from(folded))
+            .filter(|row| !row.is_empty())
+        {
+            return super::strip_ansi(row).into();
+        }
+        let mut row = String::new();
+        write_source_tree_row(&mut row, &self.symbols[entry], folded, false);
+        row.into()
     }
 }
 
@@ -4072,7 +4102,7 @@ mod tests {
     }
 
     #[test]
-    fn t_hides_the_source_companion_from_either_pane_and_keeps_the_header() {
+    fn t_focuses_the_open_source_tree_from_contents_and_hides_it_from_the_tree() {
         use super::super::window::{self, CompanionView};
         for width in [100, 54] {
             for tree_focused in [true, false] {
@@ -4092,6 +4122,11 @@ mod tests {
                 }
                 let position = view.point;
                 key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                if !tree_focused {
+                    assert!(view.tree_only());
+                    assert!(view.companion().unwrap().shown);
+                    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                }
                 assert!(!view.tree_only());
                 assert!(!view.companion().unwrap().shown);
                 assert!(view.frame_layout().companion.is_none());
@@ -6972,6 +7007,42 @@ mod tests {
             "linked row redraw allocations rose: {count}"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn tree_isearch_matches_its_rows_without_contents_or_hidden_qualified_names() {
+        for width in [100, 54] {
+            let source = format!(
+                "mod outer {{\n{}\n}}\n",
+                (0..60)
+                    .map(|i| format!("fn item_{i}() {{ let body_only = {i}; }}\n"))
+                    .collect::<String>()
+            );
+            let (mut view, path) = open_ready("tree-local-search", "rs", &source, None);
+            view.wait_for_outline();
+            view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            let origin = view.tree.cursor;
+            for (query, count) in [("body_only", 0), ("outer", 1), ("item_59", 1)] {
+                key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+                for ch in query.chars() {
+                    key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+                }
+                assert!(
+                    view.search().is_none(),
+                    "contents isearch must stay inactive"
+                );
+                assert_eq!(view.tree_search().unwrap().matches.len(), count, "{query}");
+                if query == "item_59" {
+                    assert_eq!(view.outline[view.tree.cursor].name, "item_59");
+                    assert!(view.tree.top > 0, "an uncached tree row is searchable");
+                }
+                key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
+                assert!(view.tree_only());
+                assert_eq!(view.tree.cursor, origin);
+            }
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

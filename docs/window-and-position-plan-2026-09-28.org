@@ -231,9 +231,18 @@ Zoom is per window, including when two windows display the same buffer.
   click; a buffer that leaves the window keeps no message. A prompt awaiting
   an answer stays until answered, and =*log*= keeps every message. Status:
   done in card C81.
+- <<decision-companion-ux-prototype>> Companion UX iteration lives on
+  =companion-ux= and will not ship (decided 2026-10-01). The prototype uses
+  the current implementation to settle interaction behavior. A production
+  implementation first extracts window, buffer and mode handling from
+  =App= and =tui.rs=. =App= knows only windows, buffers and modes, with no
+  knowledge of trees. A tree uses its own buffer, window and mode, and gets
+  outline data through the contents buffer's capabilities; synchronization
+  of selection preview and focus belongs to the layer above the contents.
 - <<decision-tree-summoned>> The tree is hidden until =t= summons it
-  (decided 2026-09-30). A second =t= hides it from either pane while keeping
-  the previewed position; window outline headers remain visible (clarified
+  (decided 2026-09-30). From contents, =t= shows or focuses the tree; from
+  the tree, =t= hides it while keeping the previewed position. Window outline
+  headers remain visible (clarified
   2026-10-01). When the frame is wide enough for tree and contents
   side by side, the summoned tree shows beside the contents; when it is not
   (a phone in portrait), the tree takes the whole window as it does today,

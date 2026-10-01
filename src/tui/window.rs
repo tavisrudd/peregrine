@@ -520,7 +520,7 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
                     view.companion_mut().unwrap().hide_after_accept = true;
                     focus_companion(view, false, false);
                 } else {
-                    view.companion_mut().unwrap().shown = false;
+                    focus_companion(view, true, false);
                 }
             } else {
                 focus_companion(view, true, false);

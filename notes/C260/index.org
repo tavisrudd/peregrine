@@ -17,7 +17,7 @@
   Model: gpt-6.1-sol
   Effort: medium
 :END:
-#+title: C260 — Toggle companion visibility from either pane
+#+title: C260 — Companion focus and tree isearch
 #+date: 2026-10-01
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -28,8 +28,9 @@
 :END:
 
 The user reports that a second =t= leaves the tree visible and changes the
-outline header. The command must hide the tree from either focused pane;
-the outline header has no visibility toggle.
+outline header. From contents, =t= shows or focuses the tree; from the tree,
+=t= hides it and keeps the previewed position. The outline header has no
+visibility toggle. Tree-focused isearch searches only tree rows.
 
 * Scope and gate
 :PROPERTIES:
@@ -38,9 +39,12 @@ the outline header has no visibility toggle.
 :END:
 
 Allowed paths: shared companion commands and state, document and source
-regression tests, keymap documentation, and their user and context docs.
-The gate is a visibility toggle from tree and contents focus at desktop and
-phone widths, including an unfinished fold preview, with checks, terminal
+regression tests, tree search row providers, keymap documentation, and their
+user and context docs. The user requested UX iteration on =companion-ux=
+using the current controller implementation, without introducing new live
+buffer or window objects.
+The gate is contents-to-tree focus and tree-to-contents hiding at desktop
+and phone widths, tree-only isearch, and an unfinished fold preview, with checks, terminal
 evidence and a retained performance comparison.
 
 * DONE Companion visibility toggle
@@ -50,6 +54,16 @@ evidence and a retained performance comparison.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO" [2026-10-01 Thu 09:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "TODO"       from "DONE" [2026-10-01 Thu 09:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "TODO" [2026-10-01 Thu 09:56] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
   Model: gpt-6.1-sol
@@ -109,4 +123,80 @@ OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
   --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-e4974df00112-dirty-54ff3e6e \
   --doc tests/corpus/performance.org --synthetic-blocks 20 \
   --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c260-toggle
+#+end_src
+
+The earlier terminal and performance recording above is superseded by the
+branch validation below, following the user's focus-sensitive =t= refinement
+and request for tree-only isearch.
+
+The branch iteration uses the existing contents outline as its data source.
+The tree adapter exposes rows to the shared tree search; the document
+contents search and source contents search retain their existing behavior.
+Source row matching uses the same formatter as drawing, and uncached
+document headings use the tree's width. The explicit tree minor-map bindings
+prevent contents-mode remappings from capturing =t= or isearch.
+
+The user decision
+[[file-rev:e23182f:docs/window-and-position-plan-2026-09-28.org][the window plan]]
+records this branch as a non-shipping UX prototype. The production object
+model remains deferred: window, buffer and mode handling must be extracted
+from =App= and =tui.rs=, and =App= must contain no tree-specific knowledge.
+
+Branch terminal validation 2026-10-01 uses Org, Markdown and Rust at 100x30
+and 54x30 on a private server. =t= opens and focuses the tree, =RET= focuses
+contents with the companion retained, and contents =t= focuses that open
+tree. Tree =t= hides it. A desktop mouse click focuses contents and the
+following =t= again focuses the existing tree. Forward and reverse tree
+isearch stay in the tree map; search =RET= keeps tree focus and =C-g=
+restores its selection. Body-only queries match no tree rows. Screenshots
+opened at both widths show search highlights only on the tree rows and the
+contents preview following the selected outline entry.
+
+The Rust screen with body-only text visible beside the tree captures:
+#+begin_example
+    1  mod outer               │mod outer {
+    2    fn alpha              │fn alpha() { let body_only = 1; }
+    3    fn beta               │fn beta() {}
+0/0 Tree search →: body_only
+#+end_example
+The phone tree screen captures:
+#+begin_example
+    1  mod outer
+    2    fn alpha
+    3    fn beta
+1/1 Tree search ←: beta
+#+end_example
+
+Final branch checks pass: workspace tests, formatting, clippy with zero
+warnings and card validation. Existing warm tree and companion composition
+allocation regressions remain at zero. Isearch cost follows the tree entry
+count: an uncached source row uses a temporary string per query, while
+warm drawing keeps the existing row cache. No redraw loop is added.
+
+Final retained comparison 2026-10-01: control =e23182fc83db= (clean),
+candidate =e23182fc83db-dirty-9c8e099a=, rustc 1.93.1, release, 100x30 and
+54x30. Executable hashes are
+=64292db550032e0ab2056f3cd354e560a9f138b4949ae94995a643dda196f63f=
+and =9101d2ff7f320f5466384eb0a4eb3b3436cc8834b998cc500f91814b21356d72=.
+The receipt records the full dirty file list, corpus hashes and tool recipes:
+=~/.cache/org-view/c25/ab/20261001T095429-c260-branch-focus-search/receipt.json=.
+The corpus is the same frozen performance and synthetic source fixture as
+the earlier comparison. Six interleaved rounds and six path layouts ran
+on CPU 19 with ASLR disabled and counters 100 percent enabled. Output and
+source-scroll parity pass. Instruction medians 1.00011 and 1.00004 sit
+within the control layout bands; the null remains at 1.00000. Warm source
+frame percentiles stay within about one microsecond of the control/null,
+with no warm frame above 8 ms. Cold misses occur on the control, candidate
+and null. This comparison shows no material redraw regression; it does not
+measure large-query search latency.
+
+#+begin_src sh
+# Replay the final prototype comparison, including the A/A null.
+OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
+  ~/.cache/org-view/c25/bin/org-view-e23182fc83db \
+  ~/.cache/org-view/c25/bin/org-view-e23182fc83db-dirty-9c8e099a \
+  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-e23182fc83db \
+  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-e23182fc83db-dirty-9c8e099a \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 \
+  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c260-branch-focus-search
 #+end_src

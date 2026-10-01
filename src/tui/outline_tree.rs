@@ -233,8 +233,8 @@ impl SearchSelection for TreeSearch {
     }
 }
 impl TreeSearch {
-    /// Documents search shown headings from point, wrapping at an edge. Source
-    /// searches qualified symbols from its opening point and clamps at an edge.
+    /// Search the tree's row text. Documents wrap at an edge; sources clamp
+    /// at an edge and keep their opening point as the search origin.
     pub fn refresh<E: TreeEntries>(
         &mut self,
         entries: &E,

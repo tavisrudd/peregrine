@@ -84,7 +84,10 @@ or to source highlighting. The scroll harness that measures it is in
   with documents. Visible syntax is requested for contents beside a focused
   tree; a whole-window tree can defer it until contents takes focus.
   Pointer targeting temporarily selects the tree or contents handler without
-  changing keyboard focus on wheel and hover events.
+  changing keyboard focus on wheel and hover events. Tree isearch matches
+  the displayed symbol rows, including their source-line labels, rather than
+  contents text or qualified ancestry that the row does not show. Its row
+  provider formats an uncached entry without populating the drawing cache.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
   (=Grammar::by_piece=), so no tree of the whole file lives at once; the
   symbols themselves (owned strings per entry) remain the outline's memory.

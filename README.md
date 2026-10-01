@@ -477,7 +477,7 @@ the selected match and the number of matches (`2/7`).
 
 | Key             | Action                                                                                       |
 |-----------------|----------------------------------------------------------------------------------------------|
-| `t`             | Show and focus the heading tree, or hide it from either pane                                 |
+| `t`             | From contents, show or focus the heading tree; from the tree, hide it                        |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
@@ -499,12 +499,16 @@ sizes the focused window fills the screen. There is one shared modeline.
 Moving the tree selection previews its heading or symbol in the contents.
 `RET` (`core/tree-mode-accept`) keeps that position and focuses the contents;
 `Esc` or `C-g` (`core/tree-mode-leave`) restores the position from before tree
-focus. At wide sizes the tree stays visible. `t` hides a visible tree from either
-pane, keeping the previewed position; pressing it again shows and focuses the tree.
-Each visible window keeps its outline header.
+focus. At wide sizes the tree stays visible. From contents, `t` shows and focuses
+the tree, or focuses it if already open. From the tree, `t` hides it and keeps
+the previewed contents position.
+Each visible window keeps its outline header. While the tree has focus, `/`,
+`C-s` and `C-r` search only the tree rows; text in the contents body does not
+match. Accepting a tree search keeps focus in the tree.
 
 A click focuses its window; the wheel scrolls the window under the pointer,
-and hover acts in the contents. The tree's selection, scrolling and visibility stay with its buffer across file switches and history returns.
+and hover acts in the contents. The tree's selection, scrolling and visibility
+stay with its buffer across file switches and history returns.
 
 `z` (`outline-narrow-to-subtree-toggle`) narrows the window to the subtree at
 point: the heading or source symbol and everything under it. From the heading
@@ -803,14 +807,14 @@ Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
 and highlights the selected line.
 
-| Key               | Action                                                      |
-|-------------------|-------------------------------------------------------------|
-| `C-s`, `C-r`, `/` | Search source text                                          |
-| `M-t`             | Open a hierarchical, searchable imenu picker of symbols     |
-| `r`               | Search every mark in the global ring, this file's included  |
-| `g m`             | Search only this file's marks                               |
-| `b`               | Return to the last mark                                     |
-| `t`               | Show and focus the symbol tree, or hide it from either pane |
+| Key               | Action                                                               |
+|-------------------|----------------------------------------------------------------------|
+| `C-s`, `C-r`, `/` | Search source text                                                   |
+| `M-t`             | Open a hierarchical, searchable imenu picker of symbols              |
+| `r`               | Search every mark in the global ring, this file's included           |
+| `g m`             | Search only this file's marks                                        |
+| `b`               | Return to the last mark                                              |
+| `t`               | From contents, show or focus the symbol tree; from the tree, hide it |
 
 Source marks remain available when the same file is reopened. In the symbol
 tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that

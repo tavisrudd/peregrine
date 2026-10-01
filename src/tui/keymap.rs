@@ -546,6 +546,15 @@ impl Keymap {
         }
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "RET", Command::AcceptTree)
             .unwrap();
+        for (key, command) in [
+            ("t", Command::ToggleTree),
+            ("/", Command::IsearchForward),
+            ("C-s", Command::IsearchForward),
+            ("C-r", Command::IsearchReverse),
+        ] {
+            map.bind_kbd_in(Scope::Minor(Mode::Tree), key, command)
+                .unwrap();
+        }
         map
     }
 
@@ -895,9 +904,9 @@ impl Command {
             Self::Execute => "Search for a command by name and run it (M-x).",
             Self::FindDefinition => "Find the definition of the symbol at point with a project search.",
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
-            Self::IsearchForward => "Search the text incrementally, matching lines listed below; in a search, the next match.",
-            Self::IsearchReverse => "Search the text backward; in a search, the previous match.",
-            Self::ToggleTree => "Show and focus the heading or symbol tree, or hide it from either pane while keeping the previewed position.",
+            Self::IsearchForward => "Search the focused window's text incrementally; in a search, the next match.",
+            Self::IsearchReverse => "Search the focused window's text backward; in a search, the previous match.",
+            Self::ToggleTree => "From contents, show or focus the heading or symbol tree; from the tree, hide it while keeping the previewed position.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
             Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
             Self::ShowMarks => {
@@ -1968,6 +1977,32 @@ mod tests {
             assert_eq!(
                 map.feed(KeyEvent::new(last.code, last.modifiers)),
                 Resolution::Command(Command::OpenMarkedBuffer)
+            );
+        }
+    }
+
+    #[test]
+    fn tree_focus_owns_toggle_and_isearch_bindings() {
+        let mut map = Keymap::document_defaults();
+        for (binding, command) in [
+            ("t", Command::ToggleTree),
+            ("C-s", Command::IsearchForward),
+            ("C-r", Command::IsearchReverse),
+            ("/", Command::IsearchForward),
+        ] {
+            // A contents-mode customization cannot take the tree's keys.
+            map.bind_kbd_in(Scope::Major(ORG_MODE.name), binding, Command::CloseFile)
+                .unwrap();
+            map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
+            let chord = kbd(binding).unwrap()[0];
+            assert_eq!(
+                map.feed(KeyEvent::new(chord.code, chord.modifiers)),
+                Resolution::Command(command)
+            );
+            map.set_modes(&ORG_MODE, &[], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(chord.code, chord.modifiers)),
+                Resolution::Command(Command::CloseFile)
             );
         }
     }

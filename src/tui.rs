@@ -1897,6 +1897,11 @@ impl App {
     }
 
     fn refresh_tree_search(&mut self) {
+        let layout = self.frame_layout();
+        let width = layout
+            .companion
+            .map_or(layout.rects.body, |tree| tree.body)
+            .width;
         // Take the search while the companion supplies its entry labels.
         let Some(search) = self
             .tree_cache
@@ -1913,7 +1918,7 @@ impl App {
             tree,
             source: &self.source,
             literals: self.literals.view(0..self.source.len()),
-            width: self.width,
+            width,
             outline: &self.outline,
             show_ids: self.paragraph_layout.headings().tree_ids,
         };
@@ -13327,6 +13332,41 @@ mod tests {
     }
 
     #[test]
+    fn tree_isearch_matches_only_its_rows_with_uncached_labels_at_tree_width() {
+        for width in [100, 54] {
+            for (path, heading) in [("tree-search.org", "*"), ("tree-search.md", "#")] {
+                let text = (0..80)
+                    .map(|i| format!("{heading} Heading {i}\nbody_only {i}\n"))
+                    .collect::<String>();
+                let text = format!(
+                    "{text}{heading} Heading with many repeated words unique_tail\nbody_only\n"
+                );
+                let mut app = App::new(&text, Path::new(path), width, 30);
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                let origin = app.tree_cache.as_ref().unwrap().cursor;
+                for (query, count) in [
+                    ("body_only", 0),
+                    ("Heading 79", 1),
+                    ("unique_tail", usize::from(width == 54)),
+                ] {
+                    app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+                    for ch in query.chars() {
+                        app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                    }
+                    assert!(app.search().is_none());
+                    assert_eq!(app.tree_search().unwrap().matches.len(), count);
+                    if query == "Heading 79" {
+                        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 79);
+                    }
+                    app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+                    assert!(app.tree_only());
+                    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, origin);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn tree_search_stays_in_tree_and_accepts_selected_heading() {
         let source = "* Root\n** Alpha\n** Beta target\n** Gamma target\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
@@ -14906,7 +14946,7 @@ mod tests {
     }
 
     #[test]
-    fn t_hides_the_companion_from_either_pane_and_keeps_the_header() {
+    fn t_focuses_the_open_tree_from_contents_and_hides_it_from_the_tree() {
         use super::window::{self, CompanionView};
         for width in [100, 54] {
             for (path, text) in [
@@ -14924,6 +14964,11 @@ mod tests {
                     }
                     let position = app.current_mark().unwrap().source_line;
                     app.key(toggle);
+                    if !tree_focused {
+                        assert!(app.tree_only());
+                        assert!(app.companion().unwrap().shown);
+                        app.key(toggle);
+                    }
                     assert!(!app.tree_only());
                     assert!(!app.companion().unwrap().shown);
                     assert!(app.frame_layout().companion.is_none());
