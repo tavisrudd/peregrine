@@ -11,6 +11,7 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
+- [[file:notes/C275/index.org][C275]] — Current-file resolution before revision fallback; next after C272.
 - [[file-rev:ccef8f4:notes/C218/index.org][C218]] — Outline from the pass (after C216).
 - [[file-rev:ccef8f4:notes/C219/index.org][C219]] — Revision cache (after C218).
 - [[file-rev:ccef8f4:notes/C220/index.org][C220]] — Remaining Org objects in the pass (after C216).
