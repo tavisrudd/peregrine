@@ -4259,6 +4259,7 @@ mod tests {
             view.point_to_row(3);
             let origin = view.current_mark();
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             assert!(view.tree_only());
             assert_eq!(view.frame_layout().companion.is_some(), width == 100);
             view.tree.cursor = 60;
@@ -4312,6 +4313,7 @@ mod tests {
         );
         view.wait_for_outline();
         view.resize(100, 30);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
         let mut canvas = Canvas::new(100, 30);
@@ -4371,6 +4373,7 @@ mod tests {
             );
             view.wait_for_outline();
             view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             key(&mut view, KeyCode::Down, KeyModifiers::NONE);
             let layout = view.frame_layout();
@@ -4450,6 +4453,7 @@ mod tests {
                     view.resize(width, 30);
                     if shown {
                         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
                         key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
                     }
                     view.point = 15;
@@ -4457,6 +4461,10 @@ mod tests {
                     let origin = view.current_mark();
                     let header = view.header_segments(Instant::now());
                     assert!(!header.is_empty());
+                    if !view.companion().is_some_and(|tree| tree.shown) {
+                        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                        assert!(!view.tree_focused());
+                    }
                     key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
                     window::synchronize_companion(&mut view);
                     assert_eq!(view.header_segments(Instant::now()), header);
@@ -4492,6 +4500,7 @@ mod tests {
             );
             view.wait_for_outline();
             view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             let mut frame = Canvas::new(width, 30);
             for focused in [true, false, true] {
@@ -4547,6 +4556,7 @@ mod tests {
             view.resize(width, 30);
             view.wait_for_outline();
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             view.tree.cursor = 1;
             window::synchronize_companion(&mut view);
             let saved = (view.tree.cursor, view.tree.top, view.tree_lines.builds);
@@ -4576,45 +4586,51 @@ mod tests {
     }
 
     #[test]
-    fn t_focuses_the_open_source_tree_from_contents_and_hides_it_from_the_tree() {
-        use super::super::window::{self, CompanionView};
+    fn source_companion_focus_keys_open_accept_and_hide() {
+        use super::super::window::CompanionView;
         for width in [100, 54] {
-            for tree_focused in [true, false] {
-                let (mut view, path) = open_ready(
-                    "source-toggle",
-                    "rs",
-                    "fn first() {}\nfn second() {}\n",
-                    None,
-                );
-                view.wait_for_outline();
-                view.resize(width, 30);
-                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-                view.tree.cursor = 1;
-                window::synchronize_companion(&mut view);
-                if !tree_focused {
-                    key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
-                }
-                let position = view.point;
-                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-                if !tree_focused {
-                    assert!(view.tree_only());
-                    assert!(view.companion().unwrap().shown);
+            let (mut view, path) = open_ready(
+                "source-toggle",
+                "rs",
+                "fn first() {}\nfn second() {}\n",
+                None,
+            );
+            view.wait_for_outline();
+            view.resize(width, 30);
+            let before = (view.point, view.top);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            assert!(!view.tree_only());
+            assert!(view.companion().unwrap().shown);
+            for exit in [
+                KeyCode::Char('t'),
+                KeyCode::Enter,
+                KeyCode::Char('q'),
+                KeyCode::Char('-'),
+            ] {
+                if !view.companion().unwrap().shown {
                     key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                    assert!(!view.tree_only());
                 }
-                assert!(!view.tree_only());
-                assert!(!view.companion().unwrap().shown);
-                assert!(view.frame_layout().companion.is_none());
-                assert_eq!(view.frame_layout().rects.header.height, 1);
-                assert_eq!(view.point, position);
-                assert_eq!(view.tree.cursor, 1);
                 key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
                 assert!(view.tree_only());
-                assert!(view.companion().unwrap().shown);
-                assert_eq!(view.tree.cursor, 1);
-                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
-                assert!(!view.companion().unwrap().shown);
-                std::fs::remove_file(path).unwrap();
+                assert!(!view.handle(Event::Key(KeyEvent::new(exit, KeyModifiers::NONE))));
+                assert!(!view.tree_only());
+                assert_eq!(
+                    view.companion().unwrap().shown,
+                    !matches!(exit, KeyCode::Char('q' | '-'))
+                );
+                assert_eq!((view.point, view.top), before);
             }
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+            let selected = view.point;
+            assert_ne!(selected, before.0);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            assert!(view.companion().unwrap().shown);
+            assert!(!view.tree_only());
+            assert_eq!(view.point, selected);
+            std::fs::remove_file(path).unwrap();
         }
     }
 
@@ -5670,6 +5686,11 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::NONE,
         )));
+
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('t'),
+            KeyModifiers::NONE,
+        )));
         assert!(view.tree_only());
         // Rows the contents need went missing while the tree was open.
         view.cache.clear();
@@ -6107,6 +6128,7 @@ mod tests {
         assert_eq!(view.visible.line_at(view.visible.len - 1), Some(303));
         // From the symbol tree: the selected symbol, then widen.
         view.handle(key(KeyCode::Char('t')));
+        view.handle(key(KeyCode::Char('t')));
         narrowing::run(&mut view, toggle).unwrap();
         assert!(!view.tree_only());
         assert_eq!(view.zoom, Some(0));
@@ -6429,6 +6451,7 @@ mod tests {
         for (query, label, fits) in [("leaf", "fn leaf", true), ("many", "mod many", false)] {
             let (mut view, path) = open_ready("jump-tree", "rs", &source, Some(1));
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
             for ch in query.chars() {
                 key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
@@ -6588,6 +6611,7 @@ mod tests {
         let source: String = (0..60).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (mut view, path) = open_ready("tree-modeline-click", "rs", &source, None);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         assert!(view.tree_only());
         let selected = view.tree.cursor;
         let modeline = view.tree_rows() + 1;
@@ -6616,6 +6640,7 @@ mod tests {
             view.outline[view.current_symbol_index().unwrap()].label,
             "fn outer"
         );
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
         assert_eq!(view.outline[view.tree.cursor].label, "fn outer");
         std::fs::remove_file(path).unwrap();
@@ -6886,6 +6911,7 @@ mod tests {
         view.wait_for_outline();
         assert!(view.outline_ready);
         let key = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Char('t')));
         view.handle(key(KeyCode::Char('t')));
         assert!(view.tree_only());
         let mut frame = Canvas::new(200, 60);
@@ -7227,6 +7253,7 @@ mod tests {
         view.wait_for_outline();
         assert!(view.outline_ready);
         let key = |code| Event::Key(KeyEvent::new(code, KeyModifiers::NONE));
+        view.handle(key(KeyCode::Char('t')));
         view.handle(key(KeyCode::Char('t')));
         assert_eq!(view.tree.cursor, 0);
         let rows = view.tree_rows();
@@ -7667,6 +7694,7 @@ mod tests {
             view.wait_for_outline();
             view.resize(width, 30);
             key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
             let origin = view.tree.cursor;
             for (query, count) in [("body_only", 0), ("outer", 1), ("item_59", 1)] {
                 key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -7705,6 +7733,7 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
         let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
         view.handle(key(KeyCode::Char('t'), KeyModifiers::NONE));
         let origin = view.tree.cursor;
         view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));

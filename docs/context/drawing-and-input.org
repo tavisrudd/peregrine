@@ -62,16 +62,20 @@ to anything that adds a per-row or per-frame loop.
   The shared =fold_depth_plan= computes depth changes for documents and source
   symbols. Tree movement, mouse hits and search use the projected rows.
   Projection and row caches update on fold changes, not during warm draws.
- From contents, =t= shows or focuses the
-  companion; from the tree it hides the companion. Tree heading rows and
+  From contents, the first =t= opens the companion without taking focus;
+  another =t= focuses the open companion. Tree =t= and Enter accept and return
+  to contents with the companion still open; =q= and =-= hide it. Named
+  companion commands dispatch through the shared interface from keys and M-x,
+  including =core/tree-hide=. Tree heading rows and
   uncached search labels inherit the contents layout's keyword-marker setting;
   the shared renderer applies it, and the heading-display cache key invalidates
   rows when it changes. Focus entry records the
   selected tree row without moving contents; only subsequent tree selection
   changes preview into contents. Hiding accepts the preview
   before changing geometry, including when a folded target is still being
-  prepared. Headers remain visible. Accept waits for an unfinished fold
-  preview and queues later input; cancel drops its landing and restores the
+  prepared. Headers remain visible. Accept and hide wait for an unfinished
+  fold render, land the selected row after viewport adoption, and queue later
+  input; cancel drops its landing and restores the
   origin even while the fold render is running. The tree minor map owns =t=,
   =/=, =C-s= and =C-r= independently of contents-mode bindings. Tree search
   asks row providers for the tree text; uncached document labels use the

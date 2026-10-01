@@ -6,6 +6,7 @@ use std::{io, time::Instant};
 use super::{
     canvas::Canvas,
     faces,
+    keymap::Command,
     motion::{Moved, OutlineMotion},
     outline_tree::Companion,
     Mark,
@@ -481,6 +482,17 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
             view.set_tree_focus(true);
         }
     } else {
+        // A staged viewport can retain its old point after the full row map
+        // previewed the selection. Verify the landing at acceptance, after
+        // any stage adoption, rather than trusting the cached preview alone.
+        if !cancel {
+            let contents = view.contents_entry();
+            if let Some(companion) = view.companion_mut() {
+                if contents != Some(companion.cursor) {
+                    companion.previewed = None;
+                }
+            }
+        }
         if !cancel
             && view
                 .companion()
@@ -529,8 +541,34 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
     }
 }
 
-/// Keys have already resolved through a keymap to these named commands.
-/// Searches keep their own accept/cancel keys before the tree map.
+/// Named focus and visibility actions share the existing preview barrier.
+pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) -> bool {
+    match command {
+        Command::ToggleTree => {
+            if view.companion().is_some_and(|tree| tree.shown) {
+                let focused = view.tree_focused();
+                focus_companion(view, !focused, false);
+            } else if view.can_summon() {
+                view.ensure_companion();
+                if let Some(tree) = view.companion_mut() {
+                    tree.shown = true;
+                }
+            }
+        }
+        Command::AcceptTree | Command::CancelTree | Command::HideTree if view.tree_focused() => {
+            if command == Command::HideTree {
+                view.companion_mut().unwrap().hide_after_accept = true;
+            }
+            focus_companion(view, false, command == Command::CancelTree);
+        }
+        _ => return false,
+    }
+    synchronize_companion(view);
+    true
+}
+
+/// Legacy view adapters resolve only companion actions through the same map.
+/// Searches keep their own accept/cancel and text keys before the tree map.
 pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool {
     if key.kind == KeyEventKind::Release
         || view.companion().is_some_and(|tree| tree.search.is_some())
@@ -538,31 +576,21 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
         return false;
     }
     let focused = view.tree_focused();
-    let cancel = focused
-        && (key.code == KeyCode::Esc
-            || key.code == KeyCode::Char('g') && key.modifiers == KeyModifiers::CONTROL);
-    let accept = focused && key.code == KeyCode::Enter && key.modifiers.is_empty();
-    let toggle = key.code == KeyCode::Char('t') && key.modifiers.is_empty();
-    if cancel || accept || toggle {
-        if toggle {
-            if view.companion().is_some_and(|tree| tree.shown) {
-                if focused {
-                    view.companion_mut().unwrap().hide_after_accept = true;
-                    focus_companion(view, false, false);
-                } else {
-                    focus_companion(view, true, false);
-                }
+    let command = match (key.modifiers, key.code) {
+        (KeyModifiers::NONE, KeyCode::Char('t')) => {
+            if focused {
+                Command::AcceptTree
             } else {
-                focus_companion(view, true, false);
+                Command::ToggleTree
             }
-        } else {
-            focus_companion(view, false, cancel);
         }
-        synchronize_companion(view);
-        true
-    } else {
-        false
-    }
+        (KeyModifiers::NONE, KeyCode::Enter) if focused => Command::AcceptTree,
+        (KeyModifiers::NONE, KeyCode::Char('q' | '-')) if focused => Command::HideTree,
+        (KeyModifiers::NONE, KeyCode::Esc) if focused => Command::CancelTree,
+        (KeyModifiers::CONTROL, KeyCode::Char('g')) if focused => Command::CancelTree,
+        _ => return false,
+    };
+    companion_command(view, command)
 }
 
 fn record_companion_jump(view: &mut dyn CompanionView, origin: Mark) {

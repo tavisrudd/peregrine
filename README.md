@@ -478,7 +478,7 @@ the selected match and the number of matches (`2/7`).
 
 | Key             | Action                                                                                       |
 |-----------------|----------------------------------------------------------------------------------------------|
-| `t`             | From contents, show or focus the heading tree; from the tree, hide it                        |
+| `t`             | Show the heading tree; focus it if already open; in the tree, accept like Enter              |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
@@ -499,11 +499,14 @@ sizes the focused window fills the screen. There is one shared modeline.
 
 Opening or focusing the tree preserves the contents cursor, viewport, and breadcrumb header.
 Moving the tree selection then previews its heading or symbol in the contents.
-`RET` (`core/tree-mode-accept`) keeps that position and focuses the contents;
-`Esc` or `C-g` (`core/tree-mode-leave`) restores the position from before tree
-focus. At wide sizes the tree stays visible. From contents, `t` shows and focuses
-the tree, or focuses it if already open. From the tree, `t` hides it and keeps
-the previewed contents position.
+`RET` or `t` (`core/tree-accept`) keeps that position and focuses contents;
+`Esc` or `C-g` (`core/tree-leave`) restores the position from before tree
+focus. From contents, the first `t` opens the tree and leaves focus in
+contents; another `t` focuses the open tree. At phone width, contents stays
+visible until the tree takes focus. `q` or `-` (`core/tree-hide`) in the
+tree hides it and returns to contents, keeping the previewed position.
+Accepting with `t` or Enter keeps the companion open. Without tree movement,
+these focus round trips preserve contents point and viewport.
 Text before the first outline node has a selectable `Front Matter` entry in the
 companion. It has an italic face and no bullet; clicking it previews the preamble. In source files, a position between
 symbols selects the following symbol; Org and Markdown retain section containment.
@@ -842,14 +845,14 @@ Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
 and highlights the selected line.
 
-| Key               | Action                                                               |
-|-------------------|----------------------------------------------------------------------|
-| `C-s`, `C-r`, `/` | Search source text                                                   |
-| `M-t`             | Open a hierarchical, searchable imenu picker of symbols              |
-| `r`               | Search every mark in the global ring, this file's included           |
-| `g m`             | Search only this file's marks                                        |
-| `b`               | Return to the last mark                                              |
-| `t`               | From contents, show or focus the symbol tree; from the tree, hide it |
+| Key               | Action                                                                         |
+|-------------------|--------------------------------------------------------------------------------|
+| `C-s`, `C-r`, `/` | Search source text                                                             |
+| `M-t`             | Open a hierarchical, searchable imenu picker of symbols                        |
+| `r`               | Search every mark in the global ring, this file's included                     |
+| `g m`             | Search only this file's marks                                                  |
+| `b`               | Return to the last mark                                                        |
+| `t`               | Show the symbol tree; focus it if already open; in the tree, accept like Enter |
 
 Source marks remain available when the same file is reopened. In the symbol
 tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that

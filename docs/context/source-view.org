@@ -93,7 +93,9 @@ or to source highlighting. The scroll harness that measures it is in
   work until summoned, including during fast picker previews. The cache key includes the outline generation, tree
   width and theme generation. Source views implement =WindowPaint= and
   =CompanionView=, so frame composition and tree focus transitions are shared
-  with documents. The shared compositor paints the companion =Outline=
+  with documents. Initial =t= opens without taking focus; a later =t= focuses
+  the visible companion. Tree =t= or Enter accepts, while =q= and =-= hide it
+  and return to contents through the shared preview barrier. The shared compositor paints the companion =Outline=
   header with its keyboard focus face. Both paired selected lines keep their
   normal face as focus moves. Visible syntax is requested for contents beside a focused
   tree; a whole-window tree can defer it until contents takes focus.

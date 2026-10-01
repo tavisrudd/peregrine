@@ -83,10 +83,17 @@ source-scroll parity. Instruction ratios 1.00004 and 1.00002 are within the
 layout spread; no material regression is observed. Phone cold-wheel frame
 misses are the same on all three arms.
 
-* TODO Companion focus keys
+* DONE Companion focus keys
 :PROPERTIES:
 :ID: org:01a0f93d-9cb2-7721-9385-6381e452e44a
 :ADDED: [2026-10-01 Thu 13:52]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 15:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 The first t from contents shows the companion and leaves keyboard focus
@@ -104,3 +111,40 @@ These bindings belong to the tree keymap and use named commands. Check
 Org, Markdown and source modes at desktop and phone widths, including
 folded selections, search and pending background fold renders.
 
+Cost estimate for focus keys: one named command dispatch replaces the
+existing key adapter at each transition. It adds no per-row or per-frame
+work and reuses the preview acceptance barrier. Initial opening performs
+the existing companion preparation but does not request a contents jump.
+Expected print and source-scroll costs remain within the retained control
+spread.
+
+
+Named focus commands use the shared companion interface from keys and M-x.
+The first opening changes visibility only. Acceptance and hiding wait for
+an active document stage, verify the selected node after viewport adoption,
+and land it again when the staged viewport retained the old contents point.
+This also covers rapid fold, movement and acceptance bursts.
+
+Formatting, workspace tests and clippy pass. Private terminal checks pass
+for Org, Markdown, Rust and large staged Org at 100 and 54 columns, including
+tree-only search, synchronized folds, M-x hiding and all four exit keys.
+Rapid fold-and-accept bursts pass for t, Enter, q and - at both widths.
+Opened screenshots confirm first-open contents focus and selected-node
+landing after hiding.
+
+Retained comparison: =~/.cache/org-view/c25/ab/c272-focus-keys-accepted/receipt.json=.
+Control is 7680e52124e9 (SHA256 =3eb19448340ba5815579a618e5c0bc01f82a2df408b8910dab8a54d788f0cfd6=);
+candidate is b160d9113dac-dirty-69d01918
+(SHA256 =51ccf69cc9b441a37ff410d006d268f9df4b8f5983064057060299043a552d4c=).
+Both use rustc 1.93.1. Six interleaved rounds and six path layouts on CPU 19
+use an A/A null, ASLR off and fully enabled counters. The receipt records
+commands and retained test binaries. Printed output and source-scroll output
+match at 100 and 54 columns. Instruction medians 0.99992 and 1.00003 remain
+within layout spread, with the null at 1.00000; no improvement is claimed.
+The phone cold-wheel candidate has an isolated frame-budget miss; other
+source-scroll cases have none, with similar frame percentiles across arms.
+No material regression is observed.
+
+Frame consistency checks for Rust, Org and Markdown scrolling, folds and
+jumps report no findings at either width. Log:
+=~/.cache/org-view/c25/c272-keys-frames-accepted.log=.

@@ -95,6 +95,7 @@ pub(crate) enum Command {
     ToggleTree,
     CancelTree,
     AcceptTree,
+    HideTree,
     ShowMarks,
     ShowFileMarks,
     ToggleDrawers,
@@ -548,7 +549,9 @@ impl Keymap {
         map.bind_kbd_in(Scope::Minor(Mode::Tree), "RET", Command::AcceptTree)
             .unwrap();
         for (key, command) in [
-            ("t", Command::ToggleTree),
+            ("t", Command::AcceptTree),
+            ("q", Command::HideTree),
+            ("-", Command::HideTree),
             ("M-<right>", Command::FoldChildren),
             ("M-<left>", Command::UnfoldChildren),
             ("f 0", Command::FoldLevel(0)),
@@ -832,6 +835,7 @@ impl Command {
             Self::ToggleTree => "tree",
             Self::CancelTree => "leave tree",
             Self::AcceptTree => "accept tree selection",
+            Self::HideTree => "hide tree",
             Self::ShowMarks => "marks",
             Self::ShowFileMarks => "marks in this buffer",
             Self::ToggleDrawers => "drawers",
@@ -921,9 +925,10 @@ impl Command {
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
             Self::IsearchForward => "Search the focused window's text incrementally; in a search, the next match.",
             Self::IsearchReverse => "Search the focused window's text backward; in a search, the previous match.",
-            Self::ToggleTree => "From contents, show or focus the heading or symbol tree; from the tree, hide it while keeping the previewed position.",
+            Self::ToggleTree => "Show the heading or symbol tree without taking focus; focus it if already open.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
             Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
+            Self::HideTree => "Hide the companion tree and focus contents, keeping the previewed position.",
             Self::ShowMarks => {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
             }
@@ -1011,6 +1016,9 @@ impl Command {
         Self::SearchHeadings,
         Self::IsearchForward,
         Self::ToggleTree,
+        Self::CancelTree,
+        Self::AcceptTree,
+        Self::HideTree,
         Self::ShowMarks,
         Self::ToggleDrawers,
         Self::FoldChildren,
@@ -1069,8 +1077,6 @@ impl Command {
     /// The commands only one minor mode's map binds: their names carry
     /// the mode (`find-file-toggle-root`).
     const MODAL: &'static [Command] = &[
-        Self::CancelTree,
-        Self::AcceptTree,
         Self::InputStart,
         Self::InputEnd,
         Self::InputBackwardChar,
@@ -1180,6 +1186,7 @@ impl Command {
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
             Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
+            Self::HideTree => Id::in_mode(Mode::Tree, "hide"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
             Self::InputBackwardChar => Id::in_mode(Mode::Minibuffer, "backward-char"),
@@ -1202,6 +1209,14 @@ impl Command {
             Self::ConfirmYes => Id::in_mode(Mode::Confirm, "yes"),
             Self::ConfirmNo => Id::in_mode(Mode::Confirm, "no"),
         }
+    }
+
+    /// Focus and visibility actions owned by the shared companion interface.
+    pub(super) fn companion_action(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleTree | Self::CancelTree | Self::AcceptTree | Self::HideTree
+        )
     }
 
     /// Commands that the window's own key handler carries out from the key
@@ -2040,7 +2055,9 @@ mod tests {
     fn tree_focus_owns_toggle_and_isearch_bindings() {
         let mut map = Keymap::document_defaults();
         for (binding, command) in [
-            ("t", Command::ToggleTree),
+            ("t", Command::AcceptTree),
+            ("q", Command::HideTree),
+            ("-", Command::HideTree),
             ("C-s", Command::IsearchForward),
             ("C-r", Command::IsearchReverse),
             ("/", Command::IsearchForward),
