@@ -6813,6 +6813,8 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
         .parse::<usize>()
         .ok()
         .filter(|line| *line > 0);
+    // A revision is a fallback, not the identity of an available file.
+    let revision = revision.filter(|_| !path.is_file());
     Some(FileLink {
         path: normalize_path(&path),
         revision,
@@ -6948,14 +6950,20 @@ fn resolve_link_path(current: &Path, filename: &str, revision: Option<&str>) -> 
             }
         }
     }
-    let valid = |path: &PathBuf| {
-        revision.map_or_else(|| path.is_file(), |rev| historical_file_exists(path, rev))
-    };
+    // Use the ordinary file-link search across all current candidates first.
+    // Historical probes are only needed when that search finds no file.
     candidates
         .iter()
-        .find(|path| valid(path))
+        .find(|path| path.is_file())
         .cloned()
-        .or_else(|| candidates.iter().find(|path| path.is_file()).cloned())
+        .or_else(|| {
+            revision.and_then(|revision| {
+                candidates
+                    .iter()
+                    .find(|path| historical_file_exists(path, revision))
+                    .cloned()
+            })
+        })
         .or_else(|| candidates.into_iter().next())
 }
 
@@ -19401,6 +19409,51 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(link.line, Some(1));
         let revision = super::file_link_target(&current, "file-rev:abc1234:target.rs").unwrap();
         assert_eq!(revision.path, root.join("target.rs"));
+        assert!(revision.revision.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn file_rev_current_files_use_normal_paths_and_buffer_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "ov-current-rev-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("notes")).unwrap();
+        let target = root.join("current.org");
+        std::fs::write(&target, "* Current\n<<anchor>>\n").unwrap();
+        let current = root.join("notes/index.org");
+        let mut filenames = vec!["../current.org".to_owned(), target.display().to_string()];
+        if let Some(home) = std::env::var_os("HOME") {
+            let depth = Path::new(&home)
+                .components()
+                .filter(|part| matches!(part, std::path::Component::Normal(_)))
+                .count();
+            filenames.push(format!(
+                "~/{}{}",
+                "../".repeat(depth),
+                target.strip_prefix("/").unwrap().display()
+            ));
+        }
+        for filename in filenames {
+            let ordinary =
+                super::file_link_target(&current, &format!("file:{filename}::anchor")).unwrap();
+            let revision =
+                super::file_link_target(&current, &format!("file-rev:deadbeef:{filename}::anchor"))
+                    .unwrap();
+            assert_eq!(revision.path, ordinary.path);
+            assert!(revision.revision.is_none());
+            let (app, contents, identity) = super::open_org_file_link(&revision, 80, 24).unwrap();
+            assert!(contents.contains("Current"));
+            assert!(identity.is_none());
+            assert_eq!(app.view.source_lines[app.cursor], Some(2));
+        }
+        let missing = super::file_link_target(&current, "file-rev:deadbeef:missing.org").unwrap();
+        assert!(super::open_org_file_link(&missing, 80, 24).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -19487,7 +19540,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     }
 
     #[test]
-    fn file_rev_link_finds_enclosing_repository_and_reads_the_revision() {
+    fn file_rev_link_finds_enclosing_current_file_before_reading_the_revision() {
         let root = std::env::temp_dir().join(format!(
             "ov-nested-repos-{}-{}",
             std::process::id(),
@@ -19541,9 +19594,22 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         )
         .unwrap();
         assert_eq!(link.path, target);
-        assert_eq!(super::file_link_bytes(&link).unwrap(), b"* Old revision\n");
+        assert_eq!(
+            super::file_link_bytes(&link).unwrap(),
+            b"* Current revision\n"
+        );
         let (_, _, opened_revision) = super::open_org_file_link(&link, 80, 24).unwrap();
-        assert_eq!(opened_revision.as_deref(), Some(revision.trim()));
+        assert!(opened_revision.is_none());
+        let sibling = notes.join("review/src/target.org");
+        std::fs::create_dir_all(sibling.parent().unwrap()).unwrap();
+        std::fs::write(&sibling, "* Adjacent current file\n").unwrap();
+        let adjacent = super::file_link_target(
+            &notes.join("review/index.org"),
+            &format!("file-rev:{}:src/target.org", revision.trim()),
+        )
+        .unwrap();
+        assert_eq!(adjacent.path, sibling);
+        assert!(adjacent.revision.is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 

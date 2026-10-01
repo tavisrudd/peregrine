@@ -29,15 +29,15 @@ come from the user's environment. `ov` enforces the deadlines on `rg`, `git`
 and `delta` runs itself, and stops a run whose result is no longer wanted,
 such as the `x f` scan after `C-l` or `ESC`.
 
-| Program                   | Used for                                                          | When it is missing                           |
-|---------------------------|-------------------------------------------------------------------|----------------------------------------------|
-| `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`           | Those features report an error               |
-| `git`                     | `file-rev:` links, commit views, file info history                | Those features report an error               |
-| `delta`                   | Coloring commit views                                             | Commit views show plain `git show` output    |
-| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window    | The echo area reports the error              |
-| `emacsclient`             | Alt-click links, and the default `M-RET` editor                   | The echo area reports the error              |
-| `OV_EDITOR` and fallbacks | `M-RET`                                                           | The echo area reports the error              |
-| `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux            | Nothing; the refresh is skipped              |
+| Program                   | Used for                                                       | When it is missing                        |
+|---------------------------|----------------------------------------------------------------|-------------------------------------------|
+| `rg`                      | Directory ID lookup, the `x f` project file list, `M-.`        | Those features report an error            |
+| `git`                     | `file-rev:` fallback, commit views, file info history          | Those features report an error            |
+| `delta`                   | Coloring commit views                                          | Commit views show plain `git show` output |
+| `xdg-open` (`open` macOS) | Opening `http` and `https` links after the confirmation window | The echo area reports the error           |
+| `emacsclient`             | Alt-click links, and the default `M-RET` editor                | The echo area reports the error           |
+| `OV_EDITOR` and fallbacks | `M-RET`                                                        | The echo area reports the error           |
+| `tmux`                    | Refreshing tmux clients on focus and `C-l` inside tmux         | Nothing; the refresh is skipped           |
 
 ## Use
 
@@ -911,9 +911,12 @@ text), or right after a letter or digit; it ends at whitespace, `<`, `>`, `"`,
 
 #### file-rev links
 
-For `file-rev:` links, `ov` tries the document's repository and enclosing Git
-repositories before reporting a missing revision. A `.ov-related-map` file next
-to the document or in a parent directory up to the project root can add other
+A `file-rev:REV:path` link first resolves `path` like an ordinary `file:`
+link and opens the current file without a revision label. Only when no current
+file resolves does `ov` look for it at `REV`, trying the document's repository
+and enclosing Git repositories before reporting a missing revision.
+
+A `.ov-related-map` file next to the document or in a parent directory up to the project root can add other
 repositories and rewrite paths saved on another host. Paths on the right are
 relative to the map file unless absolute or prefixed with `~/`:
 

@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C275
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User: resolve file-rev like an ordinary file link first, falling back to its revision only if that fails
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
 :ID: org:01a0f975-7fc5-71d3-a773-80d6ede910c3
 :ADDED: [2026-10-01 Thu 14:53]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 15:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C275 — Resolve file-rev links through current files first
 #+date: 2026-10-01
@@ -22,7 +29,7 @@
 
 A file-rev link first resolves and opens exactly like an ordinary file link.
 Only failure of that attempt permits a fallback to the named Git revision.
-This is the next priority after the active companion keybinding card.
+The companion keybinding card is complete; this link fix is the current priority.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,10 +49,17 @@ failed current and historical attempts report an error. Relative, absolute
 and home-relative paths and link targets are covered by regression and
 terminal checks. No revision lookup is paid when the ordinary open succeeds.
 
-* TODO Current-file resolution
+* DONE Current-file resolution
 :PROPERTIES:
 :ID: org:01a0f975-7fc1-72ae-8451-27b1e0cfbb52
 :ADDED: [2026-10-01 Thu 14:53]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 15:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Reproduce the reported failure and route the initial attempt through the
@@ -53,3 +67,43 @@ ordinary file-link resolver and opener. Preserve jump targets during the
 revision fallback. Use one implementation for document and source links,
 including mouse and keyboard activation. Verify current contents take
 precedence over differing historical contents and missing-file fallback.
+
+
+Cost estimate: resolving an available current file removes all revision
+existence probes and the historical read. The remaining path checks are the
+ordinary file-link resolver's existing checks. Missing files retain the
+existing revision probes. No drawing loop or cache ownership changes.
+
+
+Result, 2026-10-01: the resolver checks all current candidates before Git
+and clears the revision on a current-file result. The existing ordinary
+loader and buffer key are then used by both document and source links.
+A current adjacent file also wins over a historical repository-root file.
+Historical views selected by history or marks retain their pinned identity.
+
+Regression tests cover different current and historical bytes, unknown
+revisions without a repository, relative, absolute and home-relative paths,
+anchor landing, enclosing repositories, mapped paths, deleted files and
+failed fallback. The old implementation failed the current-bytes regression.
+Formatting, workspace tests, clippy and the card check pass.
+
+Private terminal checks pass in Org, Markdown and source views at 100 and
+54 columns: current documents and source files, unknown revisions, absolute
+paths, anchor and line targets, historical fallback, failure and backtracking.
+A logging Git wrapper observes no subprocess calls for current-file links;
+historical links use the existing existence probe and historical read.
+Opened screenshots confirm current files have no revision suffix and
+historical files retain it. Jump frame checks report no findings at either
+width (=~/.cache/org-view/c25/c275-frames.log=).
+
+Retained comparison: =~/.cache/org-view/c25/ab/c275-current-file-first/receipt.json=.
+Control is 691b3d53b51e (SHA256 =2cf128c410a843d42845f94fa56555794bde053742fc36e5ff4d41cf5227a464=);
+candidate is 691b3d53b51e-dirty-b8d4349e
+(SHA256 =f30a827b8284e5a60df7e7ffce91d73ef04f911255221bb8427ab1e65ac40de2=).
+Both use rustc 1.93.1, release builds and the same retained target directory.
+Six interleaved rounds on CPU 19 rotate six path layouts, use an A/A null,
+disable ASLR and have fully enabled counters. Printed and source-scroll
+output match at both widths. Instruction medians 0.99992 and 1.00003 remain
+within layout spread, with a 1.00000 null. Source-scroll frame percentiles
+remain similar; no material regression is observed or improvement claimed.
+The receipt includes corpus hashes, full commands and retained test binaries.

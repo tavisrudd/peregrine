@@ -18,6 +18,13 @@ buffer switching, the overlay, or how a file picks its mode.
   =OutlinePresentation= supplies the companion's preamble label (Front Matter
   by default), inherited or overridden by derived modes.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
+  =file_link_target= and =resolve_link_path= in =src/tui.rs= share file-link
+  resolution for document and source links. Every current path candidate is
+  tried before any historical existence probe. A current file clears the
+  fallback revision and uses its normal buffer key; only a missing current
+  file retains the revision for historical loading. Relative, absolute and
+  home-relative paths use the same related-repository and host-path mappings.
+  An unknown revision does not block an available current file.
 - =src/tui/orderless.rs=: =Orderless=, the one matcher of every search and picker (the
   Emacs =orderless= styles and affix dispatch), over a =Candidate=: its text plus an
   optional annotation that only =&= terms match. Highlight ranges come from the same
