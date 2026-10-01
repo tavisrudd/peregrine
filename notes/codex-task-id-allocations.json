@@ -2276,8 +2276,17 @@
       "last": 264,
       "purpose": "Preserve contents point on companion focus",
       "sequence": 253
+    },
+    {
+      "count": 1,
+      "first": 265,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 265,
+      "purpose": "Keep the current companion visible during M-x",
+      "sequence": 254
     }
   ],
-  "next_id": 265,
+  "next_id": 266,
   "schema": "codex-task-id-allocations-v1"
 }
