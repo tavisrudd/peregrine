@@ -63,10 +63,11 @@ to anything that adds a per-row or per-frame loop.
   companion width, while source rows use the same row formatter as drawing.
   Document width changes prepare a
   background view and hold the completed frame until its geometry lands.
-  External picker panels suspend companions: their layout and focus expose
-  contents only, and =CompanionView::companion_suspended= prevents selection
-  synchronization. The stored tree state remains available when the picker
-  closes. Picker candidates do not inherit the origin companion layout.
+  =PickerRows::contents_only= suppresses companions for another buffer's
+  preview. Panels over the open buffer retain its companion visibility and
+  focus. =CompanionView::companion_suspended= prevents selection synchronization
+  while a panel is open. Stored tree state returns when a preview is accepted;
+  candidates do not inherit the origin companion layout.
   Divider hits are inert; wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without

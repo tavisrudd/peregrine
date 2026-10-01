@@ -1005,6 +1005,7 @@ pub(super) struct SourceView {
     /// does, unless point or the top has moved since.
     jump_awaiting_outline: Option<(usize, usize)>,
     external_picker_rows: Option<usize>,
+    picker_contents_only: bool,
     /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
     tree_visible: bool,
@@ -1146,7 +1147,8 @@ impl SourceView {
     }
 
     fn tree_only(&self) -> bool {
-        self.external_picker_rows.is_none() && self.pointer_tree.unwrap_or(self.tree_visible)
+        !(self.external_picker_rows.is_some() && self.picker_contents_only)
+            && self.pointer_tree.unwrap_or(self.tree_visible)
     }
     fn set_tree_only(&mut self, tree: bool) {
         self.tree_visible = tree;
@@ -1502,6 +1504,7 @@ impl SourceView {
             landing_target: link.search.clone(),
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
+            picker_contents_only: picker.is_none_or(|picker| picker.contents_only),
             mode: SourceMode::Source,
             tree_visible: false,
             pointer_tree: None,
@@ -1586,7 +1589,7 @@ impl SourceView {
                 }),
             },
             usize::from(tree),
-            !external_menu && self.tree.shown,
+            !(external_menu && self.picker_contents_only) && self.tree.shown,
         )
         .focused(tree)
     }
@@ -1614,12 +1617,14 @@ impl SourceView {
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
-        self.external_picker_rows = rows;
-        if rows.is_none() {
-            self.start_outline();
-        }
-        self.top = self.top.min(self.max_top());
-        self.request_visible();
+        buffer::PickerPanel::set_picker(
+            self,
+            rows.map(|rows| buffer::PickerRows {
+                rows,
+                contents_only: false,
+                current_line: false,
+            }),
+        );
     }
 
     #[cfg(test)]
@@ -3759,8 +3764,14 @@ impl buffer::StyledRows for SourceView {
 
 impl buffer::PickerPanel for SourceView {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
-        self.set_external_picker_rows(picker.map(|picker| picker.rows));
+        self.external_picker_rows = picker.map(|picker| picker.rows);
+        self.picker_contents_only = picker.is_none_or(|picker| picker.contents_only);
         self.current_line_highlight.set_picker(picker);
+        if picker.is_none_or(|picker| !picker.contents_only) {
+            self.start_outline();
+        }
+        self.top = self.top.min(self.max_top());
+        self.request_visible();
     }
 }
 
@@ -3888,6 +3899,10 @@ impl buffer::LandOnMark for SourceView {
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
         self.restore_external_mark(mark.source_mark());
         self.place_source_jump();
+        true
+    }
+    fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
+        self.restore_external_mark(mark.source_mark());
         true
     }
 }
@@ -4229,6 +4244,7 @@ mod tests {
             window::synchronize_companion(&mut view);
             let saved = (view.tree.cursor, view.tree.top, view.tree_lines.builds);
             view.set_picker(Some(buffer::PickerRows {
+                contents_only: true,
                 rows: 10,
                 current_line: true,
             }));
@@ -4559,6 +4575,7 @@ mod tests {
             100,
             30,
             Some(buffer::PickerRows {
+                contents_only: true,
                 rows: 15,
                 current_line: false,
             }),
@@ -4583,6 +4600,7 @@ mod tests {
         );
         assert!(!view.row_styled(height + 1));
         view.set_picker(Some(buffer::PickerRows {
+            contents_only: true,
             rows: 10,
             current_line: false,
         }));
@@ -4626,6 +4644,7 @@ mod tests {
         assert!(view.row_styled(400));
         view.suspend_highlighting();
         view.set_picker(Some(buffer::PickerRows {
+            contents_only: true,
             rows: 15,
             current_line: false,
         }));
@@ -5466,6 +5485,7 @@ mod tests {
         buffer::PickerPanel::set_picker(
             &mut view,
             Some(buffer::PickerRows {
+                contents_only: true,
                 rows: 6,
                 current_line: PreviewOptions::FILE_MARKS.current_line,
             }),

@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C265
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User: M-x should not hide the current window active tree companion
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f88c-bfa8-7957-8bbe-d4621de0d3b5
+:ADDED: [2026-10-01 Thu 10:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 10:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 10:54]
+  Note: Same-buffer panels and other-file previews verified; fix committed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C265 — Preserve companions under minibuffer panels
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f88c-bfa7-7c1f-839e-84346068f2b6
+:ADDED: [2026-10-01 Thu 10:39]
+:END:
+
+Minibuffer menus and prompts retain the current window's companion while the
+window shows its own buffer. Switching to another buffer for a fast preview
+suspends companion drawing and preparation. Closing or accepting restores the
+selected buffer's normal companion state.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f88c-bfa6-7631-814c-cf403b5b0e6c
+:ADDED: [2026-10-01 Thu 10:39]
+:END:
+
+Allowed paths: src/tui/buffer.rs, src/tui/command_palette.rs,
+src/tui/theme_picker.rs, src/tui/current_line.rs, src/tui/preview.rs, src/tui.rs,
+src/tui/source_view.rs, src/tui/navigation.rs (regressions), README.md, docs/context/navigation-and-pickers.org,
+docs/context/drawing-and-input.org, docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+The gate is menus retaining an existing companion from either focused pane,
+including phone fallback and filtering/cancel, with contents-only file previews
+unchanged. Workspace checks, terminal screenshots and retained comparison pass.
+
+* DONE Panel companion policy
+:PROPERTIES:
+:ID: org:01a0f88c-bfa5-775a-9417-6b55f4c28c6d
+:ADDED: [2026-10-01 Thu 10:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 10:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+The shared picker-panel interface carries an explicit contents-only option.
+Only another buffer's preview requests it; panels over the current buffer do not. This avoids teaching
+the command palette about tree layout or either contents mode.
+
+Use the already retained C264 candidate as control before editing.
+
+Visibility belongs to the open buffer for this iteration. Multiple real windows
+showing one buffer will require a separate ownership decision. Same-buffer mark
+previews use the existing view and generic mark landing instead of loading a
+replacement buffer; other-buffer previews still defer companions.
+
+Validation: workspace tests, fmt and clippy pass, including warm allocation
+regressions. Private terminal checks cover Org, Markdown and Rust at 100 and
+54 columns from both focused panes: M-x filtering/cancel and g m keep the
+companion; another file's preview hides it and cancel restores it. Screenshots
+were opened. The frame checker finds no scroll, fold or jump inconsistencies.
+
+Retained comparison receipt:
+=file:/home/tavis/.cache/org-view/c25/ab/20261001T105314-c265-panel-companions/receipt.json=.
+Control is the retained C264 candidate =81420cf68890-dirty-4a1e716c= (SHA256
+=d3f955a86b84fc72b2769392700aecfb1757eacd775285b79ae41448d321a0e4=);
+candidate =d53859b41235-dirty-86a9f68b= (SHA256
+=4c2441db3fc3e601288527c75050070b6e8871809e64c4ddb57e224a7f14f26a=).
+Six interleaved rounds, six layouts and six scroll rounds include an A/A null.
+Output and scroll parity pass, counters are fully enabled, and instruction
+ratios are 1.00000 at the reported precision. No candidate frame misses occur.

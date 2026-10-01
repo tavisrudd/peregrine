@@ -48,7 +48,10 @@ buffer switching, the overlay, or how a file picks its mode.
   narrowing, folds or cached tree rows. A document background reflow with
   the same outline transfers the existing companion to the completed view.
   Summoned visibility and the preview origin also belong to the companion.
-  Picker previews suspend companion layout and synchronization, including
+  Panels over the open buffer preserve companion visibility. Same-buffer
+  mark previews land through =LandOnMark= in its existing view, saving point
+  and viewport for cancellation instead of loading a replacement buffer.
+  Other-buffer previews suspend companion layout and preparation, including
   for already loaded buffers. Candidate contents use the full window width;
   tree state is retained for acceptance or cancellation. Fresh source
   previews defer their outline worker until acceptance, and preview drawing

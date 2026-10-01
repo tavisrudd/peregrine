@@ -3278,6 +3278,63 @@ mod tests {
     }
 
     #[test]
+    fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
+        use crate::tui::{
+            companion_view,
+            preview::{Landing, Preview, Target},
+            window,
+        };
+        let files = Files::new("local-companion-preview");
+        for source in [false, true] {
+            for width in [100, 54] {
+                let mut nav = navigation_at(&files.a);
+                if source {
+                    nav.switch_buffer(
+                        (files.rust.clone(), None),
+                        Buffer::Source(Box::new(open_source(&files.rust))),
+                        Leave::FORWARD,
+                    );
+                }
+                nav.window_mut().fit(width, 30);
+                window::focus_companion(companion_view(&mut nav), true, false);
+                window::focus_companion(companion_view(&mut nav), false, false);
+                let origin = nav.location();
+                let identity = companion_view(&mut nav).companion().unwrap() as *const _ as usize;
+                let mut selected = origin.clone();
+                selected.mark.source_line = if source { 40 } else { 3 };
+                selected.mark.heading_offset = None;
+                let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+                preview.set_picker_rows(&mut nav, 8);
+                let target = Target {
+                    key: nav.key(),
+                    landing: Landing::Mark(selected),
+                    text: None,
+                };
+                preview.select(target.clone(), &mut nav);
+                assert!(preview.shows(&target));
+                assert!(
+                    !preview.waiting(),
+                    "same-buffer marks do not load a replacement"
+                );
+                let companion = companion_view(&mut nav).companion().unwrap();
+                assert!(companion.shown);
+                assert_eq!(companion as *const _ as usize, identity);
+                let layout = nav
+                    .source_view
+                    .as_ref()
+                    .map_or_else(|| nav.app.frame_layout(), |view| view.frame_layout());
+                assert_eq!(layout.companion.is_some(), width == 100);
+                preview.restore(&mut nav);
+                assert_eq!(nav.location(), origin);
+                assert_eq!(
+                    companion_view(&mut nav).companion().unwrap() as *const _ as usize,
+                    identity
+                );
+            }
+        }
+    }
+
+    #[test]
     fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
         use crate::tui::{buffer::BufferMarks, mark_picker::Ring};
         let files = Files::new("buffer-ring-source");

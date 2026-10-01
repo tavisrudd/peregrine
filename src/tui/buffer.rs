@@ -52,6 +52,8 @@ pub(super) fn hold_for_styling(
 pub(super) struct PickerRows {
     /// Rows the picker takes below the window.
     pub(super) rows: usize,
+    /// Suppress companions while another buffer is being previewed.
+    pub(super) contents_only: bool,
     /// Draw the current-line highlight on the previewed line.
     pub(super) current_line: bool,
 }
@@ -74,6 +76,14 @@ pub(super) trait LandOnMark {
     /// hold the marked line, such as a view of part of a file.
     fn land_on_mark(&mut self, _mark: &FileMark) -> bool {
         false
+    }
+    /// Preview a position while preserving which window has focus.
+    fn preview_mark(&mut self, mark: &FileMark) -> bool {
+        self.land_on_mark(mark)
+    }
+    /// Restore a saved viewport rather than placing a fresh jump.
+    fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
+        self.land_on_mark(mark)
     }
 }
 

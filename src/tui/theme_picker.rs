@@ -10,6 +10,7 @@
 //! (`preview.rs`): restoring means activating the earlier stack, whose
 //! table is interned and comes back with its own generation.
 
+use super::buffer::{PickerPanel, PickerRows};
 use super::faces::{self, FacesFile, ThemeStack};
 use super::keymap::NameDisplay;
 use super::orderless::Candidate;
@@ -264,16 +265,24 @@ impl ThemePicker {
     ) {
         let rows = self.rows(height);
         if let Some(view) = source_view {
-            view.set_external_picker_rows(Some(rows));
+            view.set_picker(Some(PickerRows {
+                rows,
+                contents_only: false,
+                current_line: false,
+            }));
         } else {
-            app.picker_rows = Some(rows);
+            app.set_picker(Some(PickerRows {
+                rows,
+                contents_only: false,
+                current_line: false,
+            }));
         }
     }
 
     fn clear_viewport(app: &mut App, source_view: &mut Option<SourceView>) {
-        app.picker_rows = None;
+        app.set_picker(None);
         if let Some(view) = source_view {
-            view.set_external_picker_rows(None);
+            view.set_picker(None);
         }
     }
 

@@ -804,6 +804,7 @@ struct App {
     tree_cache: Option<TreeOutline>,
     outline_generation: u64,
     picker_rows: Option<usize>,
+    picker_contents_only: bool,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
     prefetch_top: usize,
@@ -915,7 +916,8 @@ impl App {
     }
 
     fn tree_only(&self) -> bool {
-        self.picker_rows.is_none() && self.pointer_tree.unwrap_or(self.tree_visible)
+        !(self.picker_rows.is_some() && self.picker_contents_only)
+            && self.pointer_tree.unwrap_or(self.tree_visible)
     }
 
     fn set_tree_only(&mut self, tree: bool) {
@@ -1192,6 +1194,7 @@ impl buffer::StyledRows for App {
 impl buffer::PickerPanel for App {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
         self.picker_rows = picker.map(|picker| picker.rows);
+        self.picker_contents_only = picker.is_none_or(|picker| picker.contents_only);
         self.current_line_highlight.set_picker(picker);
     }
 }
@@ -1210,15 +1213,23 @@ impl buffer::Fit for App {
 
 impl buffer::LandOnMark for App {
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
-        self.marks.push(mark.mark);
-        if self.pop_mark() {
+        if self.restore_on_mark(mark) {
             self.place_jump();
             true
         } else {
-            // `pop_mark` keeps a mark it could not reach.
-            self.marks.pop();
             false
         }
+    }
+    fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
+        let focused = self.tree_visible;
+        self.marks.push(mark.mark);
+        let restored = self.pop_mark();
+        self.tree_visible = focused;
+        if !restored {
+            // `pop_mark` keeps a mark it could not reach.
+            self.marks.pop();
+        }
+        restored
     }
 }
 
@@ -1556,6 +1567,7 @@ impl App {
             tree_cache: None,
             outline_generation: 0,
             picker_rows: None,
+            picker_contents_only: true,
             narrowed_to: None,
             narrow_range: None,
             prefetch_top: usize::MAX,
@@ -1848,7 +1860,7 @@ impl App {
     }
 
     fn refresh_tree_cache(&mut self) {
-        if self.picker_rows.is_some() {
+        if self.picker_rows.is_some() && self.picker_contents_only {
             return;
         }
         // Contents folds and reflow do not change the outline or its styled rows.
@@ -2629,6 +2641,7 @@ impl App {
         // A picker opened while the buffer was still loading keeps its
         // panel: the window stays above it.
         next.picker_rows = self.picker_rows;
+        next.picker_contents_only = self.picker_contents_only;
         let companion_preview = self.companion_preview;
         next.companion_preview = companion_preview
             || self
@@ -2936,7 +2949,7 @@ impl App {
                     .unwrap_or_else(|| self.search_rows_for_height(size.height)),
             },
             1,
-            !external_menu
+            !(external_menu && self.picker_contents_only)
                 && (self.companion_preview
                     || self
                         .tree_cache
@@ -12783,6 +12796,7 @@ mod tests {
         for current_line in [false, true] {
             let mut app = App::new("* First\nBody.\n* Second\n", Path::new("x.org"), 80, 18);
             app.set_picker(Some(PickerRows {
+                contents_only: true,
                 rows: 5,
                 current_line,
             }));
@@ -12834,6 +12848,7 @@ mod tests {
         let source = "* Source\n#+begin_src rust\nfn main() {}\n#+end_src\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
         app.set_picker(Some(buffer::PickerRows {
+            contents_only: true,
             rows: 10,
             current_line: false,
         }));
@@ -15076,6 +15091,7 @@ mod tests {
             let tree = app.tree_cache.as_ref().unwrap();
             let saved = (tree.cursor, tree.top, tree.lines.builds);
             app.set_picker(Some(buffer::PickerRows {
+                contents_only: true,
                 rows: 10,
                 current_line: false,
             }));

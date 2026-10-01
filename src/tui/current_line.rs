@@ -269,6 +269,7 @@ mod tests {
         let picker = LineContext::Picker;
         assert_eq!(background(highlight.frame(0, picker, false)), None);
         highlight.set_picker(Some(PickerRows {
+            contents_only: true,
             rows: 5,
             current_line: true,
         }));

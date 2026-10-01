@@ -239,6 +239,13 @@ Zoom is per window, including when two windows display the same buffer.
   knowledge of trees. A tree uses its own buffer, window and mode, and gets
   outline data through the contents buffer's capabilities; synchronization
   of selection preview and focus belongs to the layer above the contents.
+- <<decision-companion-panel-visibility>> Companion visibility belongs to the
+  open buffer in the current prototype (decided 2026-10-01). Minibuffer menus
+  and prompts, including =M-x= and =g m=, retain it when the buffer does not
+  change. Same-buffer mark previews use its existing view. Fast previews of
+  another buffer suspend companion preparation and drawing. Once several
+  real windows can show one buffer, decide separately whether visibility
+  belongs to the buffer or each window; this prototype does not settle it.
 - <<decision-companion-focus-cue>> A contents window owns its companion
   relationship, an addition to the Emacs object model (clarified 2026-10-01).
   The companion has its own window, buffer and mode, but belongs visually

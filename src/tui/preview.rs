@@ -137,6 +137,9 @@ pub(super) struct Preview {
     /// What the window showed when the picker opened, while a preview is
     /// in the window instead.
     origin: Option<PickerOrigin>,
+    /// Same-buffer mark previews move its existing view, retaining companion state.
+    local_origin: Option<super::FileMark>,
+    local_target: Option<Target>,
     /// Rows the picker takes below the window.
     rows: usize,
     shown: Option<Shown>,
@@ -165,6 +168,8 @@ impl Preview {
             options,
             origin_key,
             origin: None,
+            local_origin: None,
+            local_target: None,
             rows: 0,
             shown: None,
             pending: None,
@@ -187,6 +192,7 @@ impl Preview {
     /// The picker panel below the window, with this picker's knobs.
     fn picker(&self) -> PickerRows {
         PickerRows {
+            contents_only: true,
             rows: self.rows,
             current_line: self.options.current_line,
         }
@@ -195,7 +201,10 @@ impl Preview {
     /// Leave room below the window for `rows` picker rows.
     pub(super) fn set_picker_rows(&mut self, nav: &mut Navigation, rows: usize) {
         self.rows = rows;
-        nav.window_mut().set_picker(Some(self.picker()));
+        nav.window_mut().set_picker(Some(PickerRows {
+            contents_only: self.shown.is_some(),
+            ..self.picker()
+        }));
     }
 
     /// Something is being loaded or readied for the selection.
@@ -214,9 +223,13 @@ impl Preview {
 
     /// The window shows the preview of `target`.
     pub(super) fn shows(&self, target: &Target) -> bool {
-        self.shown
+        self.local_target
             .as_ref()
-            .is_some_and(|shown| shown.target.same(target))
+            .is_some_and(|shown| shown.same(target))
+            || self
+                .shown
+                .as_ref()
+                .is_some_and(|shown| shown.target.same(target))
     }
 
     fn is_selected(&self, target: &Target) -> bool {
@@ -235,6 +248,24 @@ impl Preview {
         if let Some(pending) = self.pending.take() {
             self.supersede(nav, pending);
         }
+        if target.key == self.origin_key {
+            if let Landing::Mark(mark) = &target.landing {
+                self.stop_loading(nav);
+                self.show_origin(nav);
+                if self.local_origin.is_none() {
+                    self.local_origin = Some(nav.location());
+                }
+                nav.window_mut().set_picker(Some(PickerRows {
+                    contents_only: false,
+                    ..self.picker()
+                }));
+                if nav.window_mut().preview_mark(mark) {
+                    self.local_target = Some(target);
+                    return;
+                }
+            }
+        }
+        self.restore_local(nav);
         let picker = self.picker();
         if target.key == self.origin_key && !is_mark(&target) {
             // The window's own buffer, shown as it was.
@@ -311,7 +342,11 @@ impl Preview {
     fn show_window_buffer(&mut self, nav: &mut Navigation) {
         self.stop_loading(nav);
         self.show_origin(nav);
-        nav.window_mut().set_picker(Some(self.picker()));
+        self.restore_local(nav);
+        nav.window_mut().set_picker(Some(PickerRows {
+            contents_only: self.shown.is_some(),
+            ..self.picker()
+        }));
     }
 
     /// The picker selects nothing (no candidate matches its query): drop
@@ -490,8 +525,17 @@ impl Preview {
         self.published = Some(Instant::now());
     }
 
-    /// Put the window's own buffer back on screen; a preview there is put
-    /// away.
+    /// Restore the same-buffer preview's origin without changing its focus.
+    fn restore_local(&mut self, nav: &mut Navigation) {
+        if self.shown.is_none() {
+            if let Some(origin) = &self.local_origin {
+                nav.window_mut().restore_on_mark(origin);
+            }
+        }
+        self.local_target = None;
+    }
+
+    /// Put the window's own buffer back on screen; a preview there is put away.
     fn show_origin(&mut self, nav: &mut Navigation) {
         let Some(origin) = self.origin.take() else {
             return;
@@ -535,6 +579,8 @@ impl Preview {
         self.selected = None;
         self.pending_accept = false;
         nav.window_mut().set_picker(None);
+        self.restore_local(nav);
+        self.local_origin = None;
     }
 
     /// Close keeping the preview: the window shows what it showed when the
@@ -556,6 +602,8 @@ impl Preview {
                     nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
                 }
                 nav.window_mut().set_picker(None);
+                self.restore_local(nav);
+                self.local_origin = None;
                 return None;
             }
         };
@@ -563,6 +611,8 @@ impl Preview {
         let (app, view, stage_rx) =
             nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
         nav.window_mut().set_picker(None);
+        self.restore_local(nav);
+        self.local_origin = None;
         let (key, mut buffer) = shown.rest.join(app, view, stage_rx);
         buffer.view_mut().set_picker(None);
         if shown.kept == Kept::Loaded {

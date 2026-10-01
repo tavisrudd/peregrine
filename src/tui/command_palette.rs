@@ -1,5 +1,6 @@
 //! Orderless command completion in the minibuffer panel.
 
+use super::buffer::{PickerPanel, PickerRows};
 use super::help::keys_of;
 use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
 use super::orderless::Candidate;
@@ -142,16 +143,24 @@ impl CommandPalette {
     ) {
         let rows = self.rows(height);
         if let Some(view) = source_view {
-            view.set_external_picker_rows(Some(rows));
+            view.set_picker(Some(PickerRows {
+                rows,
+                contents_only: false,
+                current_line: false,
+            }));
         } else {
-            app.picker_rows = Some(rows);
+            app.set_picker(Some(PickerRows {
+                rows,
+                contents_only: false,
+                current_line: false,
+            }));
         }
     }
 
     pub(super) fn clear_viewport(app: &mut App, source_view: &mut Option<SourceView>) {
-        app.picker_rows = None;
+        app.set_picker(None);
         if let Some(view) = source_view {
-            view.set_external_picker_rows(None);
+            view.set_picker(None);
         }
     }
 
@@ -297,6 +306,30 @@ mod tests {
 
     fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
         CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
+    #[test]
+    fn palette_retains_current_buffer_companion() {
+        use crate::tui::window::{self, CompanionView};
+        for width in [100, 54] {
+            for focused in [false, true] {
+                let mut app = App::new("* Root\nbody\n* Next\n", Path::new("x.org"), width, 30);
+                window::focus_companion(&mut app, true, false);
+                window::focus_companion(&mut app, focused, false);
+                let mut view = None;
+                let mut palette = palette_for(&ORG_MODE);
+                palette.adjust_viewport(&mut app, &mut view, 30);
+                assert!(app.companion().unwrap().shown);
+                assert_eq!(app.tree_focused(), focused);
+                assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+                assert_eq!(app.frame_layout().tree, focused && width == 54);
+                palette.handle(key(KeyCode::Char('q')), &mut app, &mut view, 30);
+                assert_eq!(app.tree_focused(), focused);
+                palette.handle(key(KeyCode::Esc), &mut app, &mut view, 30);
+                assert!(app.companion().unwrap().shown);
+                assert_eq!(app.tree_focused(), focused);
+            }
+        }
     }
 
     #[test]

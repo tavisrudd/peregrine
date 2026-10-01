@@ -757,10 +757,11 @@ is shown. Source previews highlight only the visible rows and pause lookahead
 and background full-file highlighting until the picker closes. Syntax context
 before a distant location may still need to be parsed.
 
-Picker previews show contents only, even when the candidate buffer has an open tree
-companion. Existing tree state is preserved for acceptance or cancellation. Fresh
-source previews defer outline parsing until the file is accepted; preview scrolling
-prepares no companion tree rows.
+Minibuffer menus and prompts retain the open buffer's companion visibility.
+`M-x`, `g m`, and previews of another position in that buffer keep its companion.
+Previews of other buffers show contents only, preserving their tree state for
+acceptance. Fresh source previews defer outline parsing until acceptance and
+prepare no companion tree rows.
 
 Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; `x f`
 previews a file in general and does not. When a query matches nothing, the
