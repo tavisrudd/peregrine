@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C25
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,11 @@
   Agent: opus-5.5-medium
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
+- Card state TODO → STARTED [2026-09-30 Wed 22:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C25 — Side-by-side tree and contents
 #+date: 2026-09-28
@@ -37,11 +42,11 @@
 
 This card carries one [[id:org:9e074114-1759-46cd-8e60-235b4d668bb0][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
 
-On wide terminals, show the tree in a left window and the contents in a right
-window. Moving the tree selection moves the contents view to the matching
-node in parallel. On narrower terminals with enough height, stack the
-contents window below the tree. Fall back to one window when neither
-arrangement fits. The layout adapts as the terminal is resized.
+The tree is hidden until =t= summons it. On wide terminals, show it in a
+left window beside the contents. Moving the tree selection moves the
+contents view to the matching node. On narrower or short terminals, show
+the focused window alone. The layout adapts as the terminal is resized;
+there is no stacked layout.
 
 The tree is a companion of its buffer, not an independent window (user
 decision 2026-09-29, =decision-companion-windows= in the window plan): the
@@ -91,14 +96,144 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Responsive layout policy
+* DONE Responsive layout policy
 :PROPERTIES:
 :ID:       org:01a0ebbe-7597-7018-9a1e-b3a4ed731d36
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-09-30 Wed 22:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Compute side-by-side, stacked or single-window layout from frame size.
-Add unit tests for the thresholds, including resize between them.
+Compute side-by-side or whole-window tree layout from frame size and
+whether the tree was summoned. Add unit tests for the thresholds, including
+resize between them.
+
+Fermi estimate: one policy decision and a fixed number of rectangle writes
+per layout, independent of document size, with no allocation. Hidden trees
+retain the existing single-window rectangles. The policy requires at least
+100 columns and eight contents-body rows for side by side. Tree width is
+30 percent of frame width, clamped to 28 through 48 columns; one column is
+reserved for the divider. Tests cover threshold edges, panel reservations,
+resize sequences, target origins and warm zero-allocation layout. The live
+viewer continues to request the single-window layout until the companion
+painting task connects this geometry.
+
+The older C1 review and dated side-by-side plan describe stacked phone
+layouts. The accepted =decision-tree-summoned= refinement in the window
+plan supersedes those historical proposals; the standing guide uses the
+accepted two-layout policy.
+
+Validation: =cargo fmt --check=, guarded workspace tests and guarded
+workspace clippy with warnings denied pass. The real debug viewer was
+checked in a private tmux server at 100×30 and 54×30, entering and leaving
+the tree and resizing. Both screenshots were opened and inspected. The
+existing whole-window tree is unchanged, as expected before painting is
+connected. Captured screens:
+
+100 columns:
+
+#+begin_example
+
+● First heading
+*● Child heading
+● Second heading
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ~/.cache/org-view/scratch/01a0f5ea-c25/layout.org                                          (Org)
+1/3                                                                                     09-30 22:31
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+● First heading
+*● Child heading
+● Second heading
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ~/.cache/org-view/scratch/01a0f5ea-c25/layout.org
+1/3                                       09-30 22:31
+#+end_example
+
+The frame checker passes all scroll, fold, jump, narrowing and staged-input
+runs for Org, Markdown and Rust at both widths, with zero findings. Its
+receipt is =~/.cache/org-view/c25/frame-check.log=.
+
+Release comparison: retained control =81acc29b978b= and working-tree
+candidate =81acc29b978b-dirty-51e84828=, rustc 1.93.1, release profile.
+The six interleaved rounds on CPU 19 use six corpus path layouts, an A/A
+null, address randomization disabled and 100 percent enabled counters.
+Output and scroll parity pass. Per-copy instruction ratios are within the
+layout and null noise; the source scroll sweep at 100×30 and 54×30 has
+comparable warm p50 and p95 on the candidate and control. No performance
+improvement is claimed. The receipt, corpus hashes, arm metadata and raw
+measurements are in
+=~/.cache/org-view/c25/ab/20260930T223553-c25-policy/receipt.json=;
+the summary is beside it.
+
+#+begin_src sh
+# Retain both arms in one isolated cache; the control precedes source edits.
+OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh 81acc29 --tests
+OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh --tree --tests
+# Replay with the retained candidate, independent of subsequent tree edits.
+OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
+  ~/.cache/org-view/c25/bin/org-view-81acc29b978b \
+  ~/.cache/org-view/c25/bin/org-view-81acc29b978b-dirty-51e84828 \
+  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-81acc29b978b \
+  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-81acc29b978b-dirty-51e84828 \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 \
+  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c25-policy
+#+end_src
 
 * TODO Synchronized tree and contents
 :PROPERTIES:
@@ -110,7 +245,7 @@ Move the contents window to the selected tree node as the selection
 moves, with per-window viewport and focus. Add a regression test that
 moving the tree selection updates the contents window's top line.
 
-Plan: [[file-rev:458a9fc:notes/C25/report--side-by-side-plan.org][the side-by-side plan]], waiting for the user's OK and answers to its open questions.
+Plan: [[file-rev:458a9fc:notes/C25/report--side-by-side-plan.org][the side-by-side plan]], with the accepted refinements below.
 
 User decisions 2026-09-30 on the plan (see =decision-tree-summoned= in the
 window plan): the tree never shows by default; =t= summons it; side by side
@@ -161,3 +296,7 @@ paths widen to =src/tui/window.rs=, =src/tui/outline_tree.rs=,
 =src/tui/faces.rs= (one face), =src/tui/help.rs=, =src/tui/keymap.rs= and
 =src/mode.rs= (tree-mode bindings). The stacked layout in the plan is
 dropped by the user's decision above.
+
+User scope decision 2026-09-30: include =src/tui/source_view.rs= and its
+tests so the source window can use the shared companion drawing and input
+interface.

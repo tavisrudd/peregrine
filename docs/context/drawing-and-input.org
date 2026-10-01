@@ -37,6 +37,11 @@ to anything that adds a per-row or per-frame loop.
   prefix and both scheduled and visible which-key hints on a focus change.
   Selecting the same window or a frame panel preserves them; hover and wheel
   events do not move keyboard focus. The current frame has one window.
+  =FrameLayout::with_tree= supplies the tested companion rectangle policy:
+  a summoned tree gets a left rectangle from 100 columns and eight body
+  rows, otherwise the whole window. Its width is 30 percent, clamped to
+  28 through 48 columns, with one divider column. A hidden tree retains
+  the single-window geometry. Companion painting is not connected yet.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;

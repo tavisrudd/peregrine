@@ -1,5 +1,4 @@
-//! Frame-owned geometry and focus. The live frame has one window; splits
-//! remain in the design spike until their commands land.
+//! Frame-owned geometry and focus, including the summoned outline companion.
 
 use crossterm::event::MouseEvent;
 
@@ -89,6 +88,32 @@ pub(super) struct PanelRequest {
     pub rows: usize,
 }
 
+/// The summoned tree uses the whole window when a companion cannot fit.
+/// Keep the thresholds together so a later layout option can tune this rule.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum CompanionLayout {
+    Hidden,
+    Whole,
+    Beside { tree_width: usize },
+}
+
+pub(super) fn companion_layout(width: usize, body_rows: usize, summoned: bool) -> CompanionLayout {
+    const MIN_COLUMNS: usize = 100;
+    const MIN_BODY_ROWS: usize = 8;
+    const MIN_TREE_COLUMNS: usize = 28;
+    const MAX_TREE_COLUMNS: usize = 48;
+    if !summoned {
+        CompanionLayout::Hidden
+    } else if width >= MIN_COLUMNS && body_rows >= MIN_BODY_ROWS {
+        CompanionLayout::Beside {
+            tree_width: (width / 10 * 3 + width % 10 * 3 / 10)
+                .clamp(MIN_TREE_COLUMNS, MAX_TREE_COLUMNS),
+        }
+    } else {
+        CompanionLayout::Whole
+    }
+}
+
 /// Menu geometry is independent of the buffer it previews. A future menu
 /// command may request a side window; the layout policy can reserve columns
 /// and return the same prompt/candidate rectangles, or adapt the bottom panel.
@@ -118,6 +143,9 @@ pub(super) struct FrameLayout {
     pub rects: WindowRects,
     pub panel: PanelRects,
     pub echo: Rect,
+    pub companion: Option<WindowRects>,
+    pub divider: Option<Rect>,
+    surface: Rect,
 }
 
 impl FrameLayout {
@@ -135,10 +163,7 @@ impl FrameLayout {
         };
         // The reserved echo row bounds the frame; keep no duplicate rectangle
         // in the layout copied by every draw.
-        let surface = Rect {
-            height: self.echo.y.saturating_sub(self.rects.total.y) + self.echo.height,
-            ..self.rects.total
-        };
+        let surface = self.surface;
         if !contains(surface) {
             return None;
         }
@@ -147,12 +172,25 @@ impl FrameLayout {
             || contains(self.panel.candidates)
         {
             MouseTarget::Frame(self.frame)
+        } else if contains(self.rects.modeline) {
+            MouseTarget::Window(self.window)
+        } else if self.divider.is_some_and(contains) {
+            MouseTarget::Frame(self.frame)
+        } else if self.companion.is_some_and(|tree| contains(tree.total)) {
+            MouseTarget::Window(WindowId(1))
         } else if contains(self.rects.total) {
             MouseTarget::Window(self.window)
         } else {
             MouseTarget::Frame(self.frame)
         };
         let origin = match target {
+            MouseTarget::Window(WindowId(1)) if self.companion.is_some() => {
+                self.companion.unwrap().total
+            }
+            MouseTarget::Window(_) if contains(self.rects.modeline) => Rect {
+                y: self.rects.total.y,
+                ..self.rects.modeline
+            },
             MouseTarget::Window(_) => self.rects.total,
             MouseTarget::Frame(_) => surface,
         };
@@ -167,7 +205,18 @@ impl FrameLayout {
     }
 
     pub(super) fn single(size: ScreenSize, panel: PanelRequest, minimum_body: usize) -> Self {
-        Self::in_rect(
+        Self::with_tree(size, panel, minimum_body, false)
+    }
+
+    /// Reserve frame rows once, then apply the one companion policy. A tree
+    /// has no header or modeline; both windows share the contents modeline.
+    pub(super) fn with_tree(
+        size: ScreenSize,
+        panel: PanelRequest,
+        minimum_body: usize,
+        summoned: bool,
+    ) -> Self {
+        let mut layout = Self::in_rect(
             FrameId(0),
             WindowId(0),
             Rect {
@@ -178,7 +227,42 @@ impl FrameLayout {
             },
             panel,
             minimum_body,
-        )
+        );
+        match companion_layout(size.width, layout.rects.body.height, summoned) {
+            CompanionLayout::Hidden => {}
+            CompanionLayout::Whole => layout.window = WindowId(1),
+            CompanionLayout::Beside { tree_width } => {
+                let tree = Rect {
+                    width: tree_width,
+                    height: layout.rects.modeline.y,
+                    ..layout.rects.total
+                };
+                layout.companion = Some(WindowRects {
+                    total: tree,
+                    header: Rect { height: 0, ..tree },
+                    body: tree,
+                    modeline: Rect {
+                        height: 0,
+                        ..layout.rects.modeline
+                    },
+                });
+                layout.divider = Some(Rect {
+                    x: tree_width,
+                    width: 1,
+                    ..tree
+                });
+                let contents_x = tree_width + 1;
+                for rect in [
+                    &mut layout.rects.total,
+                    &mut layout.rects.header,
+                    &mut layout.rects.body,
+                ] {
+                    rect.x = contents_x;
+                    rect.width = size.width.saturating_sub(contents_x);
+                }
+            }
+        }
+        layout
     }
 
     /// The minimum body preserves the existing document/tree one-row rule;
@@ -212,6 +296,9 @@ impl FrameLayout {
         Self {
             frame,
             window,
+            companion: None,
+            divider: None,
+            surface: rect,
             rects: WindowRects {
                 total: Rect {
                     height: HEADER_ROWS + body_height + 1,
@@ -247,6 +334,111 @@ impl FrameLayout {
 mod tests {
     use super::*;
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn companion_policy_thresholds_and_resize() {
+        use CompanionLayout::{Beside, Hidden, Whole};
+        for (width, rows, shown, expected) in [
+            (100, 8, false, Hidden),
+            (99, 8, true, Whole),
+            (100, 7, true, Whole),
+            (100, 8, true, Beside { tree_width: 30 }),
+            (109, 8, true, Beside { tree_width: 32 }),
+            (160, 8, true, Beside { tree_width: 48 }),
+            (usize::MAX, 8, true, Beside { tree_width: 48 }),
+            (0, 0, true, Whole),
+            (0, 0, false, Hidden),
+        ] {
+            assert_eq!(companion_layout(width, rows, shown), expected);
+        }
+        for width in [100, 54, 160, 99, 100] {
+            let layout = FrameLayout::with_tree(
+                ScreenSize { width, height: 30 },
+                PanelRequest::default(),
+                1,
+                true,
+            );
+            assert_eq!(layout.companion.is_some(), width >= 100);
+            assert_eq!(layout.echo.y, 29);
+            assert_eq!(layout.rects.modeline.width, width);
+            assert_eq!(layout.rects.modeline.y, 28);
+        }
+    }
+
+    #[test]
+    fn companion_layout_reserves_panel_once_and_routes_each_rectangle() {
+        let mouse = |column, row| MouseEvent {
+            column,
+            row,
+            kind: MouseEventKind::Moved,
+            modifiers: KeyModifiers::NONE,
+        };
+        let layout = FrameLayout::with_tree(
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelRequest {
+                active: true,
+                rows: 5,
+            },
+            1,
+            true,
+        );
+        let tree = layout.companion.unwrap();
+        assert_eq!(
+            tree.body,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 30,
+                height: 22
+            }
+        );
+        assert_eq!(
+            layout.rects.body,
+            Rect {
+                x: 31,
+                y: 1,
+                width: 69,
+                height: 21
+            }
+        );
+        assert_eq!(
+            layout.route_mouse(mouse(29, 21)).unwrap().target,
+            MouseTarget::Window(WindowId(1))
+        );
+        assert_eq!(
+            layout.route_mouse(mouse(30, 21)).unwrap().target,
+            MouseTarget::Frame(FrameId(0))
+        );
+        let contents = layout.route_mouse(mouse(31, 1)).unwrap();
+        assert_eq!(contents.target, MouseTarget::Window(WindowId(0)));
+        assert_eq!((contents.event.column, contents.event.row), (0, 1));
+        for row in 22..30 {
+            let routed = layout.route_mouse(mouse(0, row)).unwrap();
+            assert_eq!(
+                routed.target,
+                if row == 22 {
+                    MouseTarget::Window(WindowId(0))
+                } else {
+                    MouseTarget::Frame(FrameId(0))
+                }
+            );
+        }
+        assert!(layout.route_mouse(mouse(100, 0)).is_none());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [0, 54, 99, 100, 160] {
+                std::hint::black_box(FrameLayout::with_tree(
+                    ScreenSize { width, height: 30 },
+                    PanelRequest::default(),
+                    1,
+                    true,
+                ));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn mouse_routing_uses_target_origins_and_half_open_bounds() {

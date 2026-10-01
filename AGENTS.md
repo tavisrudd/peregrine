@@ -18,8 +18,9 @@ context docs to read for the area you change.
   current window.
 - A real cursor (source position with column) is wanted; today there is only a
   line indicator. It depends on the source-position model landing first.
-- Layout is responsive: tree and contents side by side when wide, stacked top
-  and bottom at phone width, one window only when neither fits.
+- The tree is hidden until summoned. Layout is responsive: tree and contents
+  side by side when wide, the focused window alone when the pair does not fit.
+  No stacked layout for now.
 - No window operations (split, delete, resize) exist yet.
 - Decisions and design: "User decisions" in
   `docs/window-and-position-plan-2026-09-28.org`. Open review findings and the
