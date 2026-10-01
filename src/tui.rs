@@ -7465,14 +7465,9 @@ fn confirmation_outcome(
     }
 }
 
-/// The minor modes whose maps are active, innermost last: the overlay's,
-/// else the window's (a search, the tree), below the minibuffer's editing
-/// map for every search and picker.
-fn active_minor_modes(overlay: &Overlay, nav: &Navigation) -> Vec<KeyMode> {
-    let overlay_mode = overlay.key_mode();
-    let minor = if overlay_mode.is_some() {
-        overlay_mode
-    } else if let Some(view) = &nav.source_view {
+/// The live contents window's interaction mode, supplied to frame dispatch.
+fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
+    if let Some(view) = &nav.source_view {
         view.input_mode()
     } else if nav.app.tree_search().is_some() {
         Some(KeyMode::TreeSearch)
@@ -7484,7 +7479,17 @@ fn active_minor_modes(overlay: &Overlay, nav: &Navigation) -> Vec<KeyMode> {
         })
     } else {
         nav.app.tree_only().then_some(KeyMode::Tree)
-    };
+    }
+}
+
+/// The focused window's maps, innermost last, with frame overlays taking
+/// precedence and minibuffer editing available to every search and picker.
+fn active_minor_modes(
+    frame: &window::Frame,
+    overlay: &Overlay,
+    window_modes: impl FnOnce(window::WindowId) -> Option<KeyMode>,
+) -> Vec<KeyMode> {
+    let minor = overlay.key_mode().or_else(|| frame.focused(window_modes));
     minor.map_or_else(Vec::new, |mode| {
         if matches!(
             mode,
@@ -7503,6 +7508,27 @@ fn active_minor_modes(overlay: &Overlay, nav: &Navigation) -> Vec<KeyMode> {
             vec![mode]
         }
     })
+}
+
+/// A focus transition cancels the old window's prefix even when both
+/// windows use identical maps. Selecting it again leaves the prefix intact.
+fn select_input_window(
+    frame: &mut window::Frame,
+    target: window::MouseTarget,
+    keymap: &mut Keymap,
+    which_key_due: &mut Option<Instant>,
+    which_key_visible: &mut bool,
+) -> bool {
+    let window::MouseTarget::Window(window) = target else {
+        return false;
+    };
+    if !frame.select_window(window) {
+        return false;
+    }
+    keymap.cancel();
+    *which_key_due = None;
+    *which_key_visible = false;
+    true
 }
 
 fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option<String>) {
@@ -8774,6 +8800,7 @@ fn run_core(
     // has left. Every file switch goes through `Navigation::switch_buffer`.
     let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
     let mut mouse_layout = nav.app.frame_layout();
+    let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
     let mut pending_initial_source = initial_source_job;
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
@@ -9665,6 +9692,16 @@ fn run_core(
             let Some(routed) = mouse_layout.route_mouse(mouse) else {
                 continue;
             };
+            debug_assert!(input_frame.owns(mouse_layout));
+            if matches!(mouse.kind, MouseEventKind::Down(_)) && !overlay.is_menu() {
+                redraw |= select_input_window(
+                    &mut input_frame,
+                    routed.target,
+                    &mut keymap,
+                    &mut which_key_due,
+                    &mut which_key_visible,
+                );
+            }
             input = Event::Mouse(routed.event);
             Some(routed.target)
         } else {
@@ -9724,7 +9761,15 @@ fn run_core(
             // handler, keys through its mode's map; only a resize or a
             // focus change goes on as usual.
             let response = confirmation.respond(&input, |key| {
-                keymap.set_modes(nav.major_mode(), &active_minor_modes(&overlay, &nav), &[]);
+                keymap.set_modes(
+                    nav.major_mode(),
+                    &active_minor_modes(&input_frame, &overlay, |window| {
+                        (window == input_frame.selected())
+                            .then(|| window_minor_mode(&nav))
+                            .flatten()
+                    }),
+                    &[],
+                );
                 match keymap.feed(key) {
                     KeyResolution::Command(command) => Some(command),
                     _ => None,
@@ -9787,7 +9832,15 @@ fn run_core(
                 }
             }
         }
-        keymap.set_modes(nav.major_mode(), &active_minor_modes(&overlay, &nav), &[]);
+        keymap.set_modes(
+            nav.major_mode(),
+            &active_minor_modes(&input_frame, &overlay, |window| {
+                (window == input_frame.selected())
+                    .then(|| window_minor_mode(&nav))
+                    .flatten()
+            }),
+            &[],
+        );
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
@@ -10670,6 +10723,92 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
 
 #[cfg(test)]
 mod tests {
+    mod frame_focus {
+        use super::super::*;
+        use window::{Frame, FrameId, MouseTarget, WindowId};
+
+        #[test]
+        fn focus_change_cancels_prefix_and_both_which_key_states() {
+            let mut frame = Frame::new(FrameId(3), WindowId(7));
+            let mut keymap = Keymap::document_defaults();
+            keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            for visible in [false, true] {
+                assert_eq!(
+                    keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+                    KeyResolution::Prefix
+                );
+                let mut due = Some(Instant::now());
+                let mut shown = visible;
+                // Clicks in the same window or a frame panel retain the prefix.
+                for target in [
+                    MouseTarget::Window(frame.selected()),
+                    MouseTarget::Frame(FrameId(3)),
+                ] {
+                    assert!(!select_input_window(
+                        &mut frame,
+                        target,
+                        &mut keymap,
+                        &mut due,
+                        &mut shown,
+                    ));
+                    assert!(keymap.which_key(200).is_some());
+                    assert!(due.is_some());
+                    assert_eq!(shown, visible);
+                }
+                let next = WindowId(frame.selected().0 + 1);
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    assert!(select_input_window(
+                        &mut frame,
+                        MouseTarget::Window(next),
+                        &mut keymap,
+                        &mut due,
+                        &mut shown,
+                    ));
+                });
+                assert_eq!(allocations, 0);
+                assert_eq!(frame.selected(), next);
+                assert_eq!(frame.focused(|id| id), next);
+                // Identical maps in the new window must not revive the prefix.
+                keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+                assert!(keymap.which_key(200).is_none());
+                assert!(due.is_none());
+                assert!(!shown);
+                assert_eq!(
+                    keymap.feed(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)),
+                    KeyResolution::Command(ViewCommand::PageDown)
+                );
+            }
+        }
+
+        #[test]
+        fn minor_modes_follow_focused_window_and_overlay_precedes_them() {
+            let mut frame = Frame::new(FrameId(0), WindowId(0));
+            let modes = |id: WindowId| [Some(KeyMode::Tree), Some(KeyMode::Isearch)][id.0];
+            assert_eq!(
+                active_minor_modes(&frame, &Overlay::None, modes),
+                vec![KeyMode::Tree]
+            );
+            assert!(frame.select_window(WindowId(1)));
+            assert_eq!(
+                active_minor_modes(&frame, &Overlay::None, modes),
+                vec![KeyMode::Minibuffer, KeyMode::Isearch]
+            );
+            let overlay = Overlay::Confirm(Confirmation::new(
+                ConfirmAction::OpenUrl("https://example.com".into()),
+                Instant::now(),
+            ));
+            assert_eq!(
+                active_minor_modes(&frame, &overlay, |_| panic!("overlay owns input")),
+                vec![KeyMode::Confirm]
+            );
+            assert!(frame.select_window(WindowId(0)));
+            assert_eq!(
+                active_minor_modes(&frame, &Overlay::None, modes),
+                vec![KeyMode::Tree]
+            );
+        }
+    }
+
     use super::eof_max_top;
     use super::{
         canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,

@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C251
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f46a-c250-740c-ad4a-247d3f6a50a1
 :ADDED:    [2026-09-30 Wed 15:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 20:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f58f-5802-7f70-9368-3611a467dd7c
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C251 — Frame focus target
 #+date: 2026-09-30
@@ -39,9 +46,74 @@ pointer through the layout. With one window, focus never changes.
   the minor modes follow focus; no screen change.
 - After C217 (rows and link hits from the pass) lands; C249 before C250 and C251.
 
-* TODO Frame focus target
+* DONE Frame focus target
 :PROPERTIES:
 :ID:       org:01a0f46b-0de0-7454-97e6-c3665ce25e0d
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-09-30 Wed 20:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f58f-5802-7f70-9368-3611a467dd7c
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 Do the step as the context describes; meet the gate.
+
+Frame selection and focus are private state in
+[[file-rev:903421d:src/tui/window.rs][window.rs]]. The input loop looks up
+minor modes through the focused window and clears the prefix and both
+which-key states on a selection change. Frame panels and repeat selection
+retain the prefix; pointer motion and wheel events retain keyboard focus.
+Frame overlays continue to take precedence over the window's maps.
+
+Fermi estimate: each mouse press adds one window-target comparison and one
+focus comparison; ordinary keys add one identity lookup. No rows or frames
+are added, and the transition allocates nothing. Expected performance is
+unchanged within measurement noise; no speedup is claimed.
+
+Regressions cover two window IDs with different minor modes, overlay
+precedence, same-map focus transitions, scheduled and visible which-key
+hints, unchanged focus and frame-panel targets, and zero transition
+allocations.
+
+Validation on 2026-09-30:
+
+- Format, workspace tests, clippy with warnings denied and =c check= pass.
+  Both focus regressions pass; the transition allocation count is zero.
+- Private tmux checks cover Org, Markdown and Rust at 100x30 and 54x30:
+  a pending =x= prefix survives a click in the same window and =f= then
+  opens Find file; hover, web confirmation/cancel, stubbed Alt-click, body
+  clicks, wheel directions, tree clicks, search wheel/result clicks,
+  modeline filename clicks, picker cancellation and help/back also pass.
+  Screenshots were opened for all three buffer kinds at both widths.
+  Screen captures, fixtures and replay script:
+  =~/.cache/org-view/ab/c251-terminal/=. The comparison omits the transient
+  final echo row. Initial differences came from a log file created during
+  the control run and the absent README in its removed build checkout;
+  the final control uses the same directory entries and an installed README.
+- Retained control: =903421dd9098=; candidate:
+  =8f6caf87723b-dirty-5480ef2c=. Both use rustc 1.93.1, the release profile
+  and the shared retained build directory. The revisions differ only in a
+  card-ID reservation; the candidate's source changes are this task. The
+  manifest names concurrent README/card-context changes and C253/C255/C259
+  artifacts, which were left alone.
+- Receipt: =~/.cache/org-view/ab/20260930T205210-c251-focus/receipt.json=.
+  Six interleaved rounds over six input paths, CPU 19, ASLR off, counters
+  fully enabled. Print and source-scroll output parity pass. Instruction
+  ratios are 0.99954 for the frozen Markdown guide and 1.00008 for the
+  synthetic source-heavy Org file at both widths; the null is 1.00000.
+  These small layout-dependent shifts are accepted as a wash, with no
+  speedup claimed. Warm scroll p95 medians in microseconds
+  (control/candidate/null) are arrow 18/18/19, page 24/23/24 and wheel
+  19/18.5/19 at 100x30; arrow 15/14.5/15, page 20.5/20/21 and wheel
+  15/15/15 at 54x30. Warm frames over 8 ms are zero. A cold phone wheel
+  case has the same over-budget median, 0.5, on all three arms. The scroll
+  harness measures the shared source view and presenter, not =run_core='s
+  focus dispatch; that dispatch is checked by the terminal script and
+  the direct focus regressions.
+
+#+begin_src sh
+# Repeat the retained print and source-scroll comparison, including the A/A null.
+choom -n 1000 -- scripts/bench_ab.py ~/.cache/org-view/bin/org-view-903421dd9098 ~/.cache/org-view/bin/org-view-8f6caf87723b-dirty-5480ef2c --control-tests ~/.cache/org-view/bin/org-view-tests-903421dd9098 --candidate-tests ~/.cache/org-view/bin/org-view-tests-8f6caf87723b-dirty-5480ef2c --scroll-file src/tui/source_view.rs --doc tests/corpus/agents-guide.md --synthetic-blocks 40 --rounds 6 --layouts 6 --cpu 19 --label c251-replay
+#+end_src

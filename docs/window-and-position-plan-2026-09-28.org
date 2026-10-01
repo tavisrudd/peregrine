@@ -8,7 +8,9 @@ interactive feature. The executable, test-only spike is
 =src/tui/window_model_spike.rs=. Its rectangle and frame/window identity types
 are shared with the live single-window layout in
 [[file-rev:829d995:src/tui/window.rs][window.rs]] (C249).
-The spike's split, focus and source-position operations remain test-only. User
+C251 adds live frame selection and window focus, with minor modes resolved
+from the focused window and prefix/which-key cancellation on transitions.
+The spike's split, minibuffer-focus and source-position operations remain test-only. User
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
@@ -80,7 +82,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
 | Frame panel reservation | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy. |
 | Mouse routing | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout | Live for one window; extend the layout with companion targets before showing two windows. |
-| One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Resolve against =FocusTarget=: the focused window's maps or its frame minibuffer's maps receive keys. |
+| One key target | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251) | Add companion window dispatch and explicit minibuffer focus. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
 | One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
@@ -96,7 +98,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One selected window is enough for all input | =run_core= owns the active viewer and mouse events have no frame identity | Input first selects a =FrameId= or its display surface, then a window inside that frame. A key event never silently targets another frame. |
 | One terminal owns the application | size, cursor, pointer shape, and diff writer assume one terminal | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
 | One =Keymap= owns bindings, active scopes, and pending prefix | =src/tui/keymap.rs= keeps =bindings=, =active=, and =pending= in one object created in =run_core= | Split shared definitions from window-local active map stack and prefix state. The frame minibuffer gets its own activation state. Resolve against the focused target. |
-| Selected window implies keyboard focus | =run_core= has one active viewer and one minibuffer path | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix. |
+| Selected window implies keyboard focus | =Frame= privately retains selection and window focus; transitions clear the pending prefix and which-key (C251) | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix. |
 | One modeline style fits every pane | current presenter renders one global modeline | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, content modelines are inactive. |
 
 These are deliberately frame-local: dimensions, output pacing, selected
@@ -723,6 +725,10 @@ instead of creating an invisible new pane.
    and delete through named commands. Choose default bindings separately;
    the model must not bake them in. Mouse focus and wheel events target the
    window under the pointer. Keys target the focused window or minibuffer.
+   C251 implements the frame-local window focus transition and focused minor
+   mode lookup for the single-window viewer. Shared binding definitions,
+   separate activation/prefix storage, minibuffer focus and window commands
+   remain open.
 5. Migrate pickers, isearch, heading search, tree mode, xref, marks, and link
    following to =WindowRef= + =SourcePos=. Opening a file affects the selected
    window of the selected frame by default; later display-buffer policies can

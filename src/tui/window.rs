@@ -1,4 +1,4 @@
-//! Frame-owned geometry. The live frame has one window; splits and focus
+//! Frame-owned geometry and focus. The live frame has one window; splits
 //! remain in the design spike until their commands land.
 
 use crossterm::event::MouseEvent;
@@ -10,6 +10,54 @@ pub(super) struct FrameId(pub usize);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct WindowId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FocusTarget {
+    Window(WindowId),
+}
+
+/// Selection is retained by the frame independently of its geometry and
+/// buffer switches. Focus changes go through `select_window` only.
+pub(super) struct Frame {
+    id: FrameId,
+    selected: WindowId,
+    focus: FocusTarget,
+}
+
+impl Frame {
+    pub(super) fn new(id: FrameId, selected: WindowId) -> Self {
+        Self {
+            id,
+            selected,
+            focus: FocusTarget::Window(selected),
+        }
+    }
+
+    pub(super) fn selected(&self) -> WindowId {
+        self.selected
+    }
+
+    pub(super) fn focused<T>(&self, modes: impl FnOnce(WindowId) -> T) -> T {
+        match self.focus {
+            FocusTarget::Window(window) => modes(window),
+        }
+    }
+
+    /// The caller clears transient input state when this returns true.
+    pub(super) fn select_window(&mut self, window: WindowId) -> bool {
+        let focus = FocusTarget::Window(window);
+        self.selected = window;
+        if self.focus == focus {
+            return false;
+        }
+        self.focus = focus;
+        true
+    }
+
+    pub(super) fn owns(&self, layout: FrameLayout) -> bool {
+        self.id == layout.frame
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum MouseTarget {

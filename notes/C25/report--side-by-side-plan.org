@@ -192,6 +192,8 @@ hits and the modeline filename hit stop reading absolute coordinates.
 :ADDED:    [2026-09-30 Wed 15:14]
 :END:
 
+Implemented by [[id:org:01a0f46b-0de0-7454-97e6-c3665ce25e0d][the frame focus task]].
+
 =Frame { selected: WindowId, focus: FocusTarget }=; =active_minor_modes=
 reads the focused window's modes; a focus change resets the keymap's
 pending prefix and ends which-key; the mouse selects the window under the
