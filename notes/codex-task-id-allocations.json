@@ -2213,8 +2213,17 @@
       "last": 257,
       "purpose": "Native c Org workflow and contextual peek",
       "sequence": 246
+    },
+    {
+      "count": 1,
+      "first": 258,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 258,
+      "purpose": "Enter follows the first link on the line",
+      "sequence": 247
     }
   ],
-  "next_id": 258,
+  "next_id": 259,
   "schema": "codex-task-id-allocations-v1"
 }
