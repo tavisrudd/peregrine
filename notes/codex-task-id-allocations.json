@@ -2312,8 +2312,17 @@
       "last": 268,
       "purpose": "Inactive companion mouse actions",
       "sequence": 257
+    },
+    {
+      "count": 1,
+      "first": 269,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 269,
+      "purpose": "Retain buried source syntax checkpoints",
+      "sequence": 258
     }
   ],
-  "next_id": 269,
+  "next_id": 270,
   "schema": "codex-task-id-allocations-v1"
 }
