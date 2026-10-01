@@ -28,6 +28,93 @@ pub(super) struct TreeViewport {
     pub width: usize,
 }
 
+/// Ownership is explicit even while buffers and windows still share a view object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CompanionOwner {
+    Buffer,
+}
+
+pub(super) struct Companion {
+    pub owner: CompanionOwner,
+    pub tree: OutlineTree,
+    pub search: Option<TreeSearch>,
+}
+impl Companion {
+    pub fn new(count: usize) -> Self {
+        Self {
+            owner: CompanionOwner::Buffer,
+            tree: OutlineTree::new(count),
+            search: None,
+        }
+    }
+}
+impl std::ops::Deref for Companion {
+    type Target = OutlineTree;
+    fn deref(&self) -> &OutlineTree {
+        debug_assert_eq!(self.owner, CompanionOwner::Buffer);
+        &self.tree
+    }
+}
+impl std::ops::DerefMut for Companion {
+    fn deref_mut(&mut self) -> &mut OutlineTree {
+        &mut self.tree
+    }
+}
+
+/// One cache configuration; empty slots are rendered only as they enter the viewport.
+#[derive(Default, Debug)]
+pub(super) struct TreeRows {
+    pub lines: Vec<String>,
+    key: Option<(u64, usize, u64, Option<crate::render::HeadingDisplay>)>,
+    #[cfg(test)]
+    pub builds: usize,
+}
+impl TreeRows {
+    pub fn from_lines(lines: Vec<String>) -> Self {
+        Self {
+            lines,
+            ..Self::default()
+        }
+    }
+    pub fn configure(
+        &mut self,
+        count: usize,
+        generation: u64,
+        width: usize,
+        theme: u64,
+        headings: Option<crate::render::HeadingDisplay>,
+    ) {
+        let key = (generation, width, theme, headings);
+        if self.key == Some(key) && self.lines.len() == count {
+            return;
+        }
+        self.lines.resize_with(count, String::new);
+        self.lines.truncate(count);
+        for line in &mut self.lines {
+            line.clear();
+        }
+        self.key = Some(key);
+    }
+    pub fn prepare(&mut self, range: Range<usize>, mut render: impl FnMut(usize, &mut String)) {
+        for row in range {
+            let text = &mut self.lines[row];
+            if text.is_empty() {
+                render(row, text);
+                #[cfg(test)]
+                {
+                    self.builds += 1;
+                }
+            }
+        }
+    }
+}
+impl std::ops::Deref for TreeRows {
+    type Target = [String];
+    fn deref(&self) -> &[String] {
+        &self.lines
+    }
+}
+
 pub(super) struct OutlineTree {
     pub cursor: usize,
     pub top: usize,
@@ -326,6 +413,31 @@ mod tests {
                 assert_eq!(count, 0, "warm tree redraw allocated for {path} at {width}");
             }
         }
+    }
+
+    #[test]
+    fn row_cache_keys_invalidate_only_the_prepared_viewport() {
+        let mut rows = TreeRows::default();
+        let headings = Some(crate::render::HeadingDisplay::default());
+        let mut rendered = 0;
+        for (generation, width, theme, headings) in [
+            (0, 100, 0, None),
+            (0, 100, 0, None),
+            (1, 100, 0, None),
+            (1, 54, 0, None),
+            (1, 54, 1, None),
+            (1, 54, 1, headings),
+        ] {
+            rows.configure(120, generation, width, theme, headings);
+            rows.prepare(3..8, |_, text| {
+                text.push_str("heading");
+                rendered += 1;
+            });
+            assert!(rows[0].is_empty());
+            assert!(rows[100].is_empty());
+            assert_eq!(rows[3], "heading");
+        }
+        assert_eq!(rendered, 25, "the identical configuration reused five rows");
     }
 
     #[test]

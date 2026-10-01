@@ -96,7 +96,10 @@ use motion::{
 use narrowing::Narrowing;
 use navigation::{Finished, Follow, Navigation, Opened, PendingVisit, Return};
 use orderless::Orderless;
-use outline_tree::{OutlineTree, SearchAction, TreeEntries, TreeSearch, TreeViewport, TreeWindow};
+use outline_tree::{
+    Companion, OutlineTree, SearchAction, TreeEntries, TreeRows, TreeSearch, TreeViewport,
+    TreeWindow,
+};
 use overlay::{command_overlay, Overlay};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
@@ -470,13 +473,14 @@ struct ViewportPreview {
 }
 
 struct TreeOutline {
-    lines: Vec<String>,
+    lines: TreeRows,
     offsets: Vec<usize>,
     levels: Vec<usize>,
-    state: OutlineTree,
+    state: Companion,
     origin_cursor: usize,
     origin_top: usize,
     origin_heading: Option<usize>,
+    generation: u64,
 }
 
 impl std::ops::Deref for TreeOutline {
@@ -516,6 +520,47 @@ impl TreeEntries for TreeOutline {
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
         strip_ansi(&self.lines[entry]).into()
+    }
+}
+struct DocumentTreeLabels<'a> {
+    tree: &'a TreeOutline,
+    source: &'a str,
+    literals: crate::document::LiteralView<'a>,
+    outline: &'a [OutlineItem],
+    width: usize,
+    show_ids: bool,
+}
+impl OutlineLevels for DocumentTreeLabels<'_> {
+    fn entry_count(&self) -> usize {
+        self.outline.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self.outline[entry].level
+    }
+}
+impl TreeEntries for DocumentTreeLabels<'_> {
+    fn styled_row(&self, entry: usize) -> &str {
+        self.tree.styled_row(entry)
+    }
+    fn source_anchor(&self, entry: usize) -> Option<usize> {
+        self.tree.source_anchor(entry)
+    }
+    fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
+        if let Some(text) = self.tree.lines.get(entry).filter(|text| !text.is_empty()) {
+            return strip_ansi(text).into();
+        }
+        // Search needs the same display label even for an uncached heading.
+        // Its temporary label does not populate the offscreen styled-row cache.
+        let rendered = build_tree_outline(
+            self.source,
+            self.literals,
+            &self.outline[entry..entry + 1],
+            self.width,
+            (0, 0),
+            self.show_ids,
+            crate::render::Decorations::Terminal,
+        );
+        strip_ansi(rendered.lines.first().map_or("", String::as_str)).into()
     }
 }
 impl TreeOutline {
@@ -674,15 +719,11 @@ impl PointMotion for PreviewWindow<'_> {
     }
 }
 
-/// What an Org or Markdown window shows and where its keys go. The states
-/// exclude each other: a search belongs to the contents view, and a heading
-/// search belongs to the tree.
+/// The contents interaction state. The companion keeps its own tree search.
 enum ViewMode {
     Contents,
     /// Incremental text or heading search in the contents.
     Search(Search),
-    /// The full heading tree (`t`), with its own heading search.
-    Tree(Option<TreeSearch>),
 }
 
 struct App {
@@ -737,9 +778,9 @@ struct App {
     link_flash: Option<LinkPulse>,
     source_line_base: usize,
     total_source_lines: usize,
-    /// Contents, incremental search or the heading tree: one mode at a
-    /// time.
+    /// Contents interaction state; tree visibility is a layout fact.
     mode: ViewMode,
+    tree_visible: bool,
     show_drawers: bool,
     paragraph_layout: crate::render::ParagraphLayout,
     width: usize,
@@ -760,6 +801,7 @@ struct App {
     #[cfg(test)]
     reflows: usize,
     tree_cache: Option<TreeOutline>,
+    outline_generation: u64,
     picker_rows: Option<usize>,
     narrowed_to: Option<usize>,
     narrow_range: Option<(usize, usize)>,
@@ -872,51 +914,30 @@ impl App {
     }
 
     fn tree_only(&self) -> bool {
-        matches!(self.mode, ViewMode::Tree(_))
+        self.tree_visible
     }
 
-    /// Shows the heading tree, or with `false` returns to the contents and
-    /// drops any heading search in the tree.
     fn set_tree_only(&mut self, tree: bool) {
-        if tree {
-            if !self.tree_only() {
-                debug_assert!(matches!(self.mode, ViewMode::Contents));
-                self.mode = ViewMode::Tree(None);
-            }
-        } else if self.tree_only() {
-            self.mode = ViewMode::Contents;
+        self.tree_visible = tree;
+        if !tree {
+            self.set_tree_search(None);
         }
     }
-
     fn tree_search(&self) -> Option<&TreeSearch> {
-        match &self.mode {
-            ViewMode::Tree(search) => search.as_ref(),
-            _ => None,
-        }
+        self.tree_cache.as_ref()?.state.search.as_ref()
     }
-
     fn tree_search_mut(&mut self) -> Option<&mut TreeSearch> {
-        match &mut self.mode {
-            ViewMode::Tree(search) => search.as_mut(),
-            _ => None,
-        }
+        self.tree_cache.as_mut()?.state.search.as_mut()
     }
-
-    /// Starts or ends a heading search in the tree. Outside the tree there
-    /// is no heading search to set.
     fn set_tree_search(&mut self, search: Option<TreeSearch>) {
-        if let ViewMode::Tree(current) = &mut self.mode {
-            *current = search;
+        if let Some(tree) = &mut self.tree_cache {
+            tree.state.search = search;
         } else {
-            debug_assert!(search.is_none(), "a tree search needs the tree");
+            debug_assert!(search.is_none());
         }
     }
-
     fn take_tree_search(&mut self) -> Option<TreeSearch> {
-        match &mut self.mode {
-            ViewMode::Tree(search) => search.take(),
-            _ => None,
-        }
+        self.tree_cache.as_mut()?.state.search.take()
     }
 }
 
@@ -1242,13 +1263,14 @@ fn build_tree_outline(
     }
     let range_end = lines.len();
     TreeOutline {
-        lines,
+        lines: TreeRows::from_lines(lines),
         offsets,
         levels,
-        state: OutlineTree::new(range_end),
+        state: Companion::new(range_end),
         origin_cursor,
         origin_top,
         origin_heading: None,
+        generation: 0,
     }
 }
 
@@ -1367,6 +1389,7 @@ impl App {
             source_line_base: 0,
             total_source_lines: source.lines().count(),
             mode: ViewMode::Contents,
+            tree_visible: false,
             show_drawers,
             paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
@@ -1381,6 +1404,7 @@ impl App {
             #[cfg(test)]
             reflows: 0,
             tree_cache: None,
+            outline_generation: 0,
             picker_rows: None,
             narrowed_to: None,
             narrow_range: None,
@@ -1545,15 +1569,45 @@ impl App {
     }
 
     fn build_tree(&self) -> TreeOutline {
-        build_tree_outline(
-            &self.source,
-            self.literals.view(0..self.source.len()),
-            &self.outline,
+        TreeOutline {
+            lines: TreeRows::default(),
+            offsets: self.outline.iter().map(|item| item.offset).collect(),
+            levels: self.outline.iter().map(|item| item.level).collect(),
+            state: Companion::new(self.outline.len()),
+            origin_cursor: self.cursor,
+            origin_top: self.top,
+            origin_heading: None,
+            generation: self.outline_generation,
+        }
+    }
+
+    fn prepare_tree_rows(&mut self) {
+        let height = self.viewport_height();
+        let Some(tree) = &mut self.tree_cache else {
+            return;
+        };
+        tree.lines.configure(
+            self.outline.len(),
+            self.outline_generation,
             self.width,
-            (self.cursor, self.top),
-            self.paragraph_layout.headings().tree_ids,
-            crate::render::Decorations::Terminal,
-        )
+            faces::generation(),
+            Some(self.paragraph_layout.headings()),
+        );
+        let range = tree.top..(tree.top + height).min(tree.range_end);
+        tree.lines.prepare(range, |row, text| {
+            let rendered = build_tree_outline(
+                &self.source,
+                self.literals.view(0..self.source.len()),
+                &self.outline[row..row + 1],
+                self.width,
+                (0, 0),
+                self.paragraph_layout.headings().tree_ids,
+                crate::render::Decorations::Terminal,
+            );
+            if let Some(line) = rendered.lines.first() {
+                text.push_str(line);
+            }
+        });
     }
 
     fn enter_tree(&mut self) {
@@ -1588,6 +1642,7 @@ impl App {
             .unwrap_or(0);
         tree.top = tree.cursor.saturating_sub(height / 2);
         self.set_tree_only(true);
+        self.prepare_tree_rows();
     }
 
     fn cancel_tree(&mut self) {
@@ -1672,28 +1727,30 @@ impl App {
     }
 
     fn refresh_tree_cache(&mut self) {
-        let previous = self.tree_cache.take();
-        if !self.tree_only() {
+        // Contents folds and reflow do not change the outline or its styled rows.
+        if let Some(tree) = &mut self.tree_cache {
+            if tree.generation == self.outline_generation {
+                return;
+            }
+        } else {
             return;
         }
+        let previous = self.tree_cache.take().unwrap();
+        let selected = previous.source_anchor(previous.cursor);
         let mut tree = self.build_tree();
-        if let Some(previous) = previous {
-            tree.origin_cursor = previous.origin_cursor;
-            tree.origin_top = previous.origin_top;
-            tree.origin_heading = previous.origin_heading;
-            let selected = previous.offsets.get(previous.cursor).copied();
-            tree.cursor = selected
-                .and_then(|offset| {
-                    tree.offsets
-                        .iter()
-                        .position(|candidate| *candidate == offset)
-                })
-                .unwrap_or(0);
-            tree.top = tree
-                .cursor
-                .saturating_sub(previous.cursor.saturating_sub(previous.top))
-                .max(tree.range_start);
-        }
+        tree.origin_cursor = previous.origin_cursor;
+        tree.origin_top = previous.origin_top;
+        tree.origin_heading = previous.origin_heading;
+        tree.cursor = selected
+            .and_then(|offset| {
+                tree.offsets
+                    .iter()
+                    .position(|candidate| *candidate == offset)
+            })
+            .unwrap_or(0);
+        tree.top = tree
+            .cursor
+            .saturating_sub(previous.cursor.saturating_sub(previous.top));
         self.tree_cache = Some(tree);
     }
 
@@ -1730,21 +1787,41 @@ impl App {
     }
 
     fn refresh_tree_search(&mut self) {
-        // Borrow the mode and the tree cache as separate fields.
-        let ViewMode::Tree(Some(search)) = &mut self.mode else {
+        // Take the search while the companion supplies its entry labels.
+        let Some(search) = self
+            .tree_cache
+            .as_mut()
+            .and_then(|tree| tree.state.search.take())
+        else {
             return;
         };
         let Some(tree) = self.tree_cache.as_mut() else {
             return;
         };
-        search.refresh(tree, tree.range_start..tree.range_end, tree.cursor, false);
-        if let Some(row) = search.matches.get(search.selected).copied() {
+        let mut search = search;
+        let entries = DocumentTreeLabels {
+            tree,
+            source: &self.source,
+            literals: self.literals.view(0..self.source.len()),
+            width: self.width,
+            outline: &self.outline,
+            show_ids: self.paragraph_layout.headings().tree_ids,
+        };
+        search.refresh(
+            &entries,
+            tree.range_start..tree.range_end,
+            tree.cursor,
+            false,
+        );
+        let row = search.matches.get(search.selected).copied();
+        tree.state.search = Some(search);
+        if let Some(row) = row {
             self.select_tree_match(row);
         }
     }
 
     fn tree_search_step(&mut self, amount: isize, wrap: bool) {
-        let ViewMode::Tree(Some(search)) = &mut self.mode else {
+        let Some(search) = self.tree_search_mut() else {
             return;
         };
         search.step(amount, wrap);
@@ -1759,6 +1836,7 @@ impl App {
             window.tree.cursor = row;
             window.place_jump();
         }
+        self.prepare_tree_rows();
     }
 
     fn tree_search_key(&mut self, key: KeyEvent) -> bool {
@@ -2094,6 +2172,7 @@ impl App {
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
         self.outline = outline_items(&self.source, show);
+        self.outline_generation += 1;
         self.reflow(self.width, self.height);
     }
 
@@ -2620,7 +2699,38 @@ impl App {
         } else {
             next.keep_point_visible();
         }
-        if self.tree_only() {
+        let same_outline = self.source_byte_base == next.source_byte_base
+            && self.source.len() == next.source.len()
+            && self.show_drawers == next.show_drawers
+            && self.outline.len() == next.outline.len()
+            && self
+                .outline
+                .iter()
+                .zip(&next.outline)
+                .all(|(old, new)| old.offset == new.offset);
+        if same_outline {
+            next.outline_generation = self.outline_generation;
+            next.tree_cache = self.tree_cache.take();
+            next.tree_visible = self.tree_visible;
+        } else if self.tree_cache.is_some() && !self.tree_only() {
+            // A partial buffer became complete while its tree was hidden.
+            let previous = self.tree_cache.as_ref().unwrap();
+            let selected = previous
+                .source_anchor(previous.cursor)
+                .and_then(rebase_offset);
+            let mut tree = next.build_tree();
+            tree.cursor = selected
+                .and_then(|offset| {
+                    tree.offsets
+                        .iter()
+                        .position(|candidate| *candidate == offset)
+                })
+                .unwrap_or(0);
+            tree.top = tree
+                .cursor
+                .saturating_sub(previous.cursor.saturating_sub(previous.top));
+            next.tree_cache = Some(tree);
+        } else if self.tree_only() {
             let selected = self
                 .tree_cache
                 .as_ref()
@@ -2809,6 +2919,9 @@ impl App {
         self.update_narrow_range();
         self.keep_point_visible();
         self.refresh_tree_cache();
+        if self.tree_only() {
+            self.prepare_tree_rows();
+        }
     }
 
     fn record_resize(&mut self, width: usize, height: usize) {
@@ -4937,6 +5050,7 @@ impl App {
             self.active_query()
         });
         if self.tree_only() {
+            self.prepare_tree_rows();
             let tree = self.tree_cache.as_ref().unwrap();
             let tree_search = self.tree_search().filter(|_| !external_menu);
             tree.draw(
@@ -14068,6 +14182,116 @@ mod tests {
         assert!(app.search().is_none());
         app.enter_tree();
         assert_eq!(app.tree_cache.as_ref().unwrap().lines.len(), 3);
+    }
+
+    #[test]
+    fn companion_rows_survive_contents_folds_reflow_and_hidden_bury() {
+        use super::navigation::{Buffer, BufferList, DocumentBuffer};
+        for width in [100, 54] {
+            let source = (0..120)
+                .map(|i| format!("* Heading {i}\nbody\n** Child {i}\nchild body\n"))
+                .collect::<String>();
+            let path = std::path::PathBuf::from(format!("companion-{width}.org"));
+            let mut app = App::new(&source, &path, width, 30);
+            app.enter_tree();
+            let mut canvas = super::Canvas::new(width, 30);
+            app.draw(&mut canvas).unwrap();
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!(tree.lines.builds, app.viewport_height());
+            assert!(
+                tree.lines[100].is_empty(),
+                "offscreen rows are not rendered"
+            );
+            let before = tree.lines.builds;
+            app.cancel_tree();
+            app.folded.insert(app.outline[0].offset);
+            app.reflow(width, 30);
+            app.reflow(width.saturating_sub(5), 30);
+            assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, before);
+            let tree = app.tree_cache.as_mut().unwrap();
+            tree.cursor = 82;
+            tree.top = 75;
+            tree.range_start = 80;
+            tree.range_end = 90;
+            let mut buffers = BufferList::default();
+            let key = (path, None);
+            buffers.bury(
+                key.clone(),
+                Buffer::Document(Box::new(DocumentBuffer {
+                    app,
+                    source: None,
+                    stage_rx: None,
+                    partial_zoom: false,
+                    fold_return: None,
+                })),
+            );
+            let Buffer::Document(buffer) = buffers.take(&key).unwrap() else {
+                panic!("document buffer");
+            };
+            let app = buffer.app;
+            assert!(!app.tree_only());
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!(
+                (tree.cursor, tree.top, tree.range_start, tree.range_end),
+                (82, 75, 80, 90)
+            );
+            assert!(app.folded.contains(&app.outline[0].offset));
+            assert_eq!(tree.lines.builds, before);
+        }
+    }
+
+    #[test]
+    fn a_background_reflow_keeps_the_companion_shown_or_hidden() {
+        let source = "* Root\nbody\n** Child\nbody\n* Other\nbody\n";
+        for shown in [true, false] {
+            let mut app = App::new(source, Path::new("stage.org"), 100, 30);
+            app.enter_tree();
+            app.tree_cache.as_mut().unwrap().cursor = 2;
+            app.tree_cache.as_mut().unwrap().top = 1;
+            if !shown {
+                app.cancel_tree();
+            }
+            let builds = app.tree_cache.as_ref().unwrap().lines.builds;
+            let mut next = App::new(source, Path::new("stage.org"), 100, 30);
+            next.folded.insert(0);
+            next.reflow(100, 30);
+            app.adopt_stage(next);
+            assert_eq!(app.tree_only(), shown);
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!((tree.cursor, tree.top), (2, 1));
+            assert_eq!(tree.lines.builds, builds);
+        }
+    }
+
+    #[test]
+    fn lazy_document_rows_match_the_whole_tree() {
+        let source = "* Root\n** TODO Child with *bold* and [[https://example.com][link]]\n*** Deep\n* Last\n";
+        for width in [100, 54] {
+            let mut app = App::new(source, Path::new("lazy.org"), width, 30);
+            app.enter_tree();
+            let full = super::build_tree_outline(
+                &app.source,
+                app.literals.view(0..app.source.len()),
+                &app.outline,
+                width,
+                (0, 0),
+                false,
+                crate::render::Decorations::Terminal,
+            );
+            assert_eq!(
+                app.tree_cache
+                    .as_ref()
+                    .unwrap()
+                    .lines
+                    .iter()
+                    .map(|line| strip_ansi(line))
+                    .collect::<Vec<_>>(),
+                full.lines
+                    .iter()
+                    .map(|line| strip_ansi(line))
+                    .collect::<Vec<_>>()
+            );
+        }
     }
 
     const CHILD_FOLD_ORG: &str = "Preamble\n* Alpha\nalpha body\n** Alpha one\none body\n*** Deep\ndeep body\n** Alpha two\ntwo body\n* Beta\nbeta body\n* Gamma\ngamma body\n";

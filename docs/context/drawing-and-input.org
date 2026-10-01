@@ -63,8 +63,15 @@ to anything that adds a per-row or per-frame loop.
   recentring and click timing for document and source trees. =TreeWindow=
   implements the shared movement traits once; =TreeEntries= supplies levels,
   styled rows with fold markers, source anchors and search labels.
-  =TreeSearch= owns match selection. Source rows are cached until the outline, folds or theme changes; resizing clips
-  those rows at the window width.
+  =Companion= gives the buffer explicit ownership of its =OutlineTree= and
+  =TreeSearch=, including while hidden; visibility is a layout fact separate
+  from contents interaction modes. =TreeRows= prepares only visible entries
+  and caches them by outline generation, window width, theme generation and
+  optional heading-display settings. Contents folds and reflow leave these
+  rows intact. Source entries cache both fold-marker forms together, so a
+  fold change selects a cached form. Document search asks the renderer for
+  an uncached heading's temporary display label without filling its
+  offscreen styled-row slot.
 - =src/tui/narrowing.rs=: the narrowing commands (=z= toggle, =w= widen,
   =M-x outline-narrow-to-subtree=) and their one rule (=narrowing::run=): a
   window answers whether it is narrowed, how to narrow to the subtree at point
@@ -199,8 +206,11 @@ to anything that adds a per-row or per-frame loop.
     its modeline the same way.
   - Trees: =warm_document_tree_redraw_does_not_allocate= and
     =warm_source_tree_redraw_does_not_allocate= cover the shared tree draw
-    and presenter at 100×30 and 54×30, including selection movement. Source
-    tree rows are rebuilt only after outline, fold or theme invalidation.
+    and presenter at 100×30 and 54×30, including selection movement. Visible
+    tree rows are rebuilt after outline, width, theme or heading-display
+    invalidation; contents folds do not invalidate them. Counter regressions
+    cover hidden companion restoration through bury/unbury and background
+    reflow, and zero tree-row builds during contents folds and reflow.
   - Movement: =movement_primitives_do_not_allocate= runs every primitive of
     =src/tui/motion.rs= (point, pages, wheel, bursts, recentring, edges) on
     a warm document and source view.

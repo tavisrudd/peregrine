@@ -1,6 +1,8 @@
 #+title: C25 plan — Side-by-side tree and contents
 #+date: 2026-09-30
 
+The tree-mode and cache snapshot is superseded by [[id:org:01a0f46b-09b3-7679-bc23-9f2e0d5813e7][the companion implementation]].
+
 * Summary
 :PROPERTIES:
 :ID:       org:01a0f462-0a61-7378-8c05-ce4dbb3668a1

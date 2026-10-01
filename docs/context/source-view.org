@@ -53,6 +53,12 @@ or to source highlighting. The scroll harness that measures it is in
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do
   not wait for it to end.
+- The buffer's =Companion= retains symbol-tree selection, display start and
+  search separately from =SourceMode=. Hiding or burying it keeps the
+  companion and source folds. =TreeRows= prepares only visible symbols,
+  with both fold-marker forms cached at once; a contents fold change never
+  renders a tree row. The cache key includes the outline generation, tree
+  width and theme generation.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
   (=Grammar::by_piece=), so no tree of the whole file lives at once; the
   symbols themselves (owned strings per entry) remain the outline's memory.

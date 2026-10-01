@@ -673,6 +673,11 @@ instead of creating an invisible new pane.
 2. Extract buffer-owned state, including folds, from =App= and =SourceView=.
    Move point, scroll, zoom and search selection into a shared window view
    interface. Preserve the current single-window behavior at this stage.
+   The tree portion is implemented by [[id:org:01a0f46b-09b3-7679-bc23-9f2e0d5813e7][the companion task]]:
+   buffers retain their tree controller while hidden, separately from
+   contents interaction modes. Full buffer/window separation remains open
+   for window operations; point, contents display start, zoom and render
+   output still live in =App= and =SourceView=.
 3. Add a rectangle-aware leaf renderer. It emits header/body/modeline rows
    clipped to its rectangle. Frame composition reserves that frame's
    minibuffer first, then renders its split tree. Its presenter diffs the

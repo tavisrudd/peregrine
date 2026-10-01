@@ -39,6 +39,10 @@ buffer switching, the overlay, or how a file picks its mode.
   countdown to an automatic No that the event loop wakes for (=due=, =tick=).
 - =src/tui/navigation.rs=: what the window shows, =q= history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
+  Burying retains the buffer's companion even while its tree is hidden;
+  pausing highlighting does not discard tree selection, display start,
+  narrowing, folds or cached tree rows. A document background reflow with
+  the same outline transfers the existing companion to the completed view.
 
 * Picker testing rule
 :PROPERTIES:

@@ -13,7 +13,7 @@ use super::motion::{
 };
 use super::narrowing::Narrowing;
 use super::outline_tree::{
-    OutlineTree, SearchAction, TreeEntries, TreeSearch as SourceTreeSearch, TreeViewport,
+    Companion, SearchAction, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport,
     TreeWindow,
 };
 use super::search_ui::{
@@ -914,8 +914,6 @@ enum SourceMode {
     Source,
     /// Incremental search in the source.
     Search(SourceSearch),
-    /// The symbol tree, with its own symbol search.
-    Tree(Option<SourceTreeSearch>),
 }
 
 impl SourceMode {
@@ -957,8 +955,9 @@ pub(super) struct SourceView {
     /// does, unless point or the top has moved since.
     jump_awaiting_outline: Option<(usize, usize)>,
     external_picker_rows: Option<usize>,
-    /// Source, incremental search or the symbol tree: one mode at a time.
+    /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
+    tree_visible: bool,
     cache: HashMap<usize, Vec<String>>,
     typed_cache: HashMap<usize, SyntaxChunk>,
     pending: HashSet<usize>,
@@ -996,9 +995,9 @@ pub(super) struct SourceView {
     zoom: Option<usize>,
     visible: VisibleLines,
     picker: Option<SymbolPicker>,
-    tree: OutlineTree,
-    tree_lines: Vec<String>,
-    tree_lines_dirty: bool,
+    tree: Companion,
+    tree_lines: TreeRows,
+    outline_generation: u64,
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
@@ -1103,51 +1102,26 @@ impl SourceView {
     }
 
     fn tree_only(&self) -> bool {
-        matches!(self.mode, SourceMode::Tree(_))
+        self.tree_visible
     }
-
-    /// Shows the symbol tree, or with `false` returns to the source and
-    /// drops any symbol search in the tree.
     fn set_tree_only(&mut self, tree: bool) {
-        if tree {
-            if !self.tree_only() {
-                debug_assert!(matches!(self.mode, SourceMode::Source));
-                self.mode = SourceMode::Tree(None);
-            }
-        } else if self.tree_only() {
-            self.mode = SourceMode::Source;
+        self.tree_visible = tree;
+        if !tree {
+            self.tree.search = None;
         }
     }
-
     fn tree_search(&self) -> Option<&SourceTreeSearch> {
-        match &self.mode {
-            SourceMode::Tree(search) => search.as_ref(),
-            _ => None,
-        }
+        self.tree.search.as_ref()
     }
-
     fn tree_search_mut(&mut self) -> Option<&mut SourceTreeSearch> {
-        match &mut self.mode {
-            SourceMode::Tree(search) => search.as_mut(),
-            _ => None,
-        }
+        self.tree.search.as_mut()
     }
-
-    /// Starts or ends a symbol search in the tree; outside the tree there is
-    /// none to set.
     fn set_tree_search(&mut self, search: Option<SourceTreeSearch>) {
-        if let SourceMode::Tree(current) = &mut self.mode {
-            *current = search;
-        } else {
-            debug_assert!(search.is_none(), "a tree search needs the tree");
-        }
+        debug_assert!(self.tree_visible || search.is_none());
+        self.tree.search = search;
     }
-
     fn take_tree_search(&mut self) -> Option<SourceTreeSearch> {
-        match &mut self.mode {
-            SourceMode::Tree(search) => search.take(),
-            _ => None,
-        }
+        self.tree.search.take()
     }
 
     pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
@@ -1217,7 +1191,6 @@ impl SourceView {
             return false;
         }
         self.theme_generation = generation;
-        self.tree_lines_dirty = true;
         let syntax_theme = faces::settings().syntax_theme;
         if self.worker_setup.syntax_theme == syntax_theme {
             return false;
@@ -1471,6 +1444,7 @@ impl SourceView {
             jump_awaiting_outline: None,
             external_picker_rows: None,
             mode: SourceMode::Source,
+            tree_visible: false,
             cache: HashMap::new(),
             typed_cache: HashMap::new(),
             pending: HashSet::new(),
@@ -1498,9 +1472,9 @@ impl SourceView {
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             picker: None,
-            tree: OutlineTree::new(0),
-            tree_lines: Vec::new(),
-            tree_lines_dirty: true,
+            tree: Companion::new(0),
+            tree_lines: TreeRows::default(),
+            outline_generation: 0,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
             modeline: super::ModelineCache::default(),
@@ -1604,7 +1578,6 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
-        self.tree_lines_dirty = true;
         self.fold_markers = self
             .folded
             .iter()
@@ -1781,7 +1754,7 @@ impl SourceView {
         };
         let origin = search.origin_cursor;
         let range = 0..self.outline.len();
-        let SourceMode::Tree(Some(search)) = &mut self.mode else {
+        let Some(search) = &mut self.tree.search else {
             return;
         };
         search.refresh(&self.outline, range, origin, true);
@@ -2392,6 +2365,7 @@ impl SourceView {
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
         self.outline = outline.symbols;
+        self.outline_generation += 1;
         self.outline_parents = outline.parents;
         self.outline_at_line = outline.at_line;
         self.outline_ready = true;
@@ -2664,11 +2638,12 @@ impl SourceView {
                     MouseEventKind::Down(MouseButton::Left)
                         if (1..=self.tree_rows()).contains(&(mouse.row as usize)) =>
                     {
+                        let height = self.tree_rows();
                         if self.tree.click(
                             mouse.row as usize,
                             TreeViewport {
                                 body_start: 1,
-                                height: self.tree_rows(),
+                                height,
                                 width: self.width,
                             },
                             self.outline.len(),
@@ -3044,33 +3019,34 @@ impl SourceView {
                 };
                 canvas.text(1, 0, status, self.width);
             }
-            if self.tree_lines_dirty {
-                use std::fmt::Write;
-                self.tree_lines.resize_with(self.outline.len(), String::new);
-                self.tree_lines.truncate(self.outline.len());
-                let line_style = faces::SEARCH_LINE.ansi;
-                let symbol_style = SYMBOL_STYLE.ansi;
-                let indentation = "                                                ";
-                for (index, (symbol, text)) in
-                    self.outline.iter().zip(&mut self.tree_lines).enumerate()
-                {
+            self.tree_lines.configure(
+                self.outline.len() * 2,
+                self.outline_generation,
+                self.width,
+                faces::generation(),
+                None,
+            );
+            let line_style = faces::SEARCH_LINE.ansi;
+            let symbol_style = SYMBOL_STYLE.ansi;
+            let indentation = "                                                ";
+            let outline = &self.outline;
+            self.tree_lines.prepare(
+                self.tree.top * 2..(self.tree.top + rows).min(self.outline.len()) * 2,
+                |index, text| {
+                    use std::fmt::Write;
+                    let symbol = &outline[index / 2];
                     text.clear();
                     write!(
                         text,
                         "{line_style}{:>5}\x1b[0m  {}{symbol_style}{}{}\x1b[0m",
                         symbol.line,
                         &indentation[..2 * symbol.depth.min(24)],
-                        if self.folded.contains(&index) {
-                            "▸ "
-                        } else {
-                            ""
-                        },
+                        if index % 2 == 1 { "▸ " } else { "" },
                         symbol.label
                     )
                     .unwrap();
-                }
-                self.tree_lines_dirty = false;
-            }
+                },
+            );
             self.tree.range_end = self.outline.len();
             let tree_search = self
                 .tree_search()
@@ -3079,6 +3055,7 @@ impl SourceView {
                 &SourceTreeEntries {
                     symbols: &self.outline,
                     lines: &self.tree_lines,
+                    folded: &self.folded,
                 },
                 canvas,
                 TreeViewport {
@@ -3610,6 +3587,7 @@ mod scroll_harness;
 struct SourceTreeEntries<'a> {
     symbols: &'a Vec<Symbol>,
     lines: &'a [String],
+    folded: &'a HashSet<usize>,
 }
 impl OutlineLevels for SourceTreeEntries<'_> {
     fn entry_count(&self) -> usize {
@@ -3624,7 +3602,7 @@ impl TreeEntries for SourceTreeEntries<'_> {
         self.symbols.source_anchor(entry)
     }
     fn styled_row(&self, entry: usize) -> &str {
-        &self.lines[entry]
+        &self.lines[entry * 2 + usize::from(self.folded.contains(&entry))]
     }
 }
 
@@ -3667,6 +3645,47 @@ mod tests {
     }
 
     #[test]
+    fn source_companion_rows_survive_folds_resize_and_hidden_bury() {
+        use super::super::navigation::{Buffer, BufferList};
+        let source = (0..120)
+            .map(|i| format!("fn item_{i}() {{\n let value = {i};\n}}\n"))
+            .collect::<String>();
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("source-companion", "rs", &source, None);
+            view.resize(width, 30);
+            view.set_tree_only(true);
+            view.draw(&mut Canvas::new(width, 30)).unwrap();
+            assert_eq!(view.tree_lines.builds, view.tree_rows() * 2);
+            assert!(view.tree_lines[100].is_empty());
+            let before = view.tree_lines.builds;
+            view.set_tree_only(false);
+            view.set_fold(0, Some(true));
+            view.resize(width - 5, 30);
+            assert_eq!(view.tree_lines.builds, before);
+            view.tree.cursor = 82;
+            view.tree.top = 75;
+            let mut buffers = BufferList::default();
+            let key = (path.clone(), None);
+            buffers.bury(key.clone(), Buffer::Source(Box::new(view)));
+            let Buffer::Source(mut view) = buffers.take(&key).unwrap() else {
+                panic!("source buffer");
+            };
+            assert!(!view.tree_only());
+            assert_eq!((view.tree.cursor, view.tree.top), (82, 75));
+            assert!(view.folded.contains(&0));
+            assert_eq!(view.tree_lines.builds, before);
+            // A fold at unchanged width reuses both cached marker variants.
+            view.resize(width, 30);
+            view.tree.cursor = 0;
+            view.tree.top = 0;
+            view.set_tree_only(true);
+            view.draw(&mut Canvas::new(width, 30)).unwrap();
+            assert_eq!(view.tree_lines.builds, before);
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn source_tree_rows_follow_folds_theme_and_outline() {
         let (mut view, path) = open_ready(
             "tree-cache",
@@ -3679,14 +3698,18 @@ mod tests {
         assert!(!view.tree_lines[0].contains("▸"));
         view.set_fold(0, Some(true));
         view.draw(&mut Canvas::new(80, 24)).unwrap();
-        assert!(view.tree_lines[0].contains("▸"));
+        assert!(view.tree_lines[1].contains("▸"));
         view.set_fold(0, Some(false));
         view.draw(&mut Canvas::new(80, 24)).unwrap();
         assert!(!view.tree_lines[0].contains("▸"));
         view.theme_generation = faces::generation().wrapping_sub(1);
         view.restyle();
-        assert!(view.tree_lines_dirty);
+        let builds = view.tree_lines.builds;
         view.draw(&mut Canvas::new(80, 24)).unwrap();
+        assert_eq!(
+            view.tree_lines.builds, builds,
+            "the active theme has not changed"
+        );
         view.outline.clear();
         view.rebuild_visibility(0);
         view.draw(&mut Canvas::new(80, 24)).unwrap();
