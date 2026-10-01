@@ -108,6 +108,14 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-preview-providers>> User direction, 2026-09-30: every picker
+  preview uses one generic control flow and rendering path, with file-type
+  providers behind a unified interface. The generic mechanism owns
+  cancellation, readiness, pacing and publication; providers supply their
+  rows and styling through the buffer capabilities. Previews request syntax
+  highlighting for the viewport and defer offscreen work. The source
+  loader's additional readiness wait must merge into the generic gate.
+  Status: queued in [[id:org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44][the unified viewport previews card]].
 - <<decision-controller-frontend>> User request, 2026-09-30: ov can act as a
   frontend for a parent process over a duplex channel. The parent supplies
   virtual resources and sends interaction commands; ov requests resources and

@@ -1,0 +1,90 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C254
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report: Rust previews lag while scrolling the file picker, especially in debug builds; suspected regression.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
+:ID:       org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44
+:ADDED:    [2026-09-30 Wed 17:15]
+:END:
+#+title: C254 — Unified viewport previews
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f4d0-8763-7c3e-af1e-e57f7d4e83a7
+:ADDED:    [2026-09-30 Wed 17:15]
+:END:
+
+The user reports that Rust previews lag behind selection while scrolling
+through the file picker. The delay is especially visible in debug builds
+and remains noticeable in release builds in this repository. Org previews
+remain fast. The user clarified that yesterday's fix covered all file types
+and this may be a pre-existing source-specific cost.
+
+User direction, 2026-09-30: a unified preview interface with file-type
+providers plugged into one generic control flow and rendering path. A
+preview needs syntax highlighting only for its viewport.
+
+Read the [[file-rev:a194e60:docs/context/navigation-and-pickers.org][preview pipeline]],
+[[file-rev:a194e60:docs/context/source-view.org][source highlighting]],
+[[file-rev:a194e60:docs/context/background-work.org][background work]] and
+[[file-rev:a194e60:docs/context/measurement.org][measurement context]] before implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f4d0-8768-7bfc-829a-b069c94668fc
+:ADDED:    [2026-09-30 Wed 17:15]
+:END:
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/navigation.rs=,
+=src/tui/source_view.rs=, =src/tui/source_view/highlight.rs=,
+=src/tui/source_view/typed_syntax.rs=, =src/tui/buffer.rs=,
+=src/tui.rs=, =src/mode.rs=, regression tests and affected docs.
+
+Gate: reproduce selection-to-styled-preview latency at desktop and phone
+widths; identify the costly stage and compare a retained control and
+candidate in debug and release; keep complete styled frames, cancellation,
+picker selection and accept/cancel behaviour correct. One generic mechanism
+owns readiness, cancellation, pacing and publication for every provider;
+preview highlighting emits only visible rows and defers offscreen work.
+Providers use the existing shared canvas and presenter.
+
+* TODO Unified preview pipeline
+:PROPERTIES:
+:ID:       org:01a0f4d0-876c-7d27-a09b-99167b6f03f4
+:ADDED:    [2026-09-30 Wed 17:15]
+:END:
+
+Measure Rust and non-Rust previews and locate the delay before changing
+the shared preview or source pipeline. Add a regression for the cause and
+record retained comparisons and terminal checks here.
+
+Audit: [[file-rev:a194e60:src/tui/preview.rs][Preview]] already owns one
+selection, cancellation, caching and publication flow for the file and
+buffer pickers, the log and mark pickers. However,
+[[file-rev:a194e60:src/tui/navigation.rs][load_preview]] waits for source
+syntax through [[file-rev:a194e60:src/tui/source_view.rs][wait_for_first_viewport]]
+before returning a source provider; documents return to the generic
+=StyledRows= readiness gate directly. The generic gate then checks source
+readiness again. Consolidate that policy without introducing a second
+preview controller or provider-specific publication path.
+
+Source highlighting currently prepares 128-line chunks and allows a full
+background pass for eligible modes while previewing. The visible preview
+in a 100 by 30 picker is much smaller. The installed release probe over
+15 Rust selections in this repository measured 22 to 53 ms from keypress
+to the selected file's styled modeline. Sampling found most work in the
+source highlight thread, including syntect parsing and regex matching.
+This is diagnostic evidence, not a demonstrated regression or a control
+and candidate comparison. Raw evidence and the probe are in
+=~/.cache/org-view/c254/installed-probe.log=, =installed.perf= and
+=picker_probe.py= in that directory.
+
+The [[id:org:01a0f0ee-ff7f-7d95-a4c4-dbb76b7b1bdd][previous queue fix]]
+drains stale worker results and polls pending loads promptly. Those changes
+remain present; preserve their held-key and wheel regressions.
