@@ -2294,8 +2294,17 @@
       "last": 266,
       "purpose": "Underline the focused companion selection",
       "sequence": 255
+    },
+    {
+      "count": 1,
+      "first": 267,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 267,
+      "purpose": "Companion selection styling and preamble clicks",
+      "sequence": 256
     }
   ],
-  "next_id": 267,
+  "next_id": 268,
   "schema": "codex-task-id-allocations-v1"
 }
