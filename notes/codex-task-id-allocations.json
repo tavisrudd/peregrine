@@ -2348,8 +2348,17 @@
       "last": 272,
       "purpose": "Tree companion folding keys",
       "sequence": 261
+    },
+    {
+      "count": 1,
+      "first": 273,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 273,
+      "purpose": "Reveal Org metadata with drawers",
+      "sequence": 262
     }
   ],
-  "next_id": 273,
+  "next_id": 274,
   "schema": "codex-task-id-allocations-v1"
 }
