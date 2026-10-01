@@ -2321,8 +2321,17 @@
       "last": 269,
       "purpose": "Retain buried source syntax checkpoints",
       "sequence": 258
+    },
+    {
+      "count": 1,
+      "first": 270,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 270,
+      "purpose": "Kill buffers through a named command",
+      "sequence": 259
     }
   ],
-  "next_id": 270,
+  "next_id": 271,
   "schema": "codex-task-id-allocations-v1"
 }
