@@ -25,7 +25,10 @@ or to source highlighting. The scroll harness that measures it is in
   from the frame layout. Syntax painting, current-line highlighting and the
   tree use =RowCanvas=, so effects are clipped with the text. The viewport
   reads the body's height, and built-in searches use the frame panel's prompt
-  and candidate rectangles.
+  and candidate rectangles. Mouse handlers receive local input from the
+  shared frame routing. Visible body link hits and hover spans are stored in
+  window coordinates, so drawing and hit testing do not depend on the
+  terminal origin; search-result link hits use frame-panel coordinates.
 - Each source view has one highlight worker. Workers share one immutable
   syntax set and default theme, initialized off the UI thread for the process.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;

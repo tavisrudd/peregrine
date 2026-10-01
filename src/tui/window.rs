@@ -1,6 +1,8 @@
 //! Frame-owned geometry. The live frame has one window; splits and focus
 //! remain in the design spike until their commands land.
 
+use crossterm::event::MouseEvent;
+
 use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -8,6 +10,21 @@ pub(super) struct FrameId(pub usize);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct WindowId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum MouseTarget {
+    Window(WindowId),
+    Frame(FrameId),
+}
+
+/// Coordinates belong to the target's allocation, with the window header
+/// at row zero. Frame panels keep frame-local coordinates, independently
+/// of the buffer they preview. The single window shares its frame's origin.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RoutedMouse {
+    pub target: MouseTarget,
+    pub event: MouseEvent,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct WindowRects {
@@ -48,10 +65,7 @@ impl PanelRects {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct FrameLayout {
-    // C251 will use these identities for frame-local focus routing.
-    #[allow(dead_code)]
     pub frame: FrameId,
-    #[allow(dead_code)] // C250 will route mouse input to this window.
     pub window: WindowId,
     pub rects: WindowRects,
     pub panel: PanelRects,
@@ -59,6 +73,51 @@ pub(super) struct FrameLayout {
 }
 
 impl FrameLayout {
+    /// Route against the presented layout, clipping synthetic minimum-body
+    /// rows to the surface. The echo and panel belong to the frame even when
+    /// they overlap a window's minimum geometry in a tiny terminal.
+    pub(super) fn route_mouse(self, mouse: MouseEvent) -> Option<RoutedMouse> {
+        let contains = |rect: Rect| {
+            (mouse.column as usize)
+                .checked_sub(rect.x)
+                .is_some_and(|x| x < rect.width)
+                && (mouse.row as usize)
+                    .checked_sub(rect.y)
+                    .is_some_and(|y| y < rect.height)
+        };
+        // The reserved echo row bounds the frame; keep no duplicate rectangle
+        // in the layout copied by every draw.
+        let surface = Rect {
+            height: self.echo.y.saturating_sub(self.rects.total.y) + self.echo.height,
+            ..self.rects.total
+        };
+        if !contains(surface) {
+            return None;
+        }
+        let target = if contains(self.echo)
+            || contains(self.panel.prompt)
+            || contains(self.panel.candidates)
+        {
+            MouseTarget::Frame(self.frame)
+        } else if contains(self.rects.total) {
+            MouseTarget::Window(self.window)
+        } else {
+            MouseTarget::Frame(self.frame)
+        };
+        let origin = match target {
+            MouseTarget::Window(_) => self.rects.total,
+            MouseTarget::Frame(_) => surface,
+        };
+        Some(RoutedMouse {
+            target,
+            event: MouseEvent {
+                column: (mouse.column as usize - origin.x) as u16,
+                row: (mouse.row as usize - origin.y) as u16,
+                ..mouse
+            },
+        })
+    }
+
     pub(super) fn single(size: ScreenSize, panel: PanelRequest, minimum_body: usize) -> Self {
         Self::in_rect(
             FrameId(0),
@@ -139,6 +198,115 @@ impl FrameLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn mouse_routing_uses_target_origins_and_half_open_bounds() {
+        let layout = FrameLayout::in_rect(
+            FrameId(3),
+            WindowId(7),
+            Rect {
+                x: 12,
+                y: 4,
+                width: 54,
+                height: 30,
+            },
+            PanelRequest {
+                active: true,
+                rows: 5,
+            },
+            1,
+        );
+        for kind in [
+            MouseEventKind::Moved,
+            MouseEventKind::Down(MouseButton::Left),
+            MouseEventKind::ScrollDown,
+        ] {
+            for (row, target) in [
+                (4, MouseTarget::Window(WindowId(7))),
+                (5, MouseTarget::Window(WindowId(7))),
+                (26, MouseTarget::Window(WindowId(7))),
+                (27, MouseTarget::Frame(FrameId(3))),
+                (28, MouseTarget::Frame(FrameId(3))),
+                (29, MouseTarget::Frame(FrameId(3))),
+                (33, MouseTarget::Frame(FrameId(3))),
+            ] {
+                let mouse = MouseEvent {
+                    kind,
+                    row,
+                    column: 65,
+                    modifiers: KeyModifiers::ALT,
+                };
+                let routed = layout.route_mouse(mouse).unwrap();
+                assert_eq!(routed.target, target);
+                assert_eq!(
+                    routed.event,
+                    MouseEvent {
+                        row: row - 4,
+                        column: 53,
+                        ..mouse
+                    }
+                );
+            }
+        }
+        for (row, column) in [(3, 12), (4, 11), (34, 12), (4, 66)] {
+            assert!(layout
+                .route_mouse(MouseEvent {
+                    kind: MouseEventKind::Moved,
+                    row,
+                    column,
+                    modifiers: KeyModifiers::NONE,
+                })
+                .is_none());
+        }
+    }
+
+    #[test]
+    fn mouse_routing_clips_tiny_frames_and_does_not_allocate() {
+        let mouse = MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            row: 0,
+            column: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        for height in 0..4 {
+            let layout =
+                FrameLayout::single(ScreenSize { width: 1, height }, PanelRequest::default(), 1);
+            assert_eq!(layout.route_mouse(mouse).is_some(), height > 0);
+            if height > 0 {
+                assert_eq!(
+                    layout
+                        .route_mouse(MouseEvent {
+                            row: height as u16 - 1,
+                            ..mouse
+                        })
+                        .unwrap()
+                        .target,
+                    MouseTarget::Frame(FrameId(0))
+                );
+            }
+            assert!(layout
+                .route_mouse(MouseEvent {
+                    row: height as u16,
+                    ..mouse
+                })
+                .is_none());
+        }
+        let layout = FrameLayout::single(
+            ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for row in 0..30 {
+                std::hint::black_box(layout.route_mouse(MouseEvent { row, ..mouse }));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn single_window_reserves_panel_and_echo_once() {

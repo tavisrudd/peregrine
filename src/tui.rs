@@ -1484,6 +1484,7 @@ impl App {
         !self.breadcrumb(self.width).1.is_empty()
     }
 
+    // Mouse entry points receive window-local coordinates from FrameLayout.
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
         let hit = if mouse.row == 0 {
             self.header.hit(mouse.column as usize)
@@ -8772,6 +8773,7 @@ fn run_core(
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
     let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
+    let mut mouse_layout = nav.app.frame_layout();
     let mut pending_initial_source = initial_source_job;
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
@@ -9184,6 +9186,7 @@ fn run_core(
                 );
                 let writing = Instant::now();
                 presenter.present(&mut output, &mut frame)?;
+                mouse_layout = layout;
                 if let Some(outlier) = frame_timer.presented(writing, Instant::now()) {
                     // Over budget: to `*log*` only, never the echo area.
                     messages.push_frame(frame_report(
@@ -9655,6 +9658,18 @@ fn run_core(
             }
             continue;
         }
+        // Queued terminal input is routed once, after startup waits, through
+        // the geometry of the completed frame. All handlers below read local
+        // coordinates; the frame's menus retain their own target and origin.
+        let mouse_target = if let Event::Mouse(mouse) = input {
+            let Some(routed) = mouse_layout.route_mouse(mouse) else {
+                continue;
+            };
+            input = Event::Mouse(routed.event);
+            Some(routed.target)
+        } else {
+            None
+        };
         // An input of another kind ends a page or wheel run (and the
         // wheel's tail); arrow, page and wheel input are scroll motions.
         let motion = ScrollBurst::from_event(&input).map_or(
@@ -9732,19 +9747,16 @@ fn run_core(
             set_echo(&mut nav.app, nav.source_view.as_mut(), None);
         }
         if let Event::Mouse(mouse) = input {
-            if mouse.kind == MouseEventKind::Down(MouseButton::Left) && !overlay.is_menu() {
-                let modeline_row = nav.source_view.as_ref().map_or_else(
-                    || HEADER_ROWS + nav.app.viewport_height(),
-                    |view| {
-                        let (_, _, body_start, viewport) = view.panel_geometry();
-                        body_start + viewport
-                    },
-                );
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse_target == Some(window::MouseTarget::Window(mouse_layout.window))
+                && !overlay.is_menu()
+            {
+                let modeline_row = mouse_layout.rects.modeline.y - mouse_layout.rects.total.y;
                 let hit = nav.source_view.as_ref().map_or_else(
                     || {
                         modeline_filename_hit(
                             &nav.app,
-                            screen.width,
+                            mouse_layout.rects.total.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -9753,7 +9765,7 @@ fn run_core(
                     |view| {
                         modeline_filename_hit(
                             view,
-                            screen.width,
+                            mouse_layout.rects.total.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -16592,6 +16604,80 @@ mod tests {
         assert_eq!(rgb(&line, row[0].fg), Some([81, 175, 239]));
         assert_eq!(rgb(&line, row[11].bg), Some([38, 38, 38]));
         assert_eq!(rgb(&line, row[12].bg), None);
+    }
+
+    #[test]
+    fn shifted_window_mouse_hits_document_links_point_and_modeline() {
+        use super::window::{FrameId, FrameLayout, PanelRequest, WindowId};
+        let mut app = App::new(
+            "* Root\n[[https://example.com][target]]\n\nPlain body\n** Child\nChild body\n",
+            Path::new("shifted.org"),
+            40,
+            10,
+        );
+        let layout = FrameLayout::in_rect(
+            FrameId(2),
+            WindowId(3),
+            super::canvas::Rect {
+                x: 7,
+                y: 3,
+                width: 40,
+                height: 10,
+            },
+            PanelRequest::default(),
+            1,
+        );
+        let mut frame = Canvas::new(60, 18);
+        app.draw_in(&mut frame, layout).unwrap();
+        let hit = app.link_hits()[0].clone();
+        let at = |kind, row: usize, column: usize| {
+            layout
+                .route_mouse(MouseEvent {
+                    kind,
+                    row: (3 + row) as u16,
+                    column: (7 + column) as u16,
+                    modifiers: KeyModifiers::NONE,
+                })
+                .unwrap()
+                .event
+        };
+        app.mouse(at(MouseEventKind::Moved, hit.row + HEADER_ROWS, hit.start));
+        assert_eq!(app.hovered_link, Some((hit.row, hit.start, hit.end)));
+        let plain_row = app
+            .plain_rows()
+            .iter()
+            .position(|row| row.contains("Plain body"))
+            .unwrap();
+        app.mouse(at(
+            MouseEventKind::Down(MouseButton::Left),
+            plain_row + HEADER_ROWS,
+            2,
+        ));
+        assert_eq!(app.cursor, plain_row);
+        assert!(app.hovered_link.is_none());
+        let modeline = at(MouseEventKind::Down(MouseButton::Left), 8, 2);
+        assert!(super::modeline_filename_hit(
+            &app,
+            40,
+            modeline.row as usize,
+            modeline.column as usize,
+            layout.rects.modeline.y - layout.rects.total.y
+        ));
+        app.top = plain_row;
+        let header_hit = app.breadcrumb(40).1[0];
+        let (handled, _) = app.header_mouse(at(
+            MouseEventKind::Down(MouseButton::Left),
+            0,
+            header_hit.start,
+        ));
+        assert!(handled);
+        app.enter_tree();
+        app.tree_mouse(at(
+            MouseEventKind::Down(MouseButton::Left),
+            HEADER_ROWS + 1,
+            3,
+        ));
+        assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 1);
     }
 
     #[test]

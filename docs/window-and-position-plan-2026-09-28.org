@@ -57,9 +57,11 @@ viewport in each window.
   optional mouse/editor column, not persistent point.
 - =App::draw_in= and =SourceView::draw_in= paint into clipped frame-layout
   rectangles. Built-in searches use prompt and candidate rectangles; external
-  menus use the bottom panel's row API over that layout. Mouse dispatch and
-  preview fitting still assume one content window; later cards remove those
-  assumptions.
+  menus use the bottom panel's row API over that layout. Mouse input is routed
+  through the presented geometry to explicit window or frame targets
+  ([[id:org:01a0f46b-0ce6-75f8-bc19-04bfd2f449f3][the mouse routing task]]).
+  Preview fitting still assumes one content window; later cards remove that
+  assumption.
 - Existing marks preserve source line, visual row, and screen offset. A new
   source position must become their identity; visual row and screen offset
   remain restoration hints. The global mark ring remains global.
@@ -77,7 +79,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | Rectangle-aware renderers | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout= | Live for one window in C249; add companion geometry through the same pass. |
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
 | Frame panel reservation | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy. |
-| Mouse coordinates start at (0,0) | link hits, tree clicks, wheel ranges and modeline filename hits use absolute =mouse.row/column= | Route event by rectangle, convert to local coordinates, then hit-test visible source runs. |
+| Mouse routing | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout | Live for one window; extend the layout with companion targets before showing two windows. |
 | One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Resolve against =FocusTarget=: the focused window's maps or its frame minibuffer's maps receive keys. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |

@@ -1882,7 +1882,7 @@ impl SourceView {
             .filter(|index| *index != usize::MAX)
     }
 
-    /// The link under the pointer on screen, if any.
+    /// The link under the pointer in local input coordinates, if any.
     fn link_hit_at(&self, mouse: crossterm::event::MouseEvent) -> Option<&LinkHit> {
         self.visible_links.iter().find(|hit| {
             hit.row == mouse.row as usize && (hit.start..hit.end).contains(&(mouse.column as usize))
@@ -2669,7 +2669,8 @@ impl SourceView {
         !self.pending.is_empty() || self.results_backlog || self.full_pending
     }
 
-    /// Return true when the viewer should close.
+    /// Return true when the viewer should close. Mouse events have already
+    /// been routed to window-local or frame-panel coordinates by the loop.
     pub(super) fn handle(&mut self, input: Event) -> bool {
         let was_tree = self.tree_only();
         let close = self.handle_input(input);
@@ -3275,12 +3276,13 @@ impl SourceView {
         {
             let mut body = canvas.region(layout.rects.body);
             let canvas = &mut body;
+            let body_start = layout.rects.body.y - layout.rects.total.y;
             for row in 0..layout.rects.body.height {
                 let Some(line_number) = self.visible.line_at(self.top + row) else {
                     break;
                 };
                 let screen_row = row;
-                let frame_row = layout.rects.body.y + row;
+                let local_row = body_start + row;
                 let index = line_number - 1;
                 let linked = self.comment_link_line(line_number).is_some();
                 let links = linked.then(|| &self.comment_links[&line_number]);
@@ -3289,8 +3291,7 @@ impl SourceView {
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 if let Some(links) = links {
-                    self.visible_links
-                        .extend(links.hits(frame_row, layout.rects.body.x));
+                    self.visible_links.extend(links.hits(local_row, 0));
                 }
                 let chunk = index / CHUNK;
                 let offset = index % CHUNK;
@@ -3370,18 +3371,13 @@ impl SourceView {
                     );
                 }
                 if let Some((hover_row, start, end)) = self.hovered_link {
-                    if hover_row == frame_row
+                    if hover_row == local_row
                         && self
                             .visible_links
                             .iter()
                             .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
                     {
-                        canvas.patch(
-                            screen_row,
-                            start.saturating_sub(layout.rects.body.x),
-                            end.saturating_sub(layout.rects.body.x),
-                            Patch::face(&faces::LINK_HOVER),
-                        );
+                        canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
                     }
                 }
             }
@@ -3434,7 +3430,7 @@ impl SourceView {
             .search()
             .filter(|_| self.external_picker_rows.is_none())
         {
-            let first_row = layout.panel.candidates.y;
+            let first_row = layout.panel.candidates.y - layout.rects.total.y;
             let count = search.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m{}",
@@ -3826,6 +3822,65 @@ mod tests {
     use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    #[test]
+    fn shifted_source_mouse_hits_links_columns_and_hover_paint() {
+        use super::super::window::{FrameId, FrameLayout, PanelRequest, WindowId};
+        let (mut view, path) = open_ready(
+            "shifted-mouse",
+            "rs",
+            "// See [[https://example.com][target]].\nfn unique() {}\n",
+            None,
+        );
+        view.resize(40, 10);
+        let layout = FrameLayout::in_rect(
+            FrameId(2),
+            WindowId(3),
+            canvas::Rect {
+                x: 7,
+                y: 3,
+                width: 40,
+                height: 10,
+            },
+            PanelRequest::default(),
+            0,
+        );
+        let mut frame = Canvas::new(60, 18);
+        view.draw_in(&mut frame, layout, Instant::now()).unwrap();
+        let hit = view.visible_links[0].clone();
+        assert_eq!((hit.row, hit.start), (1, 7));
+        let at = |kind, row: usize, column: usize| {
+            Event::Mouse(
+                layout
+                    .route_mouse(MouseEvent {
+                        kind,
+                        row: (3 + row) as u16,
+                        column: (7 + column) as u16,
+                        modifiers: KeyModifiers::NONE,
+                    })
+                    .unwrap()
+                    .event,
+            )
+        };
+        view.handle(at(MouseEventKind::Moved, hit.row, hit.start));
+        assert_eq!(view.hovered_link, Some((hit.row, hit.start, hit.end)));
+        view.draw_in(&mut frame, layout, Instant::now()).unwrap();
+        let cell = frame.row(3 + hit.row)[7 + hit.start];
+        assert_eq!(frame.palette.rgb_of(cell.bg), faces::LINK_HOVER.get().bg);
+        view.handle(at(
+            MouseEventKind::Down(MouseButton::Left),
+            hit.row,
+            hit.start,
+        ));
+        assert_eq!(
+            view.take_pending_link(),
+            Some(("https://example.com".to_owned(), false))
+        );
+        view.handle(at(MouseEventKind::Down(MouseButton::Left), 2, 4));
+        assert_eq!((view.point, view.editor_column()), (2, 5));
+        assert!(view.hovered_link.is_none());
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {

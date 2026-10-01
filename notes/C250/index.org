@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C250
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f46a-c056-7d18-ad47-68bb4176987a
 :ADDED:    [2026-09-30 Wed 15:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 19:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f551-3276-75f1-afb4-6b46c3299fda
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C250 — Window-local mouse coordinates
 #+date: 2026-09-30
@@ -38,9 +45,104 @@ hits and the modeline filename hit stop reading absolute coordinates.
   with a window at a non-zero origin; tmux click checks at both widths.
 - After C217 (rows and link hits from the pass) lands; C249 before C250 and C251.
 
-* TODO Window-local mouse coordinates
+* DONE Window-local mouse coordinates
 :PROPERTIES:
 :ID:       org:01a0f46b-0ce6-75f8-bc19-04bfd2f449f3
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-09-30 Wed 20:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f551-3276-75f1-afb4-6b46c3299fda
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 Do the step as the context describes; meet the gate.
+
+Fermi estimate: each mouse event adds bounded rectangle checks and two integer
+subtractions, with no allocation or work proportional to document size. No
+keyboard event performs hit testing. Source link painting keeps the same
+visible-row loop; its hit coordinates lose the terminal origin. Expected
+cost is below one microsecond per mouse event and within redraw null variation.
+
+The shared frame layout routes mouse events to a window or frame target and
+subtracts that target's origin once. The event loop keeps the layout of the
+last successfully presented frame and routes queued input after startup waits.
+Header, document, tree, preview and source hit handlers receive local input;
+the modeline filename hit uses the routed window's width and modeline row.
+Source body link hits and hover spans use window coordinates, and search
+result links use frame coordinates. Frame bounds come from the reserved echo
+row, without enlarging the layout copied during drawing.
+
+Validation on 2026-09-30:
+
+- Format, workspace tests, clippy with warnings denied and =c check= pass.
+  Existing mouse, wheel, hover and link regressions remain unchanged.
+  Shifted-origin regressions cover document links, point, header, tree and
+  modeline hits, plus source links, editor columns and hover painting.
+  Routing checks half-open edges, preserved modifiers and event kinds,
+  frame panels and tiny frames. Routing and both warm redraw allocation
+  regressions remain at zero.
+- Private tmux checks cover Org, Markdown and Rust at 100x30 and 54x30:
+  hover, web confirmation/cancel, stubbed Alt-click, body clicks, wheel
+  directions, tree clicks, search wheel/result clicks, modeline filename
+  clicks, picker cancellation and help/back. Screen text matches the control
+  after excluding the transient right echo date, whose expiry depends on
+  screenshot timing. Screenshots were opened at both widths. Additional
+  checks cover internal links/back, header clicks, tree wheel, narrowing,
+  folds and resizing to 40x10 and back. The final comparison reran the control
+  after adding the extra-check script, so file-picker listings compare the
+  same directory contents. Receipts, fixtures, screenshots and replay scripts:
+  =~/.cache/org-view/ab/c250-terminal/=.
+- =frame_check.py= is clean for scroll, folds, jumps, narrowing and stage
+  bursts on Org, Markdown and Rust at both widths. Source rows match fully;
+  the checker only partially matches Org/Markdown scroll and jump rows, so
+  tmux parity supplies the direct content comparison. Log:
+  =~/.cache/org-view/ab/c250-frame.log=; frames:
+  =~/.cache/org-view/ab/c250-frames/=.
+
+Retained release control: =99dd89557343-dirty-1a05ce75=. Final candidate:
+=6533d8dc6ae6-dirty-2213d9e4=. Both use rustc 1.93.1, the shared release
+build directory and =scripts/retain-bin.sh --tree --tests=. Their HEADs differ
+only in documentation and card commits; the candidate's source changes are
+this task. The manifests name the foreign documentation and C253/C255/C257/
+C258 artifacts present during retention. Those changes were left alone.
+Binary and corpus hashes, commands, counters and load observations are in
+the receipts.
+
+Performance evidence:
+
+- =~/.cache/org-view/ab/c250-performance-final/receipt.json=: six interleaved
+  rounds and six input paths, CPU 19, ASLR off, counters fully enabled. README
+  and synthetic source-heavy Org instruction ratios round to 1.00000; all
+  print and source-scroll outputs match. Warm scroll p95 medians in us
+  (control/candidate/null) are arrow 18/18/18, page 22/23/22 and wheel
+  18/18/18 at 100x30; arrow 14/14/14, page 19/20/19 and wheel 14/14.5/14 at
+  54x30. Warm frames over 8 ms are zero. These timings retain a small
+  microsecond-scale difference; they are not evidence of an improvement.
+- =~/.cache/org-view/ab/c250-redraw/receipt.json= and
+  =~/.cache/org-view/ab/c250-source/receipt.json=: six interleaved rounds of
+  the warm document and source allocation regressions, CPU 19, ASLR off.
+  Document instruction median 0.99991 is within the null range 0.99881 to
+  1.00126; source median 1.00003 is within 0.99879 to 1.00124. These count the
+  whole regressions, including setup, rather than isolating one frame.
+  Instruction counts show a wash. The small wall-time differences are
+  accepted for this routing change; no additional row work or allocation
+  remains. Replay scripts are =c250-redraw-perf.py= and =c250-source-perf.py=
+  in the same cache directory.
+- The earlier =~/.cache/org-view/ab/c250-performance/receipt.json= measured
+  =ff0e486dcb10-dirty-36ff8255= with a duplicate surface rectangle. It is
+  superseded by the final receipt; the duplicate was removed to preserve
+  the layout's existing stride.
+
+The user's additional request to use the installed viewer in =c= is complete.
+The workflow CLI resolves =ov= from =PATH=, its Nix package no longer bundles
+another viewer, its tests pass, and =nix profile upgrade c= installed it.
+Packaging, regression and documentation commit: =48eb1d4= in the workflow
+repository. The runtime edit was included in that repository's concurrent
+=903f00e= commit.
+
+#+begin_src sh
+# Repeat the retained print and source-scroll comparison with the A/A null.
+choom -n 1000 -- scripts/bench_ab.py ~/.cache/org-view/bin/org-view-99dd89557343-dirty-1a05ce75 ~/.cache/org-view/bin/org-view-6533d8dc6ae6-dirty-2213d9e4 --control-tests ~/.cache/org-view/bin/org-view-tests-99dd89557343-dirty-1a05ce75 --candidate-tests ~/.cache/org-view/bin/org-view-tests-6533d8dc6ae6-dirty-2213d9e4 --scroll-file src/tui/source_view.rs --doc README.md --synthetic-blocks 40 --rounds 6 --layouts 6 --cpu 19 --label c250-replay
+#+end_src
