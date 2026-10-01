@@ -257,7 +257,7 @@ Zoom is per window, including when two windows display the same buffer.
   The companion has its own window, buffer and mode, but belongs visually
   with its parent contents window and shares its modeline. Both selected-line
   backgrounds stay stable when focus moves within this group. The companion
-  header background stays fixed; bold header text and bold, underlined selection
+  header background stays fixed; bold header text and bold selection
   indicate tree focus. Inactive companion text uses DIM (decided 2026-10-01). Future independent splits have
   their own modelines, active/inactive modeline faces and dimmed inactive
   current-line highlights. The current UX prototype retains companion state

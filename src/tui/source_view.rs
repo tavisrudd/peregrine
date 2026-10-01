@@ -4197,6 +4197,45 @@ mod tests {
     }
 
     #[test]
+    fn source_routed_clicks_select_front_matter_and_ignore_the_header() {
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                "preamble-click",
+                "rs",
+                "// preamble\n// more preamble\nfn first() {}\nfn second() {}\n",
+                None,
+            );
+            view.wait_for_outline();
+            view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+            let layout = view.frame_layout();
+            let tree = layout.companion.unwrap_or(layout.rects);
+            let at = |row| {
+                layout
+                    .route_mouse(MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column: tree.total.x as u16 + 2,
+                        row: row as u16,
+                        modifiers: KeyModifiers::NONE,
+                    })
+                    .unwrap()
+                    .event
+            };
+            view.handle(Event::Mouse(at(tree.header.y)));
+            assert_eq!(view.tree.cursor, 1);
+            let first = at(tree.body.y);
+            view.handle(Event::Mouse(first));
+            assert_eq!(view.tree.cursor, 0);
+            assert_eq!(view.point, 1);
+            view.handle(Event::Mouse(first));
+            assert!(!view.tree_only());
+            assert_eq!(view.point, 1);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn source_front_matter_and_gaps_use_companion_projection() {
         use super::super::window::{self, CompanionView};
         let text = "// preamble\n\nfn first() {}\n\n// between\nfn second() {}\n\n";

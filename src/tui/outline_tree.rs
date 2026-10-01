@@ -612,7 +612,7 @@ mod tests {
                 let selected = canvas.row(1)[1];
                 let other = canvas.row(2)[1];
                 assert_eq!(selected.attrs & Face::BOLD != 0, focused);
-                assert_eq!(selected.attrs & Face::UNDERLINE != 0, focused);
+                assert_eq!(selected.attrs & Face::UNDERLINE, 0);
                 assert_eq!(selected.attrs & Face::DIM != 0, !focused);
                 assert_eq!(other.attrs & Face::DIM != 0, !focused);
                 assert_eq!(other.attrs & (Face::BOLD | Face::UNDERLINE), 0);

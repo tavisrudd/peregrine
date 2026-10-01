@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C267
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: remove selected tree underline and make Front Matter mouse clickable
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f8bd-4a0f-7f69-828d-1e344303d813
+:ADDED: [2026-10-01 Thu 11:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 11:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C267 — Companion selection styling and preamble clicks
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f8bd-4a0f-74b2-b784-28fa0319cdbf
+:ADDED: [2026-10-01 Thu 11:32]
+:END:
+
+Focused selections use bold without underline. Front Matter accepts mouse
+selection through the same row routing as outline nodes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f8bd-4a0e-7220-bb7d-3a3784607759
+:ADDED: [2026-10-01 Thu 11:32]
+:END:
+
+Allowed paths: src/tui.rs, src/tui/window.rs, src/tui/faces.rs,
+src/tui/outline_tree.rs, src/tui/source_view.rs (regressions), README.md,
+docs/context/drawing-and-input.org,
+docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+The gate is bold-only focused selection, DIM inactive selection, Front Matter
+clicks landing on the preamble at desktop and phone widths, inert header clicks,
+regressions, workspace checks and retained comparison.
+
+* DONE Mouse routing and selection face
+:PROPERTIES:
+:ID: org:01a0f8bd-4a0c-7354-a0de-a1b9c6a7a91a
+:ADDED: [2026-10-01 Thu 11:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 11:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Remove the obsolete extra header-row adjustment after frame mouse routing.
+The companion now has its own header, so routed rows already include it.
+Remove underline from the focused selection face.
+
+Control: retained C266 candidate =62e997609a87-dirty-f1654948= with tests,
+prepared before this change.
+
+The retained deployed control reproduces the desktop failure: a click on Front
+Matter leaves the next node selected. Removing the extra routed-row adjustment
+fixes every tree row, while companion header clicks stay inert. Contents
+breadcrumb clicks remain available through their own window target.
+
+Workspace tests, formatting and clippy pass. Regressions cover routed preamble
+single/double clicks and inert headers for documents and source at 100 and 54
+columns, with bold-only selection and unchanged DIM/background behavior. Private
+terminal checks and opened screenshots cover Org, Markdown and Rust preambles,
+neighboring nodes and tree search at both widths. The frame checker has no
+findings for scroll, folds and jumps at either width.
+
+Comparison receipt: =/home/tavis/.cache/org-view/c25/ab/20261001T113915-c267-companion-clicks/receipt.json=.
+Candidate =f3496c68ca57-dirty-4e886d6b=, executable SHA-256
+=ff013cab69b39ed75d5921b54efd2dde1d9be66493b92178fe2b8d69efd7e3f5=;
+test executable =ba6e0a37eb4ab6ec283e44ccc792191f84190cca3709a3a5da0fecbc61f977a2=.
+Six interleaved rounds include A/A null, instruction counters, output parity
+and source scroll checks. Parity passes and candidate scroll failures are zero.
+This input fix removes a row adjustment; it adds no per-frame work. Existing
+warm tree allocation regressions pass.

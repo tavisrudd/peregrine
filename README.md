@@ -504,12 +504,11 @@ focus. At wide sizes the tree stays visible. From contents, `t` shows and focuse
 the tree, or focuses it if already open. From the tree, `t` hides it and keeps
 the previewed contents position.
 Text before the first outline node has a selectable `Front Matter` entry in the
-companion. It has an italic face and no bullet. In source files, a position between
+companion. It has an italic face and no bullet; clicking it previews the preamble. In source files, a position between
 symbols selects the following symbol; Org and Markdown retain section containment.
 
 The companion has an `Outline` header with a fixed background: its text is bold
-while focused and dim otherwise. The focused selected tree row is bold and
-underlined; inactive tree rows are dim.
+while focused and dim otherwise. The focused selected tree row is bold; inactive tree rows are dim.
 Its selected line and the contents selected line keep the same backgrounds as focus
 moves between them; they share one modeline. Each visible contents window keeps its
 outline header. While the tree has focus, `/`,
@@ -1188,7 +1187,7 @@ buffer on screen again; `--print` follows it too.
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
 | `header-line`                   | on #111111              | The breadcrumb header band.                                           |
 | `header-line-active`            | bold                    | A companion header while its window has keyboard focus.                      |
-| `outline-selected-active`      | bold underline          | The selected companion row while its window has keyboard focus.       |
+| `outline-selected-active`      | bold                    | The selected companion row while its window has keyboard focus.       |
 | `outline-inactive`             | dim                     | The text of an outline companion without keyboard focus.              |
 | `outline-front-matter`         | #a0a0aa (italic)        | The companion preamble entry, distinct from outline nodes.             |
 | `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |

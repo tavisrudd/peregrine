@@ -365,7 +365,7 @@ faces! {
     /// A companion header while its window has keyboard focus.
     HEADER_ACTIVE "header-line-active" = attrs(Face::BOLD);
     /// The selected companion row while its window has keyboard focus.
-    OUTLINE_SELECTED_ACTIVE "outline-selected-active" = attrs(Face::BOLD | Face::UNDERLINE);
+    OUTLINE_SELECTED_ACTIVE "outline-selected-active" = attrs(Face::BOLD);
     /// The text of an outline companion without keyboard focus.
     OUTLINE_INACTIVE "outline-inactive" = attrs(Face::DIM);
     /// The companion preamble entry, distinct from outline nodes.

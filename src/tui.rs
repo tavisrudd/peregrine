@@ -1662,6 +1662,9 @@ impl App {
 
     // Mouse entry points receive window-local coordinates from FrameLayout.
     fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
+        if self.tree_only() {
+            return (false, false);
+        }
         let hit = if mouse.row == 0 {
             self.header.hit(mouse.column as usize)
         } else {
@@ -1692,25 +1695,7 @@ impl App {
                 };
                 self.header.set_hover(Some(offset));
                 self.echo_message = None;
-                if self.tree_only() {
-                    if let Some(tree) = self.tree_cache.as_mut() {
-                        if let Some(index) = tree
-                            .offsets
-                            .iter()
-                            .position(|candidate| *candidate == offset)
-                        {
-                            if index < tree.range_start || index >= tree.range_end {
-                                tree.range_start = 0;
-                                tree.range_end = tree.lines.len();
-                            }
-                            if let Some(mut window) = self.tree_window() {
-                                window.point_to_row(index);
-                            }
-                        }
-                    }
-                } else if let Some(index) =
-                    self.outline.iter().position(|item| item.offset == offset)
-                {
+                if let Some(index) = self.outline.iter().position(|item| item.offset == offset) {
                     let before = self.current_mark();
                     self.viewport_preview = None;
                     if self.narrowed_to.is_some_and(|root| root != offset) {
@@ -10000,7 +9985,7 @@ fn run_core(
                     &mut which_key_visible,
                 );
             }
-            let mut local = routed.event;
+            let local = routed.event;
             if matches!(routed.target, window::MouseTarget::Frame(_))
                 && mouse.kind == MouseEventKind::Moved
                 && !overlay.is_menu()
@@ -10025,9 +10010,6 @@ fn run_core(
                         window::focus_companion(companion_view(&mut nav), tree, false);
                     }
                     redraw |= companion_view(&mut nav).pointer_window(Some(tree));
-                    if tree && mouse_layout.companion.is_some() {
-                        local.row = local.row.saturating_add(HEADER_ROWS as u16);
-                    }
                 }
             }
             input = Event::Mouse(local);
@@ -15018,6 +15000,55 @@ mod tests {
                     app.key(toggle);
                     assert!(!app.companion().unwrap().shown);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn routed_companion_clicks_select_front_matter_and_ignore_the_header() {
+        use super::window::{self, CompanionView};
+        for (path, raw) in [
+            (
+                "click.org",
+                "preamble\nmore preamble\n* First\nbody\n* Second\nbody\n",
+            ),
+            (
+                "click.md",
+                "preamble\nmore preamble\n# First\nbody\n# Second\nbody\n",
+            ),
+        ] {
+            for width in [100, 54] {
+                let mut app = App::new(raw, Path::new(path), width, 30);
+                app.enter_tree();
+                app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                let mut frame = super::Canvas::new(width, 30);
+                app.draw(&mut frame).unwrap();
+                let layout = app.frame_layout();
+                let tree = layout.companion.unwrap_or(layout.rects);
+                let at = |row| {
+                    layout
+                        .route_mouse(MouseEvent {
+                            kind: MouseEventKind::Down(MouseButton::Left),
+                            column: tree.total.x as u16 + 2,
+                            row: row as u16,
+                            modifiers: KeyModifiers::NONE,
+                        })
+                        .unwrap()
+                        .event
+                };
+                let header = at(tree.header.y);
+                assert!(!app.header_mouse(header).0);
+                assert!(!app.tree_mouse(header));
+                assert_eq!(app.companion().unwrap().cursor, 1);
+                let first = at(tree.body.y);
+                assert!(!app.header_mouse(first).0);
+                assert!(app.tree_mouse(first));
+                window::synchronize_companion(&mut app);
+                assert_eq!(app.companion().unwrap().cursor, 0);
+                assert_eq!(app.cursor, 0);
+                assert!(app.tree_mouse(first));
+                assert!(!app.tree_only());
+                assert_eq!(app.cursor, 0);
             }
         }
     }

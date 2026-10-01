@@ -48,8 +48,7 @@ to anything that adds a per-row or per-frame loop.
   painted by the shared compositor with the fixed =header-line= background.
   Its text uses bold =header-line-active= while focused and DIM
   =outline-inactive= otherwise. The shared tree painter takes explicit
-  keyboard focus: =outline-selected-active= makes the selected text bold and
-  underlined, while =outline-inactive= dims inactive tree text. Attribute
+  keyboard focus: =outline-selected-active= makes the selected text bold, while =outline-inactive= dims inactive tree text. Attribute
   patches use the clipped row canvas without a color transformation. Pointer targeting does not
   change this cue. Tree and paired contents use the normal selected-line
   face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
@@ -84,7 +83,9 @@ to anything that adds a per-row or per-frame loop.
   an explicit window or frame target with local coordinates. The loop routes
   queued input after startup waits through the last successfully presented
   layout. Header, body, tree, preview, link and modeline hits consume window
-  coordinates; frame menus and echo retain frame coordinates. Tiny-frame
+  coordinates; frame menus and echo retain frame coordinates. Companion mouse
+  coordinates include its header row, without an extra body offset; the
+  companion header is inert and Front Matter uses the same clicks as nodes. Tiny-frame
   echo and panel rectangles take precedence over minimum window geometry.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
   canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
