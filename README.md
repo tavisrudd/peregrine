@@ -220,6 +220,9 @@ When `index.org` has fewer than 50 lines, `show-brief` shows all its content,
 including completed tasks, without expanding linked context. Bookkeeping stays hidden.
 Generated stdin views pass `--name`, so the buffer is named for the command,
 such as `*c list*` or `*c peek*`. Full card views retain their filenames.
+`c list` and `c next` include the ranked list from `sequence.org`, preserving
+its titles and dependency notes. This section sits outside card limits and
+state filters, with a link to the sequence document in rich views.
 
 `c stamp FILE...` adds missing `ID` and `ADDED` properties with IDs from
 `uuidgen --time-v7`. `c todo FILE ID STATE` changes a content heading and logs

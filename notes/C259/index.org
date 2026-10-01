@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C259
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: include sequence.org in c list and c next
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+:ID: org:01a0f592-dc11-74aa-99bb-240dda295a4d
+:ADDED: [2026-09-30 Wed 20:47]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-30 Wed 20:52]
+  Note: 574375e; authored sequence list in list/next, tests and terminal checks passed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C259 — Sequence document in card listings
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f592-dc0f-7c29-a896-53a7d9324db5
+:ADDED: [2026-09-30 Wed 20:47]
+:END:
+
+The lane sequence is a separate document outside the card scan. Both list
+and next should include its ranked entries with their authored titles and
+dependency notes. The future direction is to manage sequencing in band; this
+change only includes the existing list.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f592-dc0c-7359-9505-0e3667c7fffa
+:ADDED: [2026-09-30 Wed 20:47]
+:END:
+
+Allowed paths are the companion CLI, its output tests and usage docs, plus
+this repository's card context and README. The gate is both views rendering
+the sequence order and notes with correct document and card links, outside
+card limits and state filters, checked at desktop and phone widths.
+
+* DONE Sequence list inclusion
+:PROPERTIES:
+:ID: org:01a0f592-dc09-7e8a-8413-a46a2d9f7882
+:ADDED: [2026-09-30 Wed 20:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-09-30 Wed 20:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+One sequence parser supplies ranked IDs and authored entries. One sequence
+renderer is shared by list and next; rich views link the sequence document
+with a containing revision and card entries with live index file links.
+Plain views show the list text without link markup. Empty sequences are
+omitted.
+
+Regressions cover sequence order, dependency notes, state filters and zero
+card limits, old metadata links, bare card IDs and uncommitted sequence files.
+Private terminal checks and opened screenshots at desktop and phone widths
+confirmed the entries remain visible under --limit 1 and the sequence
+document link opens the correct file.
+
+The Python suite, formatting, workspace tests and clippy passed. The installed
+CLI was checked against the project sequence. Companion commit: 574375e.

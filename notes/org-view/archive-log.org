@@ -167,6 +167,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 19:29] [[file-rev:829d995:notes/C249/index.org][C249]] — 829d995: frame rectangles, clipped views and panel geometry; parity and performance gates met.
 - [2026-09-30 Wed 19:48] [[file:../C257/index.org][C257]] — Companion commits 0250c49 and 3e77c1d; native workflow and terminal checks passed.
 - [2026-09-30 Wed 20:05] [[file:../C250/index.org][C250]] — e262921: local mouse routing; shifted-origin, terminal and performance checks passed.
+- [2026-09-30 Wed 20:52] [[file:../C259/index.org][C259]] — 574375e; authored sequence list in list/next, tests and terminal checks passed.
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -38,6 +38,9 @@ c show-full C5
 
 Bare =c= runs =c list=. Use =ov PATH= directly to open other files. Rich =list=,
 =status= and =next= default to 2000; =--limit= overrides their limits.
+=list= and =next= include the ranked list from =sequence.org=, preserving its
+authored titles and dependency notes. The sequence section sits outside card
+limits and state filters; its rich heading links to the sequence document.
 Generated stdin views pass =--name= to =ov=, naming the buffer =*c list*=,
 =*c status*=, =*c show-brief*= or =*c peek*= for the command that produced it.
 Plain agent packets omit file properties such as =#+TODO:= and =#+DATE:= outside
