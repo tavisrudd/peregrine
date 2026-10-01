@@ -2285,8 +2285,17 @@
       "last": 265,
       "purpose": "Keep the current companion visible during M-x",
       "sequence": 254
+    },
+    {
+      "count": 1,
+      "first": 266,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 266,
+      "purpose": "Underline the focused companion selection",
+      "sequence": 255
     }
   ],
-  "next_id": 266,
+  "next_id": 267,
   "schema": "codex-task-id-allocations-v1"
 }
