@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C254
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: Rust previews lag while scrolling the file picker, especially in debug builds; suspected regression.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 18:16]
+  Note: 39c69a7; shared preview gate, viewport-only source demand and shared syntax assets; retained comparisons and terminal checks pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
   Model: gpt-6.1-sol
