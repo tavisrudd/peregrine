@@ -2249,8 +2249,17 @@
       "last": 261,
       "purpose": "Contents-only picker previews",
       "sequence": 250
+    },
+    {
+      "count": 1,
+      "first": 262,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 262,
+      "purpose": "Companion header focus cue",
+      "sequence": 251
     }
   ],
-  "next_id": 262,
+  "next_id": 263,
   "schema": "codex-task-id-allocations-v1"
 }
