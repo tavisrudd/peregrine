@@ -281,6 +281,12 @@ Zoom is per window, including when two windows display the same buffer.
   tuned or given a stacked mode later. This refines [[decision-layout]].
   C25 implements the policy, shared composition, synchronized preview and
   focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
+- <<decision-companion-shared-folds>> Tree and contents share the buffer’s
+  folds. Folding from either hides descendants in both. Alt-left/right and
+  fold-depth commands work from the companion and keep its keyboard focus;
+  source symbol nesting supplies outline levels too. The tree projects the
+  shared outline through those folds instead of retaining a second fold state.
+  User decision 2026-10-01; [[file:notes/C272/index.org][companion folding and keys]].
 - <<decision-companion-windows>> Buffer-specific special windows, such as
   the outline tree shown beside its contents in the split layout, live with
   their buffer (decided 2026-09-29). The pair shares one modeline, is buried

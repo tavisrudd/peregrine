@@ -1080,6 +1080,7 @@ pub(super) struct SourceView {
     tree_projection: super::outline_tree::TreeProjection,
     tree_levels: Vec<usize>,
     outline_generation: u64,
+    tree_projection_dirty: bool,
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
     pub(super) header: HeaderLine,
@@ -1563,6 +1564,7 @@ impl SourceView {
             tree_projection: super::outline_tree::TreeProjection::default(),
             tree_levels: Vec::new(),
             outline_generation: 0,
+            tree_projection_dirty: true,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
             modeline: super::ModelineCache::default(),
@@ -1731,7 +1733,42 @@ impl SourceView {
             .visible_row()
             .saturating_sub(screen_offset)
             .min(self.max_top());
+        self.tree_projection_dirty = true;
+        if self.tree.shown && !(self.external_picker_rows.is_some() && self.picker_contents_only) {
+            self.refresh_companion_projection();
+        }
         self.request_visible();
+    }
+
+    fn refresh_companion_projection(&mut self) {
+        if !self.tree_projection_dirty {
+            return;
+        }
+        self.tree_projection_dirty = false;
+        let selected = self.tree_projection.node(self.tree.cursor);
+        let previewed = self
+            .tree
+            .previewed
+            .and_then(|entry| self.tree_projection.node(entry));
+        let changed = self
+            .tree_projection
+            .rebuild(&self.outline, |node| self.folded.contains(&node));
+        self.tree_levels.clear();
+        for entry in 0..self.tree_projection.count(self.outline.len()) {
+            self.tree_levels
+                .push(self.tree_projection.node(entry).map_or_else(
+                    || self.outline.first().map_or(0, |symbol| symbol.depth),
+                    |node| self.outline[node].depth,
+                ));
+        }
+        self.tree.range_end = self.tree_levels.len();
+        self.tree.cursor = selected.map_or(0, |node| self.tree_projection.entry(node));
+        self.tree.previewed = previewed.map(|node| self.tree_projection.entry(node));
+        self.tree.top = self.tree.top.min(self.tree.cursor);
+        if changed {
+            self.outline_generation += 1;
+        }
+        self.refresh_tree_search();
     }
 
     fn reveal_line(&mut self, line: usize) {
@@ -1774,6 +1811,31 @@ impl SourceView {
             self.folded.remove(&index);
         }
         self.rebuild_visibility(screen_offset);
+    }
+
+    pub(super) fn fold_depth(&mut self, command: super::keymap::Command) {
+        let range = self.entry_range();
+        let top = range
+            .clone()
+            .map(|node| self.outline[node].depth)
+            .min()
+            .unwrap_or(0);
+        let headings: Vec<_> = range
+            .clone()
+            .map(|node| (node, self.outline[node].depth - top + 1))
+            .collect();
+        let mut current = crate::folds::Folds::new();
+        for node in &self.folded {
+            if range.contains(node) {
+                current.insert(*node);
+            }
+        }
+        let folds = super::outline_tree::fold_depth_plan(&headings, &current, command);
+        self.folded.retain(|node| !range.contains(node));
+        self.folded.extend(folds.iter().filter_map(|(node, _)| {
+            (self.outline[node].end_line > self.outline[node].line).then_some(node)
+        }));
+        self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
     }
 
     /// `M-<right>` and `M-<left>`: fold or unfold every symbol nested in the
@@ -1892,7 +1954,7 @@ impl SourceView {
         search.refresh(
             &SourceTreeEntries {
                 symbols: &self.outline,
-                projection: self.tree_projection,
+                projection: &self.tree_projection,
                 lines: &self.tree_lines,
                 folded: &self.folded,
             },
@@ -3259,6 +3321,9 @@ impl SourceView {
 
     #[cfg(test)]
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
+        if self.tree.shown && !(self.external_picker_rows.is_some() && self.picker_contents_only) {
+            self.refresh_companion_projection();
+        }
         self.draw_at(canvas, Instant::now())
     }
 
@@ -3309,7 +3374,7 @@ impl SourceView {
                 None,
             );
             let outline = &self.outline;
-            let projection = self.tree_projection;
+            let projection = &self.tree_projection;
             self.tree_lines.prepare(
                 self.tree.top * 2..(self.tree.top + rows).min(self.tree_levels.len()) * 2,
                 |index, text| {
@@ -3330,7 +3395,7 @@ impl SourceView {
             self.tree.draw(
                 &SourceTreeEntries {
                     symbols: &self.outline,
-                    projection: self.tree_projection,
+                    projection: &self.tree_projection,
                     lines: &self.tree_lines,
                     folded: &self.folded,
                 },
@@ -3913,14 +3978,16 @@ impl super::window::CompanionView for SourceView {
             true
         }
     }
-    fn ensure_companion(&mut self) {}
+    fn ensure_companion(&mut self) {
+        self.refresh_companion_projection();
+    }
     fn companion_height(&self) -> usize {
         self.tree_rows()
     }
     fn companion_label_end(&self, entry: usize) -> Option<usize> {
         (entry < self.tree_levels.len()).then(|| {
             SourceTreeEntries {
-                projection: self.tree_projection,
+                projection: &self.tree_projection,
                 symbols: &self.outline,
                 lines: &self.tree_lines,
                 folded: &self.folded,
@@ -4027,7 +4094,7 @@ fn write_source_tree_row(text: &mut String, symbol: &Symbol, folded: bool, style
 }
 
 struct SourceTreeEntries<'a> {
-    projection: super::outline_tree::TreeProjection,
+    projection: &'a super::outline_tree::TreeProjection,
     symbols: &'a Vec<Symbol>,
     lines: &'a [String],
     folded: &'a HashSet<usize>,
@@ -4640,6 +4707,52 @@ mod tests {
             sweep(&mut view);
             let (_, count) = crate::alloc_count::count_allocations(|| sweep(&mut view));
             assert_eq!(count, 0, "warm source tree redraw allocated at {width}");
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_companion_fold_depth_hides_descendants_and_restores_them() {
+        use super::super::{
+            keymap::Command,
+            window::{self, CompanionView},
+        };
+        let source =
+            "fn root() {\n fn child() {\n  fn leaf() {}\n }\n fn sibling() {}\n}\nfn other() {}\n";
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("tree-depth", "rs", source, None);
+            view.resize(width, 30);
+            window::focus_companion(&mut view, true, false);
+            assert_eq!(view.tree_levels.len(), 5);
+            for (command, count) in [
+                (Command::FoldLevel(1), 2),
+                (Command::FoldMoreLevels, 4),
+                (Command::FoldFewerLevels, 2),
+                (Command::FoldLevel(0), 5),
+            ] {
+                view.fold_depth(command);
+                window::reflect_contents_point(&mut view);
+                assert!(view.tree_focused());
+                assert_eq!(view.tree_levels.len(), count);
+                for entry in 0..count {
+                    let node = view.tree_projection.node(entry).unwrap();
+                    assert!(view.visible.row_of(view.outline[node].line).is_some());
+                }
+            }
+            view.set_child_folds(true);
+            assert_eq!(view.tree_levels.len(), 4);
+            view.set_child_folds(false);
+            assert_eq!(view.tree_levels.len(), 5);
+            view.set_fold(0, Some(true));
+            assert_eq!(view.tree_levels.len(), 2);
+            let mut canvas = Canvas::new(width, 30);
+            view.draw(&mut canvas).unwrap();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..5 {
+                    view.draw(&mut canvas).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
             fs::remove_file(path).unwrap();
         }
     }

@@ -28,30 +28,93 @@ pub(super) trait TreeEntries: OutlineLevels {
     }
 }
 
+pub(super) fn fold_depth_plan(
+    headings: &[(usize, usize)],
+    current: &crate::folds::Folds,
+    command: super::keymap::Command,
+) -> crate::folds::Folds {
+    use super::keymap::Command;
+    use crate::folds::{DepthText, Folds};
+    let deepest = headings.iter().map(|(_, level)| *level).max().unwrap_or(1);
+    let now = current.shown_depth(headings.iter().copied());
+    let shown = match command {
+        Command::FoldLevel(level) => usize::from(level),
+        Command::FoldMoreLevels => (now + 1).min(deepest),
+        Command::FoldFewerLevels => now.saturating_sub(1).max(1),
+        _ => return current.clone(),
+    };
+    if shown == 0 {
+        Folds::new()
+    } else {
+        Folds::to_depth(headings.iter().copied(), shown, DepthText::Shown)
+    }
+}
+
 /// A companion-only preamble row; contents outline indices stay unchanged.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 pub(super) struct TreeProjection {
     pub front_matter: Option<&'static str>,
+    visible: Option<Vec<usize>>,
 }
 impl TreeProjection {
     pub fn new(mode: &'static crate::mode::MajorMode, preamble: bool) -> Self {
         Self {
             front_matter: preamble.then(|| mode.outline_presentation().front_matter_label()),
+            visible: None,
         }
     }
-    pub fn count(self, nodes: usize) -> usize {
-        nodes + usize::from(self.front_matter.is_some())
+    /// Rebuild only when contents folds change; drawing and movement use
+    /// this dense projection without walking hidden descendants.
+    pub fn rebuild(
+        &mut self,
+        outline: &dyn OutlineLevels,
+        mut folded: impl FnMut(usize) -> bool,
+    ) -> bool {
+        let visible = self.visible.get_or_insert_with(Vec::new);
+        let mut written = 0;
+        let mut changed = false;
+        let mut hidden_below = None;
+        for node in 0..outline.entry_count() {
+            let level = outline.entry_level(node);
+            if hidden_below.is_some_and(|parent| level > parent) {
+                continue;
+            }
+            if let Some(slot) = visible.get_mut(written) {
+                changed |= *slot != node;
+                *slot = node;
+            } else {
+                changed = true;
+                visible.push(node);
+            }
+            written += 1;
+            hidden_below = folded(node).then_some(level);
+        }
+        changed |= visible.len() != written;
+        visible.truncate(written);
+        changed
     }
-    pub fn entry(self, node: usize) -> usize {
-        self.count(node)
+    pub fn count(&self, nodes: usize) -> usize {
+        self.visible.as_ref().map_or(nodes, Vec::len) + usize::from(self.front_matter.is_some())
     }
-    pub fn node(self, entry: usize) -> Option<usize> {
-        entry.checked_sub(usize::from(self.front_matter.is_some()))
+    pub fn entry(&self, node: usize) -> usize {
+        let row = self.visible.as_ref().map_or(node, |visible| {
+            visible
+                .partition_point(|candidate| *candidate <= node)
+                .saturating_sub(1)
+        });
+        row + usize::from(self.front_matter.is_some())
     }
-    pub fn label(self, entry: usize) -> Option<&'static str> {
+    pub fn node(&self, entry: usize) -> Option<usize> {
+        let row = entry.checked_sub(usize::from(self.front_matter.is_some()))?;
+        match &self.visible {
+            Some(visible) => visible.get(row).copied(),
+            None => Some(row),
+        }
+    }
+    pub fn label(&self, entry: usize) -> Option<&'static str> {
         (entry == 0).then_some(self.front_matter).flatten()
     }
-    pub fn write_label(self, entry: usize, text: &mut String) -> bool {
+    pub fn write_label(&self, entry: usize, text: &mut String) -> bool {
         let Some(label) = self.label(entry) else {
             return false;
         };

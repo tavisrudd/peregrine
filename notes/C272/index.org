@@ -1,0 +1,106 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C272
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: respect Alt-left/right and f fold keys while the tree pane is focused
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f931-f892-7f3a-bc3d-c351d536203f
+:ADDED: [2026-10-01 Thu 13:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 13:42]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C272 — Tree companion folding and focus keys
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f931-f891-7c36-a06b-05737bcf4517
+:ADDED: [2026-10-01 Thu 13:39]
+:END:
+
+Alt-left/right and fold-depth commands act on contents from the selected
+tree row while keeping tree focus. Tree presentation follows the same folds.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f931-f890-7851-9372-0609abed8cdd
+:ADDED: [2026-10-01 Thu 13:39]
+:END:
+
+Allowed paths: src/tui.rs, src/tui/window.rs, src/tui/outline_tree.rs,
+src/tui/keymap.rs, src/tui/help.rs, src/tui/source_view.rs, src/mode.rs,
+README.md, docs/context/drawing-and-input.org, docs/context/source-view.org,
+docs/context/navigation-and-pickers.org,
+docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+Gate: Alt-left/right and f bindings execute named fold commands from the
+companion, retain its keyboard focus and synchronize the tree with contents.
+Source modes, document modes and large staged documents use their existing
+fold operations. The first t opens without taking focus; q and - hide the
+focused companion; t accepts like Enter. Regression, terminal and retained
+comparison checks pass.
+
+* DONE Synchronized folding
+:PROPERTIES:
+:ID: org:01a0f931-f88f-7db4-aa88-ebe4bf84b66d
+:ADDED: [2026-10-01 Thu 13:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 14:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Route fold commands through the selected companion row to the existing
+contents fold behavior. Folded descendants disappear in both contents
+and the tree. The companion keeps keyboard focus during fold commands.
+Check key and M-x dispatch, search, focus, hiding and accepting after folds.
+
+Fold commands use the existing contents operations and a shared depth plan.
+The tree projection omits folded descendants, remaps hidden selections to
+their visible ancestor, and defers preparation during contents previews.
+Regression tests cover staged reflows, search and warm draws with no allocations.
+
+Workspace tests, clippy and formatting pass. Private terminal checks pass for
+Org, Markdown, Rust and large staged Org at 100 and 54 columns. Frame checks
+for scrolling, folding and jumps report no findings at either width.
+
+Retained comparison: =~/.cache/org-view/c25/ab/20261001T141132-c272-shared-folds/receipt.json=.
+Control is 34a5f671cfac; candidate is cf57b707b9ce-dirty-be61498d. Six rounds
+and six path layouts on CPU 19 use an A/A null, identical printed output and
+source-scroll parity. Instruction ratios 1.00004 and 1.00002 are within the
+layout spread; no material regression is observed. Phone cold-wheel frame
+misses are the same on all three arms.
+
+* TODO Companion focus keys
+:PROPERTIES:
+:ID: org:01a0f93d-9cb2-7721-9385-6381e452e44a
+:ADDED: [2026-10-01 Thu 13:52]
+:END:
+
+The first t from contents shows the companion and leaves keyboard focus
+in contents. A later t from contents focuses the already-open companion.
+At phone width, contents remains the visible window until tree focus is
+requested.
+
+In the focused tree, q hides the companion and returns to contents;
+- does the same. Neither command kills the contents buffer. In the tree,
+t behaves like Enter: accept the selected node and return to contents,
+keeping the companion open. Without tree movement, this round trip keeps
+contents point and viewport unchanged.
+
+These bindings belong to the tree keymap and use named commands. Check
+Org, Markdown and source modes at desktop and phone widths, including
+folded selections, search and pending background fold renders.
+

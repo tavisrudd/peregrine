@@ -589,8 +589,12 @@ depth is the deepest level shown, so a heading inside a folded subtree does
 not count. The deepest heading's level, or a digit deeper than it, shows
 everything like `f 0`; one more stops there, and one less stops at the top level. In a narrowed subtree its top
 heading is level 1, and headings outside it keep their folds. Pausing after
-`f` shows these keys. Source files keep their own symbol folds, which have no
-levels, so `f` is not bound there.
+`f` shows these keys. The tree companion accepts the same Alt-arrow and `f`
+commands, keeps keyboard focus, and hides descendants folded in contents.
+Its search also skips those hidden rows. Source trees use symbol nesting as
+their levels; a symbol at the boundary folds its whole contents. Source
+contents keeps its own keymap, while `M-x outline-show-levels`,
+`outline-show-more-levels` and `outline-show-fewer-levels` also work there.
 
 A resize, a file's first load and, in a file over 64 KiB, each fold or drawer
 change render the whole document in the background; a fold change shows the

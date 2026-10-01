@@ -549,6 +549,18 @@ impl Keymap {
             .unwrap();
         for (key, command) in [
             ("t", Command::ToggleTree),
+            ("M-<right>", Command::FoldChildren),
+            ("M-<left>", Command::UnfoldChildren),
+            ("f 0", Command::FoldLevel(0)),
+            ("f 1", Command::FoldLevel(1)),
+            ("f 2", Command::FoldLevel(2)),
+            ("f 3", Command::FoldLevel(3)),
+            ("f 4", Command::FoldLevel(4)),
+            ("f 5", Command::FoldLevel(5)),
+            ("f <right>", Command::FoldMoreLevels),
+            ("f <up>", Command::FoldMoreLevels),
+            ("f <left>", Command::FoldFewerLevels),
+            ("f <down>", Command::FoldFewerLevels),
             ("/", Command::IsearchForward),
             ("C-s", Command::IsearchForward),
             ("C-r", Command::IsearchReverse),
@@ -955,7 +967,7 @@ impl Command {
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
-            Self::FoldLevel(_) => "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open.",
+            Self::FoldLevel(_) => "Show the headings of levels 1 to the key's digit (1 to 5) with their text, and nothing deeper: a heading of that level shows its own text and hides its child headings (marked ↴); 1 shows the top level only. 0, or the deepest level or past it, shows everything: every heading and body open. In source buffers, symbol nesting supplies the levels and boundary symbols fold their whole contents.",
             Self::FoldMoreLevels => "Show one more headline level than now, with its text; the depth is the deepest level shown, so a deeper heading under a fold does not count. Reaching the deepest heading's level shows everything, every body open.",
             Self::FoldFewerLevels => "Show one headline level less than now, with the text of the levels still shown, down to the top level only (see core/outline-show-more-levels).",
             Self::NarrowToSubtree => "Narrow the window to the subtree at point: the heading or symbol and everything under it. From the tree, narrow to the selected entry.",
@@ -1224,6 +1236,17 @@ impl Command {
                 | Self::PageDown
                 | Self::HalfPageDown
                 | Self::HalfPageUp
+        )
+    }
+
+    pub(super) fn folds_contents(self) -> bool {
+        matches!(
+            self,
+            Self::FoldChildren
+                | Self::UnfoldChildren
+                | Self::FoldLevel(_)
+                | Self::FoldMoreLevels
+                | Self::FoldFewerLevels
         )
     }
 
@@ -1982,6 +2005,33 @@ mod tests {
             assert_eq!(
                 map.feed(KeyEvent::new(last.code, last.modifiers)),
                 Resolution::Command(Command::OpenMarkedBuffer)
+            );
+        }
+    }
+
+    #[test]
+    fn tree_mode_owns_fold_keys_without_a_contents_mode_binding() {
+        for (binding, command) in [
+            ("M-<right>", Command::FoldChildren),
+            ("M-<left>", Command::UnfoldChildren),
+            ("f 0", Command::FoldLevel(0)),
+            ("f 5", Command::FoldLevel(5)),
+            ("f <right>", Command::FoldMoreLevels),
+            ("f <down>", Command::FoldFewerLevels),
+        ] {
+            let mut map = Keymap::document_defaults();
+            map.set_modes(&crate::mode::FUNDAMENTAL_MODE, &[Mode::Tree], &[]);
+            let keys = kbd(binding).unwrap();
+            for key in &keys[..keys.len() - 1] {
+                assert_eq!(
+                    map.feed(KeyEvent::new(key.code, key.modifiers)),
+                    Resolution::Prefix
+                );
+            }
+            let key = keys.last().unwrap();
+            assert_eq!(
+                map.feed(KeyEvent::new(key.code, key.modifiers)),
+                Resolution::Command(command)
             );
         }
     }

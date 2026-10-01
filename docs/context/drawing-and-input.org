@@ -55,7 +55,14 @@ to anything that adds a per-row or per-frame loop.
   change this cue. Tree and paired contents use the normal selected-line
   face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
-  preview origins, accept and cancel. From contents, =t= shows or focuses the
+  preview origins, accept and cancel. Fold commands from the tree run the
+  existing contents operation while retaining companion keyboard focus.
+  =TreeProjection= maps visible tree rows to outline nodes, omitting descendants
+  of contents subtree or children folds; body-only folds keep child rows.
+  The shared =fold_depth_plan= computes depth changes for documents and source
+  symbols. Tree movement, mouse hits and search use the projected rows.
+  Projection and row caches update on fold changes, not during warm draws.
+ From contents, =t= shows or focuses the
   companion; from the tree it hides the companion. Tree heading rows and
   uncached search labels inherit the contents layout's keyword-marker setting;
   the shared renderer applies it, and the heading-display cache key invalidates
@@ -298,7 +305,8 @@ to anything that adds a per-row or per-frame loop.
     tree rows are rebuilt after outline, width, theme or heading-display
     invalidation; contents folds do not invalidate them. Counter regressions
     cover hidden companion restoration through bury/unbury and background
-    reflow, and zero tree-row builds during contents folds and reflow.
+    reflow, no row preparation while hidden, and zero warm-draw allocations
+    after fold projections change.
     =warm_companion_composition_does_not_allocate= also composes the pair,
     synchronizes selection and draws the divider at 100 and 160 columns,
     and paints the whole-window fallback at 54 columns, with zero allocations.

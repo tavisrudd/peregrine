@@ -631,6 +631,19 @@ pub(super) fn run_companion_mouse(view: &mut dyn CompanionView, binding: Compani
     }
 }
 
+/// A contents command may move point to an ancestor hidden by its new folds.
+/// Reflect that landing without previewing the old tree selection back into it.
+pub(super) fn reflect_contents_point(view: &mut dyn CompanionView) {
+    view.ensure_companion();
+    if let Some(entry) = view.contents_entry_or_first() {
+        if let Some(tree) = view.companion_mut() {
+            tree.cursor = entry;
+            tree.previewed = Some(entry);
+            tree.top = tree.top.min(entry);
+        }
+    }
+}
+
 pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
     if view.companion_suspended() || !view.companion().is_some_and(|tree| tree.shown) {
         return;

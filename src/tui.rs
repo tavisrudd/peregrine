@@ -1,7 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use crate::document::OutlineDocument;
-use crate::folds::{CycleEntry, DepthText, Fold, Folds, GlobalCycle};
+use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
 use crate::paths::{display_home_path, display_path};
@@ -481,6 +481,7 @@ struct TreeOutline {
     levels: Vec<usize>,
     state: Companion,
     generation: u64,
+    folded: Folds,
 }
 
 impl std::ops::Deref for TreeOutline {
@@ -565,7 +566,11 @@ impl TreeEntries for DocumentTreeLabels<'_> {
             crate::render::Decorations::Terminal,
             self.keyword_markers,
         );
-        strip_ansi(rendered.lines.first().map_or("", String::as_str)).into()
+        let mut text = strip_ansi(rendered.lines.first().map_or("", String::as_str));
+        if let Some(fold) = self.tree.folded.get(self.outline[node].offset) {
+            text.push_str(fold.mark());
+        }
+        text.into()
     }
 }
 impl TreeOutline {
@@ -1121,13 +1126,13 @@ impl window::CompanionView for App {
         (entry < tree.lines.len()).then(|| tree.label_end(entry))
     }
     fn contents_entry(&self) -> Option<usize> {
-        let projection = self.tree_cache.as_ref()?.projection;
+        let projection = &self.tree_cache.as_ref()?.projection;
         self.contents_outline_index()
             .map(|node| projection.entry(node))
             .or_else(|| projection.front_matter.map(|_| 0))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
-        let projection = self.tree_cache.as_ref()?.projection;
+        let projection = &self.tree_cache.as_ref()?.projection;
         let Some(entry) = projection.node(entry) else {
             self.widen_content();
             return (self.view.row_count() > 0).then_some(0);
@@ -1213,9 +1218,13 @@ impl buffer::StyledRows for App {
 
 impl buffer::PickerPanel for App {
     fn set_picker(&mut self, picker: Option<buffer::PickerRows>) {
+        let was_preview = self.picker_rows.is_some() && self.picker_contents_only;
         self.picker_rows = picker.map(|picker| picker.rows);
         self.picker_contents_only = picker.is_none_or(|picker| picker.contents_only);
         self.current_line_highlight.set_picker(picker);
+        if was_preview && picker.is_none() {
+            self.refresh_tree_cache();
+        }
     }
 }
 
@@ -1465,6 +1474,7 @@ fn build_tree_outline(
         levels,
         state: Companion::new(range_end),
         generation: 0,
+        folded: Folds::new(),
     }
 }
 
@@ -1758,25 +1768,39 @@ impl App {
     }
 
     fn build_tree(&self) -> TreeOutline {
-        let projection = outline_tree::TreeProjection::new(
+        let mut projection = outline_tree::TreeProjection::new(
             self.major_mode,
             self.source_line_base == 0 && self.outline.first().is_some_and(|item| item.offset > 0),
         );
-        let mut offsets = Vec::with_capacity(projection.count(self.outline.len()));
-        let mut levels = Vec::with_capacity(offsets.capacity());
-        if projection.front_matter.is_some() {
-            offsets.push(0);
-            levels.push(self.outline[0].level);
+        projection.rebuild(&self.outline, |node| {
+            matches!(
+                self.folded.get(self.outline[node].offset),
+                Some(crate::folds::Fold::Subtree | crate::folds::Fold::Children)
+            )
+        });
+        let count = projection.count(self.outline.len());
+        let mut offsets = Vec::with_capacity(count);
+        let mut levels = Vec::with_capacity(count);
+        for entry in 0..count {
+            match projection.node(entry) {
+                Some(node) => {
+                    offsets.push(self.outline[node].offset);
+                    levels.push(self.outline[node].level);
+                }
+                None => {
+                    offsets.push(0);
+                    levels.push(self.outline[0].level);
+                }
+            }
         }
-        offsets.extend(self.outline.iter().map(|item| item.offset));
-        levels.extend(self.outline.iter().map(|item| item.level));
         TreeOutline {
             projection,
             lines: TreeRows::default(),
             offsets,
             levels,
-            state: Companion::new(projection.count(self.outline.len())),
+            state: Companion::new(count),
             generation: self.outline_generation,
+            folded: self.folded.clone(),
         }
     }
 
@@ -1796,7 +1820,7 @@ impl App {
             Some(self.paragraph_layout.headings()),
         );
         let range = tree.top..(tree.top + height).min(tree.range_end);
-        let projection = tree.projection;
+        let projection = &tree.projection;
         tree.lines.prepare(range, |row, text| {
             if projection.write_label(row, text) {
                 return;
@@ -1813,6 +1837,11 @@ impl App {
             );
             if let Some(line) = rendered.lines.first() {
                 text.push_str(line);
+                if let Some(fold) = tree.folded.get(self.outline[node].offset) {
+                    text.push_str(faces::FOLD_MARKER.ansi);
+                    text.push_str(fold.mark());
+                    text.push_str("\x1b[0m");
+                }
             }
         });
     }
@@ -1904,9 +1933,9 @@ impl App {
         if self.picker_rows.is_some() && self.picker_contents_only {
             return;
         }
-        // Contents folds and reflow do not change the outline or its styled rows.
+        // Rebuild the projection only for changed outline data or contents folds.
         if let Some(tree) = &mut self.tree_cache {
-            if tree.generation == self.outline_generation {
+            if tree.generation == self.outline_generation && tree.folded == self.folded {
                 return;
             }
         } else {
@@ -1919,11 +1948,20 @@ impl App {
         tree.state.origin = previous.state.origin;
         tree.state.accepting = previous.state.accepting;
         tree.state.hide_after_accept = previous.state.hide_after_accept;
+        let previewed = previous
+            .state
+            .previewed
+            .and_then(|entry| previous.source_anchor(entry));
+        tree.state.previewed = previewed.map(|offset| {
+            tree.offsets
+                .partition_point(|candidate| *candidate <= offset)
+                .saturating_sub(1)
+        });
         tree.cursor = selected
             .and_then(|offset| {
                 tree.offsets
-                    .iter()
-                    .position(|candidate| *candidate == offset)
+                    .partition_point(|candidate| *candidate <= offset)
+                    .checked_sub(1)
             })
             .unwrap_or(0);
         tree.top = tree
@@ -2898,6 +2936,7 @@ impl App {
             next.outline_generation = self.outline_generation;
             next.tree_cache = self.tree_cache.take();
             next.tree_visible = self.tree_visible;
+            next.refresh_tree_cache();
         } else if self.tree_cache.is_some() && !self.tree_only() {
             // A partial buffer became complete while its tree was hidden.
             let previous = self.tree_cache.as_ref().unwrap();
@@ -4025,7 +4064,7 @@ impl App {
     }
 
     /// The buffer's folds after a fold depth command (`f <digit>`,
-    /// `f <arrow>`): [`Folds::to_depth`] with [`DepthText::Shown`] over the
+    /// `f <arrow>`): [`Folds::to_depth`] with [`crate::folds::DepthText::Shown`] over the
     /// headings of the whole buffer, or of the narrowed subtree, whose top
     /// heading is level 1. `FoldLevel(n)` shows levels 1 to `n` with their
     /// text, and nothing deeper; `FoldLevel(0)`, or the deepest level or
@@ -4038,19 +4077,7 @@ impl App {
     /// folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let headings = self.narrowed_levels()?;
-        let deepest = headings.iter().map(|(_, level)| *level).max().unwrap_or(1);
-        let now = self.folded.shown_depth(headings.iter().copied());
-        let shown = match command {
-            ViewCommand::FoldLevel(level) => usize::from(level),
-            ViewCommand::FoldMoreLevels => (now + 1).min(deepest),
-            ViewCommand::FoldFewerLevels => now.saturating_sub(1).max(1),
-            _ => return Ok(self.folded.clone()),
-        };
-        let folds = if shown > 0 {
-            Folds::to_depth(headings.iter().copied(), shown, DepthText::Shown)
-        } else {
-            Folds::new()
-        };
+        let folds = outline_tree::fold_depth_plan(&headings, &self.folded, command);
         let mut folded = self.with_folds_of(&headings, &folds);
         if folds.is_empty() {
             // Everything shows, as Org's `org-fold-show-all`: list items,
@@ -7588,6 +7615,13 @@ impl WheelRamp {
     }
 }
 
+fn window_companion(nav: &mut Navigation) -> &mut dyn window::CompanionView {
+    match &mut nav.source_view {
+        Some(view) => view,
+        None => &mut nav.app,
+    }
+}
+
 /// Movement in the window: its buffer's view.
 fn window_motion(nav: &mut Navigation) -> &mut dyn PointMotion {
     match &mut nav.source_view {
@@ -8600,11 +8634,11 @@ fn run_search_stage(nav: &mut Navigation, input_waiting: bool) -> bool {
 
 /// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
 /// buffer's fold depth (see [`App::depth_folds`]). A large buffer stages
-/// the change like the other fold commands. A source view keeps its own
-/// symbol folds, which have no levels.
+/// the change like the other fold commands. Source symbol nesting supplies
+/// levels to the shared plan; boundary symbols fold their whole contents.
 fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
-    if nav.source_view.is_some() {
-        nav.echo("Fold levels need an Org or Markdown outline".to_owned());
+    if let Some(view) = nav.source_view.as_mut() {
+        view.fold_depth(command);
     } else {
         match nav.app.depth_folds(command) {
             Ok(folded) => match nav
@@ -8695,6 +8729,10 @@ fn run_visibility_command(
         nav.stage_wait = Some(command);
         return None;
     }
+    let companion = command.folds_contents() && window_companion(nav).tree_focused();
+    if companion {
+        window_companion(nav).set_tree_focus(false);
+    }
     match command {
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
             run_fold_depth(nav, command);
@@ -8703,7 +8741,28 @@ fn run_visibility_command(
         ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
             run_narrowing(nav, startup, target, command, screen);
         }
-        _ => return palette_event(command),
+        _ => {
+            let event = palette_event(command);
+            if !companion {
+                return event;
+            }
+            if let Some(event) = event {
+                if let Some(view) = nav.source_view.as_mut() {
+                    view.handle(event);
+                } else if let Event::Key(key) = event {
+                    if let Some(change) = nav.app.viewport_change(key) {
+                        stage_view_change(nav, change);
+                    } else {
+                        nav.app.key(key);
+                    }
+                }
+            }
+        }
+    }
+    if companion {
+        let view = window_companion(nav);
+        window::reflect_contents_point(view);
+        view.set_tree_focus(true);
     }
     None
 }
@@ -10248,7 +10307,10 @@ fn run_core(
                     // carries out (`RET`, `d`) goes on as its key otherwise.
                     KeyResolution::Command(command)
                         if command.changes_visibility()
-                            && (nav.staging() || !command.passes_key_through()) =>
+                            && (nav.staging()
+                                || !command.passes_key_through()
+                                || command.folds_contents()
+                                    && window_companion(&mut nav).tree_focused()) =>
                     {
                         if let Some(key) = run_visibility_command(
                             &mut nav,
@@ -13352,10 +13414,12 @@ mod tests {
         app.reflow(80, 24);
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap();
-        assert_eq!(tree.lines.len(), 5);
+        assert_eq!(tree.lines.len(), 2);
         assert!(tree.lines.iter().all(|line| !line.contains("[org:")));
         assert!(tree.lines.iter().all(|line| !line.contains("body.")));
 
+        app.folded.remove(&root_offset);
+        app.reflow(80, 24);
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         narrowing_command(&mut app, ViewCommand::NarrowToSubtreeToggle);
         assert!(!app.tree_only());
@@ -14923,6 +14987,112 @@ mod tests {
     }
 
     #[test]
+    fn companion_fold_commands_project_contents_visibility_and_keep_focus() {
+        use super::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+        for width in [100, 54] {
+            for (name, raw) in [
+                ("fold.org", "* Root\nbody\n** Child\nbody\n*** Leaf\nbody\n** Sibling\nbody\n* Other\nbody\n"),
+                ("fold.md", "# Root\nbody\n## Child\nbody\n### Leaf\nbody\n## Sibling\nbody\n# Other\nbody\n"),
+            ] {
+                let path = Path::new(name);
+                let document = crate::document::OutlineDocument::from_source(crate::mode::mode_for(path), raw, path);
+                let app = App::from_document(&document, path, width, 30);
+                let mut nav = Navigation::new(app, None, false, path.to_owned());
+                nav.app.enter_tree();
+                let screen = ScreenSize { width, height: 30 };
+                for (command, count) in [
+                    (ViewCommand::FoldChildren, 4),
+                    (ViewCommand::UnfoldChildren, 5),
+                    (ViewCommand::FoldLevel(1), 2),
+                    (ViewCommand::FoldMoreLevels, 4),
+                    (ViewCommand::FoldFewerLevels, 2),
+                    (ViewCommand::FoldLevel(0), 5),
+                ] {
+                    assert!(run_visibility_command(&mut nav, &document, None, command, screen).is_none());
+                    assert!(nav.app.tree_only());
+                    assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, count);
+                    assert_eq!(nav.app.view.headings.len(), count);
+                    let mut canvas = super::Canvas::new(width, 30);
+                    nav.app.draw(&mut canvas).unwrap();
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        for _ in 0..5 { nav.app.draw(&mut canvas).unwrap(); }
+                    });
+                    assert_eq!(allocations, 0);
+                }
+                nav.app.tree_cache.as_mut().unwrap().cursor = 2;
+                window::synchronize_companion(&mut nav.app);
+                assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Leaf");
+                run_visibility_command(&mut nav, &document, None, ViewCommand::FoldLevel(1), screen);
+                window::synchronize_companion(&mut nav.app);
+                assert_eq!(nav.app.tree_cache.as_ref().unwrap().cursor, 0);
+                assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, 2);
+                assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Root");
+                nav.app.set_tree_search(Some(super::TreeSearch { query: "Leaf".to_owned(), input_cursor: 4, matches: Vec::new(), selected: 0, origin_cursor: 0, origin_top: 0, direction: 1 }));
+                nav.app.refresh_tree_search();
+                assert!(nav.app.tree_search().unwrap().matches.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn staged_companion_folds_adopt_the_new_projection() {
+        use super::{navigation::Navigation, run_visibility_command, window, ScreenSize};
+        let raw = format!(
+            "* Root\n{}** Child\nbody\n*** Leaf\nbody\n* Other\nbody\n",
+            "long body text\n".repeat(6000)
+        );
+        let path = Path::new("large-fold.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+        for width in [100, 54] {
+            let app = App::from_document(&document, path, width, 30);
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            nav.app.enter_tree();
+            let screen = ScreenSize { width, height: 30 };
+            for (command, count) in [
+                (ViewCommand::FoldChildren, 3),
+                (ViewCommand::UnfoldChildren, 4),
+                (ViewCommand::FoldLevel(1), 2),
+                (ViewCommand::FoldLevel(0), 4),
+            ] {
+                run_visibility_command(&mut nav, &document, None, command, screen);
+                if let Some(stage) = nav.stage_rx.take() {
+                    nav.app.adopt_stage(stage.recv().unwrap());
+                }
+                window::synchronize_companion(&mut nav.app);
+                assert!(nav.app.tree_only());
+                assert_eq!(nav.app.tree_cache.as_ref().unwrap().range_end, count);
+                assert_eq!(nav.app.view.headings.len(), count);
+            }
+        }
+    }
+
+    #[test]
+    fn companion_fold_projection_waits_until_contents_preview_ends() {
+        use super::buffer::{PickerPanel, PickerRows};
+        let mut app = App::new(
+            "* Root\nbody\n** Child\nbody\n* Other\nbody\n",
+            Path::new("preview-fold.org"),
+            100,
+            30,
+        );
+        app.enter_tree();
+        app.set_picker(Some(PickerRows {
+            contents_only: true,
+            rows: 10,
+            current_line: false,
+        }));
+        let before = app.tree_cache.as_ref().unwrap().lines.builds;
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(100, 30);
+        assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 3);
+        assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, before);
+        app.set_picker(None);
+        assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 2);
+        assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, 0);
+    }
+
+    #[test]
     fn companion_rows_survive_contents_folds_reflow_and_hidden_bury() {
         use super::navigation::{Buffer, BufferList, DocumentBuffer};
         for width in [100, 54] {
@@ -14943,12 +15113,12 @@ mod tests {
                 tree.lines[100].is_empty(),
                 "offscreen rows are not rendered"
             );
-            let before = tree.lines.builds;
             app.cancel_tree();
             app.folded.insert(app.outline[0].offset);
             app.reflow(width, 30);
             app.reflow(width.saturating_sub(5), 30);
-            assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, before);
+            assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, 0);
+            assert_eq!(app.tree_cache.as_ref().unwrap().levels.len(), 239);
             let tree = app.tree_cache.as_mut().unwrap();
             tree.cursor = 82;
             tree.top = 75;
@@ -14977,7 +15147,7 @@ mod tests {
                 (82, 75, 80, 90)
             );
             assert!(app.folded.contains(&app.outline[0].offset));
-            assert_eq!(tree.lines.builds, before);
+            assert_eq!(tree.lines.builds, 0);
         }
     }
 
@@ -15163,8 +15333,10 @@ mod tests {
             100,
             30,
         );
+        let held_tree = app.build_tree();
         app.folded.insert(app.outline[0].offset);
         app.reflow(100, 30);
+        app.tree_cache = Some(held_tree);
         app.enter_tree();
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let mut canvas = super::Canvas::new(100, 30);
@@ -15315,8 +15487,10 @@ mod tests {
                 100,
                 30,
             );
+            let held_tree = app.build_tree();
             app.folded.insert(app.outline[0].offset);
             app.reflow(100, 30);
+            app.tree_cache = Some(held_tree);
             let origin = app.current_mark().unwrap();
             let mut nav = Navigation::new(app, None, false, path.to_owned());
             nav.app
