@@ -92,3 +92,9 @@ candidate =d53859b41235-dirty-86a9f68b= (SHA256
 Six interleaved rounds, six layouts and six scroll rounds include an A/A null.
 Output and scroll parity pass, counters are fully enabled, and instruction
 ratios are 1.00000 at the reported precision. No candidate frame misses occur.
+
+User decision: visibility follows the point restoration model. The buffer
+remembers its last active value; windows retain independent values and their
+buffer histories restore them. The current single-window prototype stores it
+on the buffer. This refines the previously deferred ownership question in
+[[file-rev:4cd5be3:docs/window-and-position-plan-2026-09-28.org::decision-companion-panel-visibility][the panel visibility decision]].

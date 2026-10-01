@@ -239,13 +239,19 @@ Zoom is per window, including when two windows display the same buffer.
   knowledge of trees. A tree uses its own buffer, window and mode, and gets
   outline data through the contents buffer's capabilities; synchronization
   of selection preview and focus belongs to the layer above the contents.
-- <<decision-companion-panel-visibility>> Companion visibility belongs to the
-  open buffer in the current prototype (decided 2026-10-01). Minibuffer menus
-  and prompts, including =M-x= and =g m=, retain it when the buffer does not
-  change. Same-buffer mark previews use its existing view. Fast previews of
-  another buffer suspend companion preparation and drawing. Once several
-  real windows can show one buffer, decide separately whether visibility
-  belongs to the buffer or each window; this prototype does not settle it.
+- <<decision-companion-panel-visibility>> Companion visibility follows the
+  point restoration model (decided 2026-10-01). A buffer remembers its last
+  active visibility. Each window showing it can retain its own visibility;
+  selecting that window makes its visibility the buffer's active value.
+  A window's buffer history saves visibility alongside point and viewport,
+  restoring its previous view when that buffer returns. A new view without
+  history starts from the buffer's remembered value. The single-window UX
+  prototype stores visibility on the open buffer; independent window copies
+  and history entries belong to the generic window/buffer extraction.
+  Minibuffer menus and prompts, including =M-x= and =g m=, retain visibility
+  when the buffer does not change. Same-buffer mark previews use its existing
+  view. Fast previews of another buffer suspend companion preparation and
+  drawing without changing that buffer's saved visibility.
 - <<decision-companion-focus-cue>> A contents window owns its companion
   relationship, an addition to the Emacs object model (clarified 2026-10-01).
   The companion has its own window, buffer and mode, but belongs visually
@@ -254,8 +260,8 @@ Zoom is per window, including when two windows display the same buffer.
   header's background indicates tree focus. Future independent splits have
   their own modelines, active/inactive modeline faces and dimmed inactive
   current-line highlights. The current UX prototype retains companion state
-  with the buffer; production window ownership remains part of the generic
-  object-model extraction.
+  with the buffer; window-local visibility and history follow
+  [[decision-companion-panel-visibility]] in the generic object-model extraction.
 - <<decision-tree-summoned>> The tree is hidden until =t= summons it
   (decided 2026-09-30). From contents, =t= shows or focuses the tree; from
   the tree, =t= hides it while keeping the previewed position. Window outline
