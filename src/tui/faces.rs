@@ -363,7 +363,11 @@ faces! {
     /// The breadcrumb header band.
     HEADER "header-line" = bg(17, 17, 17);
     /// A companion header while its window has keyboard focus.
-    HEADER_ACTIVE "header-line-active" = bg(40, 48, 64);
+    HEADER_ACTIVE "header-line-active" = attrs(Face::BOLD);
+    /// The selected companion row while its window has keyboard focus.
+    OUTLINE_SELECTED_ACTIVE "outline-selected-active" = attrs(Face::BOLD | Face::UNDERLINE);
+    /// The text of an outline companion without keyboard focus.
+    OUTLINE_INACTIVE "outline-inactive" = attrs(Face::DIM);
     /// The companion preamble entry, distinct from outline nodes.
     OUTLINE_FRONT_MATTER "outline-front-matter" = fg(160, 160, 170).with(Face::ITALIC);
     /// The separator between breadcrumbs.

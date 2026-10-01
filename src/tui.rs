@@ -5311,6 +5311,7 @@ impl App {
                             width: content_width,
                         },
                         tree_search,
+                        self.tree_visible,
                     );
                 }
             } else {
@@ -15323,14 +15324,10 @@ mod tests {
                             frame.row_text(tree.header.y)[..tree.header.width].trim(),
                             "Outline"
                         );
-                        assert_eq!(
-                            cell_background(&frame, tree.header.y, 1),
-                            if focused {
-                                faces::HEADER_ACTIVE.bg
-                            } else {
-                                faces::HEADER.bg
-                            }
-                        );
+                        assert_eq!(cell_background(&frame, tree.header.y, 1), faces::HEADER.bg);
+                        let header_attrs = frame.row(tree.header.y)[1].attrs;
+                        assert_eq!(header_attrs & ov_render::Face::BOLD != 0, focused);
+                        assert_eq!(header_attrs & ov_render::Face::DIM != 0, !focused);
                         let state = app.companion().unwrap();
                         assert_eq!(
                             cell_background(&frame, tree.body.y + state.cursor - state.top, 1),
@@ -15346,7 +15343,7 @@ mod tests {
                         );
                     } else if focused {
                         assert_eq!(frame.row_text(0).trim(), "Outline");
-                        assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+                        assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
                         assert_eq!(cell_background(&frame, 1, 1), faces::SELECTED_LINE.bg);
                     }
                 }
@@ -15359,7 +15356,8 @@ mod tests {
                 app.pointer_window(None);
                 frame.begin_frame(width, 30);
                 app.draw(&mut frame).unwrap();
-                assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+                assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
+                assert_ne!(frame.row(0)[1].attrs & ov_render::Face::BOLD, 0);
             }
         }
     }

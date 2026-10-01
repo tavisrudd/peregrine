@@ -507,7 +507,9 @@ Text before the first outline node has a selectable `Front Matter` entry in the
 companion. It has an italic face and no bullet. In source files, a position between
 symbols selects the following symbol; Org and Markdown retain section containment.
 
-The companion has an `Outline` header whose background indicates tree focus.
+The companion has an `Outline` header with a fixed background: its text is bold
+while focused and dim otherwise. The focused selected tree row is bold and
+underlined; inactive tree rows are dim.
 Its selected line and the contents selected line keep the same backgrounds as focus
 moves between them; they share one modeline. Each visible contents window keeps its
 outline header. While the tree has focus, `/`,
@@ -1185,7 +1187,9 @@ buffer on screen again; `--print` follows it too.
 | `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
 | `header-line`                   | on #111111              | The breadcrumb header band.                                           |
-| `header-line-active`            | on #283040              | A companion header while its window has keyboard focus.                      |
+| `header-line-active`            | bold                    | A companion header while its window has keyboard focus.                      |
+| `outline-selected-active`      | bold underline          | The selected companion row while its window has keyboard focus.       |
+| `outline-inactive`             | dim                     | The text of an outline companion without keyboard focus.              |
 | `outline-front-matter`         | #a0a0aa (italic)        | The companion preamble entry, distinct from outline nodes.             |
 | `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
 | `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |

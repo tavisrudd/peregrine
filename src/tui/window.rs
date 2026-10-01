@@ -412,11 +412,12 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
     let face = if selected {
         &faces::HEADER_ACTIVE
     } else {
-        &faces::HEADER
+        &faces::OUTLINE_INACTIVE
     };
     let mut region = canvas.region(rect);
-    region.text(0, 0, "Outline", rect.width);
-    region.patch(0, 0, rect.width, super::canvas::Patch::face(face));
+    let painted = region.text(0, 0, "Outline", rect.width);
+    region.patch(0, 0, rect.width, super::canvas::Patch::face(&faces::HEADER));
+    region.patch(0, 0, painted, super::canvas::Patch::face(face));
 }
 
 /// The mode answers where an outline entry lands. Movement, synchronization,

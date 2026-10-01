@@ -1,6 +1,7 @@
 //! One outline tree controller, over the entries a buffer exposes.
-use super::canvas::RowCanvas;
+use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
+use super::faces;
 use super::motion::{
     MotionOptions, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle, WindowRows,
 };
@@ -281,6 +282,7 @@ impl OutlineTree {
         canvas: &mut impl RowCanvas,
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
+        focused: bool,
     ) {
         let TreeViewport {
             body_start,
@@ -295,13 +297,23 @@ impl OutlineTree {
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;
             let text = entries.styled_row(row);
-            canvas.text_mapped(y, 0, text, width);
+            let painted = canvas.text_mapped(y, 0, text, width);
             let selected = row == self.cursor;
             if let Some(matcher) = &matcher {
                 canvas.patch_chars(y, &matcher.ranges(&strip_ansi(text)), match_patch(selected));
             }
             if selected {
                 line.draw(canvas, y, width);
+            }
+            let face = if !focused {
+                Some(&faces::OUTLINE_INACTIVE)
+            } else if selected {
+                Some(&faces::OUTLINE_SELECTED_ACTIVE)
+            } else {
+                None
+            };
+            if let Some(face) = face {
+                canvas.patch(y, 0, painted, Patch::face(face));
             }
         }
     }
@@ -547,6 +559,77 @@ mod tests {
             assert_eq!(rows[3], "heading");
         }
         assert_eq!(rendered, 25, "the identical configuration reused five rows");
+    }
+
+    #[test]
+    fn focus_attributes_preserve_colors_and_do_not_allocate() {
+        use super::super::{canvas::Rect, current_line::cell_background};
+        use ov_render::Face;
+        struct Entries;
+        impl OutlineLevels for Entries {
+            fn entry_count(&self) -> usize {
+                2
+            }
+            fn entry_level(&self, _: usize) -> usize {
+                0
+            }
+        }
+        impl TreeEntries for Entries {
+            fn styled_row(&self, row: usize) -> &str {
+                if row == 0 {
+                    "\x1b[38;2;81;175;239mSelected\x1b[0m"
+                } else {
+                    "Other"
+                }
+            }
+            fn source_anchor(&self, row: usize) -> Option<usize> {
+                Some(row)
+            }
+        }
+        for width in [30, 54] {
+            let tree = OutlineTree::new(2);
+            let mut canvas = Canvas::new(width + 2, 4);
+            let viewport = TreeViewport {
+                body_start: 0,
+                height: 2,
+                width,
+            };
+            let mut selected_fg = None;
+            let mut paint = |focused| {
+                canvas.begin_frame(width + 2, 4);
+                tree.draw(
+                    &Entries,
+                    &mut canvas.region(Rect {
+                        x: 1,
+                        y: 1,
+                        width,
+                        height: 2,
+                    }),
+                    viewport,
+                    None,
+                    focused,
+                );
+                let selected = canvas.row(1)[1];
+                let other = canvas.row(2)[1];
+                assert_eq!(selected.attrs & Face::BOLD != 0, focused);
+                assert_eq!(selected.attrs & Face::UNDERLINE != 0, focused);
+                assert_eq!(selected.attrs & Face::DIM != 0, !focused);
+                assert_eq!(other.attrs & Face::DIM != 0, !focused);
+                assert_eq!(other.attrs & (Face::BOLD | Face::UNDERLINE), 0);
+                assert_eq!(cell_background(&canvas, 1, 1), faces::SELECTED_LINE.bg);
+                assert_eq!(*selected_fg.get_or_insert(selected.fg), selected.fg);
+                assert_eq!(canvas.row(1)[0].attrs, 0, "patch stays inside its pane");
+                assert_eq!(canvas.row(1)[width + 1].attrs, 0);
+            };
+            paint(true);
+            paint(false);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for focused in [true, false, true, false] {
+                    paint(focused);
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
     }
 
     #[test]

@@ -3317,6 +3317,7 @@ impl SourceView {
                     width: content_width,
                 },
                 tree_search,
+                self.tree_visible,
             );
             if let Some(search) = tree_search {
                 let panel = layout.panel.rows();
@@ -4296,14 +4297,10 @@ mod tests {
                 view.draw(&mut frame).unwrap();
                 let layout = view.frame_layout();
                 if let Some(tree) = layout.companion {
-                    assert_eq!(
-                        cell_background(&frame, tree.header.y, 1),
-                        if focused {
-                            faces::HEADER_ACTIVE.bg
-                        } else {
-                            faces::HEADER.bg
-                        }
-                    );
+                    assert_eq!(cell_background(&frame, tree.header.y, 1), faces::HEADER.bg);
+                    let header_attrs = frame.row(tree.header.y)[1].attrs;
+                    assert_eq!(header_attrs & ov_render::Face::BOLD != 0, focused);
+                    assert_eq!(header_attrs & ov_render::Face::DIM != 0, !focused);
                     assert_eq!(
                         cell_background(&frame, tree.body.y + view.tree.cursor - view.tree.top, 1),
                         faces::SELECTED_LINE.bg
@@ -4315,7 +4312,7 @@ mod tests {
                     );
                 } else if focused {
                     assert_eq!(frame.row_text(0).trim(), "Outline");
-                    assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+                    assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
                     assert_eq!(cell_background(&frame, 1, 1), faces::SELECTED_LINE.bg);
                 }
             }
@@ -4328,7 +4325,7 @@ mod tests {
             view.pointer_window(None);
             frame.begin_frame(width, 30);
             view.draw(&mut frame).unwrap();
-            assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+            assert_eq!(cell_background(&frame, 0, 1), faces::HEADER.bg);
             std::fs::remove_file(path).unwrap();
         }
     }

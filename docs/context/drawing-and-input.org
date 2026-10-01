@@ -45,8 +45,12 @@ to anything that adds a per-row or per-frame loop.
   the single-window geometry. =WindowPaint= supplies one leaf painter;
   =draw_windows= composes tree and contents with one shared modeline and a
   =vertical-border= divider. A companion has a one-row =Outline= header,
-  painted by the shared compositor with =header-line-active= while it has
-  keyboard focus and =header-line= otherwise. Pointer targeting does not
+  painted by the shared compositor with the fixed =header-line= background.
+  Its text uses bold =header-line-active= while focused and DIM
+  =outline-inactive= otherwise. The shared tree painter takes explicit
+  keyboard focus: =outline-selected-active= makes the selected text bold and
+  underlined, while =outline-inactive= dims inactive tree text. Attribute
+  patches use the clipped row canvas without a color transformation. Pointer targeting does not
   change this cue. Tree and paired contents use the normal selected-line
   face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
