@@ -2258,8 +2258,17 @@
       "last": 262,
       "purpose": "Companion header focus cue",
       "sequence": 251
+    },
+    {
+      "count": 1,
+      "first": 263,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 263,
+      "purpose": "Front matter and source outline gaps",
+      "sequence": 252
     }
   ],
-  "next_id": 263,
+  "next_id": 264,
   "schema": "codex-task-id-allocations-v1"
 }
