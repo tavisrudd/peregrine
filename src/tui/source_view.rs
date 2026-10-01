@@ -606,6 +606,7 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
 }
 
 struct Request {
+    epoch: usize,
     /// Chunks the view needs, most urgent first. A newer request replaces
     /// the worker's queue.
     chunks: Vec<usize>,
@@ -624,13 +625,14 @@ enum HighlightResult {
     /// request that asked for them, so the view keeps every chunk it
     /// receives in its current colours.
     Chunk {
+        epoch: usize,
         chunk: usize,
         visible: Option<Vec<usize>>,
         rows: Result<Vec<String>, String>,
         typed: Option<SyntaxChunk>,
         syntax_theme: Option<SyntaxTheme>,
     },
-    FullComplete(Result<(), String>, Option<SyntaxTheme>),
+    FullComplete(Result<(), String>, Option<SyntaxTheme>, usize),
 }
 
 /// Whether a file gets the whole-file syntax pass: a file of at most 512
@@ -642,6 +644,8 @@ fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> 
 /// What the highlight worker needs to know about one file.
 #[derive(Clone)]
 struct WorkerSetup {
+    #[cfg(test)]
+    parsed_lines: Arc<std::sync::atomic::AtomicUsize>,
     source: Arc<Vec<u8>>,
     path: PathBuf,
     total: usize,
@@ -689,6 +693,8 @@ fn highlight_worker(
     results: mpsc::Sender<HighlightResult>,
 ) {
     let WorkerSetup {
+        #[cfg(test)]
+        parsed_lines,
         source,
         path,
         total,
@@ -699,6 +705,7 @@ fn highlight_worker(
         syntax,
         mut syntax_theme,
     } = setup;
+    let mut epoch = 0;
     let chunk_count = total.div_ceil(CHUNK);
     if let Some(rows) = delta_rows {
         // Delta's rows carry delta's colours whatever the syntax theme.
@@ -706,6 +713,7 @@ fn highlight_worker(
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
             }
+            epoch = request.epoch;
             let mut visible = request.visible.map(Vec::into_iter);
             for chunk in request.chunks {
                 let visible = visible.as_mut().and_then(Iterator::next);
@@ -716,6 +724,7 @@ fn highlight_worker(
                     .cloned()
                     .collect();
                 let message = HighlightResult::Chunk {
+                    epoch,
                     chunk,
                     visible,
                     rows: Ok(rows),
@@ -761,6 +770,8 @@ fn highlight_worker(
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
             }
+            let epoch_changed = epoch != request.epoch;
+            epoch = request.epoch;
             if request.syntax_theme != syntax_theme {
                 // New colours over the same parse: every checkpoint stays.
                 syntax_theme = request.syntax_theme;
@@ -770,8 +781,9 @@ fn highlight_worker(
                 full_next = if pass_enabled { 0 } else { chunk_count };
                 full_reported = !pass_enabled;
             }
-            let changed_scope =
-                viewport_only != request.visible.is_some() || pass_enabled != request.full_pass;
+            let changed_scope = epoch_changed
+                || viewport_only != request.visible.is_some()
+                || pass_enabled != request.full_pass;
             viewport_only = request.visible.is_some();
             pass_enabled = full_eligible && request.full_pass && !viewport_only;
             if changed_scope {
@@ -797,6 +809,7 @@ fn highlight_worker(
             let error = broken.clone().unwrap_or_default();
             for work in queue.drain(..).rev() {
                 let message = HighlightResult::Chunk {
+                    epoch,
                     chunk: work.chunk,
                     visible: work.visible,
                     rows: Err(error.clone()),
@@ -809,7 +822,11 @@ fn highlight_worker(
             }
             if !full_reported {
                 full_reported = true;
-                let _ = results.send(HighlightResult::FullComplete(Err(error), syntax_theme));
+                let _ = results.send(HighlightResult::FullComplete(
+                    Err(error),
+                    syntax_theme,
+                    epoch,
+                ));
             }
             continue;
         };
@@ -846,7 +863,7 @@ fn highlight_worker(
                         None => Ok(()),
                     };
                     if results
-                        .send(HighlightResult::FullComplete(result, syntax_theme))
+                        .send(HighlightResult::FullComplete(result, syntax_theme, epoch))
                         .is_err()
                     {
                         return;
@@ -866,11 +883,14 @@ fn highlight_worker(
             }))
             .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned()))
         };
+        #[cfg(test)]
+        parsed_lines.store(active.parsed_lines(), std::sync::atomic::Ordering::Relaxed);
         if full_next == chunk && emit {
             full_next += 1;
         }
         let message = match outcome {
             Ok(Some(highlighted)) => HighlightResult::Chunk {
+                epoch,
                 chunk,
                 visible: work.visible,
                 rows: Ok(highlighted.rows),
@@ -887,6 +907,7 @@ fn highlight_worker(
                     // turn), and never retry this chunk.
                     for waiting in queue.drain(..).rev() {
                         let message = HighlightResult::Chunk {
+                            epoch,
                             chunk: waiting.chunk,
                             visible: waiting.visible,
                             rows: Err(error.clone()),
@@ -903,6 +924,7 @@ fn highlight_worker(
                     }
                 }
                 HighlightResult::Chunk {
+                    epoch,
                     chunk,
                     visible: work.visible,
                     rows: Err(error),
@@ -1022,15 +1044,16 @@ pub(super) struct SourceView {
     /// handles them.
     #[cfg(test)]
     held_results: std::collections::VecDeque<HighlightResult>,
-    /// What a highlight worker needs, kept to start a new one when a buried
-    /// view is shown again.
+    /// The buffer's syntax configuration and current demand scope.
     worker_setup: Box<WorkerSetup>,
     /// The theme generation the view was last restyled for (see
     /// [`Self::restyle`]).
     theme_generation: u64,
-    /// A highlight worker is running for this view.
+    /// The worker is active rather than parked for a buried view.
     highlighting: bool,
+    highlight_epoch: usize,
     /// Held by the running worker too, so tests can count live workers.
+    #[cfg(test)]
     worker_token: Arc<()>,
     error: Option<String>,
     /// The last poll stopped at its result limit with results still queued.
@@ -1184,14 +1207,22 @@ impl SourceView {
         self.modified
     }
 
-    /// Stop highlighting while the view is buried: the worker's request
-    /// channel closes, so it exits and frees its syntax assets, and the
-    /// highlighted rows go. [`Self::resume_highlighting`] starts again.
+    /// Park the buffer's worker while buried. Syntect's parser state is
+    /// thread-affine, so the worker retains it while waiting for requests.
+    /// Drop highlighted rows; dropping the buffer closes the channel and
+    /// releases both the parked worker and its bounded checkpoints.
     pub(super) fn suspend_highlighting(&mut self) {
-        // Replacing both ends drops this view's sender and receiver.
-        self.request = mpsc::channel().0;
-        self.result = mpsc::channel().1;
         self.highlighting = false;
+        self.highlight_epoch = self.highlight_epoch.wrapping_add(1);
+        // An empty viewport request cancels queued chunks and the idle full
+        // pass at the next chunk boundary, then the worker blocks on recv.
+        let _ = self.request.send(Request {
+            epoch: self.highlight_epoch,
+            chunks: Vec::new(),
+            visible: Some(Vec::new()),
+            full_pass: false,
+            syntax_theme: self.worker_setup.syntax_theme,
+        });
         self.cache = HashMap::new();
         self.partial.clear();
         self.typed_cache = HashMap::new();
@@ -1202,32 +1233,15 @@ impl SourceView {
         self.fully_cached = false;
     }
 
-    /// Start a highlight worker for a view shown again, and request the
-    /// rows on screen. Returns whether a worker is running.
+    /// Wake the existing worker for a view shown again and request its rows.
     pub(super) fn resume_highlighting(&mut self) -> bool {
-        if self.highlighting {
-            return true;
+        if !self.highlighting {
+            self.highlighting = true;
+            self.worker_setup.viewport_only = true;
+            self.pending.clear();
+            self.request_visible();
         }
-        let (request_tx, request_rx) = mpsc::channel::<Request>();
-        let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
-        match spawn_highlight_worker(
-            (*self.worker_setup).clone(),
-            request_rx,
-            result_tx,
-            Arc::clone(&self.worker_token),
-        ) {
-            Ok(()) => {
-                self.request = request_tx;
-                self.result = result_rx;
-                self.highlighting = true;
-                self.full_pending = self.worker_setup.full_eligible;
-            }
-            Err(error) => self.error = Some(format!("Syntax highlighting did not start: {error}")),
-        }
-        // Rows requested while buried went nowhere.
-        self.pending.clear();
-        self.request_visible();
-        self.highlighting
+        true
     }
 
     /// Highlights the view again if the active theme's syntax colours
@@ -1470,6 +1484,8 @@ impl SourceView {
         let (request_tx, request_rx) = mpsc::channel::<Request>();
         let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let setup = WorkerSetup {
+            #[cfg(test)]
+            parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::clone(&bytes),
             path: path.clone(),
             total,
@@ -1521,6 +1537,8 @@ impl SourceView {
             worker_setup,
             theme_generation: faces::generation(),
             highlighting: true,
+            highlight_epoch: 0,
+            #[cfg(test)]
             worker_token,
             error: None,
             results_backlog: false,
@@ -2428,7 +2446,7 @@ impl SourceView {
         let viewport_only = self.previewing();
         let scope_changed = self.worker_setup.viewport_only != viewport_only;
         self.worker_setup.viewport_only = viewport_only;
-        if self.total == 0 || self.visible.line_at(self.top).is_none() {
+        if !self.highlighting || self.total == 0 || self.visible.line_at(self.top).is_none() {
             return;
         }
         let mut needed: Vec<usize> = Vec::new();
@@ -2481,6 +2499,7 @@ impl SourceView {
         self.pending = needed.iter().copied().collect();
         self.full_pending = self.worker_setup.full_eligible && !viewport_only && !self.fully_cached;
         let _ = self.request.send(Request {
+            epoch: self.highlight_epoch,
             chunks: needed,
             visible,
             full_pass: self.full_pending,
@@ -2602,7 +2621,10 @@ impl SourceView {
                 }
             };
             match result {
-                HighlightResult::FullComplete(result, syntax_theme) => {
+                HighlightResult::FullComplete(result, syntax_theme, epoch) => {
+                    if epoch != self.highlight_epoch {
+                        continue;
+                    }
                     if !self.full_pending || syntax_theme != self.worker_setup.syntax_theme {
                         continue;
                     }
@@ -2625,17 +2647,19 @@ impl SourceView {
                         }
                     }
                 }
-                // No generation check: this channel belongs to this view
-                // alone and the source it highlights never changes, so a
-                // chunk's rows are valid whichever request produced them. A
-                // new file or revision gets a new view and a new channel.
+                // Burial releases rows, so ignore results queued before it.
+                // Within one epoch immutable source rows remain reusable.
                 HighlightResult::Chunk {
+                    epoch,
                     chunk,
                     visible,
                     rows,
                     typed,
                     syntax_theme,
                 } => {
+                    if epoch != self.highlight_epoch {
+                        continue;
+                    }
                     if syntax_theme != self.worker_setup.syntax_theme {
                         // Highlighted in colours the view has left.
                         continue;
@@ -4725,6 +4749,8 @@ mod tests {
         let (request_tx, request_rx) = mpsc::channel();
         let (result_tx, result_rx) = mpsc::channel();
         let setup = WorkerSetup {
+            #[cfg(test)]
+            parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(source.into_bytes()),
             path: PathBuf::from("many.rs"),
             total: 1000,
@@ -4738,6 +4764,7 @@ mod tests {
         let offsets: Vec<_> = (0..12).collect();
         request_tx
             .send(Request {
+                epoch: 0,
                 chunks: vec![0],
                 visible: Some(vec![offsets.clone()]),
                 full_pass: false,
@@ -4874,11 +4901,94 @@ mod tests {
     }
 
     #[test]
+    fn buried_distant_previews_reuse_checkpoints_on_the_same_parked_worker() {
+        use std::sync::atomic::Ordering;
+        let source = (0..6000)
+            .map(|i| format!("// row {i:0128}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("parked-checkpoints", "rs", &source, None);
+        assert!(!view.worker_setup.full_eligible);
+        view.jump_to(5000);
+        view.wait_until("distant rows", |view| view.first_viewport_ready());
+        let parsed = Arc::clone(&view.worker_setup.parsed_lines);
+        let worker = view.highlight_worker_token();
+        let before = parsed.load(Ordering::Relaxed);
+        assert!(before >= 5000);
+        let themes = syntax_themes();
+        for theme in [None, themes.themes["nord"].settings.syntax_theme] {
+            view.suspend_highlighting();
+            view.worker_setup.syntax_theme = theme;
+            assert!(view.cache.is_empty());
+            assert!(view.typed_cache.is_empty());
+            assert_eq!(worker.strong_count(), 2, "buffer retains its parked worker");
+            buffer::PickerPanel::set_picker(
+                &mut view,
+                Some(buffer::PickerRows {
+                    rows: 15,
+                    contents_only: true,
+                    current_line: false,
+                }),
+            );
+            view.resume_highlighting();
+            view.wait_until("reused distant preview", |view| view.first_viewport_ready());
+            assert!(!view.full_pending);
+        }
+        assert!(
+            parsed.load(Ordering::Relaxed) - before <= 4 * CHUNK,
+            "returning previews must parse nearby context, not the preceding 5000 lines"
+        );
+        drop(view);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while worker.strong_count() != 0 {
+            assert!(
+                Instant::now() < deadline,
+                "dropping the buffer must release the worker"
+            );
+            thread::yield_now();
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn burial_discards_queued_rows_and_full_pass_completion() {
+        let (mut view, path) = open_ready("burial-results", "rs", "fn first() {}\n", None);
+        let (send, receive) = mpsc::channel();
+        view.result = receive;
+        send.send(HighlightResult::Chunk {
+            epoch: view.highlight_epoch,
+            chunk: 0,
+            visible: None,
+            rows: Ok(vec!["old row".to_owned()]),
+            typed: None,
+            syntax_theme: view.worker_setup.syntax_theme,
+        })
+        .unwrap();
+        send.send(HighlightResult::FullComplete(
+            Ok(()),
+            view.worker_setup.syntax_theme,
+            view.highlight_epoch,
+        ))
+        .unwrap();
+        view.suspend_highlighting();
+        view.full_pending = true;
+        view.poll();
+        assert!(view.cache.is_empty());
+        assert!(
+            view.full_pending,
+            "an old completion cannot finish a new pass"
+        );
+        assert!(view.error.is_none());
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
         let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
         let (result_tx, result_rx) = mpsc::channel();
         let setup = WorkerSetup {
+            #[cfg(test)]
+            parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(source.into_bytes()),
             path: PathBuf::from("many.rs"),
             total: 1000,
@@ -4891,6 +5001,7 @@ mod tests {
         };
         request_tx
             .send(Request {
+                epoch: 0,
                 chunks: vec![0],
                 visible: None,
                 full_pass: true,
@@ -4906,7 +5017,7 @@ mod tests {
         while complete.is_none() {
             match result_rx.recv().unwrap() {
                 HighlightResult::Chunk { .. } => messages += 1,
-                HighlightResult::FullComplete(result, _) => complete = Some(result),
+                HighlightResult::FullComplete(result, _, _) => complete = Some(result),
             }
             assert!(messages < 20, "the worker keeps resending a failed chunk");
         }
@@ -4915,6 +5026,7 @@ mod tests {
         assert!(result_rx.recv_timeout(Duration::from_millis(200)).is_err());
         request_tx
             .send(Request {
+                epoch: 0,
                 chunks: vec![6, 1],
                 visible: None,
                 full_pass: true,
@@ -4977,6 +5089,7 @@ mod tests {
         view.result = rx;
         for chunk in 0..MAX_RESULTS_PER_POLL * 2 + 1 {
             tx.send(HighlightResult::Chunk {
+                epoch: 0,
                 chunk,
                 visible: None,
                 rows: Ok(vec![String::new()]),
@@ -5003,6 +5116,8 @@ mod tests {
         let (request_tx, request_rx) = mpsc::channel();
         let (result_tx, result_rx) = mpsc::channel();
         let setup = WorkerSetup {
+            #[cfg(test)]
+            parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             source: Arc::new(source.clone().into_bytes()),
             path: PathBuf::from("many.rs"),
             total: 1000,
@@ -5015,6 +5130,7 @@ mod tests {
         };
         request_tx
             .send(Request {
+                epoch: 0,
                 chunks: vec![6],
                 visible: None,
                 full_pass: true,
@@ -5034,7 +5150,7 @@ mod tests {
                     assert!(typed.is_some());
                     rows.insert(chunk, got.unwrap());
                 }
-                HighlightResult::FullComplete(result, _) => {
+                HighlightResult::FullComplete(result, _, _) => {
                     result.unwrap();
                     break;
                 }
@@ -5148,6 +5264,7 @@ mod tests {
         let nord = themes.themes["nord"].settings.syntax_theme;
         for (rows, syntax_theme) in [("old colours", None), ("new colours", nord)] {
             tx.send(HighlightResult::Chunk {
+                epoch: 0,
                 chunk: 0,
                 visible: None,
                 rows: Ok(vec![rows.to_owned()]),
@@ -5156,7 +5273,7 @@ mod tests {
             })
             .unwrap();
         }
-        tx.send(HighlightResult::FullComplete(Ok(()), None))
+        tx.send(HighlightResult::FullComplete(Ok(()), None, 0))
             .unwrap();
         view.poll();
         assert_eq!(view.cache[&0], ["new colours"]);
@@ -5183,6 +5300,7 @@ mod tests {
         view.result = rx;
         view.pending.clear();
         tx.send(HighlightResult::Chunk {
+            epoch: 0,
             chunk: 5,
             visible: None,
             rows: Ok(vec!["\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()]),
@@ -5212,6 +5330,7 @@ mod tests {
         view.result = rx;
         view.pending.insert(0);
         tx.send(HighlightResult::Chunk {
+            epoch: 0,
             chunk: 0,
             visible: None,
             rows: Err("Syntax highlighting failed".to_owned()),

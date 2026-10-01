@@ -658,9 +658,10 @@ redraw.
 
 #### Retained buffers
 
-The files you left most recently stay loaded, as Emacs buffers do, without their
-syntax highlighting, which returns with the file: returning to it by `q`, `b`, a
-link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
+The files you left most recently stay loaded, as Emacs buffers do. Source buffers
+retain bounded syntax checkpoints while their workers wait without parsing;
+highlighted rows are released and regenerated when shown again. Dropping a buffer
+releases its worker and checkpoints. Returning to a retained buffer by `q`, `b`, a link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
 and search. `b` and the mark picker then move point to the mark, and a link to
 its target. A file changed on disk since ov read it, such as one saved from

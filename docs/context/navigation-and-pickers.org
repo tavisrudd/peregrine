@@ -46,7 +46,9 @@ buffer switching, the overlay, or how a file picks its mode.
 - =src/tui/navigation.rs=: what the window shows, =q= history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Burying retains the buffer's companion even while its tree is hidden;
-  pausing highlighting does not discard tree selection, display start,
+  Pausing source highlighting parks its worker and retains bounded syntax
+  checkpoints; dropping or evicting the buffer releases both. It does not
+  discard tree selection, display start,
   narrowing, folds or cached tree rows. A document background reflow with
   the same outline transfers the existing companion to the completed view.
   Summoned visibility and the preview origin also belong to the companion.
@@ -80,10 +82,10 @@ buffer switching, the overlay, or how a file picks its mode.
   highlight, off in =x f= and on in =x b=, =r= and =g m=). A selection is
   the window's own buffer (shown at once), the buffer already previewed
   (point moves in place), a load the preview kept (up to four), a buried
-  buffer as it was left (its highlighting restarted) or else a load on one
+  buffer as it was left (its highlighting resumed) or else a load on one
   =LatestWorker=. All loaders return providers directly; the source loader
   has no private readiness wait. The generic pipeline configures picker
-  geometry before restarting a buried provider's highlighting, asks
+  geometry before resuming a buried provider's highlighting, asks
   =StyledRows= for readiness, and owns the hold, cancellation and publication.
   The candidate is readied off screen and published only
   once its rows on screen are styled, at most one publish per terminal

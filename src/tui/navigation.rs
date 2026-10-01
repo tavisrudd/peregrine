@@ -111,8 +111,8 @@ struct Buried {
 }
 
 /// Buffers the window has left, least recently left first. The most
-/// recently left [`MAX_BURIED`] stay loaded, without their highlighting
-/// workers and caches; an older one is dropped and its file read again when
+/// recently left [`MAX_BURIED`] stay loaded, with source workers parked and
+/// their syntax checkpoints retained, but without highlighted rows; an older one is dropped and its file read again when
 /// the window returns to it.
 #[derive(Default)]
 pub(super) struct BufferList {
@@ -174,8 +174,8 @@ impl Buffer {
 
 impl BufferList {
     pub(super) fn bury(&mut self, key: BufferKey, mut buffer: Buffer) {
-        // A buried buffer keeps its view state, not its worker threads or
-        // highlighted rows; showing it again highlights what is on screen.
+        // A buried buffer keeps its view state and source syntax checkpoints.
+        // Highlighting stops and rendered rows go; returning reuses the parse.
         buffer.view_mut().pause_highlighting();
         self.buried.retain(|entry| entry.key != key);
         if self.buried.len() >= MAX_BURIED {
@@ -3619,7 +3619,7 @@ mod tests {
     }
 
     #[test]
-    fn buried_source_views_stop_their_highlight_workers_and_the_list_is_capped() {
+    fn buried_source_views_park_workers_and_eviction_releases_them() {
         let files = Files::new("threads");
         let count = MAX_BURIED + 14;
         let mut buffers = BufferList::default();
@@ -3631,21 +3631,20 @@ mod tests {
             tokens.push(view.highlight_worker_token());
             buffers.bury((path, None), Buffer::Source(Box::new(view)));
         }
-        // Each token counts its view, if still buried, and a running worker.
+        // Each retained buffer owns one parked worker; evicted buffers release both.
         let workers = |tokens: &[std::sync::Weak<()>]| {
             tokens
                 .iter()
                 .map(|token| token.strong_count())
                 .collect::<Vec<_>>()
         };
-        // Wait for the buried views' workers to stop and for the dropped
-        // views' workers to exit: a dropped view whose worker is still
-        // running holds its token once, like a buried view without one.
         let settled = |holders: &[usize]| {
-            holders.iter().all(|holders| *holders <= 1)
-                && holders[..count - MAX_BURIED]
+            holders[..count - MAX_BURIED]
+                .iter()
+                .all(|holders| *holders == 0)
+                && holders[count - MAX_BURIED..]
                     .iter()
-                    .all(|holders| *holders == 0)
+                    .all(|holders| *holders == 2)
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         while !settled(&workers(&tokens)) {
@@ -3657,9 +3656,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         let holders = workers(&tokens);
-        // The oldest buffers were dropped; the most recent stay, workerless.
+        // The oldest buffers were dropped; the most recent retain idle workers.
         assert_eq!(
-            holders.iter().filter(|holders| **holders == 1).count(),
+            holders.iter().filter(|holders| **holders == 2).count(),
             MAX_BURIED
         );
         assert!(holders[..count - MAX_BURIED]
@@ -3667,7 +3666,7 @@ mod tests {
             .all(|holders| *holders == 0));
         assert_eq!(buffers.buried.len(), MAX_BURIED);
 
-        // Showing a buried view starts one worker again and colors its rows.
+        // Showing a buried view wakes the same worker and colors its rows.
         let key = (files.root.join(format!("f{}.rs", count - 1)), None);
         let Some(Buffer::Source(view)) = buffers.take(&key) else {
             panic!("the newest buffer stays buried");

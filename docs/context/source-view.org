@@ -43,9 +43,10 @@ or to source highlighting. The scroll harness that measures it is in
   It reads new requests between chunks, and the view keeps every chunk it
   receives, whichever request asked for it, taking a bounded number of
   results per poll so a busy worker cannot starve drawing.
-  Its results carry no generation, on purpose: the channel belongs to one
-  view and the source bytes it highlights are immutable, so no result can
-  be stale; a new file or revision opens a new view with a new worker. Rows are written the way bat's
+  Its results carry a burial epoch: rows and full-pass completion queued
+  before burial are discarded, so they cannot repopulate released caches
+  or finish a later pass. Within an epoch immutable source rows remain valid
+  across requests; a new file or revision opens a new view with a new worker. Rows are written the way bat's
   printer writes them (a parity test compares whole files against bat). For
   =.rs= and =.el= files up to 512 KiB with more than one syntax chunk,
   the worker's idle time walks the rest
@@ -66,10 +67,14 @@ or to source highlighting. The scroll harness that measures it is in
   =g e=, a mark, a link, far paging or a picker moving point in place. The
   worker is asked for the rows on screen first, so the hold lasts as long as
   those chunks take (parsing forward from the nearest saved state).
-  A buried source view drops its worker and highlighted rows. A picker
-  preview of it restarts the worker and shows it once its rows on screen
+  A buried source view drops highlighted rows and parks its worker, retaining
+  bounded syntax checkpoints on that thread because syntect parser state is
+  not Send. An empty viewport request cancels queued chunks and the idle
+  full pass at the next chunk boundary, then the worker waits on its channel.
+  Dropping or evicting the buffer closes the channel and releases its worker
+  and checkpoints. A picker preview of it wakes the worker and shows it once its rows on screen
   are highlighted (see the preview pipeline in =docs/context/navigation-and-pickers.org=). A link, =q=
-  or =b= back to it restarts the worker in a background job and shows the
+  or =b= back to it wakes the worker in a background job and shows the
   view only once the rows on screen are highlighted, so the previous screen
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do

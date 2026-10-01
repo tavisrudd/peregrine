@@ -209,6 +209,11 @@ impl<'a> ChunkHighlighter<'a> {
     }
 
     #[cfg(test)]
+    pub(super) fn parsed_lines(&self) -> usize {
+        self.parsed_lines
+    }
+
+    #[cfg(test)]
     fn with_max_checkpoints(mut self, max: usize) -> Self {
         self.stride = self.chunk_count().div_ceil(max).max(1);
         self
