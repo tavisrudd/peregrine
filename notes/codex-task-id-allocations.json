@@ -2357,8 +2357,17 @@
       "last": 273,
       "purpose": "Reveal Org metadata with drawers",
       "sequence": 262
+    },
+    {
+      "count": 1,
+      "first": 274,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 274,
+      "purpose": "Wrap fundamental-mode TUI lines",
+      "sequence": 263
     }
   ],
-  "next_id": 274,
+  "next_id": 275,
   "schema": "codex-task-id-allocations-v1"
 }
