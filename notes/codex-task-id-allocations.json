@@ -2240,8 +2240,17 @@
       "last": 260,
       "purpose": "Toggle companion visibility from either pane",
       "sequence": 249
+    },
+    {
+      "count": 1,
+      "first": 261,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 261,
+      "purpose": "Contents-only picker previews",
+      "sequence": 250
     }
   ],
-  "next_id": 261,
+  "next_id": 262,
   "schema": "codex-task-id-allocations-v1"
 }
