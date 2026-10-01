@@ -233,6 +233,59 @@ pub(super) struct Canvas {
     remap: Vec<u16>,
 }
 
+/// The row operations shared window behaviours need. Full-frame callers and
+/// clipped windows use the same highlight and tree implementations.
+pub(super) trait RowCanvas {
+    fn clear_row(&mut self, y: usize);
+    fn text_face(&mut self, y: usize, x: usize, text: &str, max: usize, face: &FaceSpec) -> usize;
+    fn text_mapped_elided(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
+    fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16;
+    fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style);
+    fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize;
+    fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch);
+    fn fill_background(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3]);
+}
+
+macro_rules! row_canvas {
+    ($target:ty) => {
+        impl RowCanvas for $target {
+            fn clear_row(&mut self, y: usize) {
+                self.clear_row(y);
+            }
+            fn text_face(
+                &mut self,
+                y: usize,
+                x: usize,
+                text: &str,
+                max: usize,
+                face: &FaceSpec,
+            ) -> usize {
+                self.text_face(y, x, text, max, face)
+            }
+            fn text_mapped_elided(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
+                self.text_mapped_elided(y, x, text, max)
+            }
+            fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16 {
+                self.palette_rgb(rgb)
+            }
+            fn set_style(&mut self, y: usize, from: usize, to: usize, style: Style) {
+                self.set_style(y, from, to, style);
+            }
+            fn text_mapped(&mut self, y: usize, x: usize, text: &str, max: usize) -> usize {
+                self.text_mapped(y, x, text, max)
+            }
+            fn patch_chars(&mut self, y: usize, ranges: &[(usize, usize)], patch: Patch) {
+                self.patch_chars(y, ranges, patch);
+            }
+            fn fill_background(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3]) {
+                self.fill_background(y, from, to, rgb);
+            }
+        }
+    };
+}
+row_canvas!(Canvas);
+row_canvas!(CanvasRegion<'_>);
+
 /// A window rectangle in frame cell coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Rect {
@@ -249,7 +302,7 @@ pub(super) struct CanvasRegion<'a> {
     rect: Rect,
 }
 
-// C249 will connect this API to the frame layout; C248 supplies it unused.
+// Some region operations serve future window views and are exercised by tests.
 #[allow(dead_code)]
 impl CanvasRegion<'_> {
     pub(super) fn width(&self) -> usize {
@@ -330,6 +383,10 @@ impl CanvasRegion<'_> {
 
     pub(super) fn style_of(&mut self, face: &FaceSpec) -> Style {
         self.canvas.style_of(face)
+    }
+
+    pub(super) fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16 {
+        self.canvas.palette.rgb(rgb)
     }
 
     pub(super) fn text_styled(
@@ -438,6 +495,10 @@ impl Default for Canvas {
 }
 
 impl Canvas {
+    pub(super) fn palette_rgb(&mut self, rgb: [u8; 3]) -> u16 {
+        self.palette.rgb(rgb)
+    }
+
     pub(super) fn new(width: usize, height: usize) -> Self {
         let mut canvas = Self {
             surface: WindowSurface::new(0, 0).expect("empty surface"),

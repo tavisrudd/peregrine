@@ -1,10 +1,13 @@
 //! One outline tree controller, over the entries a buffer exposes.
+use super::canvas::RowCanvas;
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
 use super::motion::{
     MotionOptions, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle, WindowRows,
 };
 use super::search_ui::{match_patch, SearchSelection};
-use super::{strip_ansi, Canvas, Orderless};
+#[cfg(test)]
+use super::Canvas;
+use super::{strip_ansi, Orderless};
 use std::{
     borrow::Cow,
     ops::Range,
@@ -169,7 +172,7 @@ impl OutlineTree {
     pub fn draw<E: TreeEntries>(
         &self,
         entries: &E,
-        canvas: &mut Canvas,
+        canvas: &mut impl RowCanvas,
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
     ) {

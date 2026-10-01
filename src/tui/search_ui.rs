@@ -1,14 +1,16 @@
 //! Shared layout and painting rules for every search and mark picker.
 
 use super::{
-    canvas::{Canvas, Patch},
-    faces, Orderless, HEADER_ROWS,
+    canvas::{Patch, RowCanvas},
+    faces,
+    window::{FrameLayout, PanelRequest},
+    Orderless, ScreenSize,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
 pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct PanelRows {
     pub(super) modeline: usize,
     pub(super) prompt: usize,
@@ -23,8 +25,13 @@ impl PanelRows {
     /// at least one row, the modeline, the prompt, the results, then the
     /// echo row.
     pub(super) fn for_frame(height: usize, rows: usize) -> Self {
-        let window = height.saturating_sub(HEADER_ROWS + 3 + rows).max(1);
-        Self::after_viewport(HEADER_ROWS, window, height)
+        FrameLayout::single(
+            ScreenSize { width: 0, height },
+            PanelRequest { active: true, rows },
+            1,
+        )
+        .panel
+        .rows()
     }
 
     pub(super) fn after_viewport(body_start: usize, viewport: usize, _height: usize) -> Self {
@@ -313,7 +320,7 @@ pub(super) trait SearchSelection {
 /// Draw a minibuffer or echo row: `text` on the terminal's default
 /// background. The row is the frame's: it is cleared first, so nothing a
 /// window drew there shows through.
-pub(super) fn draw_prompt(canvas: &mut Canvas, row: usize, text: &str, width: usize) {
+pub(super) fn draw_prompt(canvas: &mut impl RowCanvas, row: usize, text: &str, width: usize) {
     canvas.clear_row(row);
     // Mapped for the echo area's landing pulse. No fill: the echo area and
     // minibuffer sit on the terminal's default background.
@@ -337,7 +344,7 @@ pub(super) const RESULT_INDENT: usize = 2;
 /// its content starts at. The row is the frame's panel row: it is cleared
 /// first (text, colours and attributes), so nothing a window drew there
 /// shows through, whether or not the result face has a background.
-pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> usize {
+pub(super) fn begin_result(canvas: &mut impl RowCanvas, row: usize, selected: bool) -> usize {
     canvas.clear_row(row);
     if selected {
         canvas.text_face(row, 0, "»", 1, &faces::SEARCH_MARKER);
@@ -347,7 +354,7 @@ pub(super) fn begin_result(canvas: &mut Canvas, row: usize, selected: bool) -> u
 
 /// Finish a picker result row `width` columns wide: its background, or
 /// the terminal's own when the face sets none.
-pub(super) fn end_result(canvas: &mut Canvas, row: usize, width: usize, selected: bool) {
+pub(super) fn end_result(canvas: &mut impl RowCanvas, row: usize, width: usize, selected: bool) {
     let face = if selected {
         &faces::SEARCH_SELECTED_RESULT
     } else {
@@ -361,7 +368,7 @@ pub(super) fn end_result(canvas: &mut Canvas, row: usize, width: usize, selected
 /// A picker result row `width` columns wide showing styled `text`, with
 /// the character ranges `matches` of its plain text highlighted.
 pub(super) fn draw_result(
-    canvas: &mut Canvas,
+    canvas: &mut impl RowCanvas,
     row: usize,
     text: &str,
     width: usize,
@@ -380,7 +387,7 @@ pub(super) const NO_MATCH: &str = "No match";
 /// Blank result rows `from..rows` of a picker whose results start at row
 /// `start`; the first says "No match" when `none_matched`.
 pub(super) fn draw_blank_results(
-    canvas: &mut Canvas,
+    canvas: &mut impl RowCanvas,
     start: usize,
     from: usize,
     rows: usize,
@@ -401,7 +408,7 @@ pub(super) fn draw_blank_results(
 /// the matches of `matcher` highlighted. Tabs in `text` expand from the start
 /// of the row's content, as the whole row is one piece of text.
 pub(super) fn draw_line_result(
-    canvas: &mut Canvas,
+    canvas: &mut impl RowCanvas,
     row: usize,
     indicator: &str,
     text: &str,
@@ -424,6 +431,7 @@ pub(super) fn draw_line_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tui::canvas::Canvas;
 
     #[test]
     fn a_longer_plain_query_matches_a_subset_of_the_lines_its_prefix_does() {

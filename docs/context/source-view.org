@@ -21,6 +21,11 @@ or to source highlighting. The scroll harness that measures it is in
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- A source window draws its header, body and modeline into =WindowRects=
+  from the frame layout. Syntax painting, current-line highlighting and the
+  tree use =RowCanvas=, so effects are clipped with the text. The viewport
+  reads the body's height, and built-in searches use the frame panel's prompt
+  and candidate rectangles.
 - Each source view has one highlight worker. Workers share one immutable
   syntax set and default theme, initialized off the UI thread for the process.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;
@@ -39,7 +44,8 @@ or to source highlighting. The scroll harness that measures it is in
   view and the source bytes it highlights are immutable, so no result can
   be stale; a new file or revision opens a new view with a new worker. Rows are written the way bat's
   printer writes them (a parity test compares whole files against bat). For
-  =.rs= and =.el= files up to 512 KiB the worker's idle time walks the rest
+  =.rs= and =.el= files up to 512 KiB with more than one syntax chunk,
+  the worker's idle time walks the rest
   of the file to fill the full cache in a normal window. While a picker
   previews it, requests name exact visible row offsets: no lookahead, mark
   lookahead or idle full pass runs. Partial chunks track ready offsets;

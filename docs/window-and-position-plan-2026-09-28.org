@@ -5,7 +5,9 @@
 
 This is my design proposal for review, not an approved interface or a completed
 interactive feature. The executable, test-only spike is
-=src/tui/window_model_spike.rs=. It does not change the current TUI. User
+=src/tui/window_model_spike.rs=. Its rectangle and frame/window identity types
+are shared with the live single-window layout in =src/tui/window.rs= (C249).
+The spike's split, focus and source-position operations remain test-only. User
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;
 one minibuffer/echo area at the bottom of the frame; and a separate viewport
@@ -52,9 +54,11 @@ viewport in each window.
   place point on a character, distinguish two links on one line, or map a
   wrapped table cell back to its source offset. =point_column= is only an
   optional mouse/editor column, not persistent point.
-- =App::draw= and =SourceView::draw= assume origin (0,0) and the whole terminal.
-  =ScreenPresenter= gives special treatment to one header and one modeline
-  row. Search and picker geometry also assumes one content viewport.
+- =App::draw_in= and =SourceView::draw_in= paint into clipped frame-layout
+  rectangles. Built-in searches use prompt and candidate rectangles; external
+  menus use the bottom panel's row API over that layout. Mouse dispatch and
+  preview fitting still assume one content window; later cards remove those
+  assumptions.
 - Existing marks preserve source line, visual row, and screen offset. A new
   source position must become their identity; visual row and screen offset
   remain restoration hints. The global mark ring remains global.
@@ -69,9 +73,9 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One active document and path | =Navigation= holds one =app=, optional =source_view=, =current_path= and revision, a =q= history and a list of buried buffers | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
 | One point is a rendered row | =App::cursor=, =SourceView::point= line, optional =point_column= | Each window owns =SourcePos=, goal column, and its own viewport. |
 | One viewport per buffer | =App::top=, =SourceView::top= and width/height live beside source and parse state | Viewport is per window; source, line index and parse result are buffer-owned. |
-| One terminal-sized renderer | =App::draw= calls =terminal::size= and both viewers emit =MoveTo(0,...)= | Leaf renderer takes a rectangle and never queries terminal size or writes absolute frame coordinates. Frame geometry comes from its display surface. |
+| Rectangle-aware renderers | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout= | Live for one window in C249; add companion geometry through the same pass. |
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
-| One bottom panel steals viewer height | =viewport_height=, =panel_geometry=, =PanelRows::after_viewport= and picker =adjust_viewport= subtract completion rows from the active viewer | Frame reserves minibuffer/completion rows once; root window tree uses the remainder. |
+| Frame panel reservation | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy. |
 | Mouse coordinates start at (0,0) | link hits, tree clicks, wheel ranges and modeline filename hits use absolute =mouse.row/column= | Route event by rectangle, convert to local coordinates, then hit-test visible source runs. |
 | One key target | event loop sends key to optional =source_view= or =app=; =DisplayMode= is global | Resolve against =FocusTarget=: the focused window's maps or its frame minibuffer's maps receive keys. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
@@ -248,6 +252,17 @@ Zoom is per window, including when two windows display the same buffer.
   easy to add later, such as a directory tree that belongs to the frame or
   project rather than to one buffer; the companion mechanism takes an
   owner (buffer or frame) instead of assuming a buffer.
+- <<decision-menu-placement>> Selection menus can be moved to a vertical
+  window from an already open bottom menu by a key binding in that menu
+  (decided 2026-09-30), like the user's Vertico multiform workflow. Placement
+  is adaptive: when a vertical window does not fit, increase the current
+  bottom menu's height if useful and space permits, or leave it unchanged.
+  The binding names a command in the menu's minor-mode map. Frame-local menu
+  state records the placement request; one frame layout policy decides the
+  rectangles and reserves rows or columns before fitting content windows.
+  Matching, selection, preview and the captured command origin stay with the
+  same menu session through the placement change. The side and thresholds
+  remain policy choices for the future implementation.
 - <<decision-major-modes>> The major mode is an explicit part of the
   object model (decided 2026-09-29). Only the mode loader knows file types;
   it picks a buffer's mode from file type rules, and later hooks.
@@ -630,7 +645,13 @@ immutable origin =WindowRef= and buffer generation for previews and accept.
 Preview may change only the origin window's view; it does not replace other
 leaves or move the command origin when minibuffer focus changes.
 
-The panel asks for candidate height, not absolute terminal rows. Frame layout
+The panel asks for candidate capacity and a placement preference, not absolute
+terminal rows. Bottom placement is live today; the future vertical window
+request follows [[decision-menu-placement]]. Prompt and candidate rectangles
+belong to the frame, outside the content-window tree, and can occupy a side
+region. The echo area remains at the frame bottom. The adaptive fallback is
+resolved before fitting the content body; it cannot create an unusable split
+or silently switch the preview origin. Frame layout
 caps its total height at roughly half the frame, leaving at least one content
 row when possible; only visible candidate rows are painted. A heading search
 on a 40-row frame can show 18 candidates plus input and echo. On a tiny frame,
@@ -759,7 +780,7 @@ folds.
 | Medium | A frame-local minibuffer assumption excluded Emacs's cross-frame host arrangement. | Spike focus now records both origin and host; local hosting remains the current UI policy. |
 | High | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object. | Open: production needs generational handles, validated lookup, and generation-tagged jobs before deletion or async previews. |
 | High | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Open: split registry from per-window state before enabling live splits. The spike models state only. |
-| High | Existing =PanelRows= uses one viewer's viewport and does not own the frame-bottom area. A second pane or expanded menu can overlap modelines or echo. | Open in live UI: use one frame-level panel session and rect pass. The spike tests input/candidates/echo placement and tiny-screen fallback. |
+| High | Panel reservation must remain independent of the window it previews. | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work. |
 | Medium | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes. | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation. |
 | Medium | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=. | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers. |
 | Medium | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy. | Open: real point stays disabled until round-trip hit-map tests cover these cases. |
@@ -885,13 +906,13 @@ do not stop stale workers. Expose per-owner queue age and stage timings so a
 missed 8 ms interaction target names the responsible stage.
 
 The live =run_core= still combines these roles. The immediate resize repair
-removes its 25–80 ms event-poll wait, makes =App::draw= consume cached size
+removes its 25–80 ms event-poll wait, makes =App::draw_in= consume allocated rectangles
 without reflowing, retains the prior styled view during resize, and keeps at
 most one resize render stage active. =App.source= uses =Arc<str>= so a stage
 does not copy the whole document before spawning. This is an interim
 containment fix, not the completed owner split: =App::adopt_stage= can still
-recompute search/tree state on the interaction path, =App::draw= and
-=SourceView::draw= still rasterize visible rows there, and terminal writes
+recompute search/tree state on the interaction path, =App::draw_in= and
+=SourceView::draw_in= still rasterize visible rows there, and terminal writes
 still share that loop. =SourceView::resize= also clears its render cache and
 requests rows synchronously. Move those operations behind the owners above
 before enabling live multi-window rendering.
@@ -960,9 +981,9 @@ during the interactive session a scoped panic hook records panics instead
 of printing them, so worker panics reach the echo area and =*log*= and every
 report prints after the terminal is restored, but a notice from a worker
 that panics while the loop is idle waits for the next input event;
-=App::draw= may synchronously reflow after querying
-terminal size; and =ScreenPresenter= still special-cases one global
-header/modeline row. Terminal I/O errors are distinct from recoverable pane
+the frame loop still prepares and presents visible rows synchronously.
+C249 gives both renderers clipped rectangles and frame-owned panel geometry;
+it does not move rasterization or terminal drain off the input thread. Terminal I/O errors are distinct from recoverable pane
 errors: stop presenting on a broken output stream, restore terminal modes as
 far as possible, and return a named error rather than retrying in the loop.
 

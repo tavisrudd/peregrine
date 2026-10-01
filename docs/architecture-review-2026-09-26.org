@@ -493,11 +493,12 @@ errors also go to =*messages*= so their details remain available.
 
 The current code already keeps header, modeline, and echo rows during normal
 row-diff painting, and =search_ui.rs= shares several picker rules. It also
-has separate =App::draw= and =SourceView::draw= paths, hard-coded ANSI colors,
-and panel geometry calculated by callers. The target is a layout pass that
-allocates rows once, produces a typed =FrameLayout=, and lets every pane
-paint only within its assigned rectangle. A frame composer resolves which
-transient panel is active; viewers supply content rows and hit regions. A
+has document and source rasterizers. C249 supplies a typed =FrameLayout=
+and both draw through clipped window and panel rectangles, sharing the row
+operations for current-line highlighting, syntax, trees and searches. Faces
+are named and theme-resolved. Multiple content windows, vertical selection
+menus and asynchronous frame preparation remain future work. A frame composer
+resolves which transient panel is active; viewers supply content rows and hit regions. A
 prompt is never repurposed for a preview error. Eldoc uses the echo row only
 when no minibuffer input or higher-priority notice owns it; otherwise its
 cached text can appear on a later idle frame or in a help buffer. Candidate
@@ -695,8 +696,9 @@ to one guard used on every exit path, including panic and interrupt.
    path.
    Status: =ScreenPresenter= now lives in =tui/presenter.rs= and the frame's
    one menu or panel is an =Overlay= value (=tui/overlay.rs=) whose pickers
-   handle their own input (C10); frame geometry and composition are still
-   in =run_core=. Introduce =Buffer=, =Window=, and =Frame= ownership as the need for
+   handle their own input (C10). C249 moves single-window geometry into
+   =tui/window.rs= and clips window drawing; composition stays in =run_core=.
+   Introduce =Buffer=, =Window=, and =Frame= ownership as the need for
    multiple views arises; do not make one large all-at-once migration.
 6. Introduce bounded job requests and typed diagnostics at the existing
    source outline, highlighting, file scan, and delayed Org stage boundaries.

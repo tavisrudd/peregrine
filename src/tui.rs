@@ -65,6 +65,7 @@ mod search_ui;
 mod source_view;
 mod theme_picker;
 mod wake;
+mod window;
 #[cfg(test)]
 mod window_model_spike;
 mod xref;
@@ -2770,25 +2771,41 @@ impl App {
         *self = next;
     }
 
-    fn viewport_height(&self) -> usize {
+    fn frame_layout(&self) -> window::FrameLayout {
+        self.layout_for_size(ScreenSize {
+            width: self.width,
+            height: self.height,
+        })
+    }
+
+    fn layout_for_size(&self, size: ScreenSize) -> window::FrameLayout {
         let external_menu = self.picker_rows.is_some();
-        let panel_active = self.search().is_some() || self.tree_search().is_some() || external_menu;
-        self.height
-            .saturating_sub(
-                2 + HEADER_ROWS
-                    + if external_menu { 0 } else { self.search_rows() }
-                    + self.picker_rows.unwrap_or(0)
-                    + usize::from(panel_active),
-            )
-            .max(1)
+        window::FrameLayout::single(
+            size,
+            window::PanelRequest {
+                active: self.search().is_some() || self.tree_search().is_some() || external_menu,
+                rows: self
+                    .picker_rows
+                    .unwrap_or_else(|| self.search_rows_for_height(size.height)),
+            },
+            1,
+        )
+    }
+
+    fn viewport_height(&self) -> usize {
+        self.frame_layout().rects.body.height
     }
 
     fn search_rows(&self) -> usize {
+        self.search_rows_for_height(self.height)
+    }
+
+    fn search_rows_for_height(&self, height: usize) -> usize {
         match self.search() {
             Some(search) if search.mode == SearchMode::Headings => {
-                fixed_panel_rows(self.height, self.height / 2)
+                fixed_panel_rows(height, height / 2)
             }
-            Some(_) => line_search_result_rows(self.height),
+            Some(_) => line_search_result_rows(height),
             None => 0,
         }
     }
@@ -2922,6 +2939,12 @@ impl App {
         if self.tree_only() {
             self.prepare_tree_rows();
         }
+    }
+
+    /// Fits the document's render width to its allocated body. Frame height
+    /// remains metadata for menu capacity, separate from the body rectangle.
+    fn fit_body(&mut self, body: canvas::Rect, frame_height: usize) {
+        self.record_resize(body.width, frame_height);
     }
 
     fn record_resize(&mut self, width: usize, height: usize) {
@@ -5024,19 +5047,28 @@ impl HeaderOutline for App {
 }
 
 impl App {
+    #[cfg(test)]
     fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
+        self.draw_in(canvas, self.frame_layout())
+    }
+
+    fn draw_in(&mut self, canvas: &mut Canvas, layout: window::FrameLayout) -> io::Result<()> {
         // Resize events own geometry changes. Painting must not parse and
         // reflow a document as a side effect of querying terminal size.
-        let cols = self.width.min(u16::MAX as usize);
+        let cols = layout.rects.body.width.min(u16::MAX as usize);
         let rows = self.height.min(u16::MAX as usize);
         if rows < 5 || cols < 12 {
-            canvas.text(0, 0, "Terminal too small", cols);
+            canvas
+                .region(layout.rects.total)
+                .text(0, 0, "Terminal too small", cols);
             return Ok(());
         }
-        self.with_header(|header, app| header.draw(app, canvas, cols, Instant::now()));
+        self.with_header(|header, app| {
+            header.draw(app, canvas, layout.rects.header, Instant::now())
+        });
         let content_width = cols.saturating_sub(1);
-        let body_start = HEADER_ROWS;
-        let viewport = self.viewport_height();
+        let body_start = 0;
+        let viewport = layout.rects.body.height;
         let now = Instant::now();
         let pulse = self
             .link_flash
@@ -5053,116 +5085,128 @@ impl App {
         } else {
             self.active_query()
         });
-        if self.tree_only() {
-            self.prepare_tree_rows();
-            let tree = self.tree_cache.as_ref().unwrap();
-            let tree_search = self.tree_search().filter(|_| !external_menu);
-            tree.draw(
-                tree,
-                canvas,
-                TreeViewport {
-                    body_start,
-                    height: viewport,
-                    width: content_width,
-                },
-                tree_search,
-            );
-        } else {
-            let hovered = self
-                .hovered_link
-                .filter(|_| self.viewport_preview.is_none());
-            for screen_row in 0..viewport {
-                let row = self.top + screen_row;
-                if self.viewport_preview.is_none() && row >= self.content_range().1 {
-                    break;
-                }
-                let y = screen_row + body_start;
-                // The source line of this screen row, from the preview while
-                // one is shown: the main view's rows are stale then.
-                let row_source_line = match &self.viewport_preview {
-                    Some(preview) => usize::try_from(preview.top + screen_row as isize)
-                        .ok()
-                        .and_then(|index| preview.source_lines.get(index).copied().flatten()),
-                    None => self.view.source_lines.get(row).copied().flatten(),
-                };
-                let selected = self
-                    .viewport_preview
-                    .as_ref()
-                    .map_or(row == self.cursor, |preview| {
-                        preview.top + screen_row as isize == preview.cursor as isize
-                    });
-                let pulse = pulse.as_ref().filter(|pulse| {
-                    row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
-                });
-                let matches = if let Some(preview) = self.viewport_preview.as_mut() {
-                    let index = preview.top + screen_row as isize;
-                    if let Ok(index) = usize::try_from(index) {
-                        let text = if preview.highlighted_code_line(&self.source, index).is_some() {
-                            preview.highlighted_code_line(&self.source, index)
-                        } else {
-                            preview.lines.get(index).map(String::as_str)
-                        };
-                        let write = if pulse.is_some() {
-                            Canvas::text_mapped
-                        } else {
-                            Canvas::text
-                        };
-                        write(canvas, y, 0, text.unwrap_or(""), content_width);
+        {
+            let mut body = canvas.region(layout.rects.body);
+            let canvas = &mut body;
+            if self.tree_only() {
+                self.prepare_tree_rows();
+                let tree = self.tree_cache.as_ref().unwrap();
+                let tree_search = self.tree_search().filter(|_| !external_menu);
+                tree.draw(
+                    tree,
+                    canvas,
+                    TreeViewport {
+                        body_start,
+                        height: viewport,
+                        width: content_width,
+                    },
+                    tree_search,
+                );
+            } else {
+                let hovered = self
+                    .hovered_link
+                    .filter(|_| self.viewport_preview.is_none());
+                for screen_row in 0..viewport {
+                    let row = self.top + screen_row;
+                    if self.viewport_preview.is_none() && row >= self.content_range().1 {
+                        break;
                     }
-                    Vec::new()
-                } else {
-                    let line_search = self.search().is_some_and(|search| {
-                        search.mode == SearchMode::Lines
-                            && contains_rotated_match(&search.matches, search.wrap_start, row)
-                    });
-                    let text = if self.highlighted_code_line(row).is_some() {
-                        self.highlighted_code_line(row).unwrap_or("")
-                    } else {
-                        self.view.row(row)
+                    let y = screen_row + body_start;
+                    // The source line of this screen row, from the preview while
+                    // one is shown: the main view's rows are stale then.
+                    let row_source_line = match &self.viewport_preview {
+                        Some(preview) => usize::try_from(preview.top + screen_row as isize)
+                            .ok()
+                            .and_then(|index| preview.source_lines.get(index).copied().flatten()),
+                        None => self.view.source_lines.get(row).copied().flatten(),
                     };
-                    let matches = if line_search {
-                        query_matcher.ranges(&strip_ansi(text))
-                    } else {
+                    let selected = self
+                        .viewport_preview
+                        .as_ref()
+                        .map_or(row == self.cursor, |preview| {
+                            preview.top + screen_row as isize == preview.cursor as isize
+                        });
+                    let pulse = pulse.as_ref().filter(|pulse| {
+                        row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
+                    });
+                    let matches = if let Some(preview) = self.viewport_preview.as_mut() {
+                        let index = preview.top + screen_row as isize;
+                        if let Ok(index) = usize::try_from(index) {
+                            let text =
+                                if preview.highlighted_code_line(&self.source, index).is_some() {
+                                    preview.highlighted_code_line(&self.source, index)
+                                } else {
+                                    preview.lines.get(index).map(String::as_str)
+                                };
+                            let write = if pulse.is_some() {
+                                canvas::CanvasRegion::text_mapped
+                            } else {
+                                canvas::CanvasRegion::text
+                            };
+                            write(canvas, y, 0, text.unwrap_or(""), content_width);
+                        }
                         Vec::new()
-                    };
-                    if line_search || pulse.is_some() {
-                        canvas.text_mapped(y, 0, text, content_width);
                     } else {
-                        canvas.text(y, 0, text, content_width);
+                        let line_search = self.search().is_some_and(|search| {
+                            search.mode == SearchMode::Lines
+                                && contains_rotated_match(&search.matches, search.wrap_start, row)
+                        });
+                        let text = if self.highlighted_code_line(row).is_some() {
+                            self.highlighted_code_line(row).unwrap_or("")
+                        } else {
+                            self.view.row(row)
+                        };
+                        let matches = if line_search {
+                            query_matcher.ranges(&strip_ansi(text))
+                        } else {
+                            Vec::new()
+                        };
+                        if line_search || pulse.is_some() {
+                            canvas.text_mapped(y, 0, text, content_width);
+                        } else {
+                            canvas.text(y, 0, text, content_width);
+                        }
+                        matches
+                    };
+                    canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
+                    let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
+                    let under = if selected {
+                        current_line.draw(canvas, y, content_width);
+                        current_line.background()
+                    } else {
+                        None
+                    };
+                    if let (Some(pulse), Some((from, to))) = (pulse, pulse_columns) {
+                        canvas.pulse(
+                            y,
+                            from,
+                            to,
+                            pulse.background_rgb(now, under),
+                            pulse.strength(now),
+                        );
                     }
-                    matches
-                };
-                canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
-                let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
-                let under = if selected {
-                    current_line.draw(canvas, y, content_width);
-                    current_line.background()
-                } else {
-                    None
-                };
-                if let (Some(pulse), Some((from, to))) = (pulse, pulse_columns) {
-                    canvas.pulse(
-                        y,
-                        from,
-                        to,
-                        pulse.background_rgb(now, under),
-                        pulse.strength(now),
-                    );
-                }
-                if let Some((_, start, end)) = hovered.filter(|(hover_row, _, _)| *hover_row == row)
-                {
-                    canvas.patch(y, start, end, Patch::face(&faces::LINK_HOVER));
+                    if let Some((_, start, end)) =
+                        hovered.filter(|(hover_row, _, _)| *hover_row == row)
+                    {
+                        canvas.patch(y, start, end, Patch::face(&faces::LINK_HOVER));
+                    }
                 }
             }
         }
-        let search_panel = PanelRows::after_viewport(body_start, viewport, self.height);
+        let search_panel = layout.panel.rows();
+        debug_assert_eq!(search_panel.modeline, layout.rects.modeline.y);
         if let Some(search) = self.tree_search().filter(|_| !external_menu) {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
                 if search.direction >= 0 { "→" } else { "←" },
                 search_prompt(&search.query, search.query.chars().count())
             );
-            draw_prompt(canvas, search_panel.prompt, &prompt, cols);
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
         }
         if let Some(search) = self.search().filter(|_| !external_menu) {
             let name = if search.mode == SearchMode::Headings {
@@ -5181,12 +5225,20 @@ impl App {
                 "{SEARCH_PROMPT_STYLE}{name}:\x1b[0m {}",
                 search_prompt(&search.query, search.input_cursor)
             );
-            draw_prompt(canvas, search_panel.prompt, &prompt, cols);
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
+            let content_width = layout.panel.candidates.width.saturating_sub(1);
+            let mut candidates = canvas.region(layout.panel.candidates);
+            let canvas = &mut candidates;
             let rows = self.search_rows();
             let first = first_visible_match(search.matches.len(), search.selected, rows);
             let result_matcher = Orderless::new(&search.query);
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
-                let y = search_panel.results + screen_row;
+                let y = screen_row;
                 let candidate = search.matches[index];
                 let current = index == search.selected;
                 if search.mode == SearchMode::Headings {
@@ -5237,18 +5289,14 @@ impl App {
                 );
             }
             for row in search.matches.len().saturating_sub(first).min(rows)..rows {
-                draw_result(
-                    canvas,
-                    search_panel.results + row,
-                    "",
-                    content_width,
-                    false,
-                    &[],
-                );
+                draw_result(canvas, row, "", content_width, false, &[]);
             }
         }
-        let status = self.modeline.text(&self.path_label, self.major_mode, cols);
-        canvas.text(search_panel.modeline, 0, status, cols);
+        let rect = layout.rects.modeline;
+        let status = self
+            .modeline
+            .text(&self.path_label, self.major_mode, rect.width);
+        canvas.region(rect).text(0, 0, status, rect.width);
         Ok(())
     }
 }
@@ -6116,16 +6164,36 @@ const LINK_PULSE_FRAME: Duration = Duration::from_millis(16);
 
 /// Draw the echo area, the frame's last row: the which-key hint while one
 /// is shown, else `echo` with its landing pulse, else an empty minibuffer.
+#[cfg(test)]
 fn draw_echo_area(
     canvas: &mut Canvas,
     which_key: Option<&str>,
     echo: Option<&str>,
     pulse: Option<&LinkPulse>,
 ) {
-    let Some(row) = canvas.height().checked_sub(1) else {
+    let layout = window::FrameLayout::single(
+        ScreenSize {
+            width: canvas.width(),
+            height: canvas.height(),
+        },
+        window::PanelRequest::default(),
+        0,
+    );
+    draw_echo_area_in(canvas, layout.echo, which_key, echo, pulse);
+}
+
+fn draw_echo_area_in(
+    canvas: &mut Canvas,
+    rect: canvas::Rect,
+    which_key: Option<&str>,
+    echo: Option<&str>,
+    pulse: Option<&LinkPulse>,
+) {
+    if rect.height == 0 {
         return;
-    };
-    let width = canvas.width();
+    }
+    let row = rect.y;
+    let width = rect.width;
     search_ui::draw_prompt(canvas, row, which_key.or(echo).unwrap_or(""), width);
     if let Some(pulse) = pulse.filter(|_| which_key.is_none() && echo.is_some()) {
         draw_link_pulse(canvas, row, pulse, Instant::now(), None);
@@ -8560,7 +8628,8 @@ fn fit_active_view(
     if (app.width, app.height) == (screen.width, screen.height) {
         return restyled;
     }
-    app.record_resize(screen.width, screen.height);
+    let layout = app.layout_for_size(screen);
+    app.fit_body(layout.rects.body, screen.height);
     if app.loading.is_none() && stage_rx.is_none() {
         *stage_rx = Some(spawn_view_update(app));
     }
@@ -9057,6 +9126,10 @@ fn run_core(
                 let which_key = (!menu_active && which_key_visible)
                     .then(|| keymap.which_key(screen_width))
                     .flatten();
+                let layout = nav
+                    .source_view
+                    .as_ref()
+                    .map_or_else(|| nav.app.frame_layout(), SourceView::frame_layout);
                 frame.begin_frame(screen_width, screen_height);
                 if let Overlay::FileInfo(info) = &mut overlay {
                     frame.copy_from(info.cached_canvas(screen_width, screen_height)?);
@@ -9064,9 +9137,9 @@ fn run_core(
                     let fast_until = nav.pace.fast_until(header_line::FAST_SCROLL_GAP);
                     nav.header_mut().note_pace(fast_until);
                     if let Some(view) = nav.source_view.as_mut() {
-                        view.draw(&mut frame)?;
+                        view.draw_in(&mut frame, layout, Instant::now())?;
                     } else {
-                        nav.app.draw(&mut frame)?;
+                        nav.app.draw_in(&mut frame, layout)?;
                     }
                     overlay.draw(&mut frame, screen)?;
                 }
@@ -9102,8 +9175,9 @@ fn run_core(
                         .is_some_and(|(message, _)| left_echo == Some(message.as_str()))
                         && pulse.active(Instant::now())
                 });
-                draw_echo_area(
+                draw_echo_area_in(
                     &mut frame,
+                    layout.echo,
                     which_key.as_deref(),
                     echo_visible.then_some(echo_line.as_str()),
                     shown_echo_pulse,
@@ -10607,6 +10681,54 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn document_draw_clips_chrome_body_and_search_at_shifted_origin() {
+        use super::window::{FrameId, FrameLayout, PanelRequest, WindowId};
+        let source = "* Parent\n** Child\nUnique body with 界 and a long tail.\n".repeat(20);
+        let mut app = App::new(&source, Path::new("shifted.org"), 40, 10);
+        for searching in [false, true] {
+            if searching {
+                app.start_search(1);
+                app.search_mut().unwrap().query = "Unique".into();
+                app.refresh_search();
+            }
+            let layout = FrameLayout::in_rect(
+                FrameId(2),
+                WindowId(3),
+                canvas::Rect {
+                    x: 7,
+                    y: 3,
+                    width: 40,
+                    height: 10,
+                },
+                PanelRequest {
+                    active: searching,
+                    rows: if searching { app.search_rows() } else { 0 },
+                },
+                1,
+            );
+            let mut frame = Canvas::new(60, 18);
+            for y in 0..18 {
+                frame.text(y, 0, &"X".repeat(60), 60);
+            }
+            app.draw_in(&mut frame, layout).unwrap();
+            for y in 0..18 {
+                let text = frame.row_text(y);
+                assert_eq!(&text[..7], "XXXXXXX");
+                assert!(text.ends_with("XXXXXXXXXXXXX"));
+                if !(3..13).contains(&y) {
+                    assert_eq!(text, "X".repeat(60));
+                }
+            }
+            assert!(frame
+                .row_text(layout.rects.modeline.y)
+                .contains("shifted.org"));
+            if searching {
+                assert!(frame.row_text(layout.panel.prompt.y).contains("Isearch"));
+            }
+        }
+    }
 
     #[test]
     fn position_flash_requires_movement_within_buffer_away_from_link_pulse() {

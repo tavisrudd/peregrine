@@ -1,6 +1,13 @@
 #+title: C25 plan — Side-by-side tree and contents
 #+date: 2026-09-30
 
+C249 supplies the live single-window rectangle pass. The user decisions in
+[[file-rev:3576f45:docs/window-and-position-plan-2026-09-28.org][the window plan]]
+supersede the layout assumptions below: the tree is summoned and does not
+stack on phones; future selection menus request adaptive vertical placement.
+[[id:org:01a0f53a-1e43-7873-85aa-7ff0ca94a88c][The adaptive menu card]]
+tracks the menu work.
+
 The tree-mode and cache snapshot is superseded by [[id:org:01a0f46b-09b3-7679-bc23-9f2e0d5813e7][the companion implementation]].
 
 * Summary

@@ -1,0 +1,56 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C256
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User direction during C249, 2026-09-30
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f531-63ad-7453-9af5-2aa15cf35cc4
+:ID:       org:01a0f53a-1e3c-70be-b149-72bb3627981d
+:ADDED:    [2026-09-30 Wed 19:10]
+:END:
+#+title: C256 — Adaptive selection menu windows
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f53a-1e43-7873-85aa-7ff0ca94a88c
+:ADDED:    [2026-09-30 Wed 19:10]
+:END:
+
+The [[file-rev:3576f45:docs/window-and-position-plan-2026-09-28.org][window plan]]
+records the user's direction: an open bottom menu can request a vertical
+selection window through a command bound in its own minor-mode map. When
+there is insufficient room, grow the current bottom panel if useful and
+space permits, or leave it unchanged. Placement is frame-local and does not
+restart matching, selection, preview or the captured command origin.
+
+C249 introduces prompt and candidate rectangles independent of content
+windows. Extend that geometry policy instead of copying a menu controller.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f53a-1e48-77a8-b26e-1446b49f2abc
+:ADDED:    [2026-09-30 Wed 19:10]
+:END:
+
+Define the binding and vertical-side policy before implementation. Extend
+frame layout, overlay/menu placement requests, the shared panel painter,
+minor-mode commands, help and tests. Keep the echo area frame-bottom.
+
+Gate: an open menu moves through the same command from its binding and M-x;
+selection, query, preview and cancel origin survive the move. Resize adapts
+between vertical placement and the taller or unchanged bottom fallback.
+Verify desktop, phone and tiny terminals, clipping, mouse targeting and warm
+redraw allocations; retain a control for the drawing comparison.
+
+* TODO Adaptive menu placement
+:PROPERTIES:
+:ID:       org:01a0f53a-1e4d-75e0-9552-087d78d64240
+:ADDED:    [2026-09-30 Wed 19:10]
+:END:
+
+Implement the menu placement request and adaptive frame policy once the
+binding and side policy are chosen.

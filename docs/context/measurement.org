@@ -182,7 +182,8 @@ up and down bursts; the ignored test then asserts that every measured
 input/poll/draw/presenter frame stays below 8 ms; with
 =OV_SCROLL_BUDGET=report= it counts the frames over budget (=over_8ms==)
 instead of failing, so a comparison run finishes every case. =OV_SCROLL_COLS= and
-=OV_SCROLL_ROWS= select the terminal size. For a large local Rust case, use
+=OV_SCROLL_ROWS= select the terminal size (at least 40 columns and 16 rows).
+For a large local Rust case, use
 =OV_SCROLL_FILE=src/tui.rs OV_SCROLL_SWEEP=1 scripts/guarded-cargo test --release source_scroll_harness -- --ignored --nocapture=.
 
 The ignored =relayout_harness= test opens a document window once, then lays

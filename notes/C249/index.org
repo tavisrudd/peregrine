@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C249
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f46a-be75-7a01-adee-15b3a3523d6b
 :ADDED:    [2026-09-30 Wed 15:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 19:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f531-63ad-7453-9af5-2aa15cf35cc4
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C249 — Frame layout pass
 #+date: 2026-09-30
@@ -43,9 +50,101 @@ produces each window's =WindowRects= and the shared modeline row. =App=,
   allocation regressions at zero; =source_scroll_harness= in the null band.
 - After C217 (rows and link hits from the pass) lands; C249 before C250 and C251. Land C85 (header follows the top row) first if it is ready.
 
-* TODO Frame layout and rectangle-aware views
+* DONE Frame layout and rectangle-aware views
 :PROPERTIES:
 :ID:       org:01a0f46b-0bd9-7c35-b1a6-f286bf10e57d
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 19:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f531-63ad-7453-9af5-2aa15cf35cc4
+:END:
 Do the step as the context describes; meet the gate.
+
+The user approved including the shared drawing API plumbing in
+=src/tui/canvas.rs=, =current_line.rs= and =outline_tree.rs= on 2026-09-30.
+
+Fermi estimate: one single-window layout uses a few integer operations per
+frame and allocates nothing. Region clipping shares the existing decoder;
+the expected redraw cost stays within the control/null variation.
+
+
+Frame geometry lives in =FrameLayout=; the live loop passes one layout to
+window drawing and the echo area. The document and source bodies, header,
+modeline and built-in search panels use clipped regions. =RowCanvas=
+shares the existing current-line, tree, syntax and search painters between
+full canvases and regions. The spike imports the live rectangle and identity
+types. Viewports read the body rectangle, and body fitting retains frame
+height only as menu-capacity metadata.
+
+The future vertical selection menu request is recorded under
+=decision-menu-placement= in the window plan and on
+[[id:org:01a0f53a-1e43-7873-85aa-7ff0ca94a88c][the adaptive menu card]].
+The prompt/candidate rectangles are independent of content windows; a future
+minor-mode command changes the placement request without changing the menu's
+selection or preview session.
+
+Validation on 2026-09-30:
+
+- Shifted-origin regressions cover document and source text, syntax, tree,
+  header, modeline and built-in search clipping. The warm document redraw
+  and source scroll allocation regressions remain zero. Format, workspace
+  tests and clippy with warnings denied pass.
+- Private tmux sessions match all scripted control/candidate screens at
+  100x30, 54x30 and 40x10 for Org, Markdown and Rust: open, point movement,
+  paging, search/query/cancel, tree/search and M-x/cancel. Screenshots were
+  opened at every size. Additional desktop/phone checks cover a stubbed web
+  link confirmation, folds, narrowing/widening, find file/cancel, help/back
+  and shrinking to 40x10 and back. Receipt and replay scripts:
+  =~/.cache/org-view/ab/c249-terminal/=.
+- The initial debug frame checker reported one Markdown resize/fold burst
+  whose final folds differed from keys given separately. Isolated stage
+  runs of both retained release binaries at 100 and 54 columns were clean.
+  The full retained candidate release run is clean at 100x30 and 54x30;
+  its log is =~/.cache/org-view/c249-frame-final.log= and frames are in
+  =~/.cache/org-view/c249-frame-final/=. Org/Markdown reference-row matching
+  is partial in this checker, so exact tmux parity supplies the direct screen
+  comparison. Raw initial evidence is in =~/.cache/org-view/c249-frame-check/= and
+  =~/.cache/org-view/c249-frame-stage-{control,candidate}/=.
+
+Retained release control: =3576f4567c16=, clean. Candidate:
+=91a907865084-dirty-e784fc2d=, from =scripts/retain-bin.sh --tree --tests=.
+The intervening commit only reserves C256. Both use rustc 1.93.1 and the
+shared release target. The dirty manifest names this change and the foreign
+=c-test.org= and C253/C255 cards/screenshots/symlinks, which were left alone.
+Corpus hashes, binary hashes and full commands are in the receipts.
+
+Performance receipts:
+
+- =~/.cache/org-view/ab/c249-20260930/receipt.json=: six interleaved rounds,
+  six input paths, CPU 18, ASLR off, all counters 100% enabled. All print and
+  source-scroll output matches. The synthetic Org instruction median is
+  1.00001; the initial README median 1.00515 warranted more input paths.
+- =~/.cache/org-view/ab/c249-warm-supported-20260930/receipt.json=: twelve
+  README rounds/paths and six scroll rounds at 100x30 and 54x30, CPU 18,
+  ASLR off. The README instruction median is 1.00323, within the control's
+  input-layout band of 0.99333 to 1.00900. Warm scroll p99 medians in us
+  (control/candidate/null) are arrow 20/20/20, page 25.5/25.5/25.5 and wheel
+  21/20.5/20.5 at 100x30; arrow 17/17/16, page 22.5/22/23 and wheel
+  17/16.5/16 at 54x30. Candidate medians stay in the control/null ranges;
+  output matches and warm frames over 8 ms are zero. This is a wash.
+- =~/.cache/org-view/ab/c249-redraw/receipt.json=: six interleaved rounds of
+  the retained warm document redraw test, CPU 19, ASLR off. Instruction
+  median 1.00250 is within the observed A/A range 0.99824 to 1.00386; all
+  counters are 100% enabled. This measures the whole regression including
+  setup, rather than isolating one frame. The replay script is
+  =~/.cache/org-view/ab/c249-redraw-perf.py=.
+- =~/.cache/org-view/ab/c249-warm-20260930/receipt.json= includes an extra
+  40x10 scroll attempt rejected by the harness's existing minimum of 16
+  rows on every arm. The supported-size receipt supersedes that run;
+  40x10 screen parity and screenshots are covered by tmux.
+
+Replay the retained comparisons:
+
+#+begin_src sh
+# Full print corpus and large cold source scrolling, with A/A nulls.
+choom -n 1000 -- scripts/bench_ab.py ~/.cache/org-view/bin/org-view-3576f4567c16 ~/.cache/org-view/bin/org-view-91a907865084-dirty-e784fc2d --control-tests ~/.cache/org-view/bin/org-view-tests-3576f4567c16 --candidate-tests ~/.cache/org-view/bin/org-view-tests-91a907865084-dirty-e784fc2d --scroll-file src/tui.rs --label c249-replay
+# Wider input-layout sample and warm/cold scrolling on eligible Rust source.
+choom -n 1000 -- scripts/bench_ab.py ~/.cache/org-view/bin/org-view-3576f4567c16 ~/.cache/org-view/bin/org-view-91a907865084-dirty-e784fc2d --control-tests ~/.cache/org-view/bin/org-view-tests-3576f4567c16 --candidate-tests ~/.cache/org-view/bin/org-view-tests-91a907865084-dirty-e784fc2d --scroll-file src/tui/source_view.rs --doc README.md --synthetic-blocks 0 --rounds 12 --layouts 12 --scroll-sizes 100x30,54x30 --label c249-warm-replay
+#+end_src

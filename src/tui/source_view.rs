@@ -1561,14 +1561,39 @@ impl SourceView {
         Ok(view)
     }
 
-    pub(super) fn viewport(&self) -> usize {
+    pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
+        self.layout_for_size(super::ScreenSize {
+            width: self.width,
+            height: self.height,
+        })
+    }
+
+    fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let external_menu = self.external_picker_rows.is_some();
-        let panel_active = self.picker_rows() > 0 || external_menu || self.search().is_some();
-        self.height.saturating_sub(
-            3 + self.picker_rows()
-                + self.external_picker_rows.unwrap_or(0)
-                + usize::from(panel_active),
+        let tree = self.tree_only();
+        super::window::FrameLayout::single(
+            size,
+            super::window::PanelRequest {
+                active: external_menu
+                    || if tree {
+                        self.tree_search().is_some()
+                    } else {
+                        self.picker_rows_for_height(size.height) > 0 || self.search().is_some()
+                    },
+                rows: self.external_picker_rows.unwrap_or_else(|| {
+                    if tree {
+                        0
+                    } else {
+                        self.picker_rows_for_height(size.height)
+                    }
+                }),
+            },
+            usize::from(tree),
         )
+    }
+
+    pub(super) fn viewport(&self) -> usize {
+        self.frame_layout().rects.body.height
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
@@ -1795,14 +1820,7 @@ impl SourceView {
     }
 
     fn tree_rows(&self) -> usize {
-        self.height
-            .saturating_sub(
-                3 + self.external_picker_rows.unwrap_or(0)
-                    + usize::from(
-                        self.tree_search().is_some() || self.external_picker_rows.is_some(),
-                    ),
-            )
-            .max(1)
+        self.frame_layout().rects.body.height
     }
 
     fn start_tree_search(&mut self, reverse: bool) {
@@ -1932,13 +1950,17 @@ impl SourceView {
     }
 
     fn picker_rows(&self) -> usize {
+        self.picker_rows_for_height(self.height)
+    }
+
+    fn picker_rows_for_height(&self, height: usize) -> usize {
         if self.external_picker_rows.is_some() {
             return 0;
         }
         if self.picker.is_some() {
-            self.height.saturating_sub(3) / 2
+            height.saturating_sub(3) / 2
         } else if self.search().is_some() {
-            line_search_result_rows(self.height)
+            line_search_result_rows(height)
         } else {
             0
         }
@@ -3065,11 +3087,20 @@ impl SourceView {
     }
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
+        let layout = self.layout_for_size(super::ScreenSize { width, height });
+        self.fit_body(layout.rects.body, height);
+    }
+
+    /// Syntax rows do not wrap; the allocated body sets clipping and the
+    /// scroll limit. Frame height is menu-capacity metadata.
+    fn fit_body(&mut self, body: canvas::Rect, frame_height: usize) {
         // Rows are highlighted without wrapping, so they do not depend on the
         // width: the cache and the full pass survive every resize.
-        self.width = width;
-        self.height = height;
-        self.top = self.top.min(self.max_top());
+        self.width = body.width;
+        self.height = frame_height;
+        self.top = self
+            .top
+            .min(super::eof_max_top(0, self.visible.len, body.height));
         if self.tree_only() {
             self.symbol_tree().keep_point_visible();
         } else {
@@ -3134,32 +3165,43 @@ impl SourceView {
         self.reveal_line(self.point);
     }
 
+    #[cfg(test)]
     pub(super) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
         self.draw_at(canvas, Instant::now())
     }
 
     /// `draw` at an explicit time, so the landing pulse and header can be
     /// composed for a chosen instant instead of the wall clock.
+    #[cfg(test)]
     fn draw_at(&mut self, canvas: &mut Canvas, now: Instant) -> io::Result<()> {
+        self.draw_in(canvas, self.frame_layout(), now)
+    }
+
+    pub(super) fn draw_in(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: super::window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
         self.visible_links.clear();
         let current_line = self.current_line_frame();
-        let width = self.width;
-        self.with_header(|header, view| header.draw(view, canvas, width, now));
-        let content_width = self.width.saturating_sub(1);
+        let width = layout.rects.body.width;
+        self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));
+        let content_width = width.saturating_sub(1);
         if self.tree_only() {
-            let rows = self.tree_rows();
+            let rows = layout.rects.body.height;
             if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
                 let status = if self.outline_ready {
                     "No symbols found"
                 } else {
                     "Parsing outline…"
                 };
-                canvas.text(1, 0, status, self.width);
+                canvas.region(layout.rects.body).text(0, 0, status, width);
             }
             self.tree_lines.configure(
                 self.outline.len() * 2,
                 self.outline_generation,
-                self.width,
+                width,
                 faces::generation(),
                 None,
             );
@@ -3194,16 +3236,17 @@ impl SourceView {
                     lines: &self.tree_lines,
                     folded: &self.folded,
                 },
-                canvas,
+                &mut canvas.region(layout.rects.body),
                 TreeViewport {
-                    body_start: 1,
+                    body_start: 0,
                     height: rows,
                     width: content_width,
                 },
                 tree_search,
             );
             if let Some(search) = tree_search {
-                let panel = PanelRows::after_viewport(1, rows, self.height);
+                let panel = layout.panel.rows();
+                debug_assert_eq!(panel.modeline, layout.rects.modeline.y);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m{}",
                     selection_counter(search.selected, search.matches.len(), self.outline.len()),
@@ -3213,9 +3256,14 @@ impl SourceView {
                         search.query[..search.input_cursor].chars().count(),
                     )
                 );
-                draw_prompt(canvas, panel.prompt, &prompt, self.width);
+                draw_prompt(
+                    &mut canvas.region(layout.panel.prompt),
+                    0,
+                    &prompt,
+                    layout.panel.prompt.width,
+                );
             }
-            self.draw_footer(canvas);
+            self.draw_footer(canvas, layout.rects.modeline);
             return Ok(());
         }
         // One matcher per frame, not one per row.
@@ -3224,114 +3272,125 @@ impl SourceView {
             .search()
             .filter(|_| self.external_picker_rows.is_none())
             .map(|search| Orderless::new(&search.query));
-        for row in 0..self.viewport() {
-            let Some(line_number) = self.visible.line_at(self.top + row) else {
-                break;
-            };
-            let screen_row = row + 1;
-            let index = line_number - 1;
-            let linked = self.comment_link_line(line_number).is_some();
-            let links = linked.then(|| &self.comment_links[&line_number]);
-            let search = self
-                .mode
-                .search()
-                .filter(|_| self.external_picker_rows.is_none());
-            if let Some(links) = links {
-                self.visible_links.extend(links.hits(screen_row, 0));
-            }
-            let chunk = index / CHUNK;
-            let offset = index % CHUNK;
-            let line = self
-                .cache
-                .get(&chunk)
-                .and_then(|rows| rows.get(offset))
-                .filter(|_| self.partial.get(&chunk).is_none_or(|ready| ready[offset]));
-            let syntax = self
-                .typed_cache
-                .get(&chunk)
-                .and_then(|rows| rows.row(offset));
-            let folded = self.fold_markers.contains(&line_number);
-            let width = if folded {
-                self.width.saturating_sub(3)
-            } else {
-                content_width
-            };
-            let matched = search.filter(|search| {
-                !search.query.is_empty()
-                    && contains_rotated_match(&search.matches, search.wrap_start, line_number)
-            });
-            let pulse = self
-                .link_flash
-                .as_ref()
-                .filter(|pulse| pulse.line == line_number && pulse.active(now));
-            // Only a row with matches or the pulse needs its character map.
-            let write = if matched.is_some() || pulse.is_some() {
-                Canvas::text_mapped
-            } else {
-                Canvas::text
-            };
-            // Linked rows show their links, labels only, over bat's colours; plain
-            // rows use the prepared syntax faces, else bat's colours, else
-            // the plain source while highlighting is pending.
-            let end = match (links, syntax, line) {
-                (Some(links), _, _) => {
-                    let raw = self.source_line_text(line_number);
-                    let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
-                    write(canvas, screen_row, 0, &links.style(text), width)
+        {
+            let mut body = canvas.region(layout.rects.body);
+            let canvas = &mut body;
+            for row in 0..layout.rects.body.height {
+                let Some(line_number) = self.visible.line_at(self.top + row) else {
+                    break;
+                };
+                let screen_row = row;
+                let frame_row = layout.rects.body.y + row;
+                let index = line_number - 1;
+                let linked = self.comment_link_line(line_number).is_some();
+                let links = linked.then(|| &self.comment_links[&line_number]);
+                let search = self
+                    .mode
+                    .search()
+                    .filter(|_| self.external_picker_rows.is_none());
+                if let Some(links) = links {
+                    self.visible_links
+                        .extend(links.hits(frame_row, layout.rects.body.x));
                 }
-                (None, Some(syntax), _) => {
-                    let end = write(canvas, screen_row, 0, self.source_line_bytes(index), width);
-                    paint_syntax(canvas, screen_row, end, syntax);
-                    end
+                let chunk = index / CHUNK;
+                let offset = index % CHUNK;
+                let line = self
+                    .cache
+                    .get(&chunk)
+                    .and_then(|rows| rows.get(offset))
+                    .filter(|_| self.partial.get(&chunk).is_none_or(|ready| ready[offset]));
+                let syntax = self
+                    .typed_cache
+                    .get(&chunk)
+                    .and_then(|rows| rows.row(offset));
+                let folded = self.fold_markers.contains(&line_number);
+                let width = if folded {
+                    width.saturating_sub(3)
+                } else {
+                    content_width
+                };
+                let matched = search.filter(|search| {
+                    !search.query.is_empty()
+                        && contains_rotated_match(&search.matches, search.wrap_start, line_number)
+                });
+                let pulse = self
+                    .link_flash
+                    .as_ref()
+                    .filter(|pulse| pulse.line == line_number && pulse.active(now));
+                // Only a row with matches or the pulse needs its character map.
+                let write = if matched.is_some() || pulse.is_some() {
+                    canvas::CanvasRegion::text_mapped
+                } else {
+                    canvas::CanvasRegion::text
+                };
+                // Linked rows show their links, labels only, over bat's colours; plain
+                // rows use the prepared syntax faces, else bat's colours, else
+                // the plain source while highlighting is pending.
+                let end = match (links, syntax, line) {
+                    (Some(links), _, _) => {
+                        let raw = self.source_line_text(line_number);
+                        let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
+                        write(canvas, screen_row, 0, &links.style(text), width)
+                    }
+                    (None, Some(syntax), _) => {
+                        let end =
+                            write(canvas, screen_row, 0, self.source_line_bytes(index), width);
+                        paint_syntax(canvas, screen_row, end, syntax);
+                        end
+                    }
+                    (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
+                    (None, None, None) => {
+                        write(canvas, screen_row, 0, self.source_line_bytes(index), width)
+                    }
+                };
+                let selected = line_number == self.point;
+                if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
+                    let ranges = matcher.ranges(canvas.plain());
+                    canvas.patch_chars(screen_row, &ranges, match_patch(selected));
                 }
-                (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
-                (None, None, None) => {
-                    write(canvas, screen_row, 0, self.source_line_bytes(index), width)
+                let pulse =
+                    pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
+                if folded {
+                    let column = canvas.text(screen_row, end, " ", 1);
+                    canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
                 }
-            };
-            let selected = line_number == self.point;
-            if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
-                let ranges = matcher.ranges(canvas.plain());
-                canvas.patch_chars(screen_row, &ranges, match_patch(selected));
-            }
-            let pulse = pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
-            if folded {
-                let column = canvas.text(screen_row, end, " ", 1);
-                canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
-            }
-            let under = if selected {
-                current_line.draw(canvas, screen_row, content_width);
-                current_line.background()
-            } else {
-                None
-            };
-            if let Some((pulse, (from, to))) = pulse {
-                canvas.pulse(
-                    screen_row,
-                    from,
-                    to,
-                    pulse.background_rgb(now, under),
-                    pulse.strength(now),
-                );
-            }
-            if let Some((hover_row, start, end)) = self.hovered_link {
-                if hover_row == screen_row
-                    && self
-                        .visible_links
-                        .iter()
-                        .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
-                {
-                    canvas.patch(screen_row, start, end, Patch::face(&faces::LINK_HOVER));
+                let under = if selected {
+                    current_line.draw(canvas, screen_row, content_width);
+                    current_line.background()
+                } else {
+                    None
+                };
+                if let Some((pulse, (from, to))) = pulse {
+                    canvas.pulse(
+                        screen_row,
+                        from,
+                        to,
+                        pulse.background_rgb(now, under),
+                        pulse.strength(now),
+                    );
+                }
+                if let Some((hover_row, start, end)) = self.hovered_link {
+                    if hover_row == frame_row
+                        && self
+                            .visible_links
+                            .iter()
+                            .any(|hit| hit.row == hover_row && hit.start == start && hit.end == end)
+                    {
+                        canvas.patch(
+                            screen_row,
+                            start.saturating_sub(layout.rects.body.x),
+                            end.saturating_sub(layout.rects.body.x),
+                            Patch::face(&faces::LINK_HOVER),
+                        );
+                    }
                 }
             }
         }
-        let panel = PanelRows::after_viewport(1, self.viewport(), self.height);
         if let Some(picker) = self
             .picker
             .as_ref()
             .filter(|_| self.external_picker_rows.is_none())
         {
-            let first_row = panel.results;
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Imenu: \x1b[0m{}",
                 selection_counter(picker.selected, picker.matches.len(), self.outline.len()),
@@ -3340,13 +3399,21 @@ impl SourceView {
                     picker.query[..picker.input_cursor].chars().count()
                 )
             );
-            draw_prompt(canvas, panel.prompt, &prompt, self.width);
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
+            let content_width = layout.panel.candidates.width.saturating_sub(1);
+            let mut candidates = canvas.region(layout.panel.candidates);
+            let canvas = &mut candidates;
             let list_rows = self.picker_rows();
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = Orderless::new(&picker.query);
             for row in 0..list_rows {
                 let Some(index) = picker.matches.get(start + row) else {
-                    draw_result(canvas, first_row + row, "", content_width, false, &[]);
+                    draw_result(canvas, row, "", content_width, false, &[]);
                     continue;
                 };
                 let symbol = &self.outline[*index];
@@ -3359,14 +3426,7 @@ impl SourceView {
                     symbol.qualified
                 );
                 let ranges = matcher.ranges(&plain);
-                draw_result(
-                    canvas,
-                    first_row + row,
-                    &colored,
-                    content_width,
-                    selected,
-                    &ranges,
-                );
+                draw_result(canvas, row, &colored, content_width, selected, &ranges);
             }
         }
         if let Some(search) = self
@@ -3374,7 +3434,7 @@ impl SourceView {
             .search()
             .filter(|_| self.external_picker_rows.is_none())
         {
-            let first_row = panel.results;
+            let first_row = layout.panel.candidates.y;
             let count = search.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m{}",
@@ -3385,7 +3445,15 @@ impl SourceView {
                     search.query[..search.input_cursor].chars().count()
                 )
             );
-            draw_prompt(canvas, panel.prompt, &prompt, self.width);
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
+            let content_width = layout.panel.candidates.width.saturating_sub(1);
+            let mut candidates = canvas.region(layout.panel.candidates);
+            let canvas = &mut candidates;
             let rows = self.picker_rows();
             let first = first_visible_match(count, search.selected, rows);
             let matcher = Orderless::new(&search.query);
@@ -3396,7 +3464,7 @@ impl SourceView {
                 let (text, hits) = self.list_source_line(line, origin, first_row + row, 2);
                 self.visible_links.extend(hits);
                 let selected = first + row == search.selected;
-                let screen_row = first_row + row;
+                let screen_row = row;
                 let indicator = line_indicator(
                     line,
                     self.total,
@@ -3417,19 +3485,18 @@ impl SourceView {
                 );
             }
             for row in count.saturating_sub(first).min(rows)..rows {
-                draw_result(canvas, first_row + row, "", content_width, false, &[]);
+                draw_result(canvas, row, "", content_width, false, &[]);
             }
         }
-        self.draw_footer(canvas);
+        self.draw_footer(canvas, layout.rects.modeline);
         Ok(())
     }
 
-    fn draw_footer(&mut self, canvas: &mut Canvas) {
-        let (_, _, body_start, viewport) = self.panel_geometry();
+    fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
         let footer = self
             .modeline
-            .text(&self.path_label, self.major_mode, self.width);
-        canvas.text(body_start + viewport, 0, footer, self.width);
+            .text(&self.path_label, self.major_mode, rect.width);
+        canvas.region(rect).text(0, 0, footer, rect.width);
     }
 
     /// Line `index` of the source, without its line ending.
@@ -3449,7 +3516,12 @@ const SYMBOL_STYLE: FaceId = faces::OUTLINE_SYMBOL;
 
 /// Colour columns `..end` of `row`, already holding the row's plain ASCII
 /// text, from the prepared syntax runs.
-fn paint_syntax(canvas: &mut Canvas, row: usize, end: usize, syntax: SyntaxRow<'_>) {
+fn paint_syntax<C: canvas::RowCanvas>(
+    canvas: &mut C,
+    row: usize,
+    end: usize,
+    syntax: SyntaxRow<'_>,
+) {
     for run in syntax.runs {
         let from = run.start as usize;
         let to = (run.end as usize).min(end);
@@ -3459,13 +3531,13 @@ fn paint_syntax(canvas: &mut Canvas, row: usize, end: usize, syntax: SyntaxRow<'
         let Some(face) = syntax.faces.get(usize::from(run.face)) else {
             continue;
         };
-        let color = |canvas: &mut Canvas, id: u16| match id {
+        let color = |canvas: &mut C, id: u16| match id {
             // Colour 0 is the terminal default; the others are the chunk's.
             0 | ov_render::Face::DEFAULT_COLOR => canvas::DEFAULT_COLOR,
             _ => syntax
                 .colors
                 .get(usize::from(id))
-                .map_or(canvas::DEFAULT_COLOR, |rgb| canvas.palette.rgb(*rgb)),
+                .map_or(canvas::DEFAULT_COLOR, |rgb| canvas.palette_rgb(*rgb)),
         };
         let style = Style {
             fg: color(canvas, face.fg),
@@ -3754,6 +3826,68 @@ mod tests {
     use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    #[test]
+    fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
+        use super::super::window::{FrameId, FrameLayout, PanelRequest, WindowId};
+        let (mut view, path) = open_ready(
+            "shifted-window",
+            "rs",
+            &"fn unique() { let value = 123; }\n".repeat(40),
+            None,
+        );
+        view.resize(40, 10);
+        view.wait_until("typed syntax rows", |view| !view.typed_cache.is_empty());
+        for tree in [false, true] {
+            view.set_tree_only(tree);
+            for searching in [false, true] {
+                if searching {
+                    if tree {
+                        view.start_tree_search(false);
+                    } else {
+                        view.start_search(false);
+                    }
+                }
+                let request = view.frame_layout().panel;
+                let layout = FrameLayout::in_rect(
+                    FrameId(2),
+                    WindowId(3),
+                    canvas::Rect {
+                        x: 7,
+                        y: 3,
+                        width: 40,
+                        height: 10,
+                    },
+                    PanelRequest {
+                        active: request.prompt.height > 0,
+                        rows: request.candidates.height,
+                    },
+                    usize::from(tree),
+                );
+                let mut frame = Canvas::new(60, 18);
+                for y in 0..18 {
+                    frame.text(y, 0, &"X".repeat(60), 60);
+                }
+                view.draw_in(&mut frame, layout, Instant::now()).unwrap();
+                for y in 0..18 {
+                    let text = frame.row_text(y);
+                    assert_eq!(&text[..7], "XXXXXXX");
+                    assert!(text.ends_with("XXXXXXXXXXXXX"));
+                    if !(3..13).contains(&y) {
+                        assert_eq!(text, "X".repeat(60));
+                    }
+                }
+                assert!(frame
+                    .row_text(layout.rects.modeline.y)
+                    .contains("shifted-window"));
+                if searching {
+                    assert!(frame.row_text(layout.panel.prompt.y).contains("search"));
+                    key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
+                }
+            }
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 
     /// Hovering a link in a source buffer echoes its target as a transient
     /// echo that the echo logger skips.

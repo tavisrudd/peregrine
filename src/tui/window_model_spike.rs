@@ -147,19 +147,8 @@ impl RowMap<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Rect {
-    x: usize,
-    y: usize,
-    width: usize,
-    height: usize,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct WindowId(usize);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct FrameId(usize);
+use super::canvas::Rect;
+use super::window::{FrameId, WindowId, WindowRects};
 
 /// A window ID is local to its frame; cross-frame commands use both IDs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -196,14 +185,6 @@ enum Node {
         first: usize,
         second: usize,
     },
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct WindowRects {
-    total: Rect,
-    header: Rect,
-    body: Rect,
-    modeline: Rect,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

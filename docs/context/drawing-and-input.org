@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -26,7 +26,17 @@ to anything that adds a per-row or per-frame loop.
   rectangle with local coordinates and clips text, row reads and effects
   to its intersection with the frame. =CanvasRegion= shares the decoder,
   palette, cluster arena and last-text mapping scratch; returned text columns
-  are local. The frame layout does not use regions yet.
+  are local. Window bodies, headers, modelines and built-in search panels
+  draw through these regions. =RowCanvas= lets the shared tree, current-line,
+  syntax and search painters use a full frame or a clipped region.
+- =src/tui/window.rs=: =FrameId=, =WindowId=, =WindowRects= and the
+  single-window =FrameLayout=. It reserves the frame panel and echo area,
+  then returns header/body/modeline and prompt/candidate rectangles without
+  allocation. Document/tree bodies keep their existing one-row minimum;
+  source contents may have an empty body at tiny sizes. Panel geometry is
+  frame-owned and independent of its preview. The fit path receives the body
+  rectangle; frame height remains menu-capacity metadata. =PanelRows= is the bottom
+  panel's row API. The spike uses the live rectangle and identity types.
 - =src/tui/presenter.rs=: =ScreenPresenter=, the only terminal writer: stages the
   canvas in =ov_render::FrameComposer=, encodes changed cells, synchronized update,
   pointer shape, =TerminalGuard=.
@@ -197,7 +207,7 @@ to anything that adds a per-row or per-frame loop.
     mapped Unicode text, character patches, backgrounds and pulses.
   - The current-line highlight (=src/tui/current_line.rs=), decided once per
     frame and filled on point's row.
-  - =App::draw= plus =present= on an Org document with tables and source
+  - =App::draw_in= (through the test wrapper) plus =present= on an Org document with tables and source
     blocks, for unchanged frames and for half-page frames at 100×30 and
     54×30: rows are decoded into the warm canvas; the modeline
     (=ModelineCache= in =src/tui.rs=) is written again only when the path
@@ -205,7 +215,7 @@ to anything that adds a per-row or per-frame loop.
     (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
     in storage it keeps, its labels fitted with =LabelFit= rather than
     shortened copies.
-  - =SourceView::draw= plus =present= on warm arrow and page scrolling in a
+  - =SourceView::draw_in= (through the test wrapper) plus =present= on warm arrow and page scrolling in a
     fixed Rust fixture at 100×30 and 54×30: =SourceView::request_visible=
     asks for nothing while
     every chunk near the screen is highlighted, and the source view keeps

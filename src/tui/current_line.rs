@@ -12,7 +12,9 @@
 //! picker's `PreviewOptions` says whether its preview shows the line.
 
 use super::buffer::PickerRows;
+#[cfg(test)]
 use super::canvas::Canvas;
+use super::canvas::RowCanvas;
 use super::faces::{self, FaceId};
 
 /// Where the highlight's uses differ.
@@ -198,7 +200,7 @@ impl CurrentLineFrame {
 
     /// Fills point's row `y` of `canvas`, columns `0..width`, once its text
     /// and matches are written.
-    pub(super) fn draw(self, canvas: &mut Canvas, y: usize, width: usize) {
+    pub(super) fn draw(self, canvas: &mut impl RowCanvas, y: usize, width: usize) {
         if let Some(background) = self.background {
             canvas.fill_background(y, 0, width, background);
         }

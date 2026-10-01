@@ -17,7 +17,7 @@
 //! When the window is not scrolling fast, the header shows the current state
 //! at once.
 
-use super::canvas::Canvas;
+use super::canvas::{Canvas, Rect};
 use super::{faces, label_width, LabelFit};
 use crate::render::heading_style;
 use std::time::{Duration, Instant};
@@ -234,9 +234,12 @@ impl HeaderLine {
         &mut self,
         outline: &dyn HeaderOutline,
         canvas: &mut Canvas,
-        width: usize,
+        rect: Rect,
         now: Instant,
     ) {
+        let mut region = canvas.region(rect);
+        let canvas = &mut region;
+        let width = rect.width;
         self.refresh(outline, now);
         if self.shown.is_empty() {
             self.hits.clear();
@@ -519,7 +522,17 @@ mod tests {
                 for (point, top) in states {
                     outline.point = point;
                     outline.top = top;
-                    header.draw(&outline, canvas, width, start);
+                    header.draw(
+                        &outline,
+                        canvas,
+                        Rect {
+                            x: 0,
+                            y: 0,
+                            width,
+                            height: 1,
+                        },
+                        start,
+                    );
                 }
             }
         };
