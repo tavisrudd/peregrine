@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C264
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: opening or focusing a companion must not move contents point until tree selection moves
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 10:41]
+  Note: Focus round trips and contents headers verified; fix committed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
   Model: gpt-6.1-sol

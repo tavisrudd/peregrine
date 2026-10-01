@@ -173,6 +173,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 09:56] [[file:../C260/index.org][C260]] — e23182f and 743e649 on companion-ux
 - [2026-10-01 Thu 10:13] [[file:../C261/index.org][C261]] — Contents-only previews on companion-ux
 - [2026-10-01 Thu 10:25] [[file:../C262/index.org][C262]] — Companion header focus cue on companion-ux
+- [2026-10-01 Thu 10:41] [[file:../C264/index.org][C264]] — Focus round trips and contents headers verified; fix committed.
 * meta
 :PROPERTIES:
 :LANE:     org-view
