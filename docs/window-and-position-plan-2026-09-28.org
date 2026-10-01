@@ -263,6 +263,12 @@ Zoom is per window, including when two windows display the same buffer.
   current-line highlights. The current UX prototype retains companion state
   with the buffer; window-local visibility and history follow
   [[decision-companion-panel-visibility]] in the generic object-model extraction.
+- <<decision-companion-inactive-clicks>> An inactive visible companion has
+  separate text and trailing-space actions (decided 2026-10-01). Clicking on or
+  before a row label, including one trailing blank column, jumps contents to
+  the entry while keeping contents focus. Clicking farther right focuses the
+  companion like =t=, preserving contents point and viewport. Front Matter
+  follows the same rule; focused companion clicks retain normal selection.
 - <<decision-tree-summoned>> The tree is hidden until =t= summons it
   (decided 2026-09-30). From contents, =t= shows or focuses the tree; from
   the tree, =t= hides it while keeping the previewed position. Window outline

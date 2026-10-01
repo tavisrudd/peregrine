@@ -3893,6 +3893,17 @@ impl super::window::CompanionView for SourceView {
     fn companion_height(&self) -> usize {
         self.tree_rows()
     }
+    fn companion_label_end(&self, entry: usize) -> Option<usize> {
+        (entry < self.tree_levels.len()).then(|| {
+            SourceTreeEntries {
+                projection: self.tree_projection,
+                symbols: &self.outline,
+                lines: &self.tree_lines,
+                folded: &self.folded,
+            }
+            .label_end(entry)
+        })
+    }
     fn contents_entry(&self) -> Option<usize> {
         super::outline_tree::following_entry(&self.outline, self.point, self.current_symbol_index())
             .map(|node| self.tree_projection.entry(node))
@@ -4193,6 +4204,68 @@ mod tests {
         assert_eq!(view.contents_entry(), Some(2));
         view.point = 5;
         assert_eq!(view.contents_entry(), Some(0));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn inactive_source_companion_clicks_jump_or_focus() {
+        use super::super::{
+            window::{self, CompanionView},
+            ViewCommand,
+        };
+        let (mut view, path) = open_ready(
+            "inactive-click",
+            "rs",
+            "// preamble\n\nfn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.wait_for_outline();
+        view.resize(100, 30);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+        key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+        let mut canvas = Canvas::new(100, 30);
+        view.draw(&mut canvas).unwrap();
+        let end = view.companion_label_end(1).unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: end as u16,
+            row: 2,
+            modifiers: KeyModifiers::NONE,
+        };
+        let binding = window::inactive_companion_mouse(&view, click).unwrap();
+        assert_eq!(binding.command, ViewCommand::AcceptTree);
+        window::run_companion_mouse(&mut view, binding);
+        assert!(!view.tree_only());
+        assert_eq!(view.point, 3);
+        let top = view.top;
+        let binding = window::inactive_companion_mouse(
+            &view,
+            MouseEvent {
+                row: 3,
+                column: (view.companion_label_end(2).unwrap() + 1) as u16,
+                ..click
+            },
+        )
+        .unwrap();
+        assert_eq!(binding.command, ViewCommand::ToggleTree);
+        window::run_companion_mouse(&mut view, binding);
+        assert!(view.tree_only());
+        assert_eq!(view.tree.cursor, 1);
+        assert_eq!(view.point, 3);
+        assert_eq!(view.top, top);
+        key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+        let binding = window::inactive_companion_mouse(
+            &view,
+            MouseEvent {
+                row: 1,
+                column: 0,
+                ..click
+            },
+        )
+        .unwrap();
+        window::run_companion_mouse(&mut view, binding);
+        assert!(!view.tree_only());
+        assert_eq!(view.point, 1);
         std::fs::remove_file(path).unwrap();
     }
 

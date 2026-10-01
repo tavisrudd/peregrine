@@ -507,6 +507,12 @@ Text before the first outline node has a selectable `Front Matter` entry in the
 companion. It has an italic face and no bullet; clicking it previews the preamble. In source files, a position between
 symbols selects the following symbol; Org and Markdown retain section containment.
 
+When a visible tree is inactive, clicking on or before a row’s text (including
+one trailing blank column) jumps the contents to that entry and keeps contents
+focus. Clicking farther right focuses the tree like `t`, preserving contents
+point and viewport. This also applies to `Front Matter`. A focused tree keeps
+its usual row selection and double-click behavior.
+
 The companion has an `Outline` header with a fixed background: its text is bold
 while focused and dim otherwise. The focused selected tree row is bold; inactive tree rows are dim.
 Its selected line and the contents selected line keep the same backgrounds as focus

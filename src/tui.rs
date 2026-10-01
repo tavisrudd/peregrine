@@ -1113,6 +1113,10 @@ impl window::CompanionView for App {
             .companion
             .map_or(layout.rects.body.height, |tree| tree.body.height)
     }
+    fn companion_label_end(&self, entry: usize) -> Option<usize> {
+        let tree = self.tree_cache.as_ref()?;
+        (entry < tree.lines.len()).then(|| tree.label_end(entry))
+    }
     fn contents_entry(&self) -> Option<usize> {
         let projection = self.tree_cache.as_ref()?.projection;
         self.contents_outline_index()
@@ -9976,6 +9980,29 @@ fn run_core(
                 continue;
             };
             debug_assert!(input_frame.owns(mouse_layout));
+            if routed.target == window::MouseTarget::Window(window::WindowId(1))
+                && !overlay.is_menu()
+            {
+                if let Some(binding) =
+                    window::inactive_companion_mouse(companion_view(&mut nav), routed.event)
+                {
+                    let target = if binding.command == ViewCommand::ToggleTree {
+                        routed.target
+                    } else {
+                        window::MouseTarget::Window(window::WindowId(0))
+                    };
+                    select_input_window(
+                        &mut input_frame,
+                        target,
+                        &mut keymap,
+                        &mut which_key_due,
+                        &mut which_key_visible,
+                    );
+                    window::run_companion_mouse(companion_view(&mut nav), binding);
+                    redraw = true;
+                    continue;
+                }
+            }
             if matches!(mouse.kind, MouseEventKind::Down(_)) && !overlay.is_menu() {
                 redraw |= select_input_window(
                     &mut input_frame,
@@ -15002,6 +15029,114 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn inactive_companion_mouse_bindings_preserve_contents_focus() {
+        use super::{
+            window::{self, CompanionView},
+            ViewCommand,
+        };
+        for (path, raw) in [
+            (
+                "inactive.org",
+                "preamble\n\n* First 漢字\nbody\n* Last\nbody\n",
+            ),
+            (
+                "inactive.md",
+                "preamble\n\n# First 漢字\nbody\n# Last\nbody\n",
+            ),
+        ] {
+            let mut app = App::new(raw, Path::new(path), 100, 30);
+            app.enter_tree();
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            let mut canvas = super::Canvas::new(100, 30);
+            app.draw(&mut canvas).unwrap();
+            let end = app.companion_label_end(1).unwrap();
+            for column in [0, end - 1, end] {
+                let click = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: column as u16,
+                    row: 2,
+                    modifiers: KeyModifiers::NONE,
+                };
+                let binding = window::inactive_companion_mouse(&app, click).unwrap();
+                assert_eq!(binding.command, ViewCommand::AcceptTree);
+                window::run_companion_mouse(&mut app, binding);
+                assert!(!app.tree_only());
+                assert_eq!(app.heading_at_cursor().unwrap().title, "First 漢字");
+                assert_eq!(app.companion().unwrap().cursor, 1);
+            }
+            let origin = app.current_mark();
+            let top = app.top;
+            let selected = app.companion().unwrap().cursor;
+            let click = MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: (app.companion_label_end(2).unwrap() + 1) as u16,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            };
+            let binding = window::inactive_companion_mouse(&app, click).unwrap();
+            assert_eq!(binding.command, ViewCommand::ToggleTree);
+            window::run_companion_mouse(&mut app, binding);
+            assert!(app.tree_only());
+            assert_eq!(app.current_mark(), origin);
+            assert_eq!(app.top, top);
+            assert_eq!(app.companion().unwrap().cursor, selected);
+            assert!(window::inactive_companion_mouse(&app, click).is_none());
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            let front = MouseEvent {
+                row: 1,
+                column: 0,
+                ..click
+            };
+            let binding = window::inactive_companion_mouse(&app, front).unwrap();
+            window::run_companion_mouse(&mut app, binding);
+            assert!(!app.tree_only());
+            assert_eq!(app.cursor, 0);
+        }
+    }
+
+    #[test]
+    fn inactive_companion_visit_waits_for_a_fold_without_taking_focus() {
+        use super::{navigation::Navigation, window};
+        let path = Path::new("inactive-fold.org");
+        let mut app = App::new(
+            "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
+            path,
+            100,
+            30,
+        );
+        app.folded.insert(app.outline[0].offset);
+        app.reflow(100, 30);
+        app.enter_tree();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let mut canvas = super::Canvas::new(100, 30);
+        app.draw(&mut canvas).unwrap();
+        let origin = app.current_mark().unwrap();
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        let binding = window::inactive_companion_mouse(
+            &nav.app,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 0,
+                row: 2,
+                modifiers: KeyModifiers::NONE,
+            },
+        )
+        .unwrap();
+        window::run_companion_mouse(&mut nav.app, binding);
+        assert!(!nav.app.tree_only());
+        assert!(nav.app.tree_cache.as_ref().unwrap().state.accepting);
+        let change = nav.app.stage_start.take().unwrap();
+        super::stage_view_change(&mut nav, change);
+        let next = nav.stage_rx.take().unwrap().recv().unwrap();
+        nav.app.adopt_stage(next);
+        window::synchronize_companion(&mut nav.app);
+        assert!(!nav.app.tree_only());
+        assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
+        assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
+        assert_eq!(nav.app.marks, vec![origin]);
     }
 
     #[test]

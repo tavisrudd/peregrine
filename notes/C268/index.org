@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C268
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: inactive tree text clicks jump contents without taking focus; trailing whitespace clicks focus tree like t
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f8c2-e276-76ac-83d3-d7b0084fcc31
+:ADDED: [2026-10-01 Thu 11:38]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 11:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C268 — Inactive companion mouse actions
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f8c2-e275-7b1f-acc7-3525721e51c2
+:ADDED: [2026-10-01 Thu 11:38]
+:END:
+
+With an inactive companion, text clicks jump to the selected entry in contents
+without taking tree focus. Trailing whitespace clicks focus the tree like =t=,
+without changing contents point or viewport. The text hit includes its leading
+space and one trailing blank column.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f8c2-e274-76ed-8ee9-8af4f23d2945
+:ADDED: [2026-10-01 Thu 11:38]
+:END:
+
+Allowed paths: src/tui/window.rs, src/tui/outline_tree.rs, src/tui.rs,
+src/tui/source_view.rs, README.md, docs/context/drawing-and-input.org,
+docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+The gate is distinct inactive-companion label and whitespace clicks for document
+and source entries, Front Matter, Unicode labels and folded targets; active
+tree clicks retain normal selection behavior. Contents focus and viewport
+stability, regressions, wide/phone terminal checks, workspace checks and
+retained comparison pass.
+
+* DONE Inactive mouse bindings
+:PROPERTIES:
+:ID: org:01a0f8c2-e273-71d1-bc5c-45aa5eef828a
+:ADDED: [2026-10-01 Thu 11:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 11:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+The shared companion controller resolves row hits to the existing named
+accept-selection and toggle-tree commands. Modes only supply cached row widths.
+Contents jumps may wait for fold projection without taking tree focus.
+
+Control: retained C267 candidate =f3496c68ca57-dirty-4e886d6b= with tests,
+prepared before implementation. No per-frame loop is added; click hit testing
+measures one cached label and performs one existing selection or focus action.
+
+The controller resolves cached row geometry before frame window focus changes.
+Text hits execute the existing accept-selection command without selecting the
+tree window; right-space hits execute toggle-tree focus semantics. A staged
+fold landing keeps contents focus and uses the existing input acceptance hold.
+Origin recording is shared with ordinary tree acceptance.
+
+Formatting, workspace tests and clippy pass. Regressions cover Unicode labels,
+one trailing blank, leading space, Front Matter, current outline selection,
+contents point/viewport stability, source labels and staged folded children.
+Private terminal checks and opened screenshots cover Org, Markdown and Rust
+at 100 and 54 columns; wide inactive panes have distinct text/space actions.
+Phone whole-window trees retain active selection behavior. Additional Org and
+Markdown terminal checks reveal folded children without giving tree focus.
+Frame checks report no findings for scroll, folds and jumps at either width.
+
+Comparison receipt: =/home/tavis/.cache/org-view/c25/ab/20261001T114946-c268-inactive-companion-clicks/receipt.json=.
+Control =f3496c68ca57-dirty-4e886d6b=; candidate
+=fe4fcdc0cd90-dirty-4f275362=, executable SHA-256
+=b547908b43f0c63500c6340d44dd27e4412159078737e2cce6d4d301624c3abb=;
+test executable =a21e0b0a8d9bbd763aaa151ceac7380cf8f12981b57bdc5b985c17d747dc39b8=.
+Six interleaved rounds include A/A null, instruction counters, output parity
+and source scroll checks. Instruction ratios and null medians are 1.00000,
+output parity passes and scroll failures are zero. The 54-column cold wheel
+case has a median 0.5 candidate frames above 8 ms; other candidate case medians
+are zero. Warm tree allocation regressions pass. No per-frame loop was added;
+only a click measures its cached label before an existing jump/focus operation.

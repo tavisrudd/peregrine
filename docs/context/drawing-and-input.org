@@ -71,6 +71,15 @@ to anything that adds a per-row or per-frame loop.
   focus. =CompanionView::companion_suspended= prevents selection synchronization
   while a panel is open. Stored tree state returns when a preview is accepted;
   candidates do not inherit the origin companion layout.
+  =inactive_companion_mouse= binds inactive companion hits to the existing
+  named accept-selection and toggle-tree commands. =TreeEntries::label_end=
+  measures cached styled text with the shared Unicode/SGR width function;
+  =CompanionView= supplies that endpoint. Text hits include leading space and
+  one trailing blank column, jump contents and keep contents keyboard focus.
+  Farther-right hits focus the companion without changing contents point or
+  viewport. The frame resolves these bindings before ordinary window focus
+  dispatch. A pending contents-only visit uses the existing acceptance hold;
+  synchronization lands it and records the origin without giving tree focus.
   Divider hits are inert; wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without

@@ -431,6 +431,9 @@ pub(super) trait CompanionView: OutlineMotion {
     fn can_summon(&mut self) -> bool;
     fn companion_height(&self) -> usize;
     fn contents_entry(&self) -> Option<usize>;
+    fn companion_label_end(&self, _entry: usize) -> Option<usize> {
+        None
+    }
     fn contents_entry_or_first(&self) -> Option<usize> {
         self.contents_entry().or_else(|| {
             self.companion()
@@ -519,10 +522,8 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
                     view.set_window_rows(rows, Moved::Point);
                     view.keep_point_visible();
                 }
-            } else if view.contents_mark().is_some_and(|mark| {
-                mark.source_line != origin.source_line || mark.visual_row != origin.visual_row
-            }) {
-                view.push_origin(origin);
+            } else {
+                record_companion_jump(view, origin);
             }
         }
     }
@@ -564,11 +565,77 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
     }
 }
 
+fn record_companion_jump(view: &mut dyn CompanionView, origin: Mark) {
+    if view.contents_mark().is_some_and(|mark| {
+        mark.source_line != origin.source_line || mark.visual_row != origin.visual_row
+    }) {
+        view.push_origin(origin);
+    }
+}
+
+/// Geometry binds an inactive companion click to an existing named command.
+/// Label hits include leading space and one trailing blank column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CompanionMouseBinding {
+    pub command: super::keymap::Command,
+    entry: Option<usize>,
+}
+
+pub(super) fn inactive_companion_mouse(
+    view: &dyn CompanionView,
+    mouse: MouseEvent,
+) -> Option<CompanionMouseBinding> {
+    use super::keymap::Command;
+    use crossterm::event::{MouseButton, MouseEventKind};
+    if view.tree_focused()
+        || view.companion_suspended()
+        || mouse.kind != MouseEventKind::Down(MouseButton::Left)
+    {
+        return None;
+    }
+    let tree = view.companion().filter(|tree| tree.shown)?;
+    let entry = (mouse.row as usize)
+        .checked_sub(HEADER_ROWS)
+        .map(|row| tree.top + row)
+        .filter(|entry| *entry < tree.range_end);
+    let label = entry
+        .and_then(|entry| view.companion_label_end(entry))
+        .is_some_and(|end| (mouse.column as usize) <= end);
+    Some(CompanionMouseBinding {
+        command: if label {
+            Command::AcceptTree
+        } else {
+            Command::ToggleTree
+        },
+        entry: entry.filter(|_| label),
+    })
+}
+
+pub(super) fn run_companion_mouse(view: &mut dyn CompanionView, binding: CompanionMouseBinding) {
+    use super::keymap::Command;
+    match binding.command {
+        Command::ToggleTree => focus_companion(view, true, false),
+        Command::AcceptTree => {
+            let origin = view.contents_mark();
+            let tree = view.companion_mut().unwrap();
+            tree.origin = origin;
+            tree.cursor = binding.entry.unwrap();
+            tree.previewed = None;
+            tree.last_click = None;
+            // The same pending acceptance barrier queues later input while a
+            // folded target is prepared, with contents keeping keyboard focus.
+            tree.accepting = true;
+            synchronize_companion(view);
+        }
+        _ => unreachable!("inactive companion bindings use accept or toggle"),
+    }
+}
+
 pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
     if view.companion_suspended() || !view.companion().is_some_and(|tree| tree.shown) {
         return;
     }
-    if view.tree_focused() {
+    if view.tree_focused() || view.companion().is_some_and(|tree| tree.accepting) {
         let height = view.companion_height();
         let tree = view.companion_mut().unwrap();
         tree.top = tree
@@ -584,7 +651,16 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
             view.place_jump();
             view.companion_mut().unwrap().previewed = Some(entry);
             if view.companion().unwrap().accepting {
-                focus_companion(view, false, false);
+                if view.tree_focused() {
+                    focus_companion(view, false, false);
+                } else {
+                    let tree = view.companion_mut().unwrap();
+                    tree.accepting = false;
+                    let origin = tree.origin.take();
+                    if let Some(origin) = origin {
+                        record_companion_jump(view, origin);
+                    }
+                }
             }
         }
     } else if let Some(entry) = view.contents_entry_or_first() {

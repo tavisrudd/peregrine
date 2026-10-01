@@ -20,6 +20,9 @@ pub(super) trait TreeEntries: OutlineLevels {
     fn styled_row(&self, entry: usize) -> &str;
     /// Anchor in the buffer's existing coordinate system (byte offset or source line).
     fn source_anchor(&self, entry: usize) -> Option<usize>;
+    fn label_end(&self, entry: usize) -> usize {
+        crate::render::visible_width(self.styled_row(entry))
+    }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
         strip_ansi(self.styled_row(entry)).into()
     }
