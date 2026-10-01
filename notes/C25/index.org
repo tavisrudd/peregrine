@@ -73,6 +73,14 @@ axis. Folds belong to the buffer and zoom to each window.
 :END:
 
 - Allowed paths: layout and window state in [[file-rev:4172609:src/tui.rs][tui.rs]], the window model in [[file-rev:4172609:src/tui/window_model_spike.rs][window_model_spike.rs]] and its successor, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]], =HELP= and [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]]). Other work goes to a new card.
+
+User scope approval 2026-09-30 includes
+[[file-rev:6ec4df8:src/tui/source_view.rs][source_view.rs]] and its tests for the
+shared companion drawing and input interface. The required navigation and
+generated-log regression fixtures use their existing test modules in
+[[file-rev:6ec4df8:src/tui/navigation.rs][navigation.rs]] and
+[[file-rev:6ec4df8:src/tui/message_log.rs][message_log.rs]].
+
 - Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
   =run_core= until its mechanical extraction is done, so this card does not
   start before C10 is =DONE=.
@@ -122,6 +130,10 @@ reserved for the divider. Tests cover threshold edges, panel reservations,
 resize sequences, target origins and warm zero-allocation layout. The live
 viewer continues to request the single-window layout until the companion
 painting task connects this geometry.
+
+The policy-only recording below is superseded for the live viewer by the
+companion integration and its comparison under
+[[id:org:01a0ebbf-e10e-71ec-80bc-f83454639530][Synchronized tree and contents]].
 
 The older C1 review and dated side-by-side plan describe stacked phone
 layouts. The accepted =decision-tree-summoned= refinement in the window
@@ -235,10 +247,17 @@ OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
   --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c25-policy
 #+end_src
 
-* TODO Synchronized tree and contents
+* DONE Synchronized tree and contents
 :PROPERTIES:
 :ID:       org:01a0ebbf-e10e-71ec-80bc-f83454639530
 :ADDED:    [2026-09-28 Mon 23:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Move the contents window to the selected tree node as the selection
@@ -254,38 +273,578 @@ portrait); no stacked layout for now; keep the policy one tunable function.
 Other plan assumptions accepted: =RET= and =Esc= in the tree as proposed,
 the previewed buffer's tree during a picker preview, the plan's width rule.
 
-* TODO Companion window on screen
+The shared =CompanionView= interface supplies entries, source rows and
+marks. The window primitive moves and places point, mirrors contents point
+in the tree, and uses the first entry for text before the outline. Preview
+movement creates no marks; acceptance records the origin once. Folded
+ancestors prepare a background view, and acceptance queues later input
+until that view lands. Cancel restores the origin through an unfinished
+fold render.
+
+Regressions in [[file-rev:6ec4df8:src/tui.rs][tui.rs]] cover selection, top-line movement,
+marks, leading text, pending accept/cancel and geometry. The equivalent
+source regression uses the same window primitives. Fermi estimate: one
+outline lookup per movement and two clipped leaf paints per paired frame;
+work follows visible rows, with no warm allocation.
+
+The debug terminal checks moved to the final entries of Org, Markdown and
+Rust outlines at both widths, searched the tree, and accepted and cancelled
+selections. A 4,365,055-byte Org fixture also accepts a folded child followed
+by queued contents movement, cancels, and returns from a tiny terminal.
+The retained release candidate processes eighty warmed Up/Down pairs on
+that fixture with no new =PERF= record; the evidence is
+=~/.cache/org-view/c25/live-companion.json=.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+● Heading 66                  │Child 79
+*● Child 66                   │*● Child 74
+● Heading 67                  │   Nested body 74.
+*● Child 67                   │● Heading 75
+● Heading 68                  │  Body 75. The contents should follow the selected heading.
+*● Child 68                   │*● Child 75
+● Heading 69                  │   Nested body 75.
+*● Child 69                   │● Heading 76
+● Heading 70                  │  Body 76. The contents should follow the selected heading.
+*● Child 70                   │*● Child 76
+● Heading 71                  │   Nested body 76.
+*● Child 71                   │● Heading 77
+● Heading 72                  │  Body 77. The contents should follow the selected heading.
+*● Child 72                   │*● Child 77
+● Heading 73                  │   Nested body 77.
+*● Child 73                   │● Heading 78
+● Heading 74                  │  Body 78. The contents should follow the selected heading.
+*● Child 74                   │*● Child 78
+● Heading 75                  │   Nested body 78.
+*● Child 75                   │● Heading 79
+● Heading 76                  │  Body 79. The contents should follow the selected heading.
+*● Child 76                   │*● Child 79
+● Heading 77                  │   Nested body 79.
+*● Child 77                   │
+● Heading 78                  │
+*● Child 78                   │
+● Heading 79                  │
+*● Child 79                   │
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+159/159                                                                                 09-30 23:10
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+*● Child 66
+● Heading 67
+*● Child 67
+● Heading 68
+*● Child 68
+● Heading 69
+*● Child 69
+● Heading 70
+*● Child 70
+● Heading 71
+*● Child 71
+● Heading 72
+*● Child 72
+● Heading 73
+*● Child 73
+● Heading 74
+*● Child 74
+● Heading 75
+*● Child 75
+● Heading 76
+*● Child 76
+● Heading 77
+*● Child 77
+● Heading 78
+*● Child 78
+● Heading 79
+*● Child 79
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+159/159                                   09-30 23:10
+#+end_example
+
+
+Replay of the retained arms:
+
+#+begin_src sh
+# The control was retained before companion source edits.
+OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh 6ec4df8 --tests
+# The candidate was retained from the completed source tree before note edits.
+OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh --tree --tests
+# Replay six interleaved orders, path layouts, a null and the source draw sweep.
+OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
+  ~/.cache/org-view/c25/bin/org-view-6ec4df86e180 \
+  ~/.cache/org-view/c25/bin/org-view-6ec4df86e180-dirty-ce587b4e \
+  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-6ec4df86e180 \
+  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-6ec4df86e180-dirty-ce587b4e \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 \
+  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c25-companion-final
+#+end_src
+
+* DONE Companion window on screen
 :PROPERTIES:
 :ID:       org:01a0f46b-4cfa-7489-a8b4-51254d0d3918
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 The tree's rectangle beside the contents (whole window when too narrow), a =vertical-border= face divider, one shared modeline.
 
-* TODO Focus and keys between the two
+=WindowPaint= paints one leaf; =draw_windows= composes the buffer's tree
+and contents with a =vertical-border= divider and one shared modeline.
+Both document and source views implement the same interface. Only the
+focused leaf fills a phone-sized frame. The unfocused current line uses
+the shared search-line face.
+
+=warm_companion_composition_does_not_allocate= checks the composition,
+divider, modeline and whole-window fallback. Debug screenshots were opened
+and inspected at both widths for Org, Markdown and Rust, including syntax,
+current-line faces, clipping and wrapped contents.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+  210  fn item_52             │
+  214  fn item_53             │    let value = 74;
+  218  fn item_54             │}
+  222  fn item_55             │
+  226  fn item_56             │fn item_75() {
+  230  fn item_57             │    let value = 75;
+  234  fn item_58             │}
+  238  fn item_59             │
+  242  fn item_60             │fn item_76() {
+  246  fn item_61             │    let value = 76;
+  250  fn item_62             │}
+  254  fn item_63             │
+  258  fn item_64             │fn item_77() {
+  262  fn item_65             │    let value = 77;
+  266  fn item_66             │}
+  270  fn item_67             │
+  274  fn item_68             │fn item_78() {
+  278  fn item_69             │    let value = 78;
+  282  fn item_70             │}
+  286  fn item_71             │
+  290  fn item_72             │fn item_79() {
+  294  fn item_73             │    let value = 79;
+  298  fn item_74             │}
+  302  fn item_75             │
+  306  fn item_76             │
+  310  fn item_77             │
+  314  fn item_78             │
+  318  fn item_79             │
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.rs                                        (Rust)
+80/80                                                                                   09-30 23:10
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+  214  fn item_53
+  218  fn item_54
+  222  fn item_55
+  226  fn item_56
+  230  fn item_57
+  234  fn item_58
+  238  fn item_59
+  242  fn item_60
+  246  fn item_61
+  250  fn item_62
+  254  fn item_63
+  258  fn item_64
+  262  fn item_65
+  266  fn item_66
+  270  fn item_67
+  274  fn item_68
+  278  fn item_69
+  282  fn item_70
+  286  fn item_71
+  290  fn item_72
+  294  fn item_73
+  298  fn item_74
+  302  fn item_75
+  306  fn item_76
+  310  fn item_77
+  314  fn item_78
+  318  fn item_79
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.rs
+80/80                                     09-30 23:10
+#+end_example
+
+
+* DONE Focus and keys between the two
 :PROPERTIES:
 :ID:       org:01a0f46b-4d01-7d03-832a-d31686c8ec5e
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 =t= summons and focuses the tree and goes back; tree =RET= keeps the contents and focuses them, =Esc= restores them; =*help*= updated.
 
-* TODO Mouse targeting by rectangle
+The shared focus primitive owns =t=, =RET=, =Esc= and =C-g= transitions.
+The tree's named =core/tree-mode-accept= command appears in its keymap,
+=M-x= and generated help. Search maps retain their own accept and cancel
+keys. Companion visibility survives a focus change.
+
+Document and source regressions check cancel origins, accept marks and
+focused-window fallback at 100 and 54 columns. Live checks exercise tree
+search cancellation, folds, narrowing, widening and generated help around
+the focus changes. These captures show acceptance after a pending fold
+render, including the queued contents movement at desktop width.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+● Root                        │Root
+*● Child                      │  body text for a large folded subtree. A line of body text for a
+● Last                        │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree. A line of
+                              │  body text for a large folded subtree. A line of body text for a
+                              │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree. A line of
+                              │  body text for a large folded subtree. A line of body text for a
+                              │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree. A line of
+                              │  body text for a large folded subtree. A line of body text for a
+                              │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree. A line of
+                              │  body text for a large folded subtree. A line of body text for a
+                              │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree. A line of
+                              │  body text for a large folded subtree. A line of body text for a
+                              │  large folded subtree. A line of body text for a large folded
+                              │  subtree. A line of body text for a large folded subtree.
+                              │*● Child
+                              │   Selected child body.
+                              │● Last
+                              │  Last body.
+                              │
+                              │
+                              │
+                              │
+                              │
+ ~/.cache/org-view/c25/fixtures/staged.org                                                  (Org)
+45003/45005
+#+end_example
+
+54 columns:
+
+#+begin_example
+Root
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree. A
+  line of body text for a large folded subtree.
+*● Child
+   Selected child body.
+● Last
+  Last body.
+
+
+
+
+
+ ~/.cache/org-view/c25/fixtures/staged.org    (Org)
+45002/45005
+#+end_example
+
+
+* DONE Mouse targeting by rectangle
 :PROPERTIES:
 :ID:       org:01a0f46b-4d07-780b-90ff-e2e4c4a9ec14
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 A click focuses and acts in its window; the wheel scrolls the window under the pointer; hover only in the contents.
 
-* TODO Resize between layouts
+Input routes once through the last presented rectangles. A press focuses
+its target. Wheel and hover temporarily dispatch to their target without
+moving keyboard focus; a wheel run cannot cross rectangles. The divider
+is inert. Entering the tree clears contents and header hover and requests
+a frame.
+
+Geometry regressions cover both widths, clipped bounds and divider hits.
+Pointer regressions cover hover clearing and source-tree clicks sharing a
+contents link's local coordinates. Real mouse checks use logging opener
+stubs and exercise tree and contents clicks, the wheel in either pane
+while the other has focus, contents hover followed by tree hover, and
+phone clicks, wheel movement and acceptance.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+● Heading 00                  │
+● Heading 01                  │Title: Companion check
+*● Child 01                   │● Heading 00
+● Heading 02                  │  Visit target Website
+*● Child 02                   │● Heading 01
+● Heading 03                  │  Body 01. The contents should follow the selected heading.
+*● Child 03                   │*● Child 01
+● Heading 04                  │   Nested body 01.
+*● Child 04                   │● Heading 02
+● Heading 05                  │  Body 02. The contents should follow the selected heading.
+*● Child 05                   │*● Child 02
+● Heading 06                  │   Nested body 02.
+*● Child 06                   │● Heading 03
+● Heading 07                  │  Body 03. The contents should follow the selected heading.
+*● Child 07                   │*● Child 03
+● Heading 08                  │   Nested body 03.
+*● Child 08                   │● Heading 04
+● Heading 09                  │  Body 04. The contents should follow the selected heading.
+*● Child 09                   │*● Child 04
+● Heading 10                  │   Nested body 04.
+*● Child 10                   │● Heading 05
+● Heading 11                  │  Body 05. The contents should follow the selected heading.
+*● Child 11                   │*● Child 05
+● Heading 12                  │   Nested body 05.
+*● Child 12                   │● Heading 06
+● Heading 13                  │  Body 06. The contents should follow the selected heading.
+*● Child 13                   │*● Child 06
+● Heading 14                  │   Nested body 06.
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+  heading.
+*● Child 02
+   Nested body 02.
+● Heading 03
+  Body 03. The contents should follow the selected
+  heading.
+*● Child 03
+   Nested body 03.
+● Heading 04
+  Body 04. The contents should follow the selected
+  heading.
+*● Child 04
+   Nested body 04.
+● Heading 05
+  Body 05. The contents should follow the selected
+  heading.
+*● Child 05
+   Nested body 05.
+● Heading 06
+  Body 06. The contents should follow the selected
+  heading.
+*● Child 06
+   Nested body 06.
+● Heading 07
+  Body 07. The contents should follow the selected
+  heading.
+*● Child 07
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+20/319                                    09-30 23:10
+#+end_example
+
+
+* DONE Resize between layouts
 :PROPERTIES:
 :ID:       org:01a0f46b-4d0c-7c99-af89-63525d8a057f
 :ADDED:    [2026-09-30 Wed 15:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 A layout change refits the contents in the background and keeps the previous frame whole until it lands.
 
-* TODO Tree state kept across bury and unbury
+A width change prepares only the requested contents width in a worker.
+The completed image stays whole until geometry and preview selection
+agree. Worker completion is polled before frame holding. Reflow retains
+the existing buffer companion instead of building another controller.
+Selection is kept visible when the tree loses a body row at the layout
+boundary.
+
+=companion_resize_stages_width_and_preserves_the_buffer_tree= checks old
+rows before adoption, new width after adoption, retained selection and no
+worker-side companion rebuild. Terminal checks cross 100, 54 and tiny
+sizes. The standard frame checker passes all Org, Markdown and Rust runs
+at both widths; its log is =~/.cache/org-view/c25/frame-companion.log=.
+The final Org/Markdown staged-input sweep also has zero findings in
+=~/.cache/org-view/c25/frame-companion-final.log=.
+
+Measurement debt: geometry and fold waits use the frame timer's existing
+=code hold= phase and =code highlighting= reason. In the large debug fixture
+a resize can hold for hundreds of milliseconds while its worker prepares
+the new width; the observed canvas phase was 0.6 ms. This preserves the
+previous frame under the consistency rule, rather than mixing widths.
+The phase label should distinguish those waits in later measurement work.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+● Heading 66                  │Child 79
+*● Child 66                   │*● Child 74
+● Heading 67                  │   Nested body 74.
+*● Child 67                   │● Heading 75
+● Heading 68                  │  Body 75. The contents should follow the selected heading.
+*● Child 68                   │*● Child 75
+● Heading 69                  │   Nested body 75.
+*● Child 69                   │● Heading 76
+● Heading 70                  │  Body 76. The contents should follow the selected heading.
+*● Child 70                   │*● Child 76
+● Heading 71                  │   Nested body 76.
+*● Child 71                   │● Heading 77
+● Heading 72                  │  Body 77. The contents should follow the selected heading.
+*● Child 72                   │*● Child 77
+● Heading 73                  │   Nested body 77.
+*● Child 73                   │● Heading 78
+● Heading 74                  │  Body 78. The contents should follow the selected heading.
+*● Child 74                   │*● Child 78
+● Heading 75                  │   Nested body 78.
+*● Child 75                   │● Heading 79
+● Heading 76                  │  Body 79. The contents should follow the selected heading.
+*● Child 76                   │*● Child 79
+● Heading 77                  │   Nested body 79.
+*● Child 77                   │
+● Heading 78                  │
+*● Child 78                   │
+● Heading 79                  │
+*● Child 79                   │
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+159/159                                                                                 09-30 23:10
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+*● Child 66
+● Heading 67
+*● Child 67
+● Heading 68
+*● Child 68
+● Heading 69
+*● Child 69
+● Heading 70
+*● Child 70
+● Heading 71
+*● Child 71
+● Heading 72
+*● Child 72
+● Heading 73
+*● Child 73
+● Heading 74
+*● Child 74
+● Heading 75
+*● Child 75
+● Heading 76
+*● Child 76
+● Heading 77
+*● Child 77
+● Heading 78
+*● Child 78
+● Heading 79
+*● Child 79
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+159/159                                   09-30 23:10
+#+end_example
+
+
+* DONE Tree state kept across bury and unbury
 :PROPERTIES:
 :ID:       org:01a0f46b-4d11-7c80-b90b-9989f52373d4
 :ADDED:    [2026-09-30 Wed 15:24]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 00:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 Regression tests over =q=, links, =x f=, marks and xref: the tree comes back as it was left in every layout.
 
@@ -297,6 +856,98 @@ paths widen to =src/tui/window.rs=, =src/tui/outline_tree.rs=,
 =src/mode.rs= (tree-mode bindings). The stacked layout in the plan is
 dropped by the user's decision above.
 
-User scope decision 2026-09-30: include =src/tui/source_view.rs= and its
-tests so the source window can use the shared companion drawing and input
-interface.
+
+Summoned visibility, selection, display start, search and preview origin
+remain with the buffer companion. Navigation switches and background
+adoption retain that controller. Picker previews inherit the summoned
+layout while showing the candidate buffer's already-built tree, or an
+empty tree pane when it has no tree. The candidate's own summoned state
+is unchanged by previewing it.
+
+=summoned_companions_survive_history_links_pickers_marks_and_xref= checks
+history, file links, file-picker preview/cancel, global marks and a source
+return at both widths. The xref/source-link fold regression also checks
+summoned state. =picker_companion_keeps_geometry_without_building_a_candidate_tree=
+checks the empty candidate tree. Live checks follow a file link, return
+with =q=, preview another file and cancel at both widths. The captures
+show the origin after those returns and a resize.
+
+Release comparison: retained control =6ec4df86e180= and candidate
+=6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
+interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
+output and scroll parity. Print instruction medians are 1.00004 and
+1.00009 times control, inside the control's layout spread. Warm source
+scroll p50 and p95 rise by about one microsecond in this receipt; the
+shared composition and geometry add fixed work. This cost is accepted for
+the companion feature; no speedup is claimed. Warm companion composition
+at 100, 160 and 54 columns allocates nothing. Receipt:
+=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
+
+100 columns:
+
+#+begin_example
+● Heading 01                  │
+*● Child 01                   │Title: Companion check
+● Heading 02                  │● Heading 00
+*● Child 02                   │  Visit target Website
+● Heading 03                  │● Heading 01
+*● Child 03                   │  Body 01. The contents should follow the selected heading.
+● Heading 04                  │*● Child 01
+*● Child 04                   │   Nested body 01.
+● Heading 05                  │● Heading 02
+*● Child 05                   │  Body 02. The contents should follow the selected heading.
+● Heading 06                  │*● Child 02
+*● Child 06                   │   Nested body 02.
+● Heading 07                  │● Heading 03
+*● Child 07                   │  Body 03. The contents should follow the selected heading.
+● Heading 08                  │*● Child 03
+*● Child 08                   │   Nested body 03.
+● Heading 09                  │● Heading 04
+*● Child 09                   │  Body 04. The contents should follow the selected heading.
+● Heading 10                  │*● Child 04
+*● Child 10                   │   Nested body 04.
+● Heading 11                  │● Heading 05
+*● Child 11                   │  Body 05. The contents should follow the selected heading.
+● Heading 12                  │*● Child 05
+*● Child 12                   │   Nested body 05.
+● Heading 13                  │● Heading 06
+*● Child 13                   │  Body 06. The contents should follow the selected heading.
+● Heading 14                  │*● Child 06
+*● Child 14                   │   Nested body 06.
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+                                                                                        09-30 23:10
+#+end_example
+
+54 columns:
+
+#+begin_example
+
+● Heading 01
+  Body 01. The contents should follow the selected
+  heading.
+*● Child 01
+   Nested body 01.
+● Heading 02
+  Body 02. The contents should follow the selected
+  heading.
+*● Child 02
+   Nested body 02.
+● Heading 03
+  Body 03. The contents should follow the selected
+  heading.
+*● Child 03
+   Nested body 03.
+● Heading 04
+  Body 04. The contents should follow the selected
+  heading.
+*● Child 04
+   Nested body 04.
+● Heading 05
+  Body 05. The contents should follow the selected
+  heading.
+*● Child 05
+   Nested body 05.
+● Heading 06
+  Body 06. The contents should follow the selected
+ ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+#+end_example

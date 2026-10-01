@@ -408,6 +408,8 @@ faces! {
     OUTLINE_ID "outline-id" = fg(96, 101, 111);
     /// Symbol names in a source outline and imenu.
     OUTLINE_SYMBOL "outline-symbol" = fg(82, 174, 223);
+    /// Divider between a buffer's tree companion and contents.
+    VERTICAL_BORDER "vertical-border" = fg(90, 90, 90);
     /// The ellipsis after a folded definition's first line.
     FOLD_MARKER "fold-marker" = fg(110, 112, 118);
     /// The landing pulse at its brightest.

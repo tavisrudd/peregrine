@@ -30,18 +30,27 @@ to anything that adds a per-row or per-frame loop.
   draw through these regions. =RowCanvas= lets the shared tree, current-line,
   syntax and search painters use a full frame or a clipped region.
 - [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
-  single-window =FrameLayout=. =Frame= retains its selected =WindowId= and
+  responsive =FrameLayout=. =Frame= retains its selected =WindowId= and
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch
   resolves minor modes through the focused window; frame overlays take
   precedence. A mouse press selects its layout target, clearing the pending
   prefix and both scheduled and visible which-key hints on a focus change.
   Selecting the same window or a frame panel preserves them; hover and wheel
-  events do not move keyboard focus. The current frame has one window.
+  events do not move keyboard focus. The frame can show a buffer's tree
+  companion beside its contents.
   =FrameLayout::with_tree= supplies the tested companion rectangle policy:
   a summoned tree gets a left rectangle from 100 columns and eight body
   rows, otherwise the whole window. Its width is 30 percent, clamped to
   28 through 48 columns, with one divider column. A hidden tree retains
-  the single-window geometry. Companion painting is not connected yet.
+  the single-window geometry. =WindowPaint= supplies one leaf painter;
+  =draw_windows= composes tree and contents with one shared modeline and a
+  =vertical-border= divider. =CompanionView= supplies outline locations,
+  marks and focus primitives; shared commands own selection synchronization,
+  preview origins, accept and cancel. Accept waits for an unfinished fold
+  preview and queues later input; cancel drops its landing and restores the
+  origin even while the fold render is running. Document width changes prepare a
+  background view and hold the completed frame until its geometry lands.
+  Divider hits are inert; wheel bursts cannot cross window rectangles.
   The layout reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;
@@ -245,6 +254,11 @@ to anything that adds a per-row or per-frame loop.
     invalidation; contents folds do not invalidate them. Counter regressions
     cover hidden companion restoration through bury/unbury and background
     reflow, and zero tree-row builds during contents folds and reflow.
+    =warm_companion_composition_does_not_allocate= also composes the pair,
+    synchronizes selection and draws the divider at 100 and 160 columns,
+    and paints the whole-window fallback at 54 columns, with zero allocations.
+    Reflow workers prepare contents geometry without constructing another
+    companion; adoption transfers the buffer's existing controller.
   - Focus transitions: =focus_change_cancels_prefix_and_both_which_key_states=
     holds prefix cancellation and which-key reset at zero allocations, even
     when both windows have identical maps.
@@ -268,6 +282,11 @@ to anything that adds a per-row or per-frame loop.
   are not measured. A path brought under a regression asserts zero, or its
   measured count as a ceiling recorded here as debt; never raise a ceiling
   to let a change pass.
+
+The frame timer's =code hold= phase also measures waits for companion
+geometry and fold previews. Its reported hold reason remains =code highlighting=;
+separating those reasons is measurement debt recorded under
+[[id:org:01a0f46b-4d0c-7c99-af89-63525d8a057f][the companion resize task]].
 
 * Invariants this area leans on
 :PROPERTIES:

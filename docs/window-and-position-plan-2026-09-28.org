@@ -78,11 +78,11 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One active document and path | =Navigation= holds one =app=, optional =source_view=, =current_path= and revision, a =q= history and a list of buried buffers | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
 | One point is a rendered row | =App::cursor=, =SourceView::point= line, optional =point_column= | Each window owns =SourcePos=, goal column, and its own viewport. |
 | One viewport per buffer | =App::top=, =SourceView::top= and width/height live beside source and parse state | Viewport is per window; source, line index and parse result are buffer-owned. |
-| Rectangle-aware renderers | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout= | Live for one window in C249; add companion geometry through the same pass. |
+| Rectangle-aware renderers | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout= | Live for contents and buffer companions through the shared C25 composition pass. |
 | One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
 | Frame panel reservation | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy. |
-| Mouse routing | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout | Live for one window; extend the layout with companion targets before showing two windows. |
-| One key target | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251) | Add companion window dispatch and explicit minibuffer focus. |
+| Mouse routing | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout | Live for contents and companion targets, with inert dividers in C25. |
+| One key target | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251) | Companion window dispatch is live in C25; explicit minibuffer focus remains. |
 | One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
 | One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
 | One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
@@ -238,8 +238,8 @@ Zoom is per window, including when two windows display the same buffer.
   and a phone turned to landscape gets the side layout. No stacked layout
   for now. The policy is one function with named thresholds, so it can be
   tuned or given a stacked mode later. This refines [[decision-layout]].
-  C25 implements the pure policy and rectangle tests in =window.rs=;
-  showing the companion beside the contents remains open.
+  C25 implements the policy, shared composition, synchronized preview and
+  focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
 - <<decision-companion-windows>> Buffer-specific special windows, such as
   the outline tree shown beside its contents in the split layout, live with
   their buffer (decided 2026-09-29). The pair shares one modeline, is buried

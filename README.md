@@ -477,7 +477,7 @@ the selected match and the number of matches (`2/7`).
 
 | Key             | Action                                                                                       |
 |-----------------|----------------------------------------------------------------------------------------------|
-| `t`             | Show the full heading tree                                                                   |
+| `t`             | Summon and focus the heading tree, or focus the contents                                     |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
@@ -490,6 +490,19 @@ the selected match and the number of matches (`2/7`).
 | `f 0`           | Show everything: open every heading and body (as does a deeper digit)                        |
 | `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)                                   |
 | `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)                                |
+
+The tree is hidden until `t` summons it. From 100 columns and eight contents
+rows, it appears beside the contents, separated by the `vertical-border` face.
+The tree takes 30 percent of the width, between 28 and 48 columns. At smaller
+sizes the focused window fills the screen. There is one shared modeline.
+
+Moving the tree selection previews its heading or symbol in the contents.
+`RET` (`core/tree-mode-accept`) keeps that position and focuses the contents;
+`Esc` or `C-g` (`core/tree-mode-leave`) restores the position from before tree
+focus. At wide sizes the tree stays visible. `t` switches focus between the
+pair. A click focuses its window; the wheel scrolls the window under the
+pointer, and hover acts in the contents. The tree's selection, scrolling and
+visibility stay with its buffer across file switches and history returns.
 
 `z` (`outline-narrow-to-subtree-toggle`) narrows the window to the subtree at
 point: the heading or source symbol and everything under it. From the heading
@@ -795,11 +808,13 @@ and highlights the selected line.
 | `r`               | Search every mark in the global ring, this file's included |
 | `g m`             | Search only this file's marks                              |
 | `b`               | Return to the last mark                                    |
-| `t`               | Show the full symbol tree                                  |
+| `t`               | Summon and focus the symbol tree, or focus the contents    |
 
 Source marks remain available when the same file is reopened. In the symbol
 tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that
-tree, and Enter opens a symbol in the source view.
+tree. Its selection previews the source; Enter keeps that position and
+focuses the contents. The companion layout and cancel keys are the same as
+for the heading tree.
 
 Rust, Python, JavaScript, TypeScript/TSX, Go, Elisp, JSON and TOML have
 tree-sitter outlines; other source files still open with bat highlighting.
@@ -1172,6 +1187,7 @@ buffer on screen again; `--print` follows it too.
 | `position-notice`               | #808080                 | The position notice in the echo area, which fades from this colour.   |
 | `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
+| `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
 | `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                           |
 | `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |
 | `pulse-highlight-start`         | on #2c5da4              | The landing pulse at its brightest.                                   |

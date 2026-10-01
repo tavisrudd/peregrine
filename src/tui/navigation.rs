@@ -2533,6 +2533,7 @@ mod tests {
 
     #[test]
     fn xref_and_source_links_keep_source_folds() {
+        use crate::tui::window::{self, CompanionView};
         let files = Files::new("xref");
         let mut nav = navigation_at(&files.a);
         nav.switch_buffer(
@@ -2541,6 +2542,8 @@ mod tests {
             Leave::FORWARD,
         );
         let view = nav.source_view.as_mut().unwrap();
+        window::focus_companion(view, true, false);
+        window::focus_companion(view, false, true);
         view.handle(Event::Key(key(KeyCode::Enter)));
         let (_, _, folded, _) = view.view_state();
         assert_eq!(folded, vec![0]);
@@ -2555,6 +2558,7 @@ mod tests {
         ));
         let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, now_folded), (83, vec![0]));
+        assert!(nav.source_view.as_ref().unwrap().companion().unwrap().shown);
 
         // Leave for an Org file, then follow an xref result back.
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -2569,6 +2573,74 @@ mod tests {
         assert_eq!(nav.location().path, files.rust);
         let (point, _, now_folded, _) = nav.source_view.as_ref().unwrap().view_state();
         assert_eq!((point, now_folded), (83, vec![0]));
+        assert!(nav.source_view.as_ref().unwrap().companion().unwrap().shown);
+    }
+
+    #[test]
+    fn summoned_companions_survive_history_links_pickers_marks_and_xref() {
+        use crate::tui::window::{self, CompanionView};
+        for width in [100, 54] {
+            let files = Files::new(&format!("companion-routes-{width}"));
+            let mut nav = navigation_at(&files.a);
+            window::focus_companion(&mut nav.app, true, false);
+            window::focus_companion(&mut nav.app, false, true);
+            nav.app.reflow(width, HEIGHT);
+            let saved = nav.location();
+            let check = |nav: &mut Navigation| {
+                nav.app.reflow(width, HEIGHT);
+                let tree = nav.app.companion().unwrap();
+                assert!(tree.shown);
+                assert_eq!((tree.cursor, tree.top), (0, 0));
+                assert_eq!(nav.app.frame_layout().companion.is_some(), width == 100);
+            };
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            assert!(matches!(nav.close_file(width, HEIGHT), Some(Visit::Shown)));
+            check(&mut nav);
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            nav.follow_now(&files.link(&files.a, None)).unwrap();
+            check(&mut nav);
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
+            picker.query = "a.org".to_owned();
+            picker.refresh();
+            let messages = MessageLog::default();
+            picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
+            picker.preview.settle(&mut nav);
+            check(&mut nav);
+            picker.preview.restore(&mut nav);
+            assert_eq!(nav.current_path, files.b);
+            assert!(matches!(
+                nav.visit(saved, Return::MarkRing, width, HEIGHT),
+                Visit::Shown
+            ));
+            check(&mut nav);
+            let mut view = open_source(&files.rust);
+            view.resize(width, HEIGHT);
+            window::focus_companion(&mut view, true, false);
+            window::focus_companion(&mut view, false, true);
+            nav.switch_buffer(
+                (files.rust.clone(), None),
+                Buffer::Source(Box::new(view)),
+                Leave::FORWARD,
+            );
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            let link = files.link(&files.rust, None);
+            let Follow::Open(job) = nav.follow_source_link(link, width, HEIGHT).unwrap() else {
+                panic!("buried source resumes highlighting");
+            };
+            nav.finish_source_open(wait_for_open(&job));
+            let view = nav.source_view.as_mut().unwrap();
+            view.resize(width, HEIGHT);
+            assert!(view.companion().unwrap().shown);
+            assert_eq!(
+                (
+                    view.companion().unwrap().cursor,
+                    view.companion().unwrap().top
+                ),
+                (0, 0)
+            );
+            assert_eq!(view.frame_layout().companion.is_some(), width == 100);
+        }
     }
 
     #[test]

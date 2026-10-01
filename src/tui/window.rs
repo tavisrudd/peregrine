@@ -1,6 +1,15 @@
 //! Frame-owned geometry and focus, including the summoned outline companion.
 
-use crossterm::event::MouseEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
+use std::{io, time::Instant};
+
+use super::{
+    canvas::Canvas,
+    faces,
+    motion::{Moved, OutlineMotion},
+    outline_tree::Companion,
+    Mark,
+};
 
 use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
 
@@ -145,6 +154,7 @@ pub(super) struct FrameLayout {
     pub echo: Rect,
     pub companion: Option<WindowRects>,
     pub divider: Option<Rect>,
+    pub tree: bool,
     surface: Rect,
 }
 
@@ -175,7 +185,7 @@ impl FrameLayout {
         } else if contains(self.rects.modeline) {
             MouseTarget::Window(self.window)
         } else if self.divider.is_some_and(contains) {
-            MouseTarget::Frame(self.frame)
+            return None;
         } else if self.companion.is_some_and(|tree| contains(tree.total)) {
             MouseTarget::Window(WindowId(1))
         } else if contains(self.rects.total) {
@@ -230,7 +240,10 @@ impl FrameLayout {
         );
         match companion_layout(size.width, layout.rects.body.height, summoned) {
             CompanionLayout::Hidden => {}
-            CompanionLayout::Whole => layout.window = WindowId(1),
+            CompanionLayout::Whole => {
+                layout.window = WindowId(1);
+                layout.tree = true;
+            }
             CompanionLayout::Beside { tree_width } => {
                 let tree = Rect {
                     width: tree_width,
@@ -263,6 +276,14 @@ impl FrameLayout {
             }
         }
         layout
+    }
+
+    pub(super) fn focused(mut self, tree: bool) -> Self {
+        if self.companion.is_none() {
+            self.tree = tree;
+            self.window = WindowId(usize::from(tree));
+        }
+        self
     }
 
     /// The minimum body preserves the existing document/tree one-row rule;
@@ -298,6 +319,7 @@ impl FrameLayout {
             window,
             companion: None,
             divider: None,
+            tree: false,
             surface: rect,
             rects: WindowRects {
                 total: Rect {
@@ -327,6 +349,204 @@ impl FrameLayout {
                 ..rect
             },
         }
+    }
+}
+
+/// A projection painter supplies rows and effects; the frame composes the
+/// same companion and contents leaves for every major mode.
+pub(super) trait WindowPaint {
+    fn paint_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: FrameLayout,
+        now: Instant,
+    ) -> io::Result<()>;
+}
+
+pub(super) fn draw_windows(
+    view: &mut impl WindowPaint,
+    canvas: &mut Canvas,
+    layout: FrameLayout,
+    now: Instant,
+) -> io::Result<()> {
+    if let Some(tree) = layout.companion {
+        view.paint_leaf(
+            canvas,
+            FrameLayout {
+                window: WindowId(1),
+                rects: tree,
+                companion: None,
+                divider: None,
+                tree: true,
+                ..layout
+            },
+            now,
+        )?;
+    }
+    view.paint_leaf(canvas, layout, now)?;
+    if let Some(divider) = layout.divider {
+        let mut region = canvas.region(divider);
+        let style = super::canvas::Patch::face(&faces::VERTICAL_BORDER);
+        for row in 0..divider.height {
+            region.text(row, 0, "│", 1);
+            region.patch(row, 0, 1, style);
+        }
+    }
+    Ok(())
+}
+
+/// The mode answers where an outline entry lands. Movement, synchronization,
+/// preview origins and focus transitions are shared window behaviours.
+pub(super) trait CompanionView: OutlineMotion {
+    fn companion(&self) -> Option<&Companion>;
+    fn companion_mut(&mut self) -> Option<&mut Companion>;
+    fn tree_focused(&self) -> bool;
+    fn set_tree_focus(&mut self, tree: bool);
+    fn ensure_companion(&mut self);
+    fn can_summon(&mut self) -> bool;
+    fn companion_height(&self) -> usize;
+    fn contents_entry(&self) -> Option<usize>;
+    fn contents_entry_or_first(&self) -> Option<usize> {
+        self.contents_entry().or_else(|| {
+            self.companion()
+                .and_then(|tree| (tree.range_start < tree.range_end).then_some(tree.range_start))
+        })
+    }
+    fn selected_row(&mut self, entry: usize) -> Option<usize>;
+    fn contents_mark(&self) -> Option<Mark>;
+    fn origin_row(&mut self, origin: Mark) -> Option<usize>;
+    fn push_origin(&mut self, origin: Mark);
+    fn pointer_window(&mut self, tree: Option<bool>) -> bool;
+    fn preview_companion(&mut self, shown: bool);
+    fn cancel_companion_preview(&mut self) {}
+}
+
+pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: bool) {
+    if tree == view.tree_focused() {
+        return;
+    }
+    if tree {
+        if !view.can_summon() {
+            return;
+        }
+        let origin = view.contents_mark();
+        view.ensure_companion();
+        let selected = view.contents_entry_or_first();
+        let height = view.companion_height();
+        if let Some(companion) = view.companion_mut() {
+            companion.shown = true;
+            companion.origin = origin;
+            companion.previewed = None;
+            companion.accepting = false;
+            if let Some(entry) = selected {
+                companion.cursor = entry;
+                companion.top = companion
+                    .top
+                    .min(entry)
+                    .max(entry.saturating_sub(height.saturating_sub(1)));
+            }
+            view.set_tree_focus(true);
+        }
+    } else {
+        if !cancel
+            && view
+                .companion()
+                .is_some_and(|tree| tree.previewed != Some(tree.cursor))
+        {
+            synchronize_companion(view);
+            if view
+                .companion()
+                .is_some_and(|tree| tree.previewed != Some(tree.cursor))
+            {
+                view.companion_mut().unwrap().accepting = true;
+                return;
+            }
+        }
+        if cancel {
+            view.cancel_companion_preview();
+        }
+        if let Some(companion) = view.companion_mut() {
+            companion.accepting = false;
+        }
+        let origin = view
+            .companion_mut()
+            .and_then(|companion| companion.origin.take());
+        view.set_tree_focus(false);
+        if let Some(origin) = origin {
+            if cancel {
+                if let Some(row) = view.origin_row(origin) {
+                    let mut rows = view.window_rows();
+                    rows.point = row;
+                    rows.top = row
+                        .saturating_sub(origin.screen_offset.min(rows.height.saturating_sub(1)))
+                        as isize;
+                    view.set_window_rows(rows, Moved::Point);
+                    view.keep_point_visible();
+                }
+            } else if view.contents_mark().is_some_and(|mark| {
+                mark.source_line != origin.source_line || mark.visual_row != origin.visual_row
+            }) {
+                view.push_origin(origin);
+            }
+        }
+    }
+}
+
+/// Keys have already resolved through a keymap to these named commands.
+/// Searches keep their own accept/cancel keys before the tree map.
+pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool {
+    if key.kind == KeyEventKind::Release
+        || view.companion().is_some_and(|tree| tree.search.is_some())
+    {
+        return false;
+    }
+    let focused = view.tree_focused();
+    let cancel = focused
+        && (key.code == KeyCode::Esc
+            || key.code == KeyCode::Char('g') && key.modifiers == KeyModifiers::CONTROL);
+    let accept = focused && key.code == KeyCode::Enter && key.modifiers.is_empty();
+    let toggle = key.code == KeyCode::Char('t') && key.modifiers.is_empty();
+    if cancel || accept || toggle {
+        focus_companion(view, !focused && toggle, cancel);
+        synchronize_companion(view);
+        true
+    } else {
+        false
+    }
+}
+
+pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
+    if !view.companion().is_some_and(|tree| tree.shown) {
+        return;
+    }
+    if view.tree_focused() {
+        let height = view.companion_height();
+        let tree = view.companion_mut().unwrap();
+        tree.top = tree
+            .top
+            .min(tree.cursor)
+            .max(tree.cursor.saturating_sub(height.saturating_sub(1)));
+        let entry = tree.cursor;
+        if tree.previewed == Some(entry) {
+            return;
+        }
+        if let Some(row) = view.selected_row(entry) {
+            view.point_to_row(row);
+            view.place_jump();
+            view.companion_mut().unwrap().previewed = Some(entry);
+            if view.companion().unwrap().accepting {
+                focus_companion(view, false, false);
+            }
+        }
+    } else if let Some(entry) = view.contents_entry_or_first() {
+        let height = view.companion_height();
+        let tree = view.companion_mut().unwrap();
+        tree.cursor = entry;
+        tree.top = tree
+            .top
+            .min(entry)
+            .max(entry.saturating_sub(height.saturating_sub(1)));
+        tree.previewed = Some(entry);
     }
 }
 
@@ -408,10 +628,7 @@ mod tests {
             layout.route_mouse(mouse(29, 21)).unwrap().target,
             MouseTarget::Window(WindowId(1))
         );
-        assert_eq!(
-            layout.route_mouse(mouse(30, 21)).unwrap().target,
-            MouseTarget::Frame(FrameId(0))
-        );
+        assert!(layout.route_mouse(mouse(30, 21)).is_none());
         let contents = layout.route_mouse(mouse(31, 1)).unwrap();
         assert_eq!(contents.target, MouseTarget::Window(WindowId(0)));
         assert_eq!((contents.event.column, contents.event.row), (0, 1));

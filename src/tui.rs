@@ -478,9 +478,6 @@ struct TreeOutline {
     offsets: Vec<usize>,
     levels: Vec<usize>,
     state: Companion,
-    origin_cursor: usize,
-    origin_top: usize,
-    origin_heading: Option<usize>,
     generation: u64,
 }
 
@@ -557,7 +554,6 @@ impl TreeEntries for DocumentTreeLabels<'_> {
             self.literals,
             &self.outline[entry..entry + 1],
             self.width,
-            (0, 0),
             self.show_ids,
             crate::render::Decorations::Terminal,
         );
@@ -782,6 +778,10 @@ struct App {
     /// Contents interaction state; tree visibility is a layout fact.
     mode: ViewMode,
     tree_visible: bool,
+    pointer_tree: Option<bool>,
+    companion_preview: bool,
+    rendered_width: usize,
+    rendered_height: usize,
     show_drawers: bool,
     paragraph_layout: crate::render::ParagraphLayout,
     width: usize,
@@ -915,11 +915,16 @@ impl App {
     }
 
     fn tree_only(&self) -> bool {
-        self.tree_visible
+        self.pointer_tree.unwrap_or(self.tree_visible)
     }
 
     fn set_tree_only(&mut self, tree: bool) {
         self.tree_visible = tree;
+        if tree {
+            if let Some(companion) = &mut self.tree_cache {
+                companion.state.shown = true;
+            }
+        }
         if !tree {
             self.set_tree_search(None);
         }
@@ -1031,6 +1036,145 @@ impl CurrentLine for App {
 
     fn contents_searching(&self) -> bool {
         self.search().is_some() && self.picker_rows.is_none()
+    }
+}
+
+impl window::WindowPaint for App {
+    fn paint_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
+        self.draw_leaf(canvas, layout, now)
+    }
+}
+
+impl window::CompanionView for App {
+    fn companion(&self) -> Option<&Companion> {
+        self.tree_cache.as_ref().map(|tree| &tree.state)
+    }
+    fn companion_mut(&mut self) -> Option<&mut Companion> {
+        self.tree_cache.as_mut().map(|tree| &mut tree.state)
+    }
+    fn tree_focused(&self) -> bool {
+        self.tree_only()
+    }
+    fn set_tree_focus(&mut self, tree: bool) {
+        self.set_tree_only(tree);
+    }
+    fn preview_companion(&mut self, shown: bool) {
+        self.companion_preview = shown;
+    }
+    fn pointer_window(&mut self, tree: Option<bool>) -> bool {
+        self.pointer_tree = tree;
+        let changed = tree == Some(true) && self.hovering_link();
+        if changed {
+            self.hovered_link = None;
+            self.header.set_hover(None);
+            if self
+                .echo_message
+                .as_ref()
+                .is_some_and(|echo| echo.kind() == message_log::EchoKind::Transient)
+            {
+                self.echo_message = None;
+            }
+        }
+        changed
+    }
+    fn can_summon(&mut self) -> bool {
+        if self.outline.is_empty() {
+            self.echo_message = Some("No outline for this file".to_owned().into());
+            false
+        } else {
+            true
+        }
+    }
+    fn ensure_companion(&mut self) {
+        if self.tree_cache.is_none() {
+            self.tree_cache = Some(self.build_tree());
+        }
+    }
+    fn companion_height(&self) -> usize {
+        let layout = self.frame_layout();
+        layout
+            .companion
+            .map_or(layout.rects.body.height, |tree| tree.body.height)
+    }
+    fn contents_entry(&self) -> Option<usize> {
+        self.selected_outline_index()
+    }
+    fn selected_row(&mut self, entry: usize) -> Option<usize> {
+        let offset = self.outline.get(entry)?.offset;
+        let row = self
+            .view
+            .headings
+            .binary_search_by_key(&offset, |heading| heading.offset)
+            .ok()
+            .map(|index| self.view.headings[index].row);
+        if self.narrowed_to.is_some()
+            && !row.is_some_and(|row| {
+                self.narrow_range
+                    .as_ref()
+                    .is_some_and(|range| (range.0..range.1).contains(&row))
+            })
+        {
+            self.widen_content();
+        }
+        if row.is_some() {
+            return row;
+        }
+        let mut parent = self.outline[entry].parent;
+        let mut hidden = false;
+        while let Some(index) = parent {
+            hidden |= self.folded.contains(&self.outline[index].offset);
+            parent = self.outline[index].parent;
+        }
+        if !hidden
+            || self.stage_start.as_ref().is_some_and(|(_, _, line)| {
+                *line == Some(heading_source_line(self, offset) - self.source_line_base)
+            })
+        {
+            return None;
+        }
+        let mut folded = self.folded.clone();
+        let mut parent = self.outline[entry].parent;
+        let mut changed = false;
+        while let Some(index) = parent {
+            changed |= folded.reveal(self.outline[index].offset, false);
+            parent = self.outline[index].parent;
+        }
+        if changed {
+            self.stage_start = Some((
+                self.show_drawers,
+                folded,
+                Some(heading_source_line(self, offset) - self.source_line_base),
+            ));
+            return None;
+        }
+        self.view
+            .headings
+            .binary_search_by_key(&offset, |heading| heading.offset)
+            .ok()
+            .map(|index| self.view.headings[index].row)
+    }
+    fn cancel_companion_preview(&mut self) {
+        self.viewport_preview = None;
+        if let Some((_, _, landing)) = &mut self.stage_start {
+            *landing = None;
+        }
+        if let Some(stage) = &mut self.search_stage {
+            stage.landing = None;
+        }
+    }
+    fn contents_mark(&self) -> Option<Mark> {
+        self.current_mark()
+    }
+    fn origin_row(&mut self, origin: Mark) -> Option<usize> {
+        self.row_for_mark(origin)
+    }
+    fn push_origin(&mut self, origin: Mark) {
+        self.push_mark(origin);
     }
 }
 
@@ -1211,7 +1355,6 @@ fn build_tree_outline(
     literals: crate::document::LiteralView<'_>,
     outline: &[OutlineItem],
     width: usize,
-    (origin_cursor, origin_top): (usize, usize),
     show_ids: bool,
     decorations: crate::render::Decorations,
 ) -> TreeOutline {
@@ -1268,9 +1411,6 @@ fn build_tree_outline(
         offsets,
         levels,
         state: Companion::new(range_end),
-        origin_cursor,
-        origin_top,
-        origin_heading: None,
         generation: 0,
     }
 }
@@ -1391,6 +1531,10 @@ impl App {
             total_source_lines: source.lines().count(),
             mode: ViewMode::Contents,
             tree_visible: false,
+            pointer_tree: None,
+            companion_preview: false,
+            rendered_width: 0,
+            rendered_height: 0,
             show_drawers,
             paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
@@ -1551,7 +1695,10 @@ impl App {
 
     /// The tree in this window, for movement, while the tree is shown.
     fn tree_window(&mut self) -> Option<TreeWindow<'_>> {
-        let height = self.viewport_height();
+        let layout = self.frame_layout();
+        let height = layout
+            .companion
+            .map_or(layout.rects.body.height, |tree| tree.body.height);
         let tree = self.tree_cache.as_mut()?;
         Some(TreeWindow {
             tree: &mut tree.state,
@@ -1576,22 +1723,22 @@ impl App {
             offsets: self.outline.iter().map(|item| item.offset).collect(),
             levels: self.outline.iter().map(|item| item.level).collect(),
             state: Companion::new(self.outline.len()),
-            origin_cursor: self.cursor,
-            origin_top: self.top,
-            origin_heading: None,
             generation: self.outline_generation,
         }
     }
 
     fn prepare_tree_rows(&mut self) {
-        let height = self.viewport_height();
+        let layout = self.frame_layout();
+        let rect = layout.companion.map_or(layout.rects.body, |tree| tree.body);
+        let height = rect.height;
+        let width = rect.width;
         let Some(tree) = &mut self.tree_cache else {
             return;
         };
         tree.lines.configure(
             self.outline.len(),
             self.outline_generation,
-            self.width,
+            width,
             faces::generation(),
             Some(self.paragraph_layout.headings()),
         );
@@ -1601,8 +1748,7 @@ impl App {
                 &self.source,
                 self.literals.view(0..self.source.len()),
                 &self.outline[row..row + 1],
-                self.width,
-                (0, 0),
+                width,
                 self.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,
             );
@@ -1613,50 +1759,17 @@ impl App {
     }
 
     fn enter_tree(&mut self) {
-        if self.outline.is_empty() {
-            self.echo_message = Some("No outline for this file".to_owned().into());
-            return;
-        }
         self.set_tree_search(None);
+        self.header.set_hover(None);
+        window::focus_companion(self, true, false);
         if let Some(tree) = self.tree_cache.as_mut() {
             tree.last_click = None;
         }
-        self.header.set_hover(None);
-        // The heading on screen: a viewport preview's, whose rows are newer
-        // than the main view's cursor.
-        let heading = self
-            .selected_outline_index()
-            .map(|index| self.outline[index].offset);
-        if self.tree_cache.is_none() {
-            self.tree_cache = Some(self.build_tree());
-        }
-        let height = self.viewport_height();
-        let tree = self.tree_cache.as_mut().unwrap();
-        tree.origin_cursor = self.cursor;
-        tree.origin_top = self.top;
-        tree.origin_heading = heading;
-        tree.cursor = heading
-            .and_then(|offset| {
-                tree.offsets
-                    .iter()
-                    .position(|candidate| *candidate == offset)
-            })
-            .unwrap_or(0);
-        tree.top = tree.cursor.saturating_sub(height / 2);
-        self.set_tree_only(true);
         self.prepare_tree_rows();
     }
 
     fn cancel_tree(&mut self) {
-        if let Some(tree) = &self.tree_cache {
-            self.cursor = tree.origin_cursor;
-            self.top = tree.origin_top;
-        }
-        self.set_tree_search(None);
-        if let Some(tree) = self.tree_cache.as_mut() {
-            tree.last_click = None;
-        }
-        self.set_tree_only(false);
+        window::focus_companion(self, false, true);
     }
 
     fn zoom_content(&mut self) -> io::Result<()> {
@@ -1740,9 +1853,9 @@ impl App {
         let previous = self.tree_cache.take().unwrap();
         let selected = previous.source_anchor(previous.cursor);
         let mut tree = self.build_tree();
-        tree.origin_cursor = previous.origin_cursor;
-        tree.origin_top = previous.origin_top;
-        tree.origin_heading = previous.origin_heading;
+        tree.state.shown = previous.state.shown;
+        tree.state.origin = previous.state.origin;
+        tree.state.accepting = previous.state.accepting;
         tree.cursor = selected
             .and_then(|offset| {
                 tree.offsets
@@ -1761,31 +1874,25 @@ impl App {
     }
 
     fn exit_tree_with_selection(&mut self, open_heading: bool) {
-        self.set_tree_search(None);
-        if let Some(tree) = self.tree_cache.as_mut() {
-            tree.last_click = None;
-        }
-        let Some(tree) = self.tree_cache.as_ref() else {
-            self.set_tree_only(false);
-            return;
-        };
-        let selected = tree.source_anchor(tree.cursor);
-        let origin = tree.origin_heading;
-        let origin_cursor = tree.origin_cursor;
-        let origin_top = tree.origin_top;
-        self.set_tree_only(false);
-        if selected == origin && !open_heading {
-            self.cursor = origin_cursor;
-            self.top = origin_top;
-        } else if let Some(index) =
-            selected.and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
-        {
-            if let Some(mark) = self.mark_at(origin_cursor, origin_top) {
-                self.push_mark(mark);
+        if open_heading {
+            if let Some(offset) = self
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.source_anchor(tree.cursor))
+            {
+                if self.folded.contains(&offset) {
+                    let mut folded = self.folded.clone();
+                    folded.reveal(offset, false);
+                    self.stage_start = Some((
+                        self.show_drawers,
+                        folded,
+                        Some(heading_source_line(self, offset) - self.source_line_base),
+                    ));
+                }
             }
-            self.widen_content();
-            self.preview_outline_candidate(index);
         }
+        window::synchronize_companion(self);
+        window::focus_companion(self, false, false);
     }
 
     fn refresh_tree_search(&mut self) {
@@ -1952,7 +2059,7 @@ impl App {
     }
 
     fn tree_mouse(&mut self, mouse: MouseEvent) -> bool {
-        let height = self.viewport_height();
+        let height = window::CompanionView::companion_height(self);
         let body_start = HEADER_ROWS;
         if let Some(direction) = wheel_direction(mouse.kind) {
             if let Some(tree) = self.tree_cache.as_mut() {
@@ -2312,7 +2419,7 @@ impl App {
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
             &self.source[first_byte..last_byte],
-            self.width.saturating_sub(1).max(20),
+            self.rendered_width.saturating_sub(1).max(20),
             true,
             &local_folds,
             show_drawers,
@@ -2323,7 +2430,7 @@ impl App {
         if let Some(row) = org_title_row(
             self,
             self.source_byte_base == 0 && first_byte == 0,
-            self.width.saturating_sub(1).max(20),
+            self.rendered_width.saturating_sub(1).max(20),
         ) {
             prepend_org_title_row(&mut rendered, &row);
         }
@@ -2355,7 +2462,7 @@ impl App {
             code_blocks: rendered.code_blocks,
             source_start: first_byte,
             source_end: last_byte,
-            render_width: self.width.saturating_sub(1).max(20),
+            render_width: self.rendered_width.saturating_sub(1).max(20),
             cursor: selected,
             top,
             wheel_scrolled: false,
@@ -2507,6 +2614,12 @@ impl App {
         // A picker opened while the buffer was still loading keeps its
         // panel: the window stays above it.
         next.picker_rows = self.picker_rows;
+        let companion_preview = self.companion_preview;
+        next.companion_preview = companion_preview
+            || self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.shown);
         let cursor_mark = self.current_mark();
         let source_line = |row: usize| {
             self.view
@@ -2593,7 +2706,8 @@ impl App {
         let needs_reflow = next.folded != folded
             || next.show_drawers != self.show_drawers
             || next.width != self.width
-            || next.height != self.height;
+            || next.height != self.height
+            || next.rendered_width != self.frame_layout().rects.body.width;
         next.folded = folded;
         next.narrowed_to = self.narrowed_to.and_then(rebase_offset);
         next.show_drawers = self.show_drawers;
@@ -2721,6 +2835,9 @@ impl App {
                 .source_anchor(previous.cursor)
                 .and_then(rebase_offset);
             let mut tree = next.build_tree();
+            tree.state.shown = previous.state.shown;
+            tree.state.origin = previous.state.origin;
+            tree.state.accepting = previous.state.accepting;
             tree.cursor = selected
                 .and_then(|offset| {
                     tree.offsets
@@ -2742,6 +2859,11 @@ impl App {
                 .tree_cache
                 .as_ref()
                 .map_or(0, |tree| tree.cursor.saturating_sub(tree.top));
+            let origin = self.tree_cache.as_ref().and_then(|tree| tree.state.origin);
+            let accepting = self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.accepting);
             next.enter_tree();
             if let Some(search) = self.tree_search() {
                 next.set_tree_search(Some(TreeSearch {
@@ -2756,6 +2878,8 @@ impl App {
                 next.refresh_tree_search();
             }
             let tree = next.tree_cache.as_mut().unwrap();
+            tree.state.origin = origin;
+            tree.state.accepting = accepting;
             if let Some(index) = selected.and_then(|offset| {
                 tree.offsets
                     .iter()
@@ -2768,6 +2892,7 @@ impl App {
                 .saturating_sub(screen_offset)
                 .max(tree.range_start);
         }
+        next.companion_preview = companion_preview;
         self.carry_current_line(&mut next);
         *self = next;
     }
@@ -2781,7 +2906,7 @@ impl App {
 
     fn layout_for_size(&self, size: ScreenSize) -> window::FrameLayout {
         let external_menu = self.picker_rows.is_some();
-        window::FrameLayout::single(
+        window::FrameLayout::with_tree(
             size,
             window::PanelRequest {
                 active: self.search().is_some() || self.tree_search().is_some() || external_menu,
@@ -2790,7 +2915,13 @@ impl App {
                     .unwrap_or_else(|| self.search_rows_for_height(size.height)),
             },
             1,
+            self.companion_preview
+                || self
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.shown),
         )
+        .focused(self.tree_only())
     }
 
     fn viewport_height(&self) -> usize {
@@ -2832,7 +2963,14 @@ impl App {
     }
 
     fn reflow(&mut self, width: usize, height: usize) {
-        let render_width = width.saturating_sub(1).max(20);
+        let body_width = self
+            .layout_for_size(ScreenSize { width, height })
+            .rects
+            .body
+            .width;
+        let render_width = body_width.saturating_sub(1).max(20);
+        self.rendered_width = body_width;
+        self.rendered_height = height;
         let anchor_line = self.search().and_then(|search| {
             self.view
                 .source_lines
@@ -2942,12 +3080,6 @@ impl App {
         }
     }
 
-    /// Fits the document's render width to its allocated body. Frame height
-    /// remains metadata for menu capacity, separate from the body rectangle.
-    fn fit_body(&mut self, body: canvas::Rect, frame_height: usize) {
-        self.record_resize(body.width, frame_height);
-    }
-
     fn record_resize(&mut self, width: usize, height: usize) {
         // Keep the last complete view until the background stage for this
         // geometry arrives. The old rows are clipped during presentation.
@@ -2971,7 +3103,7 @@ impl App {
             self.highlighted_code[index] = Some(CodeHighlightCache::new(
                 &self.source,
                 block,
-                self.width.saturating_sub(1).max(20),
+                self.rendered_width.saturating_sub(1).max(20),
             ));
         }
         self.highlighted_code[index]
@@ -3032,7 +3164,7 @@ impl App {
     /// Start highlighting every code block with a row on screen and report
     /// whether any of them is still waiting for its worker.
     fn visible_code_waiting(&mut self) -> bool {
-        if self.tree_only() {
+        if self.tree_only() && self.frame_layout().companion.is_none() {
             return false;
         }
         let viewport = self.viewport_height();
@@ -3114,7 +3246,7 @@ impl App {
         if self.full_plain_lines.is_empty() {
             self.full_view = render_view_with_layout(
                 &self.source,
-                self.width.saturating_sub(1).max(20),
+                self.rendered_width.saturating_sub(1).max(20),
                 false,
                 &Folds::new(),
                 self.show_drawers,
@@ -4680,8 +4812,13 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        if self.search().is_none() && window::companion_key(self, key) {
+            return false;
+        }
         if self.tree_only() {
-            return self.tree_key(key);
+            let close = self.tree_key(key);
+            window::synchronize_companion(self);
+            return close;
         }
         if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
             self.recenter();
@@ -5054,6 +5191,15 @@ impl App {
     }
 
     fn draw_in(&mut self, canvas: &mut Canvas, layout: window::FrameLayout) -> io::Result<()> {
+        window::draw_windows(self, canvas, layout, Instant::now())
+    }
+
+    fn draw_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
         // Resize events own geometry changes. Painting must not parse and
         // reflow a document as a side effect of querying terminal size.
         let cols = layout.rects.body.width.min(u16::MAX as usize);
@@ -5064,9 +5210,9 @@ impl App {
                 .text(0, 0, "Terminal too small", cols);
             return Ok(());
         }
-        self.with_header(|header, app| {
-            header.draw(app, canvas, layout.rects.header, Instant::now())
-        });
+        if !layout.tree {
+            self.with_header(|header, app| header.draw(app, canvas, layout.rects.header, now));
+        }
         let content_width = cols.saturating_sub(1);
         let body_start = 0;
         let viewport = layout.rects.body.height;
@@ -5077,7 +5223,11 @@ impl App {
             .filter(|pulse| pulse.active(now))
             .cloned();
         let external_menu = self.picker_rows.is_some();
-        let current_line = self.current_line_frame();
+        let current_line = if layout.companion.is_some() && self.tree_only() {
+            current_line::CurrentLineFrame::always(current_line::CurrentLineOptions::DOCUMENT, true)
+        } else {
+            self.current_line_frame()
+        };
         let searching = self.contents_searching();
         // One matcher per frame, not one per row. It owns its terms, so the
         // query is not copied.
@@ -5089,20 +5239,22 @@ impl App {
         {
             let mut body = canvas.region(layout.rects.body);
             let canvas = &mut body;
-            if self.tree_only() {
+            if layout.tree {
                 self.prepare_tree_rows();
-                let tree = self.tree_cache.as_ref().unwrap();
-                let tree_search = self.tree_search().filter(|_| !external_menu);
-                tree.draw(
-                    tree,
-                    canvas,
-                    TreeViewport {
-                        body_start,
-                        height: viewport,
-                        width: content_width,
-                    },
-                    tree_search,
-                );
+                if let Some(tree) = self.tree_cache.as_ref() {
+                    let tree_search = self.tree_search().filter(|_| !external_menu);
+                    tree.draw_focused(
+                        tree,
+                        canvas,
+                        TreeViewport {
+                            body_start,
+                            height: viewport,
+                            width: content_width,
+                        },
+                        tree_search,
+                        self.tree_only(),
+                    );
+                }
             } else {
                 let hovered = self
                     .hovered_link
@@ -6395,7 +6547,6 @@ pub(super) fn print_tree(
         source.literals().view(0..source.len()),
         &outline,
         width,
-        (0, 0),
         true,
         decorations,
     );
@@ -7034,7 +7185,10 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let path = app.path.clone();
     let width = app.width;
     let height = app.height;
+    let render_width = app.frame_layout().rects.body.width;
     let show_drawers = app.show_drawers;
+    let tree_shown = app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown);
+    let companion_preview = app.companion_preview;
     let folded = app.folded.clone();
     let source_byte_base = app.source_byte_base;
     let source_line_base = app.source_line_base;
@@ -7048,11 +7202,13 @@ fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
             literals,
             major_mode,
             &path,
-            width,
+            render_width,
             height,
             show_drawers,
             folded,
         );
+        prepared.width = width;
+        prepared.companion_preview = companion_preview || tree_shown;
         prepared.source_byte_base = source_byte_base;
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
@@ -7383,14 +7539,26 @@ fn poll_before_scroll_tail(wait: Duration, ramp: &WheelRamp, pace: &InputPace) -
     key_input::poll(wait)
 }
 
-fn collect_scroll_burst(first: ScrollBurst, deferred: &mut Option<Event>) -> io::Result<usize> {
+fn collect_scroll_burst(
+    first: ScrollBurst,
+    deferred: &mut Option<Event>,
+    layout: window::FrameLayout,
+    target: Option<window::MouseTarget>,
+) -> io::Result<usize> {
     let mut count = 1;
     while count < 256 && deferred.is_none() && key_input::poll(Duration::ZERO)? {
         let next = key_input::read()?;
         if ignored_input(&next) {
             continue;
         }
-        if ScrollBurst::from_event(&next) == Some(first) {
+        let routed = match next {
+            Event::Mouse(mouse) => layout
+                .route_mouse(mouse)
+                .filter(|routed| Some(routed.target) == target)
+                .map(|routed| Event::Mouse(routed.event)),
+            _ => Some(next.clone()),
+        };
+        if routed.as_ref().and_then(ScrollBurst::from_event) == Some(first) {
             count += 1;
         } else {
             *deferred = Some(next);
@@ -7462,6 +7630,13 @@ fn confirmation_outcome(
                 confirm::TIMEOUT.as_secs()
             ),
         ),
+    }
+}
+
+fn companion_view(nav: &mut Navigation) -> &mut dyn window::CompanionView {
+    match &mut nav.source_view {
+        Some(view) => view,
+        None => &mut nav.app,
     }
 }
 
@@ -7738,7 +7913,9 @@ fn finish_open(
 /// Render the document on screen again when it was prepared at another
 /// terminal size, as a resize does.
 fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
-    if nav.source_view.is_some() || (nav.app.width, nav.app.height) == (screen.width, screen.height)
+    if nav.source_view.is_some()
+        || ((nav.app.width, nav.app.height) == (screen.width, screen.height)
+            && nav.app.rendered_width == nav.app.layout_for_size(screen).rects.body.width)
     {
         return;
     }
@@ -8515,6 +8692,8 @@ fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::IsearchForward => (KeyCode::Char('s'), KeyModifiers::CONTROL),
         ViewCommand::IsearchReverse => (KeyCode::Char('r'), KeyModifiers::CONTROL),
         ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
+        ViewCommand::AcceptTree => (KeyCode::Enter, KeyModifiers::NONE),
+        ViewCommand::CancelTree => (KeyCode::Esc, KeyModifiers::NONE),
         ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
         ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
         ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
@@ -8641,6 +8820,8 @@ fn fit_active_view(
 ) -> bool {
     if let Some(view) = source_view {
         // After a change of syntax theme the rows are highlighted again.
+        window::CompanionView::pointer_window(view, None);
+        window::synchronize_companion(view);
         let restyled = view.restyle();
         let (width, height, _, _) = view.panel_geometry();
         if (width, height) == (screen.width, screen.height) {
@@ -8651,12 +8832,14 @@ fn fit_active_view(
     }
     // After a theme swap the shown document renders again in the new
     // theme; other buffers do when they are fitted to a window.
+    window::CompanionView::pointer_window(app, None);
+    window::synchronize_companion(app);
     let restyled = app.restyle();
-    if (app.width, app.height) == (screen.width, screen.height) {
+    let requested = app.layout_for_size(screen).rects.body.width;
+    if (app.width, app.height) == (screen.width, screen.height) && app.rendered_width == requested {
         return restyled;
     }
-    let layout = app.layout_for_size(screen);
-    app.fit_body(layout.rects.body, screen.height);
+    app.record_resize(screen.width, screen.height);
     if app.loading.is_none() && stage_rx.is_none() {
         *stage_rx = Some(spawn_view_update(app));
     }
@@ -8792,6 +8975,7 @@ fn run_core(
     // When the latest frame was drawn; the next waits a paced interval.
     let mut last_frame: Option<Instant> = None;
     let mut wheel_ramp = WheelRamp::default();
+    let mut wheel_window = None;
     let mut page_ramp = PageRamp::default();
     let mut deferred_event: Option<Event> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
@@ -8801,6 +8985,7 @@ fn run_core(
     let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
     let mut mouse_layout = nav.app.frame_layout();
     let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
+    let mut picker_companion: Option<bool> = None;
     let mut pending_initial_source = initial_source_job;
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
@@ -8877,10 +9062,36 @@ fn run_core(
             deferred_event = key;
             redraw |= ran;
         }
-        if pending_initial_source.is_none() && nav.stage_wait.is_none() && deferred_event.is_none()
+        if pending_initial_source.is_none()
+            && nav.stage_wait.is_none()
+            && deferred_event.is_none()
+            && !companion_view(&mut nav)
+                .companion()
+                .is_some_and(|tree| tree.accepting)
         {
             deferred_event = typeahead.pop_front();
         }
+        let previewing = overlay.preview_mut().is_some();
+        if previewing {
+            let requested = *picker_companion.get_or_insert_with(|| {
+                companion_view(&mut nav)
+                    .companion()
+                    .is_some_and(|tree| tree.shown)
+            });
+            companion_view(&mut nav).preview_companion(requested);
+        } else {
+            picker_companion = None;
+            companion_view(&mut nav).preview_companion(false);
+        }
+        companion_view(&mut nav).pointer_window(None);
+        let focused = window::WindowId(usize::from(companion_view(&mut nav).tree_focused()));
+        select_input_window(
+            &mut input_frame,
+            window::MouseTarget::Window(focused),
+            &mut keymap,
+            &mut which_key_due,
+            &mut which_key_visible,
+        );
         let now = Instant::now();
         frame_timer.pass(now);
         if fit_active_view(
@@ -8891,6 +9102,60 @@ fn run_core(
         ) {
             input_burst = 0;
             redraw = true;
+        }
+        if nav.source_view.is_none() && nav.app.stage_start.is_some() {
+            redraw |= run_search_stage(&mut nav, key_input::poll(Duration::ZERO)?);
+        }
+        // Input takes priority over a completed background render.
+        let input_ready = nav.stage_rx.is_some() && key_input::poll(Duration::ZERO)?;
+        // A command waiting for the stage holds input back anyway.
+        if nav.stage_rx.is_some() && (!input_ready || input_burst >= 32 || nav.stage_wait.is_some())
+        {
+            input_burst = 0;
+            let rx = nav.stage_rx.as_ref().unwrap();
+            match rx.try_recv() {
+                Ok(mut next) => {
+                    let done = next.loading.is_none();
+                    let geometry_changed = (next.width, next.height)
+                        != (nav.app.width, nav.app.height)
+                        || next.rendered_width != nav.app.frame_layout().rects.body.width;
+                    if done && nav.app.loading.is_none() && geometry_changed {
+                        // Keep the current complete image while one new
+                        // stage catches up to the latest resize.
+                        nav.stage_rx = Some(spawn_view_update(&nav.app));
+                        continue;
+                    }
+                    if geometry_changed {
+                        // Loading stages still advance source progress.
+                        // Display their styled rows clipped to current
+                        // geometry, then restage after loading finishes.
+                        next.width = nav.app.width;
+                        next.height = nav.app.height;
+                    }
+                    nav.app.adopt_stage(next);
+                    if done {
+                        nav.stage_rx = geometry_changed.then(|| spawn_view_update(&nav.app));
+                    }
+                    redraw = true;
+                    continue;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    nav.stage_rx = None;
+                    if let Some((show_drawers, folded)) = nav.app.pending_view.take() {
+                        nav.app.stage_show_drawers(show_drawers);
+                        nav.app.folded = folded;
+                        nav.app.viewport_preview = None;
+                    }
+                    nav.app.loading = None;
+                    nav.app.echo_message =
+                        Some("Could not finish loading this file".to_owned().into());
+                    redraw = true;
+                    continue;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        } else if input_ready {
+            input_burst += 1;
         }
         if which_key_due.is_some_and(|due| now >= due) {
             which_key_due = None;
@@ -8916,7 +9181,11 @@ fn run_core(
             }
         }
         if let Some(amount) = wheel_ramp.take_due(&mut nav.pace, Instant::now()) {
+            companion_view(&mut nav)
+                .pointer_window(wheel_window.map(|window| window == window::WindowId(1)));
             apply_wheel_delta(&mut nav, amount);
+            window::synchronize_companion(companion_view(&mut nav));
+            companion_view(&mut nav).pointer_window(None);
             redraw = true;
         }
         if let Overlay::Confirm(confirmation) = &mut overlay {
@@ -9117,7 +9386,12 @@ fn run_core(
                     position_notice = None;
                 }
             }
-            let previewing = overlay.preview_mut().is_some();
+            let previewing = overlay.preview_mut().is_some()
+                || (companion_view(&mut nav).tree_focused()
+                    && nav.source_view.as_ref().map_or_else(
+                        || nav.app.frame_layout().companion.is_some(),
+                        |view| view.frame_layout().companion.is_some(),
+                    ));
             let frame_deadline = last_frame.map(|drawn| {
                 drawn + paced_frame_interval(screen.width, &nav.pace, previewing, Instant::now())
             });
@@ -9131,8 +9405,26 @@ fn run_core(
                 }
                 frame_timer.add_paced(pacing.elapsed());
             }
+            let companion_pending = companion_view(&mut nav).tree_focused()
+                && companion_view(&mut nav)
+                    .companion()
+                    .is_some_and(|tree| tree.shown && tree.previewed != Some(tree.cursor))
+                && nav.source_view.as_ref().map_or_else(
+                    || nav.app.frame_layout().companion.is_some(),
+                    |view| view.frame_layout().companion.is_some(),
+                );
+            let geometry_pending = nav.source_view.is_none()
+                && (nav.app.rendered_width != nav.app.frame_layout().rects.body.width
+                    || nav.app.rendered_height != nav.app.height);
             let window_held = early_event.is_none()
-                && hold_window_frame(&mut nav, &overlay, &mut source_hold_since, Instant::now());
+                && (geometry_pending
+                    || companion_pending
+                    || hold_window_frame(
+                        &mut nav,
+                        &overlay,
+                        &mut source_hold_since,
+                        Instant::now(),
+                    ));
             if window_held {
                 frame_timer.hold(Instant::now());
                 if let Some(input) = deferred_event.take() {
@@ -9457,57 +9749,6 @@ fn run_core(
                 redraw = true;
                 continue;
             }
-            // Input takes priority over a completed background render.
-            let input_ready = nav.stage_rx.is_some() && key_input::poll(Duration::ZERO)?;
-            // A command waiting for the stage holds input back anyway.
-            if nav.stage_rx.is_some()
-                && (!input_ready || input_burst >= 32 || nav.stage_wait.is_some())
-            {
-                input_burst = 0;
-                let rx = nav.stage_rx.as_ref().unwrap();
-                match rx.try_recv() {
-                    Ok(mut next) => {
-                        let done = next.loading.is_none();
-                        let geometry_changed =
-                            (next.width, next.height) != (nav.app.width, nav.app.height);
-                        if done && nav.app.loading.is_none() && geometry_changed {
-                            // Keep the current complete image while one new
-                            // stage catches up to the latest resize.
-                            nav.stage_rx = Some(spawn_view_update(&nav.app));
-                            continue;
-                        }
-                        if geometry_changed {
-                            // Loading stages still advance source progress.
-                            // Display their styled rows clipped to current
-                            // geometry, then restage after loading finishes.
-                            next.width = nav.app.width;
-                            next.height = nav.app.height;
-                        }
-                        nav.app.adopt_stage(next);
-                        if done {
-                            nav.stage_rx = geometry_changed.then(|| spawn_view_update(&nav.app));
-                        }
-                        redraw = true;
-                        continue;
-                    }
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        nav.stage_rx = None;
-                        if let Some((show_drawers, folded)) = nav.app.pending_view.take() {
-                            nav.app.stage_show_drawers(show_drawers);
-                            nav.app.folded = folded;
-                            nav.app.viewport_preview = None;
-                        }
-                        nav.app.loading = None;
-                        nav.app.echo_message =
-                            Some("Could not finish loading this file".to_owned().into());
-                        redraw = true;
-                        continue;
-                    }
-                    Err(mpsc::TryRecvError::Empty) => {}
-                }
-            } else if input_ready {
-                input_burst += 1;
-            }
             if nav.stage_rx.is_some()
                 && !poll_before_scroll_tail(Duration::from_millis(40), &wheel_ramp, &nav.pace)?
             {
@@ -9669,7 +9910,12 @@ fn run_core(
             presenter.invalidate();
             redraw = true;
         }
-        if pending_initial_source.is_some() || nav.stage_wait.is_some() {
+        if pending_initial_source.is_some()
+            || nav.stage_wait.is_some()
+            || companion_view(&mut nav)
+                .companion()
+                .is_some_and(|tree| tree.accepting)
+        {
             match typeahead_input(&input) {
                 TypeaheadInput::Quit if pending_initial_source.is_some() => return Ok(()),
                 TypeaheadInput::Quit | TypeaheadInput::Queue => {
@@ -9690,6 +9936,10 @@ fn run_core(
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
             let Some(routed) = mouse_layout.route_mouse(mouse) else {
+                if mouse.kind == MouseEventKind::Moved && !overlay.is_menu() {
+                    redraw |= companion_view(&mut nav).pointer_window(Some(true));
+                    companion_view(&mut nav).pointer_window(None);
+                }
                 continue;
             };
             debug_assert!(input_frame.owns(mouse_layout));
@@ -9702,7 +9952,37 @@ fn run_core(
                     &mut which_key_visible,
                 );
             }
-            input = Event::Mouse(routed.event);
+            let mut local = routed.event;
+            if matches!(routed.target, window::MouseTarget::Frame(_))
+                && mouse.kind == MouseEventKind::Moved
+                && !overlay.is_menu()
+            {
+                redraw |= companion_view(&mut nav).pointer_window(Some(true));
+                companion_view(&mut nav).pointer_window(None);
+            }
+            if wheel_direction(mouse.kind).is_some() {
+                let target = match routed.target {
+                    window::MouseTarget::Window(window) => Some(window),
+                    _ => None,
+                };
+                if wheel_window != target {
+                    wheel_ramp = WheelRamp::default();
+                    wheel_window = target;
+                }
+            }
+            if !overlay.is_menu() {
+                if let window::MouseTarget::Window(target) = routed.target {
+                    let tree = target == window::WindowId(1);
+                    if matches!(mouse.kind, MouseEventKind::Down(_)) {
+                        window::focus_companion(companion_view(&mut nav), tree, false);
+                    }
+                    redraw |= companion_view(&mut nav).pointer_window(Some(tree));
+                    if tree && mouse_layout.companion.is_some() {
+                        local.row = local.row.saturating_add(HEADER_ROWS as u16);
+                    }
+                }
+            }
+            input = Event::Mouse(local);
             Some(routed.target)
         } else {
             None
@@ -10089,7 +10369,12 @@ fn run_core(
                     },
                 );
                 if body {
-                    let count = collect_scroll_burst(burst, &mut deferred_event)?;
+                    let count = collect_scroll_burst(
+                        burst,
+                        &mut deferred_event,
+                        mouse_layout,
+                        mouse_target,
+                    )?;
                     if count > 1 {
                         // The inputs coalesced into this burst came fast.
                         nav.pace.scrolled(Instant::now());
@@ -10113,6 +10398,7 @@ fn run_core(
                             _ => burst.amount(count, page),
                         };
                         window_motion(&mut nav).apply_scroll_burst(burst, amount);
+                        window::synchronize_companion(companion_view(&mut nav));
                         redraw = true;
                         continue;
                     }
@@ -10623,7 +10909,9 @@ fn run_core(
                 redraw = if handled {
                     header_redraw
                 } else if nav.app.tree_only() {
-                    nav.app.tree_mouse(mouse) || header_redraw
+                    let changed = nav.app.tree_mouse(mouse);
+                    window::synchronize_companion(&mut nav.app);
+                    changed || header_redraw
                 } else if nav.app.viewport_preview.is_some() {
                     nav.app.preview_mouse(mouse) || header_redraw
                 } else {
@@ -11399,6 +11687,14 @@ mod tests {
             width: 80,
             height: 24,
         };
+        super::window::synchronize_companion(&mut nav.app);
+        if let Some(change) = nav.app.stage_start.take() {
+            super::stage_view_change(&mut nav, change);
+        }
+        if let Some(rx) = nav.stage_rx.take() {
+            nav.app.adopt_stage(rx.recv().unwrap());
+            super::window::synchronize_companion(&mut nav.app);
+        }
         super::run_narrowing(&mut nav, &startup, None, command, screen);
         *app = nav.app;
     }
@@ -14489,7 +14785,10 @@ mod tests {
             let mut canvas = super::Canvas::new(width, 30);
             app.draw(&mut canvas).unwrap();
             let tree = app.tree_cache.as_ref().unwrap();
-            assert_eq!(tree.lines.builds, app.viewport_height());
+            assert_eq!(
+                tree.lines.builds,
+                super::window::CompanionView::companion_height(&app)
+            );
             assert!(
                 tree.lines[100].is_empty(),
                 "offscreen rows are not rendered"
@@ -14556,6 +14855,218 @@ mod tests {
     }
 
     #[test]
+    fn companion_commands_preview_without_marks_and_restore_origin() {
+        use super::window::{self, CompanionView};
+        for width in [100, 54] {
+            let text = (0..80)
+                .map(|i| format!("* Heading {i}\nbody {i}\n"))
+                .collect::<String>();
+            let mut app = App::new(&text, Path::new("pair.org"), width, 30);
+            app.move_point(3);
+            let origin = app.current_mark().unwrap();
+            assert!(app.frame_layout().companion.is_none());
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            assert!(app.tree_only());
+            assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+            app.tree_cache.as_mut().unwrap().cursor = 60;
+            window::synchronize_companion(&mut app);
+            assert_eq!(
+                app.heading_at_cursor().unwrap().offset,
+                app.outline[60].offset
+            );
+            assert!(app.top > 0);
+            assert!(app.marks.is_empty(), "preview movement does not push marks");
+            app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+            assert_eq!(app.current_mark(), Some(origin));
+            assert!(!app.tree_only());
+            assert!(app.companion().unwrap().shown);
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            app.tree_cache.as_mut().unwrap().cursor = 50;
+            window::synchronize_companion(&mut app);
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert_eq!(app.marks, vec![origin]);
+            assert!(!app.tree_only());
+            assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+            app.move_point(-4);
+            window::synchronize_companion(&mut app);
+            assert_eq!(
+                app.companion().unwrap().cursor,
+                app.contents_entry().unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn contents_before_the_outline_selects_its_first_tree_entry() {
+        use super::window::{self, CompanionView};
+        let mut app = App::new(
+            "#+title: Title\n* First\nbody\n* Last\nbody\n",
+            Path::new("leading.org"),
+            100,
+            30,
+        );
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        app.tree_cache.as_mut().unwrap().cursor = 1;
+        window::synchronize_companion(&mut app);
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        app.point_to_start();
+        assert!(app.contents_entry().is_none());
+        window::synchronize_companion(&mut app);
+        let tree = app.companion().unwrap();
+        assert_eq!((tree.cursor, tree.top), (0, 0));
+    }
+
+    #[test]
+    fn companion_accept_and_cancel_survive_an_unfinished_fold_stage() {
+        use super::{navigation::Navigation, window};
+        for cancel in [true, false] {
+            let path = Path::new("pending-pair.org");
+            let mut app = App::new(
+                "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
+                path,
+                100,
+                30,
+            );
+            app.folded.insert(app.outline[0].offset);
+            app.reflow(100, 30);
+            let origin = app.current_mark().unwrap();
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            nav.app
+                .key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            nav.app.tree_cache.as_mut().unwrap().cursor = 1;
+            window::synchronize_companion(&mut nav.app);
+            let change = nav.app.stage_start.take().unwrap();
+            super::stage_view_change(&mut nav, change);
+            nav.app.key(KeyEvent::new(
+                if cancel { KeyCode::Esc } else { KeyCode::Enter },
+                KeyModifiers::NONE,
+            ));
+            let next = nav.stage_rx.take().unwrap().recv().unwrap();
+            nav.app.adopt_stage(next);
+            window::synchronize_companion(&mut nav.app);
+            assert!(!nav.app.tree_only());
+            if cancel {
+                assert_eq!(
+                    nav.app.current_mark().unwrap().source_line,
+                    origin.source_line
+                );
+                assert!(nav.app.marks.is_empty());
+            } else {
+                assert_eq!(
+                    nav.app.heading_at_cursor().unwrap().offset,
+                    nav.app.outline[1].offset
+                );
+                assert_eq!(nav.app.marks, vec![origin]);
+            }
+        }
+    }
+
+    #[test]
+    fn entering_the_tree_pointer_clears_contents_hover_and_requests_a_frame() {
+        use super::window::CompanionView;
+        let mut app = App::new(
+            "* Root\n[[https://example.com][target]]\n",
+            Path::new("pointer.org"),
+            100,
+            30,
+        );
+        app.mouse(MouseEvent {
+            kind: MouseEventKind::Moved,
+            row: 2,
+            column: 3,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(app.hovering_link());
+        assert!(app.pointer_window(Some(true)));
+        assert!(!app.hovering_link());
+        assert!(app.echo_message.is_none());
+        assert!(!app.pointer_window(None));
+        assert!(!app.tree_only());
+    }
+
+    #[test]
+    fn picker_companion_keeps_geometry_without_building_a_candidate_tree() {
+        use super::window::CompanionView;
+        let mut app = App::new("* Candidate\nbody\n", Path::new("candidate.org"), 100, 30);
+        app.preview_companion(true);
+        app.reflow(100, 30);
+        let mut frame = Canvas::new(100, 30);
+        app.draw(&mut frame).unwrap();
+        assert!(app.tree_cache.is_none());
+        assert!(app.frame_layout().companion.is_some());
+        assert!(frame.row_text(1).contains("Candidate"));
+        assert!(frame.row_text(1)[..30].trim().is_empty());
+        app.preview_companion(false);
+        assert!(app.frame_layout().companion.is_none());
+    }
+
+    #[test]
+    fn companion_resize_stages_width_and_preserves_the_buffer_tree() {
+        use super::{fit_active_view, window::CompanionView, ScreenSize};
+        let mut app = App::new(&"* Root\nbody\n".repeat(80), Path::new("pair.org"), 100, 30);
+        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        app.tree_cache.as_mut().unwrap().cursor = 79;
+        let mut stage = None;
+        for width in [100, 54, 100] {
+            assert!(fit_active_view(
+                ScreenSize { width, height: 30 },
+                &mut app,
+                None,
+                &mut stage
+            ));
+            let requested = app.frame_layout().rects.body.width;
+            assert_ne!(
+                app.rendered_width, requested,
+                "old rows stay intact until the worker lands"
+            );
+            let next = stage.take().unwrap().recv().unwrap();
+            assert!(
+                next.tree_cache.is_none(),
+                "reflow does not rebuild the buffer companion"
+            );
+            app.adopt_stage(next);
+            assert_eq!(app.rendered_width, requested);
+            super::window::synchronize_companion(&mut app);
+            let tree = app.companion().unwrap();
+            assert_eq!(tree.cursor, 79);
+            assert!((tree.top..tree.top + app.companion_height()).contains(&tree.cursor));
+            assert!(tree.shown);
+        }
+    }
+
+    #[test]
+    fn warm_companion_composition_does_not_allocate() {
+        use super::{window, Canvas};
+        for width in [100, 160, 54] {
+            let text = (0..40)
+                .map(|i| format!("* Heading {i}\nbody\n"))
+                .collect::<String>();
+            let mut app = App::new(&text, Path::new("pair.org"), width, 30);
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            app.reflow(width, 30);
+            let mut frame = Canvas::new(width, 30);
+            for entry in [0, 1, 0, 1] {
+                app.tree_cache.as_mut().unwrap().cursor = entry;
+                window::synchronize_companion(&mut app);
+                frame.begin_frame(width, 30);
+                app.draw(&mut frame).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for entry in [0, 1, 0, 1] {
+                    app.tree_cache.as_mut().unwrap().cursor = entry;
+                    window::synchronize_companion(&mut app);
+                    frame.begin_frame(width, 30);
+                    app.draw(&mut frame).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+            let layout = app.frame_layout();
+            assert_eq!(frame.row_text(0).contains('│'), width >= 100);
+            assert!(frame.row_text(layout.rects.modeline.y).contains("pair.org"));
+        }
+    }
+
+    #[test]
     fn lazy_document_rows_match_the_whole_tree() {
         let source = "* Root\n** TODO Child with *bold* and [[https://example.com][link]]\n*** Deep\n* Last\n";
         for width in [100, 54] {
@@ -14565,8 +15076,9 @@ mod tests {
                 &app.source,
                 app.literals.view(0..app.source.len()),
                 &app.outline,
-                width,
-                (0, 0),
+                app.frame_layout()
+                    .companion
+                    .map_or(width, |tree| tree.body.width),
                 false,
                 crate::render::Decorations::Terminal,
             );

@@ -47,6 +47,9 @@ buffer switching, the overlay, or how a file picks its mode.
   pausing highlighting does not discard tree selection, display start,
   narrowing, folds or cached tree rows. A document background reflow with
   the same outline transfers the existing companion to the completed view.
+  Summoned visibility and the preview origin also belong to the companion.
+  A picker inherits the origin buffer's summoned layout while showing its
+  candidate buffer's tree; an unavailable candidate outline leaves it blank.
 
 * Picker testing rule
 :PROPERTIES:

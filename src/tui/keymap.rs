@@ -93,6 +93,7 @@ pub(crate) enum Command {
     IsearchReverse,
     ToggleTree,
     CancelTree,
+    AcceptTree,
     ShowMarks,
     ShowFileMarks,
     ToggleDrawers,
@@ -543,6 +544,8 @@ impl Keymap {
             map.bind_kbd_in(Scope::Minor(Mode::Tree), key, Command::CancelTree)
                 .unwrap();
         }
+        map.bind_kbd_in(Scope::Minor(Mode::Tree), "RET", Command::AcceptTree)
+            .unwrap();
         map
     }
 
@@ -805,6 +808,7 @@ impl Command {
             Self::IsearchReverse => "reverse search",
             Self::ToggleTree => "tree",
             Self::CancelTree => "leave tree",
+            Self::AcceptTree => "accept tree selection",
             Self::ShowMarks => "marks",
             Self::ShowFileMarks => "marks in this buffer",
             Self::ToggleDrawers => "drawers",
@@ -893,8 +897,9 @@ impl Command {
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
             Self::IsearchForward => "Search the text incrementally, matching lines listed below; in a search, the next match.",
             Self::IsearchReverse => "Search the text backward; in a search, the previous match.",
-            Self::ToggleTree => "Show the whole heading or symbol tree, or go back to the contents.",
-            Self::CancelTree => "Leave the tree for the contents.",
+            Self::ToggleTree => "Summon and focus the heading or symbol tree, or focus the contents again.",
+            Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
+            Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
             Self::ShowMarks => {
                 "Search the global mark ring, previewing each mark; marks in *log* and *help* are left out."
             }
@@ -1040,6 +1045,7 @@ impl Command {
     /// the mode (`find-file-toggle-root`).
     const MODAL: &'static [Command] = &[
         Self::CancelTree,
+        Self::AcceptTree,
         Self::InputStart,
         Self::InputEnd,
         Self::InputBackwardChar,
@@ -1147,6 +1153,7 @@ impl Command {
             Self::MenuCancel => Id::global("menu-cancel"),
             Self::SetMajorMode(mode) => Id::of_mode(mode.name),
             Self::CancelTree => Id::in_mode(Mode::Tree, "leave"),
+            Self::AcceptTree => Id::in_mode(Mode::Tree, "accept"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
             Self::InputBackwardChar => Id::in_mode(Mode::Minibuffer, "backward-char"),
@@ -1180,6 +1187,7 @@ impl Command {
             self,
             Self::ToggleTree
                 | Self::CancelTree
+                | Self::AcceptTree
                 | Self::ShowMarks
                 | Self::ToggleDrawers
                 | Self::Recenter

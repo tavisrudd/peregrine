@@ -812,7 +812,10 @@ mod tests {
             .collect();
         assert_eq!(shown, "https://example.com/help");
         // The tree shows the entry's text as the view does.
-        let mut app = app;
+        // Keep the literal title inside a whole-window tree allocation.
+        let mut tree_log = MessageLog::default();
+        tree_log.push("=c= ~d~ /e/ `f` \\alpha".to_owned());
+        let mut app = log_app(&tree_log, 99, 30);
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap();
         assert!(

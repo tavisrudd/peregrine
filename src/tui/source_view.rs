@@ -1008,6 +1008,8 @@ pub(super) struct SourceView {
     /// Contents interaction state; tree visibility is a layout fact.
     mode: SourceMode,
     tree_visible: bool,
+    pointer_tree: Option<bool>,
+    companion_preview: bool,
     cache: HashMap<usize, Vec<String>>,
     /// Ready row offsets of partially highlighted preview chunks. A missing
     /// entry means that every row of the cached chunk is ready.
@@ -1155,10 +1157,13 @@ impl SourceView {
     }
 
     fn tree_only(&self) -> bool {
-        self.tree_visible
+        self.pointer_tree.unwrap_or(self.tree_visible)
     }
     fn set_tree_only(&mut self, tree: bool) {
         self.tree_visible = tree;
+        if tree {
+            self.tree.shown = true;
+        }
         if !tree {
             self.tree.search = None;
         }
@@ -1513,6 +1518,8 @@ impl SourceView {
             external_picker_rows: picker.map(|picker| picker.rows),
             mode: SourceMode::Source,
             tree_visible: false,
+            pointer_tree: None,
+            companion_preview: false,
             cache: HashMap::new(),
             partial: HashMap::new(),
             typed_cache: HashMap::new(),
@@ -1571,7 +1578,7 @@ impl SourceView {
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let external_menu = self.external_picker_rows.is_some();
         let tree = self.tree_only();
-        super::window::FrameLayout::single(
+        super::window::FrameLayout::with_tree(
             size,
             super::window::PanelRequest {
                 active: external_menu
@@ -1589,7 +1596,9 @@ impl SourceView {
                 }),
             },
             usize::from(tree),
+            self.tree.shown || self.companion_preview,
         )
+        .focused(tree)
     }
 
     pub(super) fn viewport(&self) -> usize {
@@ -1820,7 +1829,10 @@ impl SourceView {
     }
 
     fn tree_rows(&self) -> usize {
-        self.frame_layout().rects.body.height
+        let layout = self.frame_layout();
+        layout
+            .companion
+            .map_or(layout.rects.body.height, |tree| tree.body.height)
     }
 
     fn start_tree_search(&mut self, reverse: bool) {
@@ -1943,10 +1955,8 @@ impl SourceView {
     }
 
     fn accept_tree(&mut self) {
-        if let Some(line) = self.outline.source_anchor(self.tree.cursor) {
-            self.set_tree_only(false);
-            self.jump_to(line);
-        }
+        super::window::synchronize_companion(self);
+        super::window::focus_companion(self, false, false);
     }
 
     fn picker_rows(&self) -> usize {
@@ -2455,7 +2465,7 @@ impl SourceView {
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
-        if self.tree_only() {
+        if self.tree_only() && self.frame_layout().companion.is_none() {
             return true;
         }
         let end = (self.top + self.viewport()).min(self.visible.len);
@@ -2673,7 +2683,17 @@ impl SourceView {
     /// been routed to window-local or frame-panel coordinates by the loop.
     pub(super) fn handle(&mut self, input: Event) -> bool {
         let was_tree = self.tree_only();
+        if let Event::Key(key) = input {
+            if self.search().is_none()
+                && self.picker.is_none()
+                && super::window::companion_key(self, key)
+            {
+                self.request_visible();
+                return false;
+            }
+        }
         let close = self.handle_input(input);
+        super::window::synchronize_companion(self);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
         if was_tree && !self.tree_only() {
@@ -2684,27 +2704,29 @@ impl SourceView {
 
     fn handle_input(&mut self, input: Event) -> bool {
         if let Event::Mouse(mouse) = &input {
-            if self.header_mouse(*mouse) {
-                return false;
-            }
-            if matches!(
-                mouse.kind,
-                MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
-            ) {
-                self.update_hover(*mouse);
-            } else if matches!(
-                mouse.kind,
-                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-            ) {
-                self.clear_hover();
-            }
-            if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                if let Some(hit) = self.link_hit_at(*mouse) {
-                    self.pending_link = Some((
-                        hit.target.clone(),
-                        mouse.modifiers.contains(KeyModifiers::ALT),
-                    ));
+            if !self.tree_only() {
+                if self.header_mouse(*mouse) {
                     return false;
+                }
+                if matches!(
+                    mouse.kind,
+                    MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+                ) {
+                    self.update_hover(*mouse);
+                } else if matches!(
+                    mouse.kind,
+                    MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                ) {
+                    self.clear_hover();
+                }
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                    if let Some(hit) = self.link_hit_at(*mouse) {
+                        self.pending_link = Some((
+                            hit.target.clone(),
+                            mouse.modifiers.contains(KeyModifiers::ALT),
+                        ));
+                        return false;
+                    }
                 }
             }
         }
@@ -3089,6 +3111,7 @@ impl SourceView {
 
     pub(super) fn resize(&mut self, width: usize, height: usize) {
         let layout = self.layout_for_size(super::ScreenSize { width, height });
+        self.width = width;
         self.fit_body(layout.rects.body, height);
     }
 
@@ -3097,7 +3120,6 @@ impl SourceView {
     fn fit_body(&mut self, body: canvas::Rect, frame_height: usize) {
         // Rows are highlighted without wrapping, so they do not depend on the
         // width: the cache and the full pass survive every resize.
-        self.width = body.width;
         self.height = frame_height;
         self.top = self
             .top
@@ -3184,12 +3206,30 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
+        super::window::draw_windows(self, canvas, layout, now)
+    }
+
+    fn draw_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: super::window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
         self.visible_links.clear();
-        let current_line = self.current_line_frame();
+        let current_line = if layout.companion.is_some() && self.tree_only() {
+            super::current_line::CurrentLineFrame::always(
+                super::current_line::CurrentLineOptions::SOURCE,
+                true,
+            )
+        } else {
+            self.current_line_frame()
+        };
         let width = layout.rects.body.width;
-        self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));
+        if !layout.tree {
+            self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));
+        }
         let content_width = width.saturating_sub(1);
-        if self.tree_only() {
+        if layout.tree {
             let rows = layout.rects.body.height;
             if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
                 let status = if self.outline_ready {
@@ -3231,7 +3271,7 @@ impl SourceView {
             let tree_search = self
                 .tree_search()
                 .filter(|_| self.external_picker_rows.is_none());
-            self.tree.draw(
+            self.tree.draw_focused(
                 &SourceTreeEntries {
                     symbols: &self.outline,
                     lines: &self.tree_lines,
@@ -3244,6 +3284,7 @@ impl SourceView {
                     width: content_width,
                 },
                 tree_search,
+                self.tree_only(),
             );
             if let Some(search) = tree_search {
                 let panel = layout.panel.rows();
@@ -3749,6 +3790,84 @@ impl CurrentLine for SourceView {
     }
 }
 
+impl super::window::WindowPaint for SourceView {
+    fn paint_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: super::window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
+        self.draw_leaf(canvas, layout, now)
+    }
+}
+
+impl super::window::CompanionView for SourceView {
+    fn companion(&self) -> Option<&Companion> {
+        Some(&self.tree)
+    }
+    fn companion_mut(&mut self) -> Option<&mut Companion> {
+        Some(&mut self.tree)
+    }
+    fn tree_focused(&self) -> bool {
+        self.tree_only()
+    }
+    fn set_tree_focus(&mut self, tree: bool) {
+        self.set_tree_only(tree);
+    }
+    fn preview_companion(&mut self, shown: bool) {
+        self.companion_preview = shown;
+    }
+    fn pointer_window(&mut self, tree: Option<bool>) -> bool {
+        self.pointer_tree = tree;
+        let changed = tree == Some(true) && self.hovering_link();
+        if changed {
+            self.clear_hover();
+            self.header.set_hover(None);
+            if self
+                .echo_message
+                .as_ref()
+                .is_some_and(|echo| echo.kind() == super::message_log::EchoKind::Transient)
+            {
+                self.echo_message = None;
+            }
+        }
+        changed
+    }
+    fn can_summon(&mut self) -> bool {
+        if let Some(message) = self.tree_unavailable_message() {
+            self.echo_message = Some(message.to_owned().into());
+            false
+        } else {
+            true
+        }
+    }
+    fn ensure_companion(&mut self) {}
+    fn companion_height(&self) -> usize {
+        self.tree_rows()
+    }
+    fn contents_entry(&self) -> Option<usize> {
+        self.current_symbol_index()
+    }
+    fn selected_row(&mut self, entry: usize) -> Option<usize> {
+        let line = self.outline.get(entry)?.line;
+        self.reveal_line(line);
+        self.visible.row_of(line)
+    }
+    fn contents_mark(&self) -> Option<super::Mark> {
+        Some(self.current_mark().into())
+    }
+    fn origin_row(&mut self, origin: super::Mark) -> Option<usize> {
+        self.reveal_line(origin.source_line);
+        self.visible.row_of(origin.source_line)
+    }
+    fn push_origin(&mut self, origin: super::Mark) {
+        self.push_mark(SourceMark {
+            line: origin.source_line,
+            screen_offset: origin.screen_offset,
+        });
+    }
+}
+
 impl buffer::Fit for SourceView {
     fn fitted(&self) -> (usize, usize) {
         (self.width, self.height)
@@ -3883,6 +4002,76 @@ mod tests {
     }
 
     #[test]
+    fn companion_pointer_excludes_contents_links_and_keeps_keyboard_focus() {
+        use super::super::window::{self, CompanionView};
+        let (mut view, path) = open_ready(
+            "paired-pointer",
+            "rs",
+            "// [[https://example.com][target]]\nfn first() {}\nfn second() {}\n",
+            None,
+        );
+        view.wait_for_outline();
+        view.resize(100, 30);
+        window::focus_companion(&mut view, true, false);
+        window::focus_companion(&mut view, false, true);
+        view.draw(&mut Canvas::new(100, 30)).unwrap();
+        let hit = view.visible_links[0].clone();
+        let pointer = |kind| {
+            Event::Mouse(MouseEvent {
+                kind,
+                row: hit.row as u16,
+                column: hit.start as u16,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        view.handle(pointer(MouseEventKind::Moved));
+        assert!(view.hovered_link.is_some());
+        view.pointer_window(Some(true));
+        assert!(view.hovered_link.is_none());
+        view.handle(pointer(MouseEventKind::Down(MouseButton::Left)));
+        assert!(view.take_pending_link().is_none());
+        view.pointer_window(None);
+        assert!(
+            !view.tree_only(),
+            "temporary pointer target leaves keyboard focus alone"
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_companion_previews_cancel_and_accept_without_extra_marks() {
+        use super::super::window::{self, CompanionView};
+        for width in [100, 54] {
+            let text = (0..80)
+                .map(|i| format!("fn item_{i}() {{}}\n"))
+                .collect::<String>();
+            let (mut view, path) = open_ready("source-pair", "rs", &text, None);
+            view.wait_for_outline();
+            view.resize(width, 30);
+            view.point_to_row(3);
+            let origin = view.current_mark();
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            assert!(view.tree_only());
+            assert_eq!(view.frame_layout().companion.is_some(), width == 100);
+            view.tree.cursor = 60;
+            window::synchronize_companion(&mut view);
+            assert_eq!(view.point, view.outline[60].line);
+            assert!(view.top > 0);
+            assert!(view.marks.is_empty());
+            key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+            assert_eq!(view.current_mark(), origin);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            view.tree.cursor = 50;
+            window::synchronize_companion(&mut view);
+            key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(view.marks, vec![origin]);
+            assert!(!view.tree_only());
+            assert!(view.companion().unwrap().shown);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
     fn source_draw_clips_syntax_tree_chrome_and_search_at_shifted_origin() {
         use super::super::window::{FrameId, FrameLayout, PanelRequest, WindowId};
         let (mut view, path) = open_ready(
@@ -3904,7 +4093,7 @@ mod tests {
                     }
                 }
                 let request = view.frame_layout().panel;
-                let layout = FrameLayout::in_rect(
+                let mut layout = FrameLayout::in_rect(
                     FrameId(2),
                     WindowId(3),
                     canvas::Rect {
@@ -3919,6 +4108,7 @@ mod tests {
                     },
                     usize::from(tree),
                 );
+                layout.tree = tree;
                 let mut frame = Canvas::new(60, 18);
                 for y in 0..18 {
                     frame.text(y, 0, &"X".repeat(60), 60);

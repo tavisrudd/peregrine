@@ -41,6 +41,10 @@ pub(super) struct Companion {
     pub owner: CompanionOwner,
     pub tree: OutlineTree,
     pub search: Option<TreeSearch>,
+    pub shown: bool,
+    pub origin: Option<super::Mark>,
+    pub previewed: Option<usize>,
+    pub accepting: bool,
 }
 impl Companion {
     pub fn new(count: usize) -> Self {
@@ -48,6 +52,10 @@ impl Companion {
             owner: CompanionOwner::Buffer,
             tree: OutlineTree::new(count),
             search: None,
+            shown: false,
+            origin: None,
+            previewed: None,
+            accepting: false,
         }
     }
 }
@@ -169,12 +177,13 @@ impl OutlineTree {
         };
         double
     }
-    pub fn draw<E: TreeEntries>(
+    pub fn draw_focused<E: TreeEntries>(
         &self,
         entries: &E,
         canvas: &mut impl RowCanvas,
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
+        focused: bool,
     ) {
         let TreeViewport {
             body_start,
@@ -184,7 +193,7 @@ impl OutlineTree {
         let matcher = search
             .filter(|s| !s.query.is_empty())
             .map(|s| Orderless::new(&s.query));
-        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some());
+        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some() || !focused);
         let end = self.range_end.min(entries.entry_count());
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;

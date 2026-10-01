@@ -10,6 +10,9 @@ tracks the menu work.
 
 The tree-mode and cache snapshot is superseded by [[id:org:01a0f46b-09b3-7679-bc23-9f2e0d5813e7][the companion implementation]].
 
+The layout assumptions and open questions below are superseded by
+[[file-rev:6ec4df8:docs/window-and-position-plan-2026-09-28.org::decision-tree-summoned][the accepted summoned-tree decision]]: no stacked layout.
+
 * Summary
 :PROPERTIES:
 :ID:       org:01a0f462-0a61-7378-8c05-ce4dbb3668a1
