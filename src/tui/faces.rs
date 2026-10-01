@@ -362,6 +362,8 @@ faces! {
     MODELINE_ICON_OTHER "mode-line-icon-other" = fg(164, 164, 164);
     /// The breadcrumb header band.
     HEADER "header-line" = bg(17, 17, 17);
+    /// A companion header while its window has keyboard focus.
+    HEADER_ACTIVE "header-line-active" = bg(40, 48, 64);
     /// The separator between breadcrumbs.
     HEADER_SEPARATOR "header-line-separator" = fg(105, 108, 113);
     /// The nearest directory of a file picker path.

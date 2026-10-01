@@ -219,7 +219,7 @@ impl FrameLayout {
     }
 
     /// Reserve frame rows once, then apply the one companion policy. A tree
-    /// has no header or modeline; both windows share the contents modeline.
+    /// has its own header; both windows share the contents modeline.
     pub(super) fn with_tree(
         size: ScreenSize,
         panel: PanelRequest,
@@ -252,8 +252,15 @@ impl FrameLayout {
                 };
                 layout.companion = Some(WindowRects {
                     total: tree,
-                    header: Rect { height: 0, ..tree },
-                    body: tree,
+                    header: Rect {
+                        height: HEADER_ROWS,
+                        ..tree
+                    },
+                    body: Rect {
+                        y: tree.y + HEADER_ROWS,
+                        height: tree.height.saturating_sub(HEADER_ROWS),
+                        ..tree
+                    },
                     modeline: Rect {
                         height: 0,
                         ..layout.rects.modeline
@@ -355,6 +362,7 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    fn selected_window(&self) -> WindowId;
     fn paint_leaf(
         &mut self,
         canvas: &mut Canvas,
@@ -369,6 +377,7 @@ pub(super) fn draw_windows(
     layout: FrameLayout,
     now: Instant,
 ) -> io::Result<()> {
+    let selected = view.selected_window();
     if let Some(tree) = layout.companion {
         view.paint_leaf(
             canvas,
@@ -382,8 +391,12 @@ pub(super) fn draw_windows(
             },
             now,
         )?;
+        draw_companion_header(canvas, tree.header, selected == WindowId(1));
     }
     view.paint_leaf(canvas, layout, now)?;
+    if layout.tree {
+        draw_companion_header(canvas, layout.rects.header, selected == WindowId(1));
+    }
     if let Some(divider) = layout.divider {
         let mut region = canvas.region(divider);
         let style = super::canvas::Patch::face(&faces::VERTICAL_BORDER);
@@ -393,6 +406,17 @@ pub(super) fn draw_windows(
         }
     }
     Ok(())
+}
+
+fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
+    let face = if selected {
+        &faces::HEADER_ACTIVE
+    } else {
+        &faces::HEADER
+    };
+    let mut region = canvas.region(rect);
+    region.text(0, 0, "Outline", rect.width);
+    region.patch(0, 0, rect.width, super::canvas::Patch::face(face));
 }
 
 /// The mode answers where an outline entry lands. Movement, synchronization,
@@ -632,9 +656,9 @@ mod tests {
             tree.body,
             Rect {
                 x: 0,
-                y: 0,
+                y: 1,
                 width: 30,
-                height: 22
+                height: 21
             }
         );
         assert_eq!(

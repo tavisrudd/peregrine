@@ -502,7 +502,10 @@ Moving the tree selection previews its heading or symbol in the contents.
 focus. At wide sizes the tree stays visible. From contents, `t` shows and focuses
 the tree, or focuses it if already open. From the tree, `t` hides it and keeps
 the previewed contents position.
-Each visible window keeps its outline header. While the tree has focus, `/`,
+The companion has an `Outline` header whose background indicates tree focus.
+Its selected line and the contents selected line keep the same backgrounds as focus
+moves between them; they share one modeline. Each visible contents window keeps its
+outline header. While the tree has focus, `/`,
 `C-s` and `C-r` search only the tree rows; text in the contents body does not
 match. Accepting a tree search keeps focus in the tree.
 
@@ -1176,6 +1179,7 @@ buffer on screen again; `--print` follows it too.
 | `mode-line-icon-elisp`          | #9d74c6                 | The Emacs Lisp mode icon in the mode line.                            |
 | `mode-line-icon-other`          | #a4a4a4                 | Every other mode's icon in the mode line.                             |
 | `header-line`                   | on #111111              | The breadcrumb header band.                                           |
+| `header-line-active`            | on #283040              | A companion header while its window has keyboard focus.                      |
 | `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
 | `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
 | `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |

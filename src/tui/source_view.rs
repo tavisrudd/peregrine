@@ -3248,14 +3248,7 @@ impl SourceView {
         now: Instant,
     ) -> io::Result<()> {
         self.visible_links.clear();
-        let current_line = if layout.companion.is_some() && self.tree_only() {
-            super::current_line::CurrentLineFrame::always(
-                super::current_line::CurrentLineOptions::SOURCE,
-                true,
-            )
-        } else {
-            self.current_line_frame()
-        };
+        let current_line = self.current_line_frame();
         let width = layout.rects.body.width;
         if !layout.tree {
             self.with_header(|header, view| header.draw(view, canvas, layout.rects.header, now));
@@ -3289,7 +3282,7 @@ impl SourceView {
             let tree_search = self
                 .tree_search()
                 .filter(|_| self.external_picker_rows.is_none());
-            self.tree.draw_focused(
+            self.tree.draw(
                 &SourceTreeEntries {
                     symbols: &self.outline,
                     lines: &self.tree_lines,
@@ -3302,7 +3295,6 @@ impl SourceView {
                     width: content_width,
                 },
                 tree_search,
-                self.tree_only(),
             );
             if let Some(search) = tree_search {
                 let panel = layout.panel.rows();
@@ -3794,7 +3786,9 @@ impl CurrentLine for SourceView {
     }
 
     fn line_context(&self) -> LineContext {
-        if self.tree_only() {
+        if self.frame_layout().companion.is_some() {
+            LineContext::Companion
+        } else if self.tree_only() {
             LineContext::Hidden
         } else if self.previewing() {
             LineContext::Picker
@@ -3809,6 +3803,9 @@ impl CurrentLine for SourceView {
 }
 
 impl super::window::WindowPaint for SourceView {
+    fn selected_window(&self) -> super::window::WindowId {
+        super::window::WindowId(usize::from(self.tree_visible))
+    }
     fn paint_leaf(
         &mut self,
         canvas: &mut Canvas,
@@ -4120,6 +4117,66 @@ mod tests {
             assert_eq!(view.marks, vec![origin]);
             assert!(!view.tree_only());
             assert!(view.companion().unwrap().shown);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_companion_header_marks_focus_without_dimming_selected_lines() {
+        use super::super::{
+            current_line::cell_background,
+            window::{self, CompanionView},
+        };
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                "companion-focus",
+                "rs",
+                "fn first() {\n // body\n}\nfn second() {}\n",
+                None,
+            );
+            view.wait_for_outline();
+            view.resize(width, 30);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            let mut frame = Canvas::new(width, 30);
+            for focused in [true, false, true] {
+                window::focus_companion(&mut view, focused, false);
+                frame.begin_frame(width, 30);
+                view.draw(&mut frame).unwrap();
+                let layout = view.frame_layout();
+                if let Some(tree) = layout.companion {
+                    assert_eq!(
+                        cell_background(&frame, tree.header.y, 1),
+                        if focused {
+                            faces::HEADER_ACTIVE.bg
+                        } else {
+                            faces::HEADER.bg
+                        }
+                    );
+                    assert_eq!(
+                        cell_background(&frame, tree.body.y + view.tree.cursor - view.tree.top, 1),
+                        faces::SELECTED_LINE.bg
+                    );
+                    let row = view.visible.row_of(view.point).unwrap() - view.top;
+                    assert_eq!(
+                        cell_background(&frame, layout.rects.body.y + row, layout.rects.body.x + 1),
+                        faces::SELECTED_LINE.bg
+                    );
+                } else if focused {
+                    assert_eq!(frame.row_text(0).trim(), "Outline");
+                    assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+                    assert_eq!(cell_background(&frame, 1, 1), faces::SELECTED_LINE.bg);
+                }
+            }
+            view.pointer_window(Some(false));
+            assert_eq!(
+                super::super::window::WindowPaint::selected_window(&view),
+                window::WindowId(1)
+            );
+            // Painting runs after pointer dispatch restores keyboard targeting.
+            view.pointer_window(None);
+            frame.begin_frame(width, 30);
+            view.draw(&mut frame).unwrap();
+            assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
             std::fs::remove_file(path).unwrap();
         }
     }

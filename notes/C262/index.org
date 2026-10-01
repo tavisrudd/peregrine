@@ -1,0 +1,116 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C262
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: stable selected-line backgrounds across focus; companion header background indicates active window
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f872-a8aa-7cc1-82f6-c13eb991f852
+:ADDED: [2026-10-01 Thu 10:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 10:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C262 — Companion header focus cue
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f872-a8a9-7d65-acf0-c1cc0fcb085e
+:ADDED: [2026-10-01 Thu 10:10]
+:END:
+
+The user wants both selected-line backgrounds to stay the same when focus
+changes. The companion receives a header whose background marks active focus.
+This remains a local UX prototype on companion-ux.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f872-a8a8-7dbd-a496-d0e1b7684c6d
+:ADDED: [2026-10-01 Thu 10:10]
+:END:
+
+Allowed paths: src/tui.rs, src/tui/source_view.rs, src/tui/window.rs,
+src/tui/outline_tree.rs, src/tui/current_line.rs, src/tui/faces.rs, README.md,
+the drawing/input and source-view context documents,
+docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+The gate is stable selected-line faces across tree/contents focus, a companion
+header focus cue at desktop and phone width, working click/search/movement
+coordinates, passing workspace checks and a retained release comparison.
+
+* DONE Header focus cue
+:PROPERTIES:
+:ID: org:01a0f872-a8a7-751a-ac44-cedea3afa298
+:ADDED: [2026-10-01 Thu 10:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 10:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Fermi estimate: one short header paint per visible companion frame replaces
+focus-dependent selected-line coloring. It uses the existing canvas region and
+resolved face table and must allocate nothing on a warm redraw.
+
+User clarification: a tree companion and contents remain one visual group with
+a shared modeline and stable selected-line faces. Future independent splits
+have separate modelines and may dim inactive highlights; companion focus uses
+its header instead. This is a future design decision, not split implementation.
+
+User clarification: the companion relationship is owned by its parent contents
+window, an addition to the Emacs model. Independent companion window/buffer/mode
+objects remain part of the production abstraction work. The current prototype
+still retains companion state with its buffer.
+
+Implementation: the shared window compositor reserves and paints a one-row Outline
+header for the companion, using header-line-active for keyboard focus and header-line
+otherwise. WindowPaint exposes selected window identity independently of temporary
+pointer targeting. CurrentLine's Companion context activates paired contents once
+and retains the normal selected-line face across focus changes. Trees no longer use
+the search face merely for being inactive. Search still uses its existing search face.
+
+Validation: workspace tests, fmt and clippy with zero warnings pass. Document
+regressions cover Org and Markdown; source regressions cover Rust. They assert tree
+and contents line backgrounds through tree/contents/tree focus at 100 and 54 columns,
+and distinguish keyboard focus from pointer targeting. Warm companion composition
+and tree redraw allocation regressions pass with zero allocations. The terminal
+checks cover header and body clicks, searches, t/RET transitions and picker suppression
+in all three modes at both widths. Screenshots were opened and the private tmux server
+was stopped. Frame checks pass scroll, folds and jumps at both widths with zero
+findings. Logs: ~/.cache/org-view/c25/c262-tests.log, c262-clippy.log, c262-ui.log,
+and c262-frames.log.
+
+Release comparison: control 6873e9198ec8 (clean; SHA256
+cb73e6666c2e9fa3bab33cf28fee38c3e72cd03c2a3f13da8be2a32b91425a7f), candidate
+cc51efba332a-dirty-72d80787 (SHA256
+4a9489c24b772bdae3e658d10d870bbfbcc80ea03fc6c8f2cf727917ff466fe3), rustc
+1.93.1 release, same retained cache and target. After retention only prose and the
+window layout's stale source comment changed. Foreign paths in the manifest are
+c-test.org, notes/C253/, notes/C255/ and their next links; these remain unstaged.
+Six interleaved rounds, six path layouts, CPU 19, A/A null, address randomization off
+and output parity pass. Instruction medians at both widths are 1.00012 on the
+performance corpus and 1.00006 on the synthetic corpus, within the control bands.
+Every source-scroll case has zero 8 ms misses. No material ordinary drawing regression
+is measured; companion warm allocations are independently checked by the regression.
+
+#+begin_src sh
+# Replay using the retained binaries and test executables.
+OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
+  ~/.cache/org-view/c25/bin/org-view-6873e9198ec8 \
+  ~/.cache/org-view/c25/bin/org-view-cc51efba332a-dirty-72d80787 \
+  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-6873e9198ec8 \
+  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-cc51efba332a-dirty-72d80787 \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 --rounds 6 \
+  --layouts 6 --scroll-rounds 6 --cpu 19 --label c262-companion-header
+#+end_src

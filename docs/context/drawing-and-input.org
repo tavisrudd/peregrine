@@ -44,7 +44,11 @@ to anything that adds a per-row or per-frame loop.
   28 through 48 columns, with one divider column. A hidden tree retains
   the single-window geometry. =WindowPaint= supplies one leaf painter;
   =draw_windows= composes tree and contents with one shared modeline and a
-  =vertical-border= divider. =CompanionView= supplies outline locations,
+  =vertical-border= divider. A companion has a one-row =Outline= header,
+  painted by the shared compositor with =header-line-active= while it has
+  keyboard focus and =header-line= otherwise. Pointer targeting does not
+  change this cue. Tree and paired contents use the normal selected-line
+  face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
   preview origins, accept and cancel. From contents, =t= shows or focuses the
   companion; from the tree it hides the companion. Hiding accepts the preview
@@ -98,7 +102,8 @@ to anything that adds a per-row or per-frame loop.
 - =src/tui/current_line.rs=: the one current-line highlight every view and preview
   draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
   its face (=CurrentLineOptions=, including the face while searching) and the row fill,
-  and the tree's selected row. A view answers point's line, what the window is doing
+  and the tree's selected row. =LineContext::Companion= keeps the paired
+  contents highlight active through focus changes. A view answers point's line, what the window is doing
   and whether a search is active through =CurrentLine=.
 - =src/tui/motion.rs=: the one set of movement primitives every window runs: point
   up and down, pages and half pages, the edges, the wheel, bursts of held keys and

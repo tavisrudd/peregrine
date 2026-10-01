@@ -1027,6 +1027,8 @@ impl CurrentLine for App {
             LineContext::Standin
         } else if self.picker_rows.is_some() {
             LineContext::Picker
+        } else if self.frame_layout().companion.is_some() {
+            LineContext::Companion
         } else if self.tree_only() {
             LineContext::Hidden
         } else {
@@ -1040,6 +1042,9 @@ impl CurrentLine for App {
 }
 
 impl window::WindowPaint for App {
+    fn selected_window(&self) -> window::WindowId {
+        window::WindowId(usize::from(self.tree_visible))
+    }
     fn paint_leaf(
         &mut self,
         canvas: &mut Canvas,
@@ -5239,11 +5244,7 @@ impl App {
             .filter(|pulse| pulse.active(now))
             .cloned();
         let external_menu = self.picker_rows.is_some();
-        let current_line = if layout.companion.is_some() && self.tree_only() {
-            current_line::CurrentLineFrame::always(current_line::CurrentLineOptions::DOCUMENT, true)
-        } else {
-            self.current_line_frame()
-        };
+        let current_line = self.current_line_frame();
         let searching = self.contents_searching();
         // One matcher per frame, not one per row. It owns its terms, so the
         // query is not copied.
@@ -5259,7 +5260,7 @@ impl App {
                 self.prepare_tree_rows();
                 if let Some(tree) = self.tree_cache.as_ref() {
                     let tree_search = self.tree_search().filter(|_| !external_menu);
-                    tree.draw_focused(
+                    tree.draw(
                         tree,
                         canvas,
                         TreeViewport {
@@ -5268,7 +5269,6 @@ impl App {
                             width: content_width,
                         },
                         tree_search,
-                        self.tree_only(),
                     );
                 }
             } else {
@@ -15132,6 +15132,86 @@ mod tests {
             assert_eq!(tree.cursor, 79);
             assert!((tree.top..tree.top + app.companion_height()).contains(&tree.cursor));
             assert!(tree.shown);
+        }
+    }
+
+    #[test]
+    fn companion_header_marks_focus_without_changing_selected_line_faces() {
+        use super::{
+            current_line::cell_background,
+            faces,
+            window::{self, CompanionView},
+        };
+        for extension in ["org", "md"] {
+            let raw = if extension == "md" {
+                "# First\nbody\n# Second\nbody\n"
+            } else {
+                "* First\nbody\n* Second\nbody\n"
+            };
+            let path = Path::new(if extension == "md" {
+                "focus.md"
+            } else {
+                "focus.org"
+            });
+            let document = crate::document::OutlineDocument::from_source(
+                crate::mode::mode_for(path),
+                raw,
+                path,
+            );
+            for width in [100, 54] {
+                let mut app = App::from_document(&document, path, width, 30);
+                app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                app.reflow(width, 30);
+                let mut frame = Canvas::new(width, 30);
+                for focused in [true, false, true] {
+                    window::focus_companion(&mut app, focused, false);
+                    frame.begin_frame(width, 30);
+                    app.draw(&mut frame).unwrap();
+                    let layout = app.frame_layout();
+                    if let Some(tree) = layout.companion {
+                        assert_eq!(
+                            frame.row_text(tree.header.y)[..tree.header.width].trim(),
+                            "Outline"
+                        );
+                        assert_eq!(
+                            cell_background(&frame, tree.header.y, 1),
+                            if focused {
+                                faces::HEADER_ACTIVE.bg
+                            } else {
+                                faces::HEADER.bg
+                            }
+                        );
+                        let state = app.companion().unwrap();
+                        assert_eq!(
+                            cell_background(&frame, tree.body.y + state.cursor - state.top, 1),
+                            faces::SELECTED_LINE.bg
+                        );
+                        assert_eq!(
+                            cell_background(
+                                &frame,
+                                layout.rects.body.y + app.cursor - app.top,
+                                layout.rects.body.x + 1
+                            ),
+                            faces::SELECTED_LINE.bg
+                        );
+                    } else if focused {
+                        assert_eq!(frame.row_text(0).trim(), "Outline");
+                        assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+                        assert_eq!(cell_background(&frame, 1, 1), faces::SELECTED_LINE.bg);
+                    }
+                }
+                app.pointer_window(Some(false));
+                assert_eq!(
+                    super::window::WindowPaint::selected_window(&app),
+                    window::WindowId(1)
+                );
+                // Painting runs after pointer dispatch restores keyboard targeting.
+                app.pointer_window(None);
+                frame.begin_frame(width, 30);
+                app.draw(&mut frame).unwrap();
+                assert_eq!(cell_background(&frame, 0, 1), faces::HEADER_ACTIVE.bg);
+            }
         }
     }
 

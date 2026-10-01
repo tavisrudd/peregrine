@@ -179,13 +179,12 @@ impl OutlineTree {
         };
         double
     }
-    pub fn draw_focused<E: TreeEntries>(
+    pub fn draw<E: TreeEntries>(
         &self,
         entries: &E,
         canvas: &mut impl RowCanvas,
         viewport: TreeViewport,
         search: Option<&TreeSearch>,
-        focused: bool,
     ) {
         let TreeViewport {
             body_start,
@@ -195,7 +194,7 @@ impl OutlineTree {
         let matcher = search
             .filter(|s| !s.query.is_empty())
             .map(|s| Orderless::new(&s.query));
-        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some() || !focused);
+        let line = CurrentLineFrame::always(CurrentLineOptions::TREE, search.is_some());
         let end = self.range_end.min(entries.entry_count());
         for row in self.top..(self.top + height).min(end) {
             let y = body_start + row - self.top;

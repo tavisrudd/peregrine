@@ -51,6 +51,8 @@ impl CurrentLineOptions {
 pub(super) enum LineContext {
     /// Ordinary viewing: the highlight appears once point moves.
     Normal,
+    /// Contents paired with a companion: always shown, independent of focus.
+    Companion,
     /// A picker previews this view: the picker's `current_line` decides.
     Picker,
     /// A bounded render stands in while the whole view renders again (a
@@ -162,7 +164,7 @@ impl CurrentLineHighlight {
             LineContext::Hidden => return false,
             LineContext::Standin => return self.activated,
             LineContext::Picker if !self.in_picker => return false,
-            LineContext::Picker => {
+            LineContext::Picker | LineContext::Companion => {
                 // The line stays highlighted once the preview is kept.
                 self.initial_point.get_or_insert(point);
                 self.activated = true;
