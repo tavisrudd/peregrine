@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C250
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 19:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f551-3276-75f1-afb4-6b46c3299fda
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 20:05]
+  Note: e262921: local mouse routing; shifted-origin, terminal and performance checks passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f551-3276-75f1-afb4-6b46c3299fda
   Model: gpt-6.1-sol
