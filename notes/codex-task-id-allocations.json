@@ -2366,8 +2366,17 @@
       "last": 274,
       "purpose": "Wrap fundamental-mode TUI lines",
       "sequence": 263
+    },
+    {
+      "count": 1,
+      "first": 275,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 275,
+      "purpose": "Resolve file-rev links through current files first",
+      "sequence": 264
     }
   ],
-  "next_id": 275,
+  "next_id": 276,
   "schema": "codex-task-id-allocations-v1"
 }
