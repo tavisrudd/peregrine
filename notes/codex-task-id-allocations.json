@@ -2204,8 +2204,17 @@
       "last": 256,
       "purpose": "Adaptive selection menu windows",
       "sequence": 245
+    },
+    {
+      "count": 1,
+      "first": 257,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 257,
+      "purpose": "Native c Org workflow and contextual peek",
+      "sequence": 246
     }
   ],
-  "next_id": 257,
+  "next_id": 258,
   "schema": "codex-task-id-allocations-v1"
 }
