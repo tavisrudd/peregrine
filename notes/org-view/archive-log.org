@@ -177,6 +177,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 10:54] [[file:../C265/index.org][C265]] — Same-buffer panels and other-file previews verified; fix committed.
 - [2026-10-01 Thu 11:16] [[file:../C263/index.org][C263]] — 39062f9
 - [2026-10-01 Thu 11:27] [[file:../C266/index.org][C266]] — 39062f9 Front Matter; companion focus styling verified
+- [2026-10-01 Thu 11:41] [[file:../C267/index.org][C267]] — Companion mouse rows and bold-only selection verified
 * meta
 :PROPERTIES:
 :LANE:     org-view
