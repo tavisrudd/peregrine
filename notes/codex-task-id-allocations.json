@@ -2222,8 +2222,17 @@
       "last": 258,
       "purpose": "Enter follows the first link on the line",
       "sequence": 247
+    },
+    {
+      "count": 1,
+      "first": 259,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 259,
+      "purpose": "Sequence document in card listings",
+      "sequence": 248
     }
   ],
-  "next_id": 259,
+  "next_id": 260,
   "schema": "codex-task-id-allocations-v1"
 }
