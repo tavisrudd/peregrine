@@ -1856,6 +1856,7 @@ impl App {
         tree.state.shown = previous.state.shown;
         tree.state.origin = previous.state.origin;
         tree.state.accepting = previous.state.accepting;
+        tree.state.hide_after_accept = previous.state.hide_after_accept;
         tree.cursor = selected
             .and_then(|offset| {
                 tree.offsets
@@ -2838,6 +2839,7 @@ impl App {
             tree.state.shown = previous.state.shown;
             tree.state.origin = previous.state.origin;
             tree.state.accepting = previous.state.accepting;
+            tree.state.hide_after_accept = previous.state.hide_after_accept;
             tree.cursor = selected
                 .and_then(|offset| {
                     tree.offsets
@@ -2864,6 +2866,10 @@ impl App {
                 .tree_cache
                 .as_ref()
                 .is_some_and(|tree| tree.state.accepting);
+            let hide_after_accept = self
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.hide_after_accept);
             next.enter_tree();
             if let Some(search) = self.tree_search() {
                 next.set_tree_search(Some(TreeSearch {
@@ -2880,6 +2886,7 @@ impl App {
             let tree = next.tree_cache.as_mut().unwrap();
             tree.state.origin = origin;
             tree.state.accepting = accepting;
+            tree.state.hide_after_accept = hide_after_accept;
             if let Some(index) = selected.and_then(|offset| {
                 tree.offsets
                     .iter()
@@ -8297,6 +8304,8 @@ fn widen_partial_zoom(
         || app.search().is_some()
         || app.tree_search().is_some()
         || app.tree_only()
+        || key.code == KeyCode::Char('t')
+            && app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown)
     {
         return Ok(false);
     }
@@ -10790,7 +10799,7 @@ fn run_core(
                             nav.app.pulse_current_line();
                         }
                     } else if key.code == KeyCode::Char('t') && key.modifiers.is_empty() {
-                        nav.app.enter_tree();
+                        nav.app.key(key);
                         redraw = true;
                     } else {
                         // Fold keys wait for the stage behind the preview
@@ -14880,7 +14889,7 @@ mod tests {
             assert_eq!(app.current_mark(), Some(origin));
             assert!(!app.tree_only());
             assert!(app.companion().unwrap().shown);
-            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            window::focus_companion(&mut app, true, false);
             app.tree_cache.as_mut().unwrap().cursor = 50;
             window::synchronize_companion(&mut app);
             app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -14893,6 +14902,42 @@ mod tests {
                 app.companion().unwrap().cursor,
                 app.contents_entry().unwrap()
             );
+        }
+    }
+
+    #[test]
+    fn t_hides_the_companion_from_either_pane_and_keeps_the_header() {
+        use super::window::{self, CompanionView};
+        for width in [100, 54] {
+            for (path, text) in [
+                ("toggle.org", "* First\nbody\n* Second\nbody\n"),
+                ("toggle.md", "# First\nbody\n# Second\nbody\n"),
+            ] {
+                for tree_focused in [true, false] {
+                    let mut app = App::new(text, Path::new(path), width, 30);
+                    let toggle = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE);
+                    app.key(toggle);
+                    app.tree_cache.as_mut().unwrap().cursor = 1;
+                    window::synchronize_companion(&mut app);
+                    if !tree_focused {
+                        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                    }
+                    let position = app.current_mark().unwrap().source_line;
+                    app.key(toggle);
+                    assert!(!app.tree_only());
+                    assert!(!app.companion().unwrap().shown);
+                    assert!(app.frame_layout().companion.is_none());
+                    assert_eq!(app.frame_layout().rects.header.height, 1);
+                    assert_eq!(app.current_mark().unwrap().source_line, position);
+                    assert_eq!(app.companion().unwrap().cursor, 1);
+                    app.key(toggle);
+                    assert!(app.tree_only());
+                    assert!(app.companion().unwrap().shown);
+                    assert_eq!(app.companion().unwrap().cursor, 1);
+                    app.key(toggle);
+                    assert!(!app.companion().unwrap().shown);
+                }
+            }
         }
     }
 
@@ -14919,7 +14964,8 @@ mod tests {
     #[test]
     fn companion_accept_and_cancel_survive_an_unfinished_fold_stage() {
         use super::{navigation::Navigation, window};
-        for cancel in [true, false] {
+        for code in [KeyCode::Esc, KeyCode::Enter, KeyCode::Char('t')] {
+            let cancel = code == KeyCode::Esc;
             let path = Path::new("pending-pair.org");
             let mut app = App::new(
                 "* Root\nbody\n** Child\nchild body\n* Last\nlast body\n",
@@ -14937,14 +14983,15 @@ mod tests {
             window::synchronize_companion(&mut nav.app);
             let change = nav.app.stage_start.take().unwrap();
             super::stage_view_change(&mut nav, change);
-            nav.app.key(KeyEvent::new(
-                if cancel { KeyCode::Esc } else { KeyCode::Enter },
-                KeyModifiers::NONE,
-            ));
+            nav.app.key(KeyEvent::new(code, KeyModifiers::NONE));
             let next = nav.stage_rx.take().unwrap().recv().unwrap();
             nav.app.adopt_stage(next);
             window::synchronize_companion(&mut nav.app);
             assert!(!nav.app.tree_only());
+            assert_eq!(
+                nav.app.tree_cache.as_ref().unwrap().state.shown,
+                code != KeyCode::Char('t')
+            );
             if cancel {
                 assert_eq!(
                     nav.app.current_mark().unwrap().source_line,

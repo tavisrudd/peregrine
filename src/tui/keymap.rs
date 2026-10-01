@@ -897,7 +897,7 @@ impl Command {
             Self::SearchHeadings => "Search headings or symbols; in the search, clear it and return to where it started.",
             Self::IsearchForward => "Search the text incrementally, matching lines listed below; in a search, the next match.",
             Self::IsearchReverse => "Search the text backward; in a search, the previous match.",
-            Self::ToggleTree => "Summon and focus the heading or symbol tree, or focus the contents again.",
+            Self::ToggleTree => "Show and focus the heading or symbol tree, or hide it from either pane while keeping the previewed position.",
             Self::CancelTree => "Restore the contents position from before tree focus, then focus the contents.",
             Self::AcceptTree => "Keep the tree selection's contents position and focus the contents.",
             Self::ShowMarks => {

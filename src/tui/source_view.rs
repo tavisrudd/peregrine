@@ -4060,7 +4060,7 @@ mod tests {
             assert!(view.marks.is_empty());
             key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
             assert_eq!(view.current_mark(), origin);
-            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            window::focus_companion(&mut view, true, false);
             view.tree.cursor = 50;
             window::synchronize_companion(&mut view);
             key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
@@ -4068,6 +4068,44 @@ mod tests {
             assert!(!view.tree_only());
             assert!(view.companion().unwrap().shown);
             std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn t_hides_the_source_companion_from_either_pane_and_keeps_the_header() {
+        use super::super::window::{self, CompanionView};
+        for width in [100, 54] {
+            for tree_focused in [true, false] {
+                let (mut view, path) = open_ready(
+                    "source-toggle",
+                    "rs",
+                    "fn first() {}\nfn second() {}\n",
+                    None,
+                );
+                view.wait_for_outline();
+                view.resize(width, 30);
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                view.tree.cursor = 1;
+                window::synchronize_companion(&mut view);
+                if !tree_focused {
+                    key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+                }
+                let position = view.point;
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                assert!(!view.tree_only());
+                assert!(!view.companion().unwrap().shown);
+                assert!(view.frame_layout().companion.is_none());
+                assert_eq!(view.frame_layout().rects.header.height, 1);
+                assert_eq!(view.point, position);
+                assert_eq!(view.tree.cursor, 1);
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                assert!(view.tree_only());
+                assert!(view.companion().unwrap().shown);
+                assert_eq!(view.tree.cursor, 1);
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                assert!(!view.companion().unwrap().shown);
+                std::fs::remove_file(path).unwrap();
+            }
         }
     }
 
@@ -5392,7 +5430,7 @@ mod tests {
         narrowing::run(&mut view, toggle).unwrap();
         assert!(!view.tree_only());
         assert_eq!(view.zoom, Some(0));
-        view.handle(key(KeyCode::Char('t')));
+        super::super::window::focus_companion(&mut view, true, false);
         assert!(view.tree_only());
         narrowing::run(&mut view, toggle).unwrap();
         assert!(!view.tree_only());
@@ -5403,7 +5441,7 @@ mod tests {
         assert_eq!(view.zoom, None);
         // `w` from the symbol tree widens and leaves it.
         narrowing::run(&mut view, toggle).unwrap();
-        view.handle(key(KeyCode::Char('t')));
+        super::super::window::focus_companion(&mut view, true, false);
         narrowing::run(&mut view, Command::Widen).unwrap();
         assert!(!view.tree_only());
         assert_eq!(view.zoom, None);

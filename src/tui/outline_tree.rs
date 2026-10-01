@@ -45,6 +45,7 @@ pub(super) struct Companion {
     pub origin: Option<super::Mark>,
     pub previewed: Option<usize>,
     pub accepting: bool,
+    pub hide_after_accept: bool,
 }
 impl Companion {
     pub fn new(count: usize) -> Self {
@@ -56,6 +57,7 @@ impl Companion {
             origin: None,
             previewed: None,
             accepting: false,
+            hide_after_accept: false,
         }
     }
 }

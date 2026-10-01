@@ -1,0 +1,112 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C260
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User report: t changes focus instead of hiding the companion
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f83c-1950-749e-a143-64f0dbc8bea9
+:ADDED: [2026-10-01 Thu 09:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 09:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C260 — Toggle companion visibility from either pane
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f83c-194f-74df-8358-5280111ca73f
+:ADDED: [2026-10-01 Thu 09:11]
+:END:
+
+The user reports that a second =t= leaves the tree visible and changes the
+outline header. The command must hide the tree from either focused pane;
+the outline header has no visibility toggle.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f83c-194e-7997-b630-162c080702f6
+:ADDED: [2026-10-01 Thu 09:11]
+:END:
+
+Allowed paths: shared companion commands and state, document and source
+regression tests, keymap documentation, and their user and context docs.
+The gate is a visibility toggle from tree and contents focus at desktop and
+phone widths, including an unfinished fold preview, with checks, terminal
+evidence and a retained performance comparison.
+
+* DONE Companion visibility toggle
+:PROPERTIES:
+:ID: org:01a0f83c-194d-70f7-ac1d-176fa7f3e756
+:ADDED: [2026-10-01 Thu 09:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 09:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Separate visibility from focus in the shared command. Hiding accepts the
+previewed position, waits for an unfinished fold preview and preserves the
+buffer tree. Verify both focused panes and unchanged header availability.
+
+Fermi estimate: a toggle adds one visibility branch and changes geometry once;
+ordinary redraw and movement add no loops or allocation. The shared pending
+acceptance carries a hide request until the selected folded row is ready.
+
+The visibility branch is shared through
+[[file-rev:e4974df:src/tui/window.rs][CompanionView]]. A hidden tree retains
+selection and cached rows. Document stage adoption transfers the pending hide
+request; the viewport-preview input path also calls the shared toggle.
+The outline header keeps its existing row and rendering behavior.
+
+Regressions in [[file-rev:e4974df:src/tui.rs][the document tests]] cover Org and
+Markdown from both focused panes at 100 and 54 columns, repeated toggles,
+selection preservation and the header row. The folded-preview regression
+covers a pending hide as well as accept and cancel. Matching
+[[file-rev:e4974df:src/tui/source_view.rs][source tests]] exercise the same
+shared command. Existing preview and narrowing tests explicitly request focus
+when they test focus rather than visibility.
+
+Workspace tests, formatting and clippy pass with zero warnings. The private
+terminal server exercised repeated toggles, RET acceptance and C-g cancellation
+in Org, Markdown and Rust at 100x30 and 54x30. Screen captures and opened
+screenshots show the divider removed and contents filling the frame after a
+hide, and the tree restored after a show. The private server is stopped.
+
+Performance comparison 2026-10-01: control =e4974df00112=, candidate
+=e4974df00112-dirty-54ff3e6e=, rustc 1.93.1, release. Both arms were retained
+through the same target directory. The dirty manifest names the changed files
+and unrelated untracked cards; those unrelated files remain unstaged.
+Receipt: =~/.cache/org-view/c25/ab/20261001T091758-c260-toggle/receipt.json=.
+It records full executable and corpus hashes, foreign paths and raw rows.
+The performance corpus hash is =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=;
+the synthetic source hash is =943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=.
+Six interleaved rounds cover all arm orders and six path layouts on CPU 19,
+with ASLR disabled and counters 100 percent enabled. Output and source-scroll
+parity pass at 100 and 54 columns. Per-copy instruction medians are 1.00011
+and 1.00004, within their controls' layout bands; the A/A null is 1.00000.
+Warm source p50 and p95 remain within the null spread, with no frames above
+8 ms. This is no measured performance gain or regression. No redraw loop or
+allocation is added.
+
+#+begin_src sh
+# Replay the retained control/candidate comparison, including the A/A null.
+OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
+  ~/.cache/org-view/c25/bin/org-view-e4974df00112 \
+  ~/.cache/org-view/c25/bin/org-view-e4974df00112-dirty-54ff3e6e \
+  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-e4974df00112 \
+  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-e4974df00112-dirty-54ff3e6e \
+  --doc tests/corpus/performance.org --synthetic-blocks 20 \
+  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c260-toggle
+#+end_src

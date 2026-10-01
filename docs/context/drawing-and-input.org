@@ -46,7 +46,9 @@ to anything that adds a per-row or per-frame loop.
   =draw_windows= composes tree and contents with one shared modeline and a
   =vertical-border= divider. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
-  preview origins, accept and cancel. Accept waits for an unfinished fold
+  preview origins, accept and cancel. =t= toggles companion visibility from
+  either pane; hiding accepts the preview before changing geometry, including
+  when a folded target is still being prepared. Headers remain visible. Accept waits for an unfinished fold
   preview and queues later input; cancel drops its landing and restores the
   origin even while the fold render is running. Document width changes prepare a
   background view and hold the completed frame until its geometry lands.

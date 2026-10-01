@@ -438,6 +438,7 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
             companion.origin = origin;
             companion.previewed = None;
             companion.accepting = false;
+            companion.hide_after_accept = false;
             if let Some(entry) = selected {
                 companion.cursor = entry;
                 companion.top = companion
@@ -472,6 +473,12 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
             .companion_mut()
             .and_then(|companion| companion.origin.take());
         view.set_tree_focus(false);
+        if let Some(companion) = view.companion_mut() {
+            if companion.hide_after_accept && !cancel {
+                companion.shown = false;
+            }
+            companion.hide_after_accept = false;
+        }
         if let Some(origin) = origin {
             if cancel {
                 if let Some(row) = view.origin_row(origin) {
@@ -507,7 +514,20 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
     let accept = focused && key.code == KeyCode::Enter && key.modifiers.is_empty();
     let toggle = key.code == KeyCode::Char('t') && key.modifiers.is_empty();
     if cancel || accept || toggle {
-        focus_companion(view, !focused && toggle, cancel);
+        if toggle {
+            if view.companion().is_some_and(|tree| tree.shown) {
+                if focused {
+                    view.companion_mut().unwrap().hide_after_accept = true;
+                    focus_companion(view, false, false);
+                } else {
+                    view.companion_mut().unwrap().shown = false;
+                }
+            } else {
+                focus_companion(view, true, false);
+            }
+        } else {
+            focus_companion(view, false, cancel);
+        }
         synchronize_companion(view);
         true
     } else {

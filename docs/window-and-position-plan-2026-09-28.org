@@ -232,7 +232,9 @@ Zoom is per window, including when two windows display the same buffer.
   an answer stays until answered, and =*log*= keeps every message. Status:
   done in card C81.
 - <<decision-tree-summoned>> The tree is hidden until =t= summons it
-  (decided 2026-09-30). When the frame is wide enough for tree and contents
+  (decided 2026-09-30). A second =t= hides it from either pane while keeping
+  the previewed position; window outline headers remain visible (clarified
+  2026-10-01). When the frame is wide enough for tree and contents
   side by side, the summoned tree shows beside the contents; when it is not
   (a phone in portrait), the tree takes the whole window as it does today,
   and a phone turned to landscape gets the side layout. No stacked layout

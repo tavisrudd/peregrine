@@ -477,7 +477,7 @@ the selected match and the number of matches (`2/7`).
 
 | Key             | Action                                                                                       |
 |-----------------|----------------------------------------------------------------------------------------------|
-| `t`             | Summon and focus the heading tree, or focus the contents                                     |
+| `t`             | Show and focus the heading tree, or hide it from either pane                                 |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
@@ -499,10 +499,12 @@ sizes the focused window fills the screen. There is one shared modeline.
 Moving the tree selection previews its heading or symbol in the contents.
 `RET` (`core/tree-mode-accept`) keeps that position and focuses the contents;
 `Esc` or `C-g` (`core/tree-mode-leave`) restores the position from before tree
-focus. At wide sizes the tree stays visible. `t` switches focus between the
-pair. A click focuses its window; the wheel scrolls the window under the
-pointer, and hover acts in the contents. The tree's selection, scrolling and
-visibility stay with its buffer across file switches and history returns.
+focus. At wide sizes the tree stays visible. `t` hides a visible tree from either
+pane, keeping the previewed position; pressing it again shows and focuses the tree.
+Each visible window keeps its outline header.
+
+A click focuses its window; the wheel scrolls the window under the pointer,
+and hover acts in the contents. The tree's selection, scrolling and visibility stay with its buffer across file switches and history returns.
 
 `z` (`outline-narrow-to-subtree-toggle`) narrows the window to the subtree at
 point: the heading or source symbol and everything under it. From the heading
@@ -801,14 +803,14 @@ Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
 and highlights the selected line.
 
-| Key               | Action                                                     |
-|-------------------|------------------------------------------------------------|
-| `C-s`, `C-r`, `/` | Search source text                                         |
-| `M-t`             | Open a hierarchical, searchable imenu picker of symbols    |
-| `r`               | Search every mark in the global ring, this file's included |
-| `g m`             | Search only this file's marks                              |
-| `b`               | Return to the last mark                                    |
-| `t`               | Summon and focus the symbol tree, or focus the contents    |
+| Key               | Action                                                      |
+|-------------------|-------------------------------------------------------------|
+| `C-s`, `C-r`, `/` | Search source text                                          |
+| `M-t`             | Open a hierarchical, searchable imenu picker of symbols     |
+| `r`               | Search every mark in the global ring, this file's included  |
+| `g m`             | Search only this file's marks                               |
+| `b`               | Return to the last mark                                     |
+| `t`               | Show and focus the symbol tree, or hide it from either pane |
 
 Source marks remain available when the same file is reopened. In the symbol
 tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that
