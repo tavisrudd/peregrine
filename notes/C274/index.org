@@ -1,0 +1,53 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C274
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User: fundamental-mode should wrap long lines in the TUI and show a backslash at continued row ends
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f970-174b-724d-b79e-60a44a882dfe
+:ADDED: [2026-10-01 Thu 14:47]
+:END:
+#+title: C274 — Wrap fundamental-mode TUI lines
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f970-174a-786a-ac60-b6ecf6ea4450
+:ADDED: [2026-10-01 Thu 14:47]
+:END:
+
+Fundamental-mode buffers should wrap long source lines in the TUI, as bat
+and Emacs do. Each continued display row ends with a literal backslash.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f970-1749-7bd8-a4ac-3088f345b4b0
+:ADDED: [2026-10-01 Thu 14:47]
+:END:
+
+Allowed paths: src/mode.rs, src/tui/source_view.rs, src/tui/source_view/,
+shared window row-projection interfaces as needed, README.md,
+docs/context/source-view.org, docs/context/drawing-and-input.org,
+docs/context/navigation-and-pickers.org, this card and lane files.
+
+Gate: fundamental-mode TUI lines wrap at the available body width, reserving
+one column for a backslash on every continued row. The final row has no
+continuation marker. Desktop, phone and resize checks preserve source
+positions, search, marks and movement. CLI output keeps its existing layout.
+A retained comparison checks the drawing and projection costs.
+
+* TODO Wrapped row projection
+:PROPERTIES:
+:ID: org:01a0f970-1748-7e8b-ac76-71535f294c4a
+:ADDED: [2026-10-01 Thu 14:47]
+:END:
+
+Let the major mode request wrapping through the shared row-projection
+interface; do not branch on file extensions or implement a separate movement
+path. Account for wide and combining characters, tabs, narrow widths and
+source-to-display mappings. Verify the continuation marker at desktop and
+phone widths, including resizing and search on a wrapped source line.
