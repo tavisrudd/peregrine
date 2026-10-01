@@ -56,7 +56,10 @@ to anything that adds a per-row or per-frame loop.
   face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
   preview origins, accept and cancel. From contents, =t= shows or focuses the
-  companion; from the tree it hides the companion. Focus entry records the
+  companion; from the tree it hides the companion. Tree heading rows and
+  uncached search labels inherit the contents layout's keyword-marker setting;
+  the shared renderer applies it, and the heading-display cache key invalidates
+  rows when it changes. Focus entry records the
   selected tree row without moving contents; only subsequent tree selection
   changes preview into contents. Hiding accepts the preview
   before changing geometry, including when a folded target is still being

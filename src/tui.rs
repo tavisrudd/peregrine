@@ -449,6 +449,7 @@ struct OutlineItem {
     path: String,
     segments: Vec<(usize, String)>,
     keyword: Option<String>,
+    custom_keyword_done: Option<bool>,
     id: Option<String>,
 }
 
@@ -528,6 +529,7 @@ struct DocumentTreeLabels<'a> {
     outline: &'a [OutlineItem],
     width: usize,
     show_ids: bool,
+    keyword_markers: crate::render::KeywordMarkers,
 }
 impl OutlineLevels for DocumentTreeLabels<'_> {
     fn entry_count(&self) -> usize {
@@ -561,6 +563,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
             self.width,
             self.show_ids,
             crate::render::Decorations::Terminal,
+            self.keyword_markers,
         );
         strip_ansi(rendered.lines.first().map_or("", String::as_str)).into()
     }
@@ -1369,6 +1372,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             path,
             segments,
             keyword,
+            custom_keyword_done: heading.custom_keyword_done(),
             id: ids.remove(&offset),
         });
         parents.push((level, title));
@@ -1390,10 +1394,24 @@ fn build_tree_outline(
     width: usize,
     show_ids: bool,
     decorations: crate::render::Decorations,
+    keyword_markers: crate::render::KeywordMarkers,
 ) -> TreeOutline {
     let mut headings_only = String::new();
     let mut heading_literals = Vec::new();
     for item in outline {
+        // Preserve the parsed classification without scanning the whole document
+        // when formatting a visible row or an uncached search label.
+        if let (Some(word), Some(done)) = (&item.keyword, item.custom_keyword_done) {
+            if done {
+                headings_only.push_str("#+TODO: TODO | ");
+                headings_only.push_str(word);
+            } else {
+                headings_only.push_str("#+TODO: ");
+                headings_only.push_str(word);
+                headings_only.push_str(" | DONE");
+            }
+            headings_only.push('\n');
+        }
         let end = source[item.offset..]
             .find('\n')
             .map_or(source.len(), |length| item.offset + length);
@@ -1409,7 +1427,8 @@ fn build_tree_outline(
         headings_only.push('\n');
     }
     let heading_literals = crate::document::Literals::new(heading_literals);
-    let layout = crate::render::ParagraphLayout::for_tree(decorations);
+    let layout =
+        crate::render::ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
     let rendered = render_view_with_layout(
         &headings_only,
         width.saturating_sub(1).max(20),
@@ -1790,6 +1809,7 @@ impl App {
                 width,
                 self.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,
+                self.paragraph_layout.headings().keyword_markers,
             );
             if let Some(line) = rendered.lines.first() {
                 text.push_str(line);
@@ -1963,6 +1983,7 @@ impl App {
             width,
             outline: &self.outline,
             show_ids: self.paragraph_layout.headings().tree_ids,
+            keyword_markers: self.paragraph_layout.headings().keyword_markers,
         };
         search.refresh(
             &entries,
@@ -6597,6 +6618,7 @@ pub(super) fn print_tree(
         width,
         true,
         decorations,
+        crate::render::KeywordMarkers::Off,
     );
     if let Some(offset) = target_offset {
         tree.cursor = tree
@@ -15609,6 +15631,7 @@ mod tests {
                     .map_or(width, |tree| tree.body.width),
                 false,
                 crate::render::Decorations::Terminal,
+                app.paragraph_layout.headings().keyword_markers,
             );
             assert_eq!(
                 app.tree_cache
@@ -20178,6 +20201,99 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert_eq!(faces::activate(&[]), 0);
         assert!(fit_active_view(screen, &mut shown, None, &mut stage_rx));
         assert_eq!(shown.view.text, rows_before);
+    }
+
+    #[test]
+    fn companion_keyword_markers_follow_contents_and_uncached_search_labels() {
+        use super::{
+            fit_active_view, run_heading_display_command, Canvas, DocumentTreeLabels, ScreenSize,
+            TreeEntries,
+        };
+        for width in [100, 54] {
+            let source = (0..60)
+                .map(|i| format!("* TODO Item {i}\nbody\n"))
+                .collect::<String>();
+            let app = App::new(&source, Path::new("markers.org"), width, 30);
+            let mut nav = super::navigation::Navigation::new(
+                app,
+                None,
+                false,
+                Path::new("markers.org").to_owned(),
+            );
+            nav.app.enter_tree();
+            let screen = ScreenSize { width, height: 30 };
+            let mut stage = None;
+            let mut frame = Canvas::new(width, 30);
+            for prefix in ["☐ TODO", "☐", "TODO"] {
+                run_heading_display_command(&mut nav, ViewCommand::OrgCycleKeywordMarkers);
+                fit_active_view(screen, &mut nav.app, None, &mut stage);
+                nav.app.draw(&mut frame).unwrap();
+                let tree = nav.app.tree_cache.as_ref().unwrap();
+                let text = strip_ansi(&tree.lines[0]);
+                assert!(text.contains(&format!("{prefix} Item 0")), "{text}");
+                if prefix == "☐" {
+                    assert!(!text.contains("TODO"));
+                }
+                let entries = DocumentTreeLabels {
+                    tree,
+                    source: &nav.app.source,
+                    literals: nav.app.literals.view(0..nav.app.source.len()),
+                    outline: &nav.app.outline,
+                    width: nav
+                        .app
+                        .frame_layout()
+                        .companion
+                        .map_or(width, |rect| rect.body.width),
+                    show_ids: false,
+                    keyword_markers: nav.app.paragraph_layout.headings().keyword_markers,
+                };
+                assert!(entries
+                    .search_text(59)
+                    .contains(&format!("{prefix} Item 59")));
+                assert!(
+                    tree.lines[59].is_empty(),
+                    "search leaves offscreen rows uncached"
+                );
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..10 {
+                        nav.app.draw(&mut frame).unwrap();
+                    }
+                });
+                assert_eq!(allocations, 0, "warm marker display allocated");
+            }
+        }
+    }
+
+    #[test]
+    fn companion_markers_preserve_file_defined_keyword_states() {
+        use super::{fit_active_view, run_heading_display_command, ScreenSize};
+        let source = "#+TODO: NEXT(n) | FIXED(f)\n* NEXT Pending\n* FIXED Finished\n";
+        let path = Path::new("custom.org");
+        let app = App::new(source, path, 100, 30);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.to_owned());
+        nav.app.enter_tree();
+        let mut stage = None;
+        let mut frame = super::Canvas::new(100, 30);
+        for (pending, finished) in [
+            ("☐ NEXT Pending", "☑ FIXED Finished"),
+            ("☐ Pending", "☑ Finished"),
+            ("NEXT Pending", "FIXED Finished"),
+        ] {
+            run_heading_display_command(&mut nav, ViewCommand::OrgCycleKeywordMarkers);
+            fit_active_view(
+                ScreenSize {
+                    width: 100,
+                    height: 30,
+                },
+                &mut nav.app,
+                None,
+                &mut stage,
+            );
+            nav.app.draw(&mut frame).unwrap();
+            let tree = nav.app.tree_cache.as_ref().unwrap();
+            assert!(strip_ansi(&tree.lines[1]).contains(pending));
+            assert!(strip_ansi(&tree.lines[2]).contains(finished));
+        }
     }
 
     #[test]

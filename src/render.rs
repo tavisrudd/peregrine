@@ -295,6 +295,16 @@ pub(crate) struct HeadingMeta {
     fold: Option<Fold>,
 }
 
+impl HeadingMeta {
+    pub(crate) fn custom_keyword_done(&self) -> Option<bool> {
+        match self.keyword {
+            TodoKeyword::OtherTodo => Some(false),
+            TodoKeyword::OtherDone => Some(true),
+            _ => None,
+        }
+    }
+}
+
 const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 7 * std::mem::size_of::<usize>());
 
 #[derive(Default)]
@@ -825,6 +835,18 @@ impl ParagraphLayout {
     pub(crate) fn with_session_headings(self) -> Self {
         Self {
             headings: heading_display(),
+            ..self
+        }
+    }
+
+    /// Use the same keyword marker presentation in a related view while
+    /// retaining that view's other layout choices.
+    pub(crate) fn with_keyword_markers(self, keyword_markers: KeywordMarkers) -> Self {
+        Self {
+            headings: HeadingDisplay {
+                keyword_markers,
+                ..self.headings
+            },
             ..self
         }
     }

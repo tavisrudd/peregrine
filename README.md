@@ -355,6 +355,7 @@ always prints the IDs:
   after the bullet (`●₁`, `●₂`), or hides it again.
 - `M-x org-cycle-keyword-markers` cycles the TODO keyword's marker: off, beside
   the keyword (`☐ TODO`), then instead of it (`☐`, in the keyword's colour).
+  The tree companion and its search labels use the same marker setting as contents.
   The markers are `☐` TODO, `◧` STARTED, `⧗` WAITING, `☑` DONE and `☒`
   CANCELLED; a `#+TODO:` word takes `☐` or `☑` by its side of the `|`. A
   keyword a buffer colours itself, such as a `*log*` level, has no marker.

@@ -27,8 +27,10 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   (=OutlineDocument::from_source_with=), which leaves the backslash in the text inside the
   =LiteralKind::Escaped= span; the viewer and coloured output use =Dropped=.
   =ParagraphLayout::for_tree= is the heading tree's layout: =--tree= draws it with
-  =Plain=, the tree window with =Terminal=; =Symbol::tree_row= prints source files' trees
-  as stars. =--tree --pretty= comes with C236. =Renderer= is
+  =Plain=, the tree window with =Terminal=; the tree window passes its contents
+  layout's keyword-marker choice through =ParagraphLayout::with_keyword_markers=.
+  Tree labels preserve file-defined TODO states from the parsed heading metadata.
+  =Symbol::tree_row= prints source files' trees as stars. =--tree --pretty= comes with C236. =Renderer= is
   the one entry every render goes through (=render_view*= make a fresh one; a document
   window keeps its own, so its arenas are reused): it runs the fused pass and, when the
   pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,

@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C271
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: outline TODO keywords must respect org-cycle-keyword-markers in contents
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f8f0-ac32-7381-aebc-2c0924ba1d2f
+:ADDED: [2026-10-01 Thu 12:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 12:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C271 — Share TODO keyword marker visibility with the tree
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f8f0-ac31-7fa2-8171-bebd80293556
+:ADDED: [2026-10-01 Thu 12:28]
+:END:
+
+Tree heading labels use the contents buffer’s keyword-marker display setting.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f8f0-ac30-710a-baac-8af8a628636d
+:ADDED: [2026-10-01 Thu 12:28]
+:END:
+
+Allowed paths: src/tui.rs, src/render.rs, README.md,
+docs/context/drawing-and-input.org, docs/context/render.org, this card
+and lane files.
+
+Gate: TODO keyword labels in visible and searched tree rows follow the
+contents heading-display setting, including cache invalidation. Workspace,
+terminal and retained comparison checks pass.
+
+* DONE Shared heading display
+:PROPERTIES:
+:ID: org:01a0f8f0-ac2f-7b66-892c-ed923f9792f3
+:ADDED: [2026-10-01 Thu 12:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 13:10] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Pass the contents layout’s heading display to the shared tree renderer.
+
+The shared tree renderer takes the contents layout’s keyword-marker choice.
+Visible rows and uncached search labels use it, with existing heading-display
+cache invalidation. File-defined TODO states retain their parsed unfinished
+or finished classification when the renderer formats a tree heading.
+
+Regression coverage cycles off, beside and replace, checks uncached search
+labels and custom states, and verifies zero allocations across warm tree
+redraws. Workspace tests, fmt and clippy pass. Real terminal checks at 100x30
+and 54x30 cover all marker states, same-buffer M-x visibility, tree search
+and cancellation. Screenshots opened; private servers stopped. Log:
+/home/tavis/.cache/org-view/c25/c271-ui.log.
+
+Control: a45415e0f325-dirty-d81c6b35; candidate:
+24d24409ea75-dirty-92861815, retained with --tree --tests, release,
+rustc 1.93.1. Candidate binary SHA256:
+ce69de69043b65ec38cba3aca55c79ccf0f2eb29c0712e4c6686f61da1044722.
+
+Receipt:
+/home/tavis/.cache/org-view/c25/ab/20261001T130742-c271-tree-keywords/receipt.json.
+Six interleaved rounds, six layouts, CPU 19, A/A null and output parity pass.
+Candidate and null instruction medians are 1.00000. Source-scroll parity and
+all cases pass. The phone cold-wheel case has a 0.5-frame median above 8 ms
+in control and candidate, versus zero in the null; other candidate cases
+have no over-budget frames.
+
+Frame checks for scroll, folds and jumps in Rust, Org and Markdown at 100x30
+and 54x30 report zero findings. Log:
+/home/tavis/.cache/org-view/c25/c271-frames.log.
