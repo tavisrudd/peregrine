@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C247
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,12 @@
   Model: gpt-6.1-sol
   Effort: medium
 - Card state WAITING → STARTED [2026-09-30 Wed 16:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f4a7-b6af-7023-9073-a1476e3d66db
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 17:02]
+  Note: Companion and gate evidence in 30022dd; implicit c output rule in 3a2bf2c.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f4a7-b6af-7023-9073-a1476e3d66db
   Model: gpt-6.1-sol
