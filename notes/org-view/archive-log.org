@@ -162,6 +162,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 16:09] [[file-rev:f58c431:notes/C224/index.org][C224]] — Moot after C217
 - [2026-09-30 Wed 16:30] [[file-rev:c02fdb6:notes/C246/index.org][C246]] — Shared tree controller in c02fdb6; tree parity and zero-allocation redraw gates met.
 - [2026-09-30 Wed 17:02] [[file-rev:30022dd:notes/C247/index.org][C247]] — Companion and gate evidence in 30022dd; implicit c output rule in 3a2bf2c.
+- [2026-09-30 Wed 17:26] [[file-rev:354186a:notes/C248/index.org][C248]] — Canvas regions and zero-allocation regression landed in the preceding C248 fix commit; retained comparisons and frame checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
