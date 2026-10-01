@@ -120,3 +120,8 @@ OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
   --doc tests/corpus/performance.org --synthetic-blocks 20 --rounds 6 \
   --layouts 6 --scroll-rounds 6 --cpu 19 --label c262-companion-header
 #+end_src
+
+Receipt: ~/.cache/org-view/c25/ab/20261001T102252-c262-companion-header/receipt.json.
+Counters are 100 percent enabled. Corpus hashes: performance.org
+31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6; synthetic
+943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05.
