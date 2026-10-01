@@ -2339,8 +2339,17 @@
       "last": 271,
       "purpose": "Share TODO keyword marker visibility with the tree",
       "sequence": 260
+    },
+    {
+      "count": 1,
+      "first": 272,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 272,
+      "purpose": "Tree companion folding keys",
+      "sequence": 261
     }
   ],
-  "next_id": 272,
+  "next_id": 273,
   "schema": "codex-task-id-allocations-v1"
 }
