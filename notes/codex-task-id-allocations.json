@@ -2330,8 +2330,17 @@
       "last": 270,
       "purpose": "Kill buffers through a named command",
       "sequence": 259
+    },
+    {
+      "count": 1,
+      "first": 271,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 271,
+      "purpose": "Share TODO keyword marker visibility with the tree",
+      "sequence": 260
     }
   ],
-  "next_id": 271,
+  "next_id": 272,
   "schema": "codex-task-id-allocations-v1"
 }
