@@ -1,9 +1,9 @@
 #+title: Cards and the lane
 #+routes: Makefile
 
-This document holds the Emacs commands that change card and finding state and stamp new
-headings, and the build targets. Read it when you create a card, change a finding or
-task state, or edit a card or lane file.
+This document holds the native =c= commands that change card and finding state,
+stamp heading properties, and load card context, plus the build targets. Read it
+when you create a card, change a finding or task state, or edit a card or lane file.
 
 * Card commands
 :PROPERTIES:
@@ -11,18 +11,48 @@ task state, or edit a card or lane file.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-#+begin_src sh
-# Mark a finding or task heading done (IDs are in its :ID: property)
-emacs -Q --batch -l ~/src/agentic-workflow/emacs/agent-init.el \
-  -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
-  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
-     "org:FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
-     "Fixed in COMMIT.")'
+=c= edits Org files natively. =c new= stamps every heading in its new card;
+=c stamp FILE...= stamps new headings in existing cards and documents. It
+preserves existing properties and adds missing =ID= and =ADDED= values. New
+IDs use =uuidgen --time-v7= with the =org:= prefix; =ADDED= is an inactive local
+timestamp. =--clock-id org:UUID= also supplies =CLOCK-WHEN-ADDED= on newly
+dated headings. Literal blocks do not create headings or properties.
 
-# Give every new heading in an Org file its ID and ADDED properties
-C_FILE=notes/C5/index.org emacs -Q --batch \
-  -l ~/src/agentic-workflow/emacs/agent-init.el --eval '(agent/org-stamp-cli)'
+=c todo FILE ID STATE= changes a content heading by ID and records the observed
+caller provenance in its =LOGBOOK= drawer. The file's TODO declarations define
+its states; without a declaration they are =TODO= and =DONE=. A no-op state
+change leaves the file and log untouched. =c set C<ID> active|next|waiting|done=
+changes the card metadata state and lane links. Never rewrite a TODO keyword
+or metadata state by hand. These edits operate on saved file contents; they
+do not run editor hooks. Completing a repeating Org task is rejected.
+
+#+begin_src sh
+# Mark a finding done; c infers the caller session, model and effort
+c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
+# Give every new heading in these files its missing standard properties
+c stamp notes/C5/index.org docs/design.org
+# Load a bounded packet or open the complete card through ov
+c show-brief C5
+c show-full C5
 #+end_src
+
+Bare =c= runs =c list=. Use =ov PATH= directly to open other files. Rich =list=,
+=status= and =next= default to 2000; =--limit= overrides their limits.
+Generated stdin views pass =--name= to =ov=, naming the buffer =*c list*=,
+=*c status*=, =*c show-brief*= or =*c peek*= for the command that produced it.
+Plain agent packets omit file properties such as =#+TODO:= and =#+DATE:= outside
+literal blocks. =show-full= includes completed task bodies.
+=show-brief= shows all content directly when =index.org= has fewer than 50
+lines, including completed tasks, without linked-context expansion. Longer
+cards use the bounded work packet; bookkeeping stays hidden in both cases.
+
+=c peek= accepts a raw UUID, =org:UUID= or =id:org:UUID=. It also accepts a
+=CUSTOM_ID= as a bare name, =#name= or =custom-id:name=; multiple destinations
+produce an ambiguity error. A file-qualified =file-rev:SHA:path::#name= resolves
+within that file. Peek puts the containing file at level 1 and shows parent
+headings before the target, keeping their source levels plus one. A source
+level-3 target therefore appears at level 4 beneath its two parent headings.
+Parent bodies and sibling branches are not included.
 
 * Build targets
 :PROPERTIES:

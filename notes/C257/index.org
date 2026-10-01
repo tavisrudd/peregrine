@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C257
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: remove the Emacs dependency, stamp standard heading properties, log state changes, and show peek identifiers and parent hierarchy
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+:ID: org:01a0f548-61b8-7cac-a6a9-26ac39dce06b
+:ADDED: [2026-09-30 Wed 19:25]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-09-30 Wed 19:48]
+  Note: Companion commits 0250c49 and 3e77c1d; native workflow and terminal checks passed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C257 — Native c Org workflow and contextual peek
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f548-61b7-7e88-a79c-120cd548d067
+:ADDED: [2026-09-30 Wed 19:25]
+:END:
+
+The CLI replaces the editor-dependent card workflow with native Org mutations,
+contextual lookup and named viewer buffers. The current commands are documented
+in [[id:org:01a0f3ca-74a9-7097-a92e-927040000c7f][Card commands]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f548-61b6-730d-aaf8-7560b9bff5f0
+:ADDED: [2026-09-30 Wed 19:25]
+:END:
+
+Allowed paths are the companion CLI, its tests and usage documentation, and
+this repository's workflow documentation and historical superseding notes.
+The gate is native stamping and logged transitions matching reference receipts,
+identifier and parent lookup regressions, and terminal checks at both widths.
+
+* DONE Native commands and contextual views
+:PROPERTIES:
+:ID: org:01a0f548-61b5-7253-9e61-d7387236f4a3
+:ADDED: [2026-09-30 Wed 19:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-09-30 Wed 19:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f527-19c5-74d2-917b-e4a6d0b628b6
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Native commands stamp missing standard properties with UUIDv7, preserve existing
+properties and log state and clock changes with observed caller provenance.
+Reference fixtures capture the original editor output; native regressions check
+those receipts, no-op edits, rejected mutations and atomic writes. Completing
+a repeating task is rejected; saved files do not execute editor hooks.
+
+Peek accepts abbreviated UUID and CUSTOM_ID targets and renders the parent
+outline beneath the containing file. Card targets use file links; other file
+targets retain containing revisions. Bare c lists cards; show-brief and show-full
+replace the finder and org subcommands. Generated views have command names.
+Cards under 50 source lines show all content in show-brief.
+
+The Python suite passed. The required formatting, workspace tests and clippy
+checks passed for the shared Rust tree. Private terminal checks and opened
+screenshots covered list, brief, full and peek at desktop and phone widths,
+including the named buffers and the short-card completed-task body.
+
+Companion implementation commits: 0250c49, 3e77c1d, b1c2f6c, 903f00e and d73f1b3. An installed-CLI check
+found ignored build copies of new card IDs; a regression now prefers new
+project files over those generated copies.

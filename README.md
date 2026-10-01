@@ -213,12 +213,27 @@ The companion `c` tool loads cards as Org work packets. On a TTY it sends them
 to `ov -`; `--plain`/`--print` writes lean Org text, and `--pretty` explicitly
 selects rich viewing. Packets include scope, the current task, notes and bounded
 linked context, with bookkeeping drawers hidden. Additional files have foldable
-linked headings, and section line labels link to the source Org IDs.
+linked headings, and section line labels link to the source Org IDs. Bare `c`
+runs `c list`; `c show-brief C230` (also `c C230`) loads a bounded packet,
+while `c show-full C230` opens the complete card through `ov`.
+When `index.org` has fewer than 50 lines, `show-brief` shows all its content,
+including completed tasks, without expanding linked context. Bookkeeping stays hidden.
+Generated stdin views pass `--name`, so the buffer is named for the command,
+such as `*c list*` or `*c peek*`. Full card views retain their filenames.
+
+`c stamp FILE...` adds missing `ID` and `ADDED` properties with IDs from
+`uuidgen --time-v7`. `c todo FILE ID STATE` changes a content heading and logs
+the observed caller provenance, without requiring Emacs.
+
+`c peek` accepts raw UUIDs, `org:UUID`, and `id:org:UUID`, plus `CUSTOM_ID`
+names (bare, `#name`, or `custom-id:name`). Peek shows the file at level 1,
+then the target's parent headings and body at their source levels plus one.
 
 ```sh
-c C230 C231 --plain --chars 6000 > cards.org
+c show-brief C230 C231 --plain --chars 6000 > cards.org
 ov cards.org
-c peek id:org:example --plain
+c show-full C230
+c peek custom-id:example --plain
 c status --plain
 c list --state next --pretty
 ```

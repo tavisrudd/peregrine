@@ -48,24 +48,21 @@ finding.
 - Gate: every task below is =DONE=. For each, the finding is fixed with a
   regression test (or recorded as won't-fix with a reason), and the finding
   heading in the C1 report is moved to =DONE= with
-  =dss/org-agent-todo-by-id=. The checks below pass.
+  =c todo FILE ID DONE=. The checks below pass.
 - Close with =c set C13 done --note ...= naming the commits.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-Mark a finding and its task done (IDs from the task heading and its
-=Finding:= link; =SESSION= is the observed session ID):
+Mark a finding and its task done with their Org IDs. The CLI infers the
+observed caller provenance.
 
 #+begin_src sh
-emacs -Q --batch -l ~/src/agentic-workflow/emacs/agent-init.el \
-  -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
-  '(dss/org-agent-todo-by-id "notes/C1/report--code-review-2026-09-28.org"
-     "FINDING-ID" "DONE" (list :agent "AGENT" :session-id "SESSION")
-     "Fixed in COMMIT.")'
+# Mark the reviewed finding done, then use the same command for its card task
+c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
 #+end_src
 
 * TODO [#B] README errors

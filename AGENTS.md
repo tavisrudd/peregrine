@@ -200,11 +200,10 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
 - Create cards with `c new TITLE --origin ...`,
   or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
 - Change card state only with `c set C<ID> active|next|waiting|done`. Change
-  a task or finding heading's state only with `dss/org-agent-todo-by-id`. Both
+  a task or finding heading's state only with `c todo FILE ID STATE`. Both
   log who made the change. Never edit a TODO keyword by hand.
-- State changes are logged in the heading's `:LOGBOOK:` drawer; load
-  `agent-init.el` before `dss-org-agent.el`, as in `docs/context/cards.org`, or the entry lands as a
-  bare list item. A note is optional: a terse one-liner only when the state
+- State changes are logged by `c` in the heading's `:LOGBOOK:` drawer,
+  with observed caller provenance. Org edits do not require Emacs. A note is optional: a terse one-liner only when the state
   alone does not say enough (a won't-fix reason, a blocker). No narrative and
   no restated commit message; details live in the commit.
 - Remediation cards link to findings in the C1 report by Org ID. When a fix
@@ -217,18 +216,19 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
   `python3 -m unittest discover -s tests`, commit there, then
   `nix profile upgrade c`.
 
-The Emacs commands that mark a finding or task heading `DONE` and stamp new headings are in
+The `c todo` and `c stamp` commands for heading state and standard properties are in
 `docs/context/cards.org`.
 
 Provenance: `c` infers the harness session, model and effort, including subagent
 identity. Use `c agent` only when inspecting it; mutations need no provenance
 flags. Explicit `--session-id` and `--agent` overrides remain available.
-For direct `dss-org-agent` calls, use the observed harness session and signature;
-never invent provenance.
+Never invent provenance for a `c` command.
 
 Agent reads use plain output implicitly; omit `--plain`. `c C<ID>` returns a
 bounded Org work packet with the current task, scope, notes and one level of
-linked context, without bookkeeping drawers or completed-task bodies. Batch with `c C1 C2`; `--chars` controls the
+linked context, without bookkeeping drawers or completed-task bodies. Cards with
+fewer than 50 source lines show all content, including completed tasks, without
+linked-context expansion. Batch with `c C1 C2`; `--chars` controls the
 shared budget. `c peek id:org:...` follows an ID from cwd; relative file
 links can use `--from FILE`. `c status` gives lane counts and five next
 cards; `c list --state next` groups cards by state. TTY output is viewed
@@ -357,7 +357,8 @@ Headlines and titles:
   headings with the command in `docs/context/cards.org`.
 
 Links — link generously; a file, heading or spot named in prose should be a
-link, not verbatim text. Use only `file-rev:` and `id:` forms; the table of forms and the
+link, not verbatim text. Use `file:` for targets at `notes/C<ID>/index.org`, `file-rev:` for other files,
+and `id:` for content headings. Never link to metadata headings; the table of forms and the
 SHA rules are in `docs/context/org-links.org`.
 
 Diagrams and commands:

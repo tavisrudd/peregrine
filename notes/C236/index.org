@@ -70,6 +70,9 @@ or a pipe wants, and a new =--pretty= flag for the decorated render
 :END:
 Make the no-terminal default plain and add =--pretty=.
 
+The finder-specific consumer notes below are superseded by the native CLI
+workflow in [[file:../C257/index.org][Native c Org workflow and contextual peek]].
+
 Consumers: the =c= card tool (=~/src/agentic-workflow/bin/card_finder.py=)
 and agents reading Org cheaply, so token efficiency comes first (user,
 2026-09-30). =c='s fzf preview (=_rust_preview_text=) runs

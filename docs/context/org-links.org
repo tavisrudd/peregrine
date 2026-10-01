@@ -13,13 +13,14 @@ lookup is in =docs/context/navigation-and-pickers.org=).
 
 These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
 
-| Target                 | Form                                         | Notes                                      |
-|------------------------+----------------------------------------------+--------------------------------------------|
-| File                   | =[[file-rev:SHA:repo/relative/path][label]]= | Never =file:=.                             |
-| Org heading            | =[[id:org:...][label]]=                      | Never =::*Heading= words.                  |
-| Spot inside a section  | =[[file-rev:SHA:path::anchor-name][label]]=  | Put =<<anchor-name>>= at the spot.         |
-| Spot in the same file  | =[[anchor-name][label]]=                     |                                            |
-| Source file            | =[[file-rev:SHA:src/file.rs][symbol_name]]=  | File only; name the symbol in the label.   |
+| Target                | Form                                         | Notes                                    |
+|-----------------------+----------------------------------------------+------------------------------------------|
+| Other file            | =[[file-rev:SHA:repo/relative/path][label]]= | Use =file-rev:= for other files.         |
+| Card index            | =[[file:notes/C<ID>/index.org][label]]=      | Only when the target is a card index.    |
+| Org heading           | =[[id:org:...][label]]=                      | Never =::*Heading= words.                |
+| Spot inside a section | =[[file-rev:SHA:path::anchor-name][label]]=  | Put =<<anchor-name>>= at the spot.       |
+| Spot in the same file | =[[anchor-name][label]]=                     |                                          |
+| Source file           | =[[file-rev:SHA:src/file.rs][symbol_name]]=  | File only; name the symbol in the label. |
 
 * Rules
 :PROPERTIES:
@@ -31,7 +32,7 @@ These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
   link opens the working-tree copy and falls back to that revision if the file
   moves or goes away. To link a file or anchor added in the current change,
   commit first, then add the link pinned to that commit in a follow-up commit.
-- Give a target heading an ID (=org-id-get-create= or the stamp command) before
-  linking it.
-- =c set … done= writes its archive-log line as a =file-rev:= link pinned to
-  =HEAD=, and =c related C<ID> files= follows a card's =file-rev:= links.
+- Give a content heading its ID with =c stamp FILE= before linking it. Never
+  link to =* meta= or =* COMMENT meta=, including through their IDs or line numbers.
+- =c set … done= links its archive-log line to the card's =index.org= with
+  =file:=. =c related C<ID> files= follows a card's =file-rev:= links.

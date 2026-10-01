@@ -62,6 +62,9 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
+The transition commands below are superseded by
+[[id:org:01a0f3ca-74a9-7097-a92e-927040000c7f][the native c workflow commands]].
+
 Mark a finding and its task done (IDs from the task heading and its
 =Finding:= link; =SESSION= is the observed session ID):
 

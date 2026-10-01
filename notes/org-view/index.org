@@ -45,7 +45,7 @@ archive log]] records closeouts.
 - The 2026-09-28 code review: [[file-rev:c132d5e:notes/C1/index.org][C1]] and
   [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][its report]]. Remediation
   cards link to its findings by Org ID; when a card fixes a finding, move that
-  finding to =DONE= with =dss/org-agent-todo-by-id=.
+  finding to =DONE= with =c todo FILE ID DONE=.
 - Older feature ideas: [[file-rev:c132d5e:docs/backlog.org][the backlog]], until they
   become cards.
 

@@ -25,6 +25,8 @@ to the plan step that fixes them, and plan steps link back to their findings.
 Agents can move a heading through its states with
 =dss/org-agent-todo-by-id= from =~/.emacs.d/lisp/dss-org-agent.el=, which logs
 the agent context with each transition.
+The transition command above is superseded by
+[[id:org:01a0f3ca-74a9-7097-a92e-927040000c7f][the native c workflow commands]].
 
 Priorities: =[#A]= is a security issue, crash, build break, or a feature that
 does not work; =[#B]= is a wrong result users will hit; =[#C]= is minor,
