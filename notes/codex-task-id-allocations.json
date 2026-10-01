@@ -2186,8 +2186,17 @@
       "last": 254,
       "purpose": "Rust file picker preview latency",
       "sequence": 243
+    },
+    {
+      "count": 1,
+      "first": 255,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 255,
+      "purpose": "Completion layouts, quick selection and source narrowing",
+      "sequence": 244
     }
   ],
-  "next_id": 255,
+  "next_id": 256,
   "schema": "codex-task-id-allocations-v1"
 }
