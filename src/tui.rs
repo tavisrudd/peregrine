@@ -9028,6 +9028,7 @@ fn run_core(
     let mut wheel_window = None;
     let mut page_ramp = PageRamp::default();
     let mut deferred_event: Option<Event> = None;
+    let mut deferred_command: Option<ViewCommand> = None;
     let start_path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
     let mut root_path = start_path.clone();
     // What the window shows, its history and mark ring, and the buffers it
@@ -10181,7 +10182,9 @@ fn run_core(
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
-                let resolution = keymap.feed(key);
+                let resolution = deferred_command
+                    .take()
+                    .map_or_else(|| keymap.feed(key), KeyResolution::Command);
                 which_key_visible = false;
                 which_key_due = matches!(resolution, KeyResolution::Prefix)
                     .then(|| Instant::now() + WHICH_KEY_DELAY);
@@ -10342,16 +10345,40 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
-                    KeyResolution::Command(ViewCommand::CloseFile) => {
+                    KeyResolution::Command(
+                        command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
+                    ) => {
                         if pending_visit.is_some() {
                             continue;
                         }
-                        let Some(visit) = nav.close_file(screen.width, screen.height) else {
-                            return Ok(());
+                        let visit = if command == ViewCommand::KillBuffer {
+                            nav.kill_buffer(screen.width, screen.height)
+                                .map(|visit| (visit, Return::Kill))
+                        } else {
+                            nav.bury_buffer(screen.width, screen.height)
+                                .map(|visit| (visit, Return::History))
+                                .or_else(|| {
+                                    let session =
+                                        session_data(&messages, &keymap, nav.major_mode());
+                                    nav.step_buffer(
+                                        true,
+                                        None,
+                                        &session,
+                                        screen.width,
+                                        screen.height,
+                                    )
+                                    .map(|visit| (visit, Return::Step))
+                                })
                         };
-                        // A return supersedes a link still opening.
+                        let Some((visit, route)) = visit else {
+                            if command == ViewCommand::KillBuffer {
+                                return Ok(());
+                            }
+                            redraw = true;
+                            continue;
+                        };
                         pending_source_open = None;
-                        nav.settle(visit, Return::History, &mut pending_visit);
+                        nav.settle(visit, route, &mut pending_visit);
                         redraw = true;
                         continue;
                     }
@@ -10621,13 +10648,13 @@ fn run_core(
                     nav.echo(format!("Cannot follow {link}"));
                 }
             } else if close && pending_visit.is_none() {
-                // The view's own close key goes back like `q`.
-                let Some(visit) = nav.close_file(screen.width, screen.height) else {
+                // The view's close key invokes the same kill operation as `q`.
+                let Some(visit) = nav.kill_buffer(screen.width, screen.height) else {
                     return Ok(());
                 };
                 // A return supersedes a link still opening.
                 pending_source_open = None;
-                nav.settle(visit, Return::History, &mut pending_visit);
+                nav.settle(visit, Return::Kill, &mut pending_visit);
             }
             redraw = true;
             continue;
@@ -10651,6 +10678,13 @@ fn run_core(
                         screen.width,
                         screen.height,
                     );
+                }
+                PaletteAction::Run(
+                    command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
+                ) => {
+                    deferred_command = Some(command);
+                    deferred_event =
+                        Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
                 }
                 PaletteAction::Run(command) if command.changes_visibility() => {
                     if let Some(key) =
@@ -20484,7 +20518,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 nav.open_generated(generated, &session, 80, 24);
                 assert_eq!(nav.current_path, generated, "{path:?}");
                 assert!(nav.shows_generated());
-                let Some(visit) = nav.close_file(80, 24) else {
+                let Some(visit) = nav.bury_buffer(80, 24) else {
                     panic!("q has a buffer to return to");
                 };
                 assert!(matches!(visit, super::navigation::Visit::Shown));

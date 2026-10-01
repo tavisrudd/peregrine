@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C270
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User: q must kill the buffer and bind to M-x kill-buffer
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f8eb-5fb5-77be-9ed1-a6b7758ca678
+:ADDED: [2026-10-01 Thu 12:22]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 12:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 12:53]
+  Note: Kill and bury commands verified
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C270 — Kill buffers through a named command
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f8eb-5fb4-7694-80b6-e138488f4ea2
+:ADDED: [2026-10-01 Thu 12:22]
+:END:
+
+Killing releases an open buffer and its syntax checkpoints. Switching,
+burying and popping a mark retain the buffer and its checkpoints.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f8eb-5fb3-7364-ae35-d0b479fcfca5
+:ADDED: [2026-10-01 Thu 12:22]
+:END:
+
+Allowed paths: src/mode.rs, src/tui.rs, src/tui/navigation.rs, src/tui/keymap.rs,
+src/tui/help.rs, src/tui/command_palette.rs, src/tui/overlay.rs, README.md,
+docs/context/navigation-and-pickers.org, docs/context/drawing-and-input.org,
+docs/window-and-position-plan-2026-09-28.org, this card and lane files.
+
+Gate: q and M-x kill-buffer share named dispatch, release the killed
+buffer and remove it from buffer switching. M-x bury-buffer retains it.
+Previous/next buffer and mark navigation retain checkpoints. UI and
+workspace checks and a retained comparison pass.
+
+* DONE Buffer lifecycle commands
+:PROPERTIES:
+:ID: org:01a0f8eb-5fb2-7a99-b9d9-26e224c872e0
+:ADDED: [2026-10-01 Thu 12:22]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 12:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Separate kill from bury, keeping the existing return-to-previous behavior
+and exiting when the last buffer is killed. Burying the only buffer keeps
+it visible until another buffer exists.
+
+Kill and bury are executable core commands. M-x queues the command directly
+for the same dispatch used by q; bury-buffer needs no key binding and appears
+in help with its M-x invocation. A successful kill drops the current buffer
+and its parked worker, removes older return/window entries, and keeps file
+marks for lazy reopening. x b lists open buffers independently of those marks.
+
+Regression coverage checks retained and released source workers, killed
+history entries, last-buffer cleanup and executable palette entries.
+Workspace tests, fmt, clippy and card checks pass. Real terminal tests at
+100x30 and 54x30 cover M-x kill/bury, q, previous-buffer, x b removal,
+parked worker counts, single-buffer bury and final-buffer exit in source,
+Org and Markdown. Screenshots opened; private servers stopped. Logs:
+/home/tavis/.cache/org-view/c25/c270-ui.log and c270-frames.log.
+
+Control: 34b4dd01bd4f-dirty-1c3d200a; candidate:
+a45415e0f325-dirty-d81c6b35, retained with --tree --tests, release,
+rustc 1.93.1. Receipt:
+/home/tavis/.cache/org-view/c25/ab/20261001T124916-c270-buffer-lifecycle/receipt.json.
+Six interleaved rounds, six layouts, CPU 19, A/A null and colored output
+parity pass. Candidate and null instruction medians are 1.00000.
+Source-scroll parity and all cases pass; candidate cases have no frames
+over 8 ms (one null cold-wheel case has a 0.5-frame median).
+
+Frame checks: scroll, folds and jumps in Rust, Org and Markdown at 100x30
+and 54x30 report zero findings.

@@ -19,6 +19,8 @@ to anything that adds a per-row or per-frame loop.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.
+  Executable global commands without bindings appear with their M-x invocation,
+  including core/bury-buffer.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
   controls dropped), and row effects (current line, matches, hover, pulse) are

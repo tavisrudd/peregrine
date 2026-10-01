@@ -124,7 +124,8 @@ const AREAS: &[Area] = &[
         title: "Buffers and files",
         intro: "Every buffer the window showed stays loaded as it was left, with its folds and point.",
         commands: &[
-            Command::CloseFile,
+            Command::KillBuffer,
+            Command::BuryBuffer,
             Command::Quit,
             Command::PreviousBuffer,
             Command::NextBuffer,
@@ -351,6 +352,18 @@ pub(super) fn help_source(keymap: &Keymap, mode: &'static MajorMode) -> Projecti
             Row::add(&mut rows, command, keys, Some(minor));
         }
     }
+    for &command in Command::EXECUTABLE {
+        if command.identity().mode.is_none()
+            && !rows.iter().any(|row| row.command.is_same_command(command))
+        {
+            Row::add(
+                &mut rows,
+                command,
+                format!("M-x {}", command.identity().render(NameDisplay::Qualified)),
+                None,
+            );
+        }
+    }
     let mut areas: Vec<(&Area, Vec<Row>)> = AREAS.iter().map(|area| (area, Vec::new())).collect();
     for row in rows {
         let slot = AREAS
@@ -406,7 +419,7 @@ fn about(keymap: &Keymap, mode: &'static MajorMode) -> OrgNode {
         key(Command::ToggleTree),
         key(Command::SearchHeadings),
         key(Command::IsearchForward),
-        key(Command::CloseFile),
+        key(Command::KillBuffer),
     );
     // An empty line ends a paragraph.
     node.body.push(OrgBlock::Paragraph(vec![
@@ -550,11 +563,7 @@ mod tests {
             .iter()
             .map(|line| super::super::strip_ansi(line))
             .collect();
-        assert!(
-            text.iter()
-                .any(|row| row.contains("(a link, a picker, *log* or *help*)")),
-            "{text:#?}"
-        );
+        assert!(text.iter().any(|row| row.contains("*help*")), "{text:#?}");
     }
 
     /// Every bound command, in every scope, is listed with its keys and
@@ -585,7 +594,8 @@ mod tests {
             Command::PageDown,
             Command::OrgCycle,
             Command::ToggleFold,
-            Command::CloseFile,
+            Command::KillBuffer,
+            Command::BuryBuffer,
             Command::Quit,
             Command::MenuAccept,
             Command::FindFileToggleRoot,

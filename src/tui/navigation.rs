@@ -216,6 +216,7 @@ pub(super) struct Leave {
     point: bool,
     /// `[` and `]`: the window's buffer order stays as it is.
     step: bool,
+    kill: bool,
 }
 
 impl Leave {
@@ -224,12 +225,14 @@ impl Leave {
         history: true,
         point: true,
         step: false,
+        kill: false,
     };
-    /// `q`, which walks back through the history.
+    /// Burying along the return history.
     pub(super) const BACK: Self = Self {
         history: false,
         point: false,
         step: false,
+        kill: false,
     };
     /// `b` and the mark picker: `q` comes back to the file left, but the
     /// point does not join the ring the mark came from.
@@ -237,6 +240,7 @@ impl Leave {
         history: true,
         point: false,
         step: false,
+        kill: false,
     };
     /// `[` and `]`, which step through the window's buffers as Emacs's
     /// `previous-buffer` and `next-buffer` do: no `q` history, no mark.
@@ -244,14 +248,17 @@ impl Leave {
         history: false,
         point: false,
         step: true,
+        kill: false,
     };
 }
 
 /// Which way a return travels, and where a failed one puts its location.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Return {
-    /// `q`: the buffer comes back as it was left.
+    /// Burying along history: the buffer comes back as it was left.
     History,
+    /// Kill the buffer being left once its replacement is ready.
+    Kill,
     /// `b`: point goes to the mark, which pulses.
     MarkRing,
     /// `[` and `]`: the buffer comes back as it was left.
@@ -266,6 +273,10 @@ impl Return {
     fn leave(self) -> Leave {
         match self {
             Return::History => Leave::BACK,
+            Return::Kill => Leave {
+                kill: true,
+                ..Leave::BACK
+            },
             Return::MarkRing => Leave::TO_MARK,
             Return::Step | Return::ModeSwitch => Leave::STEP,
         }
@@ -803,15 +814,21 @@ impl Navigation {
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
     pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
-        let left = (!self.shows_transient()).then(|| self.location());
+        let left = (!leave.kill && !self.shows_transient()).then(|| self.location());
         if leave.history {
             if let Some(location) = &left {
                 self.file_history.push(location.clone());
             }
         }
         self.leave_marks(leave.point);
+        let killed = leave.kill.then(|| self.key());
         if let Some((key, buffer)) = self.take_shown() {
-            self.buffers.bury(key, buffer);
+            if !leave.kill {
+                self.buffers.bury(key, buffer);
+            }
+        }
+        if let Some(killed) = killed {
+            self.forget_killed_buffer(&killed);
         }
         self.show(key, next);
         self.record_shown(left, leave.step);
@@ -1084,12 +1101,51 @@ impl Navigation {
         Visit::Pending(PendingVisit { saved, route, job })
     }
 
-    /// `q`: go back to the previous location in the history, as it was
-    /// left. `None` when there is nothing to go back to and the session ends,
-    /// in the starting file or any other.
-    pub(super) fn close_file(&mut self, width: usize, height: usize) -> Option<Visit> {
+    /// Bury the current buffer by returning along the location history.
+    /// None means there is no history; the command can try the window order.
+    pub(super) fn bury_buffer(&mut self, width: usize, height: usize) -> Option<Visit> {
         let saved = self.file_history.pop()?;
         Some(self.visit(saved, Return::History, width, height))
+    }
+
+    /// The buffer names available to switching, independent of file marks
+    /// that may outlive a killed buffer and reopen its file lazily.
+    pub(super) fn buffer_paths(&self) -> Vec<PathBuf> {
+        self.window_buffers
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect()
+    }
+
+    fn forget_killed_buffer(&mut self, key: &BufferKey) {
+        self.buffers.buried.retain(|entry| &entry.key != key);
+        self.file_history.retain(|entry| !marks_key(entry, key));
+        self.window_buffers.retain(|entry| !marks_key(entry, key));
+        self.generated_at.remove(&key.0);
+    }
+
+    /// Kill the current buffer after a previous buffer is ready to replace
+    /// it. With no replacement, release it and let the viewer exit.
+    pub(super) fn kill_buffer(&mut self, width: usize, height: usize) -> Option<Visit> {
+        let here = self.key();
+        let saved = self
+            .file_history
+            .iter()
+            .rposition(|entry| !marks_key(entry, &here))
+            .map(|index| self.file_history.remove(index))
+            .or_else(|| {
+                self.window_buffers
+                    .iter()
+                    .find(|entry| !marks_key(entry, &here))
+                    .cloned()
+            });
+        if let Some(saved) = saved {
+            Some(self.visit(saved, Return::Kill, width, height))
+        } else {
+            self.take_shown();
+            self.forget_killed_buffer(&here);
+            None
+        }
     }
 
     /// Show the document a pending visit prepared.
@@ -1154,7 +1210,7 @@ impl Navigation {
     /// show again drops out of the window's buffer order.
     pub(super) fn return_failed(&mut self, saved: FileMark, route: Return) {
         match route {
-            Return::History => {}
+            Return::History | Return::Kill => {}
             Return::MarkRing => self.global_marks.push(saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
             Return::ModeSwitch => {}
@@ -1164,7 +1220,7 @@ impl Navigation {
     /// Put a location whose return was cancelled back where it came from.
     pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
         match route {
-            Return::History => self.file_history.push(saved),
+            Return::History | Return::Kill => self.file_history.push(saved),
             Return::MarkRing => self.global_marks.push(saved),
             // A step is not queued anywhere; the next `[` or `]` continues
             // from it (see `step_buffer`). A cancelled mode switch leaves
@@ -2142,7 +2198,7 @@ mod tests {
         assert_eq!(window_order(&nav), order);
         assert!(!nav.buffers.contains(&(files.b.clone(), None)));
         // `q` still goes back to the file before.
-        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
     }
 
@@ -2182,7 +2238,7 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
         assert!(nav.buffers.contains(&(files.a.clone(), None)));
 
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
         assert_eq!(document_state(&nav.app), left);
@@ -2237,7 +2293,7 @@ mod tests {
     }
 
     #[test]
-    fn q_at_the_starting_file_goes_back_while_there_is_history() {
+    fn bury_at_the_starting_file_goes_back_while_there_is_history() {
         let files = Files::new("root-quit");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -2245,16 +2301,16 @@ mod tests {
             .unwrap();
         assert_eq!(nav.current_path, files.a);
         // Back at the starting file by a link, `q` goes back to b.org.
-        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.b);
-        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
         // With no history left, `q` quits.
-        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+        assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
     }
 
     #[test]
-    fn q_drops_a_history_file_that_cannot_be_reopened() {
+    fn bury_drops_a_history_file_that_cannot_be_reopened() {
         let files = Files::new("history-gone");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -2263,16 +2319,66 @@ mod tests {
         fs::remove_file(&files.b).unwrap();
 
         // `q` says why b.org cannot come back and stays in a.org.
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         fail_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         let echo = nav.app.echo_message.clone().unwrap();
         assert!(echo.starts_with("Could not reopen file"), "{echo}");
 
         // The next `q` goes further back, and the one after quits.
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
-        assert!(nav.close_file(WIDTH, HEIGHT).is_none());
+        assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn killing_releases_a_source_buffer_but_burying_retains_it() {
+        let files = Files::new("kill-versus-bury");
+        let path = files.root.join("source.rs");
+        fs::write(&path, "fn a() {}\nfn b() {}\n").unwrap();
+        let key = (path.clone(), None);
+        let mut nav = navigation_at(&files.a);
+        let view = open_source(&path);
+        let parked = view.highlight_worker_token();
+        nav.switch_buffer(key.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(nav.buffers.contains(&key));
+        assert_eq!(parked.strong_count(), 2);
+        let buffer = nav.reuse(&key).unwrap();
+        nav.switch_buffer(key.clone(), buffer, Leave::FORWARD);
+        nav.global_marks.push(nav.location());
+        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+        assert!(!nav.buffers.contains(&key));
+        assert!(!nav.buffer_paths().contains(&path));
+        assert!(!nav.file_history.iter().any(|mark| marks_key(mark, &key)));
+        assert!(nav
+            .global_marks
+            .earlier_files
+            .iter()
+            .any(|mark| marks_key(mark, &key)));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while parked.strong_count() != 0 {
+            assert!(
+                Instant::now() < deadline,
+                "killing must release the parked worker"
+            );
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn killing_does_not_reopen_a_killed_buffer_from_older_history() {
+        let files = Files::new("kill-history");
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        assert!(matches!(nav.kill_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(nav.buffer_paths(), vec![files.b.clone()]);
+        assert!(nav.kill_buffer(WIDTH, HEIGHT).is_none());
+        assert!(nav.buffer_paths().is_empty());
+        assert!(nav.buffers.buried.is_empty());
     }
 
     #[test]
@@ -2333,7 +2439,7 @@ mod tests {
         let files = Files::new("picker-quit");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
         assert!(nav.file_history.is_empty());
 
@@ -2359,7 +2465,7 @@ mod tests {
         assert_eq!(nav.current_path, files.b);
 
         // `q` goes back to a.org instead of quitting.
-        let visit = nav.close_file(WIDTH, HEIGHT);
+        let visit = nav.bury_buffer(WIDTH, HEIGHT);
         assert!(matches!(visit, Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
 
@@ -2367,7 +2473,7 @@ mod tests {
         let visit = nav.visit(to_b, Return::MarkRing, WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.b);
-        let visit = nav.close_file(WIDTH, HEIGHT);
+        let visit = nav.bury_buffer(WIDTH, HEIGHT);
         assert!(matches!(visit, Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
         assert!(nav.file_history.is_empty());
@@ -2470,9 +2576,9 @@ mod tests {
         );
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert_eq!(nav.current_path, files.b);
-        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, log_path);
-        assert!(matches!(nav.close_file(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
     }
 
@@ -2596,7 +2702,7 @@ mod tests {
                 );
             };
             nav.follow_now(&files.link(&files.b, None)).unwrap();
-            assert!(matches!(nav.close_file(width, HEIGHT), Some(Visit::Shown)));
+            assert!(matches!(nav.bury_buffer(width, HEIGHT), Some(Visit::Shown)));
             check(&mut nav);
             nav.follow_now(&files.link(&files.b, None)).unwrap();
             nav.follow_now(&files.link(&files.a, None)).unwrap();
@@ -2656,7 +2762,7 @@ mod tests {
         );
         nav.echo("source symbol \"no/such\" not found".to_owned());
         // Back to the Org file (`q`): the source buffer is buried.
-        let Some(Visit::Shown) = nav.close_file(WIDTH, HEIGHT) else {
+        let Some(Visit::Shown) = nav.bury_buffer(WIDTH, HEIGHT) else {
             panic!("the Org file is buried as a document");
         };
         assert_eq!(nav.app.echo_message, None);
@@ -2672,7 +2778,7 @@ mod tests {
         assert_eq!(nav.source_view.as_ref().unwrap().echo_message(), None);
 
         // Nor does the Org file the next `q` goes back to.
-        let Some(Visit::Shown) = nav.close_file(WIDTH, HEIGHT) else {
+        let Some(Visit::Shown) = nav.bury_buffer(WIDTH, HEIGHT) else {
             panic!("the Org file is buried as a document");
         };
         assert_eq!(nav.app.echo_message, None);
@@ -2697,7 +2803,7 @@ mod tests {
         let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
         assert_eq!(error.to_string(), "line 99999 is outside the file");
         assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 1);
-        nav.close_file(WIDTH, HEIGHT).unwrap();
+        nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         let link = file_link_target(&files.a, &past).unwrap();
         let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
         assert_eq!(error.to_string(), "line 99999 is outside the file");
@@ -2769,7 +2875,7 @@ mod tests {
         let left = view.view_state();
         nav.follow_now(&files.link(&files.b, None)).unwrap();
 
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.rust);
         assert_eq!(nav.source_view.as_ref().unwrap().view_state(), left);
@@ -2833,7 +2939,7 @@ mod tests {
         // `q` back to the buried file is the same: b.org stays until the
         // rows are coloured.
         nav.follow_now(&files.link(&files.b, None)).unwrap();
-        let Visit::Pending(pending) = nav.close_file(WIDTH, HEIGHT).unwrap() else {
+        let Visit::Pending(pending) = nav.bury_buffer(WIDTH, HEIGHT).unwrap() else {
             panic!("a buried source view must be highlighted off the UI thread");
         };
         assert_eq!(nav.current_path, files.b);
@@ -3791,7 +3897,7 @@ mod tests {
         // b.org was left by a link last, from a.org.
         step(&mut nav, false);
         assert_eq!(nav.current_path, files.b);
-        let visit = nav.close_file(WIDTH, HEIGHT).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.current_path, files.a);
         assert_eq!(

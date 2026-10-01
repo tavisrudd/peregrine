@@ -205,13 +205,7 @@ fn project_file_picker(
 }
 
 fn marked_buffer_picker(nav: &mut Navigation, height: usize) -> FilePicker {
-    let paths: Vec<_> = nav
-        .global_marks
-        .earlier_files
-        .iter()
-        .rev()
-        .map(|mark| mark.path.clone())
-        .collect();
+    let paths = nav.buffer_paths();
     let mut picker = FilePicker::marked_buffers(&nav.current_path, &paths, nav.key());
     picker.adjust_viewport(nav, height);
     picker

@@ -637,7 +637,7 @@ has no such keywords.
 
 | Key                                          | Action                                                      |
 |----------------------------------------------|-------------------------------------------------------------|
-| `q`                                          | Go back to the file you left; quit when there is none       |
+| `q` (`kill-buffer`)                          | Kill this buffer; show the previous buffer, or quit         |
 | `M-/`                                        | Goes back as `q` does (Org and Markdown)                    |
 | `x q`                                        | Quit from any file                                          |
 | `M--`                                        | Quit from anywhere (Alt and minus)                          |
@@ -647,9 +647,12 @@ has no such keywords.
 | `M-RET`                                      | Open the current location in an editor                      |
 | `C-z`                                        | In the document and source views, suspend `ov` to the shell |
 
-`q` goes back to the file you left by a link, an `M-.` result, `x f`, `b` or the
-`r` mark picker, in the original file too, and quits when there is no file left
-to go back to. `M--` quits from anywhere, even inside `M-x`, a picker, a search,
+`q` (`M-x kill-buffer`) destroys the current buffer and releases its retained
+state, then shows a previous buffer. Killing the last buffer quits.
+`M-x bury-buffer` hides the current buffer and retains its state, showing a previous
+buffer when one exists; with only one buffer it stays visible.
+
+`M--` quits from anywhere, even inside `M-x`, a picker, a search,
 the file info panel or a prompt. `[` (`previous-buffer`) and `]` (`next-buffer`)
 step through the buffers the window has shown, most recent first.
 
@@ -661,7 +664,8 @@ redraw.
 The files you left most recently stay loaded, as Emacs buffers do. Source buffers
 retain bounded syntax checkpoints while their workers wait without parsing;
 highlighted rows are released and regenerated when shown again. Dropping a buffer
-releases its worker and checkpoints. Returning to a retained buffer by `q`, `b`, a link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
+releases its worker and checkpoints. Returning to a retained buffer by `b`, a
+link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
 and search. `b` and the mark picker then move point to the mark, and a link to
 its target. A file changed on disk since ov read it, such as one saved from
@@ -676,9 +680,9 @@ goes back two buffers and forward one; any other switch (a link, `q`, `b`, a
 picker) puts the buffer it shows first. Each buffer comes back as it was left,
 with its folds and point; `*log*` also takes in any newer messages.
 
-Stepping adds nothing to the `q` history and puts no mark on the ring, so `q`
-still goes back along the links you followed and `b` still returns to the last
-mark.
+Stepping and burying retain source syntax checkpoints. They put no new point
+on the mark ring, so `b` still returns to the last mark. Killing releases the
+buffer and removes its older entries from switching and return history.
 
 #### Editor
 
@@ -783,7 +787,9 @@ nothing.
 #### Switching files
 
 Opening a file saves the previous location in the global mark ring, so `b`
-returns to it. `x b`, `C-x b`, and `<f7> m` switch among files in that ring.
+returns to it. `x b`, `C-x b`, and `<f7> m` switch among open buffers, including
+buried ones. Killing a buffer removes it from this list; file marks can still
+reopen its file.
 
 #### Commands and modes
 

@@ -309,6 +309,16 @@ mod tests {
     }
 
     #[test]
+    fn kill_and_bury_buffers_are_executable_palette_commands() {
+        let mut palette = palette_for(&crate::mode::ORG_MODE);
+        for command in [ViewCommand::KillBuffer, ViewCommand::BuryBuffer] {
+            palette.query = command.identity().render(NameDisplay::DropCore);
+            palette.refresh();
+            assert_eq!(palette.selected_command(), Some(command));
+        }
+    }
+
+    #[test]
     fn palette_retains_current_buffer_companion() {
         use crate::tui::window::{self, CompanionView};
         for width in [100, 54] {

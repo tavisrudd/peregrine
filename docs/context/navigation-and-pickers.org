@@ -43,13 +43,17 @@ buffer switching, the overlay, or how a file picks its mode.
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a
   countdown to an automatic No that the event loop wakes for (=due=, =tick=).
-- =src/tui/navigation.rs=: what the window shows, =q= history, the global mark ring
+- =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Burying retains the buffer's companion even while its tree is hidden;
-  Pausing source highlighting parks its worker and retains bounded syntax
+  pausing source highlighting parks its worker and retains bounded syntax
   checkpoints; dropping or evicting the buffer releases both. It does not
-  discard tree selection, display start,
-  narrowing, folds or cached tree rows. A document background reflow with
+  discard tree selection, display start, narrowing, folds or cached tree rows.
+  =q= and =M-x kill-buffer= release the current buffer when its replacement
+  is ready, removing it from return history and window switching. Killing
+  the last buffer exits. =M-x bury-buffer= returns along history or the window
+  order without destroying the buffer. =x b= lists open buffers independently
+  of file marks retained after killing. A document background reflow with
   the same outline transfers the existing companion to the completed view.
   Summoned visibility and the preview origin also belong to the companion.
   Panels over the open buffer preserve companion visibility. Same-buffer

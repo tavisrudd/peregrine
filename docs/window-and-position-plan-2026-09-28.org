@@ -628,9 +628,12 @@ in every window that displays it. See [[https://www.gnu.org/software/emacs/manua
 
 The launcher is a real non-file buffer so a frame's last window remains valid.
 The global mark ring keeps file/source locations after full close; following
-one can reopen the file lazily. =q= remains the existing current-file/exit
-behavior until the live multiwindow UI has explicit commands and bindings for
-these two operations. A frame or window close is a separate operation.
+one can reopen the file lazily. The one-window prototype exposes
+=core/kill-buffer= through =q= and =M-x=, releasing the buffer and its syntax
+checkpoints, and =core/bury-buffer= through =M-x=, retaining the buffer.
+Killing the last buffer currently exits; the launcher fallback and replacing
+all windows that display a killed buffer remain for the multiwindow model.
+A frame or window close is a separate operation.
 
 The initial CLI creates one session with one TTY-backed frame. =Frame= must
 not be a synonym for terminal or process: a future session may own multiple

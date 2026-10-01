@@ -376,7 +376,7 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
 ];
 
 /// `*log*` and `*help*` close like a menu, besides `q`.
-static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::CloseFile), ("C-g", Command::CloseFile)];
+static CLOSE_KEYS: &[KeyBinding] = &[("ESC", Command::KillBuffer), ("C-g", Command::KillBuffer)];
 
 /// The kind of element at a line of a document, as far as `org-cycle`
 /// (`TAB`) asks Emacs's `org-element-at-point`.

@@ -76,7 +76,8 @@ impl From<KeyEvent> for KeyChord {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Command {
-    CloseFile,
+    KillBuffer,
+    BuryBuffer,
     Quit,
     Start,
     End,
@@ -433,7 +434,7 @@ impl KeyNode {
 impl Keymap {
     pub(crate) fn document_defaults() -> Self {
         let mut map = Self::default();
-        map.bind_kbd("q", Command::CloseFile).unwrap();
+        map.bind_kbd("q", Command::KillBuffer).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
             .unwrap();
@@ -800,7 +801,8 @@ impl Command {
     /// The command's short name, as which-key and `*help*` show it.
     pub(super) fn label(self) -> &'static str {
         match self {
-            Self::CloseFile => "close file",
+            Self::KillBuffer => "kill buffer",
+            Self::BuryBuffer => "bury buffer",
             Self::Quit => "quit",
             Self::Start => "start",
             Self::End => "end",
@@ -891,7 +893,8 @@ impl Command {
     /// with the keys bound to the command.
     pub(super) fn doc(self) -> &'static str {
         match self {
-            Self::CloseFile => "Go back to the buffer you came from (a link, a picker, *log* or *help*); quit when none is left.",
+            Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
+            Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
             Self::Quit => "Quit org-view from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
             Self::End => "Move point to the end of the buffer, leaving a mark.",
@@ -982,6 +985,8 @@ impl Command {
     /// The commands `M-x` offers besides the major modes, in the order it
     /// lists them. Each has a name from [`Command::identity`].
     pub(super) const EXECUTABLE: &'static [Command] = &[
+        Self::KillBuffer,
+        Self::BuryBuffer,
         Self::FindDefinition,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
@@ -1029,7 +1034,6 @@ impl Command {
     /// list them, but each has a name all the same.
     #[cfg(test)]
     const KEYED: &'static [Command] = &[
-        Self::CloseFile,
         Self::Quit,
         Self::Start,
         Self::End,
@@ -1101,7 +1105,8 @@ impl Command {
     pub(super) fn identity(self) -> CommandName {
         use CommandName as Id;
         match self {
-            Self::CloseFile => Id::global("kill-buffer"),
+            Self::KillBuffer => Id::global("kill-buffer"),
+            Self::BuryBuffer => Id::global("bury-buffer"),
             Self::Quit => Id::global("save-buffers-kill-terminal"),
             Self::Start => Id::global("beginning-of-buffer"),
             Self::End => Id::global("end-of-buffer"),
@@ -1527,7 +1532,7 @@ mod tests {
         );
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
-            Resolution::Command(Command::CloseFile)
+            Resolution::Command(Command::KillBuffer)
         );
     }
 
@@ -1574,7 +1579,7 @@ mod tests {
         map.set_modes(&ORG_MODE, &[], &[]);
         assert_eq!(
             map.feed(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
-            Resolution::Command(Command::CloseFile)
+            Resolution::Command(Command::KillBuffer)
         );
         map.set_modes(&RUST_MODE, &[], &[]);
         assert_eq!(
@@ -1991,7 +1996,7 @@ mod tests {
             ("/", Command::IsearchForward),
         ] {
             // A contents-mode customization cannot take the tree's keys.
-            map.bind_kbd_in(Scope::Major(ORG_MODE.name), binding, Command::CloseFile)
+            map.bind_kbd_in(Scope::Major(ORG_MODE.name), binding, Command::KillBuffer)
                 .unwrap();
             map.set_modes(&ORG_MODE, &[Mode::Tree], &[]);
             let chord = kbd(binding).unwrap()[0];
@@ -2002,7 +2007,7 @@ mod tests {
             map.set_modes(&ORG_MODE, &[], &[]);
             assert_eq!(
                 map.feed(KeyEvent::new(chord.code, chord.modifiers)),
-                Resolution::Command(Command::CloseFile)
+                Resolution::Command(Command::KillBuffer)
             );
         }
     }
@@ -2015,12 +2020,12 @@ mod tests {
         ] {
             let mut map = Keymap::document_defaults();
             map.set_modes(&LOG_MODE, &[], &[]);
-            assert_eq!(map.feed(key), Resolution::Command(Command::CloseFile));
+            assert_eq!(map.feed(key), Resolution::Command(Command::KillBuffer));
             // The tree leaves on them, as it does in any other buffer.
             map.set_modes(&LOG_MODE, &[Mode::Tree], &[]);
             assert_eq!(map.feed(key), Resolution::Command(Command::CancelTree));
             map.set_modes(&ORG_MODE, &[], &[]);
-            assert_ne!(map.feed(key), Resolution::Command(Command::CloseFile));
+            assert_ne!(map.feed(key), Resolution::Command(Command::KillBuffer));
         }
     }
 
