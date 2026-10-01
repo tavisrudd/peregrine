@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C25
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
@@ -25,6 +25,12 @@
   Session-ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
   Effort: medium
 - Card state TODO → STARTED [2026-09-30 Wed 22:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 00:08]
+  Note: 6ec4df8 and d5d9a98: synchronized companion windows
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
   Model: gpt-6.1-sol
