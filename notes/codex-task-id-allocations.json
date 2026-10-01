@@ -2177,8 +2177,17 @@
       "last": 253,
       "purpose": "Hidden metadata heading appears in marks menu",
       "sequence": 242
+    },
+    {
+      "count": 1,
+      "first": 254,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 254,
+      "purpose": "Rust file picker preview latency",
+      "sequence": 243
     }
   ],
-  "next_id": 254,
+  "next_id": 255,
   "schema": "codex-task-id-allocations-v1"
 }
