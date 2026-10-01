@@ -51,7 +51,9 @@ to anything that adds a per-row or per-frame loop.
   face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
   preview origins, accept and cancel. From contents, =t= shows or focuses the
-  companion; from the tree it hides the companion. Hiding accepts the preview
+  companion; from the tree it hides the companion. Focus entry records the
+  selected tree row without moving contents; only subsequent tree selection
+  changes preview into contents. Hiding accepts the preview
   before changing geometry, including when a folded target is still being
   prepared. Headers remain visible. Accept waits for an unfinished fold
   preview and queues later input; cancel drops its landing and restores the
@@ -98,7 +100,9 @@ to anything that adds a per-row or per-frame loop.
   the breadcrumb, the fast-scroll hold, the header row's layout, drawing and hit
   test. A buffer answers its outline question through =HeaderOutline= (the entry
   enclosing the anchor, parents, whether an entry's row is on screen); =WithHeader=
-  runs the header with its own view as that outline.
+  runs the header with its own view as that outline. The contents breadcrumb
+  stays anchored to contents point and viewport while its companion has focus;
+  the companion selection does not replace that header.
 - =src/tui/current_line.rs=: the one current-line highlight every view and preview
   draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
   its face (=CurrentLineOptions=, including the face while searching) and the row fill,

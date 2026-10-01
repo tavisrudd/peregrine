@@ -60,6 +60,24 @@ impl Companion {
             hide_after_accept: false,
         }
     }
+    /// A node click explicitly requests a preview, even if focus entry
+    /// already selected that row without moving contents.
+    pub fn click(
+        &mut self,
+        screen_row: usize,
+        viewport: TreeViewport,
+        end: usize,
+        now: Instant,
+        consume_double: bool,
+    ) -> bool {
+        let double = self
+            .tree
+            .click(screen_row, viewport, end, now, consume_double);
+        if double || self.tree.last_click.is_some() {
+            self.previewed = None;
+        }
+        double
+    }
 }
 impl std::ops::Deref for Companion {
     type Target = OutlineTree;

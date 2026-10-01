@@ -496,7 +496,8 @@ rows, it appears beside the contents, separated by the `vertical-border` face.
 The tree takes 30 percent of the width, between 28 and 48 columns. At smaller
 sizes the focused window fills the screen. There is one shared modeline.
 
-Moving the tree selection previews its heading or symbol in the contents.
+Opening or focusing the tree preserves the contents cursor, viewport, and breadcrumb header.
+Moving the tree selection then previews its heading or symbol in the contents.
 `RET` (`core/tree-mode-accept`) keeps that position and focuses the contents;
 `Esc` or `C-g` (`core/tree-mode-leave`) restores the position from before tree
 focus. At wide sizes the tree stays visible. From contents, `t` shows and focuses

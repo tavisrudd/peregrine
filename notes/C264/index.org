@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C264
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: opening or focusing a companion must not move contents point until tree selection moves
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+:ID: org:01a0f87b-ff3e-7b9a-97ec-18074ce805ad
+:ADDED: [2026-10-01 Thu 10:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C264 — Preserve contents point on companion focus
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0f87b-ff3d-7354-8033-0e2c4c05498a
+:ADDED: [2026-10-01 Thu 10:21]
+:END:
+
+Opening or focusing the tree selects the corresponding outline entry while
+leaving contents point and scroll position intact. Only movement in the tree
+starts its contents preview. This applies to documents and source modes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0f87b-ff3c-7ab1-8543-601c1f36a37f
+:ADDED: [2026-10-01 Thu 10:21]
+:END:
+
+Allowed paths: src/tui/window.rs, src/tui/outline_tree.rs, src/tui.rs and src/tui/source_view.rs
+(regressions), README.md, docs/context/drawing-and-input.org, this card
+and lane files.
+
+The gate is point/top stability on tree entry from both hidden and shown trees,
+movement-triggered preview, accept/cancel/hide behavior at 100 and 54 columns,
+workspace checks and a retained release comparison.
+
+* DONE Deferred tree preview
+:PROPERTIES:
+:ID: org:01a0f87b-ff3b-7311-8028-33ca110a775a
+:ADDED: [2026-10-01 Thu 10:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 10:41] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Fermi estimate: remove one contents jump from each tree focus transition.
+The controller records the entry already selected when focus arrives; subsequent
+selection changes use the existing generic synchronization path.
+
+User's explicit idempotence gate: from either a hidden or an already shown tree,
+t then t and t then RET return to contents without changing its point or viewport,
+unless tree selection moved. Include wide reflow and phone fallback in the checks.
+
+The contents breadcrumb remains based on contents point and viewport while tree
+focus is active. A node click explicitly requests its preview, including when
+that row was selected by focus entry; keyboard focus alone does not.
+
+Validation: workspace tests, fmt and clippy pass. Org, Markdown and Rust terminal
+checks at 100 and 54 columns preserve the contents rows and header through focus,
+hide and accept; movement previews and cancel restores. Screenshots were opened.
+The frame checker reports no findings for scroll, folds and jumps at both widths.
+Warm allocation regressions pass.
+
+Retained comparison receipt:
+=file:/home/tavis/.cache/org-view/c25/ab/20261001T103927-c264-companion-focus/receipt.json=.
+Control =93ffe1444d0d= (binary SHA256
+=b6fc2bb3233660e66baffb6c1eb746ef8b2ccabfeb44763d30b7db948ffb150c=);
+candidate =81420cf68890-dirty-4a1e716c= (binary SHA256
+=d3f955a86b84fc72b2769392700aecfb1757eacd775285b79ae41448d321a0e4=).
+Six interleaved rounds, six layouts and six scroll rounds include an A/A null.
+Output and scroll parity pass, counters are fully enabled, and instruction
+ratios stay within the observed layout spread. Scroll has no candidate misses.

@@ -1073,14 +1073,10 @@ impl WithHeader for SourceView {
 }
 
 /// A source file's symbol outline for its header: the innermost symbol
-/// enclosing point (or the tree's selection) and its ancestors.
+/// enclosing contents point and its ancestors.
 impl HeaderOutline for SourceView {
     fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
-        if self.tree_only() {
-            self.outline.get(self.tree.cursor).map(|_| self.tree.cursor)
-        } else {
-            self.current_symbol_index()
-        }
+        self.current_symbol_index()
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
@@ -1091,23 +1087,15 @@ impl HeaderOutline for SourceView {
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {
-        if self.tree_only() {
-            (self.tree.top..self.tree.top + self.tree_rows()).contains(&entry)
-        } else {
-            self.visible
-                .row_of(self.outline[entry].line)
-                .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
-        }
+        self.visible
+            .row_of(self.outline[entry].line)
+            .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
         let symbol = &self.outline[entry];
         label.push_str(&symbol.label);
         (symbol.line, symbol.depth + 1)
-    }
-
-    fn header_may_hold(&self) -> bool {
-        !self.tree_only()
     }
 }
 
@@ -4118,6 +4106,48 @@ mod tests {
             assert!(!view.tree_only());
             assert!(view.companion().unwrap().shown);
             std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_companion_focus_round_trips_preserve_contents_until_movement() {
+        use super::super::window::{self, CompanionView};
+        let text = format!(
+            "fn first() {{\n{}\n}}\nfn second() {{}}\n",
+            " // body\n".repeat(60)
+        );
+        for width in [100, 54] {
+            for shown in [false, true] {
+                for exit in [KeyCode::Char('t'), KeyCode::Enter] {
+                    let (mut view, path) = open_ready("source-focus-roundtrip", "rs", &text, None);
+                    view.wait_for_outline();
+                    view.resize(width, 30);
+                    if shown {
+                        key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                        key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+                    }
+                    view.point = 15;
+                    view.top = 8;
+                    let origin = view.current_mark();
+                    let header = view.header_segments(Instant::now());
+                    assert!(!header.is_empty());
+                    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                    window::synchronize_companion(&mut view);
+                    assert_eq!(view.header_segments(Instant::now()), header);
+                    assert_eq!((view.point, view.top), (15, 8));
+                    key(&mut view, exit, KeyModifiers::NONE);
+                    assert_eq!((view.point, view.top), (15, 8));
+                    assert_eq!(view.current_mark(), origin);
+                    key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+                    assert!(view.tree_focused());
+                    key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+                    window::synchronize_companion(&mut view);
+                    assert_eq!(view.point, view.outline[1].line);
+                    key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+                    assert_eq!((view.point, view.top), (15, 8));
+                    std::fs::remove_file(path).unwrap();
+                }
+            }
         }
     }
 

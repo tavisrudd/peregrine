@@ -1568,14 +1568,6 @@ impl App {
     }
 
     fn visible_heading(&self, offset: usize) -> bool {
-        if self.tree_only() {
-            return self.tree_cache.as_ref().is_some_and(|tree| {
-                tree.offsets
-                    .iter()
-                    .position(|candidate| *candidate == offset)
-                    .is_some_and(|row| row >= tree.top && row < tree.top + self.viewport_height())
-            });
-        }
         let source_line = self
             .source_line_offsets
             .partition_point(|&start| start <= offset);
@@ -1594,12 +1586,21 @@ impl App {
     }
 
     fn selected_outline_index(&self) -> Option<usize> {
-        let selected_offset = if self.tree_only() {
-            self.tree_cache
-                .as_ref()
-                .and_then(|tree| tree.offsets.get(tree.cursor))
-                .copied()
-        } else if let Some(preview) = &self.viewport_preview {
+        if self.tree_only() {
+            let offset = self
+                .tree_cache
+                .as_ref()?
+                .source_anchor(self.tree_cache.as_ref()?.cursor)?;
+            self.outline
+                .binary_search_by_key(&offset, |item| item.offset)
+                .ok()
+        } else {
+            self.contents_outline_index()
+        }
+    }
+
+    fn contents_outline_index(&self) -> Option<usize> {
+        let selected_offset = if let Some(preview) = &self.viewport_preview {
             preview
                 .source_line()
                 .and_then(|line| self.source_line_offsets.get(line - 1))
@@ -2095,7 +2096,7 @@ impl App {
                 if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
             {
                 let end = tree.range_end;
-                if tree.click(
+                if tree.state.click(
                     mouse.row as usize,
                     TreeViewport {
                         body_start,
@@ -5174,10 +5175,10 @@ impl WithHeader for App {
 }
 
 /// A document's outline for its header: the heading the cursor (or the
-/// tree's selection, or a stand-in's line) is in, and its ancestors.
+/// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
     fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
-        self.selected_outline_index()
+        self.contents_outline_index()
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
@@ -5198,10 +5199,6 @@ impl HeaderOutline for App {
         }
         label.push_str(title);
         (item.offset, item.level)
-    }
-
-    fn header_may_hold(&self) -> bool {
-        !self.tree_only()
     }
 }
 
@@ -15136,6 +15133,71 @@ mod tests {
     }
 
     #[test]
+    fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
+        use super::window::{self, CompanionView};
+        let source = format!(
+            "* First\n{}\n* Second\nsecond body\n",
+            "one two three four five six seven eight nine ten ".repeat(80)
+        );
+        for extension in ["org", "md"] {
+            let path = std::path::PathBuf::from(format!("focus-roundtrip.{extension}"));
+            let raw = if extension == "md" {
+                source.replace("* ", "# ")
+            } else {
+                source.clone()
+            };
+            let document = crate::document::OutlineDocument::from_source(
+                crate::mode::mode_for(&path),
+                &raw,
+                &path,
+            );
+            for width in [100, 54] {
+                for shown in [false, true] {
+                    for exit in [KeyCode::Char('t'), KeyCode::Enter] {
+                        let mut app = App::from_document(&document, &path, width, 30);
+                        if shown {
+                            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                            app.reflow(width, 30);
+                        }
+                        app.cursor = 12;
+                        app.top = 7;
+                        let origin = app.current_mark();
+                        let point = app.cursor;
+                        let top = app.top;
+                        let header = strip_ansi(&app.breadcrumb(40).0);
+                        assert!(!header.is_empty());
+                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        window::synchronize_companion(&mut app);
+                        assert_eq!((app.cursor, app.top), (point, top));
+                        assert_eq!(strip_ansi(&app.breadcrumb(40).0), header);
+                        app.reflow(width, 30);
+                        app.key(KeyEvent::new(exit, KeyModifiers::NONE));
+                        app.reflow(width, 30);
+                        assert_eq!(app.current_mark(), origin, "{width}, {shown}, {exit:?}");
+                        assert_eq!(
+                            (app.cursor, app.top),
+                            (point, top),
+                            "{width}, {shown}, {exit:?}"
+                        );
+                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        assert!(app.tree_focused());
+                        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+                        window::synchronize_companion(&mut app);
+                        assert_ne!(
+                            app.current_mark().map(|mark| mark.source_line),
+                            origin.map(|mark| mark.source_line)
+                        );
+                        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                        app.reflow(width, 30);
+                        assert_eq!(app.current_mark(), origin);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn companion_header_marks_focus_without_changing_selected_line_faces() {
         use super::{
             current_line::cell_background,
@@ -18580,19 +18642,25 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     }
 
     #[test]
-    fn tree_header_recalls_parent_above_the_tree_viewport() {
+    fn contents_header_stays_anchored_to_contents_with_tree_focus() {
         let mut source = String::from("* Root decision\n");
         for index in 0..30 {
-            source.push_str(&format!("** Child {index}\n"));
+            source.push_str(&format!(" Body line {index}\n"));
         }
-        let mut app = App::new(&source, Path::new("x.org"), 80, 12);
-        app.enter_tree();
-        assert!(!app.show_breadcrumb());
-        let tree = app.tree_cache.as_mut().unwrap();
-        tree.cursor = 25;
-        tree.top = 20;
+        source.push_str("* Other decision\n");
+        let mut app = App::new(&source, Path::new("x.org"), 100, 12);
+        app.move_point(20);
         assert!(app.show_breadcrumb());
-        assert!(strip_ansi(&app.breadcrumb(80).0).contains("Root decision"));
+        let before = strip_ansi(&app.breadcrumb(60).0);
+        app.enter_tree();
+        assert!(app.show_breadcrumb());
+        assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
+        // Tree scroll and selection do not determine the contents header.
+        let tree = app.tree_cache.as_mut().unwrap();
+        tree.cursor = 1;
+        tree.top = 1;
+        assert!(app.show_breadcrumb());
+        assert_eq!(strip_ansi(&app.breadcrumb(60).0), before);
     }
 
     #[test]

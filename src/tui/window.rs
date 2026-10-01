@@ -462,7 +462,6 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
         if let Some(companion) = view.companion_mut() {
             companion.shown = true;
             companion.origin = origin;
-            companion.previewed = None;
             companion.accepting = false;
             companion.hide_after_accept = false;
             if let Some(entry) = selected {
@@ -472,6 +471,9 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
                     .min(entry)
                     .max(entry.saturating_sub(height.saturating_sub(1)));
             }
+            // Focusing the tree only selects its row. Contents stays at
+            // the origin until a later selection change requests a preview.
+            companion.previewed = Some(companion.cursor);
             view.set_tree_focus(true);
         }
     } else {
