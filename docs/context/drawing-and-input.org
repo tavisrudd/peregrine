@@ -29,7 +29,7 @@ to anything that adds a per-row or per-frame loop.
   are local. Window bodies, headers, modelines and built-in search panels
   draw through these regions. =RowCanvas= lets the shared tree, current-line,
   syntax and search painters use a full frame or a clipped region.
-- =src/tui/window.rs=: =FrameId=, =WindowId=, =WindowRects= and the
+- [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
   single-window =FrameLayout=. It reserves the frame panel and echo area,
   then returns header/body/modeline and prompt/candidate rectangles without
   allocation. Document/tree bodies keep their existing one-row minimum;

@@ -164,6 +164,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 17:02] [[file-rev:30022dd:notes/C247/index.org][C247]] — Companion and gate evidence in 30022dd; implicit c output rule in 3a2bf2c.
 - [2026-09-30 Wed 17:26] [[file-rev:354186a:notes/C248/index.org][C248]] — Canvas regions and zero-allocation regression landed in the preceding C248 fix commit; retained comparisons and frame checks pass.
 - [2026-09-30 Wed 18:16] [[file-rev:39c69a7:notes/C254/index.org][C254]] — 39c69a7; shared preview gate, viewport-only source demand and shared syntax assets; retained comparisons and terminal checks pass.
+- [2026-09-30 Wed 19:29] [[file-rev:829d995:notes/C249/index.org][C249]] — 829d995: frame rectangles, clipped views and panel geometry; parity and performance gates met.
 * meta
 :PROPERTIES:
 :LANE:     org-view

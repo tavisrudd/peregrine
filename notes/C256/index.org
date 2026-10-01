@@ -20,15 +20,15 @@
 :ADDED:    [2026-09-30 Wed 19:10]
 :END:
 
-The [[file-rev:3576f45:docs/window-and-position-plan-2026-09-28.org][window plan]]
+The [[file-rev:829d995:docs/window-and-position-plan-2026-09-28.org::decision-menu-placement][menu placement decision]]
 records the user's direction: an open bottom menu can request a vertical
 selection window through a command bound in its own minor-mode map. When
 there is insufficient room, grow the current bottom panel if useful and
 space permits, or leave it unchanged. Placement is frame-local and does not
 restart matching, selection, preview or the captured command origin.
 
-C249 introduces prompt and candidate rectangles independent of content
-windows. Extend that geometry policy instead of copying a menu controller.
+[[file-rev:829d995:src/tui/window.rs][Frame layout]] supplies prompt and
+candidate rectangles independent of content windows. Extend that geometry policy instead of copying a menu controller.
 
 * Scope and gate
 :PROPERTIES:

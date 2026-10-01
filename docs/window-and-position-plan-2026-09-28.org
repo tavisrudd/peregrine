@@ -6,7 +6,8 @@
 This is my design proposal for review, not an approved interface or a completed
 interactive feature. The executable, test-only spike is
 =src/tui/window_model_spike.rs=. Its rectangle and frame/window identity types
-are shared with the live single-window layout in =src/tui/window.rs= (C249).
+are shared with the live single-window layout in
+[[file-rev:829d995:src/tui/window.rs][window.rs]] (C249).
 The spike's split, focus and source-position operations remain test-only. User
 direction: a real point within text; Emacs-style horizontal and vertical
 splits, including nesting and resizing; one header and modeline per window;

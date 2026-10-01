@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C249
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C25 plan (notes/C25/report--side-by-side-plan.org), user OK 2026-09-30
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-09-30 Wed 19:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f531-63ad-7453-9af5-2aa15cf35cc4
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-09-30 Wed 19:29]
+  Note: 829d995: frame rectangles, clipped views and panel geometry; parity and performance gates met.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f531-63ad-7453-9af5-2aa15cf35cc4
   Model: gpt-6.1-sol
@@ -78,8 +84,8 @@ full canvases and regions. The spike imports the live rectangle and identity
 types. Viewports read the body rectangle, and body fitting retains frame
 height only as menu-capacity metadata.
 
-The future vertical selection menu request is recorded under
-=decision-menu-placement= in the window plan and on
+The future vertical selection menu request is recorded in
+[[file-rev:829d995:docs/window-and-position-plan-2026-09-28.org::decision-menu-placement][the menu placement decision]] and on
 [[id:org:01a0f53a-1e43-7873-85aa-7ff0ca94a88c][the adaptive menu card]].
 The prompt/candidate rectangles are independent of content windows; a future
 minor-mode command changes the placement request without changing the menu's
