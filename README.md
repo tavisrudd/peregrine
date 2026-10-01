@@ -712,7 +712,9 @@ even if the background listing lands in between. The selection is previewed as
 soon as there is one, so plain `ov` shows the first file when the listing
 arrives. A preview appears only once its rows are coloured, keeping the
 previous one until then, and once a held key stops only the file it stopped on
-is shown.
+is shown. Source previews highlight only the visible rows and pause lookahead
+and background full-file highlighting until the picker closes. Syntax context
+before a distant location may still need to be parsed.
 
 Previews of a location (`x b`, `r`, `g m`) highlight the previewed line; `x f`
 previews a file in general and does not. When a query matches nothing, the

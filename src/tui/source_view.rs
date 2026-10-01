@@ -609,6 +609,10 @@ struct Request {
     /// Chunks the view needs, most urgent first. A newer request replaces
     /// the worker's queue.
     chunks: Vec<usize>,
+    /// Exact row offsets per chunk for a viewport-only request. None uses
+    /// complete chunks and permits the normal background pass.
+    visible: Option<Vec<Vec<usize>>>,
+    full_pass: bool,
     /// The syntax colours to highlight them in. A change starts the full
     /// pass again in the new colours.
     syntax_theme: Option<SyntaxTheme>,
@@ -621,6 +625,7 @@ enum HighlightResult {
     /// receives in its current colours.
     Chunk {
         chunk: usize,
+        visible: Option<Vec<usize>>,
         rows: Result<Vec<String>, String>,
         typed: Option<SyntaxChunk>,
         syntax_theme: Option<SyntaxTheme>,
@@ -642,6 +647,7 @@ struct WorkerSetup {
     total: usize,
     delta_rows: Option<Arc<Vec<String>>>,
     full_eligible: bool,
+    viewport_only: bool,
     typed_eligible: bool,
     /// The bat syntax the mode names, if bat should not pick it from the
     /// path.
@@ -649,6 +655,11 @@ struct WorkerSetup {
     /// The syntax colours the view shows: the active theme's when the view
     /// was made or last restyled.
     syntax_theme: Option<SyntaxTheme>,
+}
+
+struct HighlightWork {
+    chunk: usize,
+    visible: Option<Vec<usize>>,
 }
 
 /// The background highlight loop. Assets load once; syntect state is kept
@@ -683,6 +694,7 @@ fn highlight_worker(
         total,
         delta_rows,
         full_eligible,
+        mut viewport_only,
         typed_eligible,
         syntax,
         mut syntax_theme,
@@ -694,7 +706,9 @@ fn highlight_worker(
             while let Ok(newer) = requests.try_recv() {
                 request = newer;
             }
+            let mut visible = request.visible.map(Vec::into_iter);
             for chunk in request.chunks {
+                let visible = visible.as_mut().and_then(Iterator::next);
                 let rows = rows
                     .iter()
                     .skip(chunk * CHUNK)
@@ -703,6 +717,7 @@ fn highlight_worker(
                     .collect();
                 let message = HighlightResult::Chunk {
                     chunk,
+                    visible,
                     rows: Ok(rows),
                     typed: None,
                     syntax_theme: request.syntax_theme,
@@ -724,10 +739,11 @@ fn highlight_worker(
         Err(error) => Err(error.clone()),
     };
     let mut broken = highlighter.as_ref().err().cloned();
-    let mut queue: Vec<usize> = Vec::new();
+    let mut queue: Vec<HighlightWork> = Vec::new();
     // Next chunk the full pass emits; `chunk_count` once it has finished.
-    let mut full_next = if full_eligible { 0 } else { chunk_count };
-    let mut full_reported = !full_eligible;
+    let mut pass_enabled = full_eligible && !viewport_only;
+    let mut full_next = if pass_enabled { 0 } else { chunk_count };
+    let mut full_reported = !pass_enabled;
     loop {
         let message = if queue.is_empty() && full_reported {
             match requests.recv() {
@@ -751,11 +767,27 @@ fn highlight_worker(
                 if let (Ok(assets), Ok(active)) = (&assets, &mut highlighter) {
                     active.retheme(assets.theme(syntax_theme));
                 }
-                full_next = if full_eligible { 0 } else { chunk_count };
-                full_reported = !full_eligible;
+                full_next = if pass_enabled { 0 } else { chunk_count };
+                full_reported = !pass_enabled;
             }
-            queue = request.chunks;
-            queue.retain(|chunk| *chunk < chunk_count);
+            let changed_scope =
+                viewport_only != request.visible.is_some() || pass_enabled != request.full_pass;
+            viewport_only = request.visible.is_some();
+            pass_enabled = full_eligible && request.full_pass && !viewport_only;
+            if changed_scope {
+                full_next = if pass_enabled { 0 } else { chunk_count };
+                full_reported = !pass_enabled;
+            }
+            let mut visible = request.visible.map(Vec::into_iter);
+            queue = request
+                .chunks
+                .into_iter()
+                .map(|chunk| HighlightWork {
+                    chunk,
+                    visible: visible.as_mut().and_then(Iterator::next),
+                })
+                .collect();
+            queue.retain(|work| work.chunk < chunk_count);
             queue.reverse();
             continue;
         }
@@ -763,9 +795,10 @@ fn highlight_worker(
             // No highlighter: answer every request with an error so the view
             // falls back to plain rows, and report the full pass as failed.
             let error = broken.clone().unwrap_or_default();
-            for chunk in queue.drain(..).rev() {
+            for work in queue.drain(..).rev() {
                 let message = HighlightResult::Chunk {
-                    chunk,
+                    chunk: work.chunk,
+                    visible: work.visible,
                     rows: Err(error.clone()),
                     typed: None,
                     syntax_theme,
@@ -784,17 +817,27 @@ fn highlight_worker(
         // one chunk of progress toward the nearest queued chunk, else one
         // chunk of the full pass.
         let reachable = active.reachable();
-        let (chunk, emit, from_queue) =
-            if let Some(position) = queue.iter().rposition(|chunk| *chunk < reachable) {
+        let (work, emit, from_queue) =
+            if let Some(position) = queue.iter().rposition(|work| work.chunk < reachable) {
                 (queue.remove(position), true, true)
             } else if !queue.is_empty() {
                 (
-                    reachable - 1,
-                    full_eligible && full_next == reachable - 1,
+                    HighlightWork {
+                        chunk: reachable - 1,
+                        visible: None,
+                    },
+                    pass_enabled && full_next == reachable - 1,
                     false,
                 )
             } else if full_next < chunk_count {
-                (full_next.min(reachable - 1), true, false)
+                (
+                    HighlightWork {
+                        chunk: full_next.min(reachable - 1),
+                        visible: None,
+                    },
+                    true,
+                    false,
+                )
             } else {
                 if !full_reported {
                     full_reported = true;
@@ -811,11 +854,15 @@ fn highlight_worker(
                 }
                 continue;
             };
+        let chunk = work.chunk;
         let outcome = if let Some(error) = &broken {
             Err(error.clone())
         } else {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                active.highlight(chunk, emit, typed_eligible)
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &work.visible {
+                Some(offsets) => active
+                    .highlight_visible(chunk, offsets, typed_eligible)
+                    .map(Some),
+                None => active.highlight(chunk, emit, typed_eligible),
             }))
             .unwrap_or_else(|_| Err("Syntax highlighting failed; showing plain text".to_owned()))
         };
@@ -825,6 +872,7 @@ fn highlight_worker(
         let message = match outcome {
             Ok(Some(highlighted)) => HighlightResult::Chunk {
                 chunk,
+                visible: work.visible,
                 rows: Ok(highlighted.rows),
                 typed: highlighted.typed,
                 syntax_theme,
@@ -839,7 +887,8 @@ fn highlight_worker(
                     // turn), and never retry this chunk.
                     for waiting in queue.drain(..).rev() {
                         let message = HighlightResult::Chunk {
-                            chunk: waiting,
+                            chunk: waiting.chunk,
+                            visible: waiting.visible,
                             rows: Err(error.clone()),
                             typed: None,
                             syntax_theme,
@@ -855,6 +904,7 @@ fn highlight_worker(
                 }
                 HighlightResult::Chunk {
                     chunk,
+                    visible: work.visible,
                     rows: Err(error),
                     typed: None,
                     syntax_theme,
@@ -959,6 +1009,9 @@ pub(super) struct SourceView {
     mode: SourceMode,
     tree_visible: bool,
     cache: HashMap<usize, Vec<String>>,
+    /// Ready row offsets of partially highlighted preview chunks. A missing
+    /// entry means that every row of the cached chunk is ready.
+    partial: HashMap<usize, [bool; CHUNK]>,
     typed_cache: HashMap<usize, SyntaxChunk>,
     pending: HashSet<usize>,
     request: mpsc::Sender<Request>,
@@ -1142,6 +1195,7 @@ impl SourceView {
         self.result = mpsc::channel().1;
         self.highlighting = false;
         self.cache = HashMap::new();
+        self.partial.clear();
         self.typed_cache = HashMap::new();
         self.pending = HashSet::new();
         self.comment_links = HashMap::new();
@@ -1200,6 +1254,7 @@ impl SourceView {
             return false;
         }
         self.cache.clear();
+        self.partial.clear();
         self.typed_cache.clear();
         self.pending.clear();
         self.results_backlog = false;
@@ -1323,6 +1378,18 @@ impl SourceView {
         width: usize,
         height: usize,
     ) -> io::Result<Self> {
+        Self::open_in_window(link, major_mode, width, height, None)
+    }
+
+    /// Open a provider for a window's geometry and optional picker panel.
+    /// Configure the initial demand before any highlight worker starts.
+    pub(super) fn open_in_window(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+    ) -> io::Result<Self> {
         let loaded = load_buffer_text(link, major_mode, width)?;
         let (mut bytes, delta_rows) = (loaded.plain, loaded.styled.map(Arc::new));
         crate::input_safety::sanitize_bytes(&mut bytes);
@@ -1413,6 +1480,7 @@ impl SourceView {
             total,
             delta_rows,
             full_eligible,
+            viewport_only: picker.is_some(),
             typed_eligible,
             syntax: major_mode.highlight().syntax(),
             syntax_theme: faces::settings().syntax_theme,
@@ -1442,10 +1510,11 @@ impl SourceView {
             link_flash: None,
             landing_target: link.search.clone(),
             jump_awaiting_outline: None,
-            external_picker_rows: None,
+            external_picker_rows: picker.map(|picker| picker.rows),
             mode: SourceMode::Source,
             tree_visible: false,
             cache: HashMap::new(),
+            partial: HashMap::new(),
             typed_cache: HashMap::new(),
             pending: HashSet::new(),
             request: request_tx,
@@ -1460,7 +1529,7 @@ impl SourceView {
             results_backlog: false,
             #[cfg(test)]
             full_eligible,
-            full_pending: full_eligible,
+            full_pending: full_eligible && picker.is_none(),
             fully_cached: false,
             outline: Vec::new(),
             outline_parents: Vec::new(),
@@ -1487,6 +1556,7 @@ impl SourceView {
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
         }
+        view.current_line_highlight.set_picker(picker);
         view.request_visible();
         Ok(view)
     }
@@ -2284,39 +2354,80 @@ impl SourceView {
         }
     }
 
+    fn row_styled(&self, line: usize) -> bool {
+        let index = line - 1;
+        let chunk = index / CHUNK;
+        let offset = index % CHUNK;
+        self.cache
+            .get(&chunk)
+            .is_some_and(|rows| rows.get(offset).is_some())
+            && self.partial.get(&chunk).is_none_or(|ready| ready[offset])
+    }
+
+    fn chunk_styled(&self, chunk: usize) -> bool {
+        self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk)
+    }
+
     fn request_visible(&mut self) {
-        if self.total == 0 {
+        let viewport_only = self.previewing();
+        let scope_changed = self.worker_setup.viewport_only != viewport_only;
+        self.worker_setup.viewport_only = viewport_only;
+        if self.total == 0 || self.visible.line_at(self.top).is_none() {
             return;
         }
-        if self.visible.line_at(self.top).is_none() {
-            return;
-        }
-        // Allocates only when a chunk is missing: `needed` stays empty (and
-        // unallocated) while every row on and near the screen is cached.
         let mut needed: Vec<usize> = Vec::new();
+        let mut visible = viewport_only.then(Vec::<Vec<usize>>::new);
         let end = (self.top + self.viewport()).min(self.visible.len);
-        let prefetch = self.viewport().clamp(8, 32);
-        let nearby = self.top.saturating_sub(prefetch)..self.top;
-        let ahead = end..(end + prefetch).min(self.visible.len);
-        for row in (self.top..end).chain(ahead).chain(nearby.rev()) {
-            if let Some(line) = self.visible.line_at(row) {
-                let chunk = (line - 1) / CHUNK;
-                if !self.cache.contains_key(&chunk) && !needed.contains(&chunk) {
+        if let Some(offsets) = &mut visible {
+            // Demand only visible, missing rows. Group them by chunk for one
+            // result per request; folded-out rows are not emitted.
+            for row in self.top..end {
+                if let Some(line) = self.visible.line_at(row) {
+                    if self.row_styled(line) {
+                        continue;
+                    }
+                    let index = line - 1;
+                    let chunk = index / CHUNK;
+                    let slot = match needed.iter().position(|needed| *needed == chunk) {
+                        Some(slot) => slot,
+                        None => {
+                            needed.push(chunk);
+                            offsets.push(Vec::new());
+                            needed.len() - 1
+                        }
+                    };
+                    offsets[slot].push(index % CHUNK);
+                }
+            }
+        } else {
+            let prefetch = self.viewport().clamp(8, 32);
+            let nearby = self.top.saturating_sub(prefetch)..self.top;
+            let ahead = end..(end + prefetch).min(self.visible.len);
+            for row in (self.top..end).chain(ahead).chain(nearby.rev()) {
+                if let Some(line) = self.visible.line_at(row) {
+                    let chunk = (line - 1) / CHUNK;
+                    if !self.chunk_styled(chunk) && !needed.contains(&chunk) {
+                        needed.push(chunk);
+                    }
+                }
+            }
+            for chunk in self.visible_mark_chunks() {
+                if !self.chunk_styled(chunk) && !needed.contains(&chunk) {
                     needed.push(chunk);
                 }
             }
         }
-        for chunk in self.visible_mark_chunks() {
-            if !self.cache.contains_key(&chunk) && !needed.contains(&chunk) {
-                needed.push(chunk);
-            }
-        }
-        if needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)) {
+        if !scope_changed
+            && (needed.is_empty() || needed.iter().all(|chunk| self.pending.contains(chunk)))
+        {
             return;
         }
         self.pending = needed.iter().copied().collect();
+        self.full_pending = self.worker_setup.full_eligible && !viewport_only && !self.fully_cached;
         let _ = self.request.send(Request {
             chunks: needed,
+            visible,
+            full_pass: self.full_pending,
             syntax_theme: self.worker_setup.syntax_theme,
         });
     }
@@ -2329,7 +2440,7 @@ impl SourceView {
         (self.top..end).all(|row| {
             self.visible
                 .line_at(row)
-                .is_none_or(|line| self.cache.contains_key(&((line - 1) / CHUNK)))
+                .is_none_or(|line| self.row_styled(line))
         })
     }
 
@@ -2416,6 +2527,7 @@ impl SourceView {
                             let last = (first + CHUNK).min(self.total + 1);
                             let rows = (first..last).map(|line| self.source_line(line)).collect();
                             self.cache.insert(chunk, rows);
+                            self.partial.remove(&chunk);
                         }
                         changed = true;
                     }
@@ -2429,7 +2541,10 @@ impl SourceView {
                     }
                     self.full_pending = false;
                     match result {
-                        Ok(()) if self.cache.len() == self.total.div_ceil(CHUNK) => {
+                        Ok(())
+                            if self.cache.len() == self.total.div_ceil(CHUNK)
+                                && self.partial.is_empty() =>
+                        {
                             self.pending.clear();
                             self.fully_cached = true;
                         }
@@ -2449,6 +2564,7 @@ impl SourceView {
                 // new file or revision gets a new view and a new channel.
                 HighlightResult::Chunk {
                     chunk,
+                    visible,
                     rows,
                     typed,
                     syntax_theme,
@@ -2458,16 +2574,35 @@ impl SourceView {
                         continue;
                     }
                     let requested = self.pending.remove(&chunk);
+                    let mut visible = visible;
                     let rows = match rows {
                         Ok(rows) => rows,
                         Err(error) => {
                             self.error = Some(error);
+                            visible = None;
                             let first = chunk * CHUNK + 1;
                             let last = (first + CHUNK).min(self.total + 1);
                             (first..last).map(|line| self.source_line(line)).collect()
                         }
                     };
-                    self.cache.insert(chunk, rows);
+                    if let Some(offsets) = visible {
+                        let complete =
+                            self.cache.contains_key(&chunk) && !self.partial.contains_key(&chunk);
+                        let ready = self.partial.entry(chunk).or_insert([complete; CHUNK]);
+                        let cached = self
+                            .cache
+                            .entry(chunk)
+                            .or_insert_with(|| vec![String::new(); rows.len()]);
+                        for (index, row) in rows.into_iter().enumerate() {
+                            if offsets.binary_search(&index).is_ok() {
+                                cached[index] = row;
+                                ready[index] = true;
+                            }
+                        }
+                    } else {
+                        self.cache.insert(chunk, rows);
+                        self.partial.remove(&chunk);
+                    }
                     match typed {
                         Some(typed) => self.typed_cache.insert(chunk, typed),
                         None => self.typed_cache.remove(&chunk),
@@ -2501,6 +2636,8 @@ impl SourceView {
                     || mark_chunks.contains(chunk)
             });
             self.typed_cache
+                .retain(|chunk, _| self.cache.contains_key(chunk));
+            self.partial
                 .retain(|chunk, _| self.cache.contains_key(chunk));
         }
         changed
@@ -3104,7 +3241,11 @@ impl SourceView {
             }
             let chunk = index / CHUNK;
             let offset = index % CHUNK;
-            let line = self.cache.get(&chunk).and_then(|rows| rows.get(offset));
+            let line = self
+                .cache
+                .get(&chunk)
+                .and_then(|rows| rows.get(offset))
+                .filter(|_| self.partial.get(&chunk).is_none_or(|ready| ready[offset]));
             let syntax = self
                 .typed_cache
                 .get(&chunk)
@@ -3745,6 +3886,130 @@ mod tests {
     }
 
     #[test]
+    fn preview_worker_emits_only_requested_rows_and_no_idle_full_pass() {
+        let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        let (request_tx, request_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let setup = WorkerSetup {
+            source: Arc::new(source.into_bytes()),
+            path: PathBuf::from("many.rs"),
+            total: 1000,
+            delta_rows: None,
+            full_eligible: true,
+            viewport_only: true,
+            typed_eligible: true,
+            syntax: None,
+            syntax_theme: None,
+        };
+        let offsets: Vec<_> = (0..12).collect();
+        request_tx
+            .send(Request {
+                chunks: vec![0],
+                visible: Some(vec![offsets.clone()]),
+                full_pass: false,
+                syntax_theme: None,
+            })
+            .unwrap();
+        let worker = thread::spawn(move || highlight_worker(setup, request_rx, result_tx));
+        match result_rx.recv_timeout(Duration::from_secs(10)).unwrap() {
+            HighlightResult::Chunk {
+                chunk,
+                visible,
+                rows,
+                typed,
+                ..
+            } => {
+                assert_eq!(chunk, 0);
+                assert_eq!(visible, Some(offsets));
+                let rows = rows.unwrap();
+                assert!(rows[..12].iter().all(|row| !row.is_empty()));
+                assert!(rows[12..].iter().all(String::is_empty));
+                assert!(typed.unwrap().row(12).is_none());
+            }
+            _ => panic!("a preview started a full pass"),
+        }
+        drop(request_tx);
+        worker.join().unwrap();
+        assert_eq!(
+            result_rx.into_iter().count(),
+            0,
+            "unexpected offscreen work"
+        );
+    }
+
+    #[test]
+    fn preview_partial_cache_expands_and_acceptance_restores_full_highlighting() {
+        use buffer::{PickerPanel, StyledRows};
+        let source: String = (0..400).map(|i| format!("fn item{i}() {{}}\n")).collect();
+        let path =
+            std::env::temp_dir().join(format!("ov-preview-demand-{}.rs", std::process::id()));
+        fs::write(&path, &source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::open_in_window(
+            &link,
+            crate::mode::mode_for(&path),
+            100,
+            30,
+            Some(buffer::PickerRows {
+                rows: 15,
+                current_line: false,
+            }),
+        )
+        .unwrap();
+        view.wait_until("preview rows", |view| view.first_viewport_ready());
+        let height = view.viewport();
+        assert!(!view.full_pending);
+        assert!(!view.fully_cached);
+        assert_eq!(view.cache.len(), 1);
+        assert_eq!(
+            view.partial[&0].iter().filter(|ready| **ready).count(),
+            height
+        );
+        assert!(!view.row_styled(height + 1));
+        view.set_picker(Some(buffer::PickerRows {
+            rows: 10,
+            current_line: false,
+        }));
+        view.wait_until("expanded preview rows", |view| view.first_viewport_ready());
+        assert_eq!(
+            view.partial[&0].iter().filter(|ready| **ready).count(),
+            view.viewport()
+        );
+        assert!(view.visible_rows_styled());
+        let mut frame = Canvas::new(100, 30);
+        view.draw(&mut frame).unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..10 {
+                assert!(view.visible_rows_styled());
+                view.draw(&mut frame).unwrap();
+            }
+        });
+        assert_eq!(allocations, 0, "warm preview redraw allocated");
+        view.set_picker(None);
+        view.wait_until("accepted full cache", |view| view.fully_cached);
+        assert!(view.partial.is_empty());
+        assert!(view.row_styled(400));
+        view.suspend_highlighting();
+        view.set_picker(Some(buffer::PickerRows {
+            rows: 15,
+            current_line: false,
+        }));
+        view.resume_highlighting();
+        view.wait_until("buried preview rows", |view| view.first_viewport_ready());
+        assert!(!view.full_pending);
+        assert_eq!(
+            view.partial[&0].iter().filter(|ready| **ready).count(),
+            view.viewport()
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn a_failed_full_pass_reports_once_and_goes_quiet() {
         let source: String = (0..1000).map(|i| format!("fn f{i}() {{}}\n")).collect();
         let (request_tx, request_rx) = mpsc::channel();
@@ -3755,6 +4020,7 @@ mod tests {
             total: 1000,
             delta_rows: None,
             full_eligible: true,
+            viewport_only: false,
             typed_eligible: true,
             syntax: None,
             syntax_theme: None,
@@ -3762,6 +4028,8 @@ mod tests {
         request_tx
             .send(Request {
                 chunks: vec![0],
+                visible: None,
+                full_pass: true,
                 syntax_theme: None,
             })
             .unwrap();
@@ -3784,6 +4052,8 @@ mod tests {
         request_tx
             .send(Request {
                 chunks: vec![6, 1],
+                visible: None,
+                full_pass: true,
                 syntax_theme: None,
             })
             .unwrap();
@@ -3844,6 +4114,7 @@ mod tests {
         for chunk in 0..MAX_RESULTS_PER_POLL * 2 + 1 {
             tx.send(HighlightResult::Chunk {
                 chunk,
+                visible: None,
                 rows: Ok(vec![String::new()]),
                 typed: None,
                 syntax_theme: None,
@@ -3873,6 +4144,7 @@ mod tests {
             total: 1000,
             delta_rows: None,
             full_eligible: true,
+            viewport_only: false,
             typed_eligible: true,
             syntax: None,
             syntax_theme: None,
@@ -3880,6 +4152,8 @@ mod tests {
         request_tx
             .send(Request {
                 chunks: vec![6],
+                visible: None,
+                full_pass: true,
                 syntax_theme: None,
             })
             .unwrap();
@@ -4011,6 +4285,7 @@ mod tests {
         for (rows, syntax_theme) in [("old colours", None), ("new colours", nord)] {
             tx.send(HighlightResult::Chunk {
                 chunk: 0,
+                visible: None,
                 rows: Ok(vec![rows.to_owned()]),
                 typed: None,
                 syntax_theme,
@@ -4045,6 +4320,7 @@ mod tests {
         view.pending.clear();
         tx.send(HighlightResult::Chunk {
             chunk: 5,
+            visible: None,
             rows: Ok(vec!["\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()]),
             typed: None,
             syntax_theme: None,
@@ -4073,6 +4349,7 @@ mod tests {
         view.pending.insert(0);
         tx.send(HighlightResult::Chunk {
             chunk: 0,
+            visible: None,
             rows: Err("Syntax highlighting failed".to_owned()),
             typed: None,
             syntax_theme: None,

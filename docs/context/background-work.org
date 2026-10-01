@@ -77,7 +77,12 @@ a frame wait for a result.
   whose bytes, indent, width and faces are unchanged (=CodeHighlightCache::moved=),
   so folding a heading, a drawer or another block does not highlight the
   blocks that only moved again. A worker highlights its whole block before returning any row, so
-  a very long block holds the frame for all of it.
+  a very long block holds the frame for all of it. Picker previews do not
+  prefetch offscreen blocks; visible-first results inside a requested block
+  remain [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. Source previews emit only requested
+  viewport rows and pause the normal source worker's idle full pass until
+  the picker closes. Their readiness hold belongs to the generic preview
+  pipeline, after loading returns the provider.
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,

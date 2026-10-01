@@ -7,7 +7,11 @@
 //! exact form bat's printer uses (no wrapping, no decorations), and typed rows
 //! come from the same regions, so the two displays cannot disagree.
 
-use std::{fmt::Write as _, path::Path};
+use std::{
+    fmt::Write as _,
+    path::Path,
+    sync::{Mutex, OnceLock},
+};
 
 use bat::{assets::HighlightingAssets, SyntaxMapping};
 use syntect::{
@@ -30,22 +34,37 @@ pub(super) struct HighlightedChunk {
     pub(super) typed: Option<SyntaxChunk>,
 }
 
-/// Owns the loaded assets for the lifetime of a worker. Build the per-file
-/// [`ChunkHighlighter`] from it with [`Assets::highlighter`].
+/// Immutable grammars and default colours shared by source workers. Bat's
+/// lazy asset wrapper is not Sync, so only its path-mapping lookup is locked;
+/// parsing uses the shared, thread-safe SyntaxSet without that lock.
+struct SharedAssets {
+    syntax_set: SyntaxSet,
+    default_theme: Theme,
+    mappings: Mutex<HighlightingAssets>,
+}
+
 pub(super) struct Assets {
-    assets: HighlightingAssets,
+    shared: &'static SharedAssets,
 }
 
 impl Assets {
     pub(super) fn load() -> Self {
+        static ASSETS: OnceLock<SharedAssets> = OnceLock::new();
         Self {
-            assets: HighlightingAssets::from_binary(),
+            shared: ASSETS.get_or_init(|| {
+                let assets = HighlightingAssets::from_binary();
+                SharedAssets {
+                    syntax_set: assets.get_syntax_set().expect("bat syntax assets").clone(),
+                    default_theme: assets.get_theme("").clone(),
+                    mappings: Mutex::new(assets),
+                }
+            }),
         }
     }
 
     /// The colours of `syntax`, else bat's default theme.
     pub(super) fn theme(&self, syntax: Option<SyntaxTheme>) -> &Theme {
-        syntax.map_or_else(|| self.assets.get_theme(""), |syntax| syntax.theme())
+        syntax.map_or(&self.shared.default_theme, SyntaxTheme::theme)
     }
 
     /// Choose the syntax the way bat does for a named input: path mappings,
@@ -59,16 +78,20 @@ impl Assets {
         language: Option<&str>,
         syntax: Option<SyntaxTheme>,
     ) -> Result<ChunkHighlighter<'a>, String> {
-        let syntax_set = self.assets.get_syntax_set().map_err(|e| e.to_string())?;
+        let syntax_set = &self.shared.syntax_set;
         let found = if let Some(language) = language {
             syntax_set.find_syntax_by_token(language)
         } else {
             let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-            match self
-                .assets
+            let detected = self
+                .shared
+                .mappings
+                .lock()
+                .map_err(|_| "Syntax asset lookup failed".to_owned())?
                 .get_syntax_for_path(&absolute, &SyntaxMapping::default())
-            {
-                Ok(found) => Some(found.syntax),
+                .map(|found| found.syntax.name.clone());
+            match detected {
+                Ok(name) => syntax_set.find_syntax_by_name(&name),
                 Err(bat::error::Error::UndetectedSyntax(_)) => {
                     let first = source
                         .split_inclusive(|byte| *byte == b'\n')
@@ -114,7 +137,7 @@ pub(super) struct ChunkHighlighter<'a> {
     stride: usize,
     /// Chunks parsed from the top so far.
     parsed: usize,
-    /// The state at the start of chunk `.0`, where the last call stopped, so
+    /// The state at source line `.0`, where the last call stopped, so
     /// consecutive chunks never go back to a checkpoint.
     cursor: Option<(usize, ParseState, HighlightState)>,
     /// Lines run through the parser so far, for tests of the checkpoints.
@@ -201,18 +224,14 @@ impl<'a> ChunkHighlighter<'a> {
         (self.parsed + 1).min(self.chunk_count().max(1))
     }
 
-    /// Parse one chunk from `parse`/`state`, calling `each` with every line's
-    /// regions.
-    fn run_chunk(
+    fn run_rows(
         &mut self,
-        chunk: usize,
+        rows: std::ops::Range<usize>,
         parse: &mut ParseState,
         state: &mut HighlightState,
         mut each: impl FnMut(&str, &[(Style, &str)], bool),
     ) -> Result<(), String> {
-        let first = chunk * self.chunk;
-        let last = (first + self.chunk).min(self.line_starts.len());
-        for index in first..last {
+        for index in rows {
             let line = self.line(index);
             let too_long = line.len() > LONG_LINE;
             let for_highlighting = if too_long { "\n" } else { &line };
@@ -228,16 +247,90 @@ impl<'a> ChunkHighlighter<'a> {
                 }
             }
             each(&line, &regions, too_long);
-        }
-        let next = chunk + 1;
-        self.parsed = self.parsed.max(next);
-        if next.is_multiple_of(self.stride)
-            && next / self.stride == self.checkpoints.len()
-            && next < self.chunk_count()
-        {
-            self.checkpoints.push((parse.clone(), state.clone()));
+            let next = index + 1;
+            let complete = if next == self.line_starts.len() {
+                next.div_ceil(self.chunk)
+            } else {
+                next / self.chunk
+            };
+            self.parsed = self.parsed.max(complete);
+            if next.is_multiple_of(self.chunk) {
+                let chunk = next / self.chunk;
+                if chunk.is_multiple_of(self.stride)
+                    && chunk / self.stride == self.checkpoints.len()
+                    && chunk < self.chunk_count()
+                {
+                    self.checkpoints.push((parse.clone(), state.clone()));
+                }
+            }
         }
         Ok(())
+    }
+
+    fn state_at(&mut self, first: usize) -> Result<(ParseState, HighlightState), String> {
+        let saved = (first / self.chunk / self.stride).min(self.checkpoints.len() - 1);
+        let checkpoint = saved * self.stride * self.chunk;
+        let (at, mut parse, mut state) = match self.cursor.take() {
+            Some((at, parse, state)) if checkpoint <= at && at <= first => (at, parse, state),
+            _ => {
+                let (parse, state) = self.checkpoints[saved].clone();
+                (checkpoint, parse, state)
+            }
+        };
+        self.run_rows(at..first, &mut parse, &mut state, |_, _, _| {})?;
+        Ok((parse, state))
+    }
+
+    /// Emit only the requested offsets of one chunk. Parsing stops after
+    /// its last visible row, and the exact parse state survives for the next
+    /// request. Earlier context is parsed only when required by the syntax.
+    pub(super) fn highlight_visible(
+        &mut self,
+        chunk: usize,
+        offsets: &[usize],
+        typed: bool,
+    ) -> Result<HighlightedChunk, String> {
+        let first = chunk * self.chunk;
+        let count = self.chunk.min(self.line_starts.len().saturating_sub(first));
+        let mut output = vec![String::new(); count];
+        let mut typed = typed.then(|| TypedChunkBuilder::new(count));
+        let Some(&start) = offsets.first() else {
+            return Ok(HighlightedChunk {
+                rows: output,
+                typed: typed.map(TypedChunkBuilder::finish),
+            });
+        };
+        let end = offsets.last().copied().unwrap() + 1;
+        let (mut parse, mut state) = self.state_at(first + start)?;
+        if let Some(typed) = &mut typed {
+            for _ in 0..start {
+                typed.skip_row();
+            }
+        }
+        let mut wanted = offsets.iter().copied().peekable();
+        let mut offset = start;
+        self.run_rows(
+            first + start..first + end,
+            &mut parse,
+            &mut state,
+            |line, regions, too_long| {
+                if wanted.peek() == Some(&offset) {
+                    wanted.next();
+                    output[offset] = bat_row(regions);
+                    if let Some(typed) = &mut typed {
+                        typed.push_line(line, regions, too_long);
+                    }
+                } else if let Some(typed) = &mut typed {
+                    typed.skip_row();
+                }
+                offset += 1;
+            },
+        )?;
+        self.cursor = Some((first + end, parse, state));
+        Ok(HighlightedChunk {
+            rows: output,
+            typed: typed.map(TypedChunkBuilder::finish),
+        })
     }
 
     fn line(&self, index: usize) -> std::borrow::Cow<'a, str> {
@@ -272,30 +365,33 @@ impl<'a> ChunkHighlighter<'a> {
         if chunk >= self.reachable() {
             return Err(format!("syntax chunk {chunk} is not reachable yet"));
         }
-        let (mut parse, mut state) = match self.cursor.take() {
-            Some((at, parse, state)) if at == chunk => (parse, state),
-            _ => {
-                let saved = (chunk / self.stride).min(self.checkpoints.len() - 1);
-                let (mut parse, mut state) = self.checkpoints[saved].clone();
-                for skipped in saved * self.stride..chunk {
-                    self.run_chunk(skipped, &mut parse, &mut state, |_, _, _| {})?;
-                }
-                (parse, state)
-            }
-        };
         let first = chunk * self.chunk;
         let last = (first + self.chunk).min(self.line_starts.len());
+        // Context-only progress continues a partially parsed chunk rather
+        // than reparsing the viewport prefix it already consumed.
+        let start = self
+            .cursor
+            .as_ref()
+            .map(|(at, _, _)| *at)
+            .filter(|at| !rows && first <= *at && *at < last)
+            .unwrap_or(first);
+        let (mut parse, mut state) = self.state_at(start)?;
         let mut output = rows.then(|| Vec::with_capacity(last - first));
         let mut typed = (rows && typed).then(|| TypedChunkBuilder::new(last - first));
-        self.run_chunk(chunk, &mut parse, &mut state, |line, regions, too_long| {
-            if let Some(output) = &mut output {
-                output.push(bat_row(regions));
-            }
-            if let Some(typed) = &mut typed {
-                typed.push_line(line, regions, too_long);
-            }
-        })?;
-        self.cursor = Some((chunk + 1, parse, state));
+        self.run_rows(
+            start..last,
+            &mut parse,
+            &mut state,
+            |line, regions, too_long| {
+                if let Some(output) = &mut output {
+                    output.push(bat_row(regions));
+                }
+                if let Some(typed) = &mut typed {
+                    typed.push_line(line, regions, too_long);
+                }
+            },
+        )?;
+        self.cursor = Some((last, parse, state));
         Ok(output.map(|rows| HighlightedChunk {
             rows,
             typed: typed.map(TypedChunkBuilder::finish),
@@ -443,6 +539,84 @@ mod tests {
             }
         }
         chunks.into_iter().flatten().flatten().collect()
+    }
+
+    #[test]
+    fn partial_context_progress_uses_the_nearest_saved_state() {
+        let source: String = (0..1200).map(|i| format!("fn f{i}() {{}}\n")).collect();
+        let assets = Assets::load();
+        let mut highlighter = assets
+            .highlighter(source.as_bytes(), Path::new("x.rs"), None, None)
+            .unwrap();
+        highlighter.highlight_visible(0, &[0, 1, 2], true).unwrap();
+        highlighter.highlight(0, false, false).unwrap();
+        assert_eq!(highlighter.parsed_lines, super::super::CHUNK);
+        highlighter.highlight_visible(1, &[2, 3], true).unwrap();
+        assert_eq!(highlighter.parsed_lines, super::super::CHUNK + 4);
+        for chunk in 1..7 {
+            highlighter.highlight(chunk, false, false).unwrap();
+        }
+        highlighter.highlight_visible(0, &[0, 1], true).unwrap();
+        let before = highlighter.parsed_lines;
+        highlighter.highlight(6, true, true).unwrap();
+        assert_eq!(
+            highlighter.parsed_lines - before,
+            super::super::CHUNK,
+            "an earlier cursor must not bypass a closer checkpoint"
+        );
+    }
+
+    #[test]
+    fn source_workers_share_assets_but_keep_independent_parser_state() {
+        let assets = Assets::load();
+        let identity = assets.shared as *const SharedAssets as usize;
+        let worker = std::thread::spawn(|| Assets::load().shared as *const SharedAssets as usize);
+        assert_eq!(worker.join().unwrap(), identity);
+        let path = Path::new("x.rs");
+        let mut comment = assets
+            .highlighter(b"/* open\nstill comment\n", path, None, None)
+            .unwrap();
+        comment.highlight_visible(0, &[0, 1], true).unwrap();
+        let source = b"fn fresh() {}\n";
+        let mut fresh = assets.highlighter(source, path, None, None).unwrap();
+        let row = fresh.highlight_visible(0, &[0], true).unwrap();
+        assert_eq!(row.rows[0], bat_rows(source, path)[0]);
+    }
+
+    #[test]
+    fn viewport_rows_stop_at_the_last_visible_line_and_keep_syntax_context() {
+        let source: String = (0..400)
+            .map(|i| match i % 7 {
+                0 => "/* comment\n".to_owned(),
+                1 => "still comment */\n".to_owned(),
+                _ => format!("let v{i} = \"{i}\";\n"),
+            })
+            .collect();
+        let assets = Assets::load();
+        let path = Path::new("viewport.rs");
+        let expected = bat_rows(source.as_bytes(), path);
+        let mut highlighter = assets
+            .highlighter(source.as_bytes(), path, None, None)
+            .unwrap();
+        for offsets in [vec![0, 1, 2, 3, 4], vec![5, 6, 7, 8], vec![12, 13, 20]] {
+            let result = highlighter.highlight_visible(0, &offsets, true).unwrap();
+            assert_eq!(highlighter.parsed_lines, offsets.last().unwrap() + 1);
+            let typed = result.typed.unwrap();
+            for (offset, row) in result.rows.iter().enumerate() {
+                if offsets.contains(&offset) {
+                    assert_eq!(row, &expected[offset]);
+                    assert!(typed.row(offset).is_some());
+                } else {
+                    assert!(row.is_empty(), "offscreen row {offset} was emitted");
+                    assert!(typed.row(offset).is_none());
+                }
+            }
+        }
+        let full = highlighter.highlight(0, true, true).unwrap().unwrap();
+        assert_eq!(full.rows, expected[..super::super::CHUNK]);
+        let earlier = highlighter.highlight_visible(0, &[2, 3], true).unwrap();
+        assert_eq!(earlier.rows[2], expected[2]);
+        assert_eq!(earlier.rows[3], expected[3]);
     }
 
     #[test]

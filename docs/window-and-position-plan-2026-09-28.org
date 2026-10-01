@@ -115,7 +115,10 @@ Zoom is per window, including when two windows display the same buffer.
   rows and styling through the buffer capabilities. Previews request syntax
   highlighting for the viewport and defer offscreen work. The source
   loader's additional readiness wait must merge into the generic gate.
-  Status: queued in [[id:org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44][the unified viewport previews card]].
+  Status: the shared gate and viewport-only source demand are implemented
+  by [[id:org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44][the unified viewport previews card]]. Visible-first styling within an
+  Org or Markdown code block remains
+  [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]].
 - <<decision-controller-frontend>> User request, 2026-09-30: ov can act as a
   frontend for a parent process over a duplex channel. The parent supplies
   virtual resources and sends interaction commands; ov requests resources and

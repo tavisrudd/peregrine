@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C254
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report: Rust previews lag while scrolling the file picker, especially in debug builds; suspected regression.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
 :ID:       org:01a0f4d0-875c-7b7f-a4a3-617e5ae5cf44
 :ADDED:    [2026-09-30 Wed 17:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-09-30 Wed 17:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C254 — Unified viewport previews
 #+date: 2026-09-30
@@ -51,13 +58,18 @@ widths; identify the costly stage and compare a retained control and
 candidate in debug and release; keep complete styled frames, cancellation,
 picker selection and accept/cancel behaviour correct. One generic mechanism
 owns readiness, cancellation, pacing and publication for every provider;
-preview highlighting emits only visible rows and defers offscreen work.
+source preview highlighting emits only visible rows and defers offscreen work.
 Providers use the existing shared canvas and presenter.
 
-* TODO Unified preview pipeline
+* DONE Unified preview pipeline
 :PROPERTIES:
 :ID:       org:01a0f4d0-876c-7d27-a09b-99167b6f03f4
 :ADDED:    [2026-09-30 Wed 17:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-09-30 Wed 18:14] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f4c7-9cae-70c0-bce7-264bd4b75845
 :END:
 
 Measure Rust and non-Rust previews and locate the delay before changing
@@ -88,3 +100,103 @@ and candidate comparison. Raw evidence and the probe are in
 The [[id:org:01a0f0ee-ff7f-7d95-a4c4-dbb76b7b1bdd][previous queue fix]]
 drains stale worker results and polls pending loads promptly. Those changes
 remain present; preserve their held-key and wheel regressions.
+
+Implementation boundary: document previews already use the same generic
+readiness and rendering path. Their offscreen block prefetch is suppressed
+while a picker is open. Emitting visible rows first inside a requested Org
+or Markdown code block is the existing
+[[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][Babel highlighting card]], whose renderer paths are outside this card.
+
+The source loader returns its provider directly. The generic pipeline sets
+picker geometry before restarting any buried provider and owns readiness,
+cancellation, pacing and publication through the existing buffer traits.
+Source demand names exact visible row offsets, including across folds;
+partial cache readiness excludes offscreen rows, and accepting the preview
+restores normal highlighting. Earlier syntax context may still be parsed,
+but its rows are not emitted. The highlighter retains the exact last line's
+state so expanding a preview continues without reparsing its prefix.
+
+Regressions cover viewport-only worker output with no idle full pass,
+multiline syntax and folded row gaps against bat, partial-cache expansion,
+acceptance, buried-worker restart and zero allocations on warm preview
+redraw. A document regression checks suppressed offscreen prefetch.
+
+An intermediate retained candidate with only the viewport and generic-gate
+changes measured 188 ms debug median at desktop width versus 210 ms control
+and 211 ms control-null (six interleaved rounds, 15 files per round).
+Phone medians were 189, 206 and 207 ms. The remaining per-preview asset
+initialization dominated the delay. This intermediate receipt is
+=~/.cache/org-view/c254/dev-ab.json= and =dev-ab.log=; final comparisons
+use separate receipts below.
+
+Source workers now share immutable embedded grammars and the default theme,
+initialized once off the UI thread. The bat wrapper's path-mapping lookup
+uses a short mutex; parsing uses the shared thread-safe syntax set without
+that lock. Every worker retains independent parser and highlight state.
+A regression checks shared asset identity across threads and independent
+multiline state against bat output.
+
+Context-progress regressions also check that crossing a chunk after a
+partial viewport continues from its last parsed line, and returning to a
+later chunk after a backward request uses the nearer saved checkpoint
+rather than reparsing from the older cursor. The per-worker asset reload
+is present in [[file-rev:7a0dd508:src/tui/source_view/highlight.rs][the September 29 source worker]],
+before the later picker queue fix.
+
+Final retained controls and candidates (rustc 1.93.1): release control
+=org-view-520f52f22782-dirty-fa0b2f9b=, debug control
+=org-view-7f3ed8777e08-dirty-d89beed7-dev=, and candidates
+=org-view-79fcbed2f6ad-dirty-8b507791= and the same name with =-dev=.
+Binaries, test executables, hashes and manifests are under
+=~/.cache/org-view/bin/=; retain logs are
+=~/.cache/org-view/c254/retain-checked-release.log= and
+=retain-checked-dev.log=. The controls contain the completed canvas-region
+change and the earlier picker queue fix. Foreign files in the manifests are
+cards, lane links and scratch notes; no foreign production source is included.
+
+The real-picker probe ran six interleaved control/candidate/control-null
+rounds over 15 Rust selections in this repository at each width, pinned to
+CPU 19. It measures keypress to the selected file's styled modeline after
+the first Rust preview is ready; the cold first syntax initialization is
+excluded. Results below are median / p95 milliseconds.
+
+| Profile and width | Control       | Candidate    | Control-null  |
+|-------------------+---------------+--------------+---------------|
+| Debug, 100 by 30  | 208.7 / 311.6 | 54.5 / 72.6  | 207.3 / 311.7 |
+| Debug, 54 by 30   | 205.2 / 315.2 | 59.7 / 82.5  | 203.4 / 314.7 |
+| Release, 100 by 30 | 36.7 / 42.1   | 31.1 / 40.4  | 36.1 / 40.3   |
+| Release, 54 by 30  | 38.4 / 47.1   | 38.9 / 41.2  | 38.1 / 45.9   |
+
+Debug medians fall by 71 to 74 percent. Desktop release improves modestly;
+phone release's median remains at the paced frame interval, while its tail
+narrows. These are local terminal measurements, not SSH latency claims.
+Receipts are =~/.cache/org-view/c254/checked-dev-ab.json= and
+=checked-release-ab.json=, with per-round logs beside them. Supplementary
+Org and Markdown probes with 80 ms between keys show comparable control,
+candidate and null timings (about 21 to 26 ms desktop and 37 to 39 ms phone);
+those small diagnostic samples are in =Org-*-*.log= and =Markdown-*-*.log=.
+
+The release comparison receipt is
+=~/.cache/org-view/ab/20260930T180913-c254-preview/receipt.json=.
+Six interleaved rounds and six path layouts compare coloured print output
+at 100 and 54 columns, README, the render ADR and a source-heavy Org corpus
+at N and 2N. Output hashes match; median instruction ratios are 1.00257,
+1.00029 and 1.00007, inside the documented heap-layout band. All counters
+were enabled throughout. Cycles were noisy on the busy host; no cycle-based
+claim is made. The source scroll harness has output parity and no failed
+runs at either size. Warm p95 frame times are 15 to 24 microseconds in the
+candidate, versus 14 to 23 in the controls; the added readiness checks cost
+about one microsecond, with no warm frames over 8 ms. Cold outliers occur
+in all arms. Raw print, scroll and frame-time data accompany the receipt.
+
+Formatting, workspace tests and clippy with warnings denied pass. The new
+warm-preview regression counts zero allocations. Private tmux checks on
+the retained debug candidate at 100 by 30 and 54 by 30 cover styled Rust,
+Org and Markdown previews, held Down keys, wheel bursts, resizing, typing,
+no matches, Esc, C-g, acceptance and the file's mark picker. Screen text
+and desktop/phone screenshots were inspected; the private server was killed.
+
+The independent release frame checker also reports zero findings for Rust
+scrolls, folds and jumps at both widths, with every row matching the
+reference. Its receipt and replayed frames are
+=~/.cache/org-view/c254/frame-check.log= and =frames/=.

@@ -1505,7 +1505,7 @@ const PREVIEW_BYTES: usize = 64 * 1024;
 
 /// Load the buffer a picker previews, at its landing, off the UI thread.
 /// The one place a preview picks a view for a file: a source view, whose
-/// rows on screen are highlighted before it returns, or a document view.
+/// rows are styled by the generic preview controller, or a document view.
 pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
     let Request {
         target,
@@ -1522,12 +1522,13 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         search: None,
     };
     if target.text.is_none() && mode_for(path).document().is_none() {
-        let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
-        view.set_picker(Some(*picker));
+        let mut view =
+            SourceView::open_in_window(&link, mode_for(path), width, height, Some(*picker))
+                .map_err(|error| error.to_string())?;
         if let Landing::Mark(mark) = &target.landing {
             super::buffer::LandOnMark::land_on_mark(&mut view, mark);
         }
-        view.wait_for_first_viewport(permit)?;
+        permit.check()?;
         return Ok(Buffer::Source(Box::new(view)));
     }
     // A newer selection cancels this request; stop between stages.

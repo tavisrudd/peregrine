@@ -66,7 +66,11 @@ buffer switching, the overlay, or how a file picks its mode.
   the window's own buffer (shown at once), the buffer already previewed
   (point moves in place), a load the preview kept (up to four), a buried
   buffer as it was left (its highlighting restarted) or else a load on one
-  =LatestWorker=. The candidate is readied off screen and published only
+  =LatestWorker=. All loaders return providers directly; the source loader
+  has no private readiness wait. The generic pipeline configures picker
+  geometry before restarting a buried provider's highlighting, asks
+  =StyledRows= for readiness, and owns the hold, cancellation and publication.
+  The candidate is readied off screen and published only
   once its rows on screen are styled, at most one publish per terminal
   frame interval (60 a second, 30 at phone width), so the previous preview
   stays whole. During a fast run (scroll motions closer than
@@ -82,7 +86,11 @@ buffer switching, the overlay, or how a file picks its mode.
   holds give up after one second. The document render of a load (the
   first 64 KiB, or a mark's section) is one batch between cancellation
   checks; highlighting runs on the view's own workers, which stop at their
-  next chunk or block when the view is dropped or buried. The
+  next chunk or block when the view is dropped or buried. Source providers
+  emit only visible rows and pause their full-file pass; documents suppress
+  offscreen block prefetch. A document's individual block worker still
+  highlights the whole requested block; visible-first block results remain
+  [[id:org:01a0ee4a-ac11-7243-a8f4-8dad1119c75d][the Babel highlighting card]]. The
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.

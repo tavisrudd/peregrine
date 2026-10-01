@@ -280,9 +280,8 @@ impl Preview {
         if target.text.is_some() {
             nav.buffers.take(&target.key);
         } else if target.landing == Landing::Start {
-            if let Some(mut buffer) = nav.buffers.take(&target.key) {
+            if let Some(buffer) = nav.buffers.take(&target.key) {
                 self.cancel_worker();
-                buffer.view_mut().restart_highlighting();
                 self.set_pending(target, buffer, Kept::Buried);
                 return;
             }
@@ -423,7 +422,11 @@ impl Preview {
         }
     }
 
-    fn pending_for(&self, target: Target, buffer: Buffer, kept: Kept) -> Pending {
+    fn pending_for(&self, target: Target, mut buffer: Buffer, kept: Kept) -> Pending {
+        // Configure demand before a buried provider restarts its worker.
+        let view = buffer.view_mut();
+        view.set_picker(Some(self.picker()));
+        view.restart_highlighting();
         Pending {
             target,
             buffer,

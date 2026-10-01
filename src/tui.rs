@@ -3047,7 +3047,11 @@ impl App {
     fn prefetch_code_row(&mut self) -> bool {
         let ahead = self.viewport_height().saturating_mul(2);
         let behind = self.viewport_height() / 4;
-        if self.viewport_preview.is_some() || self.tree_only() || self.view.code_blocks.is_empty() {
+        if self.picker_rows.is_some()
+            || self.viewport_preview.is_some()
+            || self.tree_only()
+            || self.view.code_blocks.is_empty()
+        {
             return false;
         }
         if self.prefetch_top != self.top {
@@ -12251,6 +12255,21 @@ mod tests {
         assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, start + 1);
         assert!(app.preview_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)));
         assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, start);
+    }
+
+    #[test]
+    fn a_picker_preview_does_not_prefetch_offscreen_code_blocks() {
+        use super::buffer::{self, PickerPanel};
+        let source = "* Source\n#+begin_src rust\nfn main() {}\n#+end_src\n";
+        let mut app = App::new(source, Path::new("x.org"), 80, 24);
+        app.set_picker(Some(buffer::PickerRows {
+            rows: 10,
+            current_line: false,
+        }));
+        assert!(!app.prefetch_code_row());
+        assert!(app.highlighted_code.iter().all(Option::is_none));
+        app.set_picker(None);
+        assert!(app.prefetch_code_row());
     }
 
     #[test]

@@ -99,6 +99,11 @@ impl TypedChunkBuilder {
         });
     }
 
+    /// A row outside a requested viewport has no typed runs yet.
+    pub(super) fn skip_row(&mut self) {
+        self.styled_row();
+    }
+
     /// Add one source line. Rows that are too long for highlighting or not
     /// printable ASCII show bat's styled rows instead.
     pub(super) fn push_line(&mut self, line: &str, regions: &[(Style, &str)], too_long: bool) {
