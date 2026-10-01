@@ -2195,8 +2195,17 @@
       "last": 255,
       "purpose": "Completion layouts, quick selection and source narrowing",
       "sequence": 244
+    },
+    {
+      "count": 1,
+      "first": 256,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 256,
+      "purpose": "Adaptive selection menu windows",
+      "sequence": 245
     }
   ],
-  "next_id": 256,
+  "next_id": 257,
   "schema": "codex-task-id-allocations-v1"
 }
