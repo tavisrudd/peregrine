@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C266
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: underline the selected outline row only while the tree has keyboard focus
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 11:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 11:27]
+  Note: 39062f9 Front Matter; companion focus styling verified
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f5ea-63eb-7e60-8363-55568c4c44af
   Model: gpt-6.1-sol
