@@ -1436,18 +1436,17 @@ impl PreviewedBuffer {
         }
     }
 
-    /// Join the window's part back into a buffer.
+    /// Join the preview's parts without restoring normal demand. Candidates
+    /// kept while selection moves must not start background outline work.
     pub(super) fn join(
         self,
-        mut app: App,
+        app: App,
         source_view: Option<SourceView>,
         stage_rx: Option<mpsc::Receiver<App>>,
     ) -> (BufferKey, Buffer) {
-        let buffer = if let Some(mut view) = source_view {
-            view.set_external_picker_rows(None);
+        let buffer = if let Some(view) = source_view {
             Buffer::Source(Box::new(view))
         } else {
-            app.picker_rows = None;
             Buffer::Document(Box::new(DocumentBuffer {
                 app,
                 source: self.source,
@@ -2591,7 +2590,10 @@ mod tests {
                 let tree = nav.app.companion().unwrap();
                 assert!(tree.shown);
                 assert_eq!((tree.cursor, tree.top), (0, 0));
-                assert_eq!(nav.app.frame_layout().companion.is_some(), width == 100);
+                assert_eq!(
+                    nav.app.frame_layout().companion.is_some(),
+                    width == 100 && nav.app.picker_rows.is_none()
+                );
             };
             nav.follow_now(&files.link(&files.b, None)).unwrap();
             assert!(matches!(nav.close_file(width, HEIGHT), Some(Visit::Shown)));

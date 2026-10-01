@@ -915,7 +915,7 @@ impl App {
     }
 
     fn tree_only(&self) -> bool {
-        self.pointer_tree.unwrap_or(self.tree_visible)
+        self.picker_rows.is_none() && self.pointer_tree.unwrap_or(self.tree_visible)
     }
 
     fn set_tree_only(&mut self, tree: bool) {
@@ -1063,8 +1063,8 @@ impl window::CompanionView for App {
     fn set_tree_focus(&mut self, tree: bool) {
         self.set_tree_only(tree);
     }
-    fn preview_companion(&mut self, shown: bool) {
-        self.companion_preview = shown;
+    fn companion_suspended(&self) -> bool {
+        self.picker_rows.is_some()
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
@@ -1842,6 +1842,9 @@ impl App {
     }
 
     fn refresh_tree_cache(&mut self) {
+        if self.picker_rows.is_some() {
+            return;
+        }
         // Contents folds and reflow do not change the outline or its styled rows.
         if let Some(tree) = &mut self.tree_cache {
             if tree.generation == self.outline_generation {
@@ -2927,11 +2930,12 @@ impl App {
                     .unwrap_or_else(|| self.search_rows_for_height(size.height)),
             },
             1,
-            self.companion_preview
-                || self
-                    .tree_cache
-                    .as_ref()
-                    .is_some_and(|tree| tree.state.shown),
+            !external_menu
+                && (self.companion_preview
+                    || self
+                        .tree_cache
+                        .as_ref()
+                        .is_some_and(|tree| tree.state.shown)),
         )
         .focused(self.tree_only())
     }
@@ -8999,7 +9003,6 @@ fn run_core(
     let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
     let mut mouse_layout = nav.app.frame_layout();
     let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
-    let mut picker_companion: Option<bool> = None;
     let mut pending_initial_source = initial_source_job;
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
@@ -9084,18 +9087,6 @@ fn run_core(
                 .is_some_and(|tree| tree.accepting)
         {
             deferred_event = typeahead.pop_front();
-        }
-        let previewing = overlay.preview_mut().is_some();
-        if previewing {
-            let requested = *picker_companion.get_or_insert_with(|| {
-                companion_view(&mut nav)
-                    .companion()
-                    .is_some_and(|tree| tree.shown)
-            });
-            companion_view(&mut nav).preview_companion(requested);
-        } else {
-            picker_companion = None;
-            companion_view(&mut nav).preview_companion(false);
         }
         companion_view(&mut nav).pointer_window(None);
         let focused = window::WindowId(usize::from(companion_view(&mut nav).tree_focused()));
@@ -15077,19 +15068,37 @@ mod tests {
     }
 
     #[test]
-    fn picker_companion_keeps_geometry_without_building_a_candidate_tree() {
-        use super::window::CompanionView;
-        let mut app = App::new("* Candidate\nbody\n", Path::new("candidate.org"), 100, 30);
-        app.preview_companion(true);
-        app.reflow(100, 30);
-        let mut frame = Canvas::new(100, 30);
-        app.draw(&mut frame).unwrap();
-        assert!(app.tree_cache.is_none());
-        assert!(app.frame_layout().companion.is_some());
-        assert!(frame.row_text(1).contains("Candidate"));
-        assert!(frame.row_text(1)[..30].trim().is_empty());
-        app.preview_companion(false);
-        assert!(app.frame_layout().companion.is_none());
+    fn picker_previews_suspend_existing_companions_without_preparing_rows() {
+        use super::{
+            buffer::{self, PickerPanel},
+            window::CompanionView,
+        };
+        for width in [100, 54] {
+            let mut app = App::new("* Candidate\nbody\n", Path::new("candidate.org"), width, 30);
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            let tree = app.tree_cache.as_ref().unwrap();
+            let saved = (tree.cursor, tree.top, tree.lines.builds);
+            app.set_picker(Some(buffer::PickerRows {
+                rows: 10,
+                current_line: false,
+            }));
+            app.reflow(width, 30);
+            let mut frame = Canvas::new(width, 30);
+            for _ in 0..3 {
+                super::window::synchronize_companion(&mut app);
+                app.draw(&mut frame).unwrap();
+            }
+            assert!(!app.tree_only());
+            assert!(app.frame_layout().companion.is_none());
+            assert_eq!(app.frame_layout().rects.body.width, width);
+            assert!(frame.row_text(1).contains("Candidate"));
+            let tree = app.tree_cache.as_ref().unwrap();
+            assert_eq!((tree.cursor, tree.top, tree.lines.builds), saved);
+            assert!(tree.state.shown);
+            app.set_picker(None);
+            assert!(app.tree_focused());
+            assert_eq!(app.frame_layout().companion.is_some(), width == 100);
+        }
     }
 
     #[test]

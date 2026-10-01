@@ -417,7 +417,9 @@ pub(super) trait CompanionView: OutlineMotion {
     fn origin_row(&mut self, origin: Mark) -> Option<usize>;
     fn push_origin(&mut self, origin: Mark);
     fn pointer_window(&mut self, tree: Option<bool>) -> bool;
-    fn preview_companion(&mut self, shown: bool);
+    fn companion_suspended(&self) -> bool {
+        false
+    }
     fn cancel_companion_preview(&mut self) {}
 }
 
@@ -536,7 +538,7 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
 }
 
 pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
-    if !view.companion().is_some_and(|tree| tree.shown) {
+    if view.companion_suspended() || !view.companion().is_some_and(|tree| tree.shown) {
         return;
     }
     if view.tree_focused() {

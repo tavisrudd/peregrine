@@ -48,8 +48,11 @@ buffer switching, the overlay, or how a file picks its mode.
   narrowing, folds or cached tree rows. A document background reflow with
   the same outline transfers the existing companion to the completed view.
   Summoned visibility and the preview origin also belong to the companion.
-  A picker inherits the origin buffer's summoned layout while showing its
-  candidate buffer's tree; an unavailable candidate outline leaves it blank.
+  Picker previews suspend companion layout and synchronization, including
+  for already loaded buffers. Candidate contents use the full window width;
+  tree state is retained for acceptance or cancellation. Fresh source
+  previews defer their outline worker until acceptance, and preview drawing
+  prepares no companion tree rows.
 
 * Picker testing rule
 :PROPERTIES:

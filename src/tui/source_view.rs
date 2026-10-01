@@ -1,4 +1,4 @@
-use super::async_open::{spawn_named, WorkerPermit};
+use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
 mod typed_syntax;
 use super::buffer;
@@ -1009,7 +1009,6 @@ pub(super) struct SourceView {
     mode: SourceMode,
     tree_visible: bool,
     pointer_tree: Option<bool>,
-    companion_preview: bool,
     cache: HashMap<usize, Vec<String>>,
     /// Ready row offsets of partially highlighted preview chunks. A missing
     /// entry means that every row of the cached chunk is ready.
@@ -1044,6 +1043,8 @@ pub(super) struct SourceView {
     outline_parents: Vec<usize>,
     outline_at_line: Vec<usize>,
     outline_result: mpsc::Receiver<PreparedOutline>,
+    outline_start: Option<mpsc::Sender<PreparedOutline>>,
+    outline_job: Option<WorkerJob<()>>,
     outline_ready: bool,
     folded: HashSet<usize>,
     fold_markers: HashSet<usize>,
@@ -1157,7 +1158,7 @@ impl SourceView {
     }
 
     fn tree_only(&self) -> bool {
-        self.pointer_tree.unwrap_or(self.tree_visible)
+        self.external_picker_rows.is_none() && self.pointer_tree.unwrap_or(self.tree_visible)
     }
     fn set_tree_only(&mut self, tree: bool) {
         self.tree_visible = tree;
@@ -1348,7 +1349,7 @@ impl SourceView {
             if done(self) {
                 return;
             }
-            if !self.outline_ready {
+            if !self.outline_ready && self.outline_start.is_none() {
                 let outline = self
                     .outline_result
                     .recv()
@@ -1465,15 +1466,12 @@ impl SourceView {
             .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
-        let outline_bytes = Arc::clone(&bytes);
-        if let Some(symbols) = initial_outline {
+        let outline_start = if let Some(symbols) = initial_outline {
             let _ = outline_tx.send(prepare_outline(symbols, total));
+            None
         } else {
-            spawn_named("ov-source-outline", move || {
-                let symbols = source_outline::parse(major_mode, &outline_bytes);
-                let _ = outline_tx.send(prepare_outline(symbols, total));
-            });
-        }
+            Some(outline_tx)
+        };
         let full_eligible =
             delta_rows.is_none() && full_cache_eligible(major_mode, bytes.len(), total);
         let typed_eligible = delta_rows.is_none() && major_mode.highlight().typed_rows();
@@ -1519,7 +1517,6 @@ impl SourceView {
             mode: SourceMode::Source,
             tree_visible: false,
             pointer_tree: None,
-            companion_preview: false,
             cache: HashMap::new(),
             partial: HashMap::new(),
             typed_cache: HashMap::new(),
@@ -1542,6 +1539,8 @@ impl SourceView {
             outline_parents: Vec::new(),
             outline_at_line: Vec::new(),
             outline_result: outline_rx,
+            outline_start,
+            outline_job: None,
             outline_ready: false,
             folded: HashSet::new(),
             fold_markers: HashSet::new(),
@@ -1562,6 +1561,9 @@ impl SourceView {
         };
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
+        }
+        if picker.is_none() {
+            view.start_outline();
         }
         view.current_line_highlight.set_picker(picker);
         view.request_visible();
@@ -1596,7 +1598,7 @@ impl SourceView {
                 }),
             },
             usize::from(tree),
-            self.tree.shown || self.companion_preview,
+            !external_menu && self.tree.shown,
         )
         .focused(tree)
     }
@@ -1605,8 +1607,29 @@ impl SourceView {
         self.frame_layout().rects.body.height
     }
 
+    fn start_outline(&mut self) {
+        let Some(send) = self.outline_start.take() else {
+            return;
+        };
+        let bytes = Arc::clone(&self.source);
+        let mode = self.major_mode;
+        let total = self.total;
+        self.outline_job = Some(WorkerJob::spawn("Source outline", move |permit| {
+            permit.check()?;
+            let symbols = source_outline::parse(mode, &bytes);
+            permit.check()?;
+            let prepared = prepare_outline(symbols, total);
+            permit.check()?;
+            let _ = send.send(prepared);
+            Ok(())
+        }));
+    }
+
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
         self.external_picker_rows = rows;
+        if rows.is_none() {
+            self.start_outline();
+        }
         self.top = self.top.min(self.max_top());
         self.request_visible();
     }
@@ -3809,8 +3832,8 @@ impl super::window::CompanionView for SourceView {
     fn set_tree_focus(&mut self, tree: bool) {
         self.set_tree_only(tree);
     }
-    fn preview_companion(&mut self, shown: bool) {
-        self.companion_preview = shown;
+    fn companion_suspended(&self) -> bool {
+        self.external_picker_rows.is_some()
     }
     fn pointer_window(&mut self, tree: Option<bool>) -> bool {
         self.pointer_tree = tree;
@@ -4097,6 +4120,47 @@ mod tests {
             assert_eq!(view.marks, vec![origin]);
             assert!(!view.tree_only());
             assert!(view.companion().unwrap().shown);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_picker_previews_preserve_companion_state_without_drawing_it() {
+        use super::super::window::{self, CompanionView};
+        use super::buffer::PickerPanel;
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                "preview-companion",
+                "rs",
+                "fn first() {}\nfn second() {}\n",
+                None,
+            );
+            view.resize(width, 30);
+            view.wait_for_outline();
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            view.tree.cursor = 1;
+            window::synchronize_companion(&mut view);
+            let saved = (view.tree.cursor, view.tree.top, view.tree_lines.builds);
+            view.set_picker(Some(buffer::PickerRows {
+                rows: 10,
+                current_line: true,
+            }));
+            let mut frame = Canvas::new(width, 30);
+            for _ in 0..3 {
+                window::synchronize_companion(&mut view);
+                view.draw(&mut frame).unwrap();
+            }
+            assert!(!view.tree_focused());
+            assert!(view.frame_layout().companion.is_none());
+            assert_eq!(view.frame_layout().rects.body.width, width);
+            assert_eq!(
+                (view.tree.cursor, view.tree.top, view.tree_lines.builds),
+                saved
+            );
+            assert!(view.tree.shown);
+            view.set_picker(None);
+            assert!(view.tree_focused());
+            assert_eq!(view.frame_layout().companion.is_some(), width == 100);
             std::fs::remove_file(path).unwrap();
         }
     }
@@ -4413,7 +4477,15 @@ mod tests {
             }),
         )
         .unwrap();
+        assert!(view.outline_start.is_some(), "preview deferred its outline");
+        assert!(
+            view.outline_job.is_none(),
+            "no outline worker during preview"
+        );
         view.wait_until("preview rows", |view| view.first_viewport_ready());
+        assert!(!view.outline_ready);
+        assert!(view.outline.is_empty());
+        assert_eq!(view.tree_lines.builds, 0);
         let height = view.viewport();
         assert!(!view.full_pending);
         assert!(!view.fully_cached);
@@ -4442,7 +4514,26 @@ mod tests {
             }
         });
         assert_eq!(allocations, 0, "warm preview redraw allocated");
+        // Moving past this preview joins it for the kept-candidate cache.
+        let (rest, app, source, stage) = super::super::navigation::PreviewedBuffer::split(
+            (path.clone(), None),
+            super::super::navigation::Buffer::Source(Box::new(view)),
+        );
+        let (_, candidate) = rest.join(app, source, stage);
+        let super::super::navigation::Buffer::Source(candidate) = candidate else {
+            panic!("source preview changed provider");
+        };
+        view = *candidate;
+        assert!(view.outline_start.is_some());
+        assert!(
+            view.outline_job.is_none(),
+            "kept preview must not start outline work"
+        );
         view.set_picker(None);
+        assert!(view.outline_start.is_none());
+        assert!(view.outline_job.is_some());
+        view.wait_for_outline();
+        assert!(!view.outline.is_empty());
         view.wait_until("accepted full cache", |view| view.fully_cached);
         assert!(view.partial.is_empty());
         assert!(view.row_styled(400));

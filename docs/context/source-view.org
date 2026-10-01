@@ -88,6 +88,12 @@ or to source highlighting. The scroll harness that measures it is in
   the displayed symbol rows, including their source-line labels, rather than
   contents text or qualified ancestry that the row does not show. Its row
   provider formats an uncached entry without populating the drawing cache.
+- Fresh picker previews defer the outline worker until acceptance. The
+  retained start channel records this pending work; readiness waits only for
+  visible syntax rows. Normal opens and acceptance start a cancellable
+  =WorkerJob= that parses and prepares outline data. Existing source buffers
+  retain their outline and companion state while the picker suppresses tree
+  layout, row preparation and selection synchronization.
 - A declaration outline of a source over 256 KiB is parsed a piece at a time
   (=Grammar::by_piece=), so no tree of the whole file lives at once; the
   symbols themselves (owned strings per entry) remain the outline's memory.
