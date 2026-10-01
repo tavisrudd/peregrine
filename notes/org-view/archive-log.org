@@ -170,6 +170,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-09-30 Wed 20:52] [[file:../C259/index.org][C259]] — 574375e; authored sequence list in list/next, tests and terminal checks passed.
 - [2026-09-30 Wed 20:55] [[file:../C251/index.org][C251]] — df81d28: frame focus, prefix reset and focused minor modes; terminal parity and performance checks passed.
 - [2026-10-01 Thu 00:08] [[file:../C25/index.org][C25]] — 6ec4df8 and d5d9a98: synchronized companion windows
+- [2026-10-01 Thu 09:56] [[file:../C260/index.org][C260]] — e23182f and 743e649 on companion-ux
 * meta
 :PROPERTIES:
 :LANE:     org-view
