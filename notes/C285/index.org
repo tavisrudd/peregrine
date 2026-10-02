@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C285
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R4
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-02fc-71ad-8308-ffb2b64785dc
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C285 — Share source symbol selection and CLI narrowing extents
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-0347-7a46-86ad-f9dbd976e289
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-0346-76cf-bd54-3de24d5b0e70
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/cli.rs, src/source_outline.rs, src/tui/source_view.rs, shared buffer/mode
+interfaces, focused tests, README and routed source/file/navigation documentation.
+
+Gate: Expose one mode-backed source selection and extent primitive used by CLI and TUI. Line targets
+require containment; print the inclusive declaration extent and limit tree output to the selected
+subtree. Cover gaps, nested declarations, EOF and print/tree flag combinations. Preserve the source
+companion following-node gap policy from [[file:notes/C263/index.org][C263]]; it is a distinct
+selection context.
+
+
+* TODO Shared source extents
+:PROPERTIES:
+:ID: org:01a0fd0a-0345-7462-b27e-f8c88fe79753
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

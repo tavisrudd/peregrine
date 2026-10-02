@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C283
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R2
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd09-ffe2-7df7-80fe-1b646fd3557a
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C283 — Apply definition exclusions after inclusion globs
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-003c-7a95-9ec6-5857fea9af9a
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbb4-7089-87fb-6abb4e376ec0][C211 R2]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-003b-76b8-bc34-e8f94b6b3638
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/tui/xref.rs, focused definition-search tests and routed navigation documentation.
+
+Gate: Construct inclusion globs before exclusions that cover root and nested target, node_modules
+and result directories. Exercise the actual search command with absolute and relative roots, ignored
+and non-ignored files; keep ordinary definitions. File-type inclusion remains in the mode loader.
+
+
+* TODO Definition search exclusions
+:PROPERTIES:
+:ID: org:01a0fd0a-003a-78bc-8503-aee42bd98a31
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

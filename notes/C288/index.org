@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C288
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R7
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-06bc-7578-8ebf-61b05e52d2fe
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C288 — Bound regex highlight range work and allocations
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-0704-7e06-a24f-4915fc415d80
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbcf-7597-a074-6e8ab6f9c644][C211 R7]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-0703-74de-9e0f-a5811732d2b2
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/tui/orderless.rs, src/tui/search_ui.rs, focused matcher/drawing and allocation
+tests, routed navigation/drawing documentation.
+
+Gate: Convert byte positions without repeated prefix character scans and iterate captures without a
+fresh per-match vector. Bound presentation range work to visible text while preserving full
+candidate matching. Cover multibyte text, nested/overlapping captures, zero-width matches and
+54/100-column long-line results. Coordinate scratch ownership with
+[[file:notes/C172/index.org][C172]]; its compiled-query caching gate is unchanged.
+
+
+* TODO Bounded regex ranges
+:PROPERTIES:
+:ID: org:01a0fd0a-0701-7beb-873b-a26eaf7cbe7a
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

@@ -1,0 +1,50 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C290
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R9
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-096b-7255-bd1b-552a4a285c4e
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C290 — Compact data and document outline ancestry
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-09b2-729a-a861-4fa8153a1b94
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbd9-7042-9421-a605cfcaa817][C211 R9]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-09b1-7726-91a6-740fd53a5d6b
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/source_outline/data.rs, src/tui/document_outline.rs, shared outline/buffer
+interfaces, affected resolver/picker adapters, focused tests and routed source/navigation/render
+documentation.
+
+Gate: Remove full ancestry copies in JSON/data outlines and Org/Markdown document outline segments
+and paths. Use parent indices and own text with shared access; preserve qualified resolver/filter
+behavior and bounded visible path assembly. Measure nested JSON field storage and document outline
+memory, startup and filtering. [[file:notes/C232/index.org][C232]] retains declaration/commit Symbol
+representation ownership; coordinate a common representation without widening that card.
+[[file:notes/C44/index.org][C44]] is completed and must not be reopened as an umbrella.
+
+
+* TODO Compact outline ancestry
+:PROPERTIES:
+:ID: org:01a0fd0a-09b0-7dc2-be58-359f8b42d609
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

@@ -70,6 +70,9 @@ Evidence: =deep-tui.json=, =deep-phone.json=, =deep-tui.png=,
 =deep-phone.png= in the receipt directory below. New crash finding;
 related design debt is C44, not a duplicate of its existing Rust RSS finding.
 
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-7675-a99c-39614ca1fb88][current evidence and ownership]];
+remaining work owned by [[file:notes/C282/index.org][C282]].
+
 * TODO R2 — P2: Definition exclusion precedence
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbb4-7089-87fb-6abb4e376ec0
@@ -103,6 +106,9 @@ non-ignored files; avoid a test that only compares a vector of arguments.
 Evidence: =xref-rg.json=, =xref-globs.json=, =xref-tui.json=,
 =xref-wide.png=, =xref-phone.png=. No matching open remediation found.
 
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-74d8-8970-b070a4ca0dcc][current evidence and ownership]];
+remaining work owned by [[file:notes/C283/index.org][C283]].
+
 * TODO R3 — P2: Truncated navigation identity
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e
@@ -133,6 +139,9 @@ paths, escaped JSON keys and long array-entry aliases.
 
 Evidence: =cli-repros.json= and =extra-cli-repros.json=. New correctness
 finding; R9 is related representation work, not a prerequisite for this fix.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bb-791f-bf39-1c442eeadbda][current evidence and ownership]];
+remaining work owned by [[file:notes/C284/index.org][C284]].
 
 * TODO R4 — P2: Source CLI narrowing
 :PROPERTIES:
@@ -179,6 +188,9 @@ Evidence: =cli-repros.json= and =extra-cli-repros.json=. No matching open
 remediation found. This also identifies duplicated narrowing behavior that
 should be merged rather than repaired with another bespoke implementation.
 
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23ba-7ff9-89eb-f1c7b03fd713][current evidence and ownership]];
+remaining work owned by [[file:notes/C285/index.org][C285]].
+
 * TODO R5 — P2: Byte-encoded definition snippets
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbc4-7fd5-9594-41fed1713e0c
@@ -204,6 +216,9 @@ byte-encoded paths and snippets as well as ordinary =text= fields.
 
 Evidence: =xref-rg.json= and =xref-tui.json=. No matching open remediation
 found. This is distinct from the file-type binary filtering rule.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23ba-7588-a4e9-3482767a9a63][current evidence and ownership]];
+remaining work owned by [[file:notes/C286/index.org][C286]].
 
 * TODO R6 — P2: Quadratic block lookahead
 :PROPERTIES:
@@ -241,6 +256,9 @@ landing. Ordinary single blocks still need a linear scan.
 
 Evidence: =probe.rs= and =scaling.json=. C209/C210 cover whole-document pass
 fusion; this is an additional quadratic behavior inside an existing pass.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b9-7d97-8722-1f22ea6e5915][current evidence and ownership]];
+remaining work owned by [[file:notes/C287/index.org][C287]].
 
 * TODO R7 — P2: Quadratic regex positions
 :PROPERTIES:
@@ -287,6 +305,9 @@ comparison, not these standalone timings.
 Evidence: =probe.rs= and =scaling.json=. Extends C172 with a separate
 algorithmic issue.
 
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b8-72c9-b7a8-88e7f240541e][current evidence and ownership]];
+remaining work owned by [[file:notes/C288/index.org][C288]].
+
 * TODO R8 — P2: Quadratic TOML parents
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbd4-7e16-a92f-dad05001f9cd
@@ -321,6 +342,9 @@ is not a parent. Test many flat tables, skipped parent tables, interleaved
 array entries and descendant extent updates.
 
 Evidence: =probe.rs= and =scaling.json=. New algorithmic finding.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b8-7f60-951a-8a65e8dca3c0][current evidence and ownership]];
+remaining work owned by [[file:notes/C289/index.org][C289]].
 
 * TODO R9 — P2: Repeated outline ancestry
 :PROPERTIES:
@@ -362,6 +386,9 @@ outline memory finding with an exact JSON mechanism and shared Org debt;
 route representation remediation through C44 rather than treating it as an
 unrelated optimization. R1's recursion fix alone does not remove this cost.
 
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b7-7d95-bb35-2c8983f97713][current evidence and ownership]];
+remaining work owned by [[file:notes/C290/index.org][C290]].
+
 * TODO R10 — P2: Detached outline jobs
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba
@@ -400,10 +427,20 @@ Overlap: C106 covers cancellable document rendering, not this detached
 source-outline lifecycle. Share the cancellation primitives instead of
 introducing another worker mechanism.
 
-* TODO R11 — P3: Whole-document hover lookup
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b6-7fdb-9ab5-8beaf7fd14aa][current evidence and ownership]];
+remaining work owned by [[file:notes/C291/index.org][C291]].
+
+* DONE R11 — P3: Whole-document hover lookup
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbe4-74b3-b751-53e987c4fe74
 :ADDED:    [2026-09-30 Wed 08:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 07:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Location: [[file-rev:0559501:src/tui.rs][App::link_hit_at]], lines 4644–4655;
@@ -426,6 +463,9 @@ page before prioritizing. Keep row ordering explicit and asserted.
 
 No isolated timing collected. Existing hover consolidation cards overlap;
 this records the additional lookup cost for that work.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b5-7b3d-b4af-f3b8d80994d6][current evidence and ownership]];
+closed through completed [[file:notes/C217/index.org][C217]].
 
 * TODO R12 — P3: Whole-document highlight polling
 :PROPERTIES:
@@ -454,6 +494,9 @@ for the viewport preview. Preserve offscreen cache ownership/invalidation
 and compare large-many-block documents in the draw harness with allocation
 counting. C82 addresses whole-block highlight latency; this is the metadata
 polling cost, not a claim that every offscreen block is highlighted.
+
+Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b4-7ea0-80f7-1cf54cbac9dc][current evidence and ownership]];
+remaining work owned by [[file:notes/C292/index.org][C292]].
 
 * Existing debt
 :PROPERTIES:

@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C292
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R12
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-0c73-7bb3-99aa-e6768f83ccca
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C292 — Track active Babel highlight workers for polling
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-0cc4-7aef-8863-2ae86bb7ac79
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbe9-7657-b0d3-b1d0b6620618][C211 R12]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-0cc3-7ce8-b693-c35cf96896ce
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/tui.rs, src/render/code.rs, shared cache/worker interfaces if needed, focused
+allocation/drawing tests and routed background/drawing documentation.
+
+Gate: Measure many-block documents with sparse outstanding workers before prioritizing an
+implementation. Replace full cache-slot polling and waiting scans with shared compact active-worker
+bookkeeping for document and viewport preview; preserve cache invalidation and offscreen ownership.
+Record polling visits and frame/allocation receipts. [[file:notes/C82/index.org][C82]] retains
+visible-first whole-block colouring ownership; this card owns metadata polling only.
+
+
+* TODO Active worker bookkeeping
+:PROPERTIES:
+:ID: org:01a0fd0a-0cc1-783b-9ad6-563336fa34e9
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

@@ -1,0 +1,47 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C282
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R1
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd09-fe12-7553-9321-e175d0123a95
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C282 — Bound JSON outline traversal on worker stacks
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd09-fe6c-7299-89b6-fc1089bc92e7
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbaf-7e2a-8fba-7b25d56122b1][C211 R1]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd09-fe6b-72a5-8b84-ff617741bfe3
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/source_outline/data.rs, src/source_outline.rs, focused subprocess tests and
+routed source/background documentation.
+
+Gate: Replace recursive JSON container walking with bounded explicit traversal. Deep valid arrays
+and objects must survive on the actual WorkerJob stack and yield a usable outline or explicit
+bounded fallback. Test in a subprocess; catch_unwind and larger fixed stacks do not meet the gate.
+Coordinate ancestry storage with [[file:notes/C290/index.org][the residual R9 owner]]; do not copy full ancestry into heap frames.
+
+
+* TODO Iterative JSON traversal
+:PROPERTIES:
+:ID: org:01a0fd09-fe6a-7158-a893-99376bdcf99b
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

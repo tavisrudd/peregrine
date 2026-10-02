@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C289
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R8
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-07ff-7292-b285-720365498823
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C289 — Index TOML outline table parents
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-086c-71e0-9f1a-5b6410246a52
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbd4-7e16-a92f-dad05001f9cd][C211 R8]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-086b-7840-8a93-cd27693764b6
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/source_outline/data.rs, focused source outline tests and routed source
+documentation.
+
+Gate: Resolve proper-prefix parents through a path index rather than all previous tables. Preserve
+latest array-table ownership and descendant extents. Test many flat tables, skipped parents and
+interleaved arrays with bounded work and a retained comparison.
+
+
+* TODO Indexed table parents
+:PROPERTIES:
+:ID: org:01a0fd0a-0869-721e-821b-4e9ca9a5c4c9
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

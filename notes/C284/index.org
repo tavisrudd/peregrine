@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C284
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R3
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-0182-7c6f-95bc-667962a9fbbf
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C284 — Preserve full data outline navigation names
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-01dc-7336-a336-d3e264fdcae0
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e][C211 R3]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-01db-703c-bd05-b620ea12bbc6
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/source_outline/data.rs, shared symbol resolver tests and routed source
+documentation.
+
+Gate: Keep decoded full names and aliases separate from compact labels. Test JSON and TOML long
+keys, prefix collisions, qualified parents, escaped keys and long array aliases through the shared
+resolver. Retain safe display labels.
+
+
+* TODO Full navigation identifiers
+:PROPERTIES:
+:ID: org:01a0fd0a-01d9-7b06-b322-ea9836d9056a
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

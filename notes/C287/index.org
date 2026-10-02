@@ -1,0 +1,48 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C287
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R6
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-0567-7a17-beb2-d7cd5ef48bdd
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C287 — Bound malformed Org block lookahead
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-05ac-790b-9524-4fe93b524e75
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbc9-7e68-8e97-c6cecd9c10ad][C211 R6]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-05ac-7cb4-afce-1934c7ebbad8
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/org_scan.rs, scanner consumers only as needed for one shared index, focused tests
+and routed render documentation.
+
+Gate: Remove repeated suffix scans for unclosed block openers using one shared scanner/index.
+Preserve malformed opener text, matching end kinds and heading boundaries. Add a bounded-work
+diagnostic and regression coverage for mixed kinds and large malformed input.
+[[file:notes/C209/index.org][C209]] render pass removal and C218/C219 structural reuse remain
+separate owners.
+
+
+* TODO Indexed block boundaries
+:PROPERTIES:
+:ID: org:01a0fd0a-05aa-79cc-9b87-bf085c527b26
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+

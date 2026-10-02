@@ -1,0 +1,84 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C281
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C280 reviewed queue audit: completed C211 review still has twelve open findings without complete remediation ownership
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+:ID: org:01a0fb4a-e010-725a-ae7d-44aabbfdda4e
+:ADDED: [2026-10-01 Thu 23:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 07:30]
+Agent: gpt-6.1-sol-medium
+Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+Model: gpt-6.1-sol
+Effort: medium
+:END:
+#+title: C281 — Reconcile open performance and bug review findings
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fb4a-e00f-750f-a86c-754e2793acac
+:ADDED: [2026-10-01 Thu 23:26]
+:END:
+
+[[file:notes/C211/index.org][C211]] delivered a performance and bug review;
+its [[file-rev:5e1128d:notes/C211/report--performance-and-bugs-2026-09-30.org][review report]]
+still contains twelve open findings. Review completion does not establish
+remediation. The queue audit found partial ownership overlaps with C232,
+C106, C179 and C82, while JSON worker-stack abort R1 and definition-exclusion
+precedence R2 lacked matching queued remediation in its snapshot.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fb4a-e00e-7af4-9011-4f602e892ad3
+:ADDED: [2026-10-01 Thu 23:26]
+:END:
+
+Allowed writes: this card, its reconciliation report if the results would
+bury the card, finding notes/state in the C211 report when supported by
+current evidence, narrowly scoped remediation cards created through c, and
+lane files required by those operations. Read current source, tests and
+related cards; use existing checks or bounded diagnostics for verification.
+No runtime fixes, deployment or workflow-schema changes belong here.
+
+Gate: every one of the twelve findings has current evidence and an explicit
+existing owner, a newly created focused owner for a confirmed unowned defect,
+a measured deferral, or a proven closure. Preserve unresolved findings;
+prioritize the JSON worker-stack abort check before optimization analysis.
+Record reproduction limits and map partial overlaps without widening their
+owners. Validate Org/card changes with c check.
+
+* DONE Finding validation and ownership
+:PROPERTIES:
+:ID: org:01a0fb4a-e00d-75a0-b747-e47c7c97063e
+:ADDED: [2026-10-01 Thu 23:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 07:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Read all twelve findings through c and their current source paths. Start
+with R1, the nested-JSON worker-stack abort, then R2 exclusion precedence.
+Revalidate concrete triggers, consult related queued and completed cards,
+and record each finding's current disposition and owner. Create remediation
+cards only for confirmed unowned defects; stop after ownership is complete,
+without implementing runtime changes.
+
+
+Results: [[id:org:01a0fd0c-23bc-7675-a99c-39614ca1fb88][JSON crash revalidation]] starts the
+per-finding
+reconciliation report. [[id:org:01a0fd0c-23b5-7b3d-b4af-f3b8d80994d6][Row-indexed hover lookup]] is
+proven
+closed; the other findings have focused owners, with partial overlaps and
+reproduction limits recorded individually. Workspace tests, format and clippy
+passed; Org validation passed. No runtime changes were made.

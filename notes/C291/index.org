@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C291
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C281 current revalidation of C211 R10
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd0a-0ab7-78b6-8ec0-03e9612529cd
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+#+title: C291 — Cancel source outline parsing and preparation promptly
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd0a-0b0b-7d84-9b92-ba8ebc42c4d9
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Finding: [[id:org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba][C211 R10]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd0a-0b0a-725e-b8f3-cd572c91f1a9
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
+Allowed paths: src/source_outline.rs, src/source_outline/*, src/tui/source_view.rs, shared
+WorkerPermit interfaces only as needed, focused cancellation tests and routed source/background
+documentation.
+
+Gate: Keep the retained WorkerJob added by [[file:notes/C261/index.org][C261]] and preview outline
+deferral. Pass its permit into parser work, piece/traversal loops and prepare_outline, polling in
+bounded units and arranging parser cancellation. A deterministic worker barrier verifies disposal
+stops obsolete work and prevents installation. Cover accepted previews and buffer disposal;
+[[file:notes/C106/index.org][C106]] continues to own document renders only.
+
+
+* TODO Cooperative outline cancellation
+:PROPERTIES:
+:ID: org:01a0fd0a-0b08-761f-809b-4ee20a30a27b
+:ADDED: [2026-10-02 Fri 07:34]
+:END:
+
