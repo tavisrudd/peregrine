@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs
+#+routes: src/render.rs src/render/* src/document.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -53,6 +53,9 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   ranges, source bases, full-view caches and highlight-cache movement retain their
   previous owners and order. Construction lives in =src/tui/document_view.rs=;
   shared title-row helpers remain in =src/tui.rs=.
+  =adoption.rs= holds staged adoption and =search.rs= holds full-view reveal and
+  search methods. Their source bases, fold/cache retention and relayout calls
+  are unchanged; preparation/publication helpers remain in the parent.
 - =src/document.rs=: =OutlineDocument=, text a mode has prepared with its literal spans
   (=Literals=: Markdown code spans and escaped characters, and a generated buffer's
   free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to

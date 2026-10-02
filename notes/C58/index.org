@@ -31,7 +31,7 @@ result marker. Repro: open an Org file with a TODO heading and press =M-t=.
 :END:
 
 - Allowed paths: the heading search result rows in =src/tui/search_ui.rs=
-  and =src/tui.rs=, their tests.
+  and [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]], remaining parent adapters in =src/tui.rs=, their tests.
 - Starts after C46 (retire the ANSI row path) merges.
 - Gate: keywords show in full; a regression test at 100 and 54 columns; a
   tmux check with screenshots.

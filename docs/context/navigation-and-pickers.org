@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
+#+routes: src/tui/navigation.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -59,6 +59,11 @@ buffer switching, the overlay, or how a file picks its mode.
   candidate rectangles. Menu matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
+- =src/tui/document_view/search.rs=: the existing document search, reveal and
+  staged landing methods on App. =adoption.rs= retains staged search origins,
+  companions, folds and marks when adopting a prepared App. State fields,
+  workers, parent adapters and shared matcher/search UI capabilities keep their
+  current owners and invocation order.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that

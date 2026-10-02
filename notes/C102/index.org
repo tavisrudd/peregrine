@@ -32,7 +32,7 @@ what the first viewport needs that cannot fit.
 :END:
 
 - Allowed paths: startup and first paint in =src/cli.rs=, =src/tui.rs=,
-  construction in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+  construction in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]], first document paint in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
   =src/tui/async_open.rs=, the renderer entry, =performance.org=, =docs/context/background-work.org=.
 - Gate: a startup breakdown recorded under the task (system calls and
   phases); first paint within budget on the 2.3 MB file and the repo's

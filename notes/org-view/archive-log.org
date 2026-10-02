@@ -206,6 +206,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-02 Fri 15:52] [[file:../C245/index.org][C245]] — Escaped prose and code table pipes fixed in integrated commit; C173 example and gate verified
 - [2026-10-02 Fri 15:52] [[file:../C173/index.org][C173]] — Code-span escaped-pipe gate and example restoration proved by C245 cc93707
 - [2026-10-02 Fri 16:05] [[file:../C313/index.org][C313]] — Replay actions aligned with current commands in ea43d55; desktop/phone Org and Markdown fold state proved
+- [2026-10-02 Fri 16:47] [[file:../C303/index.org][C303]] — Document view extraction validated in 1ecc0d6 and source 5625c3d; retained stage residual preserved on C311
 * meta
 :PROPERTIES:
 :LANE:     org-view

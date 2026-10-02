@@ -3,7 +3,10 @@
 
 use super::*;
 
+mod adoption;
+mod paint;
 mod projection;
+mod search;
 
 pub(super) struct App {
     pub(super) source: Arc<str>,

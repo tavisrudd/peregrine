@@ -36,7 +36,8 @@ origin folds and reveal only what the current query matches, as Emacs does.
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
 
-- Allowed paths: the isearch reveal in =src/tui.rs= and =src/tui/search_ui.rs=,
+- Allowed paths: isearch reveal in [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]],
+  parent adapters in =src/tui.rs= and =src/tui/search_ui.rs=,
   their tests.
 - Gate: after any query, only headings holding a match of that query are
   revealed; after RET only the landing match's ancestors stay open (decide

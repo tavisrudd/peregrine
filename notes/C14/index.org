@@ -54,7 +54,8 @@ reach the Org renderer through
 :ADDED:    [2026-09-28 Mon 22:41]
 :END:
 
-- Allowed paths: =src/render.rs=, =src/render/code.rs=, =src/mode.rs=, =src/document.rs=, =src/tui.rs= block drawing,
+- Allowed paths: =src/render.rs=, =src/render/code.rs=, =src/mode.rs=, =src/document.rs=, [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]] for document block drawing,
+  remaining drawing adapters in =src/tui.rs=,
   =Cargo.toml=, =Cargo.lock=, =flake.nix= if the dependency needs it, tests,
   README and generated =*help*=.
 - Gate: flowchart and sequence diagrams render as box-drawing text in Org and

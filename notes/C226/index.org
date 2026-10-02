@@ -21,9 +21,10 @@
 :END:
 
 The isearch prompt (with =Go to heading=) is drawn twice: once in
-=src/tui.rs= for Org and Markdown views and once in
+[[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]] for Org and Markdown views and once in
 =src/tui/source_view.rs=, each with its own match counter
-(=selection_counter=, =search_prompt=). [[file-rev:d41805f:notes/C39/index.org][C39]] made the Org copy show
+(=selection_counter=, =search_prompt=). The document prompt helper itself
+remains in =src/tui.rs=; its consumer moved with painting. [[file-rev:d41805f:notes/C39/index.org][C39]] made the Org copy show
 =N/M= like the source view's, by hand. AGENTS.md wants one implementation
 per behaviour.
 
@@ -33,7 +34,8 @@ per behaviour.
 :ADDED:    [2026-09-30 Wed 11:35]
 :END:
 
-- Allowed paths: the search prompt code in =src/tui.rs=,
+- Allowed paths: document prompt consumption in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
+  shared prompt helpers in =src/tui.rs=,
   =src/tui/source_view.rs=, =src/tui/search_ui.rs=, their tests.
 - Gate: one prompt and counter drawn by both views; prompts unchanged in
   tmux at 100 and 54 columns.

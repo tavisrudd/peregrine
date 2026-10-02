@@ -108,3 +108,43 @@ control stage completion explicitly. Assert command execution counts,
 pending queue/wait state, source mark, cursor row, folds and final geometry
 after each adoption. The existing =land_stage= test helper is a starting point.
 Preserve the full failing sequence before reducing it.
+
+** Real-fold captured divergence
+:PROPERTIES:
+:ID: org:01a0ff02-97cb-74b3-a9c0-12892c45d23d
+:ADDED: [2026-10-02 Fri 16:45]
+:END:
+
+The second document-view extraction comparison uses a different workload from
+the original RET-based Markdown case. The repaired observer sends Left for a
+real entry fold. At 54×30 on the frozen untitled Org input, the first-slice
+retained control's last burst frame shows OVERVIEW, current Summary on row 4
+and a raw TODO directive on row 1; its sequential comparator shows the
+remediation paragraph on row 1. This is a captured view/fold/point discrepancy
+before the second extraction, with no proof of a shared cause with the original
+Markdown case.
+
+The immutable first failure is recorded in
+=~/.cache/org-view/c303-task2-frame-control.log= and
+=~/.cache/org-view/c303-task2-frames-control/org@54-stage.raw= with replayed
+frames in that directory. The retained control is
+=org-view-c73797083db5-dirty-e3bdc717=, SHA-256
+=c93f22c36d22d99952f3fe883d9558378d9354dfa5b3beb84e8ee00760ce267d=;
+its runtime source equals [[file-rev:fa4587c:src/tui/document_view/projection.rs][the first extraction]]. The input is
+=~/.cache/org-view/c303-fixtures/untitled.org=, SHA-256
+=1fd0244ac5898f04463bc5044103bf59f685f48d05e8a93dfd1b2f55a6ae8780=.
+
+One additional bounded control pair preserves both complete raw streams,
+reads, keys and observed resize geometry at
+=~/.cache/org-view/c303-task2-stage-diagnostic/control-{fast,slow}.{raw,json}=;
+=control-summary.json= records binary/input/private-faces hashes. That pair
+has identical captured body, background and current row; its transient echo
+text differs. It does not reproduce the first finding, erase its evidence or
+prove a repair. No repeat-until-pass procedure was used.
+
+The observer stops after 0.4 seconds of screen quiet with a frame end, or a
+10-second group deadline. It has no stage-completion barrier and does not
+instrument which stopping condition ended a group. Treat these as last
+captured frames until deterministic barriers establish settled runtime state.
+Trace command dispatch, pending stage/input queues and later adoption before
+assigning a cause. The candidate's absence of this failure is not a fix.

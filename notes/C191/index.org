@@ -48,7 +48,7 @@ evidence before closing any historical case.
 :END:
 
 - Allowed paths: =prepare_viewport_preview= and =staged_fold_change= in
-  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], =select_line_for_stage= in =src/tui.rs=,
+  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], =select_line_for_stage= in [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]],
   =scripts/frame_check.py=,
   tests.
 - Gate: no staged change draws an intermediate frame in the old layout;

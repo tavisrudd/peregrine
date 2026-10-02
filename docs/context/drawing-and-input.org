@@ -17,7 +17,7 @@ labels once. Extra loads never select a window or move point.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- =src/tui.rs=: event loop, document interaction adapters, drawing and orchestration.
+- =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
   Static major-mode descriptors and loading belong to =src/mode.rs=.
 - =src/tui/document_view.rs=: the existing =App= declaration and constructors.
@@ -30,6 +30,15 @@ labels once. Extra loads never select a window or move point.
   the later responsive policy card consolidates those dependencies.
   Navigation, document outline and Preview retain their concrete adapters;
   shared helpers and trait implementations remain in =src/tui.rs=.
+- =src/tui/document_view/adoption.rs=: unchanged staged App adoption, rebasing,
+  search landing and retained window state. Existing workers still publish App;
+  preparation and publication order remain in their existing parent helpers.
+- =src/tui/document_view/paint.rs=: document leaf painting, its frame adapter and
+  test wrapper. Existing header, current-line, search and modeline interfaces
+  retain their owners, rectangle inputs and drawing order.
+- =src/tui/document_view/search.rs=: document matching, reveal, selection, search
+  editing and staged landing. App retains search state and full-view caches;
+  shared matching and search UI interfaces remain unchanged.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.

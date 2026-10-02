@@ -1,0 +1,274 @@
+//! Existing document-window painting and search result drawing.
+//! Fields, callers and control flow retain their existing owners.
+
+use super::*;
+
+impl App {
+    #[cfg(test)]
+    pub(in crate::tui) fn draw(&mut self, canvas: &mut Canvas) -> io::Result<()> {
+        self.draw_in(canvas, self.frame_layout())
+    }
+
+    pub(in crate::tui) fn draw_in(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: window::FrameLayout,
+    ) -> io::Result<()> {
+        window::draw_windows(self, canvas, layout, Instant::now())
+    }
+
+    pub(in crate::tui) fn draw_leaf(
+        &mut self,
+        canvas: &mut Canvas,
+        layout: window::FrameLayout,
+        now: Instant,
+    ) -> io::Result<()> {
+        // Resize events own geometry changes. Painting must not parse and
+        // reflow a document as a side effect of querying terminal size.
+        let cols = layout.rects.body.width.min(u16::MAX as usize);
+        let rows = self.height.min(u16::MAX as usize);
+        if rows < 5 || cols < 12 {
+            canvas
+                .region(layout.rects.total)
+                .text(0, 0, "Terminal too small", cols);
+            return Ok(());
+        }
+        if !layout.tree {
+            self.with_header(|header, app| header.draw(app, canvas, layout.rects.header, now));
+        }
+        let content_width = cols.saturating_sub(1);
+        let body_start = 0;
+        let viewport = layout.rects.body.height;
+        let now = Instant::now();
+        let pulse = self
+            .link_flash
+            .as_ref()
+            .filter(|pulse| pulse.active(now))
+            .cloned();
+        let external_menu = self.picker_rows.is_some();
+        let current_line = self.current_line_frame();
+        let searching = self.contents_searching();
+        // One matcher per frame, not one per row. It owns its terms, so the
+        // query is not copied.
+        let query_matcher = Orderless::new(if external_menu {
+            ""
+        } else {
+            self.active_query()
+        });
+        {
+            let mut body = canvas.region(layout.rects.body);
+            let canvas = &mut body;
+            if layout.tree {
+                self.prepare_tree_rows();
+                if let Some(tree) = self.tree_cache.as_ref() {
+                    let tree_search = self.tree_search().filter(|_| !external_menu);
+                    tree.draw(
+                        tree,
+                        canvas,
+                        TreeViewport {
+                            body_start,
+                            height: viewport,
+                            width: content_width,
+                        },
+                        tree_search,
+                        self.tree_visible,
+                    );
+                }
+            } else {
+                let hovered = self
+                    .hovered_link
+                    .filter(|_| self.viewport_preview.is_none());
+                for screen_row in 0..viewport {
+                    let row = self.top + screen_row;
+                    if self.viewport_preview.is_none() && row >= self.content_range().1 {
+                        break;
+                    }
+                    let y = screen_row + body_start;
+                    // The source line of this screen row, from the preview while
+                    // one is shown: the main view's rows are stale then.
+                    let row_source_line = match &self.viewport_preview {
+                        Some(preview) => usize::try_from(preview.top + screen_row as isize)
+                            .ok()
+                            .and_then(|index| preview.source_lines.get(index).copied().flatten()),
+                        None => self.view.source_lines.get(row).copied().flatten(),
+                    };
+                    let selected = self
+                        .viewport_preview
+                        .as_ref()
+                        .map_or(row == self.cursor, |preview| {
+                            preview.top + screen_row as isize == preview.cursor as isize
+                        });
+                    let pulse = pulse.as_ref().filter(|pulse| {
+                        row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
+                    });
+                    let matches = if let Some(preview) = self.viewport_preview.as_mut() {
+                        let index = preview.top + screen_row as isize;
+                        if let Ok(index) = usize::try_from(index) {
+                            let text =
+                                if preview.highlighted_code_line(&self.source, index).is_some() {
+                                    preview.highlighted_code_line(&self.source, index)
+                                } else {
+                                    preview.lines.get(index).map(String::as_str)
+                                };
+                            let write = if pulse.is_some() {
+                                canvas::CanvasRegion::text_mapped
+                            } else {
+                                canvas::CanvasRegion::text
+                            };
+                            write(canvas, y, 0, text.unwrap_or(""), content_width);
+                        }
+                        Vec::new()
+                    } else {
+                        let line_search = self.search().is_some_and(|search| {
+                            search.mode == SearchMode::Lines
+                                && contains_rotated_match(&search.matches, search.wrap_start, row)
+                        });
+                        let text = if self.highlighted_code_line(row).is_some() {
+                            self.highlighted_code_line(row).unwrap_or("")
+                        } else {
+                            self.view.row(row)
+                        };
+                        let matches = if line_search {
+                            query_matcher.ranges(&strip_ansi(text))
+                        } else {
+                            Vec::new()
+                        };
+                        if line_search || pulse.is_some() {
+                            canvas.text_mapped(y, 0, text, content_width);
+                        } else {
+                            canvas.text(y, 0, text, content_width);
+                        }
+                        matches
+                    };
+                    canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
+                    let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
+                    let under = if selected {
+                        current_line.draw(canvas, y, content_width);
+                        current_line.background()
+                    } else {
+                        None
+                    };
+                    if let (Some(pulse), Some((from, to))) = (pulse, pulse_columns) {
+                        canvas.pulse(
+                            y,
+                            from,
+                            to,
+                            pulse.background_rgb(now, under),
+                            pulse.strength(now),
+                        );
+                    }
+                    if let Some((_, start, end)) =
+                        hovered.filter(|(hover_row, _, _)| *hover_row == row)
+                    {
+                        canvas.patch(y, start, end, Patch::face(&faces::LINK_HOVER));
+                    }
+                }
+            }
+        }
+        let search_panel = layout.panel.rows();
+        debug_assert_eq!(search_panel.modeline, layout.rects.modeline.y);
+        if let Some(search) = self.tree_search().filter(|_| !external_menu) {
+            let prompt = format!(
+                "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
+                if search.direction >= 0 { "→" } else { "←" },
+                search_prompt(&search.query, search.query.chars().count())
+            );
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
+        }
+        if let Some(search) = self.search().filter(|_| !external_menu) {
+            let name = if search.mode == SearchMode::Headings {
+                format!(
+                    "{}  Go to heading",
+                    selection_counter(search.selected, search.matches.len(), self.outline.len())
+                )
+            } else {
+                format!(
+                    "{}  Isearch {}",
+                    selection_counter(search.selected, search.matches.len(), self.view.row_count()),
+                    if search.direction >= 0 { "→" } else { "←" }
+                )
+            };
+            let prompt = format!(
+                "{SEARCH_PROMPT_STYLE}{name}:\x1b[0m {}",
+                search_prompt(&search.query, search.input_cursor)
+            );
+            draw_prompt(
+                &mut canvas.region(layout.panel.prompt),
+                0,
+                &prompt,
+                layout.panel.prompt.width,
+            );
+            let content_width = layout.panel.candidates.width.saturating_sub(1);
+            let mut candidates = canvas.region(layout.panel.candidates);
+            let canvas = &mut candidates;
+            let rows = self.search_rows();
+            let first = first_visible_match(search.matches.len(), search.selected, rows);
+            let result_matcher = Orderless::new(&search.query);
+            for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
+                let y = screen_row;
+                let candidate = search.matches[index];
+                let current = index == search.selected;
+                if search.mode == SearchMode::Headings {
+                    let item = &self.outline[candidate];
+                    let badge = item.keyword.as_deref().unwrap_or("");
+                    let available = content_width.saturating_sub(search_ui::RESULT_INDENT);
+                    let path_width = available.saturating_sub(badge.len() + 2);
+                    let path = colored_outline_path(item, path_width);
+                    let padding = available.saturating_sub(visible_width(&path) + badge.len());
+                    let badge = if badge.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "{}{}\x1b[0m",
+                            self.paragraph_layout.keyword_face(badge),
+                            badge
+                        )
+                    };
+                    let content = format!("{path}{}{badge}", " ".repeat(padding));
+                    let ranges = result_matcher.ranges(&strip_ansi(&content));
+                    draw_result(canvas, y, &content, content_width, current, &ranges);
+                    continue;
+                }
+                let line = self
+                    .view
+                    .source_lines
+                    .get(candidate)
+                    .copied()
+                    .flatten()
+                    .map_or(0, |line| line + self.source_line_base);
+                let indicator = line_indicator(
+                    line,
+                    self.total_source_lines,
+                    if search.direction < 0 {
+                        candidate > search.line_anchor
+                    } else {
+                        candidate < search.line_anchor
+                    },
+                );
+                draw_line_result(
+                    canvas,
+                    y,
+                    &indicator,
+                    self.view.row(candidate),
+                    &result_matcher,
+                    content_width,
+                    current,
+                );
+            }
+            for row in search.matches.len().saturating_sub(first).min(rows)..rows {
+                draw_result(canvas, row, "", content_width, false, &[]);
+            }
+        }
+        let rect = layout.rects.modeline;
+        let status = self
+            .modeline
+            .text(&self.path_label, self.major_mode, rect.width);
+        canvas.region(rect).text(0, 0, status, rect.width);
+        Ok(())
+    }
+}

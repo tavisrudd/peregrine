@@ -33,7 +33,8 @@ bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux ch
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-- Allowed paths: the tree view and =outline-toggle-ids= in =src/tui.rs=,
+- Allowed paths: tree painting in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
+  parent tree adapters and =outline-toggle-ids= in =src/tui.rs=,
   their tests.
 - Gate: IDs appear in the tree after the toggle, in tmux at 100 and 54
   columns; the star before the bullet explained and fixed or carded; a

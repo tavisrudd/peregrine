@@ -38,7 +38,8 @@ separately from ordinary warm redraw, and rebuild only on query change.
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-- Allowed paths: the =/= search state in =src/tui.rs= and
+- Allowed paths: the =/= search types/adapters in =src/tui.rs=,
+  [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]] and matcher consumption in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
   =src/tui/source_view.rs=, =src/tui/orderless.rs=,
   =src/tui/alloc_regression.rs=, tests.
 - Gate: the matcher is built once per query change and kept with the

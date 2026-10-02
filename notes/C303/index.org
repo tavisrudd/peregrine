@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C303
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 15:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 16:47]
+  Note: Document view extraction validated in 1ecc0d6 and source 5625c3d; retained stage residual preserved on C311
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -234,10 +240,22 @@ for arm in c73797083db5 c73797083db5-dirty-e3bdc717; do
 done
 #+end_src
 
-* TODO Adoption, paint and search modules
+* DONE Adoption, paint and search modules
 :PROPERTIES:
 :ID: org:01a0fe76-6cf0-7ca4-baec-6ea5c45f6282
 :ADDED: [2026-10-02 Fri 14:12]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-02 Fri 16:29] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-02 Fri 16:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Move existing adoption/paint/search impl groups separately. Preserve staged
@@ -250,3 +268,138 @@ findings: [[file:../C311/index.org][staged point ordering]] is a confirmed basel
 bug, separate from [[file:../C309/index.org][title-stage diagnosis]] and
 [[file:../C310/index.org][Markdown offset observations]]. Extraction evidence does
 not establish a global frame-check pass.
+
+The second-task baseline is merged branch =1d07bb4=, incorporating primary
+=1ecc0d6=. Its runtime source equals =fa4587c= and the first retained candidate
+and tests, which serve as the control retained before these edits. No retention
+was repeated for documentation bookkeeping. The unchanged adoption, paint and
+search groups move into private document-view children with =pub(in crate::tui)=
+methods. App fields, parent traits, shared helpers and all callers remain intact.
+The predicted removed events and per-event savings remain zero.
+
+Independent lexical review verifies every moved signature, body, literal and
+comment, including the test-only draw wrapper. Parent source only loses the
+approved units; the document-view parent only adds private child declarations.
+Formatting, guarded workspace tests and guarded workspace clippy with warnings
+denied pass. Logs are =~/.cache/org-view/c303-task2-workspace-test.log= and
+=~/.cache/org-view/c303-task2-clippy.log=. The existing warm draw, search, staged
+retention and allocation regressions retain their original ceilings.
+
+The retained second candidate is =org-view-1d07bb4231d4-dirty-e9b4c8ed=,
+SHA-256 =240bfc2953d1b9b90f61b8d813cd24b4e11ab011da15327c4c164fd953ec2aef=.
+Its retained tests have SHA-256
+=daaa8f328bc961a5f27d58af1b18f3779dde56c81ba2ff79f9ad5a22054800c9=.
+The manifest records only this slice's owned source, contexts, migration status
+and card. The correct dirty retain uses =--tree --tests=; an earlier command
+omitted =--tree= and retained the clean merged baseline instead. That clean
+binary is not treated as the candidate and no measurements used it. The correct
+retain log is =~/.cache/org-view/c303-task2-candidate-retain.log=.
+
+The standard comparison receipt is
+=~/.cache/org-view/ab/c303-task2-pretty-scroll/receipt.json=. Every printed hash
+and source-scroll visited-line/output comparison agrees across the retained first
+candidate control, second candidate and A/A null, with no scroll failures. The
+seven immutable first-task corpus inputs preserve digest =f15bbe2547e1464a=;
+six interleaved rounds and six layouts use CPU 18, ASLR off, private default faces
+and fully enabled counters. Median per-copy instruction ratios are about
+0.99997–1.00007, consistent with the null and layout spread; no speedup is claimed.
+The >512 KiB frozen Rust fixture covers cold arrow/page/wheel only. Desktop
+page/wheel and phone wheel retain median frame misses in every arm; warm
+allocation regressions are separate evidence, not a warm-scroll receipt.
+
+The supplementary moved search/paint workload is
+=~/.cache/org-view/ab/c303-task2-isearch/receipt.json=, with raw counter rows and
+stderr retained beside it. The external driver is
+=~/.cache/org-view/c303-isearch.py= and runs the existing retained
+=isearch_keystroke_harness= at its hardcoded 100×30 geometry on frozen untitled
+Org. The ASCII query =About= avoids that harness's character/byte slicing limit.
+Each semantic sequence has keys 0–4, the exact query characters, matching-row
+counts and stage-request flags identical in every arm. Final matches are six
+unfolded and one with overview folds. Timing fields are excluded from semantic
+parity while raw stderr remains available. Six interleaved rounds/layouts and
+A/A use CPU 18, ASLR off and fully enabled counters. Candidate whole-process
+instruction medians are 0.99999784 and 1.00000429 of control, while null medians
+are 0.99999655 and 1.00000739. These counts include startup and opening; they
+are not per-key counts or startup-differenced measurements. Stage-request flags
+do not prove asynchronous adoption; real staged frame probes remain a separate
+gate. Phone UI, print parity and warm allocation checks are complementary.
+Projection/reflow was unchanged in this slice, so its first-task comparison is
+not repeated as second-task evidence.
+
+The original control document frame log is
+=~/.cache/org-view/c303-task2-frame-control.log= with unchanged raw/frame dumps
+in =c303-task2-frames-control=. Seven document cases pass, but Org 54×30 stage
+reports a burst-versus-one-at-a-time divergence: the last burst capture shows
+folded overview rows with literal =#+TODO= in row one, while the comparator
+reports the remediation paragraph there. All cases have zero unknown reference
+rows. The candidate document log =c303-task2-frame-candidate.log= passes all
+representative cases; both =c303-task2-source-frame-{control,candidate}.log=
+files pass source scroll/jumps at both widths with zero findings/unknown rows.
+The failed control probe is preserved and is not called a full frame pass.
+
+One bounded control comparator pair is retained separately in
+=~/.cache/org-view/c303-task2-stage-diagnostic/= with both raw streams, reads,
+key timestamps, observed geometry, input/binary/faces hashes and final rows,
+colors, current rows and echo. That pair does not reproduce the original body
+or background divergence; both last captured current rows are three. This
+absence does not establish a repair or proven settled runtime state. The
+observer stops after 0.4 seconds of quiet ending in a synchronized-frame marker,
+or the per-group ten-second deadline; it has no stage/typeahead completion
+barrier. The actual drain exit reason was not instrumented. The original failed
+probe remains evidence regardless of this bounded diagnostic's result.
+
+The coordinator and reviewer route this distinct genuine-fold observation under
+[[file:../C311/index.org][the staged-burst diagnostic gate]], with its own anchored reproduction.
+The original Markdown source-line 10/9 workload stays intact; no shared cause is
+asserted. [[file:../C309/index.org][Title-stage diagnosis]] and
+[[file:../C310/index.org][README offsets]] remain distinct findings. The exact unchanged
+source relocation can be assessed separately from these recorded baseline
+limitations; candidate absence is not a runtime repair or global frame pass.
+
+The private =ov-c303-task2= real-terminal run preserves every paired screen
+state at =~/.cache/org-view/c303-task2-ui/parity.json=: Org/Markdown initial
+paint, companion composition, search/acceptance, entry fold/show, narrowed Beta,
+phone resize, desktop restoration and tiny geometry, plus source adapters.
+All paired full-screen text agrees. Every created screenshot was opened:
+candidate desktop/phone/tree/search/tiny and control desktop/phone comparisons.
+Current-line and match faces, Unicode widths, table pipes, wrapping, borders,
+modelines and source colors remain aligned. The independent reviewer opened
+representative narrowed phone, companion and source screenshots and approved
+parity. The private server and every viewer were stopped; owned session scratch
+was removed after review. Raw frame/counter receipts, text hashes and external
+drivers remain in the cache. The final UI driver is
+=~/.cache/org-view/c303-task2-ui.py=; browser/editor logging stubs prevented
+external launches.
+
+Independent review admits the unchanged module extraction with the original
+control-stage failure explicitly retained under the diagnostic gate. Existing
+bugs remain open; no runtime repair, global frame pass or speedup is claimed.
+The coordinator's admission commit updates the related open-card module routes
+and anchors the distinct genuine-fold observation without changing their gates.
+
+#+begin_src sh
+# Replay the immutable seven-document print corpus and frozen source-scroll arms.
+choom -n 1000 -- python3 ~/.cache/org-view/c303-task2-bench-run.py \
+  1d07bb4231d4-dirty-e9b4c8ed ~/.cache/org-view/ab/c303-task2-pretty-scroll-replay
+# Replay the existing desktop search/paint test under the host measurement lock.
+flock -x ~/.cache/org-view/build.lock choom -n 1000 -- python3 \
+  ~/.cache/org-view/c303-isearch.py "$PWD" \
+  ~/.cache/org-view/bin/org-view-tests-c73797083db5-dirty-e3bdc717 \
+  ~/.cache/org-view/bin/org-view-tests-1d07bb4231d4-dirty-e9b4c8ed \
+  --doc ~/.cache/org-view/c303-fixtures/untitled.org \
+  --out ~/.cache/org-view/ab/c303-task2-isearch-replay
+# Replay the separately retained comparator pair with pyte and private default faces.
+OV_FACES=~/.cache/org-view/ab/c303-task2-pretty-scroll/faces.toml \
+  flock -x ~/.cache/org-view/build.lock choom -n 1000 -- \
+  /nix/store/9prmxxx16yxv2qjqc1cyinnm6pjgq8r0-python3-3.13.15-env/bin/python3 \
+  ~/.cache/org-view/c303-task2-stage-diagnostic.py \
+  ~/.cache/org-view/bin/org-view-c73797083db5-dirty-e3bdc717 replay
+#+end_src
+
+The primary admission tree, including both extracted slices, current open-card
+source routes and the separately anchored C311 reproduction, passes formatting,
+workspace tests and workspace clippy with warnings denied. Its final logs are
+=~/.cache/org-view/c303-admission-workspace-test.log= and
+=~/.cache/org-view/c303-admission-clippy.log=. Independent review approves the
+combined source, scope-route updates and explicit baseline residual. All related
+card gates and state owners remain unchanged by the extraction.

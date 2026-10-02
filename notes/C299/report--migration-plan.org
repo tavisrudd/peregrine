@@ -64,11 +64,11 @@ existing trait implementations. Shared label fitting remains in tui.rs.
 The card records mechanical equivalence, allocation/checks, retained comparison
 and representative terminal/frame evidence, with existing observer findings
 kept on their own cards. Unicode width, tiny-screen behavior, callers, signatures
-and thresholds are unchanged. Document-view extraction is in progress in [[file:../C303/index.org][its implementation card]].
+and thresholds are unchanged. Document-view extraction is complete in [[file:../C303/index.org][its implementation card]].
 
 The document-view declaration, construction and projection methods live in
-=src/tui/document_view.rs= and its =projection.rs= child. Adoption, paint and
-search extraction remains the next task; its methods still live in =src/tui.rs=.
+=src/tui/document_view.rs= and its =projection.rs= child. Staged adoption,
+drawing and search live in the =adoption.rs=, =paint.rs= and =search.rs= children.
 App retains every field and receiver; Navigation/Preview keep their existing
 concrete adapters. Establish the module map, keep visibility narrow and preserve
 method names and invocation order. Split large groups into sequential commits.
