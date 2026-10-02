@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C24
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Add raw and pretty views with a per-buffer M-r toggle
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 22:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 22:33]
+  Note: cdd959c adds M-r fundamental/standard mode round trips and retained companion state
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
   Model: gpt-6.1-sol
