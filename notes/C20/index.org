@@ -34,7 +34,7 @@ plan, rather than adding more outline behavior to =App=.
 
 The current [[file-rev:9576b5c:src/tui/outline_tree.rs][shared outline controller]] owns movement, tree search, fold
 projection and retained row preparation. Document adapters and outline menu
-formatting live in =src/tui/document_outline.rs=; =App= still retains their
+formatting live in [[file-rev:daf63f8:src/tui/document_outline.rs][the document outline module]]; =App= still retains their
 prototype state. Source adapters and menus live in
 [[file-rev:9576b5c:src/tui/source_view.rs][SourceView]]. Buffer outline data includes the real Front Matter entry
 from [[file:../C276/index.org][C276]], shared by tree isearch and =M-t=; its grey italic presentation
@@ -133,8 +133,9 @@ The candidate is =01af724075ea-dirty-6f4d5422= (SHA-256
 =92a78f366c372a692541b0148380df06a09a7719381ca30b0f0d431c9a90b21e=).
 Both use rustc 1.93.1 and retained release/test builds. Six interleaved rounds
 at one 80-column benchmark geometry, including the A/A null and source scroll
-harness at 80×30, pass output and scroll parity. Instruction ratios stay
-within the measured layout band; warm frame p95 values are unchanged.
+harness at 80×30, pass output and scroll parity. Median instruction ratios range from 0.99896 to 1.00076; the A/A null is
+exactly 1.00000. Warm frame p95 values are unchanged. This is near-parity,
+not a claimed speed improvement.
 Receipt and replay data: =/home/tavis/.cache/org-view/ab/20261001T214758-c20-extraction/receipt.json=.
 
 * Future ownership split
@@ -151,10 +152,22 @@ keyed by outline, width and theme generations. Do not copy the prototype's
 buffer-owned visibility into independent windows. This production split is
 outside the current module extraction and syntax face gate.
 
-* TODO Rust tree node faces
+* DONE Rust tree node faces
 :PROPERTIES:
 :ID:       org:01a0ebbe-6b69-7e1c-9a58-7d9be48ce9bf
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 21:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 22:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Have the source mode supply typed keyword and name spans as outline metadata;
@@ -163,13 +176,85 @@ language or split formatted labels in generic painting code. Use theme faces.
 Add a regression test that an =impl= and a =fn= node carry distinct keyword
 and name faces.
 
-* TODO Selection and search overlays
+Fermi estimate: Rust parsing adds a small span array per declaration and a
+qualified span list while building the outline on its worker. Tree labels
+apply those spans only when their retained cache is rebuilt; warm frames add
+no parsing or allocation. Menu labels use the same painter and keep their
+existing owned result string allocation. Each declaration adds a constant
+number of face changes, with qualified paths proportional to their depth.
+The extraction candidate above is retained as this task's control before
+syntax changes; it contains the same production source as the extraction commit.
+
+Rust mode now supplies =LabelSpan= metadata for declaration keywords, names
+and qualified parent paths. The shared =OutlineLabel= painter uses
+=outline-keyword= and =outline-symbol= on both tree and =M-t= labels. Other
+modes keep their existing face until they supply spans. Sanitization discards
+ranges if it changes label byte positions. A pre-sized menu result buffer
+avoids extra reallocations for face transitions.
+
+Regression coverage includes trait impl keywords, nested qualified paths,
+Unicode name byte ranges, ordinary modes, tree and menu cells, and zero
+allocations for warm retained label formatting. Workspace tests, formatting,
+and warning-free clippy pass. Performance evidence follows below.
+
+The syntax face comparison uses the retained extraction candidate
+=01af724075ea-dirty-6f4d5422= as control and
+=daf63f8a1df7-dirty-73759458= as candidate (SHA-256
+=8d5c73edb3bf1c7ff3a7df6fdef6fcc6902829283a3fb83d2fc2b8519d9ea973=).
+Both are release builds with rustc 1.93.1. The retained manifest and receipt
+record dirty inputs, including unrelated =c-test.org= and C253, C255 and C278
+card files and their lane links. Recipe: retain with =--tree --tests=, then
+run =bench_ab.py= with both test executables, =--widths 80= and
+=--scroll-sizes 80x30=. Six interleaved rounds rotate corpus paths and include
+the A/A null, with counters fully enabled on CPU 18 and ASLR off.
+Receipt: =/home/tavis/.cache/org-view/ab/20261001T220104-c20-syntax-faces/receipt.json=.
+
+Output and scroll parity pass. Median per-copy instruction ratios range
+from 0.99960 to 1.00025, with an exact 1.00000 null. Warm scroll p50 rises by
+about 1 µs; warm p95 rises from 16 to 17 µs for arrows/wheel and from 22 to
+23.5 µs for pages. No measured candidate frame exceeds 8 ms. The comparison
+shows the feature's small absolute frame cost, not a speed improvement.
+The Rust scroll and jump frame checker at one 80-column geometry reports
+zero findings. Width sweeps remain with the user.
+
+* DONE Selection and search overlays
 :PROPERTIES:
 :ID:       org:01a0ebbf-d86b-7290-aea7-4b2897be5251
 :ADDED:    [2026-09-28 Mon 23:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 22:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Check that the selected-row face and search-match overlays compose over
 the new faces in both tree and =M-t=, and add a test for a search match
 inside a colored node. Preserve Front Matter italics, inactive dimming and
 companion focus cues through shared composition.
+
+The shared tree painter retains keyword/name foregrounds under selected-row
+backgrounds, bold focused selection and dim inactive text. Cell regressions
+cover search matches inside both keyword and name spans and the corresponding
+=M-t= results. The Front Matter italic/search regression still passes.
+
+A private terminal at one fixed 80×24 geometry exercised tree entry, acceptance,
+=M-t= qualified paths, and searches for =run= and =fn=. Screen text and opened
+screenshots show the expected label faces and readable match patches. There
+was no width sweep; the user owns width checks. The private server was stopped.
+
+#+begin_example
+Outline
+Front Matter
+    2  struct Widget
+    3  impl Widget
+    4    fn run
+    6  const READY
+
+1/1 Imenu: run
+»     4  impl Widget / fn run
+
+1/1 Tree search →: fn
+#+end_example

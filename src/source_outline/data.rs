@@ -62,6 +62,8 @@ fn push(
     };
     result.push(Symbol {
         preamble: false,
+        label_spans: Vec::new(),
+        qualified_spans: Vec::new(),
         line: node.start_position().row + 1,
         end_line: end_line(node),
         depth,

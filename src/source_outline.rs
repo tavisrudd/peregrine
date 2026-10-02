@@ -7,6 +7,19 @@ use tree_sitter::{Language, Node, Parser};
 mod data;
 mod elisp;
 
+/// Semantic label ranges supplied by the mode, independent of a tree or picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LabelRole {
+    Keyword,
+    Name,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LabelSpan {
+    pub(crate) bytes: std::ops::Range<usize>,
+    pub(crate) role: LabelRole,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Symbol {
     /// A buffer preamble, rather than a declaration from its parser.
@@ -16,6 +29,8 @@ pub(crate) struct Symbol {
     pub(crate) depth: usize,
     pub(crate) label: String,
     pub(crate) qualified: String,
+    pub(crate) label_spans: Vec<LabelSpan>,
+    pub(crate) qualified_spans: Vec<LabelSpan>,
     /// Bare name that a `symbol:` path segment matches, without the kind
     /// word, generics or receiver: `fmt`, `Foo`, `Display for Foo`.
     pub(crate) name: String,
@@ -354,24 +369,87 @@ pub(crate) fn parse(mode: &'static MajorMode, source: &[u8]) -> Vec<Symbol> {
         .symbols()
         .map_or_else(Vec::new, |outline| outline.symbols(source));
     for symbol in &mut symbols {
-        sanitize_symbol_text(&mut symbol.label);
-        sanitize_symbol_text(&mut symbol.qualified);
+        // Sanitization may change byte lengths. Such a label falls back to its
+        // ordinary face rather than applying ranges from unsanitized text.
+        if sanitize_symbol_text(&mut symbol.label) {
+            symbol.label_spans.clear();
+        }
+        if sanitize_symbol_text(&mut symbol.qualified) {
+            symbol.qualified_spans.clear();
+        }
     }
     symbols
 }
 
-fn sanitize_symbol_text(text: &mut String) {
+fn sanitize_symbol_text(text: &mut String) -> bool {
     if let std::borrow::Cow::Owned(safe) = crate::input_safety::sanitize_label(text) {
         *text = safe;
+        return true;
     }
+    false
 }
 
 /// The declaration outline of the languages whose symbols are nested
 /// declarations (Rust, Python, JavaScript, TypeScript, Go).
 pub(crate) fn declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+    declaration_labels(root, source, |_, _| Vec::new())
+}
+
+/// Rust mode supplies syntax roles from its declaration nodes once at parse time.
+pub(crate) fn rust_declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
+    declaration_labels(root, source, rust_label_spans)
+}
+
+fn rust_label_spans(node: Node<'_>, label: &str) -> Vec<LabelSpan> {
+    let keyword = match node.kind() {
+        "function_item" | "function_signature_item" => "fn",
+        "struct_item" => "struct",
+        "enum_item" => "enum",
+        "union_item" => "union",
+        "trait_item" => "trait",
+        "impl_item" => "impl",
+        "mod_item" => "mod",
+        "type_item" => "type",
+        "const_item" => "const",
+        "static_item" => "static",
+        "macro_definition" => "macro",
+        _ => return Vec::new(),
+    };
+    let mut spans = vec![LabelSpan {
+        bytes: 0..keyword.len(),
+        role: LabelRole::Keyword,
+    }];
+    let mut name_start = keyword.len();
+    // The parser's impl formatter inserts this separator for trait impls.
+    if node.kind() == "impl_item" && node.child_by_field_name("trait").is_some() {
+        if let Some(at) = label.rfind(" for ") {
+            spans.push(LabelSpan {
+                bytes: name_start..at + 1,
+                role: LabelRole::Name,
+            });
+            spans.push(LabelSpan {
+                bytes: at + 1..at + 4,
+                role: LabelRole::Keyword,
+            });
+            name_start = at + 4;
+        }
+    }
+    spans.push(LabelSpan {
+        bytes: name_start..label.len(),
+        role: LabelRole::Name,
+    });
+    spans
+}
+
+fn declaration_labels(
+    root: Node<'_>,
+    source: &[u8],
+    spans: impl Fn(Node<'_>, &str) -> Vec<LabelSpan>,
+) -> Vec<Symbol> {
     let mut cursor = root.walk();
     let mut result = Vec::new();
     let mut ancestors = Vec::<String>::new();
+    let mut ancestor_spans = Vec::<Vec<LabelSpan>>::new();
     let mut parent_depths = Vec::new();
     let mut depth = 0usize;
     loop {
@@ -388,6 +466,21 @@ pub(crate) fn declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
         }) = label
         {
             ancestors.truncate(depth);
+            ancestor_spans.truncate(depth);
+            let label_spans = spans(node, &label);
+            let mut qualified_spans = Vec::new();
+            let mut shift = 0;
+            for (parent, roles) in ancestors.iter().zip(&ancestor_spans) {
+                qualified_spans.extend(roles.iter().map(|span| LabelSpan {
+                    bytes: span.bytes.start + shift..span.bytes.end + shift,
+                    role: span.role,
+                }));
+                shift += parent.len() + " / ".len();
+            }
+            qualified_spans.extend(label_spans.iter().map(|span| LabelSpan {
+                bytes: span.bytes.start + shift..span.bytes.end + shift,
+                role: span.role,
+            }));
             let qualified = if ancestors.is_empty() {
                 label.clone()
             } else {
@@ -399,12 +492,15 @@ pub(crate) fn declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
                 end_line: node.end_position().row + usize::from(node.end_position().column > 0),
                 depth,
                 label: label.clone(),
+                label_spans: label_spans.clone(),
+                qualified_spans,
                 qualified,
                 name,
                 aliases,
                 scope,
             });
             ancestors.push(label);
+            ancestor_spans.push(label_spans);
         }
         if cursor.goto_first_child() {
             parent_depths.push(depth);
@@ -559,6 +655,48 @@ mod tests {
     /// The outline of `source` in the mode the loader picks for `path`.
     fn parse(path: &Path, source: &[u8]) -> Vec<Symbol> {
         super::parse(crate::mode::mode_for(path), source)
+    }
+
+    #[test]
+    fn rust_declaration_roles_cover_nested_and_unicode_labels() {
+        let symbols = super::parse(
+            &crate::mode::RUST_MODE,
+            "struct Café;\nimpl<T> Display for Café { fn show(&self) {} }\nconst READY: bool = true;\n".as_bytes(),
+        );
+        let roles = |symbol: &Symbol, qualified: bool| {
+            let (label, spans) = if qualified {
+                (&symbol.qualified, &symbol.qualified_spans)
+            } else {
+                (&symbol.label, &symbol.label_spans)
+            };
+            spans
+                .iter()
+                .filter(|span| span.role == super::LabelRole::Keyword)
+                .map(|span| label[span.bytes.clone()].to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(roles(&symbols[0], false), ["struct"]);
+        assert_eq!(roles(&symbols[1], false), ["impl", "for"]);
+        assert_eq!(roles(&symbols[2], true), ["impl", "for", "fn"]);
+        assert_eq!(roles(&symbols[3], false), ["const"]);
+        for symbol in &symbols {
+            for (text, spans) in [
+                (&symbol.label, &symbol.label_spans),
+                (&symbol.qualified, &symbol.qualified_spans),
+            ] {
+                assert_eq!(spans.first().unwrap().bytes.start, 0);
+                assert_eq!(spans.last().unwrap().bytes.end, text.len());
+                assert!(spans
+                    .iter()
+                    .all(|span| text.get(span.bytes.clone()).is_some()));
+                assert!(spans
+                    .windows(2)
+                    .all(|pair| pair[0].bytes.end <= pair[1].bytes.start));
+            }
+        }
+        let other = super::parse(&crate::mode::PYTHON_MODE, b"def run():\n    pass\n");
+        assert!(other[0].label_spans.is_empty());
+        assert!(other[0].qualified_spans.is_empty());
     }
 
     #[test]

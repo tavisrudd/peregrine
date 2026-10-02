@@ -138,6 +138,43 @@ impl TreeProjection {
 }
 
 /// A preamble entry's shared presentation, independent of tree projection.
+/// A mode exposes semantic spans; all outline surfaces share the presentation.
+pub(super) trait OutlineLabel {
+    fn label(&self, qualified: bool) -> &str;
+    fn label_spans(&self, qualified: bool) -> &[crate::source_outline::LabelSpan];
+    fn is_preamble(&self) -> bool;
+}
+
+pub(super) fn write_label(entry: &impl OutlineLabel, qualified: bool, text: &mut String) {
+    let label = entry.label(qualified);
+    if entry.is_preamble() {
+        write_preamble(label, text);
+        return;
+    }
+    let mut start = 0;
+    for span in entry.label_spans(qualified) {
+        if span.bytes.start < start || label.get(span.bytes.clone()).is_none() {
+            continue;
+        }
+        if start < span.bytes.start {
+            text.push_str(faces::OUTLINE_SYMBOL.ansi);
+            text.push_str(&label[start..span.bytes.start]);
+        }
+        let face = match span.role {
+            crate::source_outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
+            crate::source_outline::LabelRole::Name => faces::OUTLINE_SYMBOL,
+        };
+        text.push_str(face.ansi);
+        text.push_str(&label[span.bytes.clone()]);
+        start = span.bytes.end;
+    }
+    if start < label.len() {
+        text.push_str(faces::OUTLINE_SYMBOL.ansi);
+        text.push_str(&label[start..]);
+    }
+    text.push_str("\x1b[0m");
+}
+
 pub(super) fn write_preamble(label: &str, text: &mut String) {
     text.push_str(super::faces::OUTLINE_FRONT_MATTER.ansi);
     text.push_str(label);

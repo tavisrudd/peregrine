@@ -757,7 +757,7 @@ pub(crate) static RUST_MODE: MajorMode = MajorMode {
     highlight: Some(&RustHighlight),
     symbols: Some(&Grammar {
         language: || tree_sitter_rust::LANGUAGE.into(),
-        outline: source_outline::declarations,
+        outline: source_outline::rust_declarations,
         by_piece: true,
     }),
     icon: Some(Icon {

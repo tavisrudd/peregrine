@@ -62,9 +62,16 @@ Carded as [[file-rev:395ce56:notes/C16/index.org][C16 Point movement before scro
 :END:
 Carded as [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in header]].
 
-* TODO Color source tree nodes by language syntax
+* DONE Color source tree nodes by language syntax
 :PROPERTIES:
 :ID:       org:33ddf3a9-67ab-453d-91a6-a990cd3c1859
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 22:03] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 Carded as [[file-rev:395ce56:notes/C20/index.org][C20 Syntax colors for source tree nodes]].
 

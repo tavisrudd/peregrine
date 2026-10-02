@@ -173,6 +173,11 @@ to anything that adds a per-row or per-frame loop.
   within a parent. =write_preamble= supplies the shared =outline-front-matter=
   presentation without a bullet. Document and source =M-t= result labels use
   the same preamble face; search matches remain shared result patches.
+  =OutlineLabel= supplies typed label spans to =write_label=, which paints
+  keywords and names with named theme faces for tree and menu adapters.
+  Rust mode supplies those spans from declaration nodes during parsing;
+  generic painting never infers syntax from formatted labels. Warm source
+  row formatting with spans allocates nothing in a retained result buffer.
   Warm preamble tree row preparation allocates
   nothing at desktop and phone widths. Document menu preamble label formatting
   retains an allocation ceiling of two allocations per label for its clipped

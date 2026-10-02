@@ -511,6 +511,11 @@ Text before the first outline node has a `Front Matter` entry in the buffer's
 outline. Tree isearch and `M-t` both find it and land at the preamble. Its label
 uses the same grey italic face in the tree and `M-t` menu. In the companion it
 has no bullet; clicking it previews the preamble.
+Rust declaration keywords and symbol names use distinct faces in both the tree
+and `M-t`, including parent paths. Customize `outline-keyword` and
+`outline-symbol` in the faces file. Selection and search highlights compose
+over these faces.
+
 In source files, a position between symbols selects the following symbol; Org and Markdown retain section containment.
 
 When a visible tree is inactive, clicking on or before a row’s text (including
@@ -1251,7 +1256,8 @@ buffer on screen again; `--print` follows it too.
 | `outline-path`                  | #808080                 | Separators and the ellipsis of an outline path in heading search.     |
 | `outline-id`                    | #60656f                 | A heading's ID beside it in the tree.                                 |
 | `vertical-border`               | #5a5a5a                 | Divider between a buffer's tree companion and contents.               |
-| `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                           |
+| `outline-symbol`                | #52aedf                 | Symbol names in a source outline and imenu.                            |
+| `outline-keyword`               | #c594c5                 | Declaration keywords in a source outline and imenu.                    |
 | `fold-marker`                   | #6e7076                 | The ellipsis after a folded definition's first line.                  |
 | `pulse-highlight-start`         | on #2c5da4              | The landing pulse at its brightest.                                   |
 | `pulse-rest`                    | on #0c131b              | The colour the landing pulse fades to on a row with no background.    |

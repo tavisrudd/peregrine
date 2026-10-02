@@ -3887,6 +3887,11 @@ impl SourceView {
             let list_rows = self.picker_rows();
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = Orderless::new(&picker.query);
+            let label_escape_bytes = faces::OUTLINE_KEYWORD
+                .ansi
+                .len()
+                .max(SYMBOL_STYLE.ansi.len())
+                .max(faces::OUTLINE_FRONT_MATTER.ansi.len());
             for row in 0..list_rows {
                 let Some(index) = picker.matches.get(start + row) else {
                     draw_result(canvas, row, "", content_width, false, &[]);
@@ -3895,17 +3900,21 @@ impl SourceView {
                 let symbol = &self.outline[*index];
                 let selected = picker.matches.get(picker.selected) == Some(index);
                 let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
-                let label_style = if symbol.preamble {
-                    faces::OUTLINE_FRONT_MATTER
-                } else {
-                    SYMBOL_STYLE
-                };
-                let colored = format!(
-                    "{}{:>5}\x1b[0m  {label_style}{}\x1b[0m",
-                    faces::SEARCH_LINE.ansi,
-                    symbol.line,
-                    symbol.qualified
+                let mut colored = String::with_capacity(
+                    plain.len()
+                        + faces::SEARCH_LINE.ansi.len()
+                        + 8
+                        + (symbol.qualified_spans.len() * 2 + 2) * label_escape_bytes,
                 );
+                use std::fmt::Write;
+                write!(
+                    colored,
+                    "{}{:>5}\x1b[0m  ",
+                    faces::SEARCH_LINE.ansi,
+                    symbol.line
+                )
+                .unwrap();
+                super::outline_tree::write_label(symbol, true, &mut colored);
                 let ranges = matcher.ranges(&plain);
                 draw_result(canvas, row, &colored, content_width, selected, &ranges);
             }
@@ -4422,8 +4431,32 @@ fn write_source_tree_row(text: &mut String, symbol: &Symbol, folded: bool, style
         if folded { "▸ " } else { "" },
     )
     .unwrap();
-    text.push_str(&symbol.label);
+    if styled {
+        super::outline_tree::write_label(symbol, false, text);
+    } else {
+        text.push_str(&symbol.label);
+    }
     text.push_str(reset);
+}
+
+impl super::outline_tree::OutlineLabel for Symbol {
+    fn label(&self, qualified: bool) -> &str {
+        if qualified {
+            &self.qualified
+        } else {
+            &self.label
+        }
+    }
+    fn label_spans(&self, qualified: bool) -> &[crate::source_outline::LabelSpan] {
+        if qualified {
+            &self.qualified_spans
+        } else {
+            &self.label_spans
+        }
+    }
+    fn is_preamble(&self) -> bool {
+        self.preamble
+    }
 }
 
 struct SourceTreeEntries<'a> {
@@ -4482,6 +4515,150 @@ mod tests {
     use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    #[test]
+    fn rust_outline_tree_and_menu_share_keyword_and_name_faces() {
+        let (mut view, path) = open_ready(
+            "outline-syntax-faces",
+            "rs",
+            "struct Widget;\nimpl Widget {\n    fn run(&self) {}\n}\n",
+            None,
+        );
+        view.wait_for_outline();
+        view.resize(80, 24);
+        let mut text = String::with_capacity(512);
+        for symbol in &view.outline {
+            for qualified in [false, true] {
+                text.clear();
+                super::super::outline_tree::write_label(symbol, qualified, &mut text);
+                let mut canvas = Canvas::new(80, 1);
+                canvas.text(0, 0, &text, 80);
+                let plain = if qualified {
+                    &symbol.qualified
+                } else {
+                    &symbol.label
+                };
+                assert_eq!(canvas.row_text(0).trim_end(), plain);
+                for span in if qualified {
+                    &symbol.qualified_spans
+                } else {
+                    &symbol.label_spans
+                } {
+                    let at = plain[..span.bytes.start].chars().count();
+                    let expected = match span.role {
+                        crate::source_outline::LabelRole::Keyword => faces::OUTLINE_KEYWORD,
+                        crate::source_outline::LabelRole::Name => SYMBOL_STYLE,
+                    };
+                    assert_eq!(
+                        canvas.palette.rgb_of(canvas.row(0)[at].fg),
+                        expected.get().fg
+                    );
+                }
+            }
+            write_source_tree_row(&mut text, symbol, false, true);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                for symbol in &view.outline {
+                    write_source_tree_row(&mut text, symbol, false, true);
+                }
+            }
+        });
+        assert_eq!(allocations, 0, "warm outline label formatting allocated");
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        let mut canvas = Canvas::new(80, 24);
+        view.draw(&mut canvas).unwrap();
+        let panel = view.frame_layout().panel.candidates;
+        let at = panel.x + super::super::search_ui::RESULT_INDENT + 7;
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(panel.y)[at].fg),
+            faces::OUTLINE_KEYWORD.get().fg
+        );
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(panel.y)[at + 7].fg),
+            SYMBOL_STYLE.get().fg
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn rust_outline_faces_compose_with_selection_focus_and_search() {
+        use super::super::{current_line::cell_background, outline_tree::OutlineTree};
+        use ov_render::Face;
+        let (mut view, path) = open_ready("outline-face-overlays", "rs", "fn run() {}\n", None);
+        view.wait_for_outline();
+        view.resize(80, 24);
+        let mut symbol = view.outline[0].clone();
+        let mut text = String::new();
+        super::super::outline_tree::write_label(&symbol, false, &mut text);
+        symbol.label = text;
+        let entries = vec![symbol];
+        let tree = OutlineTree::new(1);
+        let viewport = TreeViewport {
+            body_start: 0,
+            height: 1,
+            width: 80,
+        };
+        for focused in [true, false] {
+            let mut canvas = Canvas::new(80, 1);
+            tree.draw(&entries, &mut canvas, viewport, None, focused);
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[0].fg),
+                faces::OUTLINE_KEYWORD.get().fg
+            );
+            assert_eq!(
+                canvas.palette.rgb_of(canvas.row(0)[3].fg),
+                SYMBOL_STYLE.get().fg
+            );
+            assert_eq!(cell_background(&canvas, 0, 3), faces::SELECTED_LINE.bg);
+            assert_eq!(canvas.row(0)[3].attrs & Face::BOLD != 0, focused);
+            assert_eq!(canvas.row(0)[3].attrs & Face::DIM != 0, !focused);
+            for (query, at, other, expected_other) in [
+                ("fn", 0, 3, SYMBOL_STYLE),
+                ("run", 3, 0, faces::OUTLINE_KEYWORD),
+            ] {
+                let search = SourceTreeSearch {
+                    query: query.to_owned(),
+                    input_cursor: query.len(),
+                    matches: vec![0],
+                    selected: 0,
+                    origin_cursor: 0,
+                    origin_top: 0,
+                    direction: 1,
+                };
+                canvas.begin_frame(80, 1);
+                tree.draw(&entries, &mut canvas, viewport, Some(&search), focused);
+                assert_eq!(
+                    canvas.palette.rgb_of(canvas.row(0)[at].fg),
+                    faces::SEARCH_CURRENT_MATCH.get().fg
+                );
+                assert_eq!(
+                    canvas.palette.rgb_of(canvas.row(0)[other].fg),
+                    expected_other.get().fg
+                );
+                assert_eq!(canvas.row(0)[at].attrs & Face::BOLD != 0, focused);
+                assert_eq!(canvas.row(0)[at].attrs & Face::DIM != 0, !focused);
+            }
+        }
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        for ch in ['r', 'u', 'n'] {
+            key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+        }
+        let mut canvas = Canvas::new(80, 24);
+        view.draw(&mut canvas).unwrap();
+        let panel = view.frame_layout().panel.candidates;
+        let at = panel.x + super::super::search_ui::RESULT_INDENT + 7;
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(panel.y)[at].fg),
+            faces::OUTLINE_KEYWORD.get().fg
+        );
+        assert_eq!(
+            canvas.palette.rgb_of(canvas.row(panel.y)[at + 3].fg),
+            faces::SEARCH_CURRENT_MATCH.get().fg
+        );
+        assert!(canvas.row_text(panel.y).contains("fn run"));
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn shifted_source_mouse_hits_links_columns_and_hover_paint() {
@@ -4758,7 +4935,10 @@ mod tests {
         );
         assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
         let ordinary = frame.row(panel.y + 1)[column];
-        assert_eq!(frame.palette.rgb_of(ordinary.fg), SYMBOL_STYLE.get().fg);
+        assert_eq!(
+            frame.palette.rgb_of(ordinary.fg),
+            faces::OUTLINE_KEYWORD.get().fg
+        );
         assert_eq!(ordinary.attrs & ov_render::Face::ITALIC, 0);
         key(&mut view, KeyCode::Char('F'), KeyModifiers::NONE);
         view.draw(&mut frame).unwrap();
@@ -7341,7 +7521,7 @@ mod tests {
         assert!(view.tree_only());
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
-        let frame = frame.ansi();
+        let frame = strip_ansi(&frame.ansi());
         assert!(frame.contains("fn first"));
         assert!(frame.contains("fn second"));
         view.handle(Event::Mouse(crossterm::event::MouseEvent {
