@@ -90,7 +90,8 @@ and loses the typed backslash. The destination case
 target; that is a target/object-boundary issue distinct from label ownership.
 Both cases still split into a third column under plain and pretty print. Exact
 fixtures, commands and outputs are at =~/.cache/org-view/c245-gate/residual-links.json=.
-The coordinator records destination ownership separately. This fix covers pipes
+[[file:../C312/index.org][The link-target boundary card]] owns the destination
+case. This fix covers pipes
 in prose and code cells and preserves surrounding links and wrapped link ownership;
 it does not claim literal-label or link-target normalization.
 
