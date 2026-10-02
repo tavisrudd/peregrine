@@ -2465,8 +2465,17 @@
       "last": 285,
       "purpose": "Share source symbol selection and CLI narrowing extents",
       "sequence": 274
+    },
+    {
+      "count": 1,
+      "first": 286,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 286,
+      "purpose": "Decode byte-encoded definition snippets",
+      "sequence": 275
     }
   ],
-  "next_id": 286,
+  "next_id": 287,
   "schema": "codex-task-id-allocations-v1"
 }
