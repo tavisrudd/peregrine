@@ -1,0 +1,167 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C297
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request: c new/next/now; ov f1 f2 focuses and displays f1 first, opens remaining files in background, preserves CLI order in x b, and pulses their names in the startup echo area
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
+:ID: org:01a0fe03-8644-74aa-a7fd-8a1d6a5bafe6
+:ADDED: [2026-10-02 Fri 12:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 12:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C297 — Open multiple CLI files as ordered buffers
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe03-8643-7607-8e59-00b8b4e36afb
+:ADDED: [2026-10-02 Fri 12:07]
+:END:
+
+The user wants =ov f1 f2 ...= to display and focus the first file first,
+then open the remaining files as buffers in the background. The =x b=
+buffer picker must list those files in CLI argument order. On startup the
+echo area must pulse =other files opened in bg= and include their names
+when the available width permits.
+
+The [[file-rev:0c53cd4:src/cli.rs][CLI]] accepts ordered positional files.
+[[file-rev:0c53cd4:src/tui/navigation.rs][Navigation]] supplies the buffer picker
+from the window's buffer order. Shared loading and navigation keep startup
+work offscreen; completion does not select another buffer or reorder entries
+according to completion time.
+
+Read the [[file-rev:0c53cd4:docs/context/file-info-and-external.org][CLI context]],
+[[file-rev:0c53cd4:docs/context/navigation-and-pickers.org][navigation context]],
+[[file-rev:0c53cd4:docs/context/background-work.org][background-work context]],
+[[file-rev:0c53cd4:docs/context/drawing-and-input.org][drawing and input context]],
+[[file-rev:0c53cd4:performance.org][performance requirements]],
+[[file-rev:0c53cd4:docs/context/measurement.org][measurement recipe]] and
+[[file-rev:0c53cd4:docs/context/ui-testing.org][terminal testing recipe]] before
+implementation. Read additional routed context for any provider paths changed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe03-8642-70aa-9b39-b5b1e9ba98ec
+:ADDED: [2026-10-02 Fri 12:07]
+:END:
+
+Allowed paths: src/cli.rs, src/tui.rs, src/tui/navigation.rs,
+src/tui/async_open.rs, src/tui/buffer.rs, src/tui/message_log.rs, src/tui/file_picker.rs, focused
+regression tests and fixtures, README.md, affected routed context docs,
+the window plan, this card and lane files.
+
+Gate: =ov f1 f2 f3= displays and focuses f1 before opening the other files
+in the background. Background work does not delay the first usable frame
+or take focus, and =x b= lists f1, f2 and f3 in argument order regardless
+of completion order. Opening the picker while loads are pending does not
+lose entries or disrupt selection. The startup echo notice pulses through
+the existing shared echo/pulse behavior, with the requested wording and
+names when they fit, including at phone width. Report failures through the
+shared error path without claiming failed files opened successfully.
+
+Keep the session, frame, window and buffer owners explicit. Use the existing
+mode loader and generic loading capabilities for Org, Markdown and source;
+do not introduce per-mode startup implementations. Preserve current
+single-file and directory-launcher behavior. Define and document multi-file
+argument validation for stdin, directories, output modes, duplicate paths
+and first-file jump/search/zoom options before changing those cases.
+
+Required evidence: argument parsing and validation regressions; deterministic
+initial ordering with out-of-order completion; first-file focus and failure
+handling; and narrow Unicode echo formatting. Exercise mixed Org, Markdown
+and source inputs, picker acceptance and cancellation, and responsiveness
+while a larger additional file loads in a private terminal at desktop and
+phone widths, checking screen text and opened screenshots. Retain a release
+control before code edits, compare startup and background-load behavior per
+the measurement recipe, and run the required workspace and docs checks.
+
+* DONE Multi-file startup
+:PROPERTIES:
+:ID: org:01a0fe03-8641-7227-be55-ce439e16f146
+:ADDED: [2026-10-02 Fri 12:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 12:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Extend positional file parsing and carry the ordered startup request into
+the shared navigation owner. Publish the first file before starting extra
+loads, reserve their order independently of worker completion, and retain
+successfully opened providers as ordinary buffers. Use cancellable,
+bounded background jobs and the existing shared echo pulse for the startup
+notice. Add the acceptance regressions, update user-facing and area docs,
+and record terminal and performance receipts here.
+
+The cost model prioritizes zero extra-file filesystem access, parsing or
+rendering before the first usable frame. One extra loader runs at a time;
+parking syntax and deferring full document rendering avoids competing
+whole-file work while the first file is used. Pending startup polling has a
+zero-allocation regression. Opening a buffer picker before path resolution
+refreshes its entries without losing its query or selected file. Explicit
+files under project-scan ignored directories remain selectable.
+
+Validation on 2026-10-02: workspace tests, format check, clippy with warnings
+denied and card/link checks pass. Private terminal checks at 100 and 54
+columns, plus a 20-column resize, cover mixed modes, first-file focus,
+startup notice, CLI order, preview cancellation and acceptance, duplicate
+paths, missing extras, an early buffer picker, search during a large extra
+load, and selecting that document. Screen text and opened screenshots agree. The final full frame replay has
+zero findings across Org, Markdown and source at both widths; raw output and
+replayed frames are in =~/.cache/org-view/c297/frames-final/=, with the
+=frame-check-final.log= receipt. Private servers and viewers are stopped after use.
+
+Release control: =41f36e52f600=, clean, retained with
+=scripts/retain-bin.sh --tests=. Candidate:
+=41f36e52f600-dirty-6d40730e=, retained with
+=scripts/retain-bin.sh --tree --tests=; both use rustc 1.93.1, thin LTO and
+one codegen unit. The manifest identifies every dirty file; unrelated
+pre-existing changes are AGENTS.md, README.md, docs/context/cards.org and
+docs/context/org-links.org. Candidate source is this task's implementation.
+
+The interleaved print, scroll and picker receipt is
+=~/.cache/org-view/ab/20261002T123540-c297-final/receipt.json=, with its
+=summary.txt=. Six rotating arm orders and path layouts, an A/A null,
+CPU 18, ASLR off and fully enabled counters show matching output and scroll
+parity. Print per-copy instruction ratios are 1.00014 for the Org corpus
+and 1.00018 for Markdown, within the observed layout variation. Scroll
+medians remain comparable, with no frames over 8 ms in that sweep. Picker
+counts and latency remain within the null's variation; no speedup is claimed.
+
+The startup receipt and replay script are
+=~/.cache/org-view/c297/startup-receipt.json= and =startup_probe.py=.
+They include corpus sizes and SHA-256 hashes, arm results, load samples and
+strace runs. At 100 and 54 columns on CPU 18, six rotating interleaved rounds
+compare the control's first file with the candidate's first file plus an
+8,868,890-byte Org extra and a small Markdown extra. Candidate first-file
+readiness medians differ from control by at most 0.3 ms across the three
+modes. Initial input response is 2.6–3.4 ms with extras; later input while
+loading follows the same roughly 18 ms desktop and 35 ms phone frame pacing
+as the controls. Source readiness remains above the standing startup target
+on both arms; this feature does not resolve the existing startup debt.
+Strace confirms extra-file filesystem calls occur after the first usable
+frame finishes, for both document-first and source-first launches. These
+traces contain 198 and 1,159 completed syscall records up to that frame,
+respectively; no extra-file filesystem call is among them. Private default
+faces and theme state are hashed in the startup receipt.
+
+Replay the supplemental startup measurement with the repository Nix Python
+that includes pyte, under choom and taskset. The script reads the candidate
+path from =~/.cache/org-view/c297-retain-accepted.log=.
+
+#+begin_src sh
+# Pin the PTY observer and viewer to the same core and retain the receipt.
+choom -n 1000 -- taskset -c 18 python3 ~/.cache/org-view/c297/startup_probe.py
+#+end_src

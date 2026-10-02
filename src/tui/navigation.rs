@@ -23,7 +23,7 @@ use super::{
     org_file_search_target,
     preview::{Landing, Request},
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
-    SourceView, ViewMode,
+    SourceMark, SourceView, ViewMode,
 };
 use crate::document::{OutlineDocument, Projection};
 use crate::folds::Folds;
@@ -31,7 +31,7 @@ use crate::mode::{mode_for, MajorMode, SessionData};
 use crate::paths::{resolve_input_path, DuplicateId, Resolved};
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{HashMap, HashSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
     sync::mpsc,
@@ -154,7 +154,12 @@ impl Buffer {
     pub(super) fn completed(self, path: &Path, width: usize, height: usize) -> Self {
         match self {
             Buffer::Document(document)
-                if document.source.is_some() && document.stage_rx.is_none() =>
+                if !document.partial_zoom
+                    && document.stage_rx.is_none()
+                    && document
+                        .source
+                        .as_ref()
+                        .is_some_and(|source| holds_part(&document.app, source)) =>
             {
                 let DocumentBuffer { app, source, .. } = *document;
                 Buffer::Document(Box::new(DocumentBuffer::completed_in_background(
@@ -439,6 +444,184 @@ pub(super) struct Navigation {
     pub(super) pace: super::input_pace::InputPace,
 }
 
+/// Extra CLI files resolve only after the first usable frame. One loader at a
+/// time bounds background CPU and memory; reserved entries keep argument order.
+pub(super) struct StartupBuffers {
+    planning: Option<WorkerJob<Vec<Result<PathBuf, String>>>>,
+    queue: VecDeque<Result<PathBuf, String>>,
+    active: Option<(PathBuf, WorkerJob<Buffer>)>,
+    opened: Vec<PathBuf>,
+}
+
+pub(super) enum StartupUpdate {
+    Reserved,
+    Opened(PathBuf),
+    Failed(String),
+    Finished(Vec<PathBuf>),
+}
+
+impl StartupBuffers {
+    pub(super) fn start(files: &[PathBuf], first: &Path) -> Self {
+        let files = files.to_vec();
+        let first = first.to_owned();
+        let planning = WorkerJob::spawn("startup-paths", move |permit| {
+            let mut seen = HashSet::from([first]);
+            let mut paths = Vec::with_capacity(files.len());
+            for file in files {
+                permit.check()?;
+                let resolved = file
+                    .canonicalize()
+                    .map_err(|error| {
+                        format!(
+                            "Could not open {} in background: {error}",
+                            display_home_path(&file)
+                        )
+                    })
+                    .and_then(|path| {
+                        if path.is_file() {
+                            Ok(path)
+                        } else {
+                            Err(format!(
+                                "Could not open {} in background: expected a file",
+                                display_home_path(&file)
+                            ))
+                        }
+                    });
+                match resolved {
+                    Ok(path) if seen.insert(path.clone()) => paths.push(Ok(path)),
+                    Ok(_) => {}
+                    Err(error) => paths.push(Err(error)),
+                }
+            }
+            Ok(paths)
+        });
+        Self {
+            planning: Some(planning),
+            queue: VecDeque::new(),
+            active: None,
+            opened: Vec::new(),
+        }
+    }
+
+    /// Publish offscreen providers without changing focus, history or point.
+    pub(super) fn poll(
+        &mut self,
+        nav: &mut Navigation,
+        width: usize,
+        height: usize,
+    ) -> Option<StartupUpdate> {
+        if let Some(planning) = &self.planning {
+            let result = planning.poll()?;
+            self.planning = None;
+            match result {
+                Ok(paths) => {
+                    for path in paths.iter().filter_map(|path| path.as_ref().ok()) {
+                        nav.reserve_background(path);
+                    }
+                    self.queue = paths.into();
+                    return Some(StartupUpdate::Reserved);
+                }
+                Err(error) => return Some(StartupUpdate::Failed(error)),
+            }
+        }
+        if let Some((path, job)) = &self.active {
+            let result = job.poll()?;
+            let path = path.clone();
+            self.active = None;
+            return Some(match result {
+                Ok(buffer) => {
+                    nav.keep_background(&path, buffer);
+                    self.opened.push(path.clone());
+                    StartupUpdate::Opened(path)
+                }
+                Err(error) => {
+                    let key = (path.clone(), None);
+                    if !nav.buffers.contains(&key) {
+                        nav.forget_window_buffer(&key);
+                    }
+                    StartupUpdate::Failed(format!(
+                        "Could not open {} in background: {error}",
+                        display_home_path(&path)
+                    ))
+                }
+            });
+        }
+        while let Some(next) = self.queue.pop_front() {
+            let path = match next {
+                Ok(path) => path,
+                Err(error) => return Some(StartupUpdate::Failed(error)),
+            };
+            let key = (path.clone(), None);
+            // A picker or link may already have opened it, or a kill may
+            // have removed its reservation while another file was loading.
+            if !nav
+                .window_buffers
+                .iter()
+                .any(|entry| marks_key(entry, &key))
+            {
+                continue;
+            }
+            if nav.shows(&key) || nav.buffers.contains(&key) {
+                self.opened.push(path.clone());
+                return Some(StartupUpdate::Opened(path));
+            }
+            let target = super::preview::Target {
+                key,
+                landing: Landing::Start,
+                text: None,
+            };
+            self.active = Some((
+                path,
+                WorkerJob::spawn("startup-buffer", move |permit| {
+                    let mut buffer = load_buffer(
+                        permit,
+                        &target,
+                        width,
+                        height,
+                        Some(super::buffer::PickerRows {
+                            rows: 0,
+                            contents_only: true,
+                            current_line: true,
+                        }),
+                    )?;
+                    // Suppress background syntax and outlines until this provider
+                    // is actually selected, like any other buried buffer.
+                    buffer.view_mut().pause_highlighting();
+                    Ok(buffer)
+                }),
+            ));
+            return None;
+        }
+        Some(StartupUpdate::Finished(std::mem::take(&mut self.opened)))
+    }
+}
+
+/// A width-aware startup message. Names are sanitized at this boundary and
+/// counted in terminal cells; the shared echo renderer handles tiny widths.
+pub(super) fn startup_notice(paths: &[PathBuf], width: usize) -> String {
+    use unicode_width::UnicodeWidthStr;
+    let mut message = "other files opened in bg".to_owned();
+    for path in paths {
+        let name = crate::input_safety::sanitize_label_owned(
+            path.file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+                .into_owned(),
+        );
+        let separator = if message == "other files opened in bg" {
+            ": "
+        } else {
+            ", "
+        };
+        if message.width() + separator.width() + name.width() > width {
+            break;
+        }
+        message.push_str(separator);
+        message.push_str(&name);
+    }
+    message
+}
+
 /// How many buffers `[` and `]` step through; older ones drop out.
 const MAX_WINDOW_BUFFERS: usize = 100;
 
@@ -535,6 +718,38 @@ impl Navigation {
             nav.window_buffers.push(shown);
         }
         nav
+    }
+
+    fn reserve_background(&mut self, path: &Path) {
+        let key = (path.to_owned(), None);
+        if !self
+            .window_buffers
+            .iter()
+            .any(|entry| marks_key(entry, &key))
+        {
+            self.window_buffers.push(FileMark::source(
+                path,
+                None,
+                SourceMark {
+                    line: 1,
+                    column: 1,
+                    screen_offset: 0,
+                },
+            ));
+        }
+    }
+
+    fn keep_background(&mut self, path: &Path, buffer: Buffer) {
+        let key = (path.to_owned(), None);
+        if self
+            .window_buffers
+            .iter()
+            .any(|entry| marks_key(entry, &key))
+            && !self.shows(&key)
+            && !self.buffers.contains(&key)
+        {
+            self.buffers.bury(key, buffer);
+        }
     }
 
     /// Whether the document on screen is still being rendered in the
@@ -741,6 +956,7 @@ impl Navigation {
 
     /// Put `buffer` on screen as the file `key`.
     fn show(&mut self, key: BufferKey, buffer: Buffer) {
+        let buffer = buffer.completed(&key.0, self.app.width, self.app.height);
         match buffer {
             Buffer::Document(document) => {
                 self.app = document.app;
@@ -1622,13 +1838,23 @@ const PREVIEW_BYTES: usize = 64 * 1024;
 /// The one place a preview picks a view for a file: a source view, whose
 /// rows are styled by the generic preview controller, or a document view.
 pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<Buffer, String> {
-    let Request {
-        target,
-        width,
-        height,
-        picker,
-    } = request;
-    let (width, height) = (*width, *height);
+    load_buffer(
+        permit,
+        &request.target,
+        request.width,
+        request.height,
+        Some(request.picker),
+    )
+}
+
+/// The shared loader for picker previews and offscreen startup buffers.
+fn load_buffer(
+    permit: &WorkerPermit,
+    target: &super::preview::Target,
+    width: usize,
+    height: usize,
+    picker: Option<super::buffer::PickerRows>,
+) -> Result<Buffer, String> {
     let path = &target.key.0;
     let link = FileLink {
         path: path.clone(),
@@ -1637,9 +1863,8 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
         search: None,
     };
     if target.text.is_none() && mode_for(path).document().is_none() {
-        let mut view =
-            SourceView::open_in_window(&link, mode_for(path), width, height, Some(*picker))
-                .map_err(|error| error.to_string())?;
+        let mut view = SourceView::open_in_window(&link, mode_for(path), width, height, picker)
+            .map_err(|error| error.to_string())?;
         if let Landing::Mark(mark) = &target.landing {
             super::buffer::LandOnMark::land_on_mark(&mut view, mark);
         }
@@ -1666,14 +1891,20 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
     };
     permit.check()?;
     let mut app = match &target.landing {
-        Landing::Mark(mark) => preview_mark(mark, &contents, width, height, picker.rows),
+        Landing::Mark(mark) => preview_mark(
+            mark,
+            &contents,
+            width,
+            height,
+            picker.map_or(0, |picker| picker.rows),
+        ),
         Landing::Start => {
             let end = preview_end(&contents);
             App::from_document(&contents.section(0..end), path, width, height)
         }
         Landing::End => {
             let mut app = App::from_document(&contents, path, width, height);
-            app.set_picker(Some(*picker));
+            app.set_picker(picker);
             app.cursor = app.content_range().1.saturating_sub(1);
             app.top = app
                 .cursor
@@ -1681,7 +1912,7 @@ pub(super) fn load_preview(permit: &WorkerPermit, request: &Request) -> Result<B
             app
         }
     };
-    app.set_picker(Some(*picker));
+    app.set_picker(picker);
     Ok(Buffer::Document(Box::new(DocumentBuffer {
         app,
         source: Some(contents),
@@ -1899,6 +2130,7 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 mod tests {
     use super::*;
     use crate::tui::preview::PreviewOptions;
+    use crate::tui::search_ui::SearchSelection;
     use crate::tui::{
         file_link_target,
         file_picker::FilePicker,
@@ -1987,6 +2219,229 @@ mod tests {
         let mut nav = Navigation::new(document.app, None, false, path.to_owned());
         nav.switched_source = document.source;
         nav
+    }
+
+    #[test]
+    fn startup_buffers_keep_argument_order_focus_and_existing_state() {
+        let files = Files::new("startup-order");
+        let markdown = files.root.join("note.md");
+        fs::write(&markdown, "# Markdown\nOther content.\n").unwrap();
+        let alias = files.root.join("first-alias.org");
+        std::os::unix::fs::symlink(&files.a, &alias).unwrap();
+        let inputs = [
+            alias,
+            files.b.clone(),
+            files.rust.clone(),
+            markdown.clone(),
+            files.b.clone(),
+            files.a.clone(),
+        ];
+        let mut nav = navigation_at(&files.a);
+        let origin = nav.location();
+        let mut picker = FilePicker::marked_buffers(&files.a, &nav.buffer_paths(), nav.key());
+        assert_eq!(picker.match_count(), 1);
+        let mut startup = StartupBuffers::start(&inputs, &files.a);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline, "startup did not finish");
+            if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
+                match update {
+                    StartupUpdate::Failed(error) => panic!("{error}"),
+                    StartupUpdate::Finished(paths) => {
+                        assert_eq!(
+                            paths,
+                            [files.b.clone(), files.rust.clone(), markdown.clone()]
+                        );
+                        break;
+                    }
+                    StartupUpdate::Reserved => {
+                        assert!(picker.refresh_buffers(&nav.buffer_paths()));
+                        assert_eq!(picker.match_count(), 4);
+                        assert_eq!(picker.selected_path(), Some(files.a.as_path()));
+                    }
+                    StartupUpdate::Opened(_) => {}
+                }
+            }
+            assert_eq!(nav.location(), origin);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(
+            nav.buffer_paths(),
+            [
+                files.a.clone(),
+                files.b.clone(),
+                files.rust.clone(),
+                markdown.clone()
+            ]
+        );
+        assert_eq!(nav.location(), origin);
+        assert!(nav.file_history.is_empty());
+        for path in [files.b.clone(), files.rust.clone(), markdown] {
+            assert!(nav.buffers.contains(&(path, None)));
+        }
+        assert!(!picker.refresh_buffers(&nav.buffer_paths()));
+        assert_eq!(picker.selected_path(), Some(files.a.as_path()));
+        let messages = MessageLog::default();
+        picker.handle(
+            Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            None,
+            &mut nav,
+            &SessionData::with_log(&messages),
+            super::super::ScreenSize {
+                width: WIDTH,
+                height: HEIGHT,
+            },
+        );
+        assert_eq!(picker.selected_path(), Some(files.b.as_path()));
+    }
+
+    #[test]
+    fn startup_reserved_order_survives_out_of_order_results_and_kills() {
+        let files = Files::new("startup-completion");
+        let mut nav = navigation_at(&files.a);
+        nav.reserve_background(&files.b);
+        nav.reserve_background(&files.rust);
+        let origin = nav.location();
+        let source = SourceView::open(&files.link(&files.rust, None), WIDTH, HEIGHT).unwrap();
+        nav.keep_background(&files.rust, Buffer::Source(Box::new(source)));
+        nav.keep_background(
+            &files.b,
+            Buffer::Document(Box::new(open_document(&files.b))),
+        );
+        assert_eq!(
+            nav.buffer_paths(),
+            [files.a.clone(), files.b.clone(), files.rust.clone()]
+        );
+        assert_eq!(nav.location(), origin);
+        // Killing a reserved buffer must not resurrect it on completion.
+        let key = (files.b.clone(), None);
+        nav.forget_killed_buffer(&key);
+        nav.keep_background(
+            &files.b,
+            Buffer::Document(Box::new(open_document(&files.b))),
+        );
+        assert!(!nav.buffers.contains(&key));
+        assert_eq!(nav.buffer_paths(), [files.a.clone(), files.rust.clone()]);
+    }
+
+    #[test]
+    fn startup_failures_do_not_hide_successes_or_claim_failed_files_opened() {
+        let files = Files::new("startup-errors");
+        let missing = files.root.join("missing.org");
+        let inputs = [missing, files.root.clone(), files.b.clone()];
+        let mut nav = navigation_at(&files.a);
+        let mut startup = StartupBuffers::start(&inputs, &files.a);
+        let mut errors = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline);
+            if let Some(update) = startup.poll(&mut nav, WIDTH, HEIGHT) {
+                match update {
+                    StartupUpdate::Failed(error) => errors.push(error),
+                    StartupUpdate::Finished(paths) => {
+                        assert_eq!(paths.as_slice(), std::slice::from_ref(&files.b));
+                        break;
+                    }
+                    StartupUpdate::Reserved | StartupUpdate::Opened(_) => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(errors.len(), 2);
+        assert!(errors[0].contains("missing.org"));
+        assert!(errors[1].contains("expected a file"));
+        assert_eq!(nav.buffer_paths(), [files.a.clone(), files.b.clone()]);
+    }
+
+    #[test]
+    fn startup_completion_preserves_full_buffers_and_explicit_zoom() {
+        let files = Files::new("startup-completion-state");
+        for zoom in [false, true] {
+            let mut document = open_document(&files.a);
+            document.partial_zoom = zoom;
+            document.fold_return = Some(FoldReturn {
+                heading_line: 1,
+                point_line: 2,
+                visual_row: 1,
+                screen_offset: 0,
+            });
+            if zoom {
+                document.app.source = std::sync::Arc::from("* Zoomed section\n");
+            }
+            let buffer = Buffer::Document(Box::new(document)).completed(&files.a, WIDTH, HEIGHT);
+            let Buffer::Document(document) = buffer else {
+                panic!("expected document");
+            };
+            assert_eq!(document.partial_zoom, zoom);
+            assert_eq!(document.fold_return.unwrap().point_line, 2);
+            assert!(document.stage_rx.is_none());
+        }
+    }
+
+    #[test]
+    fn startup_partial_document_finishes_rendering_only_when_selected() {
+        let files = Files::new("startup-partial");
+        fs::write(&files.b, "* Background section\nBody text.\n".repeat(4000)).unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.reserve_background(&files.b);
+        let target = super::super::preview::Target {
+            key: (files.b.clone(), None),
+            landing: Landing::Start,
+            text: None,
+        };
+        let buffer = load_buffer(&WorkerPermit::for_test(), &target, WIDTH, HEIGHT, None).unwrap();
+        let Buffer::Document(document) = &buffer else {
+            panic!("expected document");
+        };
+        assert!(document.stage_rx.is_none());
+        assert!(document.app.source.len() < document.source.as_ref().unwrap().len());
+        nav.keep_background(&files.b, buffer);
+        let saved = nav.window_buffers[1].clone();
+        assert!(matches!(
+            nav.visit(saved, Return::Step, WIDTH, HEIGHT),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.stage_rx.is_some());
+    }
+
+    #[test]
+    fn startup_notice_fits_unicode_names_and_sanitizes_controls() {
+        let names = [PathBuf::from("目录.org"), PathBuf::from("two.md")];
+        assert_eq!(
+            startup_notice(&names, 54),
+            "other files opened in bg: 目录.org, two.md"
+        );
+        assert_eq!(
+            startup_notice(&names, 34),
+            "other files opened in bg: 目录.org"
+        );
+        assert_eq!(startup_notice(&names, 33), "other files opened in bg");
+        assert_eq!(startup_notice(&names, 0), "other files opened in bg");
+        let notice = startup_notice(&[PathBuf::from("bad\x1b.org")], 54);
+        assert!(!notice.contains('\x1b'));
+    }
+
+    #[test]
+    fn startup_pending_poll_has_no_allocations() {
+        let files = Files::new("startup-idle");
+        let mut nav = navigation_at(&files.a);
+        let (send, recv) = std::sync::mpsc::channel();
+        let mut startup = StartupBuffers {
+            planning: Some(WorkerJob::spawn("test-startup-pending", move |_| {
+                recv.recv().map_err(|error| error.to_string())
+            })),
+            queue: VecDeque::new(),
+            active: None,
+            opened: Vec::new(),
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert!(startup.poll(&mut nav, WIDTH, HEIGHT).is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+        send.send(Vec::new()).unwrap();
     }
 
     type DocumentState = (

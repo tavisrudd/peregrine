@@ -8166,8 +8166,19 @@ pub(super) fn run(
     target: Option<InitialTarget>,
     zoom: bool,
     duplicate: Option<&crate::paths::DuplicateId>,
+    extra_files: &[PathBuf],
 ) -> io::Result<()> {
-    run_interactive(source, path, target, zoom, None, false, duplicate)
+    run_interactive(
+        source,
+        path,
+        target,
+        zoom,
+        Startup {
+            duplicate,
+            extra_files,
+            ..Startup::default()
+        },
+    )
 }
 
 /// Make the controlling terminal the viewer's standard input, after
@@ -8180,7 +8191,24 @@ pub(super) fn take_terminal_input() -> io::Result<()> {
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
-    run_interactive(&empty, &launcher, None, false, None, true, None)
+    run_interactive(
+        &empty,
+        &launcher,
+        None,
+        false,
+        Startup {
+            launch_from_directory: true,
+            ..Startup::default()
+        },
+    )
+}
+
+#[derive(Default)]
+struct Startup<'a> {
+    initial_source_job: Option<WorkerJob<SourceView>>,
+    launch_from_directory: bool,
+    duplicate: Option<&'a crate::paths::DuplicateId>,
+    extra_files: &'a [PathBuf],
 }
 
 fn run_interactive(
@@ -8188,23 +8216,11 @@ fn run_interactive(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
-    initial_source_job: Option<WorkerJob<SourceView>>,
-    launch_from_directory: bool,
-    duplicate: Option<&crate::paths::DuplicateId>,
+    startup: Startup<'_>,
 ) -> io::Result<()> {
     let _fatal = fatal_signal::FatalSignals::register();
     key_input::watch_for_hangup();
-    let result = panic_report::run_capturing(|| {
-        run_core(
-            source,
-            path,
-            target,
-            zoom,
-            initial_source_job,
-            launch_from_directory,
-            duplicate,
-        )
-    });
+    let result = panic_report::run_capturing(|| run_core(source, path, target, zoom, startup));
     // Workers may still wait on children (a project scan, git, delta);
     // they must not outlive the viewer, whether it quit or panicked.
     async_open::kill_child_groups();
@@ -8269,10 +8285,14 @@ fn run_core(
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
-    initial_source_job: Option<WorkerJob<SourceView>>,
-    launch_from_directory: bool,
-    duplicate: Option<&crate::paths::DuplicateId>,
+    startup: Startup<'_>,
 ) -> io::Result<()> {
+    let Startup {
+        initial_source_job,
+        launch_from_directory,
+        duplicate,
+        extra_files,
+    } = startup;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -8405,6 +8425,8 @@ fn run_core(
     let mut mouse_layout = nav.app.frame_layout();
     let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
     let mut pending_initial_source = initial_source_job;
+    let mut startup_buffers: Option<navigation::StartupBuffers> = None;
+    let mut extra_files = Some(extra_files);
     // Input given while the first source file opens, or while a command
     // waits for a stage (`Navigation::stage_wait`), replayed in order once
     // the file is shown or the command has run.
@@ -8562,6 +8584,44 @@ fn run_core(
             }
         } else if input_ready {
             input_burst += 1;
+        }
+        if let Some(startup) = &mut startup_buffers {
+            if let Some(update) = startup.poll(&mut nav, screen.width, screen.height) {
+                let list_changed = matches!(
+                    &update,
+                    navigation::StartupUpdate::Reserved | navigation::StartupUpdate::Failed(_)
+                );
+                match update {
+                    navigation::StartupUpdate::Reserved => {}
+                    navigation::StartupUpdate::Opened(path) => messages.push_opened(&path),
+                    navigation::StartupUpdate::Failed(error) => {
+                        messages.push_error(error.clone());
+                        echo_notice = Some((error, Some(Instant::now() + Duration::from_secs(5))));
+                        redraw = true;
+                    }
+                    navigation::StartupUpdate::Finished(paths) => {
+                        if !paths.is_empty() {
+                            let message = navigation::startup_notice(&paths, screen.width);
+                            messages.push(message.clone());
+                            messages.mark_echo_logged(&message);
+                            echo_pulse = Some(LinkPulse::echo(&message));
+                            echo_notice =
+                                Some((message, Some(Instant::now() + Duration::from_secs(5))));
+                            redraw = true;
+                        }
+                        startup_buffers = None;
+                    }
+                }
+                if list_changed {
+                    if let Overlay::FilePicker(picker) = &mut overlay {
+                        if picker.refresh_buffers(&nav.buffer_paths()) {
+                            let session = session_data(&messages, &keymap, nav.major_mode());
+                            picker.show_selection(&mut nav, &session, screen.height);
+                            redraw = true;
+                        }
+                    }
+                }
+            }
         }
         if which_key_due.is_some_and(|due| now >= due) {
             which_key_due = None;
@@ -8929,6 +8989,12 @@ fn run_core(
                         .map_or_else(|| nav.app.hovering_link(), SourceView::hovering_link);
                 presenter.set_pointer_shape(&mut output, hand_pointer)?;
                 last_frame = Some(Instant::now());
+                if pending_initial_source.is_none() {
+                    if let Some(files) = extra_files.take().filter(|files| !files.is_empty()) {
+                        startup_buffers =
+                            Some(navigation::StartupBuffers::start(files, &start_path));
+                    }
+                }
                 redraw = false;
             }
         } else {
@@ -9222,6 +9288,13 @@ fn run_core(
             {
                 continue;
             }
+        }
+        if startup_buffers.is_some()
+            && early_event.is_none()
+            && deferred_event.is_none()
+            && !key_input::poll(Duration::from_millis(16))?
+        {
+            continue;
         }
         let mut input = if let Some(input) = early_event.or_else(|| deferred_event.take()) {
             input
@@ -10409,7 +10482,11 @@ fn run_core(
     }
 }
 
-pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Result<()> {
+pub(super) fn run_source(
+    path: &Path,
+    target: Option<InitialTarget>,
+    extra_files: &[PathBuf],
+) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -10445,7 +10522,17 @@ pub(super) fn run_source(path: &Path, target: Option<InitialTarget>) -> io::Resu
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
     let empty = OutlineDocument::from_source(mode_for(path), "", path);
-    run_interactive(&empty, path, None, false, Some(job), false, None)
+    run_interactive(
+        &empty,
+        path,
+        None,
+        false,
+        Startup {
+            initial_source_job: Some(job),
+            extra_files,
+            ..Startup::default()
+        },
+    )
 }
 
 #[cfg(test)]

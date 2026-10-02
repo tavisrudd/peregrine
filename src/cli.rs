@@ -55,9 +55,9 @@ const HELP_STYLES: Styles = Styles::styled()
     about = "Read-only Org and Markdown preview and outline explorer"
 )]
 struct Cli {
-    /// Org, Markdown, or source file to open; `-` reads standard input
+    /// Org, Markdown, or source files to open; the first is displayed, others open in the background
     #[arg(value_name = "FILE")]
-    file: Option<PathBuf>,
+    files: Vec<PathBuf>,
     /// Directory that relative links resolve against for `-` (default: the current directory)
     #[arg(long, value_name = "DIR")]
     cwd: Option<PathBuf>,
@@ -125,6 +125,20 @@ impl Cli {
         ]
         .into_iter()
         .find_map(|(given, name)| given.then_some(name))
+    }
+
+    /// Multiple files are an interactive request; stdin still names one buffer.
+    fn multiple_files_error(&self) -> Result<(), String> {
+        if self.files.len() <= 1 {
+            return Ok(());
+        }
+        if self.files.iter().any(|path| path == Path::new("-")) {
+            return Err("standard input cannot be combined with other FILE arguments".to_owned());
+        }
+        if self.print || self.plain || self.pretty || self.tree || self.bench.is_some() {
+            return Err("multiple FILE arguments need the interactive viewer".to_owned());
+        }
+        Ok(())
     }
 
     /// Why a directory argument cannot open the file picker, if it cannot: a
@@ -285,10 +299,10 @@ pub(crate) fn run() {
     let program = env::args().next().unwrap_or_default();
     let mut args = Cli::parse();
     if args.stdin {
-        match args.file.as_deref() {
-            None => args.file = Some(PathBuf::from("-")),
-            Some(file) if file == Path::new("-") => {}
-            Some(_) => {
+        match args.files.as_slice() {
+            [] => args.files.push(PathBuf::from("-")),
+            [file] if file == Path::new("-") => {}
+            _ => {
                 eprintln!(
                     "org-view: --stdin cannot be combined with a FILE (use one or the other)"
                 );
@@ -303,7 +317,11 @@ pub(crate) fn run() {
         org: args.org_fill_column.unwrap_or(default_fill),
         markdown: args.markdown_fill_column.unwrap_or(default_fill),
     });
-    let Some(input_file) = args.file.as_ref() else {
+    if let Err(error) = args.multiple_files_error() {
+        eprintln!("org-view: {error}");
+        process::exit(2);
+    }
+    let Some(input_file) = args.files.first() else {
         if let Some(option) = args.stdin_only_option() {
             eprintln!("org-view: {option} needs - or --stdin (standard input)");
             process::exit(2);
@@ -336,6 +354,10 @@ pub(crate) fn run() {
             args.jump.as_deref().map(tui::parse_jump),
             Some(Ok(tui::JumpTarget::Id(_)))
         );
+        if directory.is_dir() && args.files.len() > 1 {
+            eprintln!("org-view: multiple FILE arguments cannot start with a directory");
+            process::exit(2);
+        }
         if directory.is_dir() && !id_lookup {
             if let Err(message) = args.directory_picker_error(io::stdout().is_terminal()) {
                 eprintln!("org-view: {message}");
@@ -385,6 +407,10 @@ pub(crate) fn run() {
         && (args.tui
             || initial_target.is_some()
             || (is_view_alias(&program) && !style.to_stdout && args.bench.is_none()));
+    if args.files.len() > 1 && !interactive {
+        eprintln!("org-view: multiple FILE arguments need the interactive viewer");
+        process::exit(2);
+    }
     // The viewer shows the faces file's problems in *log*; output without
     // it prints them.
     if !interactive {
@@ -430,6 +456,13 @@ pub(crate) fn run() {
         }
     }
     if mode.document().is_none() {
+        if interactive {
+            if let Err(error) = tui::run_source(&file, initial_target, &args.files[1..]) {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+            return;
+        }
         let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
@@ -486,11 +519,6 @@ pub(crate) fn run() {
                         break;
                     }
                 }
-            }
-        } else if interactive {
-            if let Err(error) = tui::run_source(&file, initial_target) {
-                eprintln!("org-view: {error}");
-                process::exit(1);
             }
         } else if style.decorations == Decorations::Plain || args.print && !args.pretty {
             if let Err(error) = io::stdout().write_all(&bytes) {
@@ -567,6 +595,7 @@ pub(crate) fn run() {
             initial_target,
             args.zoom,
             duplicate.as_ref(),
+            &args.files[1..],
         ) {
             // The viewer never showed the warning, so it goes to stderr.
             if let Some(duplicate) = &duplicate {
@@ -617,6 +646,42 @@ mod tests {
             to_stdout,
             decorations,
             color,
+        }
+    }
+
+    #[test]
+    fn multiple_files_preserve_arguments_and_target_the_first_file() {
+        let args = Cli::try_parse_from([
+            "ov", "one.org", "two.md", "three.rs", "--jump", "line:3", "--zoom",
+        ])
+        .unwrap();
+        assert_eq!(
+            args.files,
+            ["one.org", "two.md", "three.rs"].map(std::path::PathBuf::from)
+        );
+        assert_eq!(args.multiple_files_error(), Ok(()));
+        assert_eq!(args.jump.as_deref(), Some("line:3"));
+        assert!(args.zoom);
+        let args = Cli::try_parse_from(["ov", "one.org", "two.md", "--search", "body"]).unwrap();
+        assert_eq!(args.multiple_files_error(), Ok(()));
+        assert_eq!(args.search.as_deref(), Some("body"));
+    }
+
+    #[test]
+    fn multiple_files_reject_stdout_and_stdin_combinations() {
+        for flag in ["--print", "--plain", "--pretty", "--tree", "--bench"] {
+            let args = Cli::try_parse_from(["ov", "one.org", "two.md", flag]).unwrap();
+            assert!(args
+                .multiple_files_error()
+                .unwrap_err()
+                .contains("interactive viewer"));
+        }
+        for files in [["-", "two.md"], ["one.org", "-"]] {
+            let args = Cli::try_parse_from(["ov", files[0], files[1]]).unwrap();
+            assert!(args
+                .multiple_files_error()
+                .unwrap_err()
+                .contains("standard input"));
         }
     }
 
@@ -705,7 +770,7 @@ mod tests {
         assert!(is_view_alias("/nix/profile/bin/org-view"));
         assert!(is_view_alias("ov"));
         assert!(!is_view_alias("c-org-preview"));
-        assert!(Cli::try_parse_from(["ov"]).unwrap().file.is_none());
+        assert!(Cli::try_parse_from(["ov"]).unwrap().files.is_empty());
         let args = Cli::try_parse_from(["ov", "example.org", "--bench"]).unwrap();
         assert_eq!(args.bench, Some(1000));
         assert!(Cli::try_parse_from(["ov", "example.org", "--tui", "--plain"]).is_err());

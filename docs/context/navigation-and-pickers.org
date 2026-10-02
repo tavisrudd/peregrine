@@ -51,7 +51,8 @@ buffer switching, the overlay, or how a file picks its mode.
 - =src/tui/preview.rs=: the one preview pipeline of every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,
-  highlighting). The loader that picks a view for a file is =navigation::load_preview=.
+  highlighting). The shared loader that picks a view for a file is =navigation::load_buffer=;
+  =load_preview= adapts a picker request to it.
   Every picker's panel (prompt and results) is placed by the frame, with
   =search_ui::PanelRows::for_frame= over =window::FrameLayout=, never from
   the view it previews. Built-in searches paint into the layout's prompt and
@@ -87,6 +88,22 @@ buffer switching, the overlay, or how a file picks its mode.
   tree state is retained for acceptance or cancellation. Fresh source
   previews defer their outline worker until acceptance, and preview drawing
   prepares no companion tree rows.
+
+Multiple CLI files use =navigation::StartupBuffers=. After the first usable
+frame, a worker resolves and deduplicates extra paths, then the window reserves
+entries in argument order. One background loader at a time calls the same
+=load_buffer= as picker previews, with zero panel rows and companion preparation
+suppressed. Results enter the ordinary buried-buffer cache without changing
+focus, point or history. Pending entries are available to =x b= after path
+resolution; an already open buffer picker refreshes its entries while retaining
+its query and selected path. Open buffers are not filtered by project-scan
+ignore rules, including explicitly opened files under ignored directories.
+Accepting a pending entry may load it through the
+ordinary preview pipeline.
+Completion cannot replace an already opened provider or resurrect a killed
+entry. The ordinary bounded cache may evict older providers; their ordered
+entries remain available for reloading. A partial document uses
+=Buffer::completed= when shown, so its full render starts on selection.
 
 * Picker testing rule
 :PROPERTIES:

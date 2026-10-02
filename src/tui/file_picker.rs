@@ -344,16 +344,7 @@ impl FilePicker {
             .clone()
             .or_else(|| current.parent().map(Path::to_owned))
             .unwrap_or_else(|| PathBuf::from("."));
-        let mut candidates = Vec::new();
-        let mut seen = HashSet::new();
-        for path in marks {
-            if (path.is_file() || crate::paths::is_stdin_buffer(path))
-                && !known_junk(path.strip_prefix(&root).unwrap_or(path))
-                && seen.insert(path.clone())
-            {
-                candidates.push(path.clone());
-            }
-        }
+        let candidates = buffer_candidates(marks);
         let matches = (0..candidates.len()).collect();
         let labels = candidates
             .iter()
@@ -374,6 +365,26 @@ impl FilePicker {
             preview: Preview::new(PreviewOptions::BUFFERS, origin),
             scan_notice: None,
         }
+    }
+
+    /// Refresh open-buffer entries while retaining the query and selection.
+    /// Call only when navigation's list changes, never on a warm frame.
+    pub(super) fn refresh_buffers(&mut self, paths: &[PathBuf]) -> bool {
+        if !matches!(self.kind, PickerKind::MarkedBuffers) {
+            return false;
+        }
+        let candidates = buffer_candidates(paths);
+        if self.candidates == candidates {
+            return false;
+        }
+        let selected = self.selected_path().map(Path::to_owned);
+        self.labels = candidates
+            .iter()
+            .map(|path| candidate_label(&self.root, path))
+            .collect();
+        self.candidates = candidates;
+        self.refilter(selected.as_deref());
+        true
     }
 
     /// Why the last scan may be incomplete, for the `*log*`.
@@ -657,6 +668,17 @@ impl FilePicker {
         );
         Ok(())
     }
+}
+
+fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    paths
+        .iter()
+        .filter(|path| {
+            (path.is_file() || crate::paths::is_stdin_buffer(path)) && seen.insert((*path).clone())
+        })
+        .cloned()
+        .collect()
 }
 
 fn candidate_label(root: &Path, path: &Path) -> String {
@@ -1265,6 +1287,49 @@ mod tests {
         assert_eq!(picker.panel_rows(80), 40);
         picker.matches.push(0);
         assert_eq!(picker.panel_rows(80), 40);
+    }
+
+    #[test]
+    fn startup_buffers_include_explicit_files_in_ignored_directories() {
+        let root = crate::test_fixtures::FixtureDir::new(&[
+            (".git/config", b"[core]\n"),
+            ("node_modules/explicit.js", b"const value = 1;\n"),
+        ]);
+        let paths = [
+            root.path().join(".git/config"),
+            root.path().join("node_modules/explicit.js"),
+        ];
+        let picker = FilePicker::marked_buffers(&paths[0], &paths, test_origin());
+        assert_eq!(picker.candidates, paths);
+    }
+
+    #[test]
+    fn startup_buffer_refresh_keeps_query_selection_and_argument_order() {
+        let root = crate::test_fixtures::FixtureDir::new(&[
+            ("first.org", b"* Heading\n"),
+            ("second.org", b"* Heading\n"),
+            ("third.org", b"* Heading\n"),
+        ]);
+        let first = root.path().join("first.org");
+        let second = root.path().join("second.org");
+        let third = root.path().join("third.org");
+        let mut picker =
+            FilePicker::marked_buffers(&first, &[first.clone(), second.clone()], test_origin());
+        picker.query = ".org".to_owned();
+        picker.input_cursor = picker.query.len();
+        picker.refilter(Some(&second));
+        assert_eq!(picker.selected_path(), Some(second.as_path()));
+        assert!(picker.refresh_buffers(&[first.clone(), third.clone(), second.clone()]));
+        assert_eq!(
+            picker.candidates,
+            [first.clone(), third.clone(), second.clone()]
+        );
+        assert_eq!(picker.query, ".org");
+        assert_eq!(picker.input_cursor, 4);
+        assert_eq!(picker.selected_path(), Some(second.as_path()));
+        assert!(picker.refresh_buffers(&[first.clone(), third.clone()]));
+        assert_eq!(picker.match_count(), 2);
+        assert!(picker.selected_path().is_some());
     }
 
     #[test]

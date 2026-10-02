@@ -50,6 +50,7 @@ Small files to try each feature by hand, with the keys to try, are listed in
 ov                         # open the file picker at the current directory
 ov ~/notes/                # open the file picker at a directory
 ov document.org
+ov first.org second.md code.rs
 ov document.org --tree
 ov document.org --jump 'heading: ** Review' --zoom
 ov document.org --jump '<<anchor>>' --zoom --print
@@ -131,6 +132,22 @@ terminal and cannot be combined with `--print`, `--plain`, `--pretty`, `--tree`,
 `--zoom`, `--search`, `--bench` or a `--jump` that is not an Org ID: each is an error.
 With `--jump id:ORG-ID` a directory is searched for the file holding that ID instead
 (see [Org ID lookup](#org-id-lookup)).
+
+#### Multiple files
+
+`ov first.org second.md code.rs` displays and focuses the first file before
+opening the others as buffers in the background. The initial `x b` list follows
+the argument order; duplicate paths, including aliases for the same file, open
+once. Explicit files in ignored directories remain in the buffer list.
+Background loading keeps the first file ready for navigation. Once the
+extra files open, the echo area pulses `other files opened in bg`, followed by
+filenames when they fit. Failed extra files are reported in the echo area and
+`*log*`; the other files continue opening.
+
+Multiple files need the interactive viewer. They cannot be combined with stdin,
+`--print`, `--plain`, `--pretty`, `--tree` or `--bench`. A first directory is an
+error; directories among the extra arguments are reported as failed file opens.
+`--jump`, `--search` and `--zoom` apply to the first file.
 
 #### Standard input
 

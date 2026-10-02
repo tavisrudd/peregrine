@@ -27,6 +27,12 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
   and a skin change redraw it from the records without I/O.
 
+- Multiple positional files are an interactive request. The CLI passes extra
+  paths untouched to startup navigation; their resolution and loading begin
+  after the first usable frame. Output modes and stdin combinations are rejected;
+  jump, search and zoom target only the first file. An interactive source file
+  goes directly to its worker loader without a redundant CLI read.
+
 - Standard input (=-= or =--stdin=, with =--cwd=, =--mime=, =--name= and =--as=):
   =cli::read_stdin_buffer= reads it once
   through =input_safety::read_text= and keeps it as a =paths::StdinBuffer= (text,

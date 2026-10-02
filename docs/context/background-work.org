@@ -83,6 +83,15 @@ a frame wait for a result.
   viewport rows and pause the normal source worker's idle full pass until
   the picker closes. Their readiness hold belongs to the generic preview
   pipeline, after loading returns the provider.
+- Extra CLI files start resolving after the first file's usable frame is
+  presented. =StartupBuffers= keeps one path-resolution job or one buffer-load
+  job active at a time, using =WorkerJob= and its cancellation/deadline permit.
+  Offscreen providers reuse the preview loader and park their highlighting;
+  source outline work and complete document rendering wait for selection.
+  Idle startup polling allocates nothing. The loop polls startup completion
+  before animation waits and uses a bounded input wait while loading, so an
+  echo pulse does not prevent startup results from arriving.
+
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
