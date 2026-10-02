@@ -301,3 +301,11 @@ semantic conflicts with main navigation, colliding branch card IDs, and the
 maintenance cost of query-owned source maps and a separate App replacement
 path. The implementation remains complete on its branch; integration needs
 the recorded corrections and validation. No other task was selected.
+
+
+The user requires stronger isolation than moving query source-map types:
+org-mode owns and contains the query feature, and neither App nor that feature
+may know or manipulate the other. Integration waits for
+[[file:../C296/index.org][the mode-runtime and generic publication prerequisite]]
+on main. Then rebase and adapt this branch through the shared interfaces.
+The existing query-specific App fields and QueryRefresh path must not land.

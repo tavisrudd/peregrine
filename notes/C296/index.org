@@ -1,0 +1,119 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C296
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User direction: App and Org query code must be mutually independent; refactor main before rebasing C278
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd23-8a32-7a81-8004-7ef928e52979
+:ID: org:01a0fd99-a121-7d82-9f8b-95f5c993b112
+:ADDED: [2026-10-02 Fri 10:11]
+:END:
+#+title: C296 — Separate mode runtime and generic document publication before query integration
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd99-a120-7708-a2c8-a8470e392f78
+:ADDED: [2026-10-02 Fri 10:11]
+:END:
+
+The [[file:../C278/index.org][native query branch]] introduces query-specific
+state and refresh coordination into App and the event loop. The user requires
+Org mode to own and contain that feature, with no dependency in either
+direction between App and the query implementation. Refactor main first;
+only then rebase and adapt the query branch.
+
+[[file:../C98/index.org][Major-mode descriptors]] already provide inherited
+capabilities. [[file:../C20/index.org][Document outline extraction]] and
+[[file:../C247/index.org][buffer companions]] preserve existing owners; they
+do not supply the mode-runtime and generic publication boundary needed here.
+Do not repeat those extractions or add another query implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd99-a11f-7fbc-bfe5-dedc86a9aaec
+:ADDED: [2026-10-02 Fri 10:11]
+:END:
+
+Allowed paths: src/mode.rs, src/document.rs and generic projection/source
+position modules, src/tui.rs, src/tui/buffer.rs, src/tui/navigation.rs,
+src/tui/async_open.rs and extracted worker infrastructure, the shared
+window/companion interfaces, src/cli.rs, focused tests, README.md, AGENTS.md,
+routed context docs, the window plan, this card and lane files.
+
+Gate: shared callers can prepare and update mode-owned buffer content through
+small optional capabilities, with ordinary modes retaining defaults. Per-buffer
+mode runtime has an explicit lifetime independent of App. Prepared content,
+source mapping, diagnostics and update effects expose no Org query types.
+Loading, print, preview and refresh use the same mode preparation contract;
+one shared view-state transfer/publication path preserves window and buffer
+state. A test provider proves an update can be added without an App feature
+field, a mode-kind check or a feature-specific event-loop branch.
+
+The query implementation is absent from main until this foundation lands.
+No query expression parser, GROUPS policy or query-specific polling belongs
+in App, CLI, navigation, generic document types or shared workers. No mode
+provider may receive, construct, clone or replace App. Preserve current
+single-frame behavior; full split-window support and unrelated queued
+refactors are outside this card.
+
+Required validation: mode-runtime isolation and inheritance, stale generation
+rejection and cancellation on mode change/close, source-aware projection
+landing, and retained point, folds, marks, zoom and companion preview origins
+through content/geometry replacement. Run the required workspace checks,
+phone/desktop terminal checks, frame replay and retained control/candidate
+performance comparison. Retain control before runtime edits.
+
+* TODO Mode-owned preparation and lifecycle
+:PROPERTIES:
+:ID: org:01a0fd99-a11e-7cfd-ac17-6e6d99439f27
+:ADDED: [2026-10-02 Fri 10:11]
+:END:
+
+Keep the static MajorMode descriptor stateless. Let its optional capabilities
+create or select a per-buffer mode runtime. The generic buffer owner holds
+that runtime; Org mode owns query caches, source dependencies, invalidation,
+refresh policy and diagnostics within it. A generic lifecycle interface may
+schedule work or receive update effects, but must not expose feature internals
+or special-case org-mode. Move reusable worker primitives below TUI-specific
+loading so providers need no App or Navigation dependency.
+
+* TODO Generic projection and source identity
+:PROPERTIES:
+:ID: org:01a0fd9c-1dee-70b1-bb13-f640eea7b486
+:ADDED: [2026-10-02 Fri 10:14]
+:END:
+
+Provide a mode-independent prepared document/projection contract with source
+snapshots, source runs and origin resolution. Providers return data; generic
+link, mark, editor and landing behavior consumes it through shared interfaces.
+Keep this focused on preparation and source identity needed for includes;
+the full visible-cell cursor model remains on its existing plan.
+
+* TODO Shared state transfer and publication
+:PROPERTIES:
+:ID: org:01a0fd9c-1ded-7dd5-aa00-d70af0cef8bd
+:ADDED: [2026-10-02 Fri 10:14]
+:END:
+
+Consolidate content replacement and geometry reflow around shared ownership
+and validity checks. Mode updates replace buffer content; shared window code
+preserves or rebases point, viewport, zoom, search and preview origins. Folds
+and mode runtime stay buffer-owned. Providers never create a replacement App.
+Preserve frame/window identity and discard stale work before publication.
+
+* TODO Query rebase handoff
+:PROPERTIES:
+:ID: org:01a0fd9c-1dec-7cd3-9d9e-64cb74356ded
+:ADDED: [2026-10-02 Fri 10:14]
+:END:
+
+After the main foundation is committed and verified, hand off its generic
+interfaces and receipts to C278. Rebase/adapt that branch to the new main;
+do not merge the existing query-specific App fields or QueryRefresh path.
+Keep the card collisions and separate Rayon optimization visible in the
+integration review. Actual query adaptation and integration remain C278 work.
+

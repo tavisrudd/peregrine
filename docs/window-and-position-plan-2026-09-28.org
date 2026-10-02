@@ -117,6 +117,15 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-mode-owned-updates>> User direction, 2026-10-02: native Org
+  queries are owned and contained by org-mode. App knows no query types or
+  refresh policy, and the query implementation neither knows nor manipulates
+  App. Static mode descriptors stay stateless; feature runtime is instantiated
+  per buffer and owned through the mode's capabilities. Shared infrastructure
+  consumes only generic prepared content, source mappings, diagnostics and
+  update effects, and owns window state transfer and publication. Complete
+  [[file:../notes/C296/index.org][the main ownership refactor]] before rebasing
+  and adapting [[file:../notes/C278/index.org][the native query branch]].
 - <<decision-preamble-entry>> User direction, 2026-10-01: Front Matter belongs
   in the buffer's outline data with a label and source anchor. Tree isearch
   and =M-t= from contents must find and select it. Implemented by
@@ -792,6 +801,10 @@ instead of creating an invisible new pane.
    outline construction, label presentation and companion adapters into
    =document_outline.rs=; this module boundary preserves the prototype owners.
    The production buffer/window/mode owner split remains future work.
+   [[file:../notes/C296/index.org][Mode runtime and generic publication]] supplies
+   the scoped ownership prerequisite for native query integration; the query
+   branch must be adapted after that main refactor, without a feature-specific
+   App replacement path.
 3. Add a rectangle-aware leaf renderer. It emits header/body/modeline rows
    clipped to its rectangle. Frame composition reserves that frame's
    minibuffer first, then renders its split tree. Its presenter diffs the

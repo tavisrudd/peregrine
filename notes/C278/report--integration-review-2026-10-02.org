@@ -1,5 +1,10 @@
 #+title: Query integration risks and maintenance costs
 
+The ownership recommendation is refined by the subsequent user decision:
+[[file:../C296/index.org][main mode-runtime refactoring]] precedes a rebase and
+adaptation of C278. App and the Org query implementation must be mutually
+independent; query state and refresh belong inside org-mode.
+
 * Recommendation
 :PROPERTIES:
 :ID: org:01a0fd94-f072-7d95-986c-e47a56a32fd5
