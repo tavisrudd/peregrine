@@ -2501,8 +2501,17 @@
       "last": 289,
       "purpose": "Index TOML outline table parents",
       "sequence": 278
+    },
+    {
+      "count": 1,
+      "first": 290,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 290,
+      "purpose": "Compact data and document outline ancestry",
+      "sequence": 279
     }
   ],
-  "next_id": 290,
+  "next_id": 291,
   "schema": "codex-task-id-allocations-v1"
 }
