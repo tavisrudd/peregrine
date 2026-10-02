@@ -1,0 +1,276 @@
+#+title: Architectural work inventory
+#+date: 2026-10-02
+
+* Handoff baseline
+:PROPERTIES:
+:ID: org:01a0fe5d-a28f-7163-b88f-799aab4bb6f5
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+This inventory records the open-card scan for the architectural review at revision
+=1c0b3105fe72fcb9097b6025d5be31b346342de1=. It includes working-tree queued work at handoff.
+Refresh the live lane and full card contracts when the review starts; this is historical
+planning input, not a replacement for lane state or source evidence. Every open card at this
+baseline appears below, except the containing review card. Grouping expresses review relevance,
+not a new dependency or disposition. The remaining feature/bug cards are included so their
+requirements cannot be lost when larger contracts are consolidated.
+
+Read complete card files and their linked findings, reports and decisions. Inspect completed
+tasks inside still-open cards: they often hold approved contracts, unmerged receipts and
+unresolved integration requirements. Follow [[file:../C1/index.org][C1]] and [[file:../C211/index.org][C211]] finding links and the source-position
+plan as well as the card title. Compare the resulting inventory with all current open cards
+before publication; account for every requirement by canonical owner, disposition and acceptance
+scenario. Preserve waiting aliases and unresolved decisions explicitly.
+
+* Prior review requirements
+:PROPERTIES:
+:ID: org:01a0fe5d-a28f-707e-ad3b-1785abd1e02a
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+The full review card requires more than code organization: Emacs object and command semantics,
+interactive argument specifications, point/marks/markers, text properties, overlays, faces,
+hooks and minibuffer; data-oriented storage, generation-owned caches and phase separation;
+immutable structurally shared snapshots with effects; typed scoped configuration with
+validation, watchers, audit, undo/reset and safe local-variable approval;
+describe/customize/which-key introspection, source provenance and sandboxed evaluation; typed
+sandboxed in-process WebAssembly extensions with resource limits, explicit capabilities, hash
+pinning and guest-language comparison; startup stage/system-call measurement, compiled
+configuration images, lazy extension loading and atomic checked reload. Read its full contract
+for external ergodis/performance/Emacs references and exact budgets. Existing preferences and
+requirements remain binding; proposed technologies and newly needed product choices remain
+identified as such.
+
+* Initial overlap boundaries
+:PROPERTIES:
+:ID: org:01a0fe5d-a28e-7c75-8a53-9ea2f0c9bfcc
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+The prior independent [[file:../C296/index.org][C296]] overlap check found intersecting responsibilities, not a complete
+duplicate owner. Revalidate these hypotheses against the global review before adopting them:
+
+- [[file:../C296/index.org][C296]] supplies mode runtime, generic prepared content/origins and publication
+  validity; [[file:../C252/index.org][C252]] adds resource/controller transport, registry and reconnect epochs.
+- [[file:../C219/index.org][C219]] owns revision-keyed parsed facts and layout/style caches. Publication
+  generations must coordinate with these identities without becoming a second cache.
+- [[file:../C179/index.org][C179]] owns generic activation and hover; [[file:../C145/index.org][C145]] remains its waiting alias.
+  [[file:../C296/index.org][C296]] origin data only supplies a consumer input, not completion of activation.
+- [[file:../C106/index.org][C106]] owns cooperative document-render interruption and [[file:../C291/index.org][C291]] outline/parser
+  interruption. Runtime disposal signals cancellation and rejects stale results;
+  dropping a worker does not stop CPU work that never polls.
+- Completed [[file:../C254/index.org][C254]] owns preview readiness, cancellation, pacing and publication.
+  Reuse it rather than designing a competing preview controller.
+- [[file:../C63/index.org][C63]] and [[file:../C191/index.org][C191]] preserve cancellation/restoration and coherent staged publication;
+  credit them only with reproduced fixes, not an architectural dependency claim.
+- [[file:../C237/index.org][C237]] owns changed-subtree rendering/splicing. Shared adoption validity alone
+  does not complete that algorithm or its [[file:../C222/index.org][C222]]/[[file:../C223/index.org][C223]] predecessor gates.
+- Completed [[file:../C20/index.org][C20]] and [[file:../C247/index.org][C247]] preserve App adapters and existing owners. Their deferred
+  ownership work remains relevant, alongside completed [[file:../C24/index.org][C24]]/[[file:../C270/index.org][C270]] mode/buffer lifecycle.
+- [[file:../C296/index.org][C296]] origin maps are a subset of the full source-position/cursor plan, which
+  still includes visible-cell runs, affinity, Unicode hit mapping and column motion.
+- [[file:../C278/index.org][C278]] owns query adaptation and actual integration. Preserve its refresh bug,
+  mutual App/query independence, branch bookkeeping collisions and separate Rayon
+  scope. Its earlier completed tasks do not establish merge readiness.
+
+* Review, documentation and verification
+:PROPERTIES:
+:ID: org:01a0fe5d-a28d-782e-a836-2ea84dafedad
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+[[file:../C49/index.org][C49]] retains complete correctness review and predecessor gates. [[file:../C13/index.org][C13]] owns the existing
+documentation findings and roadmap/backlog reconciliation; share the early baseline instead of
+creating duplicate cleanup. [[file:../C11/index.org][C11]] supplies testable event-loop extraction and coverage. [[file:../C188/index.org][C188]] owns
+the interactive-spec study. Measurement and terminal-tool gaps are constraints on migration
+receipts, not evidence that runtime work is complete.
+
+- [[file:../C49/index.org][Full review and architecture plan]].
+- [[file:../C13/index.org][Reconcile user and design documentation]].
+- [[file:../C11/index.org][Incorrect tests and core event coverage]].
+- [[file:../C188/index.org][Study Emacs interactive options]].
+- [[file:../C61/index.org][Link hover in tmux checks]].
+- [[file:../C84/index.org][retain-bin for older revisions]].
+- [[file:../C192/index.org][Far mark preview load validation]].
+- [[file:../C202/index.org][Tests pin the default palette]].
+- [[file:../C294/index.org][Benchmark coloured print uses explicit pretty output]].
+- [[file:../C298/index.org][Deploy committed main explicitly]].
+
+* Modes, resources, runtime and publication
+:PROPERTIES:
+:ID: org:01a0fe5d-a28c-72e5-9465-a00197fc1005
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+Separate mode descriptors, per-buffer runtime, resource snapshots and UI publication. [[file:../C278/index.org][C278]]
+retains query adaptation, refresh regression, source-context and integration blockers. [[file:../C252/index.org][C252]]
+retains the controller protocol, resource registry and reconnect/epoch semantics; its proposal
+is not implemented main. [[file:../C124/index.org][C124]] preserves live-buffer mode identity and leaves post-destruction
+persistence as a user decision. Generated-buffer preview and retained-buffer reuse remain
+explicit [[file:../C108/index.org][C108]] requirements. Echo belongs to the frame; generated-log replacement must preserve
+it.
+
+- [[file:../C296/index.org][Separate mode runtime and generic document publication before query integration]].
+- [[file:../C278/index.org][Support live Org query blocks for tables, lists and includes]].
+- [[file:../C252/index.org][Duplex frontend with controller-backed virtual buffers]].
+- [[file:../C124/index.org][Chosen major mode sticks to the buffer]].
+- [[file:../C18/index.org][Inline link-target display toggle]].
+- [[file:../C22/index.org][Buffer-local fill column]].
+- [[file:../C63/index.org][Cancelled reload loses fold state]].
+- [[file:../C191/index.org][Staged preview shows one frame of the old layout]].
+- [[file:../C108/index.org][Mark previews of generated buffers]].
+- [[file:../C123/index.org][Echo messages vanish on the log]].
+
+* Commands, keymaps and shared window behavior
+:PROPERTIES:
+:ID: org:01a0fe5d-a28c-7900-9af9-67c9ee94e0ee
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+Preserve named dispatch for keys, pointer input and M-x, independent command-group metadata,
+stage waits and one implementation per behavior. [[file:../C145/index.org][C145]] is a waiting alias of [[file:../C179/index.org][C179]], not a second
+hover owner. [[file:../C169/index.org][C169]] owns fold storage; [[file:../C176/index.org][C176]] owns capability dispatch over the shared depth
+algorithm. [[file:../C85/index.org][C85]] carries the complete scroll-burst header policy. [[file:../C241/index.org][C241]] supplies search-origin fold
+restoration. [[file:../C62/index.org][C62]] requires every frame path to collect background results.
+
+- [[file:../C141/index.org][Keys outside the keymap]].
+- [[file:../C160/index.org][Command groups for help]].
+- [[file:../C164/index.org][Remaining command dispatch and help gaps]].
+- [[file:../C195/index.org][b on a folded heading bypasses the stage wait]].
+- [[file:../C72/index.org][Emacs paging keys]].
+- [[file:../C114/index.org][C-left and C-right move by word]].
+- [[file:../C169/index.org][One fold state for source views]].
+- [[file:../C176/index.org][Source fold-depth dispatch and validation]].
+- [[file:../C179/index.org][Shared hover state and link activation]].
+- [[file:../C145/index.org][One hover state]].
+- [[file:../C226/index.org][One search prompt for Org and source views]].
+- [[file:../C85/index.org][Header anchor during scroll bursts]].
+- [[file:../C19/index.org][Source outline parents in header]].
+- [[file:../C62/index.org][Pulse frames delay background results]].
+- [[file:../C241/index.org][Isearch leaves non-matching headings unfolded]].
+
+* Completion, selection and frame geometry
+:PROPERTIES:
+:ID: org:01a0fe5d-a28b-729e-ad00-a24c7c758d3e
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+[[file:../C255/index.org][C255]] owns completion design, source narrowing and selection multitools. [[file:../C256/index.org][C256]] owns adaptive
+frame-local placement, preserving command/preview origin, with binding/side choices still open.
+Reuse shared preview, list, row, panel and message owners. Preserve [[file:../C111/index.org][C111]] allocator/storage
+distinctions, [[file:../C118/index.org][C118]] scan policy and [[file:../C121/index.org][C121]] bounded root-history lifetime. [[file:../C172/index.org][C172]] owns compiled-query
+and scratch lifetime; [[file:../C288/index.org][C288]] owns bounded capture/range work. [[file:../C207/index.org][C207]] keeps file-type policy in one
+place.
+
+- [[file:../C255/index.org][Completion and selection multitool design]].
+- [[file:../C256/index.org][Adaptive selection menu windows]].
+- [[file:../C105/index.org][Definition menu uses frame panel geometry]].
+- [[file:../C152/index.org][One picker row drawing]].
+- [[file:../C166/index.org][One narrowing list for pickers]].
+- [[file:../C162/index.org][Echo hidden under pickers]].
+- [[file:../C52/index.org][Mark menu alignment and preview edge cases]].
+- [[file:../C53/index.org][Mark preview misses text above the heading]].
+- [[file:../C111/index.org][Large file listing memory]].
+- [[file:../C118/index.org][Hidden folders in x f outside projects]].
+- [[file:../C120/index.org][Picker root down several levels]].
+- [[file:../C121/index.org][Directory history in pickers]].
+- [[file:../C122/index.org][Home and End in pickers]].
+- [[file:../C172/index.org][Cache isearch matchers by query]].
+- [[file:../C288/index.org][Bound regex highlight range work and allocations]].
+- [[file:../C207/index.org][One binary-file rule for the rg listing]].
+
+* Rendering, source facts, styles and caches
+:PROPERTIES:
+:ID: org:01a0fe5d-a28a-7576-bb89-95928af27aca
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+Preserve one typed style/source/hit protocol and source-revision facts with separate geometry
+and style generations. [[file:../C197/index.org][C197]] adds semantic faces; [[file:../C199/index.org][C199]] adds typed display settings, with their
+design gates intact. Keep reference fallback until [[file:../C220/index.org][C220]]/[[file:../C221/index.org][C221]] parity and remaining consumers
+permit retirement. [[file:../C222/index.org][C222]] owns streamed reflow; [[file:../C223/index.org][C223]] source-byte indexing; [[file:../C237/index.org][C237]] changed-subtree
+splicing; [[file:../C287/index.org][C287]] malformed-block indexing. Distinguish renderer chunk cancellation, outline parser
+cancellation, visible-first Babel publication and active-worker polling. Startup and large-print
+budgets remain explicit; Mermaid is a mode/block provider consumer, not an App special case.
+
+- [[file:../C59/index.org][Typed style runs from the renderer]].
+- [[file:../C197/index.org][Syntax colours as faces]].
+- [[file:../C199/index.org][Themes set display settings]].
+- [[file:../C165/index.org][Fast theme preview on large files]].
+- [[file:../C209/index.org][Remaining render scans and copies]].
+- [[file:../C218/index.org][Outline from the fused Org renderer]].
+- [[file:../C219/index.org][Cache parsed facts by source revision]].
+- [[file:../C220/index.org][Complete fused Org renderer coverage]].
+- [[file:../C221/index.org][Fused Markdown rendering and reference retirement]].
+- [[file:../C222/index.org][Stream words into renderer reflow]].
+- [[file:../C223/index.org][SIMD source structural index]].
+- [[file:../C237/index.org][Relayout only the folds that changed]].
+- [[file:../C287/index.org][Bound malformed Org block lookahead]].
+- [[file:../C82/index.org][Visible-first Babel highlighting]].
+- [[file:../C83/index.org][Viewport preview splits long blocks]].
+- [[file:../C106/index.org][Cancellable document renders]].
+- [[file:../C291/index.org][Cancel source outline parsing and preparation promptly]].
+- [[file:../C292/index.org][Track active Babel highlight workers for polling]].
+- [[file:../C180/index.org][Linked source rows skip typed syntax]].
+- [[file:../C34/index.org][Large print benchmark and residual cost]].
+- [[file:../C102/index.org][Startup over budget on large files]].
+- [[file:../C14/index.org][Render Mermaid blocks]].
+
+* Outline representation and generic source selection
+:PROPERTIES:
+:ID: org:01a0fe5d-a289-732e-b22d-c884debfdb6e
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+[[file:../C232/index.org][C232]] owns declaration/commit Symbol ancestry; [[file:../C290/index.org][C290]] owns data/document ancestry. Coordinate
+representations without erasing their distinct gates. Keep full navigation identity separate
+from compact labels. [[file:../C282/index.org][C282]] owns bounded worker-stack JSON traversal and [[file:../C289/index.org][C289]] indexed TOML
+parents. [[file:../C285/index.org][C285]] requires shared CLI/TUI extents while preserving the distinct companion gap
+policy. Loader-only file-type selection applies to TeX and definition search too.
+
+- [[file:../C232/index.org][Outline symbols without repeated qualified names]].
+- [[file:../C290/index.org][Compact data and document outline ancestry]].
+- [[file:../C282/index.org][Bound JSON outline traversal on worker stacks]].
+- [[file:../C289/index.org][Index TOML outline table parents]].
+- [[file:../C284/index.org][Preserve full data outline navigation names]].
+- [[file:../C285/index.org][Share source symbol selection and CLI narrowing extents]].
+- [[file:../C283/index.org][Apply definition exclusions after inclusion globs]].
+- [[file:../C286/index.org][Decode byte-encoded definition snippets]].
+- [[file:../C115/index.org][TeX mode with a tree-sitter outline]].
+
+* Additional regression and feature consumers
+:PROPERTIES:
+:ID: org:01a0fe5d-a288-7a4f-908a-3e8e140b987c
+:ADDED: [2026-10-02 Fri 13:45]
+:END:
+
+These open cards retain their own bug or feature gates. Read their full contracts and linked
+findings when the global model or a proposed move touches their behavior. Include them in the
+requirement/disposition matrix even when the disposition is keep with no architectural
+predecessor; shared paths alone do not justify absorbing a bug fix into the architecture
+migration.
+
+- [[file:../C21/index.org][YAML block scalar highlighting]].
+- [[file:../C23/index.org][Anchor backlinks]].
+- [[file:../C32/index.org][Markdown emphasis styles]].
+- [[file:../C48/index.org][Org render and test gaps]].
+- [[file:../C50/index.org][Zoomed sections lose custom TODO keywords]].
+- [[file:../C54/index.org][Org list reflow gaps]].
+- [[file:../C55/index.org][Wrapped rows that look like list items]].
+- [[file:../C58/index.org][Heading search cuts TODO keywords]].
+- [[file:../C77/index.org][Bare relative paths in Markdown prose]].
+- [[file:../C80/index.org][Silent link failures]].
+- [[file:../C92/index.org][Buried symbol link disagrees]].
+- [[file:../C110/index.org][Report crossterm dropped SIGWINCH]].
+- [[file:../C112/index.org][Org timestamps wrap whole]].
+- [[file:../C116/index.org][Fold all from outside any entry]].
+- [[file:../C147/index.org][Literal spans beyond the body]].
+- [[file:../C158/index.org][Markdown links in headings]].
+- [[file:../C173/index.org][Escaped pipe in a Markdown table code span]].
+- [[file:../C174/index.org][Wrapped Markdown quote lines lose their prefix]].
+- [[file:../C175/index.org][pane-shot draws emoji rows too wide]].
+- [[file:../C194/index.org][Markdown lazy continuation lines in folded items]].
+- [[file:../C225/index.org][Tree IDs toggle shows nothing]].
+- [[file:../C245/index.org][Escaped pipe in Markdown table cells]].
+- [[file:../C253/index.org][Hidden metadata heading appears in marks menu]].
+

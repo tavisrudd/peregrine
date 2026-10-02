@@ -42,20 +42,25 @@ Documentation synchronization, context cleanup and card reconciliation also
 happen early, so stale descriptions and contracts do not steer the work.
 Maintain them with each subsequent review and migration step to prevent drift.
 
-[[file:notes/C296/index.org][Mode runtime and generic publication]] prompted this review. The overlap check
-found related responsibilities in [[file:notes/C252/index.org][the frontend foundation]],
-[[file:notes/C219/index.org][revision facts and caches]], [[file:notes/C179/index.org][link activation]],
-[[file:notes/C106/index.org][render cancellation]], [[file:notes/C291/index.org][preparation cancellation]],
-[[file:notes/C254/index.org][preview publication]] and [[file:notes/C237/index.org][incremental relayout]].
-[[file:notes/C63/index.org][Cancelled resume state]] and [[file:notes/C191/index.org][staged view consistency]] supply
+The [[id:org:01a0fe5d-a28f-7163-b88f-799aab4bb6f5][architectural work inventory]] accounts for every open card
+at handoff, records the earlier overlap hypotheses and preserves the broader
+review requirements. Read its complete report, then refresh it from live lane
+state when this work starts. The report also carries prior overlap findings needed without this chat.
+
+[[file:../C296/index.org][Mode runtime and generic publication]] prompted this review. The overlap check
+found related responsibilities in [[file:../C252/index.org][the frontend foundation]],
+[[file:../C219/index.org][revision facts and caches]], [[file:../C179/index.org][link activation]],
+[[file:../C106/index.org][render cancellation]], [[file:../C291/index.org][preparation cancellation]],
+[[file:../C254/index.org][preview publication]] and [[file:../C237/index.org][incremental relayout]].
+[[file:../C63/index.org][Cancelled resume state]] and [[file:../C191/index.org][staged view consistency]] supply
 intersecting preservation scenarios. These are starting points, not a complete
 inventory or predetermined dispositions.
 
-[[file:notes/C49/index.org][The full code review and architecture plan]] already has architectural scope
+[[file:../C49/index.org][The full code review and architecture plan]] already has architectural scope
 and predecessor gates. Decide explicitly whether its architectural work moves
 here, shares this review's output, or remains a distinct later review. Preserve
 its broader correctness review and unfulfilled requirements.
-[[file:notes/C280/index.org][The queued-work audit]] is prior evidence about card contracts; this review must
+[[file:../C280/index.org][The queued-work audit]] is prior evidence about card contracts; this review must
 inspect the running architecture rather than merely repeat queue grooming.
 
 Read [[file-rev:ebe96fd:AGENTS.md][the architectural requirements]],
@@ -63,8 +68,10 @@ Read [[file-rev:ebe96fd:AGENTS.md][the architectural requirements]],
 [[file-rev:ebe96fd:docs/window-and-position-plan-2026-09-28.org][the window and source-position plan]],
 [[file-rev:ebe96fd:docs/adr-0001-render-system.org][the renderer ADR]] and
 [[file-rev:ebe96fd:docs/architecture-review-2026-09-26.org][the earlier architecture review]],
-then each routed context doc for the paths inspected. Reconcile proposals,
-accepted decisions and implemented behavior explicitly.
+then each routed context doc for the paths inspected. Read the complete card,
+including future task bodies; the bounded c packet is not the complete contract.
+Use current working-tree documents first; pinned revisions are fallback evidence.
+Reconcile proposals, accepted decisions and implemented behavior explicitly.
 
 * Scope and gate
 :PROPERTIES:
@@ -85,9 +92,12 @@ and card-ownership choices; present genuinely new product decisions separately.
 
 Gate: an evidence-backed map of current and proposed architecture, explicit
 ownership and lifecycle contracts, diagrams of representative control/data/event
-flows, independently reviewed findings and a dependency-ordered migration plan.
+flows, desired-state diagrams and a ubiquitous-language glossary, independently
+reviewed findings and a dependency-ordered migration plan.
 Every related open card has a disposition and canonical owner, with its original
-requirements accounted for. Apply supported administrative changes after review
+requirements accounted for. Review factual baseline corrections early; review
+substantive ownership, merge and closure decisions against the global findings
+before applying them. Apply supported administrative changes after review
 and leave an executable next route. The report distinguishes current defects,
 architectural risks and future requirements; it does not declare unrelated
 implementations complete.
@@ -97,6 +107,11 @@ implementations complete.
 :ID: org:01a0fe52-5771-74f7-83a4-11aceed5d0c7
 :ADDED: [2026-10-02 Fri 13:33]
 :END:
+
+Read the linked architectural work inventory and the complete contracts and
+linked findings of its cards. It records the handoff scan, not a frozen queue.
+Refresh it against every live lane state, including waiting aliases and started
+work, before deciding scope. Record newly found cards and requirements.
 
 Begin with a global baseline of the reviewed main revision, accepted decisions,
 current implementation, unmerged proposals and architecture-related work. Use
@@ -123,8 +138,19 @@ Each migration card includes this synchronization in its acceptance gate.
 :ADDED: [2026-10-02 Fri 13:30]
 :END:
 
-Record the reviewed main revision and the relevant branch revisions. Map the
-session, frames, windows, buffers, documents/projections, major/minor modes,
+Record the reviewed main revision and the relevant branch revisions. Locate
+C278 query and C252 frontend evidence through their cards, reports, git history
+and worktrees. Verify implementation commits as well as branch tips; a completed
+spike task or passing branch checks does not establish main integration readiness.
+
+Read all area context docs for this global review: rendering, drawing/input,
+background work, source views, navigation/pickers, file information/external
+handoff, measurement and UI testing. Start tracing at main/CLI, mode loading,
+document preparation, App/run_core, Navigation, retained buffers, preview,
+WorkerJob, window layout, renderer and presenter. Follow their dependencies
+rather than treating the named files as the review boundary.
+
+Map the session, frames, windows, buffers, documents/projections, major/minor modes,
 commands/keymaps, navigation/history/marks, companions, overlays/minibuffer,
 providers, workers, caches, rendering and presentation. Include Org, Markdown,
 source and generated buffers, native queries and the proposed frontend resources.
@@ -168,14 +194,47 @@ source-origin runs from visible-cell cursor mapping, and cancel signalling from
 cooperative interruption of CPU work. Expose duplicate mechanisms rather than
 adding a second provider, preview controller, worker system or publication path.
 
+* TODO Desired-state maps and glossary
+:PROPERTIES:
+:ID: org:01a0fe5e-1ec6-7ed9-9b4f-127a8d735f4d
+:ADDED: [2026-10-02 Fri 13:46]
+:END:
+
+Map the desired architecture as a coherent whole, alongside the current-state
+maps. Produce diagrams of the domain objects and their ownership/containment,
+module/capability dependencies, representative command-to-effect-to-publication
+flows, data/event plumbing and lifecycle transitions. Include background work,
+providers, configuration/extensions and UI coordination, with thread boundaries,
+identity/revision checks and failure/cancellation paths. Show how current owners
+map to target owners and what remains centralized. Distinguish accepted decisions,
+review proposals and future capabilities; avoid presenting proposals as current
+implementation or silently choosing new product behavior.
+
+Create a ubiquitous-language glossary for the desired state. Give each term a
+precise definition, responsibility, identity and lifetime, relationships to other
+terms, and its proposed API/type or module owner. Cover session, frame, window,
+buffer/indirect buffer, resource, source snapshot/revision, document, projection,
+origin/source position, point/mark/marker, folds/zoom, mode descriptor/runtime,
+capability, command/keymap, minibuffer/completion/preview, provider, worker/job,
+event/effect, generation, cache, render/present and configuration/extension.
+Resolve overloaded terms and synonyms explicitly, relating existing code names
+to the agreed vocabulary. Add terms exposed by the review rather than treating
+this seed list as exhaustive. Link definitions to decision/evidence headings.
+
+Use the same vocabulary consistently in diagrams, contracts, context docs and
+migration cards. Review the diagrams and glossary independently with the target
+model, then reconcile their definitions and ownership with every migration step.
+The artifacts must let a fresh reader explain both the destination and the path
+from current main without relying on this conversation.
+
 * TODO Target model and migration plan
 :PROPERTIES:
 :ID: org:01a0fe50-2088-7761-b9b0-ac091c7c6059
 :ADDED: [2026-10-02 Fri 13:30]
 :END:
 
-Establish the target architecture from the global review before choosing the
-migration steps. Start the implementation sequence with behavior-preserving
+Use the desired-state maps and glossary to establish the target architecture
+from the global review before choosing the migration steps. Start the implementation sequence with behavior-preserving
 module extraction.
 Identify cohesive groups to move out of tui.rs and other large modules, their
 existing callers and dependencies, and the smallest independently verifiable
@@ -223,11 +282,11 @@ implementation cards. No runtime performance gain is inferred from module moves.
 
 Review all open cards for architectural dependencies and overlap, expanding beyond
 the initial links. Include completed contracts whose owners must be reused:
-[[file:notes/C98/index.org][major-mode capabilities]], [[file:notes/C20/index.org][outline adapters and the deferred owner split]],
-[[file:notes/C247/index.org][buffer companions]], [[file:notes/C25/index.org][companion windows]],
-[[file:notes/C24/index.org][mode switching]], [[file:notes/C270/index.org][buffer lifecycle]],
-[[file:notes/C6/index.org][worker lifetime infrastructure]] and [[file:notes/C254/index.org][the preview controller]].
-Evaluate [[file:notes/C255/index.org][completion/provider design]] and the renderer migration cards as consumers of
+[[file:../C98/index.org][major-mode capabilities]], [[file:../C20/index.org][outline adapters and the deferred owner split]],
+[[file:../C247/index.org][buffer companions]], [[file:../C25/index.org][companion windows]],
+[[file:../C24/index.org][mode switching]], [[file:../C270/index.org][buffer lifecycle]],
+[[file:../C6/index.org][worker lifetime infrastructure]] and [[file:../C254/index.org][the preview controller]].
+Evaluate [[file:../C255/index.org][completion/provider design]] and the renderer migration cards as consumers of
 these foundations, not separate competing object models.
 
 Give each affected card/task a disposition: keep, narrow, split, merge ownership,
@@ -236,13 +295,19 @@ canonical owner and record predecessor gates, acceptance scenarios and the next
 implementation route. Distinguish shared file paths from duplicate responsibility.
 Preserve bug regressions and product decisions when moving scope.
 
-Decide the boundary and sequencing of [[file:notes/C296/index.org][the mode/publication refactor]],
-[[file:notes/C278/index.org][query adaptation]], [[file:notes/C252/index.org][frontend integration]],
-[[file:notes/C219/index.org][revision caches]], [[file:notes/C237/index.org][incremental relayout]],
-[[file:notes/C179/index.org][activation]], [[file:notes/C106/index.org][render cancellation]] and
-[[file:notes/C291/index.org][preparation cancellation]] from the global model. Preserve the full source-position
-plan and the distinct follow-up correctness reviews. Do not merge or rewrite
-implementation branches as part of administrative disposition.
+Decide the boundary and sequencing of [[file:../C296/index.org][the mode/publication refactor]],
+[[file:../C278/index.org][query adaptation]], [[file:../C252/index.org][frontend integration]],
+[[file:../C219/index.org][revision caches]], [[file:../C237/index.org][incremental relayout]],
+[[file:../C179/index.org][activation]], [[file:../C106/index.org][render cancellation]] and
+[[file:../C291/index.org][preparation cancellation]] from the global model. Preserve the full source-position
+plan and the distinct follow-up correctness reviews. C49 also carries configuration,
+introspection, interactive argument specifications, immutable snapshots/effects,
+data-oriented storage, sandboxed extensions and compiled startup configuration.
+Account for each requirement explicitly, including external reference material
+and startup measurement; do not silently reduce that contract to App extraction.
+Read C188 and the frontend extension task alongside those requirements. Keep
+future architecture distinct from features required in the first migration.
+Do not merge or rewrite implementation branches as part of administrative disposition.
 
 * TODO Independent review and plan publication
 :PROPERTIES:
@@ -250,8 +315,11 @@ implementation branches as part of administrative disposition.
 :ADDED: [2026-10-02 Fri 13:30]
 :END:
 
+Obtain independent review of factual baseline/card corrections early, so cleanup
+can land ahead of implementation without waiting for the final target design.
 Obtain independent subagent review of the architecture findings, proposed model,
-coverage of execution/lifecycle paths and card disposition plan. Resolve substantive
+desired-state diagrams, ubiquitous-language glossary and coverage of
+execution/lifecycle paths and card disposition plan. Resolve substantive
 findings and document remaining decisions and uncertainty. Apply supported card
 contract/dependency/sequence changes through the required c commands; allocate new
 implementation cards instead of inventing IDs or leaving anonymous plan steps.
