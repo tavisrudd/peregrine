@@ -447,6 +447,7 @@ fn promote_mark(candidates: &mut Vec<FileMark>, index: usize) {
 }
 
 struct OutlineItem {
+    preamble: bool,
     offset: usize,
     level: usize,
     parent: Option<usize>,
@@ -552,10 +553,10 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         self.tree.source_anchor(entry)
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        if let Some(label) = self.tree.projection.label(entry) {
-            return label.into();
-        }
         let node = self.tree.projection.node(entry).unwrap();
+        if self.outline[node].preamble {
+            return self.outline[node].path.as_str().into();
+        }
         if let Some(text) = self.tree.lines.get(entry).filter(|text| !text.is_empty()) {
             return strip_ansi(text).into();
         }
@@ -1145,14 +1146,15 @@ impl window::CompanionView for App {
         let projection = &self.tree_cache.as_ref()?.projection;
         self.contents_outline_index()
             .map(|node| projection.entry(node))
-            .or_else(|| projection.front_matter.map(|_| 0))
+            .or_else(|| self.outline.first().filter(|item| item.preamble).map(|_| 0))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
         let projection = &self.tree_cache.as_ref()?.projection;
-        let Some(entry) = projection.node(entry) else {
+        let entry = projection.node(entry)?;
+        if self.outline.get(entry)?.preamble {
             self.widen_content();
             return (self.view.row_count() > 0).then_some(0);
-        };
+        }
         let offset = self.outline.get(entry)?.offset;
         let row = self
             .view
@@ -1391,6 +1393,7 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
             .as_ref()
             .map_or(path.clone(), |word| format!("{path} {word}"));
         result.push(OutlineItem {
+            preamble: false,
             offset,
             level,
             parent: parent_indices.last().map(|(_, index)| *index),
@@ -1404,6 +1407,47 @@ fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem> {
         parent_indices.push((level, result.len() - 1));
     }
     result
+}
+
+impl outline_tree::PreambleEntry for OutlineItem {
+    fn start(&self) -> usize {
+        self.offset
+    }
+    fn level(&self) -> usize {
+        self.level
+    }
+    fn preamble(label: &'static str, start: usize, _end: usize, level: usize) -> Self {
+        Self {
+            preamble: true,
+            offset: start,
+            level,
+            parent: None,
+            path: label.to_owned(),
+            segments: vec![(level, label.to_owned())],
+            keyword: None,
+            custom_keyword_done: None,
+            id: None,
+        }
+    }
+    fn shift_parent(&mut self) {
+        if let Some(parent) = &mut self.parent {
+            *parent += 1;
+        }
+    }
+}
+
+/// Buffer outline data includes its preamble alongside ordinary headings.
+fn buffer_outline_items(
+    source: &str,
+    show_drawers: bool,
+    mode: &'static crate::mode::MajorMode,
+    include_preamble: bool,
+) -> Vec<OutlineItem> {
+    let mut items = outline_items(source, show_drawers);
+    if include_preamble {
+        outline_tree::include_preamble(&mut items, mode, 0);
+    }
+    items
 }
 
 pub(super) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
@@ -1563,7 +1607,7 @@ impl App {
         show_drawers: bool,
         folded: Folds,
     ) -> Self {
-        let outline = outline_items(source, show_drawers);
+        let outline = buffer_outline_items(source, show_drawers, major_mode, true);
         let line_offsets = source_line_offsets(source);
         let source_blocks = crate::org_scan::block_ranges(source);
         let modified = std::fs::metadata(path)
@@ -1784,10 +1828,7 @@ impl App {
     }
 
     fn build_tree(&self) -> TreeOutline {
-        let mut projection = outline_tree::TreeProjection::new(
-            self.major_mode,
-            self.source_line_base == 0 && self.outline.first().is_some_and(|item| item.offset > 0),
-        );
+        let mut projection = outline_tree::TreeProjection::default();
         projection.rebuild(&self.outline, |node| {
             matches!(
                 self.folded.get(self.outline[node].offset),
@@ -1798,16 +1839,9 @@ impl App {
         let mut offsets = Vec::with_capacity(count);
         let mut levels = Vec::with_capacity(count);
         for entry in 0..count {
-            match projection.node(entry) {
-                Some(node) => {
-                    offsets.push(self.outline[node].offset);
-                    levels.push(self.outline[node].level);
-                }
-                None => {
-                    offsets.push(0);
-                    levels.push(self.outline[0].level);
-                }
-            }
+            let node = projection.node(entry).unwrap();
+            offsets.push(self.outline[node].offset);
+            levels.push(self.outline[node].level);
         }
         TreeOutline {
             projection,
@@ -1838,10 +1872,11 @@ impl App {
         let range = tree.top..(tree.top + height).min(tree.range_end);
         let projection = &tree.projection;
         tree.lines.prepare(range, |row, text| {
-            if projection.write_label(row, text) {
+            let node = projection.node(row).unwrap();
+            if self.outline[node].preamble {
+                outline_tree::write_preamble(&self.outline[node].path, text);
                 return;
             }
-            let node = projection.node(row).unwrap();
             let rendered = build_tree_outline(
                 &self.source,
                 self.literals.view(0..self.source.len()),
@@ -2403,7 +2438,12 @@ impl App {
     /// search reveals matches from.
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
-        self.outline = outline_items(&self.source, show);
+        self.outline = buffer_outline_items(
+            &self.source,
+            show,
+            self.major_mode,
+            self.source_line_base == 0,
+        );
         self.outline_generation += 1;
         self.reflow(self.width, self.height);
     }
@@ -2840,7 +2880,12 @@ impl App {
         next.header.set_hover(self.header.hover());
         next.recenter = self.recenter;
         if needs_reflow {
-            next.outline = outline_items(&next.source, next.show_drawers);
+            next.outline = buffer_outline_items(
+                &next.source,
+                next.show_drawers,
+                next.major_mode,
+                next.source_line_base == 0,
+            );
             next.full_plain_lines.clear();
             next.reflow(self.width, self.height);
         }
@@ -4236,7 +4281,10 @@ impl App {
                 let state = if opened { "UNFOLDED" } else { "FOLDED" };
                 CycleAt::Folds(folded, FoldLanding::Point, state)
             }
-            (_, Some(index)) => CycleAt::Heading(self.outline[index].offset),
+            (_, Some(index)) if !self.outline[index].preamble => {
+                CycleAt::Heading(self.outline[index].offset)
+            }
+            (_, Some(_)) => CycleAt::Message("Before first heading"),
             (_, None) => CycleAt::Message("Before first heading"),
         }
     }
@@ -4791,6 +4839,11 @@ impl App {
     }
 
     fn preview_outline_candidate(&mut self, candidate: usize) {
+        if self.outline[candidate].preamble {
+            self.cursor = 0;
+            self.place_jump();
+            return;
+        }
         let item_offset = self.outline[candidate].offset;
         let mut changed = false;
         let mut ancestor = self.outline[candidate].parent;
@@ -5759,7 +5812,12 @@ fn distinct_org_title(app: &App) -> Option<String> {
     if title.is_empty() {
         return None;
     }
-    let Some(first) = app.outline.first().and_then(|item| item.segments.last()) else {
+    let Some(first) = app
+        .outline
+        .iter()
+        .find(|item| !item.preamble)
+        .and_then(|item| item.segments.last())
+    else {
         return Some(title);
     };
     (!first.1.to_lowercase().contains(&title.to_lowercase())).then_some(title)
@@ -15570,7 +15628,7 @@ mod tests {
     }
 
     #[test]
-    fn front_matter_is_a_companion_row_without_a_contents_heading() {
+    fn front_matter_is_an_outline_entry_without_a_rendered_heading() {
         use super::window::{self, CompanionView};
         for extension in ["org", "md"] {
             let raw = if extension == "org" {
@@ -15586,7 +15644,7 @@ mod tests {
             );
             for width in [100, 54] {
                 let mut app = App::from_document(&document, &path, width, 30);
-                assert_eq!(app.outline.len(), 2);
+                assert_eq!(app.outline.len(), 3);
                 app.enter_tree();
                 let tree = app.tree_cache.as_ref().unwrap();
                 assert_eq!(strip_ansi(&tree.lines[0]), "Front Matter");
@@ -15603,8 +15661,94 @@ mod tests {
                     app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
                 }
                 assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
-                assert_eq!(app.outline.len(), 2);
+                assert_eq!(app.outline.len(), 3);
             }
+        }
+    }
+
+    #[test]
+    fn preamble_searches_share_outline_data_and_preserve_heading_parents() {
+        for width in [100, 54] {
+            for (path, stars) in [("preamble.org", "*"), ("preamble.md", "#")] {
+                let source = format!("Preamble text.\n\n{stars} Root\nroot body\n{stars}{stars} Child\nchild body\n{stars} Last\nlast body\n");
+                let mut app = App::new(&source, Path::new(path), width, 30);
+                assert!(app.outline[0].preamble);
+                assert_eq!(app.outline[0].offset, 0);
+                assert_eq!(app.outline[2].parent, Some(1));
+                assert_eq!(
+                    app.search_candidates(SearchMode::Headings, "Matter Front"),
+                    [0]
+                );
+                assert_eq!(
+                    app.search_candidates(SearchMode::Headings, "Root Child"),
+                    [2]
+                );
+                app.preview_outline_candidate(3);
+                let origin = app.cursor;
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+                for ch in "Front Matter".chars() {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                }
+                assert_eq!(app.search().unwrap().matches, [0]);
+                assert_eq!(app.cursor, 0);
+                app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                assert_eq!(app.cursor, origin);
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+                for ch in "Front Matter".chars() {
+                    app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                }
+                app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                assert_eq!(app.cursor, 0);
+                app.preview_outline_candidate(3);
+                app.enter_tree();
+                for (code, modifiers) in [
+                    (KeyCode::Char('/'), KeyModifiers::NONE),
+                    (KeyCode::Char('s'), KeyModifiers::CONTROL),
+                    (KeyCode::Char('r'), KeyModifiers::CONTROL),
+                ] {
+                    app.key(KeyEvent::new(code, modifiers));
+                    for ch in "Front Matter".chars() {
+                        app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                    }
+                    assert_eq!(app.tree_search().unwrap().matches, [0]);
+                    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 0);
+                    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+                    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
+                }
+                app.folded.insert(app.outline[1].offset);
+                app.refresh_tree_cache();
+                assert_eq!(app.tree_cache.as_ref().unwrap().projection.node(2), Some(3));
+                app.narrowed_to = Some(app.outline[1].offset);
+                assert!(app
+                    .search_candidates(SearchMode::Headings, "Front Matter")
+                    .is_empty());
+                assert_eq!(app.search_candidates(SearchMode::Headings, "Child"), [2]);
+            }
+        }
+        let app = App::new("* First\nbody\n", Path::new("no-preamble.org"), 100, 30);
+        assert!(!app.outline[0].preamble);
+        assert!(app
+            .search_candidates(SearchMode::Headings, "Front Matter")
+            .is_empty());
+    }
+
+    #[test]
+    fn warm_preamble_tree_preparation_does_not_allocate() {
+        for width in [100, 54] {
+            let mut app = App::new(
+                "Preamble.\n* First\nbody\n* Last\n",
+                Path::new("preamble.org"),
+                width,
+                30,
+            );
+            app.enter_tree();
+            app.prepare_tree_rows();
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..20 {
+                    app.prepare_tree_rows();
+                }
+            });
+            assert_eq!(allocations, 0);
         }
     }
 
@@ -18436,7 +18580,7 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("file:shown.org"));
-        app.folded.insert(app.outline[0].offset);
+        app.folded.insert(app.outline[1].offset);
         app.reflow(80, 24);
         assert!(app.link_hits().is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");

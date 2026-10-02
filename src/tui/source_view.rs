@@ -982,13 +982,38 @@ fn highlight_worker(
     }
 }
 
+impl super::outline_tree::PreambleEntry for Symbol {
+    fn start(&self) -> usize {
+        self.line
+    }
+    fn level(&self) -> usize {
+        self.depth
+    }
+    fn preamble(label: &'static str, start: usize, end: usize, level: usize) -> Self {
+        Self {
+            preamble: true,
+            line: start,
+            end_line: end - 1,
+            depth: level,
+            label: label.to_owned(),
+            qualified: label.to_owned(),
+            ..Default::default()
+        }
+    }
+}
+
 struct PreparedOutline {
     symbols: Vec<Symbol>,
     parents: Vec<usize>,
     at_line: Vec<usize>,
 }
 
-fn prepare_outline(symbols: Vec<Symbol>, total: usize) -> PreparedOutline {
+fn prepare_outline(
+    mut symbols: Vec<Symbol>,
+    total: usize,
+    mode: &'static crate::mode::MajorMode,
+) -> PreparedOutline {
+    super::outline_tree::include_preamble(&mut symbols, mode, 1);
     let mut parents = vec![usize::MAX; symbols.len()];
     let mut at_line = vec![usize::MAX; total.saturating_add(1)];
     let mut stack: Vec<usize> = Vec::new();
@@ -1527,7 +1552,7 @@ impl SourceView {
         let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_start = if let Some(symbols) = initial_outline {
-            let _ = outline_tx.send(prepare_outline(symbols, total));
+            let _ = outline_tx.send(prepare_outline(symbols, total, major_mode));
             None
         } else {
             Some(outline_tx)
@@ -1694,7 +1719,7 @@ impl SourceView {
             permit.check()?;
             let symbols = source_outline::parse(mode, &bytes);
             permit.check()?;
-            let prepared = prepare_outline(symbols, total);
+            let prepared = prepare_outline(symbols, total, mode);
             permit.check()?;
             let _ = send.send(prepared);
             Ok(())
@@ -2801,14 +2826,8 @@ impl SourceView {
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
         self.outline = outline.symbols;
-        self.tree_projection = super::outline_tree::TreeProjection::new(
-            self.major_mode,
-            self.outline.first().is_some_and(|symbol| symbol.line > 1),
-        );
+        self.tree_projection = super::outline_tree::TreeProjection::default();
         self.tree_levels.clear();
-        if self.tree_projection.front_matter.is_some() {
-            self.tree_levels.push(self.outline[0].depth);
-        }
         self.tree_levels
             .extend(self.outline.iter().map(|symbol| symbol.depth));
         self.tree.range_end = self.tree_levels.len();
@@ -3596,7 +3615,10 @@ impl SourceView {
             self.tree_lines.prepare(
                 self.tree.top * 2..(self.tree.top + rows).min(self.tree_levels.len()) * 2,
                 |index, text| {
-                    if !projection.write_label(index / 2, text) {
+                    let symbol = &outline[projection.node(index / 2).unwrap()];
+                    if symbol.preamble {
+                        super::outline_tree::write_preamble(&symbol.label, text);
+                    } else {
                         write_source_tree_row(
                             text,
                             &outline[projection.node(index / 2).unwrap()],
@@ -4304,7 +4326,6 @@ impl super::window::CompanionView for SourceView {
     fn contents_entry(&self) -> Option<usize> {
         super::outline_tree::following_entry(&self.outline, self.point, self.current_symbol_index())
             .map(|node| self.tree_projection.entry(node))
-            .or_else(|| self.tree_projection.front_matter.map(|_| 0))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
         let line = match self.tree_projection.node(entry) {
@@ -4431,10 +4452,10 @@ impl TreeEntries for SourceTreeEntries<'_> {
         &self.lines[entry * 2 + usize::from(folded)]
     }
     fn search_text(&self, entry: usize) -> std::borrow::Cow<'_, str> {
-        if let Some(label) = self.projection.label(entry) {
-            return label.into();
-        }
         let node = self.projection.node(entry).unwrap();
+        if self.symbols[node].preamble {
+            return self.symbols[node].label.as_str().into();
+        }
         let folded = self.folded.contains(&node);
         if let Some(row) = self
             .lines
@@ -4710,14 +4731,56 @@ mod tests {
     }
 
     #[test]
-    fn source_front_matter_and_gaps_use_companion_projection() {
+    fn source_preamble_is_searchable_in_tree_and_imenu() {
+        for width in [100, 54] {
+            let (mut view, path) = open_ready(
+                "source-preamble-search",
+                "rs",
+                "// preamble\n\nfn first() {}\nfn last() {}\n",
+                None,
+            );
+            view.wait_for_outline();
+            view.resize(width, 30);
+            assert!(view.outline[0].preamble);
+            assert_eq!((view.outline[0].line, view.outline[0].end_line), (1, 2));
+            view.go_to(4);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+            for ch in "Front Matter".chars() {
+                key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+            }
+            assert_eq!(view.picker.as_ref().unwrap().matches, [0]);
+            assert_eq!(view.point, 1);
+            key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+            assert_eq!(view.point, 4);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+            for ch in "Front Matter".chars() {
+                key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+            }
+            key(&mut view, KeyCode::Enter, KeyModifiers::NONE);
+            assert_eq!(view.point, 1);
+            view.go_to(4);
+            super::super::window::focus_companion(&mut view, true, false);
+            key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
+            for ch in "Front Matter".chars() {
+                key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
+            }
+            assert_eq!(view.tree_search().unwrap().matches, [0]);
+            assert_eq!(view.tree.cursor, 0);
+            key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
+            assert_eq!(view.tree.cursor, 2);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn source_front_matter_and_gaps_use_outline_entries() {
         use super::super::window::{self, CompanionView};
         let text = "// preamble\n\nfn first() {}\n\n// between\nfn second() {}\n\n";
         for width in [100, 54] {
             let (mut view, path) = open_ready("source-front", "rs", text, None);
             view.wait_for_outline();
             view.resize(width, 30);
-            assert_eq!(view.outline.len(), 2);
+            assert_eq!(view.outline.len(), 3);
             window::focus_companion(&mut view, true, false);
             view.draw(&mut Canvas::new(width, 30)).unwrap();
             assert_eq!(strip_ansi(&view.tree_lines[0]), "Front Matter");
@@ -5146,7 +5209,7 @@ mod tests {
             view.tree_lines.builds, builds,
             "the active theme has not changed"
         );
-        view.install_outline(prepare_outline(Vec::new(), view.total));
+        view.install_outline(prepare_outline(Vec::new(), view.total, view.major_mode));
         view.draw(&mut Canvas::new(80, 24)).unwrap();
         assert!(view.tree_lines.is_empty());
         fs::remove_file(path).unwrap();
@@ -7156,6 +7219,7 @@ mod tests {
             KeyCode::Char('t'),
             KeyModifiers::ALT,
         )));
+        key(&mut view, KeyCode::Down, KeyModifiers::NONE);
         view.handle(Event::Key(crossterm::event::KeyEvent::new(
             KeyCode::Enter,
             KeyModifiers::NONE,

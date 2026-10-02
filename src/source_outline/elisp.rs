@@ -74,6 +74,7 @@ fn visit(node: Node<'_>, source: &[u8], depth: usize, parent: &str, result: &mut
             format!("{parent} / {label}")
         };
         result.push(Symbol {
+            preamble: false,
             line: node.start_position().row + 1,
             end_line: node.end_position().row + usize::from(node.end_position().column > 0),
             depth,

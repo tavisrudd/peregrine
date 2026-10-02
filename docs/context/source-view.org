@@ -105,10 +105,12 @@ or to source highlighting. The scroll harness that measures it is in
   stays until then and the first frame is never plain text. Link pulse
   frames also take the worker's results, so rows reached during a pulse do
   not wait for it to end.
-- The symbol companion maps its optional Front Matter row through
-  =TreeProjection=, which also omits descendants of folded symbols. The source
-  symbol array, folding and contents header keep their existing indices and
-  containment. Companion selection in source gaps
+- Source outline preparation adds Front Matter as a symbol entry with its
+  label and preamble line extent before building the parent and line indexes.
+  The worker performs this work before publication. Tree isearch and the
+  =M-t= picker use the same data and source anchor. =TreeProjection= only
+  omits descendants of folded symbols; there is no companion-only index offset.
+  Companion selection in source gaps
   follows the next symbol, including the next child within an enclosing parent.
 - The buffer's =Companion= retains symbol-tree selection, display start and
   search separately from =SourceMode=. Hiding or burying it keeps the

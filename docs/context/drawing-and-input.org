@@ -160,11 +160,15 @@ to anything that adds a per-row or per-frame loop.
   recentring and click timing for document and source trees. =TreeWindow=
   implements the shared movement traits once; =TreeEntries= supplies levels,
   styled rows with fold markers, source anchors and search labels.
-  =TreeProjection= inserts a companion-only Front Matter row before the first
-  node when text positions precede it. Its mapping preserves contents outline
-  indices; its label comes from =MajorMode::outline_presentation=. Source
+  =PreambleEntry= supplies the data constructor, source start and outline level.
+  The shared =include_preamble= adds Front Matter to the buffer's outline data
+  before the first parsed entry when text precedes it; the label comes from
+  =MajorMode::outline_presentation=. Tree isearch and =M-t= read that entry with
+  its source anchor. =TreeProjection= only projects fold visibility. Source
   extents answer =following_entry= for gaps, including gaps between children
-  within a parent. The preamble uses =outline-front-matter= without a bullet.
+  within a parent. =write_preamble= supplies the shared =outline-front-matter=
+  presentation without a bullet. Warm preamble tree row preparation allocates
+  nothing at desktop and phone widths.
   =Companion= gives the buffer explicit ownership of its =OutlineTree= and
   =TreeSearch=, including while hidden; visibility is a layout fact separate
   from contents interaction modes. =TreeRows= prepares only visible entries

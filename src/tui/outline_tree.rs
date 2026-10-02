@@ -50,19 +50,45 @@ pub(super) fn fold_depth_plan(
     }
 }
 
-/// A companion-only preamble row; contents outline indices stay unchanged.
+/// Small data questions for adding a buffer's preamble to its outline.
+pub(super) trait PreambleEntry: Sized {
+    fn start(&self) -> usize;
+    fn level(&self) -> usize;
+    fn preamble(label: &'static str, start: usize, end: usize, level: usize) -> Self;
+    fn shift_parent(&mut self) {}
+}
+
+/// Insert an ordinary outline entry before the first parsed entry. Tree rows,
+/// isearch and heading pickers then share the same indices and source anchor.
+pub(super) fn include_preamble<E: PreambleEntry>(
+    entries: &mut Vec<E>,
+    mode: &'static crate::mode::MajorMode,
+    start: usize,
+) -> bool {
+    let Some(first) = entries.first().filter(|entry| entry.start() > start) else {
+        return false;
+    };
+    let end = first.start();
+    let level = entries.iter().map(PreambleEntry::level).min().unwrap();
+    let entry = E::preamble(
+        mode.outline_presentation().front_matter_label(),
+        start,
+        end,
+        level,
+    );
+    for entry in entries.iter_mut() {
+        entry.shift_parent();
+    }
+    entries.insert(0, entry);
+    true
+}
+
+/// Dense fold visibility over the buffer's outline entries.
 #[derive(Default)]
 pub(super) struct TreeProjection {
-    pub front_matter: Option<&'static str>,
     visible: Option<Vec<usize>>,
 }
 impl TreeProjection {
-    pub fn new(mode: &'static crate::mode::MajorMode, preamble: bool) -> Self {
-        Self {
-            front_matter: preamble.then(|| mode.outline_presentation().front_matter_label()),
-            visible: None,
-        }
-    }
     /// Rebuild only when contents folds change; drawing and movement use
     /// this dense projection without walking hidden descendants.
     pub fn rebuild(
@@ -94,35 +120,28 @@ impl TreeProjection {
         changed
     }
     pub fn count(&self, nodes: usize) -> usize {
-        self.visible.as_ref().map_or(nodes, Vec::len) + usize::from(self.front_matter.is_some())
+        self.visible.as_ref().map_or(nodes, Vec::len)
     }
     pub fn entry(&self, node: usize) -> usize {
-        let row = self.visible.as_ref().map_or(node, |visible| {
+        self.visible.as_ref().map_or(node, |visible| {
             visible
                 .partition_point(|candidate| *candidate <= node)
                 .saturating_sub(1)
-        });
-        row + usize::from(self.front_matter.is_some())
+        })
     }
     pub fn node(&self, entry: usize) -> Option<usize> {
-        let row = entry.checked_sub(usize::from(self.front_matter.is_some()))?;
         match &self.visible {
-            Some(visible) => visible.get(row).copied(),
-            None => Some(row),
+            Some(visible) => visible.get(entry).copied(),
+            None => Some(entry),
         }
     }
-    pub fn label(&self, entry: usize) -> Option<&'static str> {
-        (entry == 0).then_some(self.front_matter).flatten()
-    }
-    pub fn write_label(&self, entry: usize, text: &mut String) -> bool {
-        let Some(label) = self.label(entry) else {
-            return false;
-        };
-        text.push_str(super::faces::OUTLINE_FRONT_MATTER.ansi);
-        text.push_str(label);
-        text.push_str("\x1b[0m");
-        true
-    }
+}
+
+/// A preamble entry's shared presentation, independent of tree projection.
+pub(super) fn write_preamble(label: &str, text: &mut String) {
+    text.push_str(super::faces::OUTLINE_FRONT_MATTER.ansi);
+    text.push_str(label);
+    text.push_str("\x1b[0m");
 }
 
 /// Outline extents, supplied by a mode rather than inferred by the companion.

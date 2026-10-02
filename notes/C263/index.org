@@ -68,6 +68,9 @@ wide/phone terminal screenshots and retained comparison pass.
   Effort: medium
 :END:
 
+The companion-only preamble representation is superseded by
+[[file:../C276/index.org][the buffer outline entry work]].
+
 A shared companion projection maps optional preamble rows to the existing
 outline entries. It does not invent a heading or symbol in the contents buffer.
 Mode capabilities supply presentation labels; source outline extents answer

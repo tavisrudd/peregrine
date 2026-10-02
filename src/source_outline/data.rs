@@ -61,6 +61,7 @@ fn push(
         format!("{parent} / {label}")
     };
     result.push(Symbol {
+        preamble: false,
         line: node.start_position().row + 1,
         end_line: end_line(node),
         depth,

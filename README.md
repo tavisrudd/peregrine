@@ -507,9 +507,10 @@ visible until the tree takes focus. `q` or `-` (`core/tree-hide`) in the
 tree hides it and returns to contents, keeping the previewed position.
 Accepting with `t` or Enter keeps the companion open. Without tree movement,
 these focus round trips preserve contents point and viewport.
-Text before the first outline node has a selectable `Front Matter` entry in the
-companion. It has an italic face and no bullet; clicking it previews the preamble. In source files, a position between
-symbols selects the following symbol; Org and Markdown retain section containment.
+Text before the first outline node has a `Front Matter` entry in the buffer's
+outline. Tree isearch and `M-t` both find it and land at the preamble. In the
+companion it has an italic face and no bullet; clicking it previews the preamble.
+In source files, a position between symbols selects the following symbol; Org and Markdown retain section containment.
 
 When a visible tree is inactive, clicking on or before a row’s text (including
 one trailing blank column) jumps the contents to that entry and keeps contents
@@ -1225,7 +1226,7 @@ buffer on screen again; `--print` follows it too.
 | `header-line-active`            | bold                    | A companion header while its window has keyboard focus.                      |
 | `outline-selected-active`      | bold                    | The selected companion row while its window has keyboard focus.       |
 | `outline-inactive`             | dim                     | The text of an outline companion without keyboard focus.              |
-| `outline-front-matter`         | #a0a0aa (italic)        | The companion preamble entry, distinct from outline nodes.             |
+| `outline-front-matter`         | #a0a0aa (italic)        | The outline preamble entry.                                           |
 | `header-line-separator`         | #696c71                 | The separator between breadcrumbs.                                    |
 | `file-picker-directory-near`    | #c7c7c7                 | The nearest directory of a file picker path.                          |
 | `file-picker-directory-middle`  | #b5b5b5                 | The second directory of a file picker path.                           |

@@ -1,0 +1,139 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C276
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User report: Front Matter cannot be reached by tree isearch or M-t in contents; it should be a proper entry in outline data.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+:ID: org:01a0fa64-b08d-72e1-bff6-fdfe10e0aa94
+:ADDED: [2026-10-01 Thu 19:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C276 — Make Front Matter a navigable outline entry
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fa64-b08c-79b5-8683-5aba9fdd8e3f
+:ADDED: [2026-10-01 Thu 19:14]
+:END:
+
+The user reports that Front Matter appears in the outline but cannot be reached
+through tree isearch or =M-t= from contents. It should be a proper outline entry
+that participates in shared search and navigation.
+
+At the reported revision, [[file-rev:ef7d588:src/tui/outline_tree.rs][TreeProjection]]
+supplies a companion-only preamble row separately from contents outline indices.
+=M-t= reads only the contents outline array; tree isearch requires separate
+preamble label handling. The two consumers need one source of outline entries.
+
+Read [[file-rev:ef7d588:docs/context/navigation-and-pickers.org][navigation and pickers]],
+[[file-rev:ef7d588:docs/context/render.org][rendering]],
+[[file-rev:ef7d588:docs/context/source-view.org][source views]], and
+[[file-rev:ef7d588:docs/context/drawing-and-input.org][drawing and input]] before implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fa64-b08b-762c-af2b-c64e831161f0
+:ADDED: [2026-10-01 Thu 19:14]
+:END:
+
+Allowed paths: the shared outline model and controller, their mode adapters,
+tree search and heading selection consumers, regression tests, and affected
+user and context documentation. Keep the behaviour generic across modes;
+Front Matter must have a label and source anchor in outline data rather than
+being supplied only by a companion presentation offset.
+
+The gate is met when tree isearch finds Front Matter, =M-t= from contents lists
+and selects it, and both land at the preamble. Ordinary headings, folds,
+selection indices and documents without preambles must continue to work.
+Include regression tests and real terminal checks at desktop and phone widths.
+Follow [[file-rev:ef7d588:performance.org][performance requirements]] and
+[[file-rev:ef7d588:docs/context/measurement.org][the comparison recipe]] for changed input or drawing paths;
+use [[file-rev:ef7d588:docs/context/ui-testing.org][the terminal testing recipe]].
+
+* DONE Outline entry and navigation
+:PROPERTIES:
+:ID: org:01a0fa64-b08a-7eab-ae56-0200439abb9e
+:ADDED: [2026-10-01 Thu 19:14]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 19:28] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 19:34] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Trace how preambles enter outline data, tree isearch and the =M-t= heading
+picker. Represent Front Matter through the shared outline entry interface,
+then route both consumers through that data. Add regressions for preamble
+selection and ordinary heading indices, verify the gate, and update affected
+documentation.
+
+Fermi estimate: one preamble record per buffer replaces the projection's index
+bias. Outline preparation adds one linear pass to choose the root level and
+shift document parent indices; source preparation stays on its worker. Warm
+drawing reads one cached entry per row, with no new allocations. Expected
+render and scroll instruction cost is unchanged within the measurement band.
+
+Front Matter is a buffer outline entry with a label and source anchor in document
+and source buffers. The shared =PreambleEntry= interface constructs that data;
+=TreeProjection= only maps fold visibility. Source preparation includes the
+entry before building its parent and line indexes on the outline worker.
+Document heading parents shift when it is inserted. Title suppression and
+heading-specific element cycling distinguish the preamble from parsed headings.
+Generated document buffers use the same entry preparation.
+
+Regression coverage exercises =M-t= and tree isearch from a later heading,
+acceptance and cancellation, preamble anchors, heading parents, folded index
+projection, narrowed searches and documents without a preamble. Warm document
+tree preparation allocates nothing at both widths. Formatting, workspace tests,
+clippy and the card check pass. Private terminal checks and opened screenshots
+at 100×30 and 54×30 cover Org, Markdown and Rust searches, acceptance,
+cancellation, adjacent headings, folds and resizing to 20×8 and back.
+The frame consistency sweep reports zero findings for source, Org and Markdown
+scrolling, folds, jumps, narrowing and staged input at both widths.
+
+Measurement, 2026-10-01: control =ef7d588b48b3= is clean, retained with
+=scripts/retain-bin.sh --tests=. Candidate =ef7d588b48b3-dirty-a43c9b3b= is a
+dirty working-tree retain with =--tree --tests=. Both use release and
+=rustc 1.93.1 (01f6ddf75 2026-02-11)=. The complete dirty-file list, executable
+hashes and corpus hashes are in the receipt:
+=~/.cache/org-view/ab/20261001T192951-c276-preamble/receipt.json=.
+The corpus directory digest is =7707abf1dd3a7ac6=.
+
+Six interleaved rounds include A/A null and instruction counters with 100 percent
+enabled, ASLR off, CPU 18, and six path layouts. Print output and source scroll
+parity pass at 100 and 54 columns. Org instruction medians remain within 0.01
+percent of control; README rises 0.317 percent within its layout band, and the
+frozen Markdown guide rises 0.076 percent (range 0.045–0.111 percent). This is
+accepted for the outline correctness change, without a speedup claim. Warm scroll
+median p95 is 14–23 microseconds, with no candidate warm frames over 8 ms or
+scroll failures. Cold page frames over budget remain comparable with control.
+
+Replay the retained comparison with [[file-rev:ef7d588:scripts/bench_ab.py][the comparison harness]]:
+
+#+begin_src sh
+# Compare the retained release binaries and their scroll test executables.
+OV_C276_BINS="$HOME/.cache/org-view/bin"
+choom -n 1000 -- scripts/bench_ab.py "$OV_C276_BINS/org-view-ef7d588b48b3" \
+  "$OV_C276_BINS/org-view-ef7d588b48b3-dirty-a43c9b3b" \
+  --control-tests "$OV_C276_BINS/org-view-tests-ef7d588b48b3" \
+  --candidate-tests "$OV_C276_BINS/org-view-tests-ef7d588b48b3-dirty-a43c9b3b" \
+  --label c276-preamble-replay
+#+end_src

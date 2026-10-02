@@ -117,6 +117,11 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-preamble-entry>> User direction, 2026-10-01: Front Matter belongs
+  in the buffer's outline data with a label and source anchor. Tree isearch
+  and =M-t= from contents must find and select it. Implemented by
+  [[file:../notes/C276/index.org][the preamble outline entry card]] for document
+  and source buffers; fold visibility is the tree projection's only mapping.
 - <<decision-preview-providers>> User direction, 2026-09-30: every picker
   preview uses one generic control flow and rendering path, with file-type
   providers behind a unified interface. The generic mechanism owns

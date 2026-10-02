@@ -750,11 +750,11 @@ mod tests {
             "{shown:#?}"
         );
         assert!(shown.iter().any(|row| row.contains("at frame two")));
-        assert_eq!(app.outline.len(), 3);
-        assert_eq!(app.outline[1].keyword.as_deref(), Some("ERROR"));
+        assert_eq!(app.outline.len(), 4);
+        assert_eq!(app.outline[2].keyword.as_deref(), Some("ERROR"));
         assert_eq!(app.link_hits().len(), 2);
         // Enter on the error entry folds its details away.
-        let error = app.outline[1].offset;
+        let error = app.outline[2].offset;
         app.jump_to_heading(error).unwrap();
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         let folded = rows(&app);
@@ -766,7 +766,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
         assert_eq!(
             app.heading_at_cursor().map(|heading| heading.offset),
-            Some(app.outline[2].offset)
+            Some(app.outline[3].offset)
         );
     }
 
@@ -836,7 +836,7 @@ mod tests {
         let mut app = log_app(&log, 100, 30);
         app.show_tail();
         // Fold the first entry, then return point to the tail.
-        app.jump_to_heading(app.outline[0].offset).unwrap();
+        app.jump_to_heading(app.outline[1].offset).unwrap();
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         app.show_tail();
         log.push("Opened b.org".to_owned());
@@ -851,7 +851,7 @@ mod tests {
         );
         assert!(!app.rows().iter().any(|line| line.contains("at frame one")));
         // Point elsewhere stays on its row.
-        app.jump_to_heading(app.outline[1].offset).unwrap();
+        app.jump_to_heading(app.outline[2].offset).unwrap();
         let cursor = app.cursor;
         log.push("Opened c.org".to_owned());
         assert!(super::super::navigation::refresh_generated_view(
@@ -859,7 +859,7 @@ mod tests {
             || log.org_source()
         ));
         assert_eq!(app.cursor, cursor);
-        assert_eq!(app.outline.len(), 4);
+        assert_eq!(app.outline.len(), 5);
         // The current line, once shown, stays drawn across refreshes.
         let highlighted = |app: &mut super::super::App| {
             let mut frame = super::super::Canvas::new(200, 60);
@@ -869,7 +869,7 @@ mod tests {
                 .contains(super::super::faces::SELECTED_LINE.ansi)
         };
         highlighted(&mut app); // The first frame records where point starts.
-        app.jump_to_heading(app.outline[0].offset).unwrap();
+        app.jump_to_heading(app.outline[1].offset).unwrap();
         assert!(highlighted(&mut app));
         log.push("Opened c2.org".to_owned());
         assert!(super::super::navigation::refresh_generated_view(
@@ -928,7 +928,7 @@ mod tests {
              - held: none\n"
         );
         let app = log_app(&log, 100, 30);
-        assert_eq!(app.outline.len(), 3);
-        assert_eq!(app.outline[1].keyword.as_deref(), Some("PERF"));
+        assert_eq!(app.outline.len(), 4);
+        assert_eq!(app.outline[2].keyword.as_deref(), Some("PERF"));
     }
 }

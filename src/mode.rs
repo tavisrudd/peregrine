@@ -432,7 +432,7 @@ struct OrgElements;
 
 impl Elements for OrgElements {}
 
-/// Presentation questions for a mode's outline companion.
+/// Presentation questions for a mode's outline entries.
 pub(crate) trait OutlinePresentation: Sync {
     fn front_matter_label(&self) -> &'static str {
         "Front Matter"

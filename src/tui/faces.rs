@@ -368,7 +368,7 @@ faces! {
     OUTLINE_SELECTED_ACTIVE "outline-selected-active" = attrs(Face::BOLD);
     /// The text of an outline companion without keyboard focus.
     OUTLINE_INACTIVE "outline-inactive" = attrs(Face::DIM);
-    /// The companion preamble entry, distinct from outline nodes.
+    /// The outline preamble entry.
     OUTLINE_FRONT_MATTER "outline-front-matter" = fg(160, 160, 170).with(Face::ITALIC);
     /// The separator between breadcrumbs.
     HEADER_SEPARATOR "header-line-separator" = fg(105, 108, 113);

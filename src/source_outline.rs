@@ -9,6 +9,8 @@ mod elisp;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Symbol {
+    /// A buffer preamble, rather than a declaration from its parser.
+    pub(crate) preamble: bool,
     pub(crate) line: usize,
     pub(crate) end_line: usize,
     pub(crate) depth: usize,
@@ -392,6 +394,7 @@ pub(crate) fn declarations(root: Node<'_>, source: &[u8]) -> Vec<Symbol> {
                 format!("{} / {label}", ancestors.join(" / "))
             };
             result.push(Symbol {
+                preamble: false,
                 line: node.start_position().row + 1,
                 end_line: node.end_position().row + usize::from(node.end_position().column > 0),
                 depth,

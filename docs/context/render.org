@@ -69,6 +69,13 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Document buffers add a preamble entry to their outline data before headings
+  through the shared =PreambleEntry= interface. The entry has a source offset
+  of zero and a mode-supplied label. Tree isearch and =M-t= share that data;
+  the contents render still has no synthetic heading. Heading parents are
+  shifted when the entry is inserted. Heading-specific title suppression and
+  element cycling distinguish parsed headings from the preamble. Narrowed
+  heading searches exclude the preamble outside their subtree.
 - Org drawer visibility also governs keyword lines, top-level =meta= and
   =COMMENT= entries. The reference renderer reveals keyword lines literally
   in the metadata face, preserving their source line positions. Heading folds
