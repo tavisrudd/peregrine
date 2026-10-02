@@ -27,7 +27,7 @@ only its named step. Update documentation/context maps, plan status and related
 card evidence in the same commit as each change. Preserve all existing bug and
 feature gates; record unrelated discoveries on their own cards.
 
-Predecessor: [[file:../C304/index.org][safe orchestration extraction]] is complete.
+Predecessor gate: [[file:../C304/index.org][safe orchestration extraction]] must be complete.
 Realize the reviewed session/buffer/window identity and state-ownership foundation.
 Resource, BufferId, FrameId/WindowRef and source revision are distinct. Buffer
 owns source/mode/folds/local marks/facts and bounded retained interpretations;

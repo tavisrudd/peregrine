@@ -32,7 +32,7 @@ capabilities. [[file:../C20/index.org][Document outline extraction]] and
 do not supply the mode-runtime and generic publication boundary needed here.
 Do not repeat those extractions or add another query implementation.
 
-Predecessor: [[file:../C306/index.org][buffer/window owner separation]] is complete; its
+Predecessor gate: [[file:../C306/index.org][buffer/window owner separation]] must be complete; its
 [[file:../C302/index.org][chrome]], [[file:../C303/index.org][document view]] and [[file:../C304/index.org][orchestration]] module moves land first.
 Use [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][the reviewed global model/glossary]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration order]] for the identity and state contracts. This card owns generic

@@ -27,7 +27,7 @@ only its named step. Update documentation/context maps, plan status and related
 card evidence in the same commit as each change. Preserve all existing bug and
 feature gates; record unrelated discoveries on their own cards.
 
-Predecessor: [[file:../C304/index.org][safe orchestration extraction]] is complete.
+Predecessor gate: [[file:../C304/index.org][safe orchestration extraction]] must be complete.
 Implement the user-requested single screen-adaptation owner. Use the existing
 FrameLayout as the geometry foundation; features supply typed display requests,
 content fields and minimum/preferred space, and consume resolved LayoutSnapshot

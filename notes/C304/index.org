@@ -27,7 +27,7 @@ only its named step. Update documentation/context maps, plan status and related
 card evidence in the same commit as each change. Preserve all existing bug and
 feature gates; record unrelated discoveries on their own cards.
 
-Predecessor: [[file:../C303/index.org][document-view extraction]] is complete.
+Predecessor gate: [[file:../C303/index.org][document-view extraction]] must be complete.
 Extract cohesive input/preparation/session-dispatch helpers from tui.rs while
 run_core remains the same orchestrator. Preserve phase order, helper signatures,
 raw channels, whole-view worker payloads, holds, pacing and failure propagation.
@@ -45,6 +45,10 @@ and this card. Gate: helpers are smaller modules with unchanged state owners and
 execution order. Deferred resize/typeahead and stage-wait replay remain exact;
 preview and background result collection remain unchanged; checks/parity pass.
 Do not consolidate screen policy, replace workers or repair separate bugs here.
+[[file:../C311/index.org][The confirmed staged-point defect]] has retained baseline evidence and its own
+regression gate. Preserve that evidence through extraction; candidate-only
+absence does not demonstrate a repair. [[file:../C309/index.org][Title-row divergence]] and
+[[file:../C310/index.org][Markdown offset classification]] also remain separate diagnostic gates.
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.

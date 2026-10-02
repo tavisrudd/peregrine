@@ -27,8 +27,8 @@ only its named step. Update documentation/context maps, plan status and related
 card evidence in the same commit as each change. Preserve all existing bug and
 feature gates; record unrelated discoveries on their own cards.
 
-Predecessors: [[file:../C306/index.org][buffer/window owners]] and
-[[file:../C296/index.org][generic mode preparation/publication]] are complete.
+Predecessor gates: [[file:../C306/index.org][buffer/window owners]] and
+[[file:../C296/index.org][generic mode preparation/publication]] must both be complete.
 Own the full source-position and visible-row mapping requirements in the window
 plan. C296 multi-resource origin runs are prerequisite data, not a complete
 cursor model. Buffer source revision and UTF-8 byte/affinity identify position;
