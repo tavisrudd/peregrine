@@ -2537,8 +2537,17 @@
       "last": 293,
       "purpose": "Pass original source context for live queries in c packets",
       "sequence": 282
+    },
+    {
+      "count": 1,
+      "first": 294,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 294,
+      "purpose": "Benchmark coloured print uses explicit pretty output",
+      "sequence": 283
     }
   ],
-  "next_id": 294,
+  "next_id": 295,
   "schema": "codex-task-id-allocations-v1"
 }
