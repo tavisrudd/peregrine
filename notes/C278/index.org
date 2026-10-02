@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C278
 :LANE:     org-view
-:TODO_STATE: DONE
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: render group cards with live member listings using dynamic queries inspired by org-ql; support tables, lists and source-aware includes
 :CREATED_BY: gpt-6.1-sol-low
@@ -32,6 +32,12 @@
   Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
   Model: gpt-6.1-sol
   Effort: medium
+- Card state DONE → STARTED [2026-10-02 Fri 10:30]
+  Note: User reopened integration work after review found merge blockers
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd23-8a32-7a81-8004-7ef928e52979
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C278 — Support live Org query blocks for tables, lists and includes
 #+date: 2026-10-01
@@ -43,11 +49,20 @@
 :ADDED: [2026-10-01 Thu 21:39]
 :END:
 
-The implementation is complete on branch =c278-query-spike= in worktree
-=/home/tavis/.cache/org-view/worktrees/c278-spike=. This main-checkout card
-records routing; the implementation and its full evidence remain on that
-branch and have not been integrated into main. Resume or close out this task
-in that worktree; do not restart it here or select another task on its branch.
+The branch is *NOT READY FOR MERGE*. Integration review found a reproduced
+refresh regression, unacceptable feature coupling and semantic conflicts
+with main. Passing the earlier branch checks does not establish merge safety.
+The card remains STARTED because integration corrections and validation are
+open. Completed task headings record the earlier branch closeout; they do
+not certify integration readiness.
+
+The implementation is on branch =c278-query-spike= in worktree
+=/home/tavis/.cache/org-view/worktrees/c278-spike=. It has not been integrated
+into main. This main-checkout card records the routing and merge blockers;
+implementation evidence remains on that branch. Continue corrections and
+closeout in that worktree; do not restart the feature here or select another
+task on its branch.
+
 The branch tip at this handoff is =9ca0b8d=; the query implementation commits
 are =b55f2b0=, =f0d7425=, =5224fac= and =bba901f=, with closeout =847b638=.
 Later commits on that branch cover a separate Rayon indexing task.
@@ -57,7 +72,7 @@ headings. Formatting, the guarded workspace tests, guarded workspace clippy
 with warnings denied, and card validation pass at =9ca0b8d=. Fresh check
 logs are =~/.cache/org-view/c278-resume-workspace.log= and
 =~/.cache/org-view/c278-resume-clippy.log=. No further implementation task
-was selected; integration remains the handoff.
+was selected. Subsequent review found the merge blockers recorded below.
 
 The [[file-rev:9ca0b8d:notes/C278/report--query-spike-2026-10-01.org][query contract]] and
 [[file-rev:9ca0b8d:notes/C278/report--query-performance-2026-10-01.org][validation receipts]] are preserved in the worktree.
@@ -110,6 +125,13 @@ and desktop widths, refresh/error/empty-result behavior, documented query
 contract, and the repository's formatting, workspace tests and clippy checks.
 Keep scans/evaluation out of rendering and input hot paths; record bounded
 load/refresh performance for a representative multi-file query.
+
+
+Merge gate: resolve the ownership and state-preservation defects below,
+rebase and adapt against current main, reconcile card identities and shared
+bookkeeping, then verify the combined candidate. This gate is not met.
+The existing query-specific App fields and direct QueryRefresh integration
+must not be merged unchanged.
 
 
 * DONE Define query blocks and source-context contract
@@ -290,22 +312,61 @@ query example is rejected. Moving that check behind actual-block detection is
 a follow-up; ordinary loads without the marker keep their existing path.
 
 
-* Integration review
+* STARTED Merge readiness
 :PROPERTIES:
 :ID: org:01a0fd95-d519-767d-874c-81fab08d8935
 :ADDED: [2026-10-02 Fri 10:07]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "" [2026-10-02 Fri 10:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd23-8a32-7a81-8004-7ef928e52979
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-[[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][The integration review]] records a reproduced refresh state-loss regression,
-semantic conflicts with main navigation, colliding branch card IDs, and the
-maintenance cost of query-owned source maps and a separate App replacement
-path. The implementation remains complete on its branch; integration needs
-the recorded corrections and validation. No other task was selected.
 
+*NOT READY FOR MERGE.* [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][The integration review]] records the findings and
+reproduction evidence. The blocking concerns are:
 
-The user requires stronger isolation than moving query source-map types:
-org-mode owns and contains the query feature, and neither App nor that feature
-may know or manipulate the other. Integration waits for
-[[file:../C296/index.org][the mode-runtime and generic publication prerequisite]]
-on main. Then rebase and adapt this branch through the shared interfaces.
-The existing query-specific App fields and QueryRefresh path must not land.
+- Ownership: org-mode must own and contain query evaluation, caches,
+  dependencies, refresh policy and diagnostics, with state per buffer.
+  App must know no query implementation types or feature-specific policy;
+  the query implementation must neither know nor manipulate App. Generic
+  callers exchange prepared content, source mappings, diagnostics and
+  effects through small capabilities. Moving source-map types alone is
+  insufficient; the current query-specific App fields and event-loop
+  refresh path violate this boundary.
+- State preservation: [[file-rev:9ca0b8d:src/tui/query_refresh.rs][refresh preparation]] rebuilds App through a
+  separate capture/restore path. A targeted test reproduced loss of the
+  tree preview return origin, which shared Cancel handling needs to restore
+  the prior position. Use one generic publication/state-transfer path and
+  verify preview acceptance/cancellation, tree narrowing, point, marks,
+  folds and window zoom. Maintaining separate lists of App fields will
+  repeat this class of defect as the object model evolves.
+- Navigation conflicts: retain main's extracted document outline adapters,
+  fundamental-mode toggle and retained mode views, narrow-screen tree focus,
+  and resize input replay behavior. Adapt source-aware include landing and
+  background preparation to those interfaces. Taking either side of the
+  current navigation conflicts wholesale discards required behavior.
+- Card identity: branch C279 and C280 describe different tasks from main's
+  cards with those IDs. Remap the branch tasks and their references and
+  receipts; preserve main's allocation high-water mark and reservations.
+  Reconcile the archive and routing note without overwriting unrelated work.
+- Producer contract: c's stdin packets still require original-document
+  identity. The minimal sidecar identifies one containing document and does
+  not map rewritten multi-document packet rows. Verify the producer boundary
+  separately. The numeric CARD_PRIORITY sort example also conflicts with
+  the accepted A/B/C priority vocabulary and needs correction.
+- Optimization scope: later branch commits add Rayon and a separate bounded
+  executor. Evaluate that independently of the native query implementation;
+  its measured load improvement also costs additional CPU work and another
+  execution path to maintain. Do not silently merge it under the colliding
+  main card or treat its earlier measurements as combined-tree evidence.
+
+Complete the ownership refactoring on main before rebasing and adapting this
+branch. The merge dry run has unresolved code, documentation and bookkeeping
+conflicts. No resolved integration candidate has been built or validated.
+Before merge, run the combined workspace checks, real-terminal interaction
+and frame checks, and a retained current-main versus candidate performance
+comparison. Earlier branch receipts do not satisfy that integration gate.
