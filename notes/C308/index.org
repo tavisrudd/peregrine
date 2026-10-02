@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C308
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C302 retained control replay finds frame_check.py --print --plain references are raw/unwrapped under current CLI; scroll observer misses 83–95 percent of rows
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 15:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 15:33]
+  Note: Observer policy and paired coverage validated in HEAD
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -70,6 +76,8 @@ policy/row regressions, then replay both retained C302 arms against the same
 fixture. Read the measurement, cards and Org-link contexts before editing.
 The coordinator owns this bounded harness repair and its admission evidence.
 
+
+Implementation commit: =72a549b=.
 
 The observer now requests =--print --pretty= and removes SGR before indexing.
 Focused tests cover executed flags and jump/zoom arguments, Unicode/indentation/
