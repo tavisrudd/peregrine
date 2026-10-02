@@ -188,6 +188,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 17:05] [[file:../C274/index.org][C274]] — Implemented in the wrapping commit; terminal and retained comparisons passed.
 - [2026-10-01 Thu 17:28] [[file:../C258/index.org][C258]] — 7f1c588
 - [2026-10-01 Thu 19:34] [[file:../C276/index.org][C276]] — a03c609 Front Matter in buffer outline data; tree isearch and M-t verified
+- [2026-10-01 Thu 20:01] [[file:../C277/index.org][C277]] — 6e8fd3e shares the preamble face in document and source menus; regression and performance checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
