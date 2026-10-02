@@ -2564,8 +2564,17 @@
       "last": 296,
       "purpose": "Separate mode runtime and generic document publication before query integration",
       "sequence": 285
+    },
+    {
+      "count": 1,
+      "first": 297,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 297,
+      "purpose": "Open multiple CLI files as ordered buffers",
+      "sequence": 286
     }
   ],
-  "next_id": 297,
+  "next_id": 298,
   "schema": "codex-task-id-allocations-v1"
 }
