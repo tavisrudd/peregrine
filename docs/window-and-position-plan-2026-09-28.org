@@ -275,8 +275,10 @@ Zoom is per window, including when two windows display the same buffer.
   companion like =t=, preserving contents point and viewport. Front Matter
   follows the same rule; focused companion clicks retain normal selection.
 - <<decision-tree-summoned>> The tree is hidden until =t= summons it
-  (decided 2026-09-30). From contents, the first =t= opens the tree without
-  taking focus; another =t= focuses the open companion. In the tree, =t=
+  (decided 2026-09-30). From contents, the first =t= opens the tree. When the
+  pair fits side by side, focus stays in contents; when only one pane fits,
+  it focuses the tree immediately (clarified 2026-10-01,
+  [[file:notes/C279/index.org][C279]]). Another =t= from contents focuses the open companion. In the tree, =t=
   accepts like Enter and keeps the companion open; =q= and =-= hide it while
   keeping the previewed position (clarified 2026-10-01,
   [[file:notes/C272/index.org][C272]]). Window outline

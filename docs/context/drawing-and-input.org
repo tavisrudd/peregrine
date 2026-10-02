@@ -62,8 +62,10 @@ to anything that adds a per-row or per-frame loop.
   The shared =fold_depth_plan= computes depth changes for documents and source
   symbols. Tree movement, mouse hits and search use the projected rows.
   Projection and row caches update on fold changes, not during warm draws.
-  From contents, the first =t= opens the companion without taking focus;
-  another =t= focuses the open companion. Tree =t= and Enter accept and return
+  From contents, the first =t= opens the companion. If it fits beside contents,
+  focus stays in contents; otherwise the command focuses the tree immediately.
+  =CompanionView::companion_beside= exposes the existing frame layout decision.
+  Another =t= from contents focuses the open companion. Tree =t= and Enter accept and return
   to contents with the companion still open; =q= and =-= hide it. Named
   companion commands dispatch through the shared interface from keys and M-x,
   including =core/tree-hide=. Tree heading rows and

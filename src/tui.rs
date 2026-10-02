@@ -12773,7 +12773,9 @@ mod tests {
                 );
                 let mut app = App::new(&text, Path::new(path), width, 30);
                 app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                if !app.tree_only() {
+                    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                }
                 let origin = app.tree_cache.as_ref().unwrap().cursor;
                 for (query, count) in [
                     ("body_only", 0),
@@ -13004,7 +13006,9 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(matches!(app.mode, super::ViewMode::Contents));
         app.key(press(KeyCode::Char('t')));
-        app.key(press(KeyCode::Char('t')));
+        if !app.tree_only() {
+            app.key(press(KeyCode::Char('t')));
+        }
         assert!(app.tree_only() && app.search().is_none());
         app.key(press(KeyCode::Char('/')));
         assert!(app.tree_search().is_some());
@@ -14453,7 +14457,9 @@ mod tests {
             let origin = app.current_mark().unwrap();
             assert!(app.frame_layout().companion.is_none());
             app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            if !app.tree_only() {
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            }
             assert!(app.tree_only());
             assert_eq!(app.frame_layout().companion.is_some(), width == 100);
             app.tree_cache.as_mut().unwrap().cursor = 60;
@@ -14487,16 +14493,16 @@ mod tests {
     #[test]
     fn companion_focus_keys_open_accept_and_hide_without_killing_contents() {
         use super::window::{self, CompanionView};
-        for width in [100, 54] {
+        for (width, height, immediate_focus) in [(100, 30, false), (54, 30, true)] {
             for (path, text) in [
                 ("toggle.org", "* First\nbody\n* Second\nbody\n"),
                 ("toggle.md", "# First\nbody\n# Second\nbody\n"),
             ] {
-                let mut app = App::new(text, Path::new(path), width, 30);
+                let mut app = App::new(text, Path::new(path), width, height);
                 let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
                 let before = app.current_mark();
                 app.key(key(KeyCode::Char('t')));
-                assert!(!app.tree_only());
+                assert_eq!(app.tree_only(), immediate_focus);
                 assert!(app.companion().unwrap().shown);
                 assert_eq!(app.current_mark(), before);
                 for exit in [
@@ -14507,9 +14513,11 @@ mod tests {
                 ] {
                     if !app.companion().unwrap().shown {
                         app.key(key(KeyCode::Char('t')));
-                        assert!(!app.tree_only());
+                        assert_eq!(app.tree_only(), immediate_focus);
                     }
-                    app.key(key(KeyCode::Char('t')));
+                    if !app.tree_only() {
+                        app.key(key(KeyCode::Char('t')));
+                    }
                     assert!(app.tree_only());
                     assert!(!app.key(key(exit)), "tree exit must not kill contents");
                     assert!(!app.tree_only());
@@ -14520,7 +14528,9 @@ mod tests {
                     assert_eq!(app.current_mark(), before);
                 }
                 app.key(key(KeyCode::Char('t')));
-                app.key(key(KeyCode::Char('t')));
+                if !app.tree_only() {
+                    app.key(key(KeyCode::Char('t')));
+                }
                 app.key(key(KeyCode::Down));
                 window::synchronize_companion(&mut app);
                 let selected = app.current_mark();
@@ -14529,6 +14539,24 @@ mod tests {
                 assert!(!app.tree_only());
                 assert!(app.companion().unwrap().shown);
                 assert_eq!(app.current_mark(), selected);
+            }
+        }
+    }
+
+    #[test]
+    fn summoned_companion_focus_uses_available_body_rows() {
+        use super::window::CompanionView;
+        for (height, focused) in [(10, true), (11, false)] {
+            let mut app = App::new("* First\nbody\n", Path::new("short.org"), 100, height);
+            let before = app.current_mark();
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            assert!(app.companion().unwrap().shown);
+            assert_eq!(app.tree_focused(), focused);
+            assert_eq!(app.current_mark(), before);
+            if focused {
+                app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+                assert!(!app.tree_focused());
+                assert_eq!(app.current_mark(), before);
             }
         }
     }
@@ -14827,7 +14855,9 @@ mod tests {
             30,
         );
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
         app.tree_cache.as_mut().unwrap().cursor = 1;
         window::synchronize_companion(&mut app);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -14985,7 +15015,9 @@ mod tests {
         for width in [100, 54] {
             let mut app = App::new("* Candidate\nbody\n", Path::new("candidate.org"), width, 30);
             app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            if !app.tree_only() {
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            }
             let tree = app.tree_cache.as_ref().unwrap();
             let saved = (tree.cursor, tree.top, tree.lines.builds);
             app.set_picker(Some(buffer::PickerRows {
@@ -15017,7 +15049,9 @@ mod tests {
         use super::{fit_active_view, window::CompanionView, ScreenSize};
         let mut app = App::new(&"* Root\nbody\n".repeat(80), Path::new("pair.org"), 100, 30);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
         app.tree_cache.as_mut().unwrap().cursor = 79;
         let mut stage = None;
         for width in [100, 54, 100] {
@@ -15072,7 +15106,9 @@ mod tests {
                         let mut app = App::from_document(&document, &path, width, 30);
                         if shown {
                             app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-                            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                            if !app.tree_only() {
+                                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                            }
                             app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
                             app.reflow(width, 30);
                         }
@@ -15085,9 +15121,11 @@ mod tests {
                         assert!(!header.is_empty());
                         if !app.companion().is_some_and(|tree| tree.shown) {
                             app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-                            assert!(!app.tree_focused());
+                            assert_eq!(app.tree_focused(), width < 100);
                         }
-                        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        if !app.tree_focused() {
+                            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                        }
                         window::synchronize_companion(&mut app);
                         assert_eq!((app.cursor, app.top), (point, top));
                         assert_eq!(strip_ansi(&app.breadcrumb(40).0), header);
@@ -15144,7 +15182,9 @@ mod tests {
                 let mut app = App::from_document(&document, path, width, 30);
                 app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
                 app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                if !app.tree_only() {
+                    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+                }
                 app.reflow(width, 30);
                 let mut frame = Canvas::new(width, 30);
                 for focused in [true, false, true] {
@@ -15204,7 +15244,9 @@ mod tests {
                 .collect::<String>();
             let mut app = App::new(&text, Path::new("pair.org"), width, 30);
             app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            if !app.tree_only() {
+                app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+            }
             app.reflow(width, 30);
             let mut frame = Canvas::new(width, 30);
             for entry in [0, 1, 0, 1] {
@@ -17424,7 +17466,9 @@ mod tests {
     fn empty_outline_keeps_contents_visible() {
         let mut app = App::new("plain paragraph\n", Path::new("plain.org"), 80, 24);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
-        app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        if !app.tree_only() {
+            app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
+        }
         assert!(!app.tree_only());
         assert_eq!(
             app.echo_message.as_deref(),
@@ -19949,7 +19993,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         nav.app.cancel_search();
         assert!(widen_partial_zoom(&mut nav, &document, Some(&target), key('t'), 80, 24).unwrap());
         assert!(!nav.partial_zoom);
-        assert!(!nav.app.tree_only());
+        assert!(nav.app.tree_only());
         assert!(nav.app.tree_cache.as_ref().unwrap().state.shown);
         assert_eq!(nav.app.source.len(), raw.len());
     }

@@ -476,21 +476,21 @@ the selected match and the number of matches (`2/7`).
 
 ### Outline and folds
 
-| Key             | Action                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `t`             | Show the heading tree; focus it if already open; in the tree, accept like Enter              |
-| `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
-| `w`             | `widen`: show the whole buffer                                                               |
-| `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
-| `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                         |
-| `RET`           | `org-enter`: follow the first link on the current displayed line                             |
-| `Left`, `Right` | Fold and unfold the heading at point                                                         |
-| `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                     |
-| `M-<left>`      | `unfold-children`: unfold every heading below point                                          |
-| `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                                         |
-| `f 0`           | Show everything: open every heading and body (as does a deeper digit)                        |
-| `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)                                   |
-| `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)                                |
+| Key             | Action                                                                                           |
+|-----------------|--------------------------------------------------------------------------------------------------|
+| `t`             | Show the heading tree; focus it if only one pane fits or it is already open; in the tree, accept |
+| `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point     |
+| `w`             | `widen`: show the whole buffer                                                                   |
+| `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
+| `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                             |
+| `RET`           | `org-enter`: follow the first link on the current displayed line                                 |
+| `Left`, `Right` | Fold and unfold the heading at point                                                             |
+| `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                         |
+| `M-<left>`      | `unfold-children`: unfold every heading below point                                              |
+| `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                                             |
+| `f 0`           | Show everything: open every heading and body (as does a deeper digit)                            |
+| `f <right>`     | `outline-show-more-levels`: one more level (also `f <up>`)                                       |
+| `f <left>`      | `outline-show-fewer-levels`: one level less (also `f <down>`)                                    |
 
 The tree is hidden until `t` summons it. From 100 columns and eight contents
 rows, it appears beside the contents, separated by the `vertical-border` face.
@@ -501,10 +501,11 @@ Opening or focusing the tree preserves the contents cursor, viewport, and breadc
 Moving the tree selection then previews its heading or symbol in the contents.
 `RET` or `t` (`core/tree-accept`) keeps that position and focuses contents;
 `Esc` or `C-g` (`core/tree-leave`) restores the position from before tree
-focus. From contents, the first `t` opens the tree and leaves focus in
-contents; another `t` focuses the open tree. At phone width, contents stays
-visible until the tree takes focus. `q` or `-` (`core/tree-hide`) in the
-tree hides it and returns to contents, keeping the previewed position.
+focus. From contents, the first `t` opens the tree. When the tree and
+contents fit side by side, focus stays in contents; another `t` focuses the
+open tree. When only one pane fits, the first `t` focuses the tree immediately.
+`q` or `-` (`core/tree-hide`) in the tree hides it and returns to contents,
+keeping the previewed position.
 Accepting with `t` or Enter keeps the companion open. Without tree movement,
 these focus round trips preserve contents point and viewport.
 Text before the first outline node has a `Front Matter` entry in the buffer's
@@ -863,14 +864,14 @@ paging and the wheel move through display rows. Search, clicks and marks retain 
 in the original source line when the window resizes. Programming modes keep clipped lines,
 and CLI output keeps its existing layout.
 
-| Key               | Action                                                                         |
-|-------------------|--------------------------------------------------------------------------------|
-| `C-s`, `C-r`, `/` | Search source text                                                             |
-| `M-t`             | Open a hierarchical, searchable imenu picker of symbols                        |
-| `r`               | Search every mark in the global ring, this file's included                     |
-| `g m`             | Search only this file's marks                                                  |
-| `b`               | Return to the last mark                                                        |
-| `t`               | Show the symbol tree; focus it if already open; in the tree, accept like Enter |
+| Key                 | Action                                                                                          |
+|---------------------|-------------------------------------------------------------------------------------------------|
+| `C-s`, `C-r`, `/`   | Search source text                                                                              |
+| `M-t`               | Open a hierarchical, searchable imenu picker of symbols                                         |
+| `r`                 | Search every mark in the global ring, this file's included                                      |
+| `g m`               | Search only this file's marks                                                                   |
+| `b`                 | Return to the last mark                                                                         |
+| `t`                 | Show the symbol tree; focus it if only one pane fits or it is already open; in the tree, accept |
 
 Source marks remain available when the same file is reopened. In the symbol
 tree, arrows or `j`/`k` select a symbol, `/`, `C-s`, or `C-r` searches that

@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C279
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: on small screens without room for side-by-side panes, t should show the tree in focus immediately
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
 :ID: org:01a0fb11-9212-77a7-aeb2-7c65efff2eef
 :ADDED: [2026-10-01 Thu 22:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 22:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C279 — Focus summoned tree on narrow screens
 #+date: 2026-10-01
@@ -42,12 +49,73 @@ The gate is that =t= summons and focuses the tree whenever the pair cannot
 fit, in document and source buffers. Use the shared companion interface.
 Check toggling back to contents and the existing side-by-side behaviour.
 
-* TODO Narrow-screen tree focus
+* DONE Narrow-screen tree focus
 :PROPERTIES:
 :ID: org:01a0fb11-920f-7879-9325-989fd285a966
 :ADDED: [2026-10-01 Thu 22:23]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 22:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 22:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Make the shared tree toggle choose tree focus when responsive layout
 shows only the focused pane. Add regressions for document and source
 companions and update the user-facing key documentation.
+
+Performance estimate: one geometry query when summoning a hidden tree,
+using the existing constant-size frame layout calculation. No added work
+per row or per frame, no new allocations or workers. The focus transition
+uses the existing shared preview and origin machinery.
+
+A separate deployment finding: the comment in
+[[file-rev:3ff05dd:Makefile][Makefile]] says only committed main is deployed,
+but the installed profile’s unpinned local Git URL includes tracked working
+tree changes. This session verified the resulting installed binary directly;
+final deployment follows the committed, clean tracked tree. Pinning the deploy
+source needs separate work.
+
+Validation on 2026-10-01: Org, Markdown and Rust regressions cover immediate
+focus on the first =t=, unchanged side-by-side focus, accept and hide,
+preserved contents position, tree search and picker transitions. A short,
+wide frame regression exercises the body-row threshold. Workspace tests,
+clippy with warnings denied, formatting and card validation pass.
+
+A private terminal at 54×24 confirmed one =t= shows and focuses the tree;
+the next Down selects its next entry, Enter returns to contents, and one
+=t= focuses the retained tree again. Both document and installed Rust
+screenshots were inspected. The installed Rust buffer also passed =M-r=
+round trips. The user retains general width checks; no terminal width sweep
+was run. Source frame replay found no scroll or jump inconsistencies.
+
+The release comparison is a wash. Print and scroll output parity pass;
+instruction medians are 1.00024 for the renderer ADR and 0.99959 for the
+source-heavy fixture, within layout variation, with exact A/A instruction
+nulls. Warm frame medians are unchanged; no measured frame exceeds 8 ms.
+Receipt: =/home/tavis/.cache/org-view/ab/20261001T225434-c279-tree-focus/receipt.json=.
+Control =3ff05dd56f77= was retained before editing with
+=scripts/retain-bin.sh --tests=. The candidate uses
+=scripts/retain-bin.sh --tree --tests=, suffix =dirty-09035091=. Both use
+rustc 1.93.1 and release. Manifest rows record hashes and dirty paths,
+including untouched C253, C255, C278 and =c-test.org= files.
+
+#+begin_src sh
+# Replay the comparison at one fixed phone geometry.
+B="$HOME/.cache/org-view/bin"
+choom -n 1000 -- scripts/bench_ab.py "$B/org-view-3ff05dd56f77" \
+  "$B/org-view-3ff05dd56f77-dirty-09035091" \
+  --doc docs/adr-0001-render-system.org --synthetic-blocks 4 \
+  --widths 54 --rounds 6 --layouts 6 \
+  --control-tests "$B/org-view-tests-3ff05dd56f77" \
+  --candidate-tests "$B/org-view-tests-3ff05dd56f77-dirty-09035091" \
+  --scroll-file src/tui/outline_tree.rs --scroll-sizes 54x24 \
+  --scroll-rounds 3 --label c279-tree-focus
+#+end_src

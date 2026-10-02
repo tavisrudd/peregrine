@@ -170,6 +170,9 @@ impl window::CompanionView for App {
             self.tree_cache = Some(self.build_tree());
         }
     }
+    fn companion_beside(&self) -> bool {
+        self.frame_layout().companion.is_some()
+    }
     fn companion_height(&self) -> usize {
         let layout = self.frame_layout();
         layout

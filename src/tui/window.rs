@@ -431,6 +431,8 @@ pub(super) trait CompanionView: OutlineMotion {
     fn ensure_companion(&mut self);
     fn can_summon(&mut self) -> bool;
     fn companion_height(&self) -> usize;
+    /// Whether the summoned companion fits beside contents in the current layout.
+    fn companion_beside(&self) -> bool;
     fn contents_entry(&self) -> Option<usize>;
     fn companion_label_end(&self, _entry: usize) -> Option<usize> {
         None
@@ -552,6 +554,9 @@ pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) 
                 view.ensure_companion();
                 if let Some(tree) = view.companion_mut() {
                     tree.shown = true;
+                }
+                if !view.companion_beside() {
+                    focus_companion(view, true, false);
                 }
             }
         }
