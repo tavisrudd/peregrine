@@ -2582,8 +2582,17 @@
       "last": 298,
       "purpose": "Deploy committed main explicitly",
       "sequence": 287
+    },
+    {
+      "count": 1,
+      "first": 299,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 299,
+      "purpose": "Architectural review and planning",
+      "sequence": 288
     }
   ],
-  "next_id": 299,
+  "next_id": 300,
   "schema": "codex-task-id-allocations-v1"
 }
