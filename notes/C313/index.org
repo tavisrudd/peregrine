@@ -2,13 +2,26 @@
 :PROPERTIES:
 :CARD_ID:  C313
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C311 read-only trace proves frame_check action named fold sends RET, which is OrgEnter and a no-op on link-free fixtures; replay coverage must use actual commands
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fed7-25b6-7840-a245-2b29df79c73e
 :ADDED: [2026-10-02 Fri 15:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 16:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 16:04]
+  Note: Reviewed command coverage and terminal proof in task evidence
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C313 — Align frame replay actions with current keymap commands
 #+date: 2026-10-02
@@ -21,7 +34,7 @@
 :END:
 
 The [[file:../C311/index.org][staged-point trace]] checked the current keymap and command dispatch.
-The action named =fold= in scripts/frame_check.py sends RET. Markdown RET
+The frozen C311 recipe used an action named =fold= that sent RET. Markdown RET
 resolves to =core/org-enter=, whose link-free path returns without folding.
 The preserved unique Markdown fixture has no links, so those replay writes
 are no-ops rather than fold operations. On linked fixtures the same write
@@ -52,12 +65,56 @@ current command/keymap semantics. Exercise desktop/phone captures and preserve
 known runtime defects as findings rather than weakening their detection.
 Run observer tests, required repository checks and c validation.
 
-* TODO Replay command coverage
+* DONE Replay command coverage
 :PROPERTIES:
 :ID: org:01a0fed7-25b4-7fe2-9998-2d388b302ab0
 :ADDED: [2026-10-02 Fri 15:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 16:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Audit the action map against current mode keymaps, then select an actual
 fold command route and prove its dispatch and visible state change. Record
 which recipes exercise folds, depth, drawers, narrowing and link activation.
+
+The replay uses Left for =fold= (=core/outline-hide-entry=) and Right for
+=unfold= (=core/outline-show-entry=). Paired fold steps explicitly hide then
+show the entry. RET is named =search-accept= only in the search recipe; no
+link-activation action is needed by these recipes. Terminal Page Down and
+Page Up invoke half-page commands. The audit checked drawers, narrowing,
+depth, element/global cycles and child folds against their current mode
+bindings. Embedded regression tests compare terminal-byte contracts with
+those bindings and retain stage-burst expansion order.
+
+Assignment baseline is =508b8e8=. The frozen C311 streams and wrapper under
+=~/.cache/org-view/c302-stage-diagnostic/= were not modified. Revised stage
+recipes use actual entry folding; they are a different command workload
+from those historical RET writes and do not fix or dismiss C311.
+
+Actual terminal proof uses retained =org-view-c73797083db5= at 100×30 and
+54×30, on small Org and Markdown fixtures with Alpha, its child and Beta.
+At each size the observer's Left bytes hide Alpha's unique body and child;
+Right restores them, while Beta stays visible. The text snapshots, full
+terminal bytes, capture wrapper and receipt are retained under
+=~/.cache/org-view/c313-proof/=. Folded and unfolded screenshots were opened
+at both sizes in both modes. Every viewer and the private tmux server ended
+before the capture slot was returned to the runtime owner. This is command
+coverage evidence, not an assertion that every existing runtime replay is
+consistent.
+
+The Python observer regressions and =cargo fmt --check= pass. Rust source,
+crate manifests and lockfile match =c737970= exactly; no runtime cost changes
+are predicted and no counter comparison is needed for this observer repair.
+
+Workspace tests and clippy with warnings denied reuse the coordinator's
+successful combined receipts =wave1-combined-workspace-test.log= and
+=wave1-combined-clippy.log= under =~/.cache/org-view/=. They were run at
+=d648a6a=, with the same Rust/Cargo/build inputs as =c737970= and this branch;
+=git diff c737970 -- src crates Cargo.toml Cargo.lock build.rs= is empty.
+Local formatting, observer tests, card validation and whitespace validation
+pass. Independent review approved the action repair and terminal evidence.

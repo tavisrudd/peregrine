@@ -36,6 +36,19 @@ support code.
   source references retain source-line clipping. Plain source serialization is
   not a wrapped-view reference. The observer reports unknown-row coverage; an
   inconclusive offset observation does not establish frame consistency.
+  Replay action =fold= sends Left (=core/outline-hide-entry=), and =unfold= sends
+  Right (=core/outline-show-entry=); paired steps hide and show an entry rather
+  than toggling it. RET does not fold: its =search-accept= action accepts the
+  active search, while outside search RET invokes =core/org-enter= to follow
+  a link. The =page-down= and =page-up= actions send terminal Page Down and
+  Page Up, whose commands scroll half a page. Depth (=f 1=, =f 0=), drawers
+  (=d=), narrowing (=z=), element cycling (TAB), global cycling (S-TAB), and
+  child folding (M-Right/M-Left) retain their direct bindings. Stage replay
+  keeps resize and command bursts and compares them with settled commands.
+  Historical streams recorded before C313 used RET for the action named
+  =fold=; they remain historical reproductions and do not prove entry folding.
+  Run cross-layer action-binding and reference regressions with
+  =python3 -m unittest scripts.frame_check= using a Python with pyte.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools

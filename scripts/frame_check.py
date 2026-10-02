@@ -105,15 +105,16 @@ KEYS = {
     "wheel-down": b"\x1b[<65;4;8M",
     "wheel-up": b"\x1b[<64;4;8M",
     "drawers": b"d",
-    "fold": b"\r",
-    "left": b"\x1b[D",
-    "right": b"\x1b[C",
+    # Outline entries: RET follows a link; it does not fold.
+    "fold": b"\x1b[D",
+    "unfold": b"\x1b[C",
     "fold-children": b"\x1b[1;3C",
     "unfold-children": b"\x1b[1;3D",
     "end": b"ge",
     "start": b"gs",
     "search-next": b"\x13",
-    "enter": b"\r",
+    # RET accepts the active isearch, rather than invoking org-enter.
+    "search-accept": b"\r",
     "narrow": b"z",
     "levels-1": b"f1",
     "levels-0": b"f0",
@@ -142,9 +143,9 @@ FOLD_STEPS = [
     ("drawers", 1, 0.0),
     ("drawers", 1, 0.0),
     ("fold", 1, 0.0),
+    ("unfold", 1, 0.0),
     ("fold", 1, 0.0),
-    ("left", 1, 0.0),
-    ("right", 1, 0.0),
+    ("unfold", 1, 0.0),
     ("fold-children", 1, 0.0),
     ("unfold-children", 1, 0.0),
 ]
@@ -222,7 +223,7 @@ def written(runs: list) -> list[bool]:
 JUMP_RUNS = [
     *((char, 1, 0.05) for char in "/hold_for"),
     ("search-next", 4, 0.1),
-    ("enter", 1, 0.05),
+    ("search-accept", 1, 0.05),
     ("end", 1, 0.1),
     ("start", 1, 0.1),
     ("page-down", 2, 0.05),
@@ -419,6 +420,56 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
     for number, line in enumerate(text.splitlines()):
         index[line.rstrip()].append(number)
     return index
+
+
+class ReplayActionsTests(unittest.TestCase):
+    def test_outline_actions_match_current_mode_bindings(self):
+        # Check the cross-layer contract: terminal bytes, named recipe action,
+        # and the current major-mode binding must agree. RET's command is also
+        # checked so a future keymap change cannot silently invalidate replay.
+        source = (ROOT / "src/mode.rs").read_text()
+        bindings = dict(re.findall(r'\("([^"\n]+)", Command::(\w+)\)', source))
+        for action, terminal_bytes, binding, command in [
+            ("fold", b"\x1b[D", "<left>", "FoldEntry"),
+            ("unfold", b"\x1b[C", "<right>", "UnfoldEntry"),
+            ("fold-children", b"\x1b[1;3C", "M-<right>", "FoldChildren"),
+            ("unfold-children", b"\x1b[1;3D", "M-<left>", "UnfoldChildren"),
+            ("drawers", b"d", "d", "ToggleDrawers"),
+            ("narrow", b"z", "z", "NarrowToSubtreeToggle"),
+            ("levels-1", b"f1", "f 1", "FoldLevel"),
+            ("levels-0", b"f0", "f 0", "FoldLevel"),
+            ("tab", b"\t", "TAB", "OrgCycle"),
+            ("shifttab", b"\x1b[Z", "<backtab>", "OrgShifttab"),
+            ("page-down", b"\x1b[6~", "<next>", "HalfPageDown"),
+            ("page-up", b"\x1b[5~", "<prior>", "HalfPageUp"),
+        ]:
+            with self.subTest(action=action):
+                self.assertEqual(KEYS[action], terminal_bytes)
+                if command == "FoldLevel":
+                    level = binding[-1]
+                    self.assertIn(f'("{binding}", Command::FoldLevel({level}))', source)
+                else:
+                    self.assertEqual(bindings[binding], command)
+        self.assertEqual(bindings["RET"], "OrgEnter")
+        self.assertEqual(KEYS["search-accept"], b"\r")
+        keymap = (ROOT / "src/tui/keymap.rs").read_text()
+        self.assertIn('("RET", Command::MenuAccept)', keymap)
+
+    def test_fold_recipes_use_entry_commands_and_preserve_burst_order(self):
+        self.assertNotEqual(KEYS["fold"], b"\r")
+        self.assertNotEqual(KEYS["unfold"], b"\r")
+        self.assertEqual(FOLD_STEPS[3:7], [
+            ("fold", 1, 0.0), ("unfold", 1, 0.0),
+            ("fold", 1, 0.0), ("unfold", 1, 0.0),
+        ])
+        expand = lambda runs: [
+            key for keys, repeats, _ in runs for _ in range(repeats)
+            for key in (keys if isinstance(keys, tuple) else (keys,))
+        ]
+        self.assertEqual(expand(STAGE_RUNS), expand(one_at_a_time(STAGE_RUNS)))
+        self.assertIn(("narrower", "shifttab", "held-down", "fold"),
+                      [keys for keys, _, _ in STAGE_RUNS])
+        self.assertNotIn("search-accept", expand(FOLD_RUNS + NARROW_RUNS + STAGE_RUNS))
 
 
 class ReferenceRowsTests(unittest.TestCase):
