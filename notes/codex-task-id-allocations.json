@@ -2393,8 +2393,17 @@
       "last": 277,
       "purpose": "Share Front Matter styling with outline menus",
       "sequence": 266
+    },
+    {
+      "count": 1,
+      "first": 278,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 278,
+      "purpose": "Support live Org query blocks for tables, lists and includes",
+      "sequence": 267
     }
   ],
-  "next_id": 278,
+  "next_id": 279,
   "schema": "codex-task-id-allocations-v1"
 }
