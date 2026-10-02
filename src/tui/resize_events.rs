@@ -119,11 +119,16 @@ pub(super) fn resize_on_size_change(
 pub(super) struct ResizeBatch {
     pub width: u16,
     pub height: u16,
-    pub deferred: Option<Event>,
 }
 
-pub(super) fn coalesce_ready_resizes(width: u16, height: u16) -> io::Result<ResizeBatch> {
-    coalesce_with(width, height, || {
+/// Drain only while the loop's replay slot is empty. A held input must run
+/// before any later terminal input, including a resize still in the queue.
+pub(super) fn coalesce_ready_resizes(
+    width: u16,
+    height: u16,
+    deferred: &mut Option<Event>,
+) -> io::Result<ResizeBatch> {
+    coalesce_with(width, height, deferred, || {
         if super::key_input::poll(Duration::ZERO)? {
             super::key_input::read().map(Some)
         } else {
@@ -135,9 +140,12 @@ pub(super) fn coalesce_ready_resizes(width: u16, height: u16) -> io::Result<Resi
 fn coalesce_with(
     mut width: u16,
     mut height: u16,
+    deferred: &mut Option<Event>,
     mut next_ready: impl FnMut() -> io::Result<Option<Event>>,
 ) -> io::Result<ResizeBatch> {
-    let mut deferred = None;
+    if deferred.is_some() {
+        return Ok(ResizeBatch { width, height });
+    }
     for _ in 0..MAX_READY_EVENTS {
         match next_ready()? {
             Some(Event::Resize(next_width, next_height)) => {
@@ -146,17 +154,13 @@ fn coalesce_with(
             }
             Some(other) if super::ignored_input(&other) => {}
             Some(other) => {
-                deferred = Some(other);
+                *deferred = Some(other);
                 break;
             }
             None => break,
         }
     }
-    Ok(ResizeBatch {
-        width,
-        height,
-        deferred,
-    })
+    Ok(ResizeBatch { width, height })
 }
 
 #[cfg(test)]
@@ -258,9 +262,45 @@ mod tests {
         let key = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
         let mut queued =
             VecDeque::from([Event::Resize(82, 24), Event::Resize(84, 26), key.clone()]);
-        let batch = coalesce_with(80, 20, || Ok(queued.pop_front())).unwrap();
+        let mut deferred = None;
+        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
         assert_eq!((batch.width, batch.height), (84, 26));
-        assert_eq!(batch.deferred, Some(key));
+        assert_eq!(deferred, Some(key));
+    }
+
+    #[test]
+    fn resize_replay_runs_before_later_terminal_events() {
+        let held = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        let later = Event::Key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+        let last = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
+        let (resize, mut deferred) =
+            resize_on_size_change(held.clone(), true, SCREEN, || Ok((54, 20)));
+        assert_eq!(resize, Event::Resize(54, 20));
+        let mut queued = VecDeque::from([Event::Resize(82, 24), later.clone(), last.clone()]);
+        let batch =
+            coalesce_with(54, 20, &mut deferred, || panic!("polled ahead of replay")).unwrap();
+        assert_eq!((batch.width, batch.height), (54, 20));
+        assert_eq!(deferred.take(), Some(held));
+        let batch = coalesce_with(54, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
+        assert_eq!((batch.width, batch.height), (82, 24));
+        assert_eq!(deferred.take(), Some(later));
+        assert_eq!(queued.pop_front(), Some(last));
+        assert!(queued.is_empty());
+    }
+
+    #[test]
+    fn resize_replay_guard_and_ready_drain_do_not_allocate() {
+        let key = Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
+        let mut deferred = Some(key.clone());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                coalesce_with(54, 20, &mut deferred, || panic!("polled ahead of replay")).unwrap();
+                deferred.take();
+                let mut queued = [Event::Resize(100, 30), key.clone()].into_iter();
+                coalesce_with(54, 20, &mut deferred, || Ok(queued.next())).unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]
@@ -271,19 +311,21 @@ mod tests {
             KeyEventKind::Release,
         ));
         let mut queued = VecDeque::from([release, Event::Resize(90, 30)]);
-        let batch = coalesce_with(80, 20, || Ok(queued.pop_front())).unwrap();
+        let mut deferred = None;
+        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
         assert_eq!((batch.width, batch.height), (90, 30));
-        assert!(batch.deferred.is_none());
+        assert!(deferred.is_none());
     }
 
     #[test]
     fn bounded_drain_does_not_wait_for_future_events() {
         let mut queued = VecDeque::from(vec![Event::Resize(81, 21); MAX_READY_EVENTS + 1]);
-        let batch = coalesce_with(80, 20, || Ok(queued.pop_front())).unwrap();
+        let mut deferred = None;
+        let batch = coalesce_with(80, 20, &mut deferred, || Ok(queued.pop_front())).unwrap();
         assert_eq!((batch.width, batch.height), (81, 21));
         assert_eq!(queued.len(), 1);
-        assert!(batch.deferred.is_none());
-        let empty = coalesce_with(80, 20, || Ok(None)).unwrap();
+        assert!(deferred.is_none());
+        let empty = coalesce_with(80, 20, &mut deferred, || Ok(None)).unwrap();
         assert_eq!((empty.width, empty.height), (80, 20));
     }
 }

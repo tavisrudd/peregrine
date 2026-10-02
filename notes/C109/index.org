@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C109
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C103 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea9-29e0-75fc-bb82-d0f1ece0c6de
 :ADDED:    [2026-09-29 Tue 12:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 09:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C109 — Deferred event overwrite in resize coalescing
 #+date: 2026-09-29
@@ -20,9 +27,10 @@
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
 
-In =coalesce_ready_resizes= (=src/tui.rs=), =deferred_event = batch.deferred=
-overwrites any event already held in =deferred_event=. It looks unreachable
-today; make it impossible to lose an event.
+The resize coalescer in [[file-rev:5c07cd8:src/tui/resize_events.rs][resize_events.rs]]
+must preserve input already held by its [[file-rev:5c07cd8:src/tui.rs][event-loop caller]].
+A terminal-size check may defer a key before entering resize coalescing.
+Preserve that key and its order relative to later input.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,13 +38,78 @@ today; make it impossible to lose an event.
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
 
-- Allowed paths: =coalesce_ready_resizes= and its caller in =src/tui.rs=, tests.
+- Allowed paths: =coalesce_ready_resizes= in =src/tui/resize_events.rs=, its
+  caller in =src/tui.rs=, tests and affected context documentation.
 - Gate: a held event is never dropped (a guard or a queue), with a test.
 
-* TODO Never drop a deferred event
+* DONE Never drop a deferred event
 :PROPERTIES:
 :ID:       org:01a0eea9-29f1-7181-a5dc-1942fb5a036c
 :ADDED:    [2026-09-29 Tue 12:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 10:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 Guard or queue the deferred event.
+
+
+The terminal-size check can replace a key with a resize and put that key in
+=deferred_event= for replay. A fast resize then assigned the coalescer's
+returned event over that slot, losing the original key even when the ready
+queue was empty. The guard belongs to the coalescer, which borrows the slot
+and drains nothing while it is occupied. Later input stays in the terminal
+queue until the held key has run.
+
+Fermi estimate: one occupied-slot branch per coalesced resize; no added
+allocation, queue or per-row work. An occupied slot avoids all ready-event
+polls on that pass. No measurable rendering or warm-scroll cost is expected.
+
+
+=resize_replay_runs_before_later_terminal_events= creates the deferred key
+through the terminal-size check, requires an occupied slot to make no poll,
+and then checks resize/key order after replay. Existing latest-size,
+ignored-release and bounded-drain regressions still pass.
+=resize_replay_guard_and_ready_drain_do_not_allocate= measures zero allocations.
+
+Formatting, guarded workspace tests and guarded Clippy pass with no warnings.
+Logs: =~/.cache/org-view/c109-test.log= and =~/.cache/org-view/c109-clippy.log=.
+Card and whitespace checks pass. The context doc records slot ownership.
+
+Retained control =5c07cd8012d8= and candidate =5c07cd8012d8-dirty-7e56ebe4=
+use rustc 1.93.1 and the release profile. Six interleaved rounds at 100 and
+54 columns, rotating six corpus layouts on CPU 18 with ASLR disabled,
+have full counter coverage and output parity. Receipt:
+=~/.cache/org-view/ab/20261002T095704-c109/receipt.json=.
+The comparison explicitly uses =--uncolored= to measure the current plain CLI
+policy. The A/A instruction null is 1.00000. The README instruction ratio
+is 1.00236 within the control's layout spread; the synthetic ratio is 0.99993.
+No performance improvement is claimed. Replay:
+
+#+begin_src sh
+# Compare the retained executables, preserving the plain-output measurement policy.
+choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-5c07cd8012d8 \
+  ~/.cache/org-view/bin/org-view-5c07cd8012d8-dirty-7e56ebe4 \
+  --rounds 6 --uncolored --label c109
+#+end_src
+
+Private tmux checks at 100×30 and 54×30 retain every character of
+=token-1234567890= while alternating terminal widths during Isearch input.
+Capture geometry matches each target width; both screenshots were opened
+and inspected. Cancellation, movement, folding and companion navigation
+work after the burst. The private server is stopped and scratch is cleaned.
+
+[[file-rev:5c07cd8:scripts/frame_check.py][The frame checker]] reports no findings in source and Org scroll, fold, jump,
+narrowing and staging runs at both widths. Log and raw frames:
+=~/.cache/org-view/c109-frame-check.log= and =~/.cache/org-view/c109-frames/=.
+Its Org scroll/jump row-parity check is incomplete: the legacy
+=--print --plain= reference returns source text with the current CLI, leaving
+89–92 percent of displayed rows unmatched. Source row parity and staged-key
+screen equivalence still run. This reference-output policy discrepancy is
+recorded here as unrelated measurement debt; the private terminal checks
+and event-order regression provide this fix's acceptance evidence.

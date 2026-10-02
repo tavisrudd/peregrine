@@ -10361,10 +10361,9 @@ fn run_core(
             Event::Resize(width, height) => {
                 let fast = nav.pace.resize(Instant::now(), RESIZE_BURST_GAP);
                 let (width, height) = if fast {
-                    let batch = coalesce_ready_resizes(width, height)?;
+                    let batch = coalesce_ready_resizes(width, height, &mut deferred_event)?;
                     // The burst may have absorbed a wake's resize.
                     wake::clear();
-                    deferred_event = batch.deferred;
                     (batch.width, batch.height)
                 } else {
                     (width, height)

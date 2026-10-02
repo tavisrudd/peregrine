@@ -301,6 +301,11 @@ to anything that adds a per-row or per-frame loop.
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
   a signal, on focus gained and on =C-l=. A changed size becomes a resize
   event through the one resize path. Ordinary input costs one atomic swap.
+  =coalesce_ready_resizes= borrows the loop's deferred-input slot. An occupied
+  slot stops the drain before polling, so a key held for replay runs before
+  later terminal events. An empty slot receives the first meaningful non-resize
+  event; the bounded drain keeps the latest ready size and ignores key releases.
+  Both the replay guard and ready drain have a zero-allocation regression.
 - Waiting on input never wakes on a timer: a hangup or fatal signal wakes
   the wait itself (details: card C228).
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and

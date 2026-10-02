@@ -11,7 +11,6 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file:notes/C109/index.org][C109]] — Deferred event overwrite in resize coalescing.
 - [[file:notes/C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:notes/C80/index.org][C80]] — Silent link failures.
 - [[file:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
