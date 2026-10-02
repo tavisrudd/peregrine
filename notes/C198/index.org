@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C198
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C190 agent 2026-09-29: --print of the bench corpus source-heavy-400.org sometimes differs between runs of one binary (control vs control-null); bench_ab.py reports false parity failures
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 08:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 08:45]
+  Note: Theme hash reproduction and isolation: fix commit recorded in card; all historical mismatches accounted for
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -115,3 +121,5 @@ Verification:
 
 The current harness's decorated-output flag discrepancy is recorded separately
 in [[file:notes/C294/index.org][C294]].
+
+Fix commit: [[file-rev:54a7771:scripts/bench_ab.py][54a7771 — isolate benchmark faces]].
