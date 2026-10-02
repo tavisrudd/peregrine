@@ -966,6 +966,18 @@ impl App {
     }
 }
 
+impl buffer::LineLinks for App {
+    fn first_link_on_line(&self) -> Option<String> {
+        if self.tree_only() || self.viewport_preview.is_some() {
+            return None;
+        }
+        self.view
+            .links_on(self.cursor)
+            .first()
+            .map(|hit| self.link_hit(hit).target)
+    }
+}
+
 impl PointMotion for App {
     fn motion_options(&self) -> MotionOptions {
         MotionOptions::TEXT
@@ -8609,6 +8621,119 @@ fn open_file_link(
     }
 }
 
+/// One link activation, whether selected by point or by the pointer.
+struct LinkActivation {
+    link: String,
+    external: bool,
+    pointer: Option<MouseEvent>,
+}
+
+/// The first context-sensitive action of `core/org-enter`.
+fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivation> {
+    view.first_link_on_line().map(|link| LinkActivation {
+        link,
+        external: false,
+        pointer: None,
+    })
+}
+
+fn run_org_enter(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    let view: &dyn buffer::LineLinks = nav
+        .source_view
+        .as_ref()
+        .map_or(&nav.app as &dyn buffer::LineLinks, |view| {
+            view as &dyn buffer::LineLinks
+        });
+    let activation = org_enter_link(view)?;
+    activate_document_link(nav, startup, activation, messages, overlay, screen)
+}
+
+/// The document link command shared by clicking and `core/org-enter`.
+/// Selection only supplies the target; history, landing and opening live here.
+fn activate_document_link(
+    nav: &mut Navigation,
+    startup: &OutlineDocument<'_>,
+    activation: LinkActivation,
+    messages: &mut MessageLog,
+    overlay: &mut Overlay,
+    screen: ScreenSize,
+) -> Option<OpenJob> {
+    let LinkActivation {
+        link,
+        external,
+        pointer,
+    } = activation;
+    if external {
+        messages.push_link(&link, LinkEvent::Editor);
+        nav.app.echo_message = Some(Echo::from(match nav.app.follow_link(&link) {
+            Ok(()) => format!("Opened {link}"),
+            Err(error) => format!("Link failed: {error}"),
+        }));
+        return None;
+    }
+    let full_source = nav.document(startup);
+    let job = match internal_link(full_source, &nav.current_path, &link) {
+        Ok(Some(InternalLink::Here(target))) => {
+            messages.push_link(&link, LinkEvent::Follow);
+            let before = nav.app.current_mark();
+            if nav.app.source_byte_base != 0 || nav.app.source.len() != full_source.len() {
+                let mut full =
+                    App::from_document(full_source, &nav.current_path, screen.width, screen.height);
+                full.marks = std::mem::take(&mut nav.app.marks);
+                nav.app = full;
+                nav.stage_rx = None;
+                nav.partial_zoom = false;
+            }
+            nav.app.reveal_link_target(&target);
+            match nav.app.apply_initial_target(&target) {
+                Ok(()) => {
+                    nav.app.widen_to_cursor();
+                    nav.app.record_link_jump(before);
+                    nav.app.pulse_link_target(&link);
+                    nav.app.echo_message = None;
+                    if let Some(mouse) = pointer {
+                        nav.app.update_hover(mouse);
+                    }
+                }
+                Err(error) => nav.app.echo_message = Some(format!("Link failed: {error}").into()),
+            }
+            None
+        }
+        Ok(Some(InternalLink::IdElsewhere(id))) => {
+            messages.push_link(&link, LinkEvent::Follow);
+            Some(follow_id_elsewhere(&nav.current_path, &id))
+        }
+        Err(error) => {
+            nav.app.echo_message = Some(format!("Link failed: {error}").into());
+            None
+        }
+        Ok(None) => {
+            if let Some(file) = file_link_target(&nav.current_path, &link) {
+                messages.push_link(&link, LinkEvent::Follow);
+                open_file_link(nav, messages, file, screen)
+            } else {
+                if is_web_link(&link) {
+                    ask_to_open_url(nav, overlay, messages, link);
+                } else {
+                    nav.app.echo_message =
+                        Some("Alt-click to open link externally".to_owned().into());
+                }
+                None
+            }
+        }
+    };
+    if let Some(job) = &job {
+        messages.push(job.opening_status());
+    }
+    job
+}
+
 /// Follow an `M-.` result, a `file:` link, from the source view on screen.
 fn follow_xref(
     nav: &mut Navigation,
@@ -8776,6 +8901,17 @@ fn run_visibility_command(
             run_fold_depth(nav, command);
         }
         ViewCommand::OrgCycle | ViewCommand::OrgShifttab => run_org_cycle(nav, command),
+        ViewCommand::ToggleFold => {
+            // Execute the named action directly: RET now names org-enter.
+            let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+            if let Some(view) = nav.source_view.as_mut() {
+                view.handle(Event::Key(key));
+            } else if let Some(change) = nav.app.viewport_change(key) {
+                stage_view_change(nav, change);
+            } else {
+                nav.app.key(key);
+            }
+        }
         ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
             run_narrowing(nav, startup, target, command, screen);
         }
@@ -10344,6 +10480,16 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::OrgEnter) => {
+                        if let Some(job) =
+                            run_org_enter(&mut nav, source, &mut messages, &mut overlay, screen)
+                        {
+                            echo_notice = None;
+                            pending_source_open = Some(job);
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(command) if command.companion_action() => {
                         run_companion_command(&mut nav, source, target.as_ref(), command, screen)?;
                         redraw = true;
@@ -10810,6 +10956,14 @@ fn run_core(
                         screen.height,
                     );
                 }
+                PaletteAction::Run(ViewCommand::OrgEnter) => {
+                    if let Some(job) =
+                        run_org_enter(&mut nav, source, &mut messages, &mut overlay, screen)
+                    {
+                        echo_notice = None;
+                        pending_source_open = Some(job);
+                    }
+                }
                 PaletteAction::Run(
                     command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
                 ) => {
@@ -11048,88 +11202,24 @@ fn run_core(
                     // A click is a position too: the hover follows it.
                     nav.app.update_hover(mouse);
                     if let Some(link) = nav.app.link_at(mouse) {
-                        if mouse.modifiers.contains(KeyModifiers::ALT) {
-                            messages.push_link(&link, LinkEvent::Editor);
-                            nav.app.echo_message =
-                                Some(Echo::from(match nav.app.follow_link(&link) {
-                                    Ok(()) => format!("Opened {link}"),
-                                    Err(error) => format!("Link failed: {error}"),
-                                }));
-                            redraw = true;
-                            continue;
+                        let activation = LinkActivation {
+                            link,
+                            external: mouse.modifiers.contains(KeyModifiers::ALT),
+                            pointer: Some(mouse),
+                        };
+                        if let Some(job) = activate_document_link(
+                            &mut nav,
+                            source,
+                            activation,
+                            &mut messages,
+                            &mut overlay,
+                            screen,
+                        ) {
+                            echo_notice = None;
+                            pending_source_open = Some(job);
                         }
-                        let full_source = nav.document(source);
-                        match internal_link(full_source, &nav.current_path, &link) {
-                            Ok(Some(InternalLink::Here(target))) => {
-                                messages.push_link(&link, LinkEvent::Follow);
-                                let before = nav.app.current_mark();
-                                if nav.app.source_byte_base != 0
-                                    || nav.app.source.len() != full_source.len()
-                                {
-                                    let mut full = App::from_document(
-                                        full_source,
-                                        &nav.current_path,
-                                        screen.width,
-                                        screen.height,
-                                    );
-                                    full.marks = std::mem::take(&mut nav.app.marks);
-                                    nav.app = full;
-                                    nav.stage_rx = None;
-                                    nav.partial_zoom = false;
-                                }
-                                nav.app.reveal_link_target(&target);
-                                match nav.app.apply_initial_target(&target) {
-                                    Ok(()) => {
-                                        nav.app.widen_to_cursor();
-                                        nav.app.record_link_jump(before);
-                                        nav.app.pulse_link_target(&link);
-                                        nav.app.echo_message = None;
-                                        // The jump moved the view under the pointer.
-                                        nav.app.update_hover(mouse);
-                                    }
-                                    Err(error) => {
-                                        nav.app.echo_message =
-                                            Some(format!("Link failed: {error}").into())
-                                    }
-                                }
-                                redraw = true;
-                                continue;
-                            }
-                            Ok(Some(InternalLink::IdElsewhere(id))) => {
-                                messages.push_link(&link, LinkEvent::Follow);
-                                let origin = nav.current_path.clone();
-                                let job = follow_id_elsewhere(&origin, &id);
-                                messages.push(job.opening_status());
-                                echo_notice = None;
-                                pending_source_open = Some(job);
-                                redraw = true;
-                                continue;
-                            }
-                            Err(error) => {
-                                nav.app.echo_message = Some(format!("Link failed: {error}").into());
-                                redraw = true;
-                                continue;
-                            }
-                            Ok(None) => {
-                                if let Some(file) = file_link_target(&nav.current_path, &link) {
-                                    messages.push_link(&link, LinkEvent::Follow);
-                                    if let Some(job) =
-                                        open_file_link(&mut nav, &mut messages, file, screen)
-                                    {
-                                        messages.push(job.opening_status());
-                                        echo_notice = None;
-                                        pending_source_open = Some(job);
-                                    }
-                                } else if is_web_link(&link) {
-                                    ask_to_open_url(&mut nav, &mut overlay, &mut messages, link);
-                                } else {
-                                    nav.app.echo_message =
-                                        Some("Alt-click to open link externally".to_owned().into());
-                                }
-                                redraw = true;
-                                continue;
-                            }
-                        }
+                        redraw = true;
+                        continue;
                     }
                 }
                 let (handled, header_redraw) = nav.app.header_mouse(mouse);
@@ -17319,6 +17409,130 @@ mod tests {
         }
         assert_eq!(app.search().unwrap().matches.len(), 1);
         assert_eq!(app.cursor - app.top, app.viewport_height() / 2);
+    }
+
+    #[test]
+    fn org_enter_and_click_share_destination_marks_and_landing() {
+        use super::{
+            activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
+            ScreenSize,
+        };
+        let source = "* Origin\n[[* First][first link]] and [[* Second][second link]]\n* First\nFirst body\n* Second\nSecond body\n";
+        let path = Path::new("enter.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+        for width in [100, 54] {
+            let screen = ScreenSize { width, height: 30 };
+            let mut outcomes = Vec::new();
+            for enter in [true, false] {
+                let mut app = App::new(source, path, width, 30);
+                app.cursor = app.view.links()[0].row;
+                let hit = app.link_hits()[0].clone();
+                let mouse = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: hit.start as u16,
+                    row: (hit.row - app.top + super::HEADER_ROWS) as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                let link = app.link_at(mouse).unwrap();
+                let mut nav = Navigation::new(app, None, false, path.to_owned());
+                let mut messages = MessageLog::default();
+                let mut overlay = Overlay::None;
+                let job = if enter {
+                    run_org_enter(&mut nav, &document, &mut messages, &mut overlay, screen)
+                } else {
+                    activate_document_link(
+                        &mut nav,
+                        &document,
+                        LinkActivation {
+                            link,
+                            external: false,
+                            pointer: Some(mouse),
+                        },
+                        &mut messages,
+                        &mut overlay,
+                        screen,
+                    )
+                };
+                assert!(job.is_none());
+                assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
+                assert_eq!(nav.app.link_flash.as_ref().unwrap().line, 3);
+                outcomes.push((nav.app.current_mark(), nav.app.marks.clone()));
+                nav.app.discard_current_mark();
+                assert!(nav.app.pop_mark());
+                assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
+            }
+            assert_eq!(outcomes[0], outcomes[1]);
+        }
+    }
+
+    #[test]
+    fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
+        use super::{run_org_enter, MessageLog, Navigation, Overlay, ScreenSize};
+        let source = "* Unlinked heading\nBody without links.\n* Other\nOther body\n";
+        let path = Path::new("unlinked.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+        for width in [100, 54] {
+            let app = App::new(source, path, width, 30);
+            let mut nav = Navigation::new(app, None, false, path.to_owned());
+            let mut messages = MessageLog::default();
+            let mut overlay = Overlay::None;
+            for row in [0, 1] {
+                nav.app.cursor = row;
+                let point = nav.app.current_mark();
+                let folds = nav.app.folded.clone();
+                assert!(run_org_enter(
+                    &mut nav,
+                    &document,
+                    &mut messages,
+                    &mut overlay,
+                    ScreenSize { width, height: 30 }
+                )
+                .is_none());
+                assert_eq!(nav.app.current_mark(), point);
+                assert_eq!(nav.app.folded, folds);
+                assert!(nav.app.marks.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn named_toggle_fold_remains_independent_of_org_enter() {
+        use super::{run_visibility_command, Navigation, ScreenSize, ViewCommand};
+        let source = "* Heading\nBody\n";
+        let path = Path::new("fold.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+        let app = App::new(source, path, 54, 30);
+        let offset = app.outline[0].offset;
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        for folded in [true, false] {
+            assert!(run_visibility_command(
+                &mut nav,
+                &document,
+                None,
+                ViewCommand::ToggleFold,
+                ScreenSize {
+                    width: 54,
+                    height: 30
+                }
+            )
+            .is_none());
+            assert_eq!(nav.app.folded.contains(&offset), folded);
+        }
+    }
+
+    #[test]
+    fn org_enter_uses_the_first_link_on_the_displayed_row() {
+        use super::buffer::LineLinks;
+        let source = "[[* First][first link]]\n\n[[* Second][second link]]\n";
+        let mut app = App::new(source, Path::new("rows.org"), 54, 30);
+        let hits = app.link_hits();
+        app.cursor = hits[0].row;
+        assert_eq!(app.first_link_on_line().as_deref(), Some("* First"));
+        app.cursor = hits[1].row;
+        assert_eq!(app.first_link_on_line().as_deref(), Some("* Second"));
     }
 
     #[test]

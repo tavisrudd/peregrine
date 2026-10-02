@@ -47,6 +47,9 @@ string:
 - Today =TAB= and =S-TAB= move to the next and previous heading, and
   =RET= toggles a fold two ways.
 
+The recorded =RET= fold binding is superseded by
+[[file:../C258/index.org][Enter link activation]].
+
 Folds today are a subtree fold and a body fold; C178 adds a third kind
 for fold depth (text shown, children hidden). CHILDREN is the heading
 open with each direct child subtree-folded, so it needs no new kind.

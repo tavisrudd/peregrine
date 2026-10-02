@@ -118,7 +118,7 @@ const AREAS: &[Area] = &[
     Area {
         title: "Links and definitions",
         intro: "Links open in this window; see Mouse and other keys for clicking them.",
-        commands: &[Command::FindDefinition, Command::EditInEditor],
+        commands: &[Command::OrgEnter, Command::FindDefinition, Command::EditInEditor],
         mode: None,
     },
     Area {
@@ -594,7 +594,7 @@ mod tests {
             Command::LineDown,
             Command::PageDown,
             Command::OrgCycle,
-            Command::ToggleFold,
+            Command::OrgEnter,
             Command::KillBuffer,
             Command::BuryBuffer,
             Command::Quit,

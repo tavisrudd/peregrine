@@ -211,6 +211,13 @@ to anything that adds a per-row or per-frame loop.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Org and Markdown contents bind =RET= to =core/org-enter=, which follows
+  the first link on the displayed line and leaves unlinked lines unchanged.
+  The tree and minibuffer minor maps retain their accept commands. Folding
+  remains on =TAB=, =Left=, =Right= and the named =core/toggle-fold= command;
+  the latter resolves to its folding action independently of the =RET= binding.
+
+
 - Every frame is timed against the budgets in =performance.org=, =FRAME_BUDGET= (8 ms) and
   =STARTUP_BUDGET= (16 ms, launch to first paint) in
   =src/tui/frame_timing.rs=. The event loop marks the input (or wake) that

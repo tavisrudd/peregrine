@@ -94,6 +94,9 @@ Before this task, only =overview=/=fold=, =showall=/=nofold= and the
 =showeverything= left drawers closed, and a =:PROPERTIES:= drawer anywhere
 under a heading set its visibility.
 
+The recorded =RET= fold binding is superseded by
+[[file:../C258/index.org][Enter link activation]].
+
 =Folds= (=src/folds.rs=) now holds a subtree fold (=⤷=) or a body fold
 (=…=) per heading. =RET= stays a two-state toggle: a body fold counts as
 folded, so =RET= opens it, and =RET= on an open heading folds the subtree;

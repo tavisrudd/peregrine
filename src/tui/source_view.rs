@@ -4170,6 +4170,8 @@ impl Narrowing for SourceView {
 
 /// The symbol tree in its window, for movement: a list that ends flush,
 /// whose entries are its rows.
+impl buffer::LineLinks for SourceView {}
+
 impl buffer::StyledRows for SourceView {
     fn geometry_pending(&self) -> bool {
         self.projection_job.is_some()

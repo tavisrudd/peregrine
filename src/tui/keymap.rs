@@ -129,6 +129,8 @@ pub(crate) enum Command {
     FindFileToggleRoot,
     /// `TAB`: cycle the visibility of the element at point, as Org does.
     OrgCycle,
+    /// Context-sensitive Enter: follow the first link on the displayed line.
+    OrgEnter,
     /// `S-TAB`: cycle the whole buffer through OVERVIEW, CONTENTS and SHOW ALL.
     OrgShifttab,
     NextItem,
@@ -867,6 +869,7 @@ impl Command {
             Self::FindFileChildDirectory => "selected child directory",
             Self::FindFileAnchorDirectory => "selected file directory",
             Self::FindFileToggleRoot => "toggle root",
+            Self::OrgEnter => "follow link on line",
             Self::OrgCycle => "cycle visibility",
             Self::OrgShifttab => "cycle all",
             Self::NextItem => "next list item, then heading",
@@ -969,6 +972,7 @@ impl Command {
             Self::NextSibling => "Move to the next heading at the same level.",
             Self::PreviousSibling => "Move to the previous heading at the same level.",
             Self::UpHeading => "Move to the current heading, then to its parent.",
+            Self::OrgEnter => "Follow the first link on the current displayed line, with the same destination, marks and landing as clicking it. A line without links is unchanged.",
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",
@@ -1025,6 +1029,8 @@ impl Command {
         Self::UnfoldChildren,
         Self::FoldMoreLevels,
         Self::FoldFewerLevels,
+        Self::OrgEnter,
+        Self::ToggleFold,
         Self::OrgCycle,
         Self::OrgShifttab,
         Self::Recenter,
@@ -1062,7 +1068,6 @@ impl Command {
         Self::Execute,
         Self::NextItem,
         Self::PreviousItem,
-        Self::ToggleFold,
         Self::FoldEntry,
         Self::UnfoldEntry,
         Self::FoldLevel(1),
@@ -1160,6 +1165,7 @@ impl Command {
             Self::PageDown => Id::global("scroll-up-command"),
             Self::HalfPageDown => Id::global("scroll-up-half-command"),
             Self::HalfPageUp => Id::global("scroll-down-half-command"),
+            Self::OrgEnter => Id::global("org-enter"),
             Self::OrgCycle => Id::global("org-cycle"),
             Self::OrgShifttab => Id::global("org-shifttab"),
             Self::NextItem => Id::global("next-item-or-heading"),
@@ -1242,7 +1248,6 @@ impl Command {
                 | Self::NextSibling
                 | Self::PreviousSibling
                 | Self::UpHeading
-                | Self::ToggleFold
                 | Self::FoldEntry
                 | Self::UnfoldEntry
                 | Self::PopMark
@@ -2146,6 +2151,39 @@ mod tests {
     }
 
     #[test]
+    fn org_enter_is_named_and_leaves_tree_and_fold_bindings_available() {
+        let mut map = Keymap::document_defaults();
+        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+            map.set_modes(mode, &[], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                Resolution::Command(Command::OrgEnter)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)),
+                Resolution::Command(Command::FoldEntry)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
+                Resolution::Command(Command::UnfoldEntry)
+            );
+            map.set_modes(mode, &[Mode::Tree], &[]);
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+                Resolution::Command(Command::AcceptTree)
+            );
+        }
+        assert_eq!(
+            Command::OrgEnter.identity().render(NameDisplay::Qualified),
+            "core/org-enter"
+        );
+        assert!(Command::EXECUTABLE.contains(&Command::OrgEnter));
+        assert!(!Command::OrgEnter.changes_visibility());
+        assert!(!Command::OrgEnter.passes_key_through());
+        assert!(!Command::ToggleFold.passes_key_through());
+    }
+
+    #[test]
     fn every_document_window_key_resolves_to_a_named_command() {
         let mut map = Keymap::document_defaults();
         let press = |code, modifiers| KeyEvent::new(code, modifiers);
@@ -2175,7 +2213,10 @@ mod tests {
                 let Resolution::Command(command) = map.feed(key) else {
                     panic!("{key:?} is not bound in {mode:?}");
                 };
-                assert!(command.passes_key_through(), "{key:?} -> {command:?}");
+                assert!(
+                    command.passes_key_through() || command == Command::OrgEnter,
+                    "{key:?} -> {command:?}"
+                );
             }
         }
         assert_eq!(

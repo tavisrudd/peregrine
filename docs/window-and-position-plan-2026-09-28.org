@@ -444,7 +444,8 @@ Zoom is per window, including when two windows display the same buffer.
   =src/tui/search_ui.rs=, with no per-picker option.
 - <<decision-fold-levels>> Fold depth is set by an =f= prefix: =f <n>=
   shows headline levels 1 to =n= exactly, =f <arrow>= one level more or
-  less (decided 2026-09-29, card C168); =RET= stays a two-way toggle.
+  less (decided 2026-09-29, card C168). The original two-way =RET= fold
+  binding is superseded by [[decision-org-enter][Enter link activation]].
   Refined 2026-09-29: only =f 1= to =f 5= show levels; =f 0= shows
   everything (clears every fold); the arrows cover deeper levels. A
   level deeper than the deepest heading, by digit or arrow, also shows
@@ -453,6 +454,13 @@ Zoom is per window, including when two windows display the same buffer.
   deeper heading and its text; a level =n= heading hides only its child
   headings. =#+STARTUP: showNlevels= keeps Org's meaning, headings only.
   Status: done in cards C168 and C178.
+- <<decision-org-enter>> In Org and Markdown contents, =RET= runs
+  =core/org-enter= and follows the first link on the current displayed line,
+  with the same destination, history and landing as clicking. Unlinked lines
+  remain unchanged; folding has its other keys. This is the first action of
+  a context-sensitive Org Enter command. A real cursor will later select
+  the link at point. Status: implemented in
+  [[file:../notes/C258/index.org][Enter link activation]].
 - <<decision-tab-org-cycle>> =TAB= is =org-cycle= at the element at
   point, as in Org (decided 2026-09-29, card C181). On a heading it
   rotates FOLDED (heading only) → CHILDREN (its text and its direct child

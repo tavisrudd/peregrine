@@ -21,6 +21,16 @@ buffer switching, the overlay, or how a file picks its mode.
   inherit wrapping; programming and special modes override it with clipping.
   Source marks carry a one-based character column through =SourceMark= and
   =Mark::source_column=, independently of a document's saved visual row.
+- =buffer::LineLinks= supplies the first link on the displayed line at point,
+  with an empty default for buffers without that capability. =core/org-enter=
+  selects that link through =run_org_enter=; =activate_document_link= in
+  =src/tui.rs= owns the activation shared with document clicks, including
+  destination resolution, marks, widening, landing pulses and browser prompts.
+  Org, Markdown and generated document buffers query their rendered row links.
+  Source buffers leave this context-sensitive command idle. The existing source
+  comment-click dispatcher still has separate activation resolution; merge
+  that recorded debt through shared origin and source-search options.
+
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
   =file_link_target= and =resolve_link_path= in =src/tui.rs= share file-link
   resolution for document and source links. Every current path candidate is

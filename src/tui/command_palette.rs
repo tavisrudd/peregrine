@@ -309,6 +309,16 @@ mod tests {
     }
 
     #[test]
+    fn enter_and_toggle_fold_are_independent_palette_commands() {
+        let mut palette = palette_for(&ORG_MODE);
+        for command in [ViewCommand::OrgEnter, ViewCommand::ToggleFold] {
+            palette.query = command.identity().render(NameDisplay::DropCore);
+            palette.refresh();
+            assert_eq!(palette.selected_command(), Some(command));
+        }
+    }
+
+    #[test]
     fn kill_and_bury_buffers_are_executable_palette_commands() {
         let mut palette = palette_for(&crate::mode::ORG_MODE);
         for command in [ViewCommand::KillBuffer, ViewCommand::BuryBuffer] {

@@ -477,13 +477,13 @@ the selected match and the number of matches (`2/7`).
 ### Outline and folds
 
 | Key             | Action                                                                                       |
-|-----------------|----------------------------------------------------------------------------------------------|
+| --------------- | -------------------------------------------------------------------------------------------- |
 | `t`             | Show the heading tree; focus it if already open; in the tree, accept like Enter              |
 | `z`             | `outline-narrow-to-subtree-toggle`: widen when narrowed, else narrow to the subtree at point |
 | `w`             | `widen`: show the whole buffer                                                               |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer            |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                         |
-| `RET`           | `toggle-fold`: toggle the fold of the heading at point                                       |
+| `RET`           | `org-enter`: follow the first link on the current displayed line                             |
 | `Left`, `Right` | Fold and unfold the heading at point                                                         |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                     |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                                          |
@@ -544,7 +544,7 @@ only), CHILDREN (its text and its child headings, each folded) and SUBTREE
 (everything below it). A heading without child headings goes between FOLDED
 and open, and one with neither text nor children says EMPTY ENTRY. The next
 state follows from what is hidden now, so a heading folded some other way
-(by `RET`, `f` or the startup settings) starts again at FOLDED or, when
+(by `Left`, `f` or the startup settings) starts again at FOLDED or, when
 nothing under it shows, at CHILDREN. On the first line of a plain list item,
 in Org and in Markdown, `TAB` cycles the item the same way: FOLDED shows only
 that line, with ` ⤷` after it, CHILDREN shows the item's text and its direct
@@ -611,13 +611,13 @@ is never lost and every key runs in the order given.
 A folded heading ends in `⤷`: its body and every heading below it are hidden.
 A heading ending in `…` has only its body hidden, the text before its first
 child heading; its child headings still show. A heading ending in `↴` shows
-its body and hides its child headings and everything under them. `RET` opens
-any of the three and folds an open heading's whole subtree; opening a `↴`
-heading shows its child headings folded, as `f` left them. `Left` always
-folds the subtree and `Right` opens it. Only the startup settings below hide a
-body alone, and only `f` hides children alone. A search match or a mark inside
+its body and hides its child headings and everything under them. `Right` opens
+any of the three; opening a `↴` heading shows its child headings folded, as
+`f` left them. `Left` folds the subtree. `M-x toggle-fold` toggles the entry.
+Only the startup settings below hide a body alone, and only `f` hides children
+alone. A search match or a mark inside
 a hidden body opens that body, and a match below a folded heading opens the
-fold, as `RET` would.
+fold, as `Right` would.
 
 #### Startup visibility
 
@@ -950,6 +950,10 @@ and per hunk, labelled as `delta` labels it (`1254: struct Cli {`). `t`, `M-t`
 and the header use it as they do a source file's symbols.
 
 ### Mouse
+
+In Org and Markdown contents, `RET` (`core/org-enter`) follows the first link
+on the current displayed line, with the same history and landing as a click.
+On a line without links it leaves the buffer unchanged.
 
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
 opens a link externally. Clicking an `http` or `https` link opens the

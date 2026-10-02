@@ -12,6 +12,14 @@
 use super::{FileMark, Mark};
 use std::time::{Duration, Instant};
 
+/// Links at point, supplied by the buffer's displayed rows.
+/// A buffer without links leaves the context-sensitive Enter command idle.
+pub(super) trait LineLinks {
+    fn first_link_on_line(&self) -> Option<String> {
+        None
+    }
+}
+
 /// Rows on screen and their styling.
 pub(super) trait StyledRows {
     /// Geometry still being prepared cannot be drawn through a styling timeout.
