@@ -2483,8 +2483,17 @@
       "last": 287,
       "purpose": "Bound malformed Org block lookahead",
       "sequence": 276
+    },
+    {
+      "count": 1,
+      "first": 288,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 288,
+      "purpose": "Bound regex highlight range work and allocations",
+      "sequence": 277
     }
   ],
-  "next_id": 288,
+  "next_id": 289,
   "schema": "codex-task-id-allocations-v1"
 }
