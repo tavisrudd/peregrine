@@ -223,7 +223,6 @@ their explicit predecessor gates.
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
-- [[file:../C245/index.org][C245]] — Requested bounded escaped-pipe fix; proves the C173 case.
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.

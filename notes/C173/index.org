@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C173
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C170 examples agent 2026-09-29: | `a \| b` | row splits at the escaped pipe
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,12 @@
   Note: Code-span and example contract transferred to C245; awaiting merge/cancellation semantics.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state WAITING → DONE [2026-10-02 Fri 15:52]
+  Note: Code-span escaped-pipe gate and example restoration proved by C245 cc93707
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
 :END:
@@ -46,17 +52,25 @@ literal pipe in a table cell, code spans included. The row was left out of
 :ADDED:    [2026-09-29 Tue 21:06]
 :END:
 
-Implementation ownership is transferred to [[file:notes/C245/index.org][C245]].
+Implementation ownership is transferred to [[file:../C245/index.org][C245]].
 Its contract preserves this code-span case and example restoration. Plain
 keeps typed backslashes; terminal and colored output show one pipe.
 
-Keep this duplicate as a waiting alias until merge/cancellation semantics
-are supported. The implementation task remains open; no completion is claimed.
+The linked implementation proves this code-span case and restores the example.
+Its focused regressions, retained comparisons and desktop/phone checks are
+recorded on the implementation card. This alias closes with that evidence.
 
-* TODO Escaped pipes stay in the cell
+* DONE Escaped pipes stay in the cell
 :PROPERTIES:
 :ID:       org:01a0f07e-59c5-7354-be3f-f7135530ab50
 :ADDED:    [2026-09-29 Tue 21:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 15:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Find where Markdown table rows are split into cells and honour =\|=.

@@ -203,6 +203,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-02 Fri 15:07] [[file:../C294/index.org][C294]] — Validated decorated print policy in 3c1e45e
 - [2026-10-02 Fri 15:33] [[file:../C308/index.org][C308]] — Observer policy and paired coverage validated in 72a549b
 - [2026-10-02 Fri 15:47] [[file:../C302/index.org][C302]] — Verified mechanical chrome extraction in 43f87d8; existing frame defects tracked by C309, C310 and C311
+- [2026-10-02 Fri 15:52] [[file:../C245/index.org][C245]] — Escaped prose and code table pipes fixed in integrated commit; C173 example and gate verified
+- [2026-10-02 Fri 15:52] [[file:../C173/index.org][C173]] — Code-span escaped-pipe gate and example restoration proved by C245 cc93707
 * meta
 :PROPERTIES:
 :LANE:     org-view
