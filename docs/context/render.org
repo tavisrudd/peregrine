@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs
+#+routes: src/render.rs src/render/* src/document.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -48,6 +48,11 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   Org without projected literals keeps its structural pipe rules. Literal spans
   and link target offsets remain relative to the projected text, including when
   rendering a document section.
+- =src/tui/document_view/projection.rs=: the document-view methods that prepare
+  bounded viewport previews and relayout the existing App. The renderer, literal
+  ranges, source bases, full-view caches and highlight-cache movement retain their
+  previous owners and order. Construction lives in =src/tui/document_view.rs=;
+  shared title-row helpers remain in =src/tui.rs=.
 - =src/document.rs=: =OutlineDocument=, text a mode has prepared with its literal spans
   (=Literals=: Markdown code spans and escaped characters, and a generated buffer's
   free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to

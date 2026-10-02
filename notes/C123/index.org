@@ -39,7 +39,8 @@ line), or keep it in frame state so a buffer rebuild cannot drop it.
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-- Allowed paths: =src/tui/message_log.rs=, the echo state in =src/tui.rs=,
+- Allowed paths: =src/tui/message_log.rs=, echo adapters in =src/tui.rs=,
+  echo-message fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
   tests.
 - Gate: an echo message shown while =*log*= is on screen stays in the echo
   area until the next command, as elsewhere; a regression test; a tmux

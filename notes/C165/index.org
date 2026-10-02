@@ -35,7 +35,8 @@ files. Normal frames after the choice are unaffected.
 
 - Allowed paths: the theme swap path in =src/tui/theme_picker.rs=,
   =src/tui/faces.rs=, the document re-render on a generation change in
-  =src/tui.rs=, =performance.org=, =docs/context/drawing-and-input.org=, tests.
+  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], relevant state in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+  =performance.org=, =docs/context/drawing-and-input.org=, tests.
 - Gate: a swap restyles the visible rows first (within the frame budget)
   and the rest in the background or on demand, under =WorkerJob= rules;
   holding an arrow in =load-theme= on the large file keeps frames within

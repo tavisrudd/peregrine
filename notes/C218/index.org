@@ -45,7 +45,8 @@ measurements are historical evidence, not a current acceptance ratio.
 Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
 [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
 [[file-rev:4259954:src/tui/document_outline.rs][src/tui/document_outline.rs]], outline-consuming
-code in [[file-rev:4259954:src/tui.rs][src/tui.rs]], relevant mode/buffer outline interfaces,
+code in [[file-rev:4259954:src/tui.rs][parent adapters]], [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]]
+and [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], relevant mode/buffer outline interfaces,
 focused tests and affected context docs.
 
 Gate: tree, header, M-t, heading/ID/CUSTOM_ID jumps and --tree consume the same outline facts

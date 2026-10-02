@@ -42,7 +42,8 @@ starts after C46 lands.
 
 - Allowed paths: =print_zoomed_contents= and the zoom and large-file jump
   setup in =src/tui.rs=, =visible_source= and =render_view*= in
-  =src/render.rs=, their tests.
+  =src/render.rs=, keyword propagation through [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]]
+  and [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], their tests.
 - Starts after C46 (retire the ANSI row path).
 - Gate:
   - The task below is =DONE=, with a regression test for both the zoom and

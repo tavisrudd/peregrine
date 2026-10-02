@@ -31,6 +31,7 @@ until the full render is adopted.
 :END:
 
 - Allowed paths: the viewport preview in =src/tui.rs= and =src/tui/async_open.rs=,
+  bounded preview preparation in [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]],
   the renderer entry, their tests.
 - Gate: the preview window extends to whole blocks (or renders a partial
   block as a block); a regression test.

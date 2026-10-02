@@ -1,0 +1,495 @@
+//! Existing bounded viewport preparation, geometry and relayout methods.
+//! Frame policy remains in the existing layout dependencies.
+
+use super::*;
+
+impl App {
+    /// Render a bounded window around the viewport with the new fold and
+    /// drawer state, so the change shows before the background render of the
+    /// whole file lands. Returns `None` when the anchor lies above the window,
+    /// such as a folded heading beyond the bounded backward heading scan:
+    /// rendering from there could cover most of a huge section on the UI
+    /// thread, so the caller waits for the background render instead.
+    pub(in crate::tui) fn prepare_viewport_preview(
+        &self,
+        show_drawers: bool,
+        folded: &Folds,
+        anchor_source_line: Option<usize>,
+    ) -> Option<ViewportPreview> {
+        let offsets = &self.source_line_offsets;
+        let leading = leading_unmapped_rows(&self.view.source_lines);
+        let cursor_leading_row = if anchor_source_line.is_some() {
+            None
+        } else if let Some(preview) = &self.viewport_preview {
+            preview.leading_cursor_row()
+        } else {
+            (self.cursor < leading).then_some(self.cursor)
+        };
+        let source_line_at = |row: usize| {
+            if row < leading {
+                return Some(1);
+            }
+            self.view
+                .source_lines
+                .get(row)
+                .copied()
+                .flatten()
+                .or_else(|| {
+                    self.view
+                        .source_lines
+                        .iter()
+                        .skip(row)
+                        .copied()
+                        .flatten()
+                        .next()
+                })
+        };
+        let anchor_line = anchor_source_line
+            .or_else(|| {
+                self.viewport_preview
+                    .as_ref()
+                    .and_then(ViewportPreview::source_line)
+            })
+            .or_else(|| source_line_at(self.cursor))
+            .unwrap_or(1)
+            .min(offsets.len());
+        let top_line = self
+            .viewport_preview
+            .as_ref()
+            .and_then(ViewportPreview::top_source_line)
+            .or_else(|| source_line_at(self.top))
+            .unwrap_or(anchor_line)
+            .min(offsets.len());
+        let earliest = top_line.saturating_sub(160).max(1);
+        let heading_line = (earliest..=top_line).rev().find(|line| {
+            let start = offsets[line - 1];
+            let raw = &self.source[start..];
+            let stars = raw.bytes().take_while(|byte| *byte == b'*').count();
+            stars > 0 && raw.as_bytes().get(stars) == Some(&b' ')
+        });
+        let top_byte = offsets[top_line - 1];
+        let block_start = self
+            .source_blocks
+            .partition_point(|(start, _)| *start <= top_byte)
+            .checked_sub(1)
+            .and_then(|index| self.source_blocks.get(index))
+            .filter(|(_, end)| top_byte < *end)
+            .map(|(start, _)| *start);
+        let block_line =
+            block_start.map(|start| offsets.partition_point(|offset| *offset <= start));
+        let block_heading_line = block_start
+            .and_then(|start| {
+                self.outline
+                    .partition_point(|heading| heading.offset <= start)
+                    .checked_sub(1)
+                    .and_then(|index| self.outline.get(index))
+            })
+            .map(|heading| offsets.partition_point(|offset| *offset <= heading.offset))
+            .filter(|line| block_line.is_some_and(|block_line| block_line - line <= 64));
+        // The preview renders no text outside the narrowing, as the full
+        // view shows none.
+        let narrowing = self.narrowed_source_range();
+        let narrowing_line = offsets.partition_point(|offset| *offset <= narrowing.start);
+        let first_line = block_heading_line
+            .or(block_line)
+            .or(heading_line)
+            .unwrap_or(top_line.saturating_sub(40).max(1))
+            .max(narrowing_line);
+        if anchor_line < first_line {
+            return None;
+        }
+        let last_line = anchor_line
+            .max(top_line)
+            .saturating_add(self.viewport_height() * 5 + 100)
+            .min(offsets.len());
+        let first_byte = offsets[first_line - 1];
+        let last_byte = offsets
+            .get(last_line)
+            .copied()
+            .unwrap_or(self.source.len())
+            .min(narrowing.end);
+        let local_folds = folded.window(first_byte..last_byte);
+        let mut rendered = render_view_with_source_highlighting(
+            &self.source[first_byte..last_byte],
+            self.rendered_width.saturating_sub(1).max(20),
+            true,
+            &local_folds,
+            show_drawers,
+            false,
+            self.paragraph_layout,
+            self.literals.view(first_byte..last_byte),
+        );
+        if let Some(row) = org_title_row(
+            self,
+            self.source_byte_base == 0 && first_byte == 0,
+            self.rendered_width.saturating_sub(1).max(20),
+        ) {
+            prepend_org_title_row(&mut rendered, &row);
+        }
+        let local_line = anchor_line - first_line + 1;
+        let selected = cursor_leading_row
+            .filter(|row| first_byte == 0 && *row < leading_unmapped_rows(&rendered.source_lines))
+            .or_else(|| rendered.first_row_at_or_after(local_line))
+            .unwrap_or(rendered.source_lines.len().saturating_sub(1));
+        let screen_offset = self.viewport_preview.as_ref().map_or_else(
+            || self.cursor.saturating_sub(self.top),
+            ViewportPreview::screen_offset,
+        );
+        let mut top = selected as isize - screen_offset as isize;
+        if self.narrowed_to.is_some() && first_byte == narrowing.start {
+            // The rows above the narrowing's first are outside it; the full
+            // view keeps its top there too.
+            top = top.max(0);
+        }
+        Some(ViewportPreview {
+            lines: rendered.text.lines().map(str::to_owned).collect(),
+            source_lines: rendered
+                .source_lines
+                .into_iter()
+                .map(|line| line.map(|line| line + first_line - 1))
+                .collect(),
+            highlighted_code: std::iter::repeat_with(|| None)
+                .take(rendered.code_blocks.len())
+                .collect(),
+            code_blocks: rendered.code_blocks,
+            source_start: first_byte,
+            source_end: last_byte,
+            render_width: self.rendered_width.saturating_sub(1).max(20),
+            cursor: selected,
+            top,
+            wheel_scrolled: false,
+        })
+    }
+
+    /// A fold command's `folded` as the change a large buffer stages in the
+    /// background, anchored where point lands under them (`landing`), as
+    /// when they apply at once; `None` when it changes no fold, or the
+    /// buffer is small enough to fold at once.
+    pub(in crate::tui) fn staged_fold_change(
+        &self,
+        folded: Folds,
+        landing: FoldLanding,
+    ) -> Option<(bool, Folds, Option<usize>)> {
+        if self.source.len() <= STAGED_FOLD_BYTES
+            || self.search().is_some()
+            || folded == self.folded
+        {
+            return None;
+        }
+        let source_line = match landing {
+            FoldLanding::Heading => {
+                let row = self
+                    .landing_heading(&folded)
+                    .and_then(|index| self.shown_heading(self.outline[index].offset))
+                    .map_or(self.cursor, |heading| heading.row);
+                self.view.source_lines.get(row)
+            }
+            // The row's first line: a folded item keeps only that one.
+            FoldLanding::Point => self.view.source_first_lines.get(self.cursor),
+        }
+        .copied()
+        .flatten();
+        Some((self.show_drawers, folded, source_line))
+    }
+
+    pub(in crate::tui) fn viewport_change(
+        &self,
+        key: KeyEvent,
+    ) -> Option<(bool, Folds, Option<usize>)> {
+        if self.source.len() <= STAGED_FOLD_BYTES
+            || self.search().is_some()
+            || key.kind == KeyEventKind::Release
+        {
+            return None;
+        }
+        if key.modifiers == KeyModifiers::ALT
+            && matches!(key.code, KeyCode::Left | KeyCode::Right)
+            && !self.tree_only()
+        {
+            // A nested heading without children falls through to `key`,
+            // which says so.
+            let folded =
+                self.child_folds(self.outline_index_at_cursor(), key.code == KeyCode::Right)?;
+            return self.staged_fold_change(folded, FoldLanding::Heading);
+        }
+        if !key.modifiers.is_empty() {
+            return None;
+        }
+        let mut folded = self.folded.clone();
+        match key.code {
+            KeyCode::Char('d') => {
+                let (show, folded) = self.toggled_drawers();
+                Some((show, folded, None))
+            }
+            KeyCode::Enter | KeyCode::Left | KeyCode::Right => {
+                let heading = self.heading_at_cursor()?;
+                let offset = heading.offset;
+                let source_line = self.view.source_lines.get(heading.row).copied().flatten();
+                folded.toggle(offset, fold_key(key.code)).then_some((
+                    self.show_drawers,
+                    folded,
+                    source_line,
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    pub(in crate::tui) fn preview_key(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Release {
+            return false;
+        }
+        let Some(mut preview) = self.preview_window() else {
+            return false;
+        };
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('l') {
+            preview.recenter();
+            return true;
+        }
+        if !key.modifiers.is_empty() {
+            return false;
+        }
+        preview.recenter.reset();
+        match key.code {
+            KeyCode::Char('k') => preview.move_point(1),
+            KeyCode::Char('j') => preview.move_point(-1),
+            code => match scroll_key_move(code) {
+                Some(motion) => preview.apply_move(motion),
+                None => return false,
+            },
+        }
+        true
+    }
+
+    pub(in crate::tui) fn preview_mouse(&mut self, mouse: MouseEvent) -> bool {
+        let click_mark = (mouse.kind == MouseEventKind::Down(MouseButton::Left))
+            .then(|| self.current_mark())
+            .flatten();
+        let height = self.viewport_height();
+        let body_start = HEADER_ROWS;
+        if let Some(direction) = wheel_direction(mouse.kind) {
+            let Some(mut preview) = self.preview_window() else {
+                return false;
+            };
+            preview.scroll(direction);
+            return true;
+        }
+        let Some(preview) = self.viewport_preview.as_mut() else {
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::Down(MouseButton::Left)
+                if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
+            {
+                let index = preview.top + mouse.row as isize - body_start as isize;
+                if index >= 0 && (index as usize) < preview.lines.len() {
+                    preview.cursor = index as usize;
+                    preview.wheel_scrolled = false;
+                }
+            }
+            _ => return false,
+        }
+        self.push_mark_if_point_changed(click_mark);
+        true
+    }
+
+    /// Every path that replaces this view with a fresh render of its buffer
+    /// (a background render, a `*log*` refresh) calls this once `next.cursor`
+    /// is placed: the current line is window state and survives the render.
+    pub(in crate::tui) fn carry_current_line(&self, next: &mut App) {
+        next.current_line_highlight = self.current_line_highlight.carried_to(next.cursor);
+    }
+
+    pub(in crate::tui) fn frame_layout(&self) -> window::FrameLayout {
+        self.layout_for_size(ScreenSize {
+            width: self.width,
+            height: self.height,
+        })
+    }
+
+    pub(in crate::tui) fn layout_for_size(&self, size: ScreenSize) -> window::FrameLayout {
+        let external_menu = self.picker_rows.is_some();
+        window::FrameLayout::with_tree(
+            size,
+            window::PanelRequest {
+                active: self.search().is_some() || self.tree_search().is_some() || external_menu,
+                rows: self
+                    .picker_rows
+                    .unwrap_or_else(|| self.search_rows_for_height(size.height)),
+            },
+            1,
+            !(external_menu && self.picker_contents_only)
+                && (self.companion_preview
+                    || self
+                        .tree_cache
+                        .as_ref()
+                        .is_some_and(|tree| tree.state.shown)),
+        )
+        .focused(self.tree_only())
+    }
+
+    pub(in crate::tui) fn viewport_height(&self) -> usize {
+        self.frame_layout().rects.body.height
+    }
+
+    pub(in crate::tui) fn search_rows(&self) -> usize {
+        self.search_rows_for_height(self.height)
+    }
+
+    pub(in crate::tui) fn search_rows_for_height(&self, height: usize) -> usize {
+        match self.search() {
+            Some(search) if search.mode == SearchMode::Headings => {
+                fixed_panel_rows(height, height / 2)
+            }
+            Some(_) => line_search_result_rows(height),
+            None => 0,
+        }
+    }
+
+    /// Whether the view was styled with the active theme and the session's
+    /// heading display.
+    pub(in crate::tui) fn styled_as_session(&self) -> bool {
+        self.theme_generation == faces::generation()
+            && self.paragraph_layout.headings() == crate::render::heading_display()
+    }
+
+    /// Renders the view again at its size if it was styled with another
+    /// theme or heading display than the session's. A swap is a user
+    /// action: the one synchronous render is its cost; frames without one
+    /// compare two numbers.
+    pub(in crate::tui) fn restyle(&mut self) -> bool {
+        if self.styled_as_session() {
+            return false;
+        }
+        self.viewport_preview = None;
+        self.reflow(self.width, self.height);
+        true
+    }
+
+    pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
+        let body_width = self
+            .layout_for_size(ScreenSize { width, height })
+            .rects
+            .body
+            .width;
+        let render_width = body_width.saturating_sub(1).max(20);
+        self.rendered_width = body_width;
+        self.rendered_height = height;
+        let anchor_line = self.search().and_then(|search| {
+            self.view
+                .source_lines
+                .get(search.line_anchor)
+                .copied()
+                .flatten()
+        });
+        let layout = self.paragraph_layout.with_session_headings();
+        let same_theme = self.theme_generation == faces::generation();
+        // The whole-buffer rows depend on the width, the heading display and
+        // the theme's layout settings (hidden emphasis markers).
+        if self.width != width
+            || self.paragraph_layout.headings() != layout.headings()
+            || !same_theme
+        {
+            self.full_plain_lines.clear();
+        }
+        #[cfg(test)]
+        {
+            self.reflows += 1;
+        }
+        self.paragraph_layout = layout;
+        self.width = width;
+        self.height = height;
+        self.theme_generation = faces::generation();
+        self.renderer.render(
+            &crate::render::RenderInput {
+                source: &self.source,
+                width: render_width,
+                color: true,
+                folded: &self.folded,
+                show_drawers: self.show_drawers,
+                highlight_source_blocks: false,
+                layout: self.paragraph_layout,
+                literals: self.literals.view(0..self.source.len()),
+            },
+            &mut self.view,
+        );
+        self.fallback_unreported = self
+            .view
+            .fallback
+            .is_some_and(|refused| refused.offset.is_some());
+        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
+            prepend_org_title_row(&mut self.view, &row);
+        }
+        // A block highlighted before keeps its rows when only its place
+        // changed (a fold elsewhere, or of another block): same bytes,
+        // width and faces. Both lists are in source order.
+        let mut previous = std::mem::take(&mut self.highlighted_code)
+            .into_iter()
+            .flatten()
+            .filter(|_| same_theme)
+            .peekable();
+        self.highlighted_code = self
+            .view
+            .code_blocks
+            .iter()
+            .map(|span| {
+                while previous
+                    .next_if(|cache| cache.start_byte() < span.start_byte())
+                    .is_some()
+                {}
+                previous
+                    .next_if(|cache| cache.start_byte() == span.start_byte())
+                    .and_then(|cache| cache.moved(*span, render_width))
+            })
+            .collect();
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
+        self.view.index_rows();
+        self.layout_matches = None;
+        self.hovered_link = None;
+        self.cursor = self.cursor.min(self.view.row_count().saturating_sub(1));
+        if let Some((mode, query)) = self.search().map(|s| (s.mode, s.query.clone())) {
+            if mode == SearchMode::Lines {
+                let mut matches = self.search_candidates(mode, &query);
+                let selected = matches
+                    .iter()
+                    .position(|row| *row >= self.cursor)
+                    .unwrap_or(0);
+                if let Some(row) = matches.get(selected) {
+                    self.cursor = *row;
+                }
+                let origin = anchor_line
+                    .and_then(|line| self.view.first_row_at_or_after(line))
+                    .unwrap_or(self.search().unwrap().line_anchor);
+                let reverse = self.search().unwrap().direction < 0;
+                let (selected, wrap_start) =
+                    rotate_line_matches(&mut matches, origin, selected, reverse);
+                let search = self.search_mut().unwrap();
+                search.matches = matches;
+                search.selected = selected;
+                search.wrap_start = wrap_start;
+                search.line_anchor = origin;
+            } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
+                let offset = self.outline[*item].offset;
+                if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
+                    self.cursor = heading.row;
+                }
+            }
+        }
+        self.update_narrow_range();
+        self.keep_point_visible();
+        self.refresh_tree_cache();
+        if self.tree_only() {
+            self.prepare_tree_rows();
+        }
+    }
+
+    pub(in crate::tui) fn record_resize(&mut self, width: usize, height: usize) {
+        // Keep the last complete view until the background stage for this
+        // geometry arrives. The old rows are clipped during presentation.
+        self.width = width;
+        self.height = height;
+        self.prefetch_top = usize::MAX;
+        self.prefetch_cursor = 0;
+    }
+}

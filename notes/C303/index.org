@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C303
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fe74-7cb5-7b8d-b0f4-02e84b51365d
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 15:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C303 — Extract document view methods without changing owners
 #+date: 2026-10-02
@@ -57,15 +64,175 @@ responsive changes also exercise tiny geometry. Keep complete-frame replay and
 input-order evidence. Existing harness limitations are recorded prerequisites,
 not passing checks. No speedup follows from a module move alone.
 
-* TODO Construction and view modules
+* DONE Construction and view modules
 :PROPERTIES:
 :ID: org:01a0fe74-7cb2-7ed0-849f-5547dfa0da39
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-02 Fri 15:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-02 Fri 16:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Move the App declaration and construction/projecting impl groups as coherent
 unchanged units. Keep field initialization, mode loader delegation, literals and
 source bases unchanged; update routes and document remaining App dependencies.
+
+Assigned to the chrome extraction subagent in the registered
+=c303-document-view= branch and worktree. The source baseline is
+=c73797083db5a6d1b00f80c7927723e4dba06f09=, after the Markdown projection and
+shared table splitting fix. The coordinator retains that clean control before
+runtime edits and serializes build and measurement work across agents.
+
+The proposed boundary keeps App at its existing parent import path while moving
+its declaration and constructors into a private document-view module. Projection
+methods move into its child module. Parent-scoped visibility preserves sibling
+adapters and tests; every field, receiver, initialization and call remains intact.
+Navigation, marks, folds, input, shared helpers and trait implementations remain
+in their current modules. The predicted runtime change is zero removed events
+and zero per-event savings; no speedup is expected from this extraction.
+
+
+App's declaration and constructors now live in =src/tui/document_view.rs=;
+=src/tui/document_view/projection.rs= holds bounded viewport preparation,
+staged visibility requests, preview movement, geometry requests, restyling,
+relayout and resize recording. The parent retains the App alias, every existing
+trait implementation, general navigation/input/folds and all shared helpers.
+The direct module's fields and constructors use =pub(super)=; nested projection
+methods use =pub(in crate::tui)=, preserving the original parent/sibling access.
+The independent reviewer verified the declaration and every moved method against
+=c737970=, preserving literal/comment bytes, field and initialization order,
+receivers, cfg gates and callers. Only visibility and formatting differ, including
+one optional trailing parameter comma. The local comparison receipt is
+=~/.cache/org-view/c303-task1-equivalence.json=.
+
+The clean retained release control is =org-view-c73797083db5=, SHA-256
+=1a52e0fbc56993e9abe916e957d68a1e11a067d63e3aa5cc214c28b6c5120508=.
+The first-task release candidate is =org-view-c73797083db5-dirty-e3bdc717=,
+SHA-256 =c93f22c36d22d99952f3fe883d9558378d9354dfa5b3beb84e8ee00760ce267d=;
+its corresponding test executable is retained too. Both use =rustc 1.93.1=,
+release profile and the shared retain cache. Candidate dirty paths are the
+parent, its two new modules, drawing/render contexts, this card and the C299
+migration status; none are foreign edits. Retain logs are
+=~/.cache/org-view/c303-control-retain.log= and
+=~/.cache/org-view/c303-task1-retain.log=.
+
+The first-task pretty/source-scroll comparison is
+=~/.cache/org-view/ab/c303-task1-pretty-scroll/receipt.json=. Six interleaved
+rounds, six path layouts and an A/A null at widths 100 and 54 preserve every
+print hash and source-scroll visited-line/output comparison. CPU 18, ASLR off,
+private built-in faces and fully enabled counters are recorded. Median per-copy
+instruction ratios range from 0.99964 to 1.00645. Interpretation uses each case's
+A/A null and layout spread; this is no speed improvement claim. The ADR desktop
+median is about 0.008 percentage points above its control layout band. Independent
+review accepts that small print delta with unchanged bodies/callers and the direct
+App relayout A/A comparison below; it is not called a material regression.
+The frozen Rust fixture exceeds
+512 KiB, so the scroll receipt covers cold arrow/page/wheel cases only. Cold
+page/wheel runs retain frame misses across arms: desktop page and wheel medians
+are one miss, and phone wheel medians are one. Existing warm allocation
+regressions passed separately; no zero-miss or warm-scroll receipt is claimed.
+
+The supplementary existing =relayout_harness= directly enters App::reflow.
+=~/.cache/org-view/ab/c303-task1-relayout/receipt.json= records 4/8 repetition
+startup differencing, six interleaved rounds/layouts, the A/A null and both widths
+on frozen Org and Markdown. Control deltas are material and positive, about
+17–46 million instructions per relayout. Candidate instruction medians are
+1.000002–1.000006 of control, with the null near 1 and counters fully enabled.
+The independent reviewer approved the driver and receipt. Time-bearing libtest
+output is not an output-hash parity workload; terminal and print parity are
+separate gates. The driver is =~/.cache/org-view/c303-relayout.py= and fixtures
+are recorded at =~/.cache/org-view/c303-fixtures/manifest.json=.
+
+Formatting, guarded workspace tests and guarded workspace clippy with warnings
+denied pass. Logs are =~/.cache/org-view/c303-task1-workspace-test.log= and
+=~/.cache/org-view/c303-task1-clippy.log=. Builds use six jobs and the shared
+cache target; counters hold the host build lock.
+
+The paired frame logs are =~/.cache/org-view/c303-task1-frame-control.log=,
+=~/.cache/org-view/c303-task1-frame-candidate.log= and the corresponding
+=c303-task1-source-frame-{control,candidate}.log= files. Both arms pass the
+Org/Markdown scroll and stage cases and source scroll/jumps at 100×30 and 54×30,
+with zero findings and zero unknown reference rows in every case. Frozen untitled
+Org and unique Markdown are both larger than 64 KiB; the source fixture is the
+unchanged baseline source. Raw streams and replayed frames remain in the matching
+=c303-task1-frames-*= and =c303-task1-source-frames-*= cache directories.
+The observer is [[file-rev:ea43d55:scripts/frame_check.py][the repaired fold observer]]
+from [[file:../C313/index.org][actual fold replay]], using Left/Right for entry fold/show.
+These valid representative probes do not supersede historical
+[[file:../C311/index.org][staged point ordering]],
+[[file:../C309/index.org][title-stage diagnosis]] or
+[[file:../C310/index.org][README offset findings]], and establish no global frame pass.
+
+The private =ov-c303-task1= terminal run checks Org, Markdown and Rust at
+100×30, 54×30 and 12×4. Every paired screen state agrees exactly at
+=~/.cache/org-view/c303-task1-ui/parity.json=: initial construction, companion
+composition, search and acceptance, Left/Right fold/show, narrowing, phone resize
+and desktop restoration, with source adapters and tiny geometry too. Every
+created screenshot was opened, including candidate desktop/phone, search/tree and
+tiny cases and control desktop/phone comparisons. Unicode widths, current-line
+and match colors, table pipes and wrapping remain aligned. The first observer
+attempt's incomplete paragraph wait was corrected to require the wrapped phone
+content and restored wide row; those earlier partial captures are superseded.
+The final driver is =~/.cache/org-view/c303-ui.py=. Logging browser/editor stubs
+were first on PATH; no external program was opened. The private server and all
+viewers were stopped. Session screenshots and small fixtures are removed after
+independent review; cache text, hashes and the replay driver remain.
+
+Independent review approved exact relocation, access bounds, unchanged parent
+adapters, full checks, allocation regressions, retained counter/parity receipts,
+representative complete-frame probes and opened terminal screenshots. Related
+open-card source-route repairs are owned by the coordinator's admission commit;
+this extraction preserves their gates.
+
+#+begin_src sh
+# Replay decorated print parity from the receipt's immutable one-copy corpus.
+# All seven --doc paths preserve the recorded names, ordering and content digest.
+flock -x ~/.cache/org-view/build.lock choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-c73797083db5 \
+  ~/.cache/org-view/bin/org-view-c73797083db5-dirty-e3bdc717 \
+  --control-tests ~/.cache/org-view/bin/org-view-tests-c73797083db5 \
+  --candidate-tests ~/.cache/org-view/bin/org-view-tests-c73797083db5-dirty-e3bdc717 \
+  --scroll-file ~/.cache/org-view/c303-fixtures/baseline.rs \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/0/README.md \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/1/agents-guide.md \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/2/performance.org \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/3/report--code-review-2026-09-28.org \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/4/window-and-position-plan-2026-09-28.org \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/5/adr-0001-render-system.org \
+  --doc ~/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/6/source-heavy-40.org \
+  --rounds 6 --layouts 6 --synthetic-blocks 0 --label c303-task1-replay
+# Replay direct App relayout counters with 4/8 startup differencing and the A/A null.
+flock -x ~/.cache/org-view/build.lock choom -n 1000 -- python3 \
+  ~/.cache/org-view/c303-relayout.py "$PWD" \
+  ~/.cache/org-view/bin/org-view-tests-c73797083db5 \
+  ~/.cache/org-view/bin/org-view-tests-c73797083db5-dirty-e3bdc717 \
+  --doc ~/.cache/org-view/c303-fixtures/untitled.org \
+  --doc ~/.cache/org-view/c303-fixtures/unique.md \
+  --out ~/.cache/org-view/ab/c303-task1-relayout-replay
+# Use a Python environment with pyte and the admitted observer for both retained arms.
+for arm in c73797083db5 c73797083db5-dirty-e3bdc717; do
+  OV_FACES=~/.cache/org-view/ab/c303-task1-pretty-scroll/faces.toml \
+    choom -n 1000 -- python3 scripts/frame_check.py \
+    --binary ~/.cache/org-view/bin/org-view-$arm \
+    --org ~/.cache/org-view/c303-fixtures/untitled.org \
+    --markdown ~/.cache/org-view/c303-fixtures/unique.md \
+    --only org,markdown --runs scroll,stage --widths 100,54
+  OV_FACES=~/.cache/org-view/ab/c303-task1-pretty-scroll/faces.toml \
+    choom -n 1000 -- python3 scripts/frame_check.py \
+    --binary ~/.cache/org-view/bin/org-view-$arm \
+    --rust ~/.cache/org-view/c303-fixtures/baseline.rs \
+    --only rust --runs scroll,jumps --widths 100,54
+done
+#+end_src
 
 * TODO Adoption, paint and search modules
 :PROPERTIES:
@@ -77,3 +244,9 @@ Move existing adoption/paint/search impl groups separately. Preserve staged
 search, folds, narrowing, companion origins, full-view caches and method ordering.
 Verify existing retention, search, redraw and allocation regressions; no new
 restoration list or abstraction belongs in this phase.
+
+Frame admission must distinguish representative passing probes from existing
+findings: [[file:../C311/index.org][staged point ordering]] is a confirmed baseline
+bug, separate from [[file:../C309/index.org][title-stage diagnosis]] and
+[[file:../C310/index.org][Markdown offset observations]]. Extraction evidence does
+not establish a global frame-check pass.

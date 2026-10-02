@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -17,9 +17,19 @@ labels once. Extra loads never select a window or move point.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- =src/tui.rs=: =App= document-view state, event loop, drawing and orchestration.
-  Static major-mode descriptors and loading belong to =src/mode.rs=; contents
-  interaction state remains in the view aggregate.
+- =src/tui.rs=: event loop, document interaction adapters, drawing and orchestration.
+  It retains the =App= import used by Navigation, Preview and sibling modules.
+  Static major-mode descriptors and loading belong to =src/mode.rs=.
+- =src/tui/document_view.rs=: the existing =App= declaration and constructors.
+  Every buffer, window and presentation field stays in that aggregate; this
+  extraction does not separate ownership.
+- =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
+  staged visibility requests, preview movement, layout requests, restyling,
+  relayout and recorded resize geometry. These are unchanged App methods.
+  Frame policy remains in =window::FrameLayout= and the existing view wrappers;
+  the later responsive policy card consolidates those dependencies.
+  Navigation, document outline and Preview retain their concrete adapters;
+  shared helpers and trait implementations remain in =src/tui.rs=.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.

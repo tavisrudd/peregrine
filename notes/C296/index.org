@@ -52,7 +52,8 @@ source/cell positions belong to [[file:../C307/index.org][the source-position ca
 :END:
 
 Allowed paths: src/mode.rs, src/document.rs and generic projection/source
-position modules, src/tui.rs, src/tui/buffer.rs, src/tui/navigation.rs,
+position modules, src/tui.rs, [[file-rev:fa4587c:src/tui/document_view.rs][the document-view aggregate]] and its child modules,
+src/tui/buffer.rs, src/tui/navigation.rs,
 src/tui/async_open.rs and extracted worker infrastructure, the shared
 window/companion interfaces, src/cli.rs, focused tests, README.md, AGENTS.md,
 routed context docs, the window plan, this card and lane files.

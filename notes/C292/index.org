@@ -30,7 +30,8 @@ revision =aaa95a4=; its task notes record evidence and reproduction limits.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/tui.rs, src/render/code.rs, shared cache/worker interfaces if needed, focused
+Allowed paths: src/tui.rs, active-worker/cache fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+src/render/code.rs, shared cache/worker interfaces if needed, focused
 allocation/drawing tests and routed background/drawing documentation.
 
 Gate: Measure many-block documents with sparse outstanding workers before prioritizing an

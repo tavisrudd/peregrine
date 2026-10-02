@@ -36,7 +36,8 @@ link-hit capability and named command dispatch.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-Allowed paths: src/tui.rs, src/tui/source_view.rs, src/tui/buffer.rs,
+Allowed paths: src/tui.rs, hovered-link fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+src/tui/source_view.rs, src/tui/buffer.rs,
 shared link activation/resolution helpers and focused tests; affected README
 and routed drawing/navigation/source documentation.
 

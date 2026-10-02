@@ -47,8 +47,9 @@ evidence before closing any historical case.
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-- Allowed paths: =prepare_viewport_preview=, =staged_fold_change=,
-  =select_line_for_stage= in =src/tui.rs=, =scripts/frame_check.py=,
+- Allowed paths: =prepare_viewport_preview= and =staged_fold_change= in
+  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], =select_line_for_stage= in =src/tui.rs=,
+  =scripts/frame_check.py=,
   tests.
 - Gate: no staged change draws an intermediate frame in the old layout;
   the preview and the final view agree near the end of the buffer; the
