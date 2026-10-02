@@ -169,8 +169,8 @@ sequence current and run c validation before card/lane commits. Results and
 completed-work history belong on task cards and in the archive.
 
 Fresh sessions read the lane, this plan, the selected card and its routed
-context. Begin measurement readiness with =go C294=; use =go C302= for the
-core stream after that prerequisite is verified. Bare =go= resumes the lane's
+context. Use the first eligible card in the forward order for the core stream;
+inspect the assigned evidence stream before selecting a bounded fix. Bare =go= resumes the lane's
 active work rather than selecting a stream from this table. Inspect live card
 status and branch routing before dispatch. Preserve the requested C245 fix
 and the existing C278 branch work without inferring completion from this plan.
@@ -224,6 +224,9 @@ their explicit predecessor gates.
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
 - [[file:../C245/index.org][C245]] — Requested bounded escaped-pipe fix; proves the C173 case.
+- [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
+- [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
+- [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
 - [[file:../C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:../C80/index.org][C80]] — Silent link failures.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
