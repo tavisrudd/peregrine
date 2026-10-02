@@ -70,6 +70,29 @@ Move existing burst/typeahead/replay helpers without changing deferred-event
 ownership, latest resize semantics, visibility wait queues or consumed events.
 Exercise C109 event-order regressions and warm allocation checks.
 
+Read-only preparation at =b296ac5= proposes an =input_orchestration.rs= child
+for the unchanged typeahead/filter/refresh predicates, page/wheel ramps,
+burst collection/tails and active-mode/focus helpers. Keep the existing resize
+replay guard and ready-drain implementation in
+[[file-rev:b296ac5:src/tui/resize_events.rs][resize_events]]. Keep parent aliases so sibling imports and tests retain
+their paths; expose moved functions, types, methods and necessary fields only
+to the existing parent scope. This is a proposal, not a completed predecessor
+or an implementation result.
+
+Preserve the loop's exact sequence: waiting command, eligible held FIFO pop,
+active-view fitting, input-prioritized stage completion/adoption, existing
+startup/open/preview collection and frame holds, then input acquisition.
+Ignored releases and quit handling precede the size check; a synthesized
+resize keeps its replay input, updates screen geometry and then reaches held
+input classification. Keep the FIFO cap, latest-resize behavior and occupied
+deferred-slot coalescer guard. Do not move live queues or wrap/reorder loop
+blocks.
+
+Inspect the existing [[file-rev:b296ac5:src/tui/resize_events.rs][resize/replay order and zero-allocation regressions]],
+[[file-rev:b296ac5:src/tui/frame_focus.rs][focus/keymap regressions]],
+[[file-rev:b296ac5:src/tui/alloc_regression.rs][movement/draw/timing allocation regressions]] and
+[[file-rev:b296ac5:src/tui.rs][typeahead, page/wheel and sequential-burst tests]].
+
 * TODO Preparation and dispatch extraction
 :PROPERTIES:
 :ID: org:01a0fe76-6d3c-7ff0-95a5-058d64759fb5
@@ -80,3 +103,22 @@ Move coherent loading/staging and session dispatch helper groups separately.
 Keep detached threads/channels and permit context as today; worker cancellation
 improvements remain C106/C291 and generic publication remains C296. Preserve
 Preview follow-run, pending acceptance, mode toggle and cleanup behavior.
+
+Read-only preparation proposes a =preparation.rs= child for unchanged
+=spawn_view_update=, =stage_view_change=, =run_search_stage=,
+=fit_shown_document= and =fit_active_view=; a =visibility_dispatch.rs= child
+can group depth/cycle/visibility/waiting-command dispatch and palette events.
+[[file-rev:b296ac5:src/tui.rs][The existing free-helper implementations]] are the inspected baseline;
+reconfirm boundaries after the document-view predecessor is integrated.
+Keep narrowing's general helper in the parent when that avoids a larger move.
+The C303 draft has no free-helper overlap with this proposal.
+
+Keep ScreenSize, FoldLanding and CycleAt in their present parent scope when
+needed. Preserve worker names, signatures, errors, mpsc receiver payloads,
+Navigation stage fields, preview/fold fields, frame holds and cancellation.
+No WorkerJob replacement, new protocol or broader visibility belongs here.
+
+Leave file/link I/O, startup/run_interactive and fatal cleanup, inline pending
+visit/source/preview collection, mode toggles, worker publication/cancellation,
+screen policy and owner changes to their existing modules and later cards.
+This bounded proposal is preparation only; the predecessor gate still applies.
