@@ -2474,8 +2474,17 @@
       "last": 286,
       "purpose": "Decode byte-encoded definition snippets",
       "sequence": 275
+    },
+    {
+      "count": 1,
+      "first": 287,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 287,
+      "purpose": "Bound malformed Org block lookahead",
+      "sequence": 276
     }
   ],
-  "next_id": 287,
+  "next_id": 288,
   "schema": "codex-task-id-allocations-v1"
 }
