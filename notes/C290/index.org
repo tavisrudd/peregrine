@@ -47,4 +47,3 @@ representation ownership; coordinate a common representation without widening th
 :ID: org:01a0fd0a-09b0-7dc2-be58-359f8b42d609
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
-

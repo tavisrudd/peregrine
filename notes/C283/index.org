@@ -42,4 +42,3 @@ and non-ignored files; keep ordinary definitions. File-type inclusion remains in
 :ID: org:01a0fd0a-003a-78bc-8503-aee42bd98a31
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
-

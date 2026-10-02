@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C281
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C280 reviewed queue audit: completed C211 review still has twelve open findings without complete remediation ownership
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,12 @@ Agent: gpt-6.1-sol-medium
 Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 Model: gpt-6.1-sol
 Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 07:39]
+  Note: 9908082 revalidates all twelve C211 findings; R11 closed, C282–C292 own residual work
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C281 — Reconcile open performance and bug review findings
 #+date: 2026-10-01
@@ -82,3 +88,5 @@ proven
 closed; the other findings have focused owners, with partial overlaps and
 reproduction limits recorded individually. Workspace tests, format and clippy
 passed; Org validation passed. No runtime changes were made.
+
+Full report: [[file-rev:9908082:notes/C281/report--finding-reconciliation-2026-10-02.org][finding reconciliation]].

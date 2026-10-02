@@ -43,4 +43,3 @@ interleaved arrays with bounded work and a retained comparison.
 :ID: org:01a0fd0a-0869-721e-821b-4e9ca9a5c4c9
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
-

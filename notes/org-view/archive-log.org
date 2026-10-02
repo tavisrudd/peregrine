@@ -192,6 +192,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 22:03] [[file:../C20/index.org][C20]] — daf63f8 extracts document outline adapters; 1e2fabc shares Rust syntax faces across tree and M-t, with code, frame and performance checks.
 - [2026-10-01 Thu 22:33] [[file:../C24/index.org][C24]] — cdd959c adds M-r fundamental/standard mode round trips and retained companion state
 - [2026-10-01 Thu 22:55] [[file:../C279/index.org][C279]] — f705b42 focuses the tree on the first t when only one pane fits
+- [2026-10-02 Fri 07:39] [[file:../C281/index.org][C281]] — 9908082 revalidates all twelve C211 findings; R11 closed, C282–C292 own residual work
 * meta
 :PROPERTIES:
 :LANE:     org-view

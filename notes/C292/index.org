@@ -45,4 +45,3 @@ visible-first whole-block colouring ownership; this card owns metadata polling o
 :ID: org:01a0fd0a-0cc1-783b-9ad6-563336fa34e9
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
-

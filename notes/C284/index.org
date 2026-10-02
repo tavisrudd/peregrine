@@ -43,4 +43,3 @@ resolver. Retain safe display labels.
 :ID: org:01a0fd0a-01d9-7b06-b322-ea9836d9056a
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
-
