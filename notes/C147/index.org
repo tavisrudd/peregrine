@@ -30,9 +30,17 @@ Left over from the C32 report:
 - Code inside a Markdown link label, such as =[`$x$`](url)=, is not marked
   literal.
 
-Escaped table pipe implementation belongs to [[file:notes/C245/index.org][C245]],
+Escaped table pipe implementation belongs to [[file:../C245/index.org][C245]],
 including the C173 code-span case. This card retains literal spans in heading,
 header/tree and link labels; test their common source-range representation.
+
+The retained C245 candidate reproduces =[a\|b](https://example.invalid/label)=
+in a two-column Markdown table: both plain and pretty print lose the label's
+escape protection and produce an extra column at width 54. The label case
+belongs here. Commands, fixtures and outputs are preserved at
+=~/.cache/org-view/c245-gate/residual-links.json= and =residual-label.md=.
+[[file:../C312/index.org][Destination object boundaries]] own the distinct pipe inside the target;
+coordinate the common projection/literal representation before editing.
 
 * Scope and gate
 :PROPERTIES:

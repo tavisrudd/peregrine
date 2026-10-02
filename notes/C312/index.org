@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C312
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C245 retained candidate reproduces escaped pipe inside link destination splitting the projected link into an extra table column; distinct from C147 literal labels
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fed0-22e4-7868-bf83-7d8f8efb8937
+:ADDED: [2026-10-02 Fri 15:50]
+:END:
+#+title: C312 — Protect Markdown table link destinations from cell splitting
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fed0-22e3-7497-99f8-ae5e84e20cb7
+:ADDED: [2026-10-02 Fri 15:50]
+:END:
+
+The retained [[file:../C245/index.org][escaped-pipe fix]] candidate still breaks a two-column Markdown table
+when a link destination contains an escaped pipe:
+
+#+begin_example
+| Link | Meaning |
+| --- | --- |
+| [jump](https://example.invalid/a\|b) | destination |
+#+end_example
+
+The projected target contains a bare pipe, and the generic table splitter
+interprets it as a cell boundary inside the link object. Both =--print --plain=
+and =--print --pretty= at width 54 produce an extra column. No browser was
+opened. The retained candidate is =org-view-8885fc8b7e7f-dirty-af809423=;
+fixtures, commands and both outputs are preserved at
+=~/.cache/org-view/c245-gate/residual-links.json= and
+=residual-destination.md= in that directory.
+
+[[file:../C147/index.org][Literal labels]] own the separate =[a\|b](https://example.invalid/label)= case.
+This card owns preserving the destination's structural boundaries and exact
+link target while splitting table cells. Read the render, navigation, drawing,
+measurement and UI-testing contexts, the global architecture constraints and
+performance rules before implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fed0-22e2-70f9-8f5a-fa5361194634
+:ADDED: [2026-10-02 Fri 15:50]
+:END:
+
+Allowed paths: Markdown projection and shared table/literal/link-object
+plumbing in src/document.rs and src/render/, focused tests, the Markdown
+literals example, affected context documentation and this card. Coordinate
+with C147 before changing common literal representation. Extend the shared
+interface rather than introducing a Markdown-only table renderer.
+
+Gate: escaped pipes in link destinations remain inside one cell, the table
+retains two columns at desktop and phone widths, and activation delivers the
+parser's exact normalized destination. Check source rows, wrapped hit regions,
+plain/pretty policy and neighboring links, plus an Org-link parity regression.
+Do not treat an entire row as literal or erase destination characters to avoid
+splitting. Retain a control before editing, provide allocation and interleaved
+performance/output evidence, run the required workspace checks and inspect
+real-terminal screens and screenshots at both sizes with logging opener stubs.
+
+* TODO Link object boundaries
+:PROPERTIES:
+:ID: org:01a0fed0-22e1-7d3c-b539-b2dd239d7f7e
+:ADDED: [2026-10-02 Fri 15:50]
+:END:
+
+Trace projected link ranges through shared cell splitting. Add a failing
+regression for the preserved fixture and repair the structural boundary once
+in the shared path, preserving literal policy and exact targets.
