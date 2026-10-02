@@ -1,0 +1,265 @@
+#+title: Query integration risks and maintenance costs
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a0fd94-f072-7d95-986c-e47a56a32fd5
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Do not merge the branch unchanged. Preserve its query evaluator and tests,
+but reconcile the navigation changes, consolidate view-state preservation,
+and repair the reproduced refresh regression before integration. Put generic
+source mapping below the query feature. Review the later parallel-indexing
+optimization separately from the native query implementation.
+
+Reviewed source: branch tip =9ca0b8d= against main =27c95fc=. Main may advance;
+repeat the merge dry run against the integration target before landing.
+This is a review, not a merge or a claim that an integrated candidate passes.
+
+* Immediate integration risks
+:PROPERTIES:
+:ID: org:01a0fd94-f072-7168-a708-f9e6f5647a66
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+** Refresh state loss
+:PROPERTIES:
+:ID: org:01a0fd94-f071-7cd9-9f76-84a8a6310d1f
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P1. In [[file-rev:9ca0b8d:src/tui/query_refresh.rs][State::capture and State::prepare]],
+only tree focus and visibility survive. Preparation creates a new companion
+without its preview return origin. [[file-rev:9ca0b8d:src/tui/window.rs][companion_finish]]
+uses that origin to restore the prior point on Cancel and to record an
+accepted jump. A refresh while the companion is open can lose those semantics.
+Tree narrowing and preview bookkeeping also are not captured; these additional
+losses follow from the code but were not separately reproduced in this review.
+
+A temporary regression initialized a shown tree with a nonempty origin,
+called State::capture followed by State::prepare on the same evaluated
+document, and asserted that the prepared companion retained its origin.
+The test compiled and failed with "refresh discarded the tree preview return
+origin". No asynchronous race or changed content was needed to reproduce it.
+The same prepare method is used by live refresh. The temporary source edit
+was removed; production sources match the reviewed revision.
+
+Evidence: =~/.cache/org-view/c278-review-companion-origin.log= and
+=~/.cache/org-view/c278-review-companion-origin.patch=.
+
+Before merge, use one shared state-preservation contract for document
+replacement and reflow. Add a lasting regression through refresh publication,
+covering preview cancellation, acceptance, tree narrowing and window zoom.
+Fixing only one missing field leaves the repeated-state-list problem below.
+
+** Navigation conflicts
+:PROPERTIES:
+:ID: org:01a0fd94-f070-7c43-bc5b-62c041b711f9
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P1. Main extracts document outline adapters into
+[[file-rev:27c95fc:src/tui/document_outline.rs][document_outline]] and adds the
+[[file-rev:27c95fc:src/tui/navigation.rs][fundamental-mode toggle and retained mode views]].
+The branch changes mode loading to evaluate queries in workers and introduces
+source-aware mode-switch landing. These changes overlap semantically as well
+as textually.
+
+The src/tui.rs conflict spans helpers already moved into the new module.
+Taking the branch side wholesale would reintroduce those implementations.
+The navigation conflict crosses prepare_major_mode, ModeToggle versus
+ModeSwitch return behavior, and their tests. Taking main wholesale would omit
+query evaluation and included-source landing. Preserve the extracted helpers
+and retained-view behavior while adapting the existing loading path to query
+preparation. Exercise both mode-toggle and include-location regressions.
+
+Main also contains the narrow-screen tree-focus fix and the resize input replay
+fix. Existing branch tests cannot establish that those newer behaviors survive
+integration; rerun the combined workspace suite and real-terminal scenarios.
+
+** Card and allocation collisions
+:PROPERTIES:
+:ID: org:01a0fd94-f070-71e4-a030-11c807909398
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P1. Branch C279 is stdin producer integration; main C279 is the
+completed narrow-screen tree-focus fix. Branch C280 is parallel indexing;
+main C280 is a completed queue audit. These are different card identities,
+with different Org heading IDs and allocation receipts.
+
+Do not merge either card over its main counterpart. Remap the branch tasks
+through the allocator, update their references and closeout records, and keep
+the producer implementation in agentic-workflow. Preserve the main allocation
+high-water mark and existing reservations; do not resolve the ledger by taking
+the older branch version. Do not silently claim the main C280 covers Rayon.
+
+The merge-tree dry run reports conflicts in drawing-and-input context,
+C278/C279/C280 cards, the allocation ledger, the archive, src/tui.rs and
+src/tui/navigation.rs. C278's card conflict is the routing copy added on main;
+retain that integration note when reconciling the branch's evidence.
+Receipt: =~/.cache/org-view/c278-review-merge.txt=.
+
+* Maintenance and architectural clarity
+:PROPERTIES:
+:ID: org:01a0fd94-f06f-7337-91db-6c62b042e92b
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+** Repeated view replacement
+:PROPERTIES:
+:ID: org:01a0fd94-f06e-7a1e-8cbd-6883dfdb9608
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P1 before integration. QueryRefresh owns its own whole-App
+capture, validation, preparation and publication path. Existing
+[[file-rev:9ca0b8d:src/tui.rs][spawn_view_update and App::adopt_stage]]
+already implement document reflow and state transfer. Query refresh supplies
+a different state list and assigns the new App directly.
+
+Every new window or buffer field therefore requires an audit of several
+replacement paths. The reproduced companion-origin loss demonstrates the
+cost today. More windows, indirect buffers, zoom, preview and cursor behavior
+would enlarge those lists and the interaction-test matrix.
+
+Keep query evaluation responsible for producing a document snapshot and its
+source mapping. Have the shared document/window preparation path consume that
+result and own state transfer and publication. Separate the need to reevaluate
+sources from the ordinary need to prepare rows for changed geometry. This can
+be a focused boundary correction; it does not require implementing the entire
+planned session/frame/window/buffer model first.
+
+** Source-map ownership
+:PROPERTIES:
+:ID: org:01a0fd94-f06d-75de-b732-bff384596dd8
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P2 architectural correction before broadening generated buffers.
+[[file-rev:9ca0b8d:src/query.rs][Source, Origins and Run]] provide generic source
+identity, slicing, reverse mapping and position rebasing. Yet
+[[file-rev:9ca0b8d:src/document.rs][OutlineDocument]] stores crate::query::Origins,
+and navigation and editor handoff depend on query-owned mapping types.
+The generic document layer therefore depends on a particular feature for
+one of its basic projection capabilities.
+
+Move source snapshots and origin mapping to a generic document/projection or
+source-position module. The query evaluator should create that mapping; it
+should not own the mapping contract. Keep one resolver for editor handoff,
+links, marks and refresh. Preserve the explicit distinction between a position
+in included text and the host buffer operation. New generated buffers should
+be able to use these APIs without importing the query evaluator.
+
+** Refresh ownership and invalidation
+:PROPERTIES:
+:ID: org:01a0fd94-f06c-73ae-acdc-13b1d380b2e4
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P2 ongoing cost. QueryRefresh is an event-loop coordinator for the
+active buffer, with separate evaluation and geometry jobs and an explicit
+Target/State validity check. Capturing frame and window IDs is useful, and
+I/O stays off the redraw path. The current coordinator nevertheless targets
+the whole App and resets when the active buffer changes.
+
+The planned multiple-window model will need buffer-owned query snapshots
+and dependency tracking, plus per-window geometry publication. Keep that
+ownership split explicit now so splits do not require copying this coordinator
+for each pane. Shared reflow should own geometry validity; query invalidation
+should own only source validity.
+
+Unchanged project checks still stat sources and invoke rg to compare scope
+membership every two seconds. Bounds limit the work but do not make it free.
+Each changed result rebuilds the snapshot rather than updating an incremental
+index. Accept this as an initial bounded policy with measured workload limits;
+avoid describing it as a reusable incremental document engine.
+
+** Public query and packet contracts
+:PROPERTIES:
+:ID: org:01a0fd94-f06b-7ef3-b2e5-aa237659db0e
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P2 integration and future support cost. The data language, sort
+semantics, discovery rules, budgets and include behavior become documented
+user-facing behavior. Its bounded, non-executable syntax is a useful limit.
+Keep scheduling policy in c rather than adding readiness or dependency logic
+to the evaluator as C128 lands.
+
+The README group example sorts CARD_PRIORITY as a number, while the accepted
+agentic-workflow C128 proposal uses A/B/C. Numeric ordering deliberately rejects
+those values in [[file-rev:9ca0b8d:src/query/parse.rs][Spec::order]]. Use text
+ordering for that example, and leave default-priority/readiness semantics to
+c. This is a concrete integration mismatch, not a reason to teach ov about c.
+
+The stdin sidecar identifies one containing document; it does not map rewritten
+packet ranges. The producer must supply correct identity and omit ambiguous
+queries from combined context. Until that producer work lands, ordinary c
+packets with dynamic blocks still lack the context needed to evaluate them.
+Do not promise complete multi-document packet source positions from this
+minimal contract.
+
+** Parallel indexing scope
+:PROPERTIES:
+:ID: org:01a0fd94-f06a-7483-96e3-1f0c9d2842f5
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Priority: P2 optional integration scope. Commits after the native query closeout
+add Rayon and a persistent pool of up to four threads through WorkerPermit.
+Their separate [[file-rev:9ca0b8d:notes/C280/index.org][measurement receipt]] records
+lower representative load latency, about nine percent more CPU instructions in
+the four-core experiment, and little change in displayed phone or refresh
+latency. Query-free behavior was separately compared on that branch.
+
+This is a measured optimization with cancellation/context tests, not an
+unbounded thread-per-file implementation. It nevertheless introduces another
+executor, a dependency, batch thresholds and serial/parallel equivalence to
+maintain. Keep it independently reviewable and remap its colliding card.
+Native queries can be integrated at =847b638= without requiring this change.
+Existing measurements do not establish the cost on the reconciled main tree.
+
+* Parts to preserve
+:PROPERTIES:
+:ID: org:01a0fd94-f069-7f21-a5d3-039df7d1591b
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+The mode capabilities answer structural questions and the common evaluator
+owns behavior. Tables and lists use one result model and typed Org serialization.
+Includes have explicit bounds and source-aware links. Snapshot errors differ
+from empty results; stale refresh preserves the last good view. Worker permits,
+cancellation checks and frame/window validity checks are substantial groundwork.
+These choices make focused integration preferable to another implementation.
+
+* Integration gate
+:PROPERTIES:
+:ID: org:01a0fd94-f068-77ce-9f2d-b22fdd874121
+:ADDED: [2026-10-02 Fri 10:06]
+:END:
+
+Reconcile card identities and preserve main's ledger and routing. Keep main's
+outline extraction and mode-toggle behavior. Correct shared state transfer and
+promote the source map to a generic layer. Verify the packet-producer boundary,
+and decide explicitly whether parallel indexing joins this integration.
+
+Run formatting, guarded workspace tests and clippy against the resolved
+candidate. Check refresh while tree preview, narrowing, zoom, mode toggle and
+resize are in use, including Cancel/back and phone layout. Compare the resolved
+candidate against a retained current-main release using the repository's
+performance recipe; do not substitute the old branch-control measurements.
+
+The clean branch already passed its full workspace checks during this session.
+The additional targeted review test exposed a missing state-preservation case.
+No integrated build was attempted: merge-tree produced unresolved conflicts.
+No production fix, merge, push, allocation or unrelated task transition was
+performed during this review.
+
+
+Review-note validation against main =27c95fc=: formatting, guarded workspace
+tests and guarded workspace clippy with warnings denied pass. Logs are
+=~/.cache/org-view/c278-review-main-fmt.log=,
+=~/.cache/org-view/c278-review-main-test.log= and
+=~/.cache/org-view/c278-review-main-clippy.log=. Card validation and whitespace
+checks pass. These verify the review-note commit, not a merged query candidate.

@@ -288,3 +288,16 @@ Load detection is a conservative marker hint. The host budget is checked before
 structural filtering, so a document above 4 MiB containing only a literal native
 query example is rejected. Moving that check behind actual-block detection is
 a follow-up; ordinary loads without the marker keep their existing path.
+
+
+* Integration review
+:PROPERTIES:
+:ID: org:01a0fd95-d519-767d-874c-81fab08d8935
+:ADDED: [2026-10-02 Fri 10:07]
+:END:
+
+[[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][The integration review]] records a reproduced refresh state-loss regression,
+semantic conflicts with main navigation, colliding branch card IDs, and the
+maintenance cost of query-owned source maps and a separate App replacement
+path. The implementation remains complete on its branch; integration needs
+the recorded corrections and validation. No other task was selected.
