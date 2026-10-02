@@ -10,7 +10,7 @@
 :ID:       org:01a0ebbe-7379-73e3-80c8-81e946e48d64
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
-#+title: C24 — Raw and pretty views
+#+title: C24 — Fundamental-mode toggle
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,25 +20,27 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one backlog item from [[file-rev:4172609:docs/backlog.org][the backlog]].
+[[file:../C98/index.org][C98]] supplies explicit major modes, and =fundamental-mode= already
+shows raw source. Explicit switching back to =org-mode= and =rust-mode=
+already works; the user confirmed both. This card adds the =M-r= shortcut
+to toggle between fundamental and the buffer's standard mode.
 
-Pretty view is the default for every format that has one, including Org,
-Markdown and TeX. Raw view keeps the original source layout with syntax
-highlighting. =M-r= toggles the current buffer between the two, keeping its
-source position and viewport as closely as the mapping allows. A short blue
-mode indicator sits at the far right of the modeline, for example =Org= and
-=Org[raw]=. The indicator face and the binding are configurable through the
-face and keymap systems.
+=M-r= switches the current buffer between =fundamental-mode= and its standard
+mode (=org-mode=, =rust-mode=, or the mode chosen by the loader). Resolve the
+standard mode through [[file-rev:9576b5c:src/mode.rs][the mode loader]], keeping file type rules there.
+Generic navigation delegates to mode capabilities. Preserve source position,
+column, viewport, buffer identity and companion state through both directions.
+The shortcut uses the existing mode-switch path, including worker-backed
+source mode preparation and adoption.
 
-Since 2026-09-29 the major mode is explicit (C98) and can be switched with
-=M-x=: =org-mode= to =text-mode= or =fundamental-mode= shows the raw file.
-Raw view is =fundamental-mode= (user decision): =M-r= toggles between the
-file's own mode and =fundamental-mode=, instead of a separate view
-mechanism; the modeline indicator is the mode name. Starts after C98.
+The modeline already identifies the major mode. Keep that shared indicator
+and its configurable face rather than introducing separate raw/pretty state.
+The user narrowed this card to the toggle; the textual TeX survey is outside
+its scope.
 
-This card also investigates a readable textual TeX rendering path, including
-Pandoc, without terminal image output. Position mapping between views
-depends on the source-position model in [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]].
+Read [[file-rev:9576b5c:docs/context/navigation-and-pickers.org][navigation and pickers]],
+[[file-rev:9576b5c:docs/context/source-view.org][source views]], and
+[[file-rev:9576b5c:docs/context/drawing-and-input.org][drawing and input]].
 
 * Scope and gate
 :PROPERTIES:
@@ -46,36 +48,27 @@ depends on the source-position model in [[file-rev:4172609:docs/window-and-posit
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: view mode state in [[file-rev:4172609:src/tui.rs][tui.rs]], the binding in [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], the modeline and faces in [[file-rev:4172609:src/tui/faces.rs][faces.rs]], TeX rendering in [[file-rev:4172609:src/latex.rs][latex.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]], =HELP= and [[file-rev:4172609:docs/window-and-position-plan-2026-09-28.org][the window and position plan]]). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
-- Depends on [[file-rev:395ce56:notes/C22/index.org][C22 Buffer-local fill column]] for the per-buffer settings store.
-- Gate: every task below is =DONE=, and each has:
-  - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
-    =tmux capture-pane= screen quoted under the task at 100 and at 54
-    columns;
-  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
-    input or drawing.
-- The checks below pass. Close with =c set C24 done --note ...= naming the
-  commits.
+Allowed paths: mode switching and loading, shared buffer/navigation state,
+source preparation and adoption, keymaps and command docs, modeline faces,
+their tests and affected user/context/design docs.
+Follow the object-model boundaries from [[file:../C20/index.org][C20]]. Do not add a parallel raw-view
+state machine or extension dispatch outside the loader.
+
+Starts after C20. [[file:../C10/index.org][C10]] and [[file:../C98/index.org][C98]] are done.
+[[file:../C22/index.org][C22]] is not a prerequisite: the toggle changes the existing buffer major
+mode and does not require a fill-column settings store.
+
+The gate is working standard-mode restoration and =M-r= round trips for Org
+and Rust, stable source positions and companion state, and completed tasks
+below. Follow repository code, docs and performance checks; the user owns
+terminal width checks for the current session. Close with
+=c set C24 done --note ...= naming the commits.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
-
-* TODO TeX textual rendering survey
-:PROPERTIES:
-:ID:       org:01a0ebbe-7388-7f12-9227-c892ca84ba97
-:ADDED:    [2026-09-28 Mon 22:58]
-:END:
-
-Compare the current TeX rendering with a Pandoc-based textual path on a
-sample document; record output and timings here and pick one.
 
 * TODO Per-buffer raw and pretty toggle
 :PROPERTIES:
@@ -83,9 +76,10 @@ sample document; record output and timings here and pick one.
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
 
-Add per-buffer raw and pretty view state with =M-r= bound to toggle
-it, preserving source position and viewport. Add a regression test that
-toggling twice returns to the same source line.
+Bind =M-r= to a named command that toggles the buffer major mode between
+fundamental and its standard mode. Add regressions that toggling twice
+returns to the same source position and preserves viewport and companion
+state in Org and Rust buffers, including after visiting another buffer.
 
 * TODO Modeline view indicator
 :PROPERTIES:
@@ -93,6 +87,23 @@ toggling twice returns to the same source line.
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
 
-Show the blue mode indicator at the far right of the modeline, with a
-configurable face. Add a test on ANSI-stripped modeline text at 100 and
-54 columns.
+Use the existing major-mode modeline indicator and configurable face in
+both directions. Verify the active mode name after a completed worker-backed
+transition using ANSI-stripped text; do not add a separate raw indicator.
+
+* DONE TeX textual rendering survey
+:PROPERTIES:
+:ID:       org:01a0ebbe-7388-7f12-9227-c892ca84ba97
+:ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 20:00] \\
+  Out of scope: user requested only the M-r toggle.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Outside this card's narrowed toggle scope. A textual TeX survey needs separate
+work if requested.

@@ -122,7 +122,7 @@ detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.
 
 * TODO Add raw and pretty views with a per-buffer =M-r= toggle
-Carded as [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]].
+Carded as [[file:../notes/C24/index.org][C24 Fundamental-mode toggle]].
 
 * DONE Keep multiline LaTeX spans intact in Org pretty view
 :PROPERTIES:

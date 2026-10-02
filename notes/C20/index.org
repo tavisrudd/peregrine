@@ -20,12 +20,34 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:33ddf3a9-67ab-453d-91a6-a990cd3c1859][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+This card carries the [[id:org:33ddf3a9-67ab-453d-91a6-a990cd3c1859][source syntax faces backlog item]]. Rust outline labels
+need distinct declaration keyword and symbol name faces. The implementation
+must follow the current companion architecture and the production extraction
+plan, rather than adding more outline behavior to =App=.
 
-Source outline tree nodes should get language-appropriate syntax faces, as Org
-tree nodes already have. Start with Rust: distinguish declaration keywords
-such as =enum=, =struct=, =impl=, =const= and =fn= from their symbol names.
-The selected-row face and search-match overlays must stay readable on top.
+The current [[file-rev:9576b5c:src/tui/outline_tree.rs][shared outline controller]] owns movement, tree search, fold
+projection and retained row preparation. Document adapters and outline menu
+formatting still live in [[file-rev:9576b5c:src/tui.rs][tui.rs and App]]; source adapters and menus live in
+[[file-rev:9576b5c:src/tui/source_view.rs][SourceView]]. Buffer outline data includes the real Front Matter entry
+from [[file:../C276/index.org][C276]], shared by tree isearch and =M-t=; its grey italic presentation
+is shared by trees and menus in [[file:../C277/index.org][C277]]. Contents and companion project the same
+buffer folds. The prototype retains companion state with the buffer.
+
+The [[file-rev:9576b5c:docs/window-and-position-plan-2026-09-28.org::decision-companion-ux-prototype][production extraction decision]] requires =App= to know only windows,
+buffers and modes, with no tree knowledge. An outline companion has its own
+buffer, window and mode; it gets outline data through the contents buffer's
+capabilities. Its contents window owns the companion relationship. Selection
+preview and focus synchronization belong above the contents buffer. Follow
+[[file-rev:9576b5c:docs/window-and-position-plan-2026-09-28.org::decision-companion-panel-visibility][the visibility and history decision]] when moving prototype state: each
+window retains its visibility, buffer history restores it with point and
+viewport, and a new view starts from the buffer's remembered visibility.
+Folds remain buffer-owned; zoom and viewport remain window-owned. Keep
+=FrameId= explicit in the session → frames → windows → buffers model.
+
+Read [[file-rev:9576b5c:docs/context/drawing-and-input.org][drawing and input]],
+[[file-rev:9576b5c:docs/context/navigation-and-pickers.org][navigation and pickers]],
+[[file-rev:9576b5c:docs/context/source-view.org][source views]], and
+[[file-rev:9576b5c:docs/context/render.org][rendering]] before implementation.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,29 +55,51 @@ The selected-row face and search-match overlays must stay readable on top.
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: source tree rendering in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and [[file-rev:4172609:src/source_outline.rs][source_outline.rs]], the face tables in [[file-rev:4172609:src/tui/faces.rs][faces.rs]] and =crates/ov-render=, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
-- No dependency on another new card. [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] sets the retirement plan
-  for the ANSI source-row path; follow whatever render path it leaves as
-  the target.
-- Gate: every task below is =DONE=, and each has:
-  - a regression test;
-  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
-    =tmux capture-pane= screen quoted under the task at 100 and at 54
-    columns;
-  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
-    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
-    input or drawing.
-- The checks below pass. Close with =c set C20 done --note ...= naming the
-  commits.
+Allowed paths: outline data and companion adapters in
+[[file-rev:9576b5c:src/tui.rs][tui.rs]], [[file-rev:9576b5c:src/tui/outline_tree.rs][outline_tree.rs]],
+[[file-rev:9576b5c:src/tui/source_view.rs][source_view.rs]],
+[[file-rev:9576b5c:src/source_outline.rs][source_outline.rs]] and its parser modules; shared buffer,
+window, mode and companion interfaces; face and cell composition; their tests
+and affected docs. Keep the extraction focused on the outline companion.
+Independent window operations and unrelated viewer features need their own cards.
+
+[[file:../C10/index.org][C10]] is done; its old feature pause no longer blocks this card.
+The companion UX branch settles behavior; production work must satisfy the
+extraction boundary before the prototype can ship.
+
+The gate is completed tasks below, with regression coverage for shared
+outline data, companion ownership, Rust syntax faces and composed overlays.
+Follow the repository code, docs, interactive and performance requirements;
+the user owns terminal width checks for the current session. Record evidence
+under each task and update the design plan as extraction steps land.
+Close with =c set C20 done --note ...= naming the commits.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
+
+* TODO Outline companion extraction
+:PROPERTIES:
+:ID: org:01a0fa8d-d1bb-782f-8ca0-a7cadfe40b7a
+:ADDED: [2026-10-01 Thu 19:59]
+:END:
+
+Move document outline data construction, label presentation, menu adapters
+and tree command handling out of =tui.rs= and =App= into outline and mode
+modules. Retain one generic implementation for movement, search, drawing,
+preview and focus behavior. Modes answer small questions about their text;
+they do not implement separate viewer behavior.
+
+Establish the companion's buffer, window and mode boundary through shared
+capabilities, preserving the contents window relationship, frame-local focus,
+buffer folds and window-local visibility/history. =App= must not dispatch
+on trees. Keep cached outline data buffer-owned and retained styled rows
+keyed by outline, width and theme generations. Test restoration, same-buffer
+menus, other-buffer preview suspension and shared folds across document and
+source adapters. Do not copy the prototype's buffer-owned visibility into
+independent windows.
 
 * TODO Rust tree node faces
 :PROPERTIES:
@@ -63,9 +107,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Split Rust outline node text into keyword and name spans and color them
-with syntax faces. Add a regression test that an =impl= and a =fn= node
-carry distinct keyword and name faces.
+Have the source mode supply typed keyword and name spans as outline metadata;
+the shared presentation consumes them for tree and =M-t= labels. Do not infer
+language or split formatted labels in generic painting code. Use theme faces.
+Add a regression test that an =impl= and a =fn= node carry distinct keyword
+and name faces.
 
 * TODO Selection and search overlays
 :PROPERTIES:
@@ -74,4 +120,6 @@ carry distinct keyword and name faces.
 :END:
 
 Check that the selected-row face and search-match overlays compose over
-the new faces, and add a test for a search match inside a colored node.
+the new faces in both tree and =M-t=, and add a test for a search match
+inside a colored node. Preserve Front Matter italics, inactive dimming and
+companion focus cues through shared composition.
