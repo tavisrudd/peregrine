@@ -2573,8 +2573,17 @@
       "last": 297,
       "purpose": "Open multiple CLI files as ordered buffers",
       "sequence": 286
+    },
+    {
+      "count": 1,
+      "first": 298,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 298,
+      "purpose": "Deploy committed main explicitly",
+      "sequence": 287
     }
   ],
-  "next_id": 298,
+  "next_id": 299,
   "schema": "codex-task-id-allocations-v1"
 }
