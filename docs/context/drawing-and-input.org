@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -156,6 +156,10 @@ to anything that adds a per-row or per-frame loop.
   unwrapped columns and continuation flags; syntax and geometry caches remain
   separate. Pickers move their
   selection with =search_ui::SearchSelection= (step, wrap, page keys, wheel, click).
+- =src/tui/document_outline.rs=: document outline data construction, parent and
+  preamble entries, retained tree label adapters, heading path presentation and
+  document companion commands. The current document view implements the shared
+  companion capabilities here; buffer/window ownership extraction remains open.
 - =src/tui/outline_tree.rs=: =OutlineTree= owns selection, display start,
   recentring and click timing for document and source trees. =TreeWindow=
   implements the shared movement traits once; =TreeEntries= supplies levels,
@@ -282,7 +286,7 @@ to anything that adds a per-row or per-frame loop.
 - A heading title shown as a label (breadcrumb, heading search and hover
   path, mark picker context, document title) is the display form from
   =plain_title_text= in =src/render.rs=, computed once per outline build
-  (=outline_items=) and never per frame: links show their label and emphasis
+  (=document_outline::outline_items=) and never per frame: links show their label and emphasis
   markers follow the view. =--tree --plain= keeps link syntax.
 - The terminal's size, not the loop's cached =screen=, is the truth.
   crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as

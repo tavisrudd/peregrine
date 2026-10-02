@@ -69,7 +69,8 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- Document buffers add a preamble entry to their outline data before headings
+- =src/tui/document_outline.rs= constructs document outline data and its tree
+  label adapters. Document buffers add a preamble entry to their outline data before headings
   through the shared =PreambleEntry= interface. The entry has a source offset
   of zero and a mode-supplied label. Tree isearch and =M-t= share that data;
   the contents render still has no synthetic heading. Heading parents are

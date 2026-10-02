@@ -786,7 +786,10 @@ instead of creating an invisible new pane.
    buffers retain their tree controller while hidden, separately from
    contents interaction modes. Full buffer/window separation remains open
    for window operations; point, contents display start, zoom and render
-   output still live in =App= and =SourceView=.
+   output still live in =App= and =SourceView=. [[file:../notes/C20/index.org][C20]] extracts document
+   outline construction, label presentation and companion adapters into
+   =document_outline.rs=; this module boundary preserves the prototype owners.
+   The production buffer/window/mode owner split remains future work.
 3. Add a rectangle-aware leaf renderer. It emits header/body/modeline rows
    clipped to its rectangle. Frame composition reserves that frame's
    minibuffer first, then renders its split tree. Its presenter diffs the

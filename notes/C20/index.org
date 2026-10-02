@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C20
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Color source tree nodes by language syntax
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6b5a-7a05-aa06-c8dfc38705b4
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 21:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C20 — Syntax colors for source tree nodes
 #+date: 2026-09-28
@@ -27,7 +34,8 @@ plan, rather than adding more outline behavior to =App=.
 
 The current [[file-rev:9576b5c:src/tui/outline_tree.rs][shared outline controller]] owns movement, tree search, fold
 projection and retained row preparation. Document adapters and outline menu
-formatting still live in [[file-rev:9576b5c:src/tui.rs][tui.rs and App]]; source adapters and menus live in
+formatting live in =src/tui/document_outline.rs=; =App= still retains their
+prototype state. Source adapters and menus live in
 [[file-rev:9576b5c:src/tui/source_view.rs][SourceView]]. Buffer outline data includes the real Front Matter entry
 from [[file:../C276/index.org][C276]], shared by tree isearch and =M-t=; its grey italic presentation
 is shared by trees and menus in [[file:../C277/index.org][C277]]. Contents and companion project the same
@@ -68,7 +76,7 @@ The companion UX branch settles behavior; production work must satisfy the
 extraction boundary before the prototype can ship.
 
 The gate is completed tasks below, with regression coverage for shared
-outline data, companion ownership, Rust syntax faces and composed overlays.
+outline data, preserved companion behavior, Rust syntax faces and composed overlays.
 Follow the repository code, docs, interactive and performance requirements;
 the user owns terminal width checks for the current session. Record evidence
 under each task and update the design plan as extraction steps land.
@@ -80,26 +88,68 @@ scripts/guarded-cargo test --workspace
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Outline companion extraction
+* DONE Outline module extraction
 :PROPERTIES:
 :ID: org:01a0fa8d-d1bb-782f-8ca0-a7cadfe40b7a
 :ADDED: [2026-10-01 Thu 19:59]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 21:40] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 21:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 Move document outline data construction, label presentation, menu adapters
-and tree command handling out of =tui.rs= and =App= into outline and mode
-modules. Retain one generic implementation for movement, search, drawing,
+and tree command handling out of =tui.rs= into a document outline module.
+Keep the current =App= capability adapter until the future owner split. Retain one generic implementation for movement, search, drawing,
 preview and focus behavior. Modes answer small questions about their text;
 they do not implement separate viewer behavior.
+
+Preserve restoration, same-buffer menus, other-buffer preview suspension and
+shared folds through the existing adapters. Keep retained styled row cache
+invalidation unchanged. User scope decision: module extraction and colors
+land now; the production ownership split remains future work below.
+
+Fermi estimate: a module move removes no runtime events and adds none. It
+should leave allocation counts, output and interactive behavior unchanged.
+
+The document outline module now owns construction, preamble/parent data,
+retained label adapters, menu path formatting and document tree handlers.
+The existing =App= adapter remains explicit, preserving prototype ownership.
+Workspace tests and warning-free clippy pass, including companion restoration,
+preview suspension, fold projection and warm allocation regressions.
+The user owns terminal width checks.
+
+The release control is =01af724075ea= (SHA-256
+=f38768fa75e8fc6bf8e333b273fac755e8f7841805b65d4ff3189d7680a676b5=).
+The candidate is =01af724075ea-dirty-6f4d5422= (SHA-256
+=92a78f366c372a692541b0148380df06a09a7719381ca30b0f0d431c9a90b21e=).
+Both use rustc 1.93.1 and retained release/test builds. Six interleaved rounds
+at one 80-column benchmark geometry, including the A/A null and source scroll
+harness at 80×30, pass output and scroll parity. Instruction ratios stay
+within the measured layout band; warm frame p95 values are unchanged.
+Receipt and replay data: =/home/tavis/.cache/org-view/ab/20261001T214758-c20-extraction/receipt.json=.
+
+* Future ownership split
+:PROPERTIES:
+:ID: org:01a0faee-7937-769f-a94b-65bc89eb6941
+:ADDED: [2026-10-01 Thu 21:45]
+:END:
 
 Establish the companion's buffer, window and mode boundary through shared
 capabilities, preserving the contents window relationship, frame-local focus,
 buffer folds and window-local visibility/history. =App= must not dispatch
-on trees. Keep cached outline data buffer-owned and retained styled rows
-keyed by outline, width and theme generations. Test restoration, same-buffer
-menus, other-buffer preview suspension and shared folds across document and
-source adapters. Do not copy the prototype's buffer-owned visibility into
-independent windows.
+on trees. Keep parsed outline data buffer-owned and retained styled rows
+keyed by outline, width and theme generations. Do not copy the prototype's
+buffer-owned visibility into independent windows. This production split is
+outside the current module extraction and syntax face gate.
 
 * TODO Rust tree node faces
 :PROPERTIES:
