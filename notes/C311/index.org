@@ -93,3 +93,18 @@ preserved link-free Markdown fixture. [[file:../C313/index.org][Replay command c
 the observer's names/recipes; retain the original C311 failing sequence as
 historical evidence. This trace identifies a reduction target, not a proven
 root cause or a fix.
+
+The inspected final depth path requests =FoldLanding::Heading=. Even when
+folds match, =apply_folds= selects the enclosing heading; changed folds stage
+with its source anchor. On the preserved fixture that heading is source line
+9. The unresolved alternatives are missing/deferred depth dispatch or later
+stage adoption overriding that landing with a source-line-10 mark. Inspect
+waiting-command processing, fit/reflow, completion/typeahead ordering and
+=adopt_stage='s mark precedence together. These are inspected suspects.
+
+A deterministic regression should begin at source line 10, inject resize,
+drawers and depth-zero commands under settled versus burst schedules, and
+control stage completion explicitly. Assert command execution counts,
+pending queue/wait state, source mark, cursor row, folds and final geometry
+after each adoption. The existing =land_stage= test helper is a starting point.
+Preserve the full failing sequence before reducing it.
