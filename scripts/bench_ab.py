@@ -148,7 +148,7 @@ def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
     return root, content_hash.hexdigest()
 
 
-def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: Path) -> dict:
+def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: Path, env: dict) -> dict:
     """Send a paced key run without waiting for each reply, replaying complete PTY frames.
 
     Frame arrival is the observer's timestamp, not the viewer's event timestamp.
@@ -172,7 +172,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
                "choom", "-n", "1000", "--", str(binary), "--tui", str(root)]
     try:
         process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
-                                   env={**os.environ, "TERM": "xterm-256color"},
+                                   env={**env, "TERM": "xterm-256color"},
                                    preexec_fn=child_terminal)
     except BaseException:
         os.close(master)
@@ -254,7 +254,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
         os.close(master)
 
 
-def run_picker(args, arms, out) -> dict:
+def run_picker(args, arms, out, env) -> dict:
     root, digest = prepare_picker_corpus(args.picker_files, args.picker_lines)
     results = {}
     with (out / "raw-picker.jsonl").open("w") as raw:
@@ -269,7 +269,7 @@ def run_picker(args, arms, out) -> dict:
                 for arm in order:
                     capture = out / f"picker-{key}-{round_index}-{arm}.ansi"
                     try:
-                        row = picker_run(args, arms[arm], root, size, capture)
+                        row = picker_run(args, arms[arm], root, size, capture, env)
                     except (OSError, RuntimeError, TimeoutError) as error:
                         failures.append({"round": round_index, "arm": arm, "error": str(error)})
                         row = {"error": str(error)}
@@ -325,7 +325,7 @@ class PickerTests(unittest.TestCase):
         arms = {arm: Path(arm) for arm in ARMS}
         calls = []
 
-        def sample(args, binary, root, size, capture):
+        def sample(args, binary, root, size, capture, env):
             calls.append(str(binary))
             return {"key_latency_ms": [1, 2], "final_preview_ms": 3,
                     "previews_during_run": [1, 2], "coalesced_selections": 1}
@@ -334,15 +334,15 @@ class PickerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
                 patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
                 patch(__name__ + ".picker_run", side_effect=sample):
-            result = run_picker(args, arms, Path(directory))["sizes"]["100x30"]
+            result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertEqual(calls, [*ARMS, *itertools.chain.from_iterable(ORDERS)])
             self.assertTrue(result["complete"])
             self.assertEqual(result["arms"]["control"]["key_latency_ms"]["n"], 12)
             self.assertEqual(result["comparison"]["final_preview_ms"]["null"]["median"], 1)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
                 patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
-                patch(__name__ + ".picker_run", side_effect=[TimeoutError("warmup"), *[sample(args, Path("x"), None, None, None) for _ in range(20)]]):
-            result = run_picker(args, arms, Path(directory))["sizes"]["100x30"]
+                patch(__name__ + ".picker_run", side_effect=[TimeoutError("warmup"), *[sample(args, Path("x"), None, None, None, {}) for _ in range(20)]]):
+            result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertFalse(result["complete"])
             self.assertEqual(result["failures"][0]["round"], -1)
             self.assertFalse(result["comparison"])
@@ -473,7 +473,56 @@ def ratios(numerator: list[float], denominator: list[float]) -> dict | None:
     return summarize([a / b for a, b in zip(numerator, denominator) if b])
 
 
-def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
+def benchmark_environment(out: Path) -> tuple[dict, dict]:
+    """Use built-in faces, independent of theme changes saved by another viewer."""
+    faces = out / "faces.toml"
+    state = out / "faces.state.toml"
+    faces.write_text("# Benchmark uses the built-in default faces.\n")
+    state.write_text("overlays = []\n")
+    env = {**os.environ, "OV_FACES": str(faces.resolve())}
+    return env, {"theme": "built-in default", "files": [
+        {"path": str(path.resolve()), "sha256": sha256_file(path)} for path in (faces, state)]}
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_live_theme_changes_cannot_change_print_arms(self):
+        from unittest.mock import patch
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+            out = Path(directory)
+            live = out / "live.toml"
+            live_state = out / "live.state.toml"
+            live.write_text('[themes.soft-panels]\norg-block = { bg = "#1c1c1c" }\n')
+            live_state.write_text('overlays = []\n')
+            with patch.dict(os.environ, {"OV_FACES": str(live)}):
+                env, recorded = benchmark_environment(out)
+            calls = []
+
+            def measure(binary, command, cpu, timeout, aslr, child_env):
+                # Another viewer changes the user's persisted theme between arms.
+                live_state.write_text('overlays = ["soft-panels"]\n')
+                live.write_text('active = ["soft-panels"]\n')
+                calls.append(str(binary))
+                self.assertEqual(child_env["OV_FACES"], str((out / "faces.toml").resolve()))
+                for file in recorded["files"]:
+                    self.assertEqual(sha256_file(Path(file["path"])), file["sha256"])
+                return {"sha256": "same", "enabled": {"instructions": 100},
+                        **{metric: 2 if "/x2/" in command[-1] else 1 for metric in
+                           ("instructions", "cycles", "branches", "branch-misses", "page-faults", "wall_ms")}}
+
+            args = argparse.Namespace(widths=[54], rounds=3, layouts=1, cpu=18,
+                                      timeout=120, aslr=False, uncolored=False)
+            corpus = [{"index": 0, "name": "source.org", "source": "source.org",
+                       "paths": {(copies, 0): f"/x{copies}/source.org" for copies in (1, 2)}}]
+            with patch(__name__ + ".perf_run", side_effect=measure):
+                results, _, _ = run_print(args, {arm: Path(arm) for arm in ARMS}, corpus, out, env)
+            self.assertTrue(results["0:source.org@54"]["parity"])
+            self.assertEqual(len(calls), 24)
+            self.assertEqual(env["OV_FACES"], recorded["files"][0]["path"])
+
+
+def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], float]:
     metrics = ["instructions", "cycles", "branches", "branch-misses", "page-faults", "wall_ms"]
     samples = {}  # (doc index, width, arm, copies) -> list of rows, index = round
     layouts = {}  # round -> corpus path layout
@@ -483,7 +532,7 @@ def run_print(args, arms, corpus, out) -> tuple[dict, list[float], float]:
     def command(entry, width, copies, layout=0):
         return ["--print", "--width", str(width), entry["paths"][(copies, layout)]]
 
-    env = dict(os.environ)
+    env = dict(environment)
     env.pop("CLICOLOR_FORCE", None)
     if not args.uncolored:
         env["CLICOLOR_FORCE"] = "1"
@@ -677,11 +726,12 @@ def main() -> int:
     corpus_dir, corpus = (None, []) if args.picker_only else prepare_corpus(docs, args.synthetic_blocks, out, args.layouts)
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
+    environment, faces = benchmark_environment(out)
 
     load_start = os.getloadavg()
-    print_results, loads, enabled_min = ({}, [], None) if args.picker_only else run_print(args, arms, corpus, out)
+    print_results, loads, enabled_min = ({}, [], None) if args.picker_only else run_print(args, arms, corpus, out, environment)
     scroll_results = run_scroll(args, out) if args.control_tests and not args.picker_only else None
-    picker_results = run_picker(args, arms, out) if args.picker else None
+    picker_results = run_picker(args, arms, out, environment) if args.picker else None
     receipt = {
         "stamp": stamp,
         "label": args.label,
@@ -689,6 +739,7 @@ def main() -> int:
         "harness": {"path": str(Path(__file__).resolve()), "sha256": sha256_file(Path(__file__)),
                     "python": sys.version},
         "print_color": not args.uncolored,
+        "faces": faces,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
                  "cpu": args.cpu, "loadavg_start": load_start, "loadavg_end": os.getloadavg(),

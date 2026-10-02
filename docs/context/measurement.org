@@ -101,6 +101,13 @@ documents with the same file name stay apart. The default corpus reads the froze
 copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
 =performance.org=), not the live files, so shrinking the live files moves no baseline.
 
+Print and picker children receive =OV_FACES= pointing to private =faces.toml= and
+=faces.state.toml= files in the receipt directory. They select the built-in default,
+so a theme saved by another viewer cannot change an arm's output. The receipt's
+=faces= field records both paths and SHA-256 hashes. A comparison with an older
+receipt that inherited user faces must account for that configuration difference.
+The harness regression tests run with =python3 -m unittest scripts.bench_ab=.
+
 #+begin_src sh
 B=~/.cache/org-view/bin
 choom -n 1000 -- scripts/bench_ab.py $B/org-view-<control> $B/org-view-<candidate> \

@@ -153,12 +153,17 @@ context docs routed at the end.
    own spread over them as the band.
 10. Check output parity: hash the =--print= output of every run on both arms.
     A difference must be the intended change, declared with its reason.
+    =bench_ab.py= selects private built-in default faces for every print and picker
+    arm, recording the configuration hashes. Live user theme state is an input:
+    a theme saved by another viewer must not change a comparison midway.
     Measure the coloured renderer: since e06b8e7 a piped =--print= is plain
     unless =CLICOLOR_FORCE= is set (honoured from 1460d0b), and =bench_ab.py=
     sets =CLICOLOR_FORCE=1= by default (=--uncolored= for plain output).
     Binaries from e06b8e7 up to 1460d0b print plain text on a pipe whatever
     the environment, so a comparison that spans that range is not
     like-for-like; compare within one side of it.
+    Current CLI versions also require =--pretty= for decorated piped output;
+    the harness's missing flag is tracked by [[file:notes/C294/index.org][C294]].
 11. Record for each arm the revision, the dirty flag with the foreign files
     named, =rustc -V=, the profile and the retain recipe. Two arms built by
     different compilers compare compilers as much as code; retain a fresh

@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C198
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C190 agent 2026-09-29: --print of the bench corpus source-heavy-400.org sometimes differs between runs of one binary (control vs control-null); bench_ab.py reports false parity failures
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f120-09e1-7f7b-b548-414d2b814bac
 :ADDED:    [2026-09-30 Wed 00:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 08:29]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C198 — Nondeterministic --print of source-heavy documents
 #+date: 2026-09-30
@@ -45,10 +52,66 @@ thread pool.
   document at both widths, under load) give one output; the cause is
   named; a test.
 
-* TODO One output per input
+* DONE One output per input
 :PROPERTIES:
 :ID:       org:01a0f120-09f4-7525-8552-7361172787b0
 :ADDED:    [2026-09-30 Wed 00:03]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 08:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 Reproduce by repetition, diff the outputs, find and remove the race.
+
+
+The benchmark inherited mutable user face configuration through =OV_FACES= or
+=~/.config/org-view/faces.toml= and its adjacent state file. Theme selection
+saved by another viewer changes the next process's input. The print renderer
+and its inline syntax highlighting are synchronous; no deadline race is needed
+to explain the recorded differences.
+
+Exact historical hash reproduction with retained binaries and unchanged corpus:
+
+| Receipt case                      | Expected theme | Different theme | Evidence                         |
+|-----------------------------------+----------------+-----------------+----------------------------------|
+| First receipt, layout 4, width 54  | Default        | soft-panels     | N and 2N hashes both match        |
+| Rerun, layout 3, width 100         | nord-frost     | tokyo-dusk      | N and 2N hashes both match  |
+
+The first case's different N hash is =d6d5aee7e75f422c976d330ed2fb2263e41de52526320a59f902e80d461d236c=;
+its 2N hash is =6ad58617687552f12e456295e061441eadbcfc9ebd5ef3462021b453794e92e4=.
+The rerun's different N hash is =63dfb14b072eaf3d1f234616c808063bd05b8a6eb3c78b1f00918c8453add605=.
+The rerun’s different 2N hash is =62dcde3df308a415b6d81bd178be208622231faef0fb82bbb8b26b0f955969fe=.
+The first case has equal ANSI-stripped text; block backgrounds change from
+RGB 26,29,36 to 28,28,28. Probe outputs and hash receipts are retained in
+=~/.cache/org-view/c198/theme-probe/=.
+
+[[file-rev:b570465:scripts/bench_ab.py][The comparison harness]] now creates private built-in default face and state
+files, passes that environment to print and picker children, and records both
+configuration hashes. Its regression changes live face and state files between
+warm-up and measured arms while requiring every child to use the private files.
+
+Verification:
+
+- Historical binary: 200 repeated decorated runs at width 54, plus 30 repeats
+  through the original perf wrapper, each with one hash.
+- Current retained binary =2fc58a07e3e9=: 200 plain runs at each of widths 54 and
+  100, plus 20 decorated runs at each width, each with one hash. These run while
+  another process measures the historical binary and a thread rewrites a separate
+  live-theme fixture. Results: =~/.cache/org-view/c198/repeated/results.json=.
+- Six-round interleaved historical A/A comparison, N and 2N at both widths:
+  =~/.cache/org-view/ab/20261002T083937-c198-isolated-aa/receipt.json=.
+  Every arm has output parity and full counter coverage. Instruction ratios are
+  1.00000; this validates harness isolation and makes no speed claim.
+- Three-round picker A/A at 100×30 and 54×30 completes every warm-up and measured
+  run: =~/.cache/org-view/ab/20261002T084103-c198-picker-isolated/receipt.json=.
+- =python3 -m unittest scripts.bench_ab= passes. Formatting, guarded workspace
+  tests and guarded Clippy pass in an isolated checkout of =2bb8f9f= with this
+  change; logs are =~/.cache/org-view/c198/isolated-*.log=. Unrelated in-progress
+  source edits in the shared checkout fail formatting and compilation.
+
+The current harness's decorated-output flag discrepancy is recorded separately
+in [[file:notes/C294/index.org][C294]].

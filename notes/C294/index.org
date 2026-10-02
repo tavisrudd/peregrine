@@ -1,0 +1,45 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C294
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C198 investigation: current bench_ab.py uses --print with CLICOLOR_FORCE=1, but current CLI requires --pretty for decorated piped output; print_color receipt is misleading
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fd43-7567-7abb-b122-b27b5ac6c14c
+:ADDED: [2026-10-02 Fri 08:37]
+:END:
+#+title: C294 — Benchmark coloured print uses explicit pretty output
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fd43-7566-7af1-8cb2-08bd7fd1fbb4
+:ADDED: [2026-10-02 Fri 08:37]
+:END:
+
+The coloured print comparison currently passes =--print= with =CLICOLOR_FORCE=1=,
+but the current CLI requires =--pretty= for decorated output on a pipe. The
+receipt claims colour while measuring plain serialization.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fd43-7565-7330-ac81-7fbadc0ddd6f
+:ADDED: [2026-10-02 Fri 08:37]
+:END:
+
+Allowed paths: =scripts/bench_ab.py=, its tests, and measurement documentation.
+The gate is a coloured comparison that exercises decorated rendering and records
+its actual output policy. Keep comparisons across older CLI policies explicit.
+
+* TODO Explicit output policy
+:PROPERTIES:
+:ID: org:01a0fd43-7564-7db1-b863-bf4d1191a4ad
+:ADDED: [2026-10-02 Fri 08:37]
+:END:
+
+Choose and test the command line for decorated print runs. Update stale colour
+claims in the harness and measurement rules. Link the evidence to
+[[file:notes/C198/index.org][the theme isolation investigation]].
