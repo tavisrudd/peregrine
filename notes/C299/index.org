@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C299
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: review the domain model, ownership, lifecycle, control flow, data and event plumbing globally; resolve C296 overlap and App/tui.rs feature coupling before choosing card dispositions
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fe4e-4ede-7844-a836-6e745205612d
 :ADDED: [2026-10-02 Fri 13:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 13:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C299 — Architectural review and planning
 #+date: 2026-10-02
@@ -37,6 +44,13 @@ stands, where it should get to, and the gaps between them before choosing
 migration steps. Safe module moves are the first implementation phase of that
 plan; they do not limit the review to file organization or defer consideration
 of the target domain model, ownership, lifecycle and execution architecture.
+
+User direction: screen-size adaptation has one explicit owner. Map every
+responsive decision and consolidate it in the frame layout policy; views,
+pickers and painters consume resolved geometry and capabilities. Preserve
+existing behavior during initial module extraction. Plan policy consolidation
+separately from those moves, distinguishing wrapping/clipping from placement
+and visibility choices.
 
 Documentation synchronization, context cleanup and card reconciliation also
 happen early, so stale descriptions and contracts do not steer the work.
@@ -126,6 +140,9 @@ destination. Identify canonical ownership where it is already established;
 keep unresolved architectural dispositions explicit for the global review to
 decide. Do not close implementation work from a description or an unmerged
 branch. Record initial dependencies and review gates before refactoring starts.
+
+Initial result: [[id:org:01a0fe6c-86b7-772f-a5b9-a66bd35f1294][the documentation baseline]] records independently reviewed
+factual corrections, concurrent edits and remaining contract reconciliation.
 
 Treat this as continuous maintenance: every later module move or ownership
 change updates its documentation, context map, card contract and task evidence

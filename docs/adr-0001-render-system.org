@@ -21,10 +21,11 @@ Use a retained render system with four distinct ownership boundaries:
 1. A buffer owns immutable source versions, parse/outline results, source
    positions, and reusable syntax spans. Source adapters prepare bounded
    source-to-display projections for requested ranges and widths.
-2. Each window owns its point, viewport, fold/zoom projection, search and
+2. Each window owns its point, viewport, zoom projection, search and
    selection state, transient overlays, header, modeline, and retained cell
    surface. Two windows showing one buffer can have different projections
-   and styles without copying the buffer.
+   and styles without copying the buffer. Folds belong to the buffer;
+   independent folds require an indirect buffer over the same source.
 3. A frame composer owns clipping, split geometry, the frame-bottom
    minibuffer/echo surface, and a set of dirty rectangles. It accepts only
    generation-checked window patches and seals one coherent frame view.
@@ -47,7 +48,9 @@ span cursor, event table, or interval index.
 * Context
 
 Today =App= and =SourceView= both hold document, viewport, search, and paint
-state. =ScreenPresenter= builds rows in =Vec<Vec<u8>>= before diffing. Several
+state. =ScreenPresenter= stages canvas cells in =FrameComposer= and reuses an
+encoded-row byte buffer. It currently stages one whole-frame dirty rectangle;
+per-window retained dirty-region preparation remains proposed. Several
 paths still render or prepare content in the interaction loop. The
 test-only window model is not a live multi-window renderer. The performance
 rules in [[file-rev:c132d5e:performance.org][performance.org]] and the audit in
@@ -73,9 +76,11 @@ source-to-display hit spans, style spans, and a cache key. Its hot records
 are dense offsets into arenas, not nested owned strings.
 
 =WindowView= has a generational =WindowId=, =BufferId=, source point,
-viewport anchor, geometry, fold/zoom generation, overlay generation, and a
-retained surface. The same source version can be projected at two widths or
-fold states. A mark records =BufferId= plus =SourcePos=, with window geometry
+viewport anchor, geometry, buffer fold generation, window zoom generation,
+overlay generation, and a
+retained surface. Two windows may project one buffer at different widths or
+zoom roots while sharing folds. Indirect buffers share source versions but
+have independent folds. A mark records =BufferId= plus =SourcePos=, with window geometry
 only as a restoration hint. Display row numbers are never persistent mark
 identity.
 
@@ -367,7 +372,8 @@ allocations, terminal bytes, and stale jobs. Required cases include:
 - Dense search matches, long source blocks, wrapping tables, nested folds,
   and transient pulses over syntax-colored links.
 - Arrow, page, and mouse scroll bursts at phone and wide sizes; SIGWINCH;
-  same buffer in two windows with different width, fold, zoom, and search.
+  same buffer in two windows with different width, zoom and search but shared
+  folds; indirect buffers over one source with independent folds.
 - Slow inactive pane, delayed syntax worker, blocked writer, extension
   timeout, stale result after close, and terminal partial-write recovery.
 
@@ -386,8 +392,9 @@ gate is a finding, not an exception to silently waive.
 - Benchmark sorted span cursors, merged event runs, and interval lookup
   under sparse, dense, nested, and deep-jump workloads. Select the index
   only after profiling on the target corpus.
-- Decide whether fold state is window-local in every mode; this ADR uses
-  that as the default for outline/detail side-by-side viewing.
+- Folding ownership is decided: folds belong to the buffer, zoom to the
+  window, and indirect buffers provide independent folds over shared source.
+  Projection caches consume those owners' generations; they do not own folds.
 - Decide whether style overlays with many overlapping ranges should
   resolve at boundaries or through a precomputed visible run list. Both
   must preserve the single dirty-cell paint and stable face precedence.

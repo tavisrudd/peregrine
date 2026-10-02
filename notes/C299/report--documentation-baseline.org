@@ -1,0 +1,68 @@
+#+title: Documentation baseline review
+#+date: 2026-10-02
+
+* Reviewed baseline
+:PROPERTIES:
+:ID: org:01a0fe6c-86b7-772f-a5b9-a66bd35f1294
+:ADDED: [2026-10-02 Fri 14:02]
+:END:
+
+The current main baseline is =ed9cda1=. Runtime sources are unchanged by this
+review. Existing working-tree edits to AGENTS, README, card-command context,
+Org-link context and the queued deployment card belong to concurrent work;
+this review reads them but does not stage or overwrite them.
+All Rust paths under src and ov-render have an area context route at this
+baseline. The open-card inventory is complete for the handoff; the disposition
+review refreshes contracts, linked findings and unmerged implementation evidence.
+
+* Factual corrections
+:PROPERTIES:
+:ID: org:01a0fe6c-86b6-7288-b05e-e1b616df02f2
+:ADDED: [2026-10-02 Fri 14:02]
+:END:
+
+Independent review by the C296 overlap subagent confirmed these corrections
+against source and the latest accepted decisions:
+
+- The window plan's initial stacked-phone layout and active small-terminal
+  paragraph conflict with the later no-stack decision. The original decision
+  and diagram are marked superseded; active prose follows focused-pane fallback.
+  FrameLayout::with_tree implements Hidden, Whole and Beside geometry.
+- The companion prototype entered main after the user reversed the no-merge
+  direction. Production ownership extraction remains open; merge is not evidence
+  of that extraction. The decision log now records the reversal.
+- The renderer ADR's fold ownership conflicts with accepted buffer-owned folds.
+  Its window cache uses the buffer fold generation; indirect buffers provide
+  independent fold state and zoom remains window-local. Decision, projection,
+  benchmark and open-decision prose are reconciled; the ADR remains proposed.
+- The ADR's current presenter description is stale. ScreenPresenter stages
+  canvas cells through FrameComposer, commits after successful output and uses
+  a reusable encoded-row byte buffer. It stages a whole-frame dirty rectangle;
+  per-leaf retained preparation remains future work.
+- The earlier architecture review is historical evidence. A dated pointer
+  preserves its findings without presenting them as today's implementation.
+- The drawing module map distinguishes App/document interaction state from
+  static major-mode descriptors in mode.rs.
+
+These are factual baseline corrections, not new architecture approval. The
+user's global review, safe-extraction-first sequence, early continuous doc/card
+synchronization, desired-state diagrams/glossary and single responsive-policy
+owner are recorded in the window plan's decision log.
+
+* Remaining reconciliation
+:PROPERTIES:
+:ID: org:01a0fe6c-86b5-77d1-bb4a-0ae6220133bd
+:ADDED: [2026-10-02 Fri 14:02]
+:END:
+
+The C252 worktree records reviewed and implemented frontend work that main's
+card does not yet reflect. Reconcile that evidence without claiming integration
+or asking again for choices already approved there. C278 remains blocked for
+integration despite earlier completed spike tasks. C49 and C13 keep outstanding
+correctness, documentation and future-design requirements; dispositions link
+shared review output and preserve their own gates.
+
+The architecture reports and follow-up contracts must keep current facts,
+accepted constraints and proposed interfaces separate. Every later module move
+updates context maps and acceptance evidence in its own commit. This baseline
+is retained history; subsequent reports carry the agreed target and disposition.

@@ -17,7 +17,9 @@ labels once. Extra loads never select a window or move point.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
-- =src/tui.rs=: =App=, event loop, drawing, most modes.
+- =src/tui.rs=: =App= document-view state, event loop, drawing and orchestration.
+  Static major-mode descriptors and loading belong to =src/mode.rs=; contents
+  interaction state remains in the view aggregate.
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.

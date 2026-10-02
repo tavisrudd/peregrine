@@ -117,6 +117,23 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-architecture-review>> User direction, 2026-10-02: review the
+  architecture globally, covering the domain model, ownership, lifecycle,
+  control flow and data/event plumbing. Map and diagram the desired state
+  and establish a ubiquitous-language glossary. Begin implementation with
+  safe module extraction that preserves owners and the domain model; plan
+  ownership changes separately. Synchronize documentation, context and card
+  contracts early and with every migration step. [[file:../notes/C299/index.org][The architectural review]]
+  owns the current review, target model and migration/card reconciliation.
+- <<decision-responsive-owner>> User direction, 2026-10-02: screen-size
+  adaptation must have one explicit owner rather than being spread through
+  views and features. The frame layout policy resolves responsive placement,
+  thresholds and reservations; consumers receive resolved geometry and
+  capabilities. Local text wrapping and clipping consume that geometry.
+  Consolidation preserves existing behavior first; new UI policy choices
+  remain explicit decisions. [[file:../notes/C299/index.org][The architectural review]] plans this boundary.
+
+
 - <<decision-mode-owned-updates>> User direction, 2026-10-02: native Org
   queries are owned and contained by org-mode. App knows no query types or
   refresh policy, and the query implementation neither knows nor manipulates
@@ -174,7 +191,8 @@ Zoom is per window, including when two windows display the same buffer.
 - <<decision-frames>> Multiple frames come later, but keep =FrameId= and frame-local state
   explicit in the plan and the model now, so adding frames does not reshape
   window or buffer identity.
-- <<decision-layout>> Layout is responsive. Tree and contents sit side by side on wide terminals
+- <<decision-layout>> Original decision, superseded by [[decision-tree-summoned]]:
+  layout is responsive. Tree and contents sit side by side on wide terminals
   and stack top and bottom at phone width. Fall back to the selected window
   alone only when neither arrangement fits. The split orientation for this
   pair is therefore a layout policy computed from frame size, not a fixed axis
@@ -251,8 +269,10 @@ Zoom is per window, including when two windows display the same buffer.
   click; a buffer that leaves the window keeps no message. A prompt awaiting
   an answer stays until answered, and =*log*= keeps every message. Status:
   done in card C81.
-- <<decision-companion-ux-prototype>> Companion UX iteration lives on
-  =companion-ux= and will not ship (decided 2026-10-01). The prototype uses
+- <<decision-companion-ux-prototype>> Companion UX iteration began on
+  =companion-ux= (2026-10-01). On 2026-10-02 the user reversed the earlier
+  no-merge direction and requested a fast-forward to main and checkout of main.
+  The prototype is now on main; its ownership extraction remains open. It uses
   the current implementation to settle interaction behavior. A production
   implementation first extracts window, buffer and mode handling from
   =App= and =tui.rs=. =App= knows only windows, buffers and modes, with no
@@ -780,11 +800,11 @@ remaining child, preserving that child's window ID and viewport. The test
 spike implements nested splitting and resizing, but not deletion or live
 commands yet.
 
-Small-terminal behavior (decided; see the user decisions above): first
-re-orient responsive pairs such as tree and contents from side by side to a
-top and bottom stack; only when that cannot fit either, retain the full split
-tree in memory, temporarily display only the selected leaf, and restore the
-layout as soon as dimensions allow. Do not delete
+Small-terminal behavior follows [[decision-tree-summoned]]: tree and contents
+share side-by-side space when the pair fits; otherwise display the focused
+pane alone. There is no stacked layout. Future independent split layouts
+retain their tree in memory when only a selected leaf fits, and restore it
+when dimensions allow. Do not delete
 panes or lose their point/viewport merely because an SSH client is narrow.
 The selected pane must always have one body row when the terminal can show
 any document. Split commands themselves should report insufficient space

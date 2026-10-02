@@ -6,6 +6,12 @@ stated explicitly. The user has not signed off on the architecture choices,
 feature suggestions, or implementation order below. They remain my
 recommendations for review, not approved product requirements.
 
+Current review status, 2026-10-02: this dated report is historical evidence.
+Its current-code descriptions and initial implementation sequence are superseded
+by [[file:../notes/C299/index.org][the global architectural review]]. Accepted user decisions remain in
+[[file-rev:ed9cda1:docs/window-and-position-plan-2026-09-28.org][the window and position plan]]; recommendations here do not become accepted
+requirements through this pointer. The area context docs describe current code.
+
 * Product intent from the user
 
 =ov= is meant to help the user keep up with work and plans, gain context
