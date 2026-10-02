@@ -1,0 +1,290 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C278
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: render group cards with live member listings using dynamic queries inspired by org-ql; support tables, lists and source-aware includes
+:CREATED_BY: gpt-6.1-sol-low
+:SESSION_ID: 01a0f988-706f-7c21-967e-756c4ee463f8
+:ID: org:01a0fae8-e220-77c3-92be-062ae0592eaa
+:ADDED: [2026-10-01 Thu 21:39]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 21:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → TODO [2026-10-01 Thu 21:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state TODO → STARTED [2026-10-01 Thu 22:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 01:37]
+  Note: b55f2b0 f0d7425 5224fac bba901f
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C278 — Support live Org query blocks for tables, lists and includes
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fae8-e21f-717b-a09c-1cc7dde9884b
+:ADDED: [2026-10-01 Thu 21:39]
+:END:
+
+The implementation is complete on branch =c278-query-spike= in worktree
+=/home/tavis/.cache/org-view/worktrees/c278-spike=. This main-checkout card
+records routing; the implementation and its full evidence remain on that
+branch and have not been integrated into main. Resume or close out this task
+in that worktree; do not restart it here or select another task on its branch.
+The branch tip at this handoff is =9ca0b8d=; the query implementation commits
+are =b55f2b0=, =f0d7425=, =5224fac= and =bba901f=, with closeout =847b638=.
+Later commits on that branch cover a separate Rayon indexing task.
+
+Resumption on 2026-10-02 confirmed a clean worktree and completed task
+headings. Formatting, the guarded workspace tests, guarded workspace clippy
+with warnings denied, and card validation pass at =9ca0b8d=. Fresh check
+logs are =~/.cache/org-view/c278-resume-workspace.log= and
+=~/.cache/org-view/c278-resume-clippy.log=. No further implementation task
+was selected; integration remains the handoff.
+
+The [[file-rev:9ca0b8d:notes/C278/report--query-spike-2026-10-01.org][query contract]] and
+[[file-rev:9ca0b8d:notes/C278/report--query-performance-2026-10-01.org][validation receipts]] are preserved in the worktree.
+
+Group cards should render their current members from member-card GROUPS
+properties, rather than maintaining a copied member list. The same capability
+should support rolling backlog/board views embedded in lane documents.
+
+ov evaluates native dynamic blocks as read-only live tables, lists and bounded
+source-aware includes at load and refresh. Active buffers check dependencies
+every two seconds; the named refresh command forces a fresh evaluation. org-ql provides a useful precedent
+for query expressions, columns, sorting and limits: [[https://github.com/alphapapa/org-ql#dynamic-block][org-ql dynamic blocks]].
+Org dynamic blocks: [[https://orgmode.org/manual/Dynamic-Blocks.html][Org manual]].
+
+Use a generic native property-query capability inspired by org-ql; do not
+assume full Emacs org-ql compatibility has been requested. Exact syntax is
+part of the first task. c owns card mutations and dependency semantics;
+ov owns read-only evaluation and display.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fae8-e21e-7ad3-a978-ef57145c8946
+:ADDED: [2026-10-01 Thu 21:39]
+:END:
+
+Allowed paths: src/*, crates/ov-render/* if the shared projection needs it,
+existing test/fixture directories, README.md, docs/context/*, and this card.
+Read the routed architecture, rendering, background-work, measurement,
+navigation and UI-testing context before changing each corresponding area.
+No production edits in agentic-workflow under this card; specify the required
+c-to-ov source-context contract and record a separate integration card if needed.
+
+Gate: an Org document can embed a live table, list or bounded include of
+matching local Org entries. Demonstrate a group-card member query, exact
+membership-token matching, filtering, sorting, columns and limits. Query
+hidden metadata while linking results to content. Evaluate without changing
+source files; distinguish an empty result from an invalid query or read error.
+Both plain output and TUI use the same evaluated results. Refresh after source
+changes and provide an explicit named refresh command.
+
+Generated rows retain source identity: result links open the source card,
+includes preserve their original relative-link bases, and navigation/editor
+handoff does not mistake generated row positions for positions in the host
+file. Include expansion has explicit bounds and cycle handling. Stdin packets
+must receive enough original-document context to resolve the containing
+card's ID; do not infer it from a buffer name or duplicate stripped metadata.
+
+Required evidence: relevant regression tests, real-terminal checks at phone
+and desktop widths, refresh/error/empty-result behavior, documented query
+contract, and the repository's formatting, workspace tests and clippy checks.
+Keep scans/evaluation out of rendering and input hot paths; record bounded
+load/refresh performance for a representative multi-file query.
+
+
+* DONE Define query blocks and source-context contract
+:PROPERTIES:
+:ID: org:01a0fae8-e21d-71e4-b625-03762665ca5f
+:ADDED: [2026-10-01 Thu 21:39]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 21:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 21:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Specify scope discovery, property/boolean/token-membership predicates,
+containing-document variables, sorting, output fields, limits and errors.
+Choose syntax that is data rather than arbitrary executable Lisp. Cover real
+Org files and c-generated stdin packets, including missing source context.
+Map the design onto shared mode/projection capabilities instead of a
+card-specific renderer. Record the table/list/include implementation order.
+
+Spike result: [[id:org:01a0faf3-ffdf-749d-a841-a8d9dcdb8341][native query contract and feasibility report]]. The proposal specifies
+scope, predicates, file/heading records, metadata isolation, ordering,
+columns, limits, errors and stdin source context. The test-only scanner probe
+checks exact membership and typed links shared by tables and lists. Runtime
+implementation, source-map integration and the card's full gate remain open.
+[[file:/home/tavis/.cache/org-view/worktrees/c278-spike/notes/C279/index.org][The packet integration card]] records the separate c sidecar requirement.
+Validation receipts: =~/.cache/org-view/c278-tests.log= and
+=~/.cache/org-view/c278-clippy.log=. Formatting and the full workspace tests
+and workspace clippy pass with zero warnings; c check passes. The spike adds
+no runtime behavior.
+
+Native table syntax:
+
+#+begin_example
+* Members
+#+BEGIN: ov-query :scope project :query "(contains GROUPS $CARD_ID)" :format table
+#+END:
+#+end_example
+
+$CARD_ID comes from the original containing document's metadata. GROUPS
+membership must compare complete tokens: C14 must not match C140. Fields
+such as CARD_ID, TODO_STATE, CARD_PRIORITY and file title are generic query
+inputs; c-specific readiness logic must not be duplicated in ov.
+
+
+* DONE Implement native queries with live table and list projections
+:PROPERTIES:
+:ID: org:01a0fae9-f4ae-74e4-be69-20f485d269de
+:ADDED: [2026-10-01 Thu 21:40]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 22:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 22:59] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Index matching local Org entries through the existing scanner/parser rules,
+excluding literal examples and unrelated nested metadata. Use one query
+result model for tables and lists, with linked titles, configurable columns,
+sorting/grouping and explicit truncation. Generate in memory and retain
+original document/block locations. Preserve ordinary content around blocks.
+
+Planning estimate: Org loads without native query markers add one vectorized
+marker search and no query worker. A query snapshot reads each matching source file
+once across its scopes; filesystem opens dominate a 1,000-file scan. All scans,
+indexing, sorting and serialization run in preparation workers, with no new
+scan per redraw, resize, fold or motion. Shared origin lookup has a zero-allocation
+regression. The representative corpus is
+=~/.cache/org-view/c278-corpus/=; its [[id:org:01a0fb32-0eec-7277-b3d1-5f3169b0f636][load receipt]] records measured work.
+
+Results: inherited mode capabilities supply block/record structure to one
+worker evaluator, with typed table/list serialization and shared source
+origins. The versioned stdin sidecar identifies the original document without
+copying metadata. Metadata isolation, complete membership tokens, predicates,
+numeric ordering, grouping, limits and explicit errors have regression
+coverage. [[id:org:01a0fb32-0eed-784b-964a-1e9df63cc15b][The measurement report]] records load-only detection cost, release
+parity, representative query load, allocation checks and terminal validation.
+Includes and refresh stay on their own task headings.
+
+* DONE Add bounded source-aware includes
+:PROPERTIES:
+:ID: org:01a0fae9-f4ad-7e40-883f-54294a0c4f59
+:ADDED: [2026-10-01 Thu 21:40]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 23:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 23:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Include selected content/subtrees from matching sources, preserving original
+link bases and source locations. Specify metadata visibility, heading depth,
+folding, cursor/editor behavior, output budgets and recursive-query handling.
+Use the shared source-position/projection interfaces; do not concatenate
+source files and pretend all rows belong to the host document.
+
+Planning estimate: includes add at most 2,000 prepared source-line runs per
+block and retain their immutable member snapshots. Rebased headings carry one
+signed column adjustment. The common resolver remains a binary search over
+prepared runs; neither redraw nor link activation reads source files. Link
+activation gets the original snapshot through the shared LineLinks capability.
+File includes begin at the file record's first content heading, or its
+preamble when no content heading exists. Nested queries are diagnostic-only,
+with depth one; host selection is a cycle error. Output caps apply before
+copying each complete UTF-8 source line.
+
+Results: the shared source map preserves member identity, byte positions and
+rebased heading columns. The common keyboard/pointer link command opens
+relative files and local targets from that immutable source snapshot. Includes
+reject host cycles, suppress nested query envelopes and enforce entry, line
+and byte caps. [[id:org:01a0fb47-ebba-7976-903c-9c8467886a25][The include receipt]] records tests, terminal screenshots,
+source-aware link/editor checks, frame consistency and release comparisons.
+
+* DONE Implement refresh and verify interactive/plain behavior
+:PROPERTIES:
+:ID: org:01a0fae9-f4ab-74b6-92c9-a0682fa2b765
+:ADDED: [2026-10-01 Thu 21:40]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 23:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-02 Fri 01:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0faef-0f66-7162-a83e-47e19186ff44
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Evaluate at load and explicit refresh; invalidate results when contributing
+files change, including additions/removals and changes to group membership.
+Use cancellable bounded background work and consistent snapshots; refresh
+must not scan the whole project on every redraw or keystroke. Show query/read
+failures explicitly rather than presenting stale data as a fresh result.
+
+Exercise empty/error/nonempty results, hidden meta drawers, multiple GROUPS
+tokens, ambiguous/missing source identity, member edits, included relative
+links, limits, cancellation and plain output. Run the relevant required checks
+and real-terminal validation; document supported syntax and refresh semantics.
+
+Results: dependency checks and fresh evaluation run in cancellable workers,
+with a separate geometry stage that validates source, frame/window and UI
+state before publication. Source point, repeated include folds, marks and
+narrowing survive refresh; disappearing include folds are dropped and point
+returns to the host block. The named command forces fresh file reads. A failed
+refresh retains the last successful snapshot and reports persistent stale
+status. Stdin uses its original packet with fresh metadata and members.
+[[id:org:01a0fb8e-d852-7d50-bcab-44a8ece5052d][The refresh receipt]] records the control comparison, allocation checks,
+representative multi-file work and desktop/phone validation. The stdin
+producer integration remains on [[file:/home/tavis/.cache/org-view/worktrees/c278-spike/notes/C279/index.org][its separate card]].
+
+Load detection is a conservative marker hint. The host budget is checked before
+structural filtering, so a document above 4 MiB containing only a literal native
+query example is rejected. Moving that check behind actual-block detection is
+a follow-up; ordinary loads without the marker keep their existing path.
