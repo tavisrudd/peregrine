@@ -2519,8 +2519,17 @@
       "last": 291,
       "purpose": "Cancel source outline parsing and preparation promptly",
       "sequence": 280
+    },
+    {
+      "count": 1,
+      "first": 292,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 292,
+      "purpose": "Track active Babel highlight workers for polling",
+      "sequence": 281
     }
   ],
-  "next_id": 292,
+  "next_id": 293,
   "schema": "codex-task-id-allocations-v1"
 }
