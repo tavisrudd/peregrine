@@ -2438,8 +2438,17 @@
       "last": 282,
       "purpose": "Bound JSON outline traversal on worker stacks",
       "sequence": 271
+    },
+    {
+      "count": 1,
+      "first": 283,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 283,
+      "purpose": "Apply definition exclusions after inclusion globs",
+      "sequence": 272
     }
   ],
-  "next_id": 283,
+  "next_id": 284,
   "schema": "codex-task-id-allocations-v1"
 }
