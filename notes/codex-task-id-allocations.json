@@ -2375,8 +2375,17 @@
       "last": 275,
       "purpose": "Resolve file-rev links through current files first",
       "sequence": 264
+    },
+    {
+      "count": 1,
+      "first": 276,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 276,
+      "purpose": "Make Front Matter a navigable outline entry",
+      "sequence": 265
     }
   ],
-  "next_id": 276,
+  "next_id": 277,
   "schema": "codex-task-id-allocations-v1"
 }
