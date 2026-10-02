@@ -2555,8 +2555,17 @@
       "last": 295,
       "purpose": "Guard card worktree ownership and shared-state writes",
       "sequence": 284
+    },
+    {
+      "count": 1,
+      "first": 296,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 296,
+      "purpose": "Separate mode runtime and generic document publication before query integration",
+      "sequence": 285
     }
   ],
-  "next_id": 296,
+  "next_id": 297,
   "schema": "codex-task-id-allocations-v1"
 }
