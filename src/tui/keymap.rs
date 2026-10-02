@@ -78,6 +78,8 @@ impl From<KeyEvent> for KeyChord {
 pub(crate) enum Command {
     KillBuffer,
     BuryBuffer,
+    /// Toggle the buffer between fundamental and its standard major mode.
+    ToggleFundamentalMode,
     Quit,
     Start,
     End,
@@ -454,6 +456,7 @@ impl Keymap {
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
+        map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
         map.bind_kbd("?", Command::Help).unwrap();
         map.bind_kbd_in(Scope::Global, "M-.", Command::FindDefinition)
             .unwrap();
@@ -820,6 +823,7 @@ impl Command {
         match self {
             Self::KillBuffer => "kill buffer",
             Self::BuryBuffer => "bury buffer",
+            Self::ToggleFundamentalMode => "toggle fundamental mode",
             Self::Quit => "quit",
             Self::Start => "start",
             Self::End => "end",
@@ -913,6 +917,7 @@ impl Command {
     pub(super) fn doc(self) -> &'static str {
         match self {
             Self::KillBuffer => "Kill the current buffer and release its state; show the previous buffer, or quit when none is left.",
+            Self::ToggleFundamentalMode => "Toggle between fundamental-mode and the buffer's standard major mode, keeping point and companion state.",
             Self::BuryBuffer => "Hide the current buffer and retain its state; show a previous buffer when one exists.",
             Self::Quit => "Quit org-view from any buffer.",
             Self::Start => "Move point to the start of the buffer, leaving a mark.",
@@ -1008,6 +1013,7 @@ impl Command {
     pub(super) const EXECUTABLE: &'static [Command] = &[
         Self::KillBuffer,
         Self::BuryBuffer,
+        Self::ToggleFundamentalMode,
         Self::FindDefinition,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
@@ -1130,6 +1136,7 @@ impl Command {
         match self {
             Self::KillBuffer => Id::global("kill-buffer"),
             Self::BuryBuffer => Id::global("bury-buffer"),
+            Self::ToggleFundamentalMode => Id::global("toggle-fundamental-mode"),
             Self::Quit => Id::global("save-buffers-kill-terminal"),
             Self::Start => Id::global("beginning-of-buffer"),
             Self::End => Id::global("end-of-buffer"),

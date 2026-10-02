@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C24
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Add raw and pretty views with a per-buffer M-r toggle
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7379-73e3-80c8-81e946e48d64
 :ADDED:    [2026-09-28 Mon 22:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 22:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C24 — Fundamental-mode toggle
 #+date: 2026-09-28
@@ -70,10 +77,22 @@ scripts/guarded-cargo test --workspace
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Per-buffer raw and pretty toggle
+* DONE Per-buffer raw and pretty toggle
 :PROPERTIES:
 :ID:       org:01a0ebbf-df04-79be-ae99-c049b312ca5f
 :ADDED:    [2026-09-28 Mon 23:00]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 22:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 22:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Bind =M-r= to a named command that toggles the buffer major mode between
@@ -81,10 +100,60 @@ fundamental and its standard mode. Add regressions that toggling twice
 returns to the same source position and preserves viewport and companion
 state in Org and Rust buffers, including after visiting another buffer.
 
-* TODO Modeline view indicator
+The toggle retains one alternate provider per buffer in the existing bounded
+buffer cache abstraction, parking its highlighting workers. A cache hit
+restores point through the shared mark interface. Explicit mode commands
+invalidate that alternate, and killing the buffer releases it.
+
+Performance estimate: no additional per-row or per-frame work; an empty
+cache adds no allocation until the first toggle. First preparation uses
+the existing loader and worker path. Cached toggles exchange providers,
+with the same fit and mark restoration used for buffer navigation.
+
+Validation on 2026-10-01: workspace tests, clippy with warnings denied,
+formatting and card validation pass. Regressions cover Org folds, narrowing,
+viewport, companion focus and buffer identity after visiting another buffer;
+Rust source columns, mode restoration and releasing both providers on kill.
+A private terminal at 80×24 confirmed Org and Rust round trips, rapid double
+=M-r= and the =M-x= command, with both screenshots inspected. The user owns
+width checks. Source frame replay found no scroll or jump inconsistencies.
+
+The release comparison is a wash: print and scroll output parity pass,
+instruction medians are 1.00024 for the renderer ADR and 0.99959 for the
+source-heavy fixture, within layout variation. The A/A null is effectively
+1.00000. Warm source frame medians differ by one microsecond; no measured
+frame exceeds 8 ms. The receipt is
+=/home/tavis/.cache/org-view/ab/20261001T223219-c24-mode-toggle/receipt.json=.
+Control is =0fa5c8e42c9c=, retained before editing with
+=scripts/retain-bin.sh --tests=. Candidate is the working tree retained with
+=scripts/retain-bin.sh --tree --tests=, suffix =dirty-5c8e9bf1=. Both use
+rustc 1.93.1 and release; manifest rows record hashes and the dirty paths,
+including the untouched C253, C255, C278 and scratch card files.
+
+#+begin_src sh
+# Replay the interleaved comparison at one fixed geometry.
+B="$HOME/.cache/org-view/bin"
+choom -n 1000 -- scripts/bench_ab.py "$B/org-view-0fa5c8e42c9c" \
+  "$B/org-view-0fa5c8e42c9c-dirty-5c8e9bf1" \
+  --doc docs/adr-0001-render-system.org --synthetic-blocks 4 \
+  --widths 80 --rounds 6 --layouts 6 \
+  --control-tests "$B/org-view-tests-0fa5c8e42c9c" \
+  --candidate-tests "$B/org-view-tests-0fa5c8e42c9c-dirty-5c8e9bf1" \
+  --scroll-file src/tui/outline_tree.rs --scroll-sizes 80x24 \
+  --scroll-rounds 3 --label c24-mode-toggle
+#+end_src
+
+* DONE Modeline view indicator
 :PROPERTIES:
 :ID:       org:01a0ebbf-df11-74c4-b5b4-2416d73f0a92
 :ADDED:    [2026-09-28 Mon 23:00]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 22:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Use the existing major-mode modeline indicator and configurable face in

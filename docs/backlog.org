@@ -128,7 +128,18 @@ The horizontal rules under Markdown table headers currently appear as short
 detached segments near the right side of each column. Align each rule with
 its column's displayed width, including wide tables whose cells wrap.
 
-* TODO Add raw and pretty views with a per-buffer =M-r= toggle
+* DONE Add raw and pretty views with a per-buffer =M-r= toggle
+:PROPERTIES:
+:ID: org:01a0fb18-5629-7884-ad3b-9a4600bc339c
+:ADDED: [2026-10-01 Thu 22:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 22:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 Carded as [[file:../notes/C24/index.org][C24 Fundamental-mode toggle]].
 
 * DONE Keep multiline LaTeX spans intact in Org pretty view

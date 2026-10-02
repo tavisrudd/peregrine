@@ -127,6 +127,7 @@ const AREAS: &[Area] = &[
         commands: &[
             Command::KillBuffer,
             Command::BuryBuffer,
+            Command::ToggleFundamentalMode,
             Command::Quit,
             Command::PreviousBuffer,
             Command::NextBuffer,

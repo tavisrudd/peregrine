@@ -15,6 +15,8 @@ buffer switching, the overlay, or how a file picks its mode.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.
+  =toggled_mode= selects fundamental mode or the file’s standard mode for the
+  shared toggle command.
   =OutlinePresentation= supplies the buffer outline's preamble label (Front Matter
   by default), inherited or overridden by derived modes.
   =RowProjection= supplies literal-line wrapping. Fundamental and text modes
@@ -101,6 +103,14 @@ buffer switching, the overlay, or how a file picks its mode.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =M-r= (=core/toggle-fundamental-mode=) exchanges the current provider with
+  fundamental mode or the standard mode selected by the loader. Navigation
+  retains the alternate in a bounded =BufferList=, parking its workers and
+  validating its modification time on reuse. Shared fit and mark restoration
+  preserve position and viewport; each provider keeps its folds, narrowing
+  and companion state. Explicit mode commands invalidate the alternate;
+  killing a buffer releases both providers. A second toggle cancels a pending
+  first toggle, leaving the original provider visible.
 - Every picker that previews a buffer in the window (=x f=, =x b=, the
   =*log*=, =r= and =g m=) goes through the one pipeline in =src/tui/preview.rs=,
   with per-picker knobs (=PreviewOptions=; today only the current-line

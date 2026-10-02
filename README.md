@@ -652,17 +652,18 @@ has no such keywords.
 
 ### Buffers and files
 
-| Key                                          | Action                                                      |
-|----------------------------------------------|-------------------------------------------------------------|
-| `q` (`kill-buffer`)                          | Kill this buffer; show the previous buffer, or quit         |
-| `M-/`                                        | Goes back as `q` does (Org and Markdown)                    |
-| `x q`                                        | Quit from any file                                          |
-| `M--`                                        | Quit from anywhere (Alt and minus)                          |
-| `b`                                          | Return to the last mark                                     |
-| `[` (`previous-buffer`)                      | Step back through the buffers the window has shown          |
-| `]` (`next-buffer`)                          | Step forward through them                                   |
-| `M-RET`                                      | Open the current location in an editor                      |
-| `C-z`                                        | In the document and source views, suspend `ov` to the shell |
+| Key                                            | Action                                                        |
+|------------------------------------------------|---------------------------------------------------------------|
+| `q` (`kill-buffer`)                            | Kill this buffer; show the previous buffer, or quit           |
+| `M-/`                                          | Goes back as `q` does (Org and Markdown)                      |
+| `x q`                                          | Quit from any file                                            |
+| `M--`                                          | Quit from anywhere (Alt and minus)                            |
+| `b`                                            | Return to the last mark                                       |
+| `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
+| `]` (`next-buffer`)                            | Step forward through them                                     |
+| `M-r` (`toggle-fundamental-mode`)              | Toggle raw source and the buffer’s standard major mode        |
+| `M-RET`                                        | Open the current location in an editor                        |
+| `C-z`                                          | In the document and source views, suspend `ov` to the shell   |
 
 `q` (`M-x kill-buffer`) destroys the current buffer and releases its retained
 state, then shows a previous buffer. Killing the last buffer quits.
@@ -672,6 +673,10 @@ buffer when one exists; with only one buffer it stays visible.
 `M--` quits from anywhere, even inside `M-x`, a picker, a search,
 the file info panel or a prompt. `[` (`previous-buffer`) and `]` (`next-buffer`)
 step through the buffers the window has shown, most recent first.
+
+`M-r` toggles between `fundamental-mode` and the standard mode chosen for
+the file, such as `org-mode` or `rust-mode`. Point and companion state are
+retained across the round trip. The modeline identifies the active mode.
 
 `C-z` restores the terminal first; `fg` resumes a suspended `ov` with a full
 redraw.

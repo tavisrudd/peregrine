@@ -9441,11 +9441,13 @@ fn run_core(
         // A step still being prepared when `[` or `]` arrives: the next step
         // continues from it, so held or repeated keys walk on.
         let mut cancelled_step = None;
+        let mut cancelled_mode_toggle = false;
         if pending_visit.is_some() && matches!(input, Event::Key(_) | Event::Mouse(_)) {
             let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
             if route == Return::Step {
                 cancelled_step = Some((saved.path.clone(), saved.revision.clone()));
             }
+            cancelled_mode_toggle = route == Return::ModeToggle;
             nav.restore_return(saved, route);
         }
         if let Overlay::FileInfo(info) = &mut overlay {
@@ -9578,6 +9580,14 @@ fn run_core(
                             screen.height,
                         ) {
                             overlay = opened;
+                        }
+                        redraw = true;
+                        continue;
+                    }
+                    KeyResolution::Command(ViewCommand::ToggleFundamentalMode) => {
+                        if !cancelled_mode_toggle {
+                            let visit = nav.toggle_fundamental_mode(screen.width, screen.height);
+                            nav.settle(visit, Return::ModeToggle, &mut pending_visit);
                         }
                         redraw = true;
                         continue;
@@ -10094,6 +10104,10 @@ fn run_core(
                 }
                 PaletteAction::Run(command) if command.changes_heading_display() => {
                     run_heading_display_command(&mut nav, command);
+                }
+                PaletteAction::Run(ViewCommand::ToggleFundamentalMode) => {
+                    let visit = nav.toggle_fundamental_mode(screen.width, screen.height);
+                    nav.settle(visit, Return::ModeToggle, &mut pending_visit);
                 }
                 PaletteAction::Run(ViewCommand::SetMajorMode(mode)) => {
                     let visit = nav.set_major_mode(mode, screen.width, screen.height);

@@ -1165,6 +1165,15 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
+/// The other mode for the fundamental/standard toggle. File rules stay here.
+pub(crate) fn toggled_mode(current: &'static MajorMode, path: &Path) -> &'static MajorMode {
+    if current == &FUNDAMENTAL_MODE {
+        mode_for(path)
+    } else {
+        &FUNDAMENTAL_MODE
+    }
+}
+
 /// The display name of the buffer standard input fills.
 pub(crate) const STDIN_NAME: &str = "*stdin*";
 

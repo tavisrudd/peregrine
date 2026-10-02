@@ -134,6 +134,13 @@ fn modified_now(key: &BufferKey) -> Option<SystemTime> {
 }
 
 impl Buffer {
+    fn major_mode(&self) -> &'static MajorMode {
+        match self {
+            Buffer::Document(document) => document.app.major_mode,
+            Buffer::Source(view) => view.major_mode,
+        }
+    }
+
     /// The view the buffer shows, through the interfaces every view shares.
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {
@@ -266,6 +273,8 @@ pub(super) enum Return {
     /// `M-x MODE`: the buffer on screen shows again in another major mode,
     /// in the same place in the history and the buffer order.
     ModeSwitch,
+    /// Exchange the standard and fundamental mode providers in place.
+    ModeToggle,
 }
 
 impl Return {
@@ -278,7 +287,7 @@ impl Return {
                 ..Leave::BACK
             },
             Return::MarkRing => Leave::TO_MARK,
-            Return::Step | Return::ModeSwitch => Leave::STEP,
+            Return::Step | Return::ModeSwitch | Return::ModeToggle => Leave::STEP,
         }
     }
 }
@@ -415,6 +424,8 @@ pub(super) struct Navigation {
     pub(super) file_history: Vec<FileMark>,
     pub(super) global_marks: GlobalMarkRing,
     pub(super) buffers: BufferList,
+    /// Alternate major-mode providers, with the same bounded worker lifecycle.
+    mode_views: BufferList,
     /// Every buffer the window has shown, most recently shown first, each
     /// at the location it was left; `[` and `]` step through it.
     window_buffers: Vec<FileMark>,
@@ -513,6 +524,7 @@ impl Navigation {
             file_history: Vec::new(),
             global_marks: GlobalMarkRing::default(),
             buffers: BufferList::default(),
+            mode_views: BufferList::default(),
             window_buffers: Vec::new(),
             window_step: 0,
             generated_at: HashMap::new(),
@@ -766,6 +778,46 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> Visit {
+        let key = self.key();
+        self.mode_views.buried.retain(|entry| entry.key != key);
+        self.prepare_major_mode(mode, width, height, Return::ModeSwitch)
+    }
+
+    /// Toggle the current buffer between fundamental and its loader-selected mode.
+    pub(super) fn toggle_fundamental_mode(&mut self, width: usize, height: usize) -> Visit {
+        let mode = crate::mode::toggled_mode(self.major_mode(), &self.current_path);
+        if self.major_mode() == mode {
+            return Visit::Shown;
+        }
+        let key = self.key();
+        if let Some(mut next) = self.mode_views.take(&key) {
+            if next.major_mode() == mode {
+                let saved = self.location();
+                let view = next.view_mut();
+                view.fit(width, height);
+                view.restore_on_mark(&saved);
+                self.exchange_mode(next);
+                return Visit::Shown;
+            }
+        }
+        self.prepare_major_mode(mode, width, height, Return::ModeToggle)
+    }
+
+    fn exchange_mode(&mut self, next: Buffer) {
+        let key = self.key();
+        if let Some((old_key, previous)) = self.take_shown() {
+            self.mode_views.bury(old_key, previous);
+        }
+        self.show(key, next);
+    }
+
+    fn prepare_major_mode(
+        &mut self,
+        mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        route: Return,
+    ) -> Visit {
         let saved = self.location();
         if self.major_mode().is_special() {
             let name = self.major_mode().name.render(NameDisplay::Qualified);
@@ -779,11 +831,7 @@ impl Navigation {
         };
         if mode.document().is_none() {
             let job = prepared_source(link, mode, saved.source_mark(), width, height, None);
-            return Visit::Pending(PendingVisit {
-                saved,
-                route: Return::ModeSwitch,
-                job,
-            });
+            return Visit::Pending(PendingVisit { saved, route, job });
         }
         let raw = match super::file_link_bytes(&link).and_then(|bytes| {
             String::from_utf8(bytes)
@@ -794,10 +842,17 @@ impl Navigation {
         };
         let contents = OutlineDocument::from_source(mode, &raw, &saved.path).into_owned();
         let mut app = App::from_document(&contents, &saved.path, width, height);
-        super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
-        self.replace_shown(Buffer::Document(Box::new(DocumentBuffer::new(
-            app, contents,
-        ))));
+        if route == Return::ModeToggle {
+            super::buffer::LandOnMark::restore_on_mark(&mut app, &saved);
+        } else {
+            super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
+        }
+        let next = Buffer::Document(Box::new(DocumentBuffer::new(app, contents)));
+        if route == Return::ModeToggle {
+            self.exchange_mode(next);
+        } else {
+            self.replace_shown(next);
+        }
         Visit::Shown
     }
 
@@ -1119,6 +1174,7 @@ impl Navigation {
 
     fn forget_killed_buffer(&mut self, key: &BufferKey) {
         self.buffers.buried.retain(|entry| &entry.key != key);
+        self.mode_views.buried.retain(|entry| &entry.key != key);
         self.file_history.retain(|entry| !marks_key(entry, key));
         self.window_buffers.retain(|entry| !marks_key(entry, key));
         self.generated_at.remove(&key.0);
@@ -1156,6 +1212,10 @@ impl Navigation {
 
     /// Show the source view a pending visit prepared.
     pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
+        if route == Return::ModeToggle {
+            self.exchange_mode(Buffer::Source(Box::new(view)));
+            return;
+        }
         if route == Return::ModeSwitch {
             self.replace_shown(Buffer::Source(Box::new(view)));
             return;
@@ -1213,7 +1273,7 @@ impl Navigation {
             Return::History | Return::Kill => {}
             Return::MarkRing => self.global_marks.push(saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
-            Return::ModeSwitch => {}
+            Return::ModeSwitch | Return::ModeToggle => {}
         }
     }
 
@@ -1225,7 +1285,7 @@ impl Navigation {
             // A step is not queued anywhere; the next `[` or `]` continues
             // from it (see `step_buffer`). A cancelled mode switch leaves
             // the buffer as it was.
-            Return::Step | Return::ModeSwitch => {}
+            Return::Step | Return::ModeSwitch | Return::ModeToggle => {}
         }
     }
 
@@ -2200,6 +2260,75 @@ mod tests {
         // `q` still goes back to the file before.
         assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn fundamental_toggle_retains_document_state_and_buffer_identity() {
+        let files = Files::new("fundamental-document");
+        let mut nav = navigation_at(&files.a);
+        arrange_a(&mut nav.app);
+        nav.app.tree_visible = true;
+        let before = document_state(&nav.app);
+        let mark = nav.location();
+        let order = window_order(&nav);
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+        assert_eq!(nav.location().source_mark(), mark.source_mark());
+        assert_eq!(window_order(&nav), order);
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.a);
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+        assert_eq!(document_state(&nav.app), before);
+        assert!(nav.app.tree_visible);
+        assert_eq!(nav.location().source_mark(), mark.source_mark());
+        assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        assert_eq!(nav.mode_views.buried.len(), 1);
+    }
+
+    #[test]
+    fn fundamental_toggle_restores_rust_and_releases_both_providers_on_kill() {
+        let files = Files::new("fundamental-rust");
+        let path = files.root.join("sample.rs");
+        fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (path.clone(), None),
+            Buffer::Source(Box::new(open_source(&path))),
+            Leave::FORWARD,
+        );
+        use super::super::window::CompanionView;
+        let view = nav.source_view.as_mut().unwrap();
+        view.restore_external_mark(crate::tui::SourceMark {
+            line: 2,
+            column: 4,
+            screen_offset: 1,
+        });
+        view.set_tree_focus(true);
+        view.companion_mut().unwrap().shown = true;
+        let mark = nav.location();
+        let order = window_order(&nav);
+        for mode in [&crate::mode::FUNDAMENTAL_MODE, &crate::mode::RUST_MODE] {
+            let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+            finish_pending_visit(&mut nav, visit);
+            assert_eq!(nav.major_mode(), mode);
+            assert_eq!(nav.location().source_mark(), mark.source_mark());
+            assert_eq!(window_order(&nav), order);
+            let label = super::super::modeline(nav.source_view.as_ref().unwrap(), WIDTH);
+            let plain = super::super::strip_ansi(&label);
+            assert!(plain.contains(mode.label));
+        }
+        let view = nav.source_view.as_ref().unwrap();
+        assert!(view.tree_focused() && view.companion().unwrap().shown);
+        assert_eq!(nav.mode_views.buried.len(), 1);
+        let visit = nav.kill_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, visit);
+        assert!(!nav.mode_views.contains(&(path.clone(), None)));
+        assert!(!nav.buffers.contains(&(path, None)));
     }
 
     #[test]
