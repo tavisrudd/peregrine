@@ -14,13 +14,58 @@ fn table_rule(line: &str) -> bool {
     line.trim().starts_with("|-")
 }
 
-fn table_cells(line: &str) -> Option<std::str::Split<'_, char>> {
+/// Inline objects whose starts lie in this row. Bound the slice before
+/// looking for literals, so a row never scans another row's markup.
+fn row_spans<'a>(markup: Markup<'a>, offset: usize, len: usize) -> &'a [super::InlineSpan] {
+    let first = markup.spans.partition_point(|span| span.0 < offset);
+    let last = first + markup.spans[first..].partition_point(|span| span.0 < offset + len);
+    &markup.spans[first..last]
+}
+
+/// Split only structural pipes. A projection's literal spans answer whether
+/// a pipe is text; the table behaviour is shared by every document mode.
+fn table_cells<'a>(
+    line: &'a str,
+    offset: usize,
+    markup: Markup<'a>,
+) -> Option<impl Iterator<Item = &'a str> + 'a> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|')?.strip_suffix('|')?;
     if table_rule(trimmed) {
         return None;
     }
-    Some(inner.split('|'))
+    let base = offset + line.len() - line.trim_start().len() + 1;
+    let mut literals = row_spans(markup, offset, line.len())
+        .iter()
+        .filter(|span| {
+            matches!(
+                span.2,
+                super::LITERAL_CODE | super::LITERAL_ESCAPED | super::LITERAL_TEXT
+            )
+        })
+        .peekable();
+    let mut pipes = inner.match_indices('|');
+    let mut start = 0;
+    let mut finished = false;
+    Some(std::iter::from_fn(move || {
+        if finished {
+            return None;
+        }
+        for (at, _) in pipes.by_ref() {
+            let position = base + at;
+            while literals.peek().is_some_and(|span| span.1 <= position) {
+                literals.next();
+            }
+            if literals.peek().is_some_and(|span| span.0 <= position) {
+                continue;
+            }
+            let cell = &inner[start..at];
+            start = at + 1;
+            return Some(cell);
+        }
+        finished = true;
+        Some(&inner[start..])
+    }))
 }
 
 /// Shrinks `widths` (each column's longest cell) toward `mins` (each column's
@@ -164,7 +209,7 @@ pub(super) fn table_layouts(
         widths.clear();
         mins.clear();
         for (start, line) in group.iter() {
-            if let Some(cells) = table_cells(line) {
+            if let Some(cells) = table_cells(line, *start, markup) {
                 let mut cell_offset = *start + line.find('|').unwrap_or(0) + 1;
                 for (index, cell) in cells.enumerate() {
                     if widths.len() <= index {
@@ -390,7 +435,7 @@ pub(super) fn render_table_row(
         "│"
     };
     let trimmed = line.trim();
-    if table_cells(line).is_none() {
+    let Some(mut cells) = table_cells(line, offset, markup) else {
         let separator = if color {
             faces::ORG_TABLE_BORDER.ansi
         } else {
@@ -410,8 +455,7 @@ pub(super) fn render_table_row(
                 .collect::<Vec<_>>()
                 .join(cross)
         )];
-    }
-    let mut cells = table_cells(line).expect("checked above");
+    };
     let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
     let mut wrapped = Vec::new();
     // Each cell's links as it drew them, taken as its rows are written.
@@ -472,4 +516,177 @@ pub(super) fn render_table_row(
             out
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::{Escapes, OutlineDocument};
+    use crate::folds::Folds;
+    use crate::mode::MARKDOWN_MODE;
+    use crate::render::{ParagraphLayout, LITERAL_CODE, LITERAL_ESCAPED};
+    use std::path::Path;
+
+    #[test]
+    fn only_projected_literal_pipes_are_cell_text_without_allocating() {
+        let line = "  | | aé\\|b | `x|y` ||  ";
+        let escaped = line.find("\\|").unwrap();
+        let code = line.find('`').unwrap();
+        let spans = [
+            (escaped, escaped + 2, LITERAL_ESCAPED),
+            (code, code + 5, LITERAL_CODE),
+        ];
+        let markup = Markup::new(&spans, &[], &[]);
+        let cells: Vec<_> = table_cells(line, 0, markup).unwrap().collect();
+        assert_eq!(cells, [" ", " aé\\|b ", " `x|y` ", ""]);
+        let plain_org = Markup::new(&[], &[], &[]);
+        assert_eq!(table_cells(line, 0, plain_org).unwrap().count(), 6);
+        let (count, allocations) = crate::alloc_count::count_allocations(|| {
+            let mut count = 0;
+            for _ in 0..100 {
+                count += table_cells(line, 0, markup).unwrap().count();
+            }
+            count
+        });
+        assert_eq!(count, 400);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn a_row_never_scans_unrelated_later_markup() {
+        let line = "| *one* | two |";
+        let mut spans = vec![(2, 7, orgize::SyntaxKind::BOLD)];
+        spans.extend((1..100_000).map(|row| {
+            (
+                row * line.len(),
+                row * line.len() + 5,
+                orgize::SyntaxKind::BOLD,
+            )
+        }));
+        let markup = Markup::new(&spans, &[], &[]);
+        assert_eq!(row_spans(markup, 0, line.len()).len(), 1);
+        assert_eq!(table_cells(line, 0, markup).unwrap().count(), 2);
+        assert_eq!(row_spans(markup, 99_999 * line.len(), line.len()).len(), 1);
+    }
+
+    #[test]
+    fn escaped_pipes_keep_columns_source_rows_and_wrapped_link_ownership() {
+        let input = "# Earlier\n\nProse.\n\n# Table\n\n\
+                     | Form | Meaning |\n|---|---|\n\
+                     | aé\\|b and `x \\| y` plus \\|\\| | [alpha beta gamma delta epsilon](https://example.invalid/first) |\n\
+                     | [before](https://example.invalid/before) \\| after | [second](https://example.invalid/second) |\n";
+        for escapes in [Escapes::Dropped, Escapes::Typed] {
+            let document = OutlineDocument::from_source_with(
+                &MARKDOWN_MODE,
+                input,
+                Path::new("missing-fixture.md"),
+                escapes,
+            );
+            let start = document.find("* Table").unwrap();
+            let section = document.section(start..document.len());
+            for width in [100, 54, 30] {
+                let layout = ParagraphLayout {
+                    fill_column: width,
+                    markdown: true,
+                    keywords: None,
+                    headings: Default::default(),
+                    decorations: Decorations::Terminal,
+                };
+                let mut view = crate::render::render_view_with_layout(
+                    &section,
+                    width,
+                    true,
+                    &Folds::new(),
+                    false,
+                    layout,
+                    section.literals().view(0..section.len()),
+                );
+                let text = crate::tui::strip_ansi(&view.text);
+                let rows: Vec<_> = text.lines().filter(|line| line.contains('│')).collect();
+                assert!(rows.iter().any(|line| line.contains("Form")), "{text}");
+                assert!(
+                    rows.iter().all(|line| line.matches('│').count() == 3),
+                    "{text}"
+                );
+                if escapes == Escapes::Typed {
+                    let plain = crate::render::render_view_with_layout(
+                        &section,
+                        width,
+                        false,
+                        &Folds::new(),
+                        false,
+                        layout.with_decorations(Decorations::Plain),
+                        section.literals().view(0..section.len()),
+                    );
+                    assert!(
+                        plain.text.contains("aé\\|b and `x \\| y` plus \\|\\|"),
+                        "{}",
+                        plain.text
+                    );
+                    assert!(!plain.text.contains("\\ |"), "{}", plain.text);
+                } else {
+                    assert!(!text.contains('\\'), "{text}");
+                    assert!(text.contains("aé|b"), "{text}");
+                }
+                view.index_rows();
+                let targets: Vec<_> = view
+                    .drawn
+                    .iter()
+                    .map(|drawn| drawn.target_text(&section))
+                    .collect();
+                assert!(
+                    targets
+                        .iter()
+                        .any(|target| target == "https://example.invalid/first"),
+                    "{targets:?}"
+                );
+                assert!(
+                    targets
+                        .iter()
+                        .any(|target| target == "https://example.invalid/before"),
+                    "{targets:?}"
+                );
+                assert!(
+                    targets
+                        .iter()
+                        .any(|target| target == "https://example.invalid/second"),
+                    "{targets:?}"
+                );
+                for target in [
+                    "https://example.invalid/first",
+                    "https://example.invalid/before",
+                    "https://example.invalid/second",
+                ] {
+                    assert!(
+                        view.index
+                            .links
+                            .iter()
+                            .any(|hit| hit.drawn.target_text(&section) == target),
+                        "missing indexed target {target}"
+                    );
+                }
+                for hit in &view.index.links {
+                    let row = view.plain_row(hit.row);
+                    assert!(view.source_lines[hit.row].is_some_and(|line| line == 5 || line == 6));
+                    let shown: String = row
+                        .chars()
+                        .skip(hit.start)
+                        .take(hit.end - hit.start)
+                        .collect();
+                    let shown = shown.trim_start_matches('↳').trim();
+                    let target = hit.drawn.target_text(&section);
+                    let label = match target.as_str() {
+                        "https://example.invalid/first" => "alpha beta gamma delta epsilon",
+                        "https://example.invalid/before" => "before",
+                        "https://example.invalid/second" => "second",
+                        _ => panic!("unexpected target: {target}"),
+                    };
+                    assert!(
+                        !shown.is_empty() && label.contains(shown),
+                        "target={target} shown={shown:?} row={row:?}"
+                    );
+                }
+            }
+        }
+    }
 }

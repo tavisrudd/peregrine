@@ -21,6 +21,8 @@ List items show them the same way:
 |------------------|-----------------------------|
 | `ls -la`         | List all files              |
 | `*.rs`           | Every Rust file             |
+| `a \| b`         | A literal pipe in code      |
+| a \| b           | A literal pipe in prose     |
 
 ## Escapes
 

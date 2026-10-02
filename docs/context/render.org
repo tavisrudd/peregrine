@@ -38,7 +38,16 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
   literal spans, drawers shown, item, block and drawer folds, highlighted blocks and
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
-  =CodeHighlightCache=; =src/render/table.rs=: table layout and rows.
+  =CodeHighlightCache=; =src/render/table.rs=: table layout and rows. Its shared
+  =table_cells= iterator treats pipes inside projected literal spans as cell text
+  in both width measurement and row painting; it allocates nothing and searches
+  only the current row's markup. Markdown's projection protects escaped pipes in
+  prose and code cells, retaining typed backslashes for plain output and dropping
+  their table escape in viewer output. A trailing literal pipe needs a separate
+  structural closing border, which the projection adds using literal offsets.
+  Org without projected literals keeps its structural pipe rules. Literal spans
+  and link target offsets remain relative to the projected text, including when
+  rendering a document section.
 - =src/document.rs=: =OutlineDocument=, text a mode has prepared with its literal spans
   (=Literals=: Markdown code spans and escaped characters, and a generated buffer's
   free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to

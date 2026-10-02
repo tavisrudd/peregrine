@@ -408,14 +408,14 @@ fn escape_literal_line(line: &mut String) {
 }
 
 /// Rewrite a GitHub table row so it starts and ends with a pipe, as Org needs.
-fn org_table_row(line: &str) -> String {
+fn org_table_row(line: &str, literal_end: bool) -> String {
     let trimmed = line.trim();
     let mut row = String::with_capacity(trimmed.len() + 4);
     if !trimmed.starts_with('|') {
         row.push_str("| ");
     }
     row.push_str(trimmed);
-    if !trimmed.ends_with('|') || trimmed.ends_with("\\|") || trimmed == "|" {
+    if !trimmed.ends_with('|') || literal_end || trimmed == "|" {
         row.push_str(" |");
     }
     row
@@ -845,7 +845,14 @@ fn markdown_projection(
                     line,
                     start: from,
                     end: to,
-                    text: None,
+                    // GFM removes a pipe's escaping backslash even inside
+                    // a code span in a table. Keep all other code text and
+                    // the fences as typed; the byte lengths of the fences
+                    // stay unchanged when only interior escapes are removed.
+                    text: (style == Escapes::Dropped
+                        && kinds[line] == LineKind::Table
+                        && source[from..to].contains("\\|"))
+                    .then(|| Cow::Owned(source[from..to].replace("\\|", "|"))),
                     literal: Some(LiteralKind::Code {
                         open: u16::try_from(open_here).unwrap_or(u16::MAX),
                         close: u16::try_from(close_here).unwrap_or(u16::MAX),
@@ -922,12 +929,7 @@ fn markdown_projection(
             let skip = line_index >= lines.len()
                 || kinds[line_index] == LineKind::Literal
                 || from < cursor
-                || to > lines[line_index].len()
-                // An escaped pipe stays escaped in a table row, where a bare
-                // one would split the cell.
-                || (kinds[line_index] == LineKind::Table
-                    && literal == Some(LiteralKind::Escaped)
-                    && text.as_deref() == Some("|"));
+                || to > lines[line_index].len();
             if !skip {
                 let line = &lines[line_index];
                 if text.is_some() && !changed {
@@ -1027,14 +1029,16 @@ fn markdown_projection(
             }
             LineKind::Table => {
                 let trimmed = line.trim();
+                let end = line.trim_end().len();
+                let literal_end = spans.iter().any(|span| span.1 < end && span.2 >= end);
                 if !(trimmed.len() > 1
                     && trimmed.starts_with('|')
                     && trimmed.ends_with('|')
-                    && !trimmed.ends_with("\\|"))
+                    && !literal_end)
                 {
                     let lead = line.len() - line.trim_start().len();
                     let pipe = if trimmed.starts_with('|') { 0 } else { 2 };
-                    *line = org_table_row(line);
+                    *line = org_table_row(line, literal_end);
                     shift(spans, 0, pipe - lead as isize);
                 }
             }
@@ -1281,10 +1285,12 @@ fn markdown_fence_ranges(source: &str) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        markdown_outline_source, markdown_outline_source_with_path, LiteralKind, OutlineDocument,
+        markdown_options, markdown_outline_source, markdown_outline_source_with_path, Escapes,
+        LiteralKind, OutlineDocument,
     };
     use crate::mode::MARKDOWN_MODE;
     use crate::render::StableHashMap;
+    use pulldown_cmark::{Event, Parser};
     use std::path::Path;
 
     #[test]
@@ -1475,6 +1481,88 @@ mod tests {
         assert!(text.contains("\n\u{200B}* a `[[x][y]]` $5\n"), "{text}");
         assert!(text.contains("\n\u{200B}#+not `a` keyword\n"), "{text}");
         assert!(text.contains("\n| A | `b` |\n"), "{text}");
+    }
+
+    #[test]
+    fn table_pipe_projection_keeps_literal_offsets_and_code_fences() {
+        let source = "Form | Meaning\n---|---\n`a \\| b` | hé\\|\\|\n";
+        for style in [Escapes::Typed, Escapes::Dropped] {
+            let (text, spans) = super::markdown_projection(source, None, style);
+            let pieces: Vec<_> = spans
+                .iter()
+                .map(|span| (&text[span.start..span.end], span.kind))
+                .collect();
+            let code = if style == Escapes::Typed {
+                "`a \\| b`"
+            } else {
+                "`a | b`"
+            };
+            let pipe = if style == Escapes::Typed { "\\|" } else { "|" };
+            assert_eq!(
+                pieces,
+                [
+                    (code, LiteralKind::Code { open: 1, close: 1 }),
+                    (pipe, LiteralKind::Escaped),
+                    (pipe, LiteralKind::Escaped)
+                ]
+            );
+            assert!(text.lines().last().unwrap().ends_with(" |"), "{text}");
+            assert_eq!(text.lines().count(), source.lines().count());
+            for span in &spans {
+                assert!(text.is_char_boundary(span.start) && text.is_char_boundary(span.end));
+                assert!(!text[span.start..span.end].contains('\n'));
+            }
+        }
+    }
+
+    #[test]
+    fn table_pipe_normalization_preserves_padded_fences_and_prose_code() {
+        let source =
+            "Outside `a \\| b`.\n\n| Form | Meaning |\n|---|---|\n| `` a \\| b `` | end |\n";
+        let (text, spans) = super::markdown_projection(source, None, Escapes::Dropped);
+        let pieces: Vec<_> = spans
+            .iter()
+            .map(|span| (&text[span.start..span.end], span.kind))
+            .collect();
+        assert_eq!(
+            pieces,
+            [
+                ("`a \\| b`", LiteralKind::Code { open: 1, close: 1 }),
+                ("`` a | b ``", LiteralKind::Code { open: 3, close: 3 })
+            ]
+        );
+    }
+
+    #[test]
+    fn table_code_pipe_escapes_match_the_markdown_parser() {
+        for count in 1..=3 {
+            let source = format!(
+                "| Form | Meaning |\n|---|---|\n| `a {}| b` | end |\n",
+                "\\".repeat(count)
+            );
+            let parsed = Parser::new_ext(&source, markdown_options())
+                .find_map(|event| {
+                    if let Event::Code(text) = event {
+                        Some(text.into_string())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap();
+            for style in [Escapes::Dropped, Escapes::Typed] {
+                let (text, spans) = super::markdown_projection(&source, None, style);
+                let span = spans
+                    .iter()
+                    .find(|span| matches!(span.kind, LiteralKind::Code { .. }))
+                    .unwrap();
+                let shown = &text[span.start + 1..span.end - 1];
+                if style == Escapes::Dropped {
+                    assert_eq!(shown, parsed, "source={source}");
+                } else {
+                    assert_eq!(shown, format!("a {}| b", "\\".repeat(count)));
+                }
+            }
+        }
     }
 
     #[test]
