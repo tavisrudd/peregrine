@@ -78,3 +78,18 @@ introducing a second restoration mechanism.
 
 Coordinate with the core extraction stream before editing its shared files.
 This defect does not require completion of the entire architecture migration.
+
+Read-only chronology analysis preserves both arms reaching point 10 after
+the single Down input. The sequential arm returns to point 9 after its final
+=f 0= depth command; the burst arm ends at point 10 after the final width,
+=d= and =f 0= tuple. Observed geometry agrees between arms. Reduce that final
+stage-wait/restoration segment with explicit completion barriers before
+attributing the difference to a repeated movement key.
+
+The replay action named =fold= sends RET, which resolves to =core/org-enter=.
+=run_org_enter= returns without a fold when there is no link, and run_core
+continues without a ToggleFold fallback. Those writes are no-ops on the
+preserved link-free Markdown fixture. [[file:../C313/index.org][Replay command coverage]] owns correcting
+the observer's names/recipes; retain the original C311 failing sequence as
+historical evidence. This trace identifies a reduction target, not a proven
+root cause or a fix.

@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C313
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C311 read-only trace proves frame_check action named fold sends RET, which is OrgEnter and a no-op on link-free fixtures; replay coverage must use actual commands
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fed7-25b6-7840-a245-2b29df79c73e
+:ADDED: [2026-10-02 Fri 15:58]
+:END:
+#+title: C313 — Align frame replay actions with current keymap commands
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fed7-25b6-7ae0-b73c-cb42818d612f
+:ADDED: [2026-10-02 Fri 15:58]
+:END:
+
+The [[file:../C311/index.org][staged-point trace]] checked the current keymap and command dispatch.
+The action named =fold= in scripts/frame_check.py sends RET. Markdown RET
+resolves to =core/org-enter=, whose link-free path returns without folding.
+The preserved unique Markdown fixture has no links, so those replay writes
+are no-ops rather than fold operations. On linked fixtures the same write
+can follow a link. The stage-point failure remains real; the action name and
+claimed coverage are stale.
+
+Read the drawing/input, navigation, measurement and UI-testing contexts and
+the current keymap before changing the observer. Keep the original C311
+streams and recipe unchanged as historical reproductions. The earlier
+[[file:../C308/index.org][decorated-reference repair]] fixed reference normalization only.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fed7-25b5-776e-9865-ecf5deeaf40f
+:ADDED: [2026-10-02 Fri 15:58]
+:END:
+
+Allowed paths: scripts/frame_check.py action maps and replay recipes, focused
+observer tests, measurement context, affected replay documentation and this card.
+No viewer behavior or key bindings change.
+
+Gate: every named action used by the observer exercises its intended current
+interactive command. Folding replay demonstrably changes fold state on a
+suitable fixture, while Enter link behavior has its own explicit action name
+if needed. A regression prevents calling a link-activation byte a fold command.
+Keep resize/typeahead/stage burst coverage, complete comparator streams and
+current command/keymap semantics. Exercise desktop/phone captures and preserve
+known runtime defects as findings rather than weakening their detection.
+Run observer tests, required repository checks and c validation.
+
+* TODO Replay command coverage
+:PROPERTIES:
+:ID: org:01a0fed7-25b4-7fe2-9998-2d388b302ab0
+:ADDED: [2026-10-02 Fri 15:58]
+:END:
+
+Audit the action map against current mode keymaps, then select an actual
+fold command route and prove its dispatch and visible state change. Record
+which recipes exercise folds, depth, drawers, narrowing and link activation.
