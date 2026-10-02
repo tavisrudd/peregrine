@@ -2510,8 +2510,17 @@
       "last": 290,
       "purpose": "Compact data and document outline ancestry",
       "sequence": 279
+    },
+    {
+      "count": 1,
+      "first": 291,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 291,
+      "purpose": "Cancel source outline parsing and preparation promptly",
+      "sequence": 280
     }
   ],
-  "next_id": 291,
+  "next_id": 292,
   "schema": "codex-task-id-allocations-v1"
 }
