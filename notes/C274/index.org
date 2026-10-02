@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C274
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: fundamental-mode should wrap long lines in the TUI and show a backslash at continued row ends
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 16:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0f9ca-6a27-7203-a605-b47c4af04ec5
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 17:05]
+  Note: Implemented in the wrapping commit; terminal and retained comparisons passed.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f9ca-6a27-7203-a605-b47c4af04ec5
   Model: gpt-6.1-sol

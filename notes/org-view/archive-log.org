@@ -185,6 +185,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 14:36] [[file:../C273/index.org][C273]] — Implemented in c1405be; terminal, frame and retained comparison checks pass.
 - [2026-10-01 Thu 15:17] [[file:../C272/index.org][C272]] — Implemented in dce6b28 and cf4d4a5; terminal, frame and retained comparison checks pass.
 - [2026-10-01 Thu 15:34] [[file:../C275/index.org][C275]] — Implemented in d5742bd; current-file, fallback, terminal and retained comparison checks pass.
+- [2026-10-01 Thu 17:05] [[file:../C274/index.org][C274]] — Implemented in the wrapping commit; terminal and retained comparisons passed.
 * meta
 :PROPERTIES:
 :LANE:     org-view
