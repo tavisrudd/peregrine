@@ -2456,8 +2456,17 @@
       "last": 284,
       "purpose": "Preserve full data outline navigation names",
       "sequence": 273
+    },
+    {
+      "count": 1,
+      "first": 285,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 285,
+      "purpose": "Share source symbol selection and CLI narrowing extents",
+      "sequence": 274
     }
   ],
-  "next_id": 285,
+  "next_id": 286,
   "schema": "codex-task-id-allocations-v1"
 }
