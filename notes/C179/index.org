@@ -10,7 +10,7 @@
 :ID:       org:01a0f09e-9292-7514-96f5-72156b990870
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
-#+title: C179 — One hover update for documents and source views
+#+title: C179 — Shared hover state and link activation
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,17 +20,15 @@
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-The hover update is written twice: =App::update_hover= in =src/tui.rs=
-for documents and =SourceView::update_hover= in
-=src/tui/source_view.rs=. Since C66 both echo a hidden link target, so
-the two copies now carry the same behaviour (hover face over the link's
-cells, the echo, clearing on scroll). AGENTS.md asks for one
-implementation over a shared interface.
+App::update_hover and SourceView::update_hover repeat link hover faces,
+target echo and clear-on-scroll behavior. Hover belongs to the window over a
+buffer link-hit capability; modes supply positions, while one shared owner
+maintains state and lifetime.
 
-The C47 agent found the same split in click handling: the Org and
-source view click paths repeat the link routing (web, ID, file,
-internal). Merge that routing here too, since hover and click share the
-link hit.
+[[file:notes/C145/index.org][C145]] transfers its duplicate hover-state contract
+here. Document and source click activation also repeat web, ID, file and
+internal routing. Keep hover and activation as separate tasks using the same
+link-hit capability and named command dispatch.
 
 * Scope and gate
 :PROPERTIES:
@@ -38,11 +36,16 @@ link hit.
 :ADDED:    [2026-09-29 Tue 21:41]
 :END:
 
-- Allowed paths: the two hover functions, =src/tui/buffer.rs= (the
-  view traits), tests.
-- Gate: one hover implementation that both views call through a trait
-  (the view answers only where its link hits are); tests for both views;
-  tmux hover check in an Org file and a Rust file.
+Allowed paths: src/tui.rs, src/tui/source_view.rs, src/tui/buffer.rs,
+shared link activation/resolution helpers and focused tests; affected README
+and routed drawing/navigation/source documentation.
+
+Gate: one window hover state and update function over buffer link hits, used
+by document, source and generated buffers. Preserve target echo, scroll
+clearing and click refresh. Link activation has one route with explicit
+origin, search and landing options. Verify both providers with regression
+and desktop/phone terminal checks; retain performance/allocation evidence.
+Hover and activation land separately.
 
 * TODO Merge the hover copies
 :PROPERTIES:
@@ -51,3 +54,13 @@ link hit.
 :END:
 
 Write hover once against a link-hit trait and delete the copies.
+
+* TODO Shared link activation
+:PROPERTIES:
+:ID: org:01a0fb4a-c097-794d-bc71-29438d4693e9
+:ADDED: [2026-10-01 Thu 23:26]
+:END:
+
+Unify document and source click activation over the link-hit capability.
+Use explicit origin and source-search options with named command dispatch;
+verify web, ID, file and internal links through clicks and Enter where supported.

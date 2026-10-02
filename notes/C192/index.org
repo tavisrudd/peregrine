@@ -10,7 +10,7 @@
 :ID:       org:01a0f0e0-5a5c-7874-aa0c-6652e4124ae9
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
-#+title: C192 — Flaky far mark preview test
+#+title: C192 — Far mark preview load validation
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,12 +20,11 @@
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Found by the C187 agent: under heavy load (load average near 45),
-=tui::source_view::tests::g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured=
-failed once. It waits with =sleep(1ms)= against a 20 s deadline and never
-calls =poll()= in its second loop. C187 fixed the same kind of flake in
-the buried source view test by raising =STYLE_HOLD_LIMIT= under
-=cfg(test)=.
+The far-mark preview test failed under heavy load during C187. Its current
+implementation uses SourceView::wait_until to poll and receive worker results;
+the historical sleep-only loop has been replaced. Preserve that deterministic
+wait and collect the still-required 200-run evidence under load. Completion of
+[[file:notes/C233/index.org][C233]] does not establish this separate gate.
 
 * Scope and gate
 :PROPERTIES:
@@ -37,10 +36,12 @@ the buried source view test by raising =STYLE_HOLD_LIMIT= under
 - Gate: the test waits on the worker's result, not on time; 200 runs
   under load pass.
 
-* TODO Deterministic wait
+* TODO Repeated validation under load
 :PROPERTIES:
 :ID:       org:01a0f0e0-5a72-70ea-9251-9a586d91cb78
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Wait on the worker (or poll) instead of sleeping.
+Confirm the worker-result wait remains in place, then run the named test
+200 times under load and retain the command, conditions and result.
+Change the wait only if a current failure demonstrates a remaining defect.

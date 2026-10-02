@@ -10,7 +10,7 @@
 :ID:       org:01a0edfc-e17e-7672-b5ad-5664ebc920df
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
-#+title: C52 — Mark picker line column widths
+#+title: C52 — Mark menu alignment and preview edge cases
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,9 +20,12 @@
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-The source view's file-local mark picker (=g m=) right-aligns line numbers
-in a wider column than the global picker (=r=), so the two lists do not line
-up the same way.
+The global mark menu (r) and file-local mark menu (g m) use one MarkPicker
+after [[file:notes/C134/index.org][C134]]. Its remaining cases are line-number
+column alignment, selected-mark recentering after resize, and raw #+title
+labels. At 30x10 a selected mark on line 40 was previewed with line 30 in the
+one-row content window. Reproduce each case independently through the shared
+picker and preview interfaces.
 
 * Scope and gate
 :PROPERTIES:
@@ -32,8 +35,8 @@ up the same way.
 
 - Allowed paths: the picker row drawing in =src/tui/source_view.rs= and
   =src/tui/mark_picker.rs=, their tests.
-- Starts after C46 (retire the ANSI row path), which rewrites this drawing.
-- Gate: both pickers use one line column rule; a regression test; a tmux
+- Gate: one line column rule, resize recentering and title labels each have
+  a regression test; a tmux
   check at 100 and 54 columns.
 
 
@@ -50,4 +53,5 @@ on line 40); a mark on a =#+title:= line shows the raw keyword in its row.
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-Give both mark pickers the same line number column width.
+Reproduce and fix line-column alignment, resize recentering and raw title
+labels independently in the shared MarkPicker and preview behavior.

@@ -27,6 +27,11 @@ a file. Also decide with the user whether =r= should reuse buried buffers as
 =x b= does; C95 left it out because a cancelled preview would leave the
 buried buffer's point at the mark.
 
+Same-buffer previews already use LandOnMark and save the existing viewport.
+The remaining generated-buffer/cross-buffer preview must address a buffer
+identity and provider, not read a synthetic path. Decide retained-buffer reuse
+separately and preserve cancel origin; do not create another preview controller.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eea3-e878-703d-b46c-d7c71d0c12b6

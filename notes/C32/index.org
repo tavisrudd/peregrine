@@ -19,7 +19,7 @@
   Agent: opus-5.5-medium
   Session-ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :END:
-#+title: C32 — Markdown literal gaps
+#+title: C32 — Markdown emphasis styles
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -29,18 +29,11 @@
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-Markdown text that should be literal is interpreted:
-
-- Inline code in backticks is not literal: =`$PATH$`= renders as math,
-  =`[[x][y]]`= as a link (visible in the link-forms table in =docs/context/org-links.org=),
-  and =`<<t>>`= as 🏳.
-- =\*not em\*= renders as =\not em\=, keeping the backslashes and dropping
-  the stars.
-- A lone prose line =| x |= renders as an Org table.
-
-The backlog card [[file-rev:395ce56:notes/C17/index.org][C17 (Markdown inline code face)]]
-touches inline code too; this card is ranked before it so the face lands on
-literal inline code.
+Markdown literal code, escaped emphasis and lone prose pipe handling are
+complete in the tasks below. The remaining task is emphasis styling:
+italic, bold and strike forms must follow Markdown semantics in terminal and
+colored print output. Plain output intentionally preserves source markers,
+backticks and escapes; test that policy separately.
 
 * Scope and gate
 :PROPERTIES:

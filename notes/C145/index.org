@@ -2,13 +2,21 @@
 :PROPERTIES:
 :CARD_ID:  C145
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C140 report 2026-09-29: App::update_hover and SourceView::update_hover each keep hover state and update code
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 8edd944f-cdaa-4335-9766-bf8434a940f6
 :ID:       org:01a0efa8-3e37-7c9e-99c0-0397b1089065
 :ADDED:    [2026-09-29 Tue 17:12]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-01 Thu 23:27]
+  Note: Duplicate implementation ownership transferred to C179; awaiting merge/cancellation semantics.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C145 — One hover state
 #+date: 2026-09-29
@@ -32,12 +40,12 @@ behaviour over the buffer's link positions.
 :ADDED:    [2026-09-29 Tue 17:12]
 :END:
 
-- Allowed paths: the hover code in =src/tui.rs= and
-  =src/tui/source_view.rs=, =src/tui/buffer.rs= (the view interfaces),
-  tests.
-- Gate: one hover state and one update function, written against the
-  buffer's link positions, used by every view; C140's click tests still
-  pass; tmux check in an Org and a Rust file.
+Implementation ownership is transferred to [[file:notes/C179/index.org][C179]].
+Its contract preserves one window hover state and lifetime, one buffer-link-hit
+update, scroll clearing and click regression coverage.
+
+Keep this duplicate as a waiting alias until merge/cancellation semantics
+are supported. The implementation task remains open; no completion is claimed.
 
 * TODO Merge the hover copies
 :PROPERTIES:

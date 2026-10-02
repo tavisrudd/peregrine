@@ -10,7 +10,7 @@
 :ID:       org:01a0eebe-8852-71b1-bbdd-147a97a7e295
 :ADDED:    [2026-09-29 Tue 12:57]
 :END:
-#+title: C111 — File listing retained after x f
+#+title: C111 — Large file listing memory
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -32,6 +32,13 @@ resident. The fix therefore has two parts: hand freed memory back to the
 system when the picker closes, and shrink the listing so there is far less
 to hand back.
 
+The measured issue is resident memory after deallocation, not a surviving
+listing owner. Separate allocator release from compact directory/name storage;
+measure before/open/closed RSS and specify an acceptable baseline tolerance.
+Preserve query parity, owner-drop checks, release-hook behavior and typing latency.
+The persistent-index discussion is deferred design context, not part of the
+current closeout gate; account for platform fallback and root-history retention.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eebe-885e-7652-855b-9e56fadff91c
@@ -47,7 +54,11 @@ for a test gauge, and the docs that describe the picker and its memory
 ([[file-rev:f9eb153:performance.org][performance.org]], [[file-rev:f9eb153:AGENTS.md][AGENTS.md]] if a
 module is added).
 
-Gate: after =x f= on a large listing is closed (by =C-g= or by picking a
+Gate: define the acceptable RSS baseline tolerance before measurements.
+Measure compact directory/name storage separately from allocator release,
+preserving candidate/query parity and typing latency. Platform fallback and
+retained root history must be bounded; persistent indexing is deferred.
+After =x f= on a large listing is closed (by =C-g= or by picking a
 file), resident memory returns near its level before the picker opened,
 measured with the repro below on a release build; and a regression test
 shows that the picker's owners drop the listing on close and that the

@@ -34,18 +34,21 @@ take a numeric argument), not four copies. No digit keys are bound today.
 In Emacs =M-1= to =M-9= are digit arguments; if a numeric prefix is wanted
 later, these bindings are the place it would conflict.
 
+Use one counted directory command; numeric-prefix semantics are studied by
+C188. Preserve query and candidate identity across rescans and document the
+interaction before binding digits in the shared completion maps.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eef1-b2bb-7e70-9733-5fa0e2557731
 :ADDED:    [2026-09-29 Tue 13:53]
 :END:
 
-- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, =HELP= in
-  =src/tui.rs=, =README.md=, tests.
+- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=, tests.
 - Gate: =M-1= to =M-4= in =x f= move the root that many levels toward the
   selected file, stopping at its directory; the query and the selection's
   file are kept; any other picker that shows paths with a root gets the
-  same keys through the same command; README and =HELP= list them; tests
+  same keys through the same command; README and generated =*help*= list them; tests
   for each count and for the stop; a tmux check at 100 and 54 columns.
 
 * TODO Root down by a count

@@ -27,7 +27,8 @@ protocols do not. A plain-text diagram is still preferred in docs when it is
 enough (see [[file-rev:c132d5e:AGENTS.md][AGENTS.md]]); Mermaid is for graphs too
 tangled to draw by hand.
 
-Candidate crates, both MIT and pure Rust:
+Historical candidate crates; verify license, toolchain and dependency details
+during the comparison:
 
 | Crate          | Output                   | Notes                                    |
 |----------------+--------------------------+------------------------------------------|
@@ -35,9 +36,9 @@ Candidate crates, both MIT and pure Rust:
 | =mmdflux=      | Unicode, ASCII, SVG      | Default feature pulls a CLI; disable it  |
 
 Where it plugs in: code blocks are laid out by
-[[file-rev:c132d5e:src/main.rs][CodeBlock]] and coloured through
-[[file-rev:c132d5e:src/main.rs][CodeHighlightCache]], keyed by
-[[file-rev:c132d5e:src/main.rs][syntax_extension]]. Markdown fences
+[[file-rev:4259954:src/render/code.rs][CodeBlock]] and coloured through
+[[file-rev:4259954:src/render/code.rs][CodeHighlightCache]], keyed by
+[[file-rev:4259954:src/render/code.rs][syntax_extension]]. Markdown fences
 reach the Org renderer through
 [[file-rev:c132d5e:src/document.rs][markdown_outline_source_with_path]].
 
@@ -53,9 +54,9 @@ reach the Org renderer through
 :ADDED:    [2026-09-28 Mon 22:41]
 :END:
 
-- Allowed paths: =src/main.rs=, =src/document.rs=, =src/tui.rs= block drawing,
+- Allowed paths: =src/render.rs=, =src/render/code.rs=, =src/mode.rs=, =src/document.rs=, =src/tui.rs= block drawing,
   =Cargo.toml=, =Cargo.lock=, =flake.nix= if the dependency needs it, tests,
-  README and =HELP=.
+  README and generated =*help*=.
 - Gate: flowchart and sequence diagrams render as box-drawing text in Org and
   Markdown, interactively and with =--print=; rendering happens off the UI
   thread and is cached per block and width; an unparseable diagram shows its
@@ -64,8 +65,8 @@ reach the Org renderer through
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
 * TODO Compare the crates
@@ -88,7 +89,8 @@ cargo tree -e normal -p mmdflux --no-default-features | wc -l
 :ADDED:    [2026-09-28 Mon 22:41]
 :END:
 
-Treat =mermaid= blocks as their own block kind: render through the chosen
+Expose diagram facts through mode capabilities and shared block rendering:
+render through the chosen
 crate, fall back to the raw source on error, and keep the block's source line
 mapping so marks, search and =M-RET= still land on the block.
 

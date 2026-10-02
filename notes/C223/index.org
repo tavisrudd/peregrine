@@ -10,7 +10,7 @@
 :ID:       org:01a0f353-0335-713a-89c2-f743df4b35d5
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C223 — Vector structural index
+#+title: C223 — SIMD source structural index
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,12 +20,16 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Last step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]: a simdjson-style classifier of 64-byte blocks of the
-source into bitmaps (newlines, markers, brackets, escapes), so the scanner
-and the wrapper walk set bits instead of every byte. The spike found that a
-per-run vector search over the styled output is slower than a byte loop
-(stops every 19 bytes); the index has to be over the source, and branch
-misses per byte are its gate.
+Build a structural index over original source bytes for the fused Org renderer in
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]]. Classify 64-byte blocks into bitmaps
+of newlines, markup markers, brackets and escapes, then let the scanner/reflow consumer visit
+relevant set bits instead of testing every byte repeatedly. Keep a scalar implementation for
+unsupported CPUs and as a parity reference.
+
+The index is over source, not short styled-output runs: the [[file:notes/C210/index.org][C210]]
+experiment found per-run vector search slower on its measured workload. That historical result
+motivates a fresh source-index comparison; it does not establish a speedup.
+[[file:notes/C222/index.org][C222]] stabilizes streamed word input before this optimization.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,13 +37,23 @@ misses per byte are its gate.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: the pass, a new index module, their tests.
-- Gate: output unchanged; instructions and branch misses per byte down on
-  the synthetic file with a receipt; a scalar fallback. After [[file-rev:ccef8f4:notes/C222/index.org][C222]].
+Allowed paths: [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
+[[file-rev:4259954:src/render.rs][src/render.rs]] where the shared scanner/ wrapper interface
+requires it, a source-index module under src/render/, focused tests and
+[[file-rev:4259954:docs/context/render.org][docs/context/render.org]].
 
-* TODO Bitmap index of the source
+After [[file:notes/C222/index.org][C222]]. Gate: output and source mappings identical for SIMD and
+scalar paths, including tails, Unicode, escaped markers and malformed markup. Instructions and
+branch misses per input byte improve on the synthetic Org fixture in an interleaved retained
+comparison. Include index build time/memory and warm allocation evidence. Retain the scalar
+fallback. Without the measured improvement, the gate is unmet; a missing SIMD gain does not
+establish completion.
+
+* TODO Source-byte classification and scanner integration
 :PROPERTIES:
 :ID:       org:01a0f353-0464-7780-9a6f-2f40a9ce7ba2
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-Classify blocks into bitmaps and drive the scanner from them; keep the scalar path as the reference.
+
+Implement the scalar bitmap contract first, validate SIMD blocks and tails against it, then connect
+the fused scanner and measure the complete workload.

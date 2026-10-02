@@ -11,48 +11,51 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file-rev:ccef8f4:notes/C218/index.org][C218]] — Outline from the pass (after C216).
-- [[file-rev:ccef8f4:notes/C219/index.org][C219]] — Revision cache (after C218).
-- [[file-rev:ccef8f4:notes/C220/index.org][C220]] — Remaining Org objects in the pass (after C216).
-- [[file-rev:ccef8f4:notes/C221/index.org][C221]] — Markdown through the pass (after C220).
-- [[file-rev:601e40f:notes/C59/index.org][C59]] — Typed style runs from the renderer (fused render step 7, after C217).
-- [[file-rev:ccef8f4:notes/C222/index.org][C222]] — Streamed reflow (after C216).
-- [[file-rev:ccef8f4:notes/C223/index.org][C223]] — Vector structural index (after C222).
-- [[file-rev:962289e:notes/C237/index.org][C237]] — Relayout only the folds that changed (after C223).
-- [[file-rev:b8b6ef1:notes/C34/index.org][C34]] — Large print cost.
-- [[file-rev:4ca9352:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords (after C46).
-- [[file-rev:7157dce:notes/C52/index.org][C52]] — Mark picker line column widths (after C46).
-- [[file-rev:7157dce:notes/C53/index.org][C53]] — Mark preview misses text above the heading.
-- [[file-rev:de436fb:notes/C54/index.org][C54]] — Org list reflow gaps.
-- [[file-rev:de436fb:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
-- [[file-rev:de436fb:notes/C56/index.org][C56]] — Binary exits on first tmux launch.
-- [[file-rev:601e40f:notes/C58/index.org][C58]] — Heading search cuts TODO keywords (after C46).
-- [[file-rev:601e40f:notes/C61/index.org][C61]] — Link hover in tmux checks.
-- [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.
-- [[file-rev:a854e25:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
-- [[file-rev:0d16c1c:notes/C72/index.org][C72]] — Emacs paging keys.
-- [[file-rev:40ac264:notes/C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
-- [[file-rev:c231d45:notes/C80/index.org][C80]] — Silent link failures.
-- [[file-rev:c231d45:notes/C82/index.org][C82]] — Babel highlight: visible rows first.
-- [[file-rev:c231d45:notes/C83/index.org][C83]] — Viewport preview splits long blocks.
-- [[file-rev:c231d45:notes/C84/index.org][C84]] — retain-bin for older revisions.
-- [[file-rev:d974f73:notes/C85/index.org][C85]] — Org header follows the top row (user decision).
-- [[file-rev:d37ef70:notes/C92/index.org][C92]] — Buried symbol link disagrees.
-- [[file-rev:3809d2a:notes/C102/index.org][C102]] — Startup over budget on large files.
-- [[file-rev:42665a5:notes/C106/index.org][C106]] — Cancellable document renders.
-- [[file-rev:42665a5:notes/C105/index.org][C105]] — M-. panel placement.
-- [[file-rev:42665a5:notes/C108/index.org][C108]] — Mark previews of generated buffers.
-- [[file-rev:0be6a2f:notes/C109/index.org][C109]] — Deferred event overwrite in resize coalescing.
-- [[file-rev:0be6a2f:notes/C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
-- [[file-rev:1f74488:notes/C48/index.org][C48]] — Org render and test gaps.
-- [[file-rev:c132d5e:notes/C11/index.org][C11]] — Test suite.
-- [[file-rev:c132d5e:notes/C13/index.org][C13]] — Docs currency.
-- [[file-rev:1f74488:notes/C49/index.org][C49]] — Full review and architecture plan.
-- [[file-rev:395ce56:notes/C18/index.org][C18]] — Hidden link targets.
-- [[file-rev:395ce56:notes/C19/index.org][C19]] — Source outline parents in header.
-- [[file-rev:395ce56:notes/C21/index.org][C21]] — YAML block scalar highlighting.
-- [[file-rev:395ce56:notes/C22/index.org][C22]] — Buffer-local fill column.
-- [[file-rev:395ce56:notes/C23/index.org][C23]] — Anchor backlinks.
+- [[file:notes/C109/index.org][C109]] — Deferred event overwrite in resize coalescing.
+- [[file:notes/C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
+- [[file:notes/C80/index.org][C80]] — Silent link failures.
+- [[file:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
+- [[file:notes/C92/index.org][C92]] — Buried symbol link disagrees.
+- [[file:notes/C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
+- [[file:notes/C241/index.org][C241]] — Isearch leaves non-matching headings unfolded.
+- [[file:notes/C255/index.org][C255]] — Completion and selection multitool design.
+- [[file:notes/C218/index.org][C218]] — Outline from the fused Org renderer (after C216).
+- [[file:notes/C219/index.org][C219]] — Cache parsed facts by source revision (after C218).
+- [[file:notes/C220/index.org][C220]] — Complete fused Org renderer coverage (after C216).
+- [[file:notes/C221/index.org][C221]] — Fused Markdown rendering and reference retirement (after C220).
+- [[file:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C217).
+- [[file:notes/C222/index.org][C222]] — Stream words into renderer reflow (after C216).
+- [[file:notes/C223/index.org][C223]] — SIMD source structural index (after C222).
+- [[file:notes/C237/index.org][C237]] — Relayout only the folds that changed (after C223).
+- [[file:notes/C34/index.org][C34]] — Large print benchmark and residual cost.
+- [[file:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
+- [[file:notes/C52/index.org][C52]] — Mark menu alignment and preview edge cases.
+- [[file:notes/C53/index.org][C53]] — Mark preview misses text above the heading.
+- [[file:notes/C54/index.org][C54]] — Org list reflow gaps.
+- [[file:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
+- [[file:notes/C58/index.org][C58]] — Heading search cuts TODO keywords.
+- [[file:notes/C61/index.org][C61]] — Link hover in tmux checks.
+- [[file:notes/C62/index.org][C62]] — Pulse frames delay background results.
+- [[file:notes/C72/index.org][C72]] — Emacs paging keys.
+- [[file:notes/C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
+- [[file:notes/C82/index.org][C82]] — Visible-first Babel highlighting.
+- [[file:notes/C83/index.org][C83]] — Viewport preview splits long blocks.
+- [[file:notes/C84/index.org][C84]] — retain-bin for older revisions.
+- [[file:notes/C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
+- [[file:notes/C102/index.org][C102]] — Startup over budget on large files.
+- [[file:notes/C106/index.org][C106]] — Cancellable document renders.
+- [[file:notes/C105/index.org][C105]] — Definition menu uses frame panel geometry.
+- [[file:notes/C108/index.org][C108]] — Mark previews of generated buffers.
+- [[file:notes/C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
+- [[file:notes/C48/index.org][C48]] — Org render and test gaps.
+- [[file:notes/C11/index.org][C11]] — Incorrect tests and core event coverage.
+- [[file:notes/C13/index.org][C13]] — Reconcile user and design documentation.
+- [[file:notes/C49/index.org][C49]] — Full review and architecture plan.
+- [[file:notes/C18/index.org][C18]] — Inline link-target display toggle.
+- [[file:notes/C19/index.org][C19]] — Source outline parents in header.
+- [[file:notes/C21/index.org][C21]] — YAML block scalar highlighting.
+- [[file:notes/C22/index.org][C22]] — Buffer-local fill column.
+- [[file:notes/C23/index.org][C23]] — Anchor backlinks.
 
 
 * meta

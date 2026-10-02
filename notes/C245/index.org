@@ -31,10 +31,16 @@ the escaped pipe, and the Org table then splits the cell at it. Found by
 :ADDED:    [2026-09-30 Wed 14:56]
 :END:
 
-- Allowed paths: the Markdown table projection in =src/document.rs=, table
-  rows in =src/render/table.rs=, their tests.
-- Gate: =| a \| b | c |= keeps =a | b= in one cell in every mode
-  (=--plain= shows =a \| b=); a test per mode.
+Allowed paths: src/document.rs Markdown projection, src/render/table.rs,
+related literal-span plumbing, focused tests, examples/markdown/literals.md
+and affected context docs.
+
+Gate: escaped pipes inside and outside code spans stay in one cell without
+extra columns or shifted headers. Plain preserves typed backslashes (C242);
+terminal and colored print show one pipe. Cover literal positions and
+row/link mappings under each policy. Restore the omitted C173 code-span
+example. Record desktop/phone terminal checks and retained output parity and
+performance evidence for changed rendering. C147 owns literal titles/labels.
 
 * TODO Escaped pipes stay in their cell
 :PROPERTIES:

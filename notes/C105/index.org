@@ -10,7 +10,7 @@
 :ID:       org:01a0eea3-e253-7d94-b2a6-3db66e6d7430
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
-#+title: C105 — M-. panel placement
+#+title: C105 — Definition menu uses frame panel geometry
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,9 +20,11 @@
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-Since C104 one frame-level function (=PanelRows::for_frame=) places the
-panel for =x f=, =x b=, =r= and =M-x=. The =M-.= definition results
-(=src/tui/xref.rs=) still use their own formula and sit one row differently.
+Definition results (M-.) compute panel rows in src/tui/xref.rs independently
+for drawing and mouse selection through PanelRows::after_viewport. Other
+selection menus use frame-owned geometry. Route both xref consumers through
+the shared frame layout in src/tui/window.rs and src/tui/search_ui.rs. The
+historical PanelRows::for_frame spelling is not a required API.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,8 +32,8 @@ panel for =x f=, =x b=, =r= and =M-x=. The =M-.= definition results
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-- Allowed paths: =src/tui/xref.rs=, =src/tui/search_ui.rs=, tests.
-- Gate: =M-.= uses =PanelRows::for_frame= for drawing and mouse; a test; a
+- Allowed paths: =src/tui/xref.rs=, =src/tui/search_ui.rs=, =src/tui/window.rs=, tests.
+- Gate: =M-.= uses frame-owned shared panel geometry for drawing and mouse; a test; a
   tmux check over Org and source buffers.
 
 * TODO M-. on the frame layout

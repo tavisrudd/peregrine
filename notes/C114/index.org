@@ -33,11 +33,11 @@ scope.
 :ADDED:    [2026-09-29 Tue 13:06]
 :END:
 
-- Allowed paths: =src/tui/keymap.rs=, =HELP= in =src/tui.rs=, =README.md=,
+- Allowed paths: =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=,
   their tests.
 - Gate: =C-<left>= and =C-<right>= resolve to =InputBackwardWord= and
   =InputForwardWord= in every scope where =M-b= and =M-f= are bound; a
-  keymap test; README and =HELP= list them; a tmux check in =/= search and
+  keymap test; README and generated =*help*= list them; a tmux check in =/= search and
   =x f=.
 
 * TODO Bind the word motions

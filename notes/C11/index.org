@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c538-7d33-9367-0ff47b13dfdc
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C11 — Test suite
+#+title: C11 — Incorrect tests and core event coverage
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -34,6 +34,10 @@ finding.
 - Add the missing fixtures and make tool-dependent tests skip cleanly.
 - Every fix in the steps above should add its regression test in the same
   commit.
+
+Palette-coupled assertions are owned by [[file:notes/C202/index.org][C202]].
+Reconcile each linked C1 assertion with the current tests before changing it;
+this card still owns vacuous assertions, coverage gaps and other brittleness.
 
 * Scope and gate
 :PROPERTIES:

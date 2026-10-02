@@ -31,7 +31,7 @@ views and (since C65) the find-file picker.
 :END:
 
 - Allowed paths: =src/tui/keymap.rs=, the pickers' key handling, =README.md=,
-  =HELP=, their tests.
+  generated =*help*=, their tests.
 - Gate: =C-v= and =M-v= page like PageDown and PageUp in every view and
   picker that pages, unless the user decides otherwise; tests; a tmux check.
 

@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C253
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report with screenshot: hidden * COMMENT meta node appears in the marks menu for notes/C252/index.org:1.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f4c9-04c3-78a0-8e79-fbd0c49ff98b
+:ID:       org:01a0f4c9-c96c-7b1d-9fcd-bd6258d0adf6
+:ADDED:    [2026-09-30 Wed 17:07]
+:END:
+#+title: C253 — Hidden metadata heading appears in marks menu
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f4c9-c973-798d-b7c7-fb198c6e5345
+:ADDED:    [2026-09-30 Wed 17:07]
+:END:
+
+The marks menu shows a hidden Org metadata heading. The supplied screenshot
+shows =notes/C252/index.org:1= with the label =COMMENT meta=, although the
+=* COMMENT meta= subtree is hidden in the document. The sequence that created
+the mark is not yet known.
+
+Example document: [[file-rev:520f52f:notes/C252/index.org][frontend card]].
+Screenshot evidence is preserved beside this card as =marks-hidden-meta.png=.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f4c9-c97a-73ec-b264-469f2bfa7b72
+:ADDED:    [2026-09-30 Wed 17:07]
+:END:
+
+Scope: marks candidate generation, source-position resolution and labels in
+the shared navigation/picker interfaces, their regression tests, and affected
+context documentation. Read [[file-rev:520f52f:docs/context/navigation-and-pickers.org][navigation and pickers]],
+[[file-rev:520f52f:docs/context/render.org][rendering]], and the required performance and UI testing context
+before implementation.
+
+Gate: with metadata hidden, the marks menu does not expose =COMMENT meta=
+as a visible destination or label. Preserve ordinary mark navigation and
+intentional metadata access when revealed. Add a regression test and verify
+the marks menu at desktop and phone widths, with the required performance
+evidence for any affected input or drawing paths.
+
+* TODO Hidden metadata marks
+:PROPERTIES:
+:ID:       org:01a0f4c9-c980-7893-af18-b862858f4601
+:ADDED:    [2026-09-30 Wed 17:07]
+:END:
+
+Reproduce the marks-menu entry using the example document. Trace how a mark
+at source line 1 becomes a candidate and receives its heading label. Apply
+the shared visibility policy, then check hidden and revealed metadata,
+ordinary headings, and mark selection. Record the reproduction and validation
+evidence here.

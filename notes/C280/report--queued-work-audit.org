@@ -1,0 +1,1180 @@
+#+title: Queued work, architecture and disposition audit
+#+date: 2026-10-01
+
+* Scope and evidence
+:PROPERTIES:
+:ID: org:01a0fb42-74c4-7c53-9434-17737c19d749
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+This is a queue and contract audit of the companion-ux checkout at 4259954
+(the allocation commit for this audit). The snapshot contains 95 pending cards
+before the audit card itself. These are snapshot totals, not maintained queue
+counts. Every snapshot card appears once in the final disposition tree.
+
+Cards were read through =c list=, =c C<ID> --chars ... --no-links= and
+=c show-full=. The installed show-full passes a filename with --cwd, which
+ov rejects. A disposable PATH adapter removed only that invalid pair for
+file arguments, then delegated to the installed ov. It did not rewrite cards
+or substitute raw file reads for c. Full output was retained during the audit
+so bounded packet omissions could be inspected, including completed tasks
+and the longer C111 and C255 design context. c peek read linked C1 findings.
+
+Architecture review read the routed render, drawing/input, navigation/pickers,
+source, background, file-information, measurement and card/link context, the
+window plan, ADR and architecture review, plus the live interfaces and relevant
+consumers. This establishes ownership and contract drift. It is not a fresh
+full-code correctness review, a benchmark run or terminal reproduction of
+all reported defects. VERIFY means current evidence is insufficient to close.
+
+Related completed cards were read through c, including C25, C95, C103,
+C128/C129/C132, C134, C142, C154, C156, C161/C163, C187, C206/C208,
+C211/C212, C216/C217, C228/C233/C235/C242, C246/C249/C254,
+C269/C272/C273/C277/C279. A completed review card may still own open findings.
+
+The pre-existing uncommitted c-test.org and C253/C255/C278 artifacts are user
+work. Preserve them; do not stage their complete files as audit changes.
+
+* Recent audit search
+:PROPERTIES:
+:ID: org:01a0fb42-74c3-75f8-92c8-3bb40c72a640
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The search window is September 30, 2026 at 17:09 through October 1 at 23:09
+America/Los_Angeles, anchored to the observed clock. Search covered c's pending
+and completed listings, report files, card origins and git history, including
+other branches as discovery evidence. No queue-wide duplication/title/contract
+audit was found in that window.
+
+[[file:notes/C211/index.org][C211]] is the closest general review: its performance-and-bug report
+was committed at 08:45 on September 30 (5e1128d), outside the window.
+[[file:notes/C209/index.org][C209]] is a render-pass audit, also earlier than the window;
+its latest card edit was 12:45 on September 30 (2af431d).
+[[file:notes/C254/index.org][C254]] reviews preview architecture within the window;
+[[file:notes/C252/index.org][C252]] has frontend protocol review/runtime commits on another branch.
+Neither is a queued-work audit. Git timestamps date commits, not the start of
+uncommitted analysis; no claim is made about unsaved private drafts.
+
+* Architecture boundaries
+:PROPERTIES:
+:ID: org:01a0fb42-74c3-74e3-b6a9-49425d9f4457
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+- [[file-rev:4259954:src/mode.rs][MajorMode]] exposes inherited small capabilities;
+  the loader owns file-type rules. Older main.rs/HELP scopes and per-view
+  feature sketches must be rebased before implementation.
+- [[file-rev:4259954:src/tui/buffer.rs][Buffer view traits]] already share readiness,
+  fitting, mark landing and preview behavior. [[file-rev:4259954:src/tui/preview.rs][Preview]] owns publication and restoration.
+  C254's source viewport work does not prove every generated-mark or long-block
+  preview requirement has landed.
+- [[file-rev:4259954:src/tui/window.rs][Frame layout and focus]] are live, with explicit
+  FrameId/WindowId and shared companion composition. The split/buffer-registry
+  source-position model is still partly a spike. Avoid assuming companion
+  windows constitute a general temporary completion-window lifecycle.
+- [[file-rev:4259954:src/tui/outline_tree.rs][OutlineTree]] owns tree behavior, and
+  [[file-rev:4259954:src/tui/document_outline.rs][document_outline]] owns document adapters.
+  C272 shares fold_depth_plan; source storage still uses a HashSet of symbol
+  indexes, while documents use Folds by offsets. C176 is partly landed;
+  C169 remains a distinct storage task.
+- [[file-rev:4259954:src/render/fused.rs][Fused]] produces headings, rows and hits,
+  but [[file-rev:4259954:src/render.rs][Renderer]] retains reference fallback.
+  C216/C217 completion does not remove timestamp/LaTeX/fold/Markdown fallback,
+  repeated outline parsing, or all ANSI bridges. Keep C218–C223 and C59 as
+  bounded migration steps rather than replacing them with C34/C209 umbrellas.
+- App::restyle still reflows synchronously. Source syntax caches retain finished
+  colors, and Orderless matchers are still built in draw paths. C165, C197 and
+  C172 identify different remaining costs; group them without merging their gates.
+- Document/source hover updates still exist separately. FilePicker paints its
+  own row sequence; xref computes after_viewport geometry separately; source
+  and document prompt construction differ. C179, C152, C105 and C226 remain
+  grounded shared-interface work.
+
+* Overlap and contract patterns
+:PROPERTIES:
+:ID: org:01a0fb42-74c2-7afc-9509-d5a1f45d5ecd
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+** Duplicate implementations and output rules
+:PROPERTIES:
+:ID: org:01a0fb42-74c2-7839-adda-8c2cd0bbbc86
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+[[file:notes/C145/index.org][C145]] and [[file:notes/C179/index.org][C179]] describe the same hover state/update merge.
+Use C179 as the canonical implementation card and preserve C145's state/lifetime
+requirements there. C179 also contains click activation work; give it a
+separate task so hover state and link routing can land independently.
+
+[[file:notes/C173/index.org][C173]] and [[file:notes/C245/index.org][C245]] share escaped-pipe table handling.
+C245 is the canonical owner because it records the newer plain-output policy:
+plain preserves the typed backslash (C242), whereas terminal/colored output
+shows one pipe. Transfer C173's code-span case and example restoration; do not
+silently enforce its older all-output single-pipe expectation. C147 keeps
+literal labels/headings and cross-references the table owner.
+
+Current c has DONE but no shipped CANCELLED/merged state. Hold duplicate
+aliases with c set waiting and a canonical-card pointer instead of asserting
+that unfinished implementation is complete. Retire aliases when the workflow
+terminal semantics are settled. Do not mark their implementation tasks DONE.
+
+** Partial completion and evidence-only closure
+:PROPERTIES:
+:ID: org:01a0fb42-74c1-7bd5-b99b-872d68c5851f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+C56's harness explanation and the present --tui recipe satisfy its stated
+cause-or-recipe gate. Close it with those source receipts. C13, C18, C82,
+C176, C192, C209 and C164 have partial or adjacent completion evidence, but
+retain residual work or validation. Update their contracts rather than close
+the whole card. C225 and C58 require current terminal behavior checks despite
+new shared tree/heading code; keep both open.
+
+C11/C202 share palette fragility; assign that slice to C202 without losing
+C11's wrong tests, coverage and other brittleness. C48 spans renderer bugs,
+a test flake and transient frames: label these as independent revalidation
+cases and cross-reference C191/C233. C34 is a benchmark/outcome card, not a
+second owner for every render optimization; C209 retains specifically named
+remaining scans and copies, including fallback paths.
+
+** Missing ownership
+:PROPERTIES:
+:ID: org:01a0fb42-74c1-7bca-8190-2d08a9e846e6
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The completed C211 report still has twelve TODO findings. Its closeout means
+review delivered, not remediation completed. Some overlap C232 (qualified
+ancestry), C106 (cancellation), C179 (hover lookup) and C82 (block work), but
+those cards do not cover every finding. The JSON worker-stack abort (R1) and
+xref exclusion precedence (R2) had no matching queued remediation in this
+snapshot. Add one bounded reconciliation card after review: revalidate every
+finding against this checkout, map actual existing owners, and create focused
+remediation cards for confirmed unowned defects. Put its crash check before
+optimization work; do not invent fixes or mark historical findings DONE.
+
+** Titles and documentation
+:PROPERTIES:
+:ID: org:01a0fb42-74c0-70a2-9077-2bbd25df5137
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Every card was checked for a title naming the remaining outcome, enough
+context for a cold reader, bounded paths, a concrete acceptance gate and
+current architecture/command names. Concrete bug cards generally have good
+triggers. C218–C223 additionally need outcome titles naming the fused Org renderer,
+revision facts, streamed reflow or source structural index. The weakest
+contracts are older broad umbrellas and cards whose
+original primary issue has already landed.
+
+| Card | Proposed title                             | Documentation repair                                                      |
+|------+--------------------------------------------+---------------------------------------------------------------------------|
+| C11  | Incorrect tests and core event coverage    | Revalidate C1 assertions and delegate palette coupling to C202            |
+| C13  | Reconcile user and design documentation    | Remove completed help scope while preserving open findings                |
+| C32  | Markdown emphasis styles                   | Separate plain marker preservation from terminal emphasis                 |
+| C34  | Large print benchmark and residual cost    | Reproducible generator and specific residual ownership                    |
+| C52  | Mark menu alignment and preview edge cases | One picker now; make three independent cases explicit                     |
+| C82  | Visible-first Babel highlighting           | Reuse already exists; retain publication and cold-start measurements      |
+| C85  | Header anchor during scroll bursts         | Task must cover cooldown as recorded in the context                       |
+| C105 | Definition menu uses frame panel geometry  | Replace obsolete PanelRows::for_frame contract                            |
+| C111 | Large file listing memory                  | Freed heap pages versus owned listing; separate compact store/index ideas |
+| C164 | Remaining command dispatch and help gaps   | Inventory expanded EXECUTABLE/help before implementation                  |
+| C172 | Cache isearch matchers by query            | Make cache key/lifetime and search allocation gate explicit               |
+| C176 | Source fold-depth dispatch and validation  | Existing shared algorithm versus remaining dispatch/storage               |
+| C192 | Far mark preview load validation           | Existing wait_until versus missing repeated-load evidence                 |
+| C209 | Remaining render scans and copies          | Fused versus reference fallback ownership                                 |
+
+C218–C223 must also be self-contained: replace the pass and numbered spike steps
+with the fused Org renderer in src/render/fused.rs, the reference renderer in
+src/render.rs, the current consumer and a concrete before/after outcome. Titles
+name the operation, not an ambiguous process artifact. C59 and C237 must name
+the same interfaces explicitly; source receipts and links supplement the contract.
+
+Remove obsolete completed-predecessor language only where it presents a false
+current blocker. Preserve meaningful prerequisite history in context. Replace
+bare cargo build/test/clippy recipes with guarded-cargo and obsolete HELP or
+main.rs implementation paths with current owners. Runtime code and literal
+fixtures remain unchanged in this audit. Do not globally rewrite historical
+reports to make them look current.
+
+* Workflow and ordering
+:PROPERTIES:
+:ID: org:01a0fb42-74c0-794b-8b7e-4ded1fa7163d
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The accepted sibling [[file-rev:ed47b71:../agentic-workflow/notes/C128/report--sequencing-and-dependencies.org][C128 workflow recommendation]] replaces lane-owned dispatch with
+card-local priority, DEPENDS_ON and GROUPS, NEXT selection, generated views and
+possible CANCELLED semantics. These are proposed contracts, not installed
+commands. Functional themes may become tags; the groups below are proposed
+containers, not copied membership inventories to maintain by hand.
+
+Keep sequence.org as the live dispatch list until agentic-workflow completes
+its migration of readers, writers and validation. Do not introduce CARD_ORDER,
+new metadata sources or a parallel lane queue. Preserve authored after-notes;
+no dependency edge is inferred merely from prose. C278 can use local fixtures
+before GROUPS ships. C252 duplex control is optional integration, not a hard
+prerequisite for native queries. C255 designs completion; C256 implements
+placement against frame policy. Reuse existing C152/C166 and selection tasks
+rather than creating a second foundation sequence.
+
+Proposed near-term selection: C211 finding reconciliation first, C73/C198 for
+measurement trust, then C109/C195/C80/C63/C92/C253/C241 for input, state and
+navigation correctness, then C255 design and the existing renderer foundation
+sequence. This is a preference order, not proof all their prose gates are met.
+Retain the remaining original sequence entries in their relative order, remove
+only a verified completed C56, and remove obsolete after-C46 labels. Avoid
+selecting the whole general backlog merely because it is unblocked.
+
+* Verification and application boundary
+:PROPERTIES:
+:ID: org:01a0fb42-74c0-7008-b09b-396ad393a42f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Self-checks must establish exact snapshot coverage, no false DONE claims,
+consistent plain-pipe rules, current-branch versus other-branch evidence,
+backward-compatible use of installed c commands, and a final card tree that
+includes C225 and sequence.org. An independent subagent reviews the report
+before administrative changes. Record its findings and their resolution here.
+
+Independent audit review confirmed exact coverage, C56 gate evidence, duplicate
+ownership and output policies, partial C176/C192/C164 gates, other-branch C252
+evidence and the C128 migration boundary. The reviewer requested explicit
+documentation-update dispositions for C59/C219/C222/C223 and clearer C11/C13
+titles; those recommendations are incorporated. C49 retains its intentional
+full-repository review and architecture-plan scope.
+
+Authorized application is limited to supported title/contract repairs,
+duplicate waiting aliases with transferred scope, verified C56 closure,
+a new C211 reconciliation contract and bounded forward-sequence edits.
+KEEP/VERIFY/DECISION dispositions leave implementation pending. Suggested
+future dependency relaxation (C237), product choices, container metadata and
+workflow migration stay proposals. No runtime fixes or external messages
+are implied by applying this audit.
+
+* Application results
+:PROPERTIES:
+:ID: org:01a0fb4e-4eec-77d7-bf91-324c8a9d6ece
+:ADDED: [2026-10-01 Thu 23:30]
+:END:
+
+Two updater subagents applied disjoint batches after the report's first
+independent review. The audit subagent then reviewed both actual diffs and
+requested corrections to stale contexts/gates, generated-help owners and
+retained rendering requirements. Those corrections are resolved; its final
+review found no blocking issue. The primary agent also checked the final
+contracts, title references, sequence and original snapshot coverage.
+
+C56 is closed through c todo/c set with its already documented harness cause
+and current --tui recipe as evidence. C145 and C173 are WAITING duplicate
+aliases, with open implementation tasks transferred to C179 and C245.
+Renderer contracts C218–C223, C59 and C237 now name their implementation,
+consumers and gates directly. Other repaired titles/contracts distinguish
+completed baseline behavior, remaining work, design choices and validation.
+The final tree uses the current outcome titles.
+
+[[file:notes/C281/index.org][C281]] is the new bounded C211 finding reconciliation
+card. Its gate covers evidence and ownership for every open finding; it does
+not implement fixes. sequence.org now starts with that reconciliation and the
+reviewed correctness/measurement priorities, preserves remaining authored
+order and dependencies, and removes completed C56. The workflow schema remains
+unchanged pending the sibling C128 migration.
+
+Verification: cargo fmt --check, guarded workspace tests, guarded all-target
+clippy with warnings denied, c check and git diff --check pass. No runtime
+behavior changed, so this grooming does not claim new terminal/benchmark
+receipts or fulfil pending feature validation gates. Original heading IDs,
+ADDED properties and task states are preserved except C56's logged closure;
+new headings are stamped through c.
+
+Grooming files remain uncommitted. c new committed its allocation ledgers as
+specified by the tool. Pre-existing c-test.org and C253/C255/C278 files/status
+links remain untouched and unstaged. In particular, committing a sequence
+that references those cards would require including their user-owned files;
+this audit does not bundle them into a commit.
+
+* Card disposition tree
+:PROPERTIES:
+:ID: org:01a0fb42-74bf-7cea-9254-3856bfbcbe5b
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Disposition keys: KEEP retains a distinct task; UPDATE repairs its contract;
+VERIFY requires a current reproduction before closure; MERGE-HOLD transfers
+ownership and waits for terminal policy; CLOSE has gate evidence; DECISION
+has a user-choice gate; PRIORITIZE retains scope and raises dispatch preference.
+All groups are recommendations for future card-owned containers.
+
+** Evidence and queue maintenance
+:PROPERTIES:
+:ID: org:01a0fb42-74bf-71b3-beb4-8d20a8a21771
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C11/index.org][C11 — Incorrect tests and core event coverage]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74be-7581-ac47-e510933f2f90
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Reconcile the C1 assertions against current tests; assign palette assertions to C202, while keeping coverage and vacuous-test work here.
+
+*** [[file:notes/C13/index.org][C13 — Reconcile user and design documentation]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74be-7693-84cb-0b1fd04539cb
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep documentation reconciliation; help generation, scrolling and README structure already have C128/C129/C132/C154 evidence. Verify individual findings before closing them.
+
+*** [[file:notes/C48/index.org][C48 — Org render and test gaps]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74bd-75fd-a414-685e0f4f933f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Reproduce the remaining verbatim, preamble-indent, buried-list and resize cases independently; C235 changes plain indentation, C233 changes worker waits, C191 owns staged-frame coherence.
+
+*** [[file:notes/C49/index.org][C49 — Full review and architecture plan]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74bd-7685-bad2-c50871370644
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep the complete code review and broad architecture plan after reconciled C11/C13. C211 was a narrower review; C188, C252 and C255 supply focused designs, not substitutes.
+
+*** [[file:notes/C202/index.org][C202 — Tests pin the default palette]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74bc-73d5-96ff-806e9df4c90e
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Own palette-independent assertions; C11 retains other brittle tests. Gate should mutate representative face weights, colours and bullet widths under isolated test settings.
+
+*** [[file:notes/C192/index.org][C192 — Far mark preview load validation]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74bc-7a0f-a4ee-e0213238425d
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The far-mark test now calls wait_until and polls worker results after C233. Retain only the repeated-load validation still missing; do not infer its 200-run gate passed.
+
+*** [[file:notes/C175/index.org][C175 — pane-shot draws emoji rows too wide]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74bc-7f23-9edd-1e245fd35af1
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep screenshot cell accuracy separate from product emoji widths. Name the concrete screenshot tool defect and preserve capture-pane parity.
+
+*** [[file:notes/C61/index.org][C61 — Link hover in tmux checks]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74bb-79d4-b158-1284cc80f44e
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The current recipe documents button 35 injection; documentation alone does not prove hover works. Verify motion in the real terminal before closure.
+
+*** [[file:notes/C56/index.org][C56 — Binary exits on first tmux launch]]: CLOSE
+:PROPERTIES:
+:ID: org:01a0fb42-74bb-7f47-9223-3c82407d4ff5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The card already identifies retained-binary name detection as the cause; the current UI recipe explicitly requires --tui. Its harness-note gate is met.
+
+*** [[file:notes/C84/index.org][C84 — retain-bin for older revisions]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74ba-7302-8462-f666618611a5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Make the older-revision package set and concurrent worktree naming separate acceptance cases; the current gate covers only the first.
+
+*** [[file:notes/C110/index.org][C110 — Report crossterm dropped SIGWINCH]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74ba-7fb4-83c7-075ee6ae5dba
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep as an upstream issue draft with user-review gate; C103 is the completed local workaround. Do not post it.
+
+*** [[file:notes/C73/index.org][C73 — Picker latency in bench_ab]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74b9-71a8-ad2a-a499bded4969
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Add reusable picker latency measurement before broad picker changes. Keep interleaved A/A and selection-to-styled-preview publication in the gate.
+
+** Links and pointer interaction
+:PROPERTIES:
+:ID: org:01a0fb42-74b9-7297-b14c-03a305ce2346
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C145/index.org][C145 — One hover state]]: MERGE-HOLD
+:PROPERTIES:
+:ID: org:01a0fb42-74b8-7a88-b4f5-481533fcabe3
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Transfer the hover state/lifetime contract to C179; hold this duplicate pending an explicit cancellation/merge terminal convention. Do not mark implementation DONE.
+
+*** [[file:notes/C179/index.org][C179 — Shared hover state and link activation]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74b8-74c9-bef8-8908597dc9d0
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Canonical hover work: one state and update through link-hit capability, plus shared click activation with explicit origin/search options. Separate hover and activation commits within this card.
+
+*** [[file:notes/C80/index.org][C80 — Silent link failures]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74b7-7cf7-9f6b-4ece05e12853
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep four concrete failed-link cases; resolution and activation must agree for clicks and Enter, and errors must reach frame messages.
+
+*** [[file:notes/C92/index.org][C92 — Buried symbol link disagrees]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74b7-7564-b813-5e6456ad246a
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Verify fresh and retained source symbol failure consistency after C269; keep notice-and-open behavior, independent of hover refactoring.
+
+*** [[file:notes/C77/index.org][C77 — Bare relative paths in Markdown prose]]: DECISION
+:PROPERTIES:
+:ID: org:01a0fb42-74b6-7b18-86a9-37c6124e1da5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Bare Markdown prose paths remain a user-choice gate; existing bare URL and backtick-path support do not answer it.
+
+*** [[file:notes/C18/index.org][C18 — Inline link-target display toggle]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74b5-7335-ba20-72b0ef0b32b5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Labels-only display already exists (C235 documents terminal versus plain rules). Keep the requested inline-target toggle; rebase paths and qualified command/map names.
+
+*** [[file:notes/C23/index.org][C23 — Anchor backlinks]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74b5-73e0-be17-feff61f6c433
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep anchor backlinks as a separate feature using the shared selection controller; specify no-link behavior and the source identity of each candidate.
+
+*** [[file:notes/C180/index.org][C180 — Linked source rows skip typed syntax]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74b4-7f38-a6d4-cfa0c49bf5a1
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+C254 publishes typed and ANSI rows together for viewport previews. Test linked rows under typed-only availability before deciding whether this residual defect survives.
+
+*** [[file:notes/C253/index.org][C253 — Hidden metadata heading appears in marks menu]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74b3-7d4b-9661-a4a3f66f53aa
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+C273 and C276 change hidden metadata and preamble handling, but marks still derive labels in mark_picker. Reproduce the supplied screenshot; do not close from renderer visibility alone.
+
+** Search and fold correctness
+:PROPERTIES:
+:ID: org:01a0fb42-74b3-78ae-85e0-9b0bd00350ba
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C225/index.org][C225 — Tree IDs toggle shows nothing]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74b2-7cca-849b-3be9d0ac5d5f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Reproduce tree ID toggle and stray star through actual event-loop dispatch after C246/C271; a fit_active_view unit helper is not terminal evidence.
+
+*** [[file:notes/C172/index.org][C172 — Cache isearch matchers by query]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74b1-7c7c-a44b-ff74300c662c
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Cache isearch matchers by query. Orderless::new remains in document and source drawing; cache compilation and scratch by query, and measure search frames separately from ordinary redraws.
+
+*** [[file:notes/C226/index.org][C226 — One search prompt for Org and source views]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74b1-7046-a311-07c04ddf35aa
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Merge document/source prompt and counter via search_ui; sharing the counter helper alone does not merge complete prompt construction.
+
+*** [[file:notes/C241/index.org][C241 — Isearch leaves non-matching headings unfolded]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74b0-766a-9eed-0fb2ad97b45a
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep incremental-query fold reveal and RET fold policy explicit; reproduce independently of the incremental relayout optimization in C237.
+
+*** [[file:notes/C195/index.org][C195 — b on a folded heading bypasses the stage wait]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74b0-772f-8a87-a92c1acd7429
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+unfold_on_mark_key still rewrites b after lookup. Give it a named command and visibility wait; coordinate with C141 without waiting for the entire input migration.
+
+*** [[file:notes/C141/index.org][C141 — Keys outside the keymap]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74b0-7acd-8327-062593afbcf2
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep every acted-on key/mouse event in named maps. Frame mouse coordinate routing (C250) is already implemented; command dispatch coverage is still separate.
+
+*** [[file:notes/C169/index.org][C169 — One fold state for source views]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74af-7893-8caa-a657d045c5b7
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Source folds remain HashSet symbol indexes beside document Folds offsets. Own the storage/position migration; shared tree presentation is insufficient.
+
+*** [[file:notes/C176/index.org][C176 — Source fold-depth dispatch and validation]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74af-7f68-9f36-5750b1685710
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+C272 added source fold-depth behavior and shared fold_depth_plan. Narrow to the remaining generic dispatch gate and regression coverage; coordinate storage with C169.
+
+*** [[file:notes/C116/index.org][C116 — Fold all from outside any entry]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74ae-74fa-99cc-9194dbba00b1
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Recheck gaps after Front Matter and companion following-node selection landed. Generic fold extent semantics must use containment, not merely the nearest next tree row.
+
+** Preview, history and frame state
+:PROPERTIES:
+:ID: org:01a0fb42-74ae-7d01-8766-9227d0b25015
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C62/index.org][C62 — Pulse frames delay background results]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74ad-7752-baec-cdd32da3b889
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Recheck all open/resume/preview result collectors during pulses; C57 and C254 styling holds cover parts, not necessarily every collector.
+
+*** [[file:notes/C63/index.org][C63 — Cancelled reload loses fold state]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74ad-7552-9b01-e78b510ff67a
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Cancellation must return a borrowed retained view with folds and companion intact. Rebase against C269 parking/checkpoints and test immediate revisits.
+
+*** [[file:notes/C53/index.org][C53 — Mark preview misses text above the heading]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74ad-7c1d-8d17-a9160c218342
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+preview_mark still starts at zoom_source_section. Keep context above a far mark and before the first heading; use common viewport preparation.
+
+*** [[file:notes/C83/index.org][C83 — Viewport preview splits long blocks]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-74ac-7230-9717-0b32cacf0470
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+prepare_viewport_preview now examines block boundaries. Test a clipped long block before claiming C254 or staged preview fixes fully satisfy the gate.
+
+*** [[file:notes/C108/index.org][C108 — Mark previews of generated buffers]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74ac-774e-afb8-4a7e981b0bb8
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Same-buffer previews now use LandOnMark (C264/C265); cross-buffer generated marks still need provider identity. Keep generated-buffer preview and make the retained-buffer policy a distinct decision.
+
+*** [[file:notes/C191/index.org][C191 — Staged preview shows one frame of the old layout]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74ab-7467-8cd4-f097f3d1a67c
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep landing-above-slice, near-end clamping and folded-item parity as independent frame-check cases; compare with current anchored viewport preparation.
+
+*** [[file:notes/C109/index.org][C109 — Deferred event overwrite in resize coalescing]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-74aa-7564-b570-76ea7ea6fda4
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep the no-overwrite input invariant and queued-event regression even if reachability remains uncertain.
+
+*** [[file:notes/C123/index.org][C123 — Echo messages vanish on the log]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-74a9-7335-9fd8-c76edd3d3665
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep frame message state across generated-log refreshes, independent of picker notices. Specify the lifetime and source of frame echo state.
+
+*** [[file:notes/C162/index.org][C162 — Echo hidden under pickers]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a8-7ddc-a80f-cf9977c8cd9b
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep one message owner while menus are open. Coordinate frame echo geometry with C256, without combining log-refresh behavior into a picker-only fix.
+
+*** [[file:notes/C52/index.org][C52 — Mark menu alignment and preview edge cases]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a7-718e-b8ca-4fec88677cf4
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+One MarkPicker already serves r and g m (C134). Narrow to line-column alignment; record resize recentering and raw title labels as separate acceptance cases.
+
+*** [[file:notes/C105/index.org][C105 — Definition menu uses frame panel geometry]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a6-7760-aac2-5ce23cc97956
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Definition menu uses frame panel geometry. Xref still computes PanelRows::after_viewport separately for mouse and draw; use shared frame geometry, not the historical for_frame spelling.
+
+*** [[file:notes/C85/index.org][C85 — Header anchor during scroll bursts]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a6-704c-b3df-76f78a2413b7
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Align the task title with the recorded fast-scroll/cooldown policy, not only upward scrolling. Keep the source-parent presentation rule in C19 distinct.
+
+*** [[file:notes/C19/index.org][C19 — Source outline parents in header]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a5-77f9-81a0-5e4489c10725
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep source parents visible through shared header policy options; remove completed C10 blocker and old per-view implementation assumptions.
+
+*** [[file:notes/C124/index.org][C124 — Chosen major mode sticks to the buffer]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a5-7957-8ff7-80b844e8feb9
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Separate mode-directed syntax (actionable) from remembering a mode after buffer destruction (decision). C270 now makes kill versus bury explicit; no persistence policy is inferred.
+
+** Renderer foundations and cost
+:PROPERTIES:
+:ID: org:01a0fb42-74a4-7312-85f9-37485500d7d6
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C218/index.org][C218 — Outline from the fused Org renderer]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a4-7ae2-bbe1-35d55b818f1e
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rebase outline consumers to document_outline.rs and the shared tree capability after C246/C276. Fused headings exist but outline_items still parses orgize; preserve preamble and hidden metadata semantics.
+
+*** [[file:notes/C219/index.org][C219 — Cache parsed facts by source revision]]: KEEP + DOCUMENTATION UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a4-7dc1-8d55-4f9c82cb55f5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep revision-owned text facts, layout settings and theme generations. Key the refused-fallback decision by revision; C165 consumes style/layout separation.
+
+*** [[file:notes/C220/index.org][C220 — Complete fused Org renderer coverage]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a3-7514-ba25-771e850ec448
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep full Org parity coverage, but add current metadata/preamble settings and all fold states to the corpus; no-fallback is not already implemented.
+
+*** [[file:notes/C221/index.org][C221 — Fused Markdown rendering and reference retirement]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a3-76e9-8ae4-eae886fe891f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Reference removal requires all orgize consumers, including outlines and titles, replaced and parity proven. Coordinate C218/C147/C158; Markdown projection semantics remain distinct.
+
+*** [[file:notes/C59/index.org][C59 — Typed style runs from the renderer]]: KEEP + DOCUMENTATION UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a2-7bb3-8e11-5fb7bc2f3f45
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Typed runs are the common interface prerequisite for escaping-free renderer paint; source typed syntax already exists, so scope remaining document/block bridges precisely.
+
+*** [[file:notes/C222/index.org][C222 — Stream words into renderer reflow]]: KEEP + DOCUMENTATION UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a2-7d02-90e7-3a4d86e8a641
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep streamed words/styles as a wrapper optimization distinct from cancellation and incremental fold layout.
+
+*** [[file:notes/C223/index.org][C223 — SIMD source structural index]]: KEEP + DOCUMENTATION UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a1-7cb8-931d-9617d2b7fc2a
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep bitmap index as measured optimization with scalar fallback, not a conceptual necessity for incremental layout.
+
+*** [[file:notes/C237/index.org][C237 — Relayout only the folds that changed]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a1-7663-a051-7793edc63b03
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep the current C222/C223 gates until explicit reconsideration. The code/data requirement is stable subtree extents and row splicing; a SIMD index is an optimization, not inherently required. Record this as a proposed dependency relaxation, not an authorized edge removal.
+
+*** [[file:notes/C34/index.org][C34 — Large print benchmark and residual cost]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a1-754b-920c-355b0272bc2d
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Large print benchmark and residual cost. Keep a reproducible baseline and residual profile; implementation ownership belongs to specific render cards. Keep the separate large-Rust harness-fixture task.
+
+*** [[file:notes/C209/index.org][C209 — Remaining render scans and copies]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-74a0-78b3-973d-1a1c484d08fc
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Remaining render scans and copies. Mark fused-path overlap with C218/C219/C220/C59/C222; retain reference fallback, sanitization, Markdown copies and print copying until measured away.
+
+*** [[file:notes/C102/index.org][C102 — Startup over budget on large files]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-749f-7306-ad00-895605611ac8
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep end-to-end launch/first-paint breakdown; fast fused render does not prove cold startup meets the budget. Coordinate with C219 and C82.
+
+*** [[file:notes/C106/index.org][C106 — Cancellable document renders]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-749f-7ac7-8c98-e4fa3e2d60f9
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep cancellation between source/layout chunks across both fused and reference paths. Streaming reflow alone does not stop a superseded WorkerJob.
+
+*** [[file:notes/C82/index.org][C82 — Visible-first Babel highlighting]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-749f-72e4-9291-a8f2a495b27d
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Visible-first Babel highlighting. Cache reuse and shared syntax assets already have implementation evidence; whole-block publication remains. Preserve reuse checks and measure the remaining cold/warm first-viewport hold.
+
+*** [[file:notes/C198/index.org][C198 — Nondeterministic --print of source-heavy documents]]: PRIORITIZE
+:PROPERTIES:
+:ID: org:01a0fb42-749e-7af7-a602-e9e7cfb5fe69
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Print determinism protects every parity receipt. Reproduce under load and locate deadlines/fallback; C35 concerned Markdown, not this source-heavy case.
+
+** Markup and projection correctness
+:PROPERTIES:
+:ID: org:01a0fb42-749e-7e17-b0ad-fb1e4798d8e4
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C32/index.org][C32 — Markdown emphasis styles]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-749d-7077-9336-2bb86a4f25a0
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Markdown emphasis styles. Three original tasks are DONE; remaining emphasis/backtick behavior must distinguish terminal, coloured print and marker-preserving plain output.
+
+*** [[file:notes/C147/index.org][C147 — Literal spans beyond the body]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-749d-793e-aaa7-aa2dc394cdae
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep literal spans in headings, header/tree labels and link labels. Transfer escaped-pipe implementation ownership to C245, retaining a cross-reference and regression matrix.
+
+*** [[file:notes/C173/index.org][C173 — Escaped pipe in a Markdown table code span]]: MERGE-HOLD
+:PROPERTIES:
+:ID: org:01a0fb42-749c-7fcb-990b-cdb40759ef74
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Transfer code-span/table examples and regression cases to C245. Its old single-pipe plain expectation conflicts with C242 marker preservation; C245 keeps typed backslashes in plain output.
+
+*** [[file:notes/C245/index.org][C245 — Escaped pipe in Markdown table cells]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-749b-7961-967d-5791332f4af8
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Canonical escaped-pipe card covers inside/outside code spans, no extra cell, plain keeps backslash, terminal/coloured print shows one pipe; add the omitted literals example from C173.
+
+*** [[file:notes/C158/index.org][C158 — Markdown links in headings]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-749b-7eba-bc80-eb7d70f0d5d9
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep Markdown heading links through projection and outline labels; C243 fixed raw link syntax in a header, not loss of projected heading links.
+
+*** [[file:notes/C174/index.org][C174 — Wrapped Markdown quote lines lose their prefix]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-749a-7cc0-ba0c-0eafffa3374c
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep quote prefix on every wrapped continuation at phone width; test Org and Markdown through one wrapper option.
+
+*** [[file:notes/C194/index.org][C194 — Markdown lazy continuation lines in folded items]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7499-7688-82f2-f3e0f60d08ee
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep Markdown lazy list continuation extent and projection indentation; Org retains its own source indentation policy.
+
+*** [[file:notes/C54/index.org][C54 — Org list reflow gaps]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7498-7c62-8412-eade1c431957
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep three Org list paragraph/continuation cases; distinct from Markdown lazy continuation and fake numbered-row wrapping.
+
+*** [[file:notes/C55/index.org][C55 — Wrapped rows that look like list items]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7497-7e8e-89ae-f6fd8f2578de
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep wrap-break avoidance before list-looking continuation text; share Words/wrapper semantics with C112/C222.
+
+*** [[file:notes/C112/index.org][C112 — Org timestamps wrap whole]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7497-70c4-9007-d7de9a034cb4
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep timestamp wrapping atomic within width, with oversized timestamp fallback and row mapping. C220 can support syntax without this layout policy.
+
+*** [[file:notes/C50/index.org][C50 — Zoomed sections lose custom TODO keywords]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7496-7e51-9232-780f85732efd
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep whole-file TODO definitions through zoom and partial loads; C271 tree markers and C31 jumps are adjacent, not proof of this gate.
+
+*** [[file:notes/C58/index.org][C58 — Heading search cuts TODO keywords]]: VERIFY
+:PROPERTIES:
+:ID: org:01a0fb42-7495-70a2-a41e-d10d30dd11bb
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Recheck heading result truncation after shared document_outline and file-defined TODO metadata; keep a long custom-keyword fixture before closure.
+
+** Completion architecture and commands
+:PROPERTIES:
+:ID: org:01a0fb42-7494-7830-b54a-8781794cb0e6
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C255/index.org][C255 — Completion and selection multitool design]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7494-7ffb-8270-cb2307199710
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep design-only scope. Inventory C152/C166/C122/C256 before creating implementation cards; preserve the supplied Consult configuration, deferred features and explicit origin window identity.
+
+*** [[file:notes/C256/index.org][C256 — Adaptive selection menu windows]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7493-7ee4-aaf1-e902f933933b
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep frame placement implementation separate from C255 design. Choose binding/side policy; align buffer/vertical/reverse terminology without inventing temporary window ownership.
+
+*** [[file:notes/C166/index.org][C166 — One narrowing list for pickers]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7492-7e5e-ac81-9e80ff3313b8
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep one list controller for theme and command menus. C255 should consume this interface rather than queueing a replacement duplicate.
+
+*** [[file:notes/C152/index.org][C152 — One picker row drawing]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7491-74a5-8569-dbe45ac2306c
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+FilePicker still calls begin_result/text_mapped directly; own shared row painter options, independent of list controller extraction.
+
+*** [[file:notes/C122/index.org][C122 — Home and End in pickers]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7491-782c-9733-5c7bacb20c61
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep first/last candidate selection on SearchSelection; C-a/C-e stay query editing. Coordinate map layering with C255.
+
+*** [[file:notes/C72/index.org][C72 — Emacs paging keys]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7490-7dfa-8b74-deccf32d7644
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep C-v/M-v aliases wherever paging exists, through shared named bindings rather than per-picker input code.
+
+*** [[file:notes/C114/index.org][C114 — C-left and C-right move by word]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7490-7f4c-ad09-8bacdade29df
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep Ctrl-arrow aliases for minibuffer word movement; rebase HELP references to generated help and document terminal-protocol coverage.
+
+*** [[file:notes/C160/index.org][C160 — Command groups for help]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748f-796f-acb1-b8e023928c69
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Namespace is explicitly core after C163, not implicit global. Keep groups orthogonal to identity and define command metadata as the help-section owner.
+
+*** [[file:notes/C164/index.org][C164 — Remaining command dispatch and help gaps]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748f-766f-88e7-5bd2652fdf44
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Remaining command dispatch and help gaps. EXECUTABLE and generated unbound help have expanded (including kill/bury); inventory remaining modal contexts and synthetic palette_event dispatch before claiming every named command works.
+
+*** [[file:notes/C188/index.org][C188 — Study Emacs interactive options]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-748e-78d3-aa97-3f748220b0d1
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep focused interactive-argument study. Coordinate numeric prefixes with C120 and C255, and preserve its user-review-before-follow-up-cards gate.
+
+** File enumeration and root navigation
+:PROPERTIES:
+:ID: org:01a0fb42-748d-7f00-91b2-b6e2ef498848
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C111/index.org][C111 — Large file listing memory]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748d-7c2b-84f2-731a2d0c4609
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Rename to Large file listing memory. Existing evidence says freed glibc pages, not retained ownership. Separate release, compact directory store and deferred persistent-index ideas; name platform fallback and RSS baseline tolerance.
+
+*** [[file:notes/C118/index.org][C118 — Hidden folders in x f outside projects]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748c-7f72-b152-eb0b152b7607
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep hidden-folder toggle and responsive rescan first; depth-limited/query-deepened browsing is recorded design context, not an implicit expansion of the existing gate. Coordinate M-h conflict with C255 history preferences.
+
+*** [[file:notes/C207/index.org][C207 — One binary-file rule for the rg listing]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-748b-728a-b30d-9cff36691ee2
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep one binary-extension list feeding rg and postfilter; mode.rs owns file type rules. C206 delivered filtering, not removal of duplicated globs.
+
+*** [[file:notes/C120/index.org][C120 — Picker root down several levels]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748b-7210-a979-db24ddcf0410
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep counted root descent as one command; confirm numeric-prefix conflict with C188 before expanding digit maps, and specify preservation across rescans.
+
+*** [[file:notes/C121/index.org][C121 — Directory history in pickers]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-748a-7d48-aca3-0eb23614bf60
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep root/query/selection history, but bound retained listings and memory explicitly with C111. C120 is convenient ordering, not proof the history abstraction must wait.
+
+*** [[file:notes/C232/index.org][C232 — Outline symbols without repeated qualified names]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7489-7dc0-92be-eb9ff81e2be2
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep qualified ancestor names on demand with unchanged Orderless queries and measured symbol memory. Coordinate C211 R9 ancestry costs without conflating algorithms.
+
+** Themes, settings and mode extensions
+:PROPERTIES:
+:ID: org:01a0fb42-7488-7b28-bc01-7b7402e856d5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C165/index.org][C165 — Fast theme preview on large files]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7487-7e51-92c4-ef8023105543
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+App::restyle still reflows the document synchronously. Keep visible-first theme preview distinct from syntax-to-face mapping; consume C219/C59 where useful.
+
+*** [[file:notes/C197/index.org][C197 — Syntax colours as faces]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7486-706a-868b-3c263e8d7cbb
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep syntax-to-font-lock face design and user review, then source/block implementation. C196 syntax-theme is a stopgap, not completion.
+
+*** [[file:notes/C199/index.org][C199 — Themes set display settings]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7486-78b6-b841-450f2454b6b5
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Several display switches already exist after C201/C205; list the remaining settings and width-changing reflow semantics before broad glyph centralization. Preserve design review.
+
+*** [[file:notes/C22/index.org][C22 — Buffer-local fill column]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7485-7499-9e4e-d97507867956
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep buffer-local fill override. C24 is already DONE, so remove obsolete land-before-C24 prose and use current mode/buffer settings APIs.
+
+*** [[file:notes/C14/index.org][C14 — Render Mermaid blocks]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7484-73d4-bd8d-0647406a9988
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep Mermaid experiment and worker-backed text projection, but replace main.rs/HELP paths with render/code.rs, mode capabilities and generated help. Dependency versions are historical candidates to verify during the experiment.
+
+*** [[file:notes/C21/index.org][C21 — YAML block scalar highlighting]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7483-7ea9-9bc9-8795a0e498d2
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep YAML embedded-language detection as a mode/highlight capability; remove completed C10 blocker and define ambiguous-block and syntax-state boundaries.
+
+*** [[file:notes/C115/index.org][C115 — TeX mode with a tree-sitter outline]]: UPDATE
+:PROPERTIES:
+:ID: org:01a0fb42-7482-79ae-8a5d-62d76729e8de
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep TeX source major mode plus grammar, not a rendered document. C98 is done; explicitly list loader/highlight registration paths and grammar version acceptance.
+
+** Virtual resources and dynamic documents
+:PROPERTIES:
+:ID: org:01a0fb42-7481-7c21-b92a-dba3d47a8b37
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C252/index.org][C252 — Duplex frontend with controller-backed virtual buffers]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7481-7635-a899-a3f2f5e0e35f
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep protocol review and multiple-buffer runtime gate distinct from future namespaces/WASM. A C252 runtime exists on another branch, not this checkout; review/land it deliberately rather than close this card from --all history.
+
+*** [[file:notes/C278/index.org][C278 — Support live Org query blocks for tables, lists and includes]]: KEEP
+:PROPERTIES:
+:ID: org:01a0fb42-7480-7c9f-ab8f-35c14367372b
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+Keep generic native queries and source-aware bounded includes. c owns readiness and GROUPS mutation; fixtures can precede workflow rollout. Do not require duplex runtime just to evaluate local files.
+
+** New finding reconciliation
+:PROPERTIES:
+:ID: org:01a0fb4e-4eeb-719e-b2b3-3cb2fe0706cd
+:ADDED: [2026-10-01 Thu 23:30]
+:END:
+
+*** [[file:notes/C281/index.org][C281 — Reconcile open performance and bug review findings]]: CREATED AND PRIORITIZED
+:PROPERTIES:
+:ID: org:01a0fb4e-4ee9-7bb4-90e0-dacc5c3a42bd
+:ADDED: [2026-10-01 Thu 23:30]
+:END:
+
+Revalidate and assign ownership for the open C211 findings, starting with the
+JSON outline worker-stack abort and definition-exclusion precedence. No runtime
+fixes belong to the reconciliation card. Create focused remediation only after
+confirmation; map overlap to existing owners without duplicating their scope.
+
+** Current audit
+:PROPERTIES:
+:ID: org:01a0fb42-747f-7209-86f7-f29485e4d6e4
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file:notes/C280/index.org][C280 — Queued work architecture audit]]: COMPLETE
+:PROPERTIES:
+:ID: org:01a0fb42-747e-7d4a-9327-55ce0135df4d
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The reviewed report, supported administrative updates and validation are delivered.
+Do not convert this card into implementation of the queued runtime features.
+
+** Lane sequence
+:PROPERTIES:
+:ID: org:01a0fb42-747d-7886-8aac-d1eca4482747
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+*** [[file-rev:4259954:notes/org-view/sequence.org][sequence.org]]: UPDATE THEN MIGRATE
+:PROPERTIES:
+:ID: org:01a0fb42-747b-7860-af63-65fe6005e891
+:ADDED: [2026-10-01 Thu 23:17]
+:END:
+
+The bounded near-term order is applied and remaining authored priorities are
+stable. Retain current c validation and go dispatch. Once the
+sibling workflow migration ships, preview old selection/dependency notes,
+confirm interpretations, migrate to card-local properties and generated
+views, then retire this file with all of its readers and writers together.

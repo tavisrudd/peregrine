@@ -32,9 +32,8 @@ descriptor deriving from =prog-mode= with a =Grammar=, plus one loader
 rule.
 
 Per the architecture rules the mode answers only where its symbols are;
-the generic outline, header and movement code stays shared. This depends on
-C98 (major mode in the object model) landing first, so the mode is picked
-by the file type rules rather than another extension branch.
+the generic outline, header and movement code stays shared. [[file:notes/C98/index.org][C98]] is complete. Register the major mode in
+=src/mode.rs=; the loader owns file type rules.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,7 +44,7 @@ by the file type rules rather than another extension branch.
 - Allowed paths: =Cargo.toml= (a tree-sitter LaTeX grammar crate, such as
   =codebook-tree-sitter-latex= or the =latex-lsp= grammar; pick one that
   builds with the pinned =tree-sitter= version), =src/source_outline.rs=,
-  the mode registration from C98, README, tests.
+  =src/mode.rs= mode and highlight registration, README, tests.
 - Gate: =--tree= on a sample =.tex= file lists its sectioning commands with
   nesting by level; the TUI outline, header and folds work on it at 100 and
   54 columns; a startup check shows no regression for other source files

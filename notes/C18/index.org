@@ -10,7 +10,7 @@
 :ID:       org:01a0ebbe-66f6-77a2-a20c-7cac98d7ef65
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
-#+title: C18 — Hidden link targets
+#+title: C18 — Inline link-target display toggle
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,12 +20,15 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:70e1cc37-f982-4357-8b2b-15d441364f73][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+Org and Markdown links already show their labels in the terminal and colored
+print output; plain output preserves typed targets. Verify that baseline
+before implementing the remaining inline-target display toggle. Hover must
+continue to expose the target.
 
-Org and Markdown links should show only their labels by default, with the
-target details still available on mouseover. A =links-show-targets= minor
-mode, reachable through =M-x= and =x l= in Org and Markdown buffers, shows
-the target details inline again.
+Add a qualified named minor-mode command, available through M-x and x l, that
+shows target details inline in pretty views. Keep the setting with the buffer
+and implement it through the shared rendering settings interface. The completed
+[[file:notes/C24/index.org][C24]] raw fundamental view remains a separate choice.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,11 +36,11 @@ the target details inline again.
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: link rendering in [[file-rev:4172609:src/main.rs][main.rs]] and [[file-rev:4172609:src/tui.rs][tui.rs]], the command and binding in [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and =HELP=). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
-- No dependency on another new card. [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]] later adds a raw view that shows the full link source; keep the
+- Allowed paths: shared link rendering in [[file-rev:4259954:src/render.rs][render.rs]],
+  mode settings in [[file-rev:4259954:src/mode.rs][mode.rs]], and buffer settings in
+  [[file-rev:4259954:src/tui/buffer.rs][buffer.rs]], the command and binding in [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
+- No dependency on another new card. [[file:notes/C24/index.org][C24 Raw and pretty views]] provides the completed raw view that shows the full link source; keep the
   minor mode a pretty-view setting so the two do not overlap.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
@@ -52,19 +55,19 @@ the target details inline again.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Labels only by default
+* TODO Label and hover baseline validation
 :PROPERTIES:
 :ID:       org:01a0ebbe-6706-73dc-b588-865ae1f7cd1a
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Render link labels without their targets in Org and Markdown, keeping
-hover details. Add a regression test that the target text is absent from
-the rendered row and present in the hover text.
+Verify existing label-only terminal/colored output and hover details.
+Preserve regressions that distinguish that output from plain source targets;
+only change this baseline if a current failure demonstrates a remaining defect.
 
 * TODO links-show-targets minor mode
 :PROPERTIES:
@@ -72,6 +75,6 @@ the rendered row and present in the hover text.
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
 
-Add the =links-show-targets= command, bind =x l= in Org and Markdown
-buffers, and list it in =HELP= and [[file-rev:4172609:README.md][README.md]]. Add a test that toggling it
+Add the qualified =core/links-show-targets= command, bind =x l= in Org and Markdown
+buffers, and list it in generated =*help*= and [[file-rev:4172609:README.md][README.md]]. Add a test that toggling it
 shows the targets inline and keeps click targets on the label.

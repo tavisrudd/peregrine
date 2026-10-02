@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C280
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: examine every queued card, overlap, architecture evidence and workflow plans; produce independently reviewed recommendations
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+:ID: org:01a0fb39-f371-7590-bde3-07a873b9c7a5
+:ADDED: [2026-10-01 Thu 23:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 23:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 23:31]
+  Note: Reviewed queue report and supported contract/sequence grooming; C56 closed, duplicate aliases held, C281 queued.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C280 — Queued work architecture audit
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fb39-f370-7611-823e-108226cfaf3e
+:ADDED: [2026-10-01 Thu 23:07]
+:END:
+
+Read every queued card through c, compare current architecture and related completed
+work, and review overlap against the accepted workflow direction in the sibling
+agentic-workflow C128 report. The user authorized applying recommendations after
+the completed report receives an independent subagent review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fb39-f36f-79f2-bdaf-8a635dfaf25c
+:ADDED: [2026-10-01 Thu 23:07]
+:END:
+
+Allowed writes: this card and its report, reviewed queued-card contracts and lane
+files, and narrowly scoped follow-up cards created through c. No runtime changes,
+push, workflow-schema migration or changes to unrelated uncommitted work.
+
+Gate: complete queued-card coverage, architecture evidence, a preceding-30-hour
+audit search, independent review and a final Org disposition tree including the
+sequence. Apply supported administrative recommendations after review; leave
+unproved completion and unresolved product choices open.
+
+* DONE Queue audit and reconciliation
+:PROPERTIES:
+:ID: org:01a0fb39-f36e-7bfe-99de-b1f10e688a0a
+:ADDED: [2026-10-01 Thu 23:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 23:31] \\
+  Report and updater changes independently reviewed; supported grooming applied.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Read the queue and related work through c. Write and self-check the report, obtain
+a subagent review, correct it, and apply the supported contract and queue updates.
+Record validation and the implementation boundary here.
+
+Report: [[id:org:01a0fb42-74c4-7c53-9434-17737c19d749][queued-work audit and dispositions]].
+
+Independent review: audit_review reviewed the report and both updater diffs.
+Renderer and queue grooming corrections are resolved. C56 closed; C145/C173
+are waiting aliases; C281 owns C211 reconciliation. No runtime changes.
+Formatting, guarded workspace tests/clippy, card and whitespace checks pass.
+The reviewed card contracts, new cards and lane grooming are committed together.
+The user requested fast-forwarding main to the commit and checking it out.

@@ -1,0 +1,301 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C255
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User queue request 2026-09-30: Vertico multiform vertical/buffer/reverse, quick jump/exit, layered completion maps and Consult narrow-key menus; categories/commands later.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0f4eb-2e20-7442-a159-780e1f594930
+:ID:       org:01a0f4f3-556b-7c03-9f01-ea65759296af
+:ADDED:    [2026-09-30 Wed 17:53]
+:END:
+#+title: C255 — Completion and selection multitool design
+#+date: 2026-09-30
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID:       org:01a0f4f3-5574-70ec-b48d-36647b2746c5
+:ADDED:    [2026-09-30 Wed 17:53]
+:END:
+
+The user requests Consult/Vertico-style refinements to minibuffer and menu
+input: vertical, buffer and reverse multiform displays; quick jump and exit;
+a shared completion base map with completion-specific maps or modes; and
+source narrowing for menus with several types or sections of candidates.
+Completion UI names use our own =core/vertico-…= namespace. Category and
+command multiform configuration is explicitly deferred. The user also requests
+=consult-buffer= and =consult-project-buffer= equivalents: mixed-source
+selection multitools that complement the existing single-type pickers.
+
+The supplied buffer-menu screenshots show narrowing help with key/label
+pairs. The general menu includes hidden, modified, all, project buffers,
+project files and roots, file buffers, files, bookmarks and non-file buffers.
+The project menu offers all, project buffers, Git files, project roots and
+recent project files. These illustrate the mechanism and contextual help;
+they do not request implementation of every Emacs source in a read-only viewer.
+Evidence is preserved as =consult-buffer.png= and =consult-project-buffer.png=
+beside this card.
+
+Read [[file-rev:133fb71:docs/context/navigation-and-pickers.org][navigation and pickers]],
+[[file-rev:133fb71:docs/context/drawing-and-input.org][drawing and input]],
+[[file-rev:133fb71:docs/context/measurement.org][measurement]],
+[[file-rev:133fb71:docs/context/ui-testing.org][UI testing]], and
+[[file-rev:133fb71:performance.org][performance rules]] before implementation.
+The [[file-rev:133fb71:docs/window-and-position-plan-2026-09-28.org][window plan]]
+places the minibuffer outside the frame's content window tree and captures
+an origin window for preview and acceptance. Current panel positioning
+uses input above candidates; reverse display must become an explicit policy.
+
+** Consult configuration reference
+:PROPERTIES:
+:ID:       org:01a0f500-0393-7905-a28f-78ee73280a19
+:ADDED:    [2026-09-30 Wed 18:06]
+:END:
+
+The user supplied their Consult configuration as additional design context.
+Its narrowing prefix is =<= (=consult-narrow-key=). Use this as the preferred
+default and retain a binding mechanism; decide and document how to enter a
+literal =<= in a query without ambiguity.
+
+The general buffer menu separates file-backed and non-file buffers into
+sources named =Buffer File= (=b=) and =Buffer Non-file= (=n=). Both participate
+in the default candidate set and sort by visibility. The remaining sources
+include hidden, modified and other buffers, recent files, buffer/file
+registers, bookmarks and project-specific hidden sources. A configurable
+name filter suppresses noisy internal buffers in normal listings. Preserve
+the distinction between default source membership, normal-list visibility
+and explicit source narrowing; hidden-source access must be deliberate.
+These are reference semantics, not a request to create every source.
+
+The project menu combines project buffers, =Project Recent= (=r=),
+=Git Files= (=f=) and project roots (=p=). Git file enumeration includes both
+tracked and untracked files while excluding ignored files, through
+=git ls-files --cached --others --exclude-standard=. Candidate labels are
+relative to the project root while their targets remain full paths. This
+explains the project screenshot's customized labels and keys. The requested
+selection multitools include these project sources where applicable. Reuse
+existing file and session-history providers, extending capabilities as needed;
+retain their worker, cancellation and deadline rules.
+
+Navigation is composed as a shared map plus an outline-specific map above
+the minibuffer's current map. =C-l= recenters the selected candidate within
+the completion list, cycling middle/top/bottom. =C-M-l= independently
+recenters its preview in the captured origin window. The outline map adds
+=C-M-o= to clear the query and narrowing and return to the initial heading.
+Use this as a concrete test of the proposed map layering. These bindings
+are reference context; additional recenter/reset commands need explicit scope
+before implementation.
+
+Initial selection is based on the source position: outline selects the
+containing heading; imenu selects the nearest preceding item among preferred
+Headings, Packages and Functions. Emacs Lisp imenu narrowing distinguishes
+Headings (=h=), Functions (=f=), Macros (=m=), Packages (=p=), Types (=y=),
+Variables (=v=) and Todo (=t=). Providers should expose structural kinds to
+shared interfaces rather than make generic completion code branch on mode.
+Selection should use candidate identity and source position, not copy the
+Emacs configuration's delayed index-setting timer.
+
+Other reference preferences include =M-h= minibuffer history, case-insensitive
+file-name completion, symbol/region-seeded line and ripgrep searches, and a
+line-search wrapper that suppresses preview and recentering while input is
+empty. That wrapper arms debounced preview after the first character, with
+an immediate first update and a configured 0.15-second debounce thereafter.
+The supplied bindings call =consult-line= and =dss/consult-swiper= directly;
+they do not establish that the =dss/consult-line= wrapper is in active use.
+These preferences and search commands are additional context, not new tasks
+in this completion refinement card.
+
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f4f3-557a-7b70-a4d8-13223ce00dc5
+:ADDED:    [2026-09-30 Wed 17:53]
+:END:
+
+This is an analysis and design task. Allowed writes: this card, a
+=report--completion-design.org= in this card directory if the design would
+bury the card, and implementation cards and lane files created through =c=.
+Read code, existing plans and relevant context documents to establish current
+interfaces and dependencies. Do not implement runtime behaviour in this card.
+
+Gate: the design covers shared completion maps, vertical/buffer/reverse
+presentation, quick jump/exit, source narrowing, and both general and
+project-scoped selection multitools. It records current reusable interfaces,
+missing capabilities, proposed ownership and command names, user-visible
+behaviour, performance constraints, open decisions and acceptance evidence.
+Create a dependency-ordered sequence of follow-up implementation cards with
+bounded paths, concrete gates and validation requirements; add that forward
+sequence to the lane without disturbing unrelated priorities. This task is
+complete when the design and queued implementation sequence are concrete and
+reviewable. Implementation and its runtime measurements belong to those
+follow-up cards.
+
+The task headings below are design briefs for the eventual implementation.
+Use them to determine interfaces and task boundaries, not as permission to
+write runtime code. Keep FrameId and origin window identity explicit. Extend
+shared traits and controller options rather than creating per-view behaviour
+or repeated dispatch on picker, source or major-mode kind.
+
+Deferred from the initial implementation sequence: category/command multiform
+configuration, other Vertico display extensions, source systems such as
+bookmarks, registers or modified buffers that the viewer does not currently
+model, persistent recent-file history, and a general extension/configuration
+language. Record future seams without making these prerequisites. Buffer
+display uses the frame/window model; identify dependencies on its temporary
+window lifecycle instead of designing a private picker window system.
+
+* TODO Completion maps
+:PROPERTIES:
+:ID:       org:01a0f4f3-557f-700d-a8ed-25065ece165e
+:ADDED:    [2026-09-30 Wed 17:53]
+:END:
+
+Design an extension of the existing minibuffer and picker map layering with a shared
+=core/vertico-mode= base and a =core/vertico-directory-mode= specialization
+for file completion. Preserve generic minibuffer editing underneath it and
+allow explicit completion-specific maps above it. Reuse existing directory
+commands through bindings rather than copying directory behaviour. The base
+must support future completion modes. Record existing duplicated picker
+movement, input or panel behaviour here and merge it through small shared
+capability traits with default methods; providers answer questions about
+candidates while the generic controller owns interaction.
+
+* TODO Completion displays
+:PROPERTIES:
+:ID:       org:01a0f4f4-aa8a-73d5-ba57-848f92ce591a
+:ADDED:    [2026-09-30 Wed 17:54]
+:END:
+
+Specify =core/vertico-multiform-vertical=, =core/vertico-multiform-buffer= and
+=core/vertico-multiform-reverse= as named commands that change presentation
+within the active completion session. Vertical is the expanded minibuffer
+list; buffer displays candidates in a separate temporary completion buffer
+and window while input remains in the minibuffer; reverse presents candidates
+above input with the nearest candidate adjacent to it. Establish consistent
+toggle/return behaviour from the upstream semantics before implementation.
+Preserve candidate identity, query, preview origin and cancellation state
+across transitions. Keep geometry, painting and hit testing in the frame's
+shared presentation path. Record the resulting user-visible policy in the
+window plan and README. Reserve typed completion category and invoking
+command metadata so later defaults can use it; defer their configuration.
+
+* TODO Quick selection
+:PROPERTIES:
+:ID:       org:01a0f4f4-aa92-7166-a443-dea8d428173e
+:ADDED:    [2026-09-30 Wed 17:54]
+:END:
+
+Specify =core/vertico-quick-jump= and =core/vertico-quick-exit=. Show short key
+labels on visible candidates, including a second key when needed. Jump
+selects the labelled candidate and keeps completion open with normal preview;
+exit selects and invokes normal acceptance. Handle quick keys through a
+named transient map or mode. Keep label input out of the query and prevent
+late candidate updates from retargeting an already displayed label. Check
+abort, invalid keys, no matches, resize, reverse ordering, and pending preview.
+
+* TODO Source narrowing
+:PROPERTIES:
+:ID:       org:01a0f4f4-aa98-7950-b342-d36671483f00
+:ADDED:    [2026-09-30 Wed 17:54]
+:END:
+
+Design a configurable narrowing prefix, defaulting to =<= from the supplied
+configuration, and shared narrowing commands under
+=core/vertico-…=, analogous to Consult's narrow key. Candidate sources expose
+stable IDs, labels and narrowing keys; the controller filters the same query
+by the selected source or type, and an All/widen action clears the filter.
+A completion category for later display defaults is distinct from a candidate
+source used for narrowing. Provide a context-specific key/label help strip,
+like the screenshots, from the active narrowing map; show only supported
+sources and keep it usable at phone width.
+
+Apply this interface to buffers, marks and files wherever they expose
+multiple meaningful sections or row types. Define those groups from existing
+providers rather than inventing unsupported sources. Keep filtering separate
+from directory-root changes and document narrowing. Preserve candidate
+identity where possible; handle selections removed by a filter, empty groups,
+restoring All, query edits and async source updates through the shared
+selection and preview controller. Prefix keys must remain available as
+ordinary query text outside narrowing mode.
+
+* TODO Selection multitools
+:PROPERTIES:
+:ID:       org:01a0f501-6810-7067-8694-118eb02cd2cd
+:ADDED:    [2026-09-30 Wed 18:08]
+:END:
+
+Specify =core/consult-buffer= and =core/consult-project-buffer= as named commands
+with doc strings, discoverable bindings and generated help. They complement
+the existing buffer, file and mark pickers. Check current command names before
+choosing bindings; the existing =core/consult-buffers= command is distinct and
+must not silently acquire different semantics.
+
+The general command combines file-backed buffers (=b=), generated/non-file
+buffers (=n=), recent files and available project sources in one completion
+session. Include the current and buried buffers through the shared buffer
+registry rather than reconstructing buffers from file paths or marks. Recent
+files come from existing session navigation history; do not introduce a
+persistent history store in this task. Record default source membership,
+source order, visibility filtering and narrowing keys explicitly.
+
+The project command fixes its project context from the invoking window and
+combines project buffers (=b=), project recent files (=r=), project/Git files
+(=f=) and project root (=p=). Match the supplied Git enumeration semantics
+for Git projects: tracked and untracked files, excluding ignored files.
+Use existing project discovery and define a documented fallback for non-Git
+projects and for no project. A root candidate opens the existing directory
+picker rooted there. Generated buffers need explicit project association to
+appear in a project-scoped source; do not infer it from the current preview.
+Project labels are root-relative while destination identity uses resolved
+paths or buffer IDs. File enumeration runs on cancellable, deadline-bound
+workers and late results cannot change the captured project scope.
+
+Compose source providers through small generic traits exposing candidate
+identity, category, annotations, narrowing metadata, preview target and accept
+action. The controller owns matching, selection, layout and preview lifecycle.
+Selecting a buffer restores its existing state; selecting a file opens it;
+selecting a directory follows the shared directory action. Use the existing
+preview pipeline and origin restoration. Do not create a private controller
+or dispatch repeatedly on source kinds. Define duplicate handling when a file
+is both open, recent and enumerated; preserve source membership so narrowing
+still works and prefer an existing buffer when accepting the same target.
+
+Check unfiltered mixed results, narrowing each source, restoring All, generated
+buffers, overlapping sources, empty sources, missing recent files, no project,
+non-Git projects, changing project scope, async enumeration, accept and cancel.
+Exercise both new commands alongside the single-type pickers with all three
+completion displays and quick selection.
+
+* TODO Implementation sequence
+:PROPERTIES:
+:ID:       org:01a0f501-f766-769c-98ab-89f9dbc17e41
+:ADDED:    [2026-09-30 Wed 18:09]
+:END:
+
+Inspect the current implementations and existing queued window/completion
+work before selecting task boundaries. Record code reuse, duplicated behaviour
+and missing shared capabilities in the design. Resolve routine choices;
+identify user decisions when alternatives materially change behaviour.
+
+Create follow-up cards with =c new=, then specify allowed paths, predecessor
+gates, named commands, shared interfaces and acceptance evidence for each.
+Order foundational controller/source interfaces and map layering before
+features that consume them. Identify dependencies on existing frame/window
+cards, particularly for completion-buffer display. Split work into changes
+that can each pass the repository's checks and land independently without
+adding compatibility layers. Link each follow-up to this design by Org ID.
+
+Queue the implementation cards in dependency order in the lane's forward
+sequence, using Org ID links until a committed revision exists. Record that
+sequence and the implementation route here. Do not mark implementation cards
+active or perform their code changes during this design task.
+
+The follow-up gates must require regression tests and the repository's code
+and docs checks. UI-visible work needs private-terminal verification at
+phone and desktop widths, with screen text and opened screenshots. Input,
+drawing, cache and background changes need retained control/candidate
+performance evidence; new per-row or per-frame loops need an allocation
+regression. Include mixed sources, narrowing, quick selection, displays,
+directory editing, preview restoration, help, mouse hits, resize, asynchronous
+updates and large listings in the relevant cards' acceptance scenarios.

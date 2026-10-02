@@ -31,6 +31,10 @@ checkout's HEAD) instead of this worktree's dirty tree, apparently racing
 another agent's retain; a rerun gave the right name. The script should
 derive the name from the tree it builds, not a shared location.
 
+Acceptance must also cover naming the binary from the exact worktree built,
+including simultaneous retains from distinct worktrees. Preserve the current
+older-revision package-set gate as an independent test case.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee4a-af79-7b5a-9e37-ade225bb7741
@@ -38,7 +42,9 @@ derive the name from the tree it builds, not a shared location.
 :END:
 
 - Allowed paths: =scripts/retain-bin.sh=, =docs/context/measurement.org= "Retained controls".
-- Gate: it builds a revision from before ov-render; documented.
+- Gate: it builds a revision from before ov-render and names each retained
+  binary from the exact worktree it built, including simultaneous retains
+  from distinct worktrees; separate regressions and documentation for both.
 
 * TODO Build pre-ov-render revisions
 :PROPERTIES:
@@ -47,3 +53,13 @@ derive the name from the tree it builds, not a shared location.
 :END:
 
 Build only the packages a revision has.
+
+* TODO Retained worktree identity
+:PROPERTIES:
+:ID: org:01a0fb4d-74c3-734a-a2a2-4b1b18a14273
+:ADDED: [2026-10-01 Thu 23:29]
+:END:
+
+Reproduce retains from distinct worktrees and derive each executable name
+from its actual built tree. Preserve the host-wide guarded build lock;
+concurrent callers must queue builds rather than build simultaneously.

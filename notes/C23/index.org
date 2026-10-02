@@ -33,10 +33,8 @@ and a way to navigate back to the anchor.
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: anchor sigil handling in [[file-rev:4172609:src/tui.rs][tui.rs]], link lookup in [[file-rev:4172609:src/tui/xref.rs][xref.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and =HELP=). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
+- Allowed paths: anchor sigil handling in [[file-rev:4172609:src/tui.rs][tui.rs]], link lookup in [[file-rev:4172609:src/tui/xref.rs][xref.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
 - No dependency on another new card. The list should use the same
   selection menu as the mark menu, whose mouse row mapping is fixed by
   [[file-rev:4172609:notes/C5/index.org][C5 Navigation state]].
@@ -53,8 +51,8 @@ and a way to navigate back to the anchor.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
 * TODO Backlink lookup

@@ -10,7 +10,7 @@
 :ID:       org:01a0f352-f834-7392-bcbf-1130f8066bb6
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C219 — Revision cache
+#+title: C219 — Cache parsed facts by source revision
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,12 +20,18 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Fourth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. Once the pass owns the outline, keep what it learns
-about the text with the buffer by revision: element boundaries, inline
-spans, TODO keywords, IDs, custom-ID labels, the outline and the fallback
-decision. A resize then lays out from them without scanning, and a theme
-change that only alters colours reuses the layout and restyles. Those are
-most of the relayouts a user makes.
+A document resize currently scans source again; color-only restyling should reuse layout as well as
+parsed facts. Keep immutable text facts with a source revision: element boundaries, inline spans,
+TODO keywords, IDs, CUSTOM_ID labels, outline data and whether the fused Org renderer refused that
+revision. Separate source scanning from width-dependent layout and theme-dependent styling in
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] and
+[[file-rev:4259954:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
+every window; width and style results remain keyed by their actual owners and generations.
+
+[[file:notes/C218/index.org][C218]] supplies renderer-owned outline data. The retained text-fact
+cache must also serve reference-fallback documents or explicitly define their residual behavior. A
+refusal of a source revision must bypass a failed fused attempt on later layouts of the same
+revision, without hiding a changed revision.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +39,25 @@ most of the relayouts a user makes.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: the pass, the buffer's cached state, =App::restyle=, their
-  tests, =performance.org=, =docs/context/render.org=.
-- Gate: a resize does no scan of the source; a colour-only theme change
-  does no layout (counted in a test); output unchanged; a receipt for
-  resize and theme change. After [[file-rev:ccef8f4:notes/C218/index.org][C218]].
+Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
+[[file-rev:4259954:src/tui.rs][src/tui.rs]] (App::restyle and document relayout),
+[[file-rev:4259954:src/tui/navigation.rs][src/tui/navigation.rs]] and
+[[file-rev:4259954:src/tui/buffer.rs][src/tui/buffer.rs]] for revision/cache ownership, focused
+tests, [[file-rev:4259954:performance.org][performance.org]] and routed context docs.
 
-* TODO Text facts by revision
+After [[file:notes/C218/index.org][C218]]. Gate: instrumented resize performs no source-fact scan;
+a color-only theme change performs no layout; changed bytes, layout settings and theme generation
+invalidate only the appropriate cache. Test refused revisions, source replacement, width changes and
+setting changes. Preserve output/source mappings and record retained resize/theme comparisons,
+allocation checks for new per-row or per-frame loops, and desktop/phone terminal checks.
+
+* TODO Source facts, layout and style caches
 :PROPERTIES:
 :ID:       org:01a0f352-f95b-7e8a-bcde-ae1996b35242
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-Split the pass into a text scan kept by revision and a layout over it; key the layout by width and layout settings, the styling by theme generation.
 
-Also from the C216 review: have =Renderer= remember that a source revision was refused partway and go straight to the reference next time.
+Define cache keys and ownership, retain the scanner facts by source revision, key layout by width
+and layout settings, and key styling by theme generation. Make layout and restyling consume the
+earlier phases without repeating them.

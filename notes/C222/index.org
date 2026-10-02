@@ -10,7 +10,7 @@
 :ID:       org:01a0f353-006a-7af1-a147-7ef3054621aa
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C222 — Streamed reflow
+#+title: C222 — Stream words into renderer reflow
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,10 +20,17 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Eighth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. The pass still writes styled text and reflows it,
-reading escapes again and copying lines and paragraphs ([[id:org:01a0f309-fc05-714a-8c8f-fc34beab583e][where the pass still spends]]: paragraph
-reflow 13 per cent). The inline writer should feed the wrapper words and the
-open style directly.
+The fused Org renderer in [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] writes
+styled text, then [[file-rev:4259954:src/render.rs][src/render.rs]] wrapping scans its escapes and
+copies line/paragraph text. Feed measured words, their source ranges, widths and active style
+directly from the inline scanner to the shared reflow writer. This removes an intermediate
+styled-text scan while preserving layout and source mapping.
+
+This is a wrapper data-flow optimization, independent of [[file:notes/C106/index.org][C106]]
+cancellation and [[file:notes/C237/index.org][C237]] subtree splicing.
+[[file:notes/C59/index.org][C59]] owns typed style runs for canvas painting; reuse its
+representation where appropriate without introducing a second style protocol.
+[[file:notes/C216/index.org][C216]] already integrated the fused renderer.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,13 +38,21 @@ open style directly.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: the pass and its wrapper, their tests.
-- Gate: output unchanged; no escape re-read in the wrapper; a receipt.
-  After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
+Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]] (Words/WrapRows/Paragraph),
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]], focused tests and
+[[file-rev:4259954:docs/context/render.org][docs/context/render.org]].
 
-* TODO Words straight to the wrapper
+Gate: the inline-to-wrap path does not reread ANSI escapes; output, source row maps, hit positions
+and oversized-word behavior match the control across repository/synthetic corpora at 100, 54 and 30
+columns. Include timestamps, list-looking continuation words and style spans crossing wraps. Record
+retained instruction/allocation comparison and UI evidence if layout changes. The optimization must
+not bypass the reference-fallback contract.
+
+* TODO Measured words directly to the wrapper
 :PROPERTIES:
 :ID:       org:01a0f353-0192-7428-ba59-d0f2009a4da0
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-The inline writer hands the wrapper each word with its width and the open style.
+
+Define the shared word/style input, connect the fused inline scanner to it, and remove the redundant
+intermediate text scan after parity is established.

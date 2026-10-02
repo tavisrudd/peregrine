@@ -10,7 +10,7 @@
 :ID:       org:01a0ee4a-ac0b-74d3-b06a-652aee88e1be
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
-#+title: C82 — Babel highlight: visible rows first
+#+title: C82 — Visible-first Babel highlighting
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,12 +20,15 @@
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Since C64 a document frame waits until its on-screen code blocks are
-coloured (up to 1 s). The Babel highlight worker colours a whole block before
-returning, so a long block holds the frame for all of it; relayouts at the
-same width (drawer toggles, folds) discard and redo every block's colour; and
-the first frame pays for loading the syntax set cold (about 8 ms). The C90 frame log caught a 217 ms code hold in one isearch
-frame on a 2.3 MB synthetic Org file.
+A document frame waits for its visible code blocks to be colored. The Babel
+worker returns only after coloring a whole block, so a long block can hold the
+first viewport unnecessarily; C90 recorded a 217 ms isearch-frame code hold.
+
+CodeHighlightCache::moved already reuses unchanged block color, and syntax
+assets are shared. Preserve those behaviors while publishing visible block
+rows before whole-block completion. Measure the residual first-viewport hold
+for cold and warm long blocks; retain syntax-loading and relayout regression
+coverage.
 
 * Scope and gate
 :PROPERTIES:

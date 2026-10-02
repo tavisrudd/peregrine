@@ -28,16 +28,20 @@ structure is harder to see than Org and Markdown heading structure. Org and
 Markdown keep their current rule of hiding the breadcrumb when the parents
 are already visible.
 
+C10 is complete. Implement parent visibility as an explicit shared header
+policy option; source modes provide parent facts, while the header owns display.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebbe-6988-7d27-9351-e4d91cd3e3c5
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: the source header and breadcrumb code in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and [[file-rev:4172609:src/source_outline.rs][source_outline.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
+- Allowed paths: shared header policy in [[file-rev:4259954:src/tui.rs][tui.rs]],
+  source outline facts in [[file-rev:4259954:src/tui/source_view.rs][source_view.rs]]
+  and [[file-rev:4259954:src/source_outline.rs][source_outline.rs]],
+  mode capabilities in [[file-rev:4259954:src/mode.rs][mode.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
 - No dependency on another new card.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
@@ -52,8 +56,8 @@ are already visible.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
 * TODO Source headers always show parents

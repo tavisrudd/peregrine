@@ -42,11 +42,11 @@ to the same commands, as Emacs does.
 :END:
 
 - Allowed paths: =src/tui/search_ui.rs=, =src/tui/keymap.rs=, the pickers'
-  input handlers, =HELP= in =src/tui.rs=, =README.md=, tests.
+  input handlers, the help generator in =src/tui/help.rs=, =README.md=, tests.
 - Gate: =Home= and =End= select the first and last result in every picker,
   scrolling the list and updating the preview once; =C-a= and =C-e= still
   move the input cursor; a test on the shared trait and one per picker
-  family; README and =HELP= updated; a tmux check in =x f= on a large
+  family; README and generated =*help*= updated; a tmux check in =x f= on a large
   listing and in =M-x=.
 
 * TODO First and last result

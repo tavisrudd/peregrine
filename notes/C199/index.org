@@ -49,6 +49,11 @@ through the face table (a guard test like
 (a two-cell glyph changes layout, so settings that change widths
 restyle and reflow, not only recolour).
 
+Runtime keyword-marker/level-number/emphasis switches already exist after
+C201/C205. The design must inventory current settings, define the remaining
+configurable glyphs and width-changing invalidation, then request the existing
+design review before moving more glyphs into one setting table.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f123-00f1-77b5-a445-67ba1c9f1f6e

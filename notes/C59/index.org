@@ -20,19 +20,23 @@
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-C46 moved every row onto canvas cells, but the canvas still decodes the
-renderer's and bat's ANSI strings into cells. The natural next step is for
-the Org and Markdown renderer (and source highlighting) to emit typed style
-runs directly, so no escape text is built or parsed on the way to the
-screen. =PaintPlan= and =ThemePalette= in =crates/ov-render= lost their last
-caller in C46; this card either gives them one or deletes them.
+Document rows still cross a styled-string bridge: Renderer in
+[[file-rev:4259954:src/render.rs][src/render.rs]] and the fused Org renderer in
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] emit styled text, and the row
+index/canvas recover styles and hit spans from it. [[file:notes/C217/index.org][C217]] already makes
+the render output the owner of row boundaries and drawn link metadata.
 
-Step 7 of the fused render migration
-([[id:org:01a0f309-fc16-7776-a833-b5586de92add][the C210 spike's card sequence]]):
-once rows come from the pass ([[file-rev:ccef8f4:notes/C217/index.org][C217]]),
-the pass writes text, face runs and hit spans, the canvas reads the runs,
-and the row index pass goes away (about a fifth of opening a window in the
-spike's measurements).
+Source highlighting already supplies typed syntax runs from its highlight worker in
+[[file-rev:4259954:src/tui/source_view/highlight.rs][src/tui/source_view/highlight.rs]]. Inventory
+the remaining source ANSI adapters rather than implementing a second source highlighting protocol.
+The unfinished work is typed document output, reference-fallback rows and document code-block
+highlighting in [[file-rev:4259954:src/render/code.rs][src/render/code.rs]], consumed by the shared
+canvas in [[file-rev:4259954:src/tui/canvas.rs][src/tui/canvas.rs]].
+
+Use one typed text/style/hit representation for these providers. [[file:notes/C222/index.org][C222]]
+owns streaming inline words into reflow; coordinate the style representation with that card.
+PaintPlan and ThemePalette in [[file-rev:4259954:crates/ov-render][crates/ov-render]] still need a
+runtime caller or removal from the unused runtime interface.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,13 +44,17 @@ spike's measurements).
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-- Allowed paths: =src/render.rs= and its submodules, the source highlight
-  path, =src/tui/canvas.rs=, =crates/ov-render=, the ADR, =performance.org= and =docs/context/drawing-and-input.org=.
-- Starts after C46 (retire the ANSI row path) merges.
-- Gate: the renderer emits style runs, the canvas no longer parses escape
-  text for rendered rows; =--print= output unchanged; =bench_ab.py= with the
-  scroll harness shows no regression; unused ov-render APIs are used or
-  removed.
+- Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]] and its submodules, the source highlight
+  adapters, [[file-rev:4259954:src/tui/canvas.rs][src/tui/canvas.rs]], [[file-rev:4259954:crates/ov-render][crates/ov-render]], the render ADR,
+  [[file-rev:4259954:performance.org][performance.org]] and affected rendering/drawing/source context docs.
+- [[file:notes/C46/index.org][C46]] and [[file:notes/C217/index.org][C217]] are complete; reuse their canvas and render-owned row data.
+- Gate: document renderer, fallback and code-block rows emit typed style runs;
+  canvas painting and row/hit indexing consume them without parsing ANSI for
+  rendered document rows. Reuse existing typed source syntax runs. --print
+  plain and colored output remain unchanged. The retained bench_ab.py
+  comparison with source_scroll_harness shows no regression; new per-row or
+  per-frame loops get allocation checks. Unused ov-render runtime APIs acquire
+  callers or are removed.
 
 * TODO Renderer emits style runs
 :PROPERTIES:
@@ -54,4 +62,6 @@ spike's measurements).
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Design the style-run interface in the ADR, then move the renderer onto it.
+Define the shared typed-run interface in the render ADR, inventory its existing source provider and
+remaining document/fallback/code-block adapters, then move the document renderer and canvas consumer
+onto it. Serialize ANSI at the print-output boundary while preserving its current output policies.

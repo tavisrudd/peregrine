@@ -32,8 +32,12 @@ does (decide by matching that behaviour).
 
 The ring lives as long as the picker is open. Keep each visited root's
 query and selection with its ring entry, so stepping back restores them.
-C120 adds more root moves, so land the two together or C120 first. No
+C120 adds callers and may follow the same history abstraction. No
 =C-<up>= or =C-<down>= binding exists today.
+
+Bound cached listings and history memory explicitly with C111. C120 adds
+callers but does not define the history abstraction; earlier implementation
+is possible if all existing root-changing commands use that abstraction.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,12 +45,11 @@ C120 adds more root moves, so land the two together or C120 first. No
 :ADDED:    [2026-09-29 Tue 13:55]
 :END:
 
-- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, =HELP= in
-  =src/tui.rs=, =README.md=, tests.
+- Allowed paths: =src/tui/file_picker.rs=, =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=, tests.
 - Gate: every root change in =x f= records the previous directory; =C-<up>=
   and =C-<down>= step back and forward, restoring each root's query and
   selection, stopping or wrapping at the ends as the buffer ring does;
-  README and =HELP= list the keys; tests for the ring; a tmux check at 100
+  README and generated =*help*= list the keys; tests for the ring; a tmux check at 100
   and 54 columns, including the rescan staying responsive while stepping.
 
 * TODO Root history ring

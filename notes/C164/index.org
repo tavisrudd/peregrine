@@ -10,7 +10,7 @@
 :ID:       org:01a0f027-808f-710f-8997-64cb7fc7528e
 :ADDED:    [2026-09-29 Tue 19:31]
 :END:
-#+title: C164 — Every named command in M-x
+#+title: C164 — Remaining command dispatch and help gaps
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,17 +20,14 @@
 :ADDED:    [2026-09-29 Tue 19:31]
 :END:
 
-Since C161 every command has a name, but =M-x= runs only some of them:
-=kill-buffer=, =save-buffers-kill-terminal=, =beginning-of-buffer=,
-=end-of-buffer=, the outline commands and the menu commands are named but
-not listed, because they are dispatched through key sequences or a
-picker's own keys. Emacs runs every interactive command from =M-x=.
+Command::EXECUTABLE and the generated unbound-command help now include more
+commands, including kill and bury. Inventory the remaining named commands by
+required context before changing dispatch or claiming a listing gap.
 
-
-From the C157 report: =*help*= lists only commands that have a key, so
-unbound commands (=load-theme=, =enable-theme=, =disable-theme=) appear in
-=M-x= and the README but not in =*help*=. Help should list every named
-command, with "no key" where unbound.
+Some palette execution still replays synthetic keys in palette_event. Route
+execution through named command dispatch, preserve picker/modal context, and
+verify that each listed command executes. Help must show every named command
+and identify unbound commands and required contexts.
 
 * Scope and gate
 :PROPERTIES:

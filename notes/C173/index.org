@@ -2,13 +2,21 @@
 :PROPERTIES:
 :CARD_ID:  C173
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C170 examples agent 2026-09-29: | `a \| b` | row splits at the escaped pipe
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f07e-59b4-7b49-8a2c-2c89807ec84f
 :ADDED:    [2026-09-29 Tue 21:06]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-01 Thu 23:27]
+  Note: Code-span and example contract transferred to C245; awaiting merge/cancellation semantics.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C173 — Escaped pipe in a Markdown table code span
 #+date: 2026-09-29
@@ -38,10 +46,12 @@ literal pipe in a table cell, code spans included. The row was left out of
 :ADDED:    [2026-09-29 Tue 21:06]
 :END:
 
-- Allowed paths: the Markdown table split in =src/document.rs= or
-  =src/render/table.rs=, =examples/markdown/literals.md=, tests.
-- Gate: an escaped pipe inside and outside a code span stays in its
-  cell, shown as a single =|=; a test; the row back in the example.
+Implementation ownership is transferred to [[file:notes/C245/index.org][C245]].
+Its contract preserves this code-span case and example restoration. Plain
+keeps typed backslashes; terminal and colored output show one pipe.
+
+Keep this duplicate as a waiting alias until merge/cancellation semantics
+are supported. The implementation task remains open; no completion is claimed.
 
 * TODO Escaped pipes stay in the cell
 :PROPERTIES:

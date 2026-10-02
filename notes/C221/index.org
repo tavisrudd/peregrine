@@ -10,7 +10,7 @@
 :ID:       org:01a0f352-fdb0-7f9e-b4fe-f09dfdeb07b1
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C221 — Markdown through the pass
+#+title: C221 — Fused Markdown rendering and reference retirement
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,11 +20,20 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Sixth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]: Markdown renders through the fused pass (literal
-spans merged by a cursor in the scanner, Markdown rules as a rules table),
-then orgize and the reference renderer are removed. Then the orgize quirks
-the pass keeps for parity can each become Emacs Org's rule on its own card
-([[id:org:01a0f309-fc1c-7e9a-b092-d99dea2e83e9][decisions for the user]]).
+Markdown currently becomes an Org-like projection in
+[[file-rev:4259954:src/document.rs][src/document.rs]], including literal spans for code and
+escapes, then renders through the reference renderer. Extend the fused renderer in
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] to consume that projection and its
+literal/rule metadata. Generic rendering continues to use mode-provided rules rather than extension
+tests.
+
+Retire orgize and the reference renderer only after all remaining consumers, including document
+outlines, title formatting and generated literal buffers, have replacements.
+[[file:notes/C220/index.org][C220]] provides complete Org coverage;
+[[file:notes/C218/index.org][C218]] owns outline facts. Preserve the current plain-output
+escape/marker policy and the terminal/colored projection. The reference remains a parity oracle
+until retirement. Removing it must also resolve deep nesting and unclosed links that still reach
+orgize; do not merely remove the bounded fallback.
 
 * Scope and gate
 :PROPERTIES:
@@ -32,23 +41,39 @@ the pass keeps for parity can each become Emacs Org's rule on its own card
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: the pass, =src/document.rs=, =src/render.rs=,
-  =Cargo.toml=, their tests, docs.
-- Gate: Markdown output byte-identical on the corpus; orgize and the
-  reference renderer gone; a receipt. After [[file-rev:ccef8f4:notes/C220/index.org][C220]].
+Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
+[[file-rev:4259954:src/document.rs][src/document.rs]],
+[[file-rev:4259954:src/tui/document_outline.rs][src/tui/document_outline.rs]] and other directly
+identified orgize consumers, Cargo.toml/Cargo.lock, focused tests/fixtures and affected context
+docs.
 
-* TODO Markdown rules in the pass
+After [[file:notes/C220/index.org][C220]], with every outline/title consumer replaced before
+dependency removal. Gate: Markdown and Org parity across repository/synthetic corpora, including
+literal code/link labels, escaped tables, hidden metadata and fold states; correct source anchors
+and generated buffers; no orgize/reference renderer dependency or caller remains. Record
+broken-input instruction scaling for deep nesting and unclosed links, retained
+performance/allocations, plain and colored output checks, and desktop/phone terminal evidence.
+
+* TODO Markdown projection in the fused renderer
 :PROPERTIES:
 :ID:       org:01a0f352-febc-778a-b1d4-c866c73ddc0b
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-Literal spans and Markdown rules through the pass.
+
+Pass literal spans and mode-provided Markdown rules to the fused renderer; use one source/render
+interface for Org, Markdown and generated document text.
 
 * TODO Remove orgize and the reference
 :PROPERTIES:
 :ID:       org:01a0f352-fec2-78a9-a531-54669a0ab0fc
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-Delete the reference renderer and the dependency once nothing falls back.
 
-Also ends the last quadratic cases [[file-rev:6f09e94:notes/C212/index.org][C212]] left inside orgize: deep nesting (the pass refuses past 32 levels, so it falls back today) and unclosed =[[= links. Add both to the broken-input receipt when the reference goes.
+Replace every remaining orgize consumer before removing the dependency and reference renderer.
+Preserve the existing rendering rules through parity; changes to orgize compatibility quirks remain
+separate work.
+
+Include deep nesting and unclosed =[[= links in broken-input measurements: these cases still reach
+orgize through fallback. Removing the reference must remove their remaining quadratic behavior, not
+merely discard its callers.

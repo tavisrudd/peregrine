@@ -10,7 +10,7 @@
 :ID:       org:01a0f2c5-cd55-7eb5-b279-8bb9932e82d3
 :ADDED:    [2026-09-30 Wed 07:44]
 :END:
-#+title: C209 — Render path passes
+#+title: C209 — Remaining render scans and copies
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -28,12 +28,17 @@ on each such render, not only in =--print=. Costs below are estimates from
 reading; profile before fixing (callgrind with a line-table release build,
 as C208 did). Line numbers are as of 43fb12d.
 
-The fused render migration makes most of these tasks moot once
-[[file-rev:ccef8f4:notes/C216/index.org][C216]] to
-[[file-rev:ccef8f4:notes/C218/index.org][C218]] land (the second parse,
-table cells rendered twice, per-line strings, the separate whole-document
-passes); input sanitising, the print output copy and the Markdown
-projection stand on their own. Fix one here only if it cannot wait.
+The fused renderer is integrated with reference fallback. Revalidate each
+listed cost on both paths and map migration costs to their canonical owners
+before changing code. Input sanitization, print assembly and Markdown
+projection copies remain independent candidates for measured work here.
+
+The fused Org renderer is src/render/fused.rs; reference fallback remains
+in src/render.rs. C218 owns outline parse removal, C219 revision facts,
+C220 full Org coverage, C59 typed output and C222 streamed reflow. Revalidate
+each listed cost on both paths. This card retains specifically measured
+reference-fallback scans, sanitization, Markdown projection copies and print
+assembly costs not already owned by those contracts.
 
 * Scope and gate
 :PROPERTIES:

@@ -10,7 +10,7 @@
 :ID:       org:01a0f087-4e3c-70f4-8b4b-04f21c78ebe8
 :ADDED:    [2026-09-29 Tue 21:16]
 :END:
-#+title: C176 — Fold depth in source views
+#+title: C176 — Source fold-depth dispatch and validation
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,14 +20,14 @@
 :ADDED:    [2026-09-29 Tue 21:16]
 :END:
 
-C168 added fold depth (=f 0= to =f 5=, =f <arrow>=) for Org and Markdown
-outlines through =Folds::to_depth=. Source views keep their own set of
-folded symbols with no levels, so =run_fold_depth= in =src/tui.rs= checks
-=nav.source_view= and echoes "Fold levels need an Org or Markdown outline"
-when =M-x= runs a depth command there. That check branches on the view
-kind, which AGENTS.md's architecture rules forbid. Source views have symbol
-levels in their tree-sitter outline, so the same depth rule can apply to
-them.
+[[file:notes/C272/index.org][C272]] implemented source fold-depth commands
+and the shared fold_depth_plan algorithm. run_fold_depth in src/tui.rs still
+branches on nav.source_view. Remove that view-kind dispatch through the mode's
+outline/fold capability and retain the shared algorithm.
+
+Source fold storage migration belongs to [[file:notes/C169/index.org][C169]],
+not a second depth algorithm here. Validate depth commands for narrowed and
+companion windows as well as ordinary document and source windows.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,5 +48,5 @@ them.
 :ADDED:    [2026-09-29 Tue 21:16]
 :END:
 
-Give source symbol folds levels through the outline interface and drop
-the view-kind check.
+Reuse fold_depth_plan through an outline/fold capability and remove the
+view-kind check. Validate source bindings, narrowed and companion windows.

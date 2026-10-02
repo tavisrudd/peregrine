@@ -10,7 +10,7 @@
 :ID:       org:01a0f352-f560-70eb-aa6e-c759fa8e533f
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C218 — Outline from the pass
+#+title: C218 — Outline from the fused Org renderer
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,9 +20,21 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Third step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. The outline (tree, header, jumps) parses the file
-with orgize again ([[id:org:01a0f309-fb82-7061-b130-857dc029a22e][consumers of the render]]); the fused pass already emits every heading with
-its parent and ID.
+Org document outlines currently parse the source with orgize in
+[[file-rev:4259954:src/tui/document_outline.rs][document_outline.rs]], after
+[[file-rev:4259954:src/render/fused.rs][the fused Org renderer]] has already emitted heading rows
+and source offsets. This card makes the renderer's heading data the shared input for tree labels,
+breadcrumbs, heading search and jumps. The mode supplies outline facts; generic consumers keep their
+behavior. Preserve synthetic Front Matter, hidden metadata, custom TODO words, IDs and CUSTOM_ID
+labels, parent relationships and source anchors.
+
+The fused Org renderer is the source-to-row scanner in
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]]. The reference renderer in
+[[file-rev:4259954:src/render.rs][src/render.rs]] handles constructs the fused renderer refuses.
+Define how outline data is supplied for both paths while fallback remains.
+[[file:notes/C216/index.org][C216]] integrated that renderer and [[file:notes/C217/index.org][C217]]
+integrated its rows/link hits; both are complete. [[file:notes/C210/index.org][C210]]'s
+measurements are historical evidence, not a current acceptance ratio.
 
 * Scope and gate
 :PROPERTIES:
@@ -30,15 +42,27 @@ its parent and ID.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: =outline_items= and heading lookups in =src/tui.rs=, the
-  pass, their tests.
-- Gate: the tree, header and jumps unchanged on the corpus except where
-  [[file-rev:ccef8f4:notes/C214/index.org][C214]] fixed them; open instructions per the spike (about 0.20 of
-  today's). After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
+Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
+[[file-rev:4259954:src/tui/document_outline.rs][src/tui/document_outline.rs]], outline-consuming
+code in [[file-rev:4259954:src/tui.rs][src/tui.rs]], relevant mode/buffer outline interfaces,
+focused tests and affected context docs.
 
-* TODO Outline entries from the pass
+Gate: tree, header, M-t, heading/ID/CUSTOM_ID jumps and --tree consume the same outline facts
+without another orgize parse on a supported fused render. Reference-fallback documents still work;
+preserve the corrected heading and anchor behavior from [[file:notes/C214/index.org][C214]]. Test
+Front Matter, hidden/revealed metadata, custom TODO states, nested headings and narrowed subtrees.
+Compare source anchors and labels over the repository/synthetic corpus at desktop, phone and
+30-column widths. Record retained control/candidate open instruction counts, output parity,
+allocation evidence for new warm loops and real-terminal checks. No fixed ratio is inferred from the
+older spike.
+
+* TODO Outline data from renderer headings
 :PROPERTIES:
 :ID:       org:01a0f352-f698-7b27-98e7-a54078c39eeb
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-=outline_items= reads the pass's entries; paths are built when a search asks; jumps look up the outline.
+
+Build outline records from rendered heading offsets, levels and title ranges. Collect IDs and parent
+relationships once per source revision, define the fallback provider, and route consumers through
+the shared outline capability.

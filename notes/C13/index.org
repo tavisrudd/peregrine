@@ -10,7 +10,7 @@
 :ID:       org:01a0eba6-c77b-7281-a1f5-fe60eceeef2d
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-#+title: C13 — Docs currency
+#+title: C13 — Reconcile user and design documentation
 #+date: 2026-09-28
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -25,9 +25,8 @@ This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C
 problem statement, failure scenario and suggested fix are in the linked
 finding.
 
-- Correct the README errors and restructure the Use section into tables.
-- Generate the =?= help from the keymap, make it scrollable, and add help to
-  the source view.
+- Reconcile README and help findings against completed C128/C129/C132/C154
+  evidence; preserve any still-unproved subcases rather than rebuilding help.
 - Write =docs/roadmap.org= with one ordered sequence that links each step to
   its source doc, and links the "User decisions" section of the window plan
   as the decision log.
@@ -36,6 +35,11 @@ finding.
 - Update the backlog, split living plans from dated logs, remove counts from
   docs, and note in the picker rollback note that its patch no longer applies
   to HEAD.
+
+Help generation, scrolling and README structure have completed evidence in
+[[file:notes/C132/index.org][C132]], [[file:notes/C129/index.org][C129]] and
+[[file:notes/C154/index.org][C154]]. Verify the corresponding C1 subcases and
+close only those proven complete. Remaining plan/backlog/hygiene findings stay here.
 
 * Scope and gate
 :PROPERTIES:
@@ -111,9 +115,9 @@ Finding: [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][Truncated help]]
 :ADDED:    [2026-09-29 Tue 01:21]
 :END:
 
-A QA pass on 2026-09-29 found that the =?= help screen cannot show all its
-keys. This overlaps the planned work to generate help from the keymap and
-make it scrollable; fix these as part of it:
+The historical QA cases below must be reconciled with the completed
+keymap-generated and scrollable help work in C129/C132/C154. Reproduce any
+unproved subcase before changing code; no new help controller is required:
 
 - Any key closes the help, so it cannot be scrolled.
 - At 100x30 the last entries are below the screen and unreachable.

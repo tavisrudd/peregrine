@@ -36,6 +36,11 @@ From C189: a quick preview whose slice starts partway into a folded list
 item shows that item unfolded until the full render lands; the preview
 should apply item folds the way the final view does.
 
+Check landing above the preview slice, end-of-buffer viewport clamping and
+folded-list partial slices independently against the final staged layout.
+Current anchored preview preparation is the baseline; record frame-check
+evidence before closing any historical case.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f0e0-5894-7068-a5ae-3d95cf7680a5

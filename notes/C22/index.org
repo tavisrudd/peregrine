@@ -27,18 +27,21 @@ Org and Markdown keep their mode default fill columns (from
 individual buffer should be able to override its fill column without
 changing other buffers or windows.
 
+C10 and C24 are complete. The fill override belongs to the retained buffer;
+set and clear it through named commands and the shared mode/settings interface.
+No dependency on implementing the already completed raw-mode toggle remains.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ebbe-6f5c-7505-92ba-eda49025da7f
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: the fill settings in [[file-rev:4172609:src/main.rs][main.rs]], buffer state and commands in [[file-rev:4172609:src/tui.rs][tui.rs]] and [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and =HELP=). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
-- No dependency on another new card. [[file-rev:395ce56:notes/C24/index.org][C24 Raw and pretty views]] also needs per-buffer view settings; land this card first and reuse
-  the same per-buffer settings store there.
+- Allowed paths: mode fill settings in [[file-rev:4259954:src/mode.rs][mode.rs]],
+  retained buffer state in [[file-rev:4259954:src/tui/buffer.rs][buffer.rs]],
+  commands in [[file-rev:4259954:src/tui.rs][tui.rs]] and [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
+- Reuse the existing buffer/mode settings store; C24 is complete.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
   - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
@@ -52,8 +55,8 @@ changing other buffers or windows.
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
 * TODO Per-buffer fill override

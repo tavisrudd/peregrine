@@ -50,6 +50,10 @@ at first and reveal deeper entries only once the query selects them. This
 pairs with C111's directory tree, where a directory's subtree can be
 matched and expanded on demand.
 
+The current gate covers hidden-folder policy and a named toggle/rescan.
+Depth caps and query-directed deepening remain design candidates. Coordinate
+M-h with C255 history preferences before selecting a completion-map binding.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eed6-0396-7243-a0f8-5f97db9266c6
@@ -58,7 +62,7 @@ matched and expanded on demand.
 
 - Allowed paths: =src/tui/file_picker.rs= (scan arguments, project root
   test, picker state), =src/tui/keymap.rs= (=M-h= in the picker scope),
-  =HELP= in =src/tui.rs=, =README.md=, tests.
+  the help generator in =src/tui/help.rs=, =README.md=, tests.
 - Gate: outside a project the scan omits hidden folders and the prompt or
   count shows that hidden files are off; =M-h= rescans with them and back,
   keeping the query and selection; inside a project nothing changes; a

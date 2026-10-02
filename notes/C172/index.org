@@ -10,7 +10,7 @@
 :ID:       org:01a0f069-455c-7261-8aca-3c06f12ffff5
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
-#+title: C172 — Search matcher per frame
+#+title: C172 — Cache isearch matchers by query
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -26,6 +26,11 @@ matcher every frame and per keystroke in its results panel. Building it
 compiles regexes and allocates, which =performance.org= rules out on the
 frame path (no per-frame allocation or work that depends only on the
 query). Cheap unless the query has regex characters, but it is the rule.
+
+The cache key is the query plus its matching options; own compiled Orderless
+and reusable match/range scratch with search state. Both document and source
+drawing still create matchers. Measure allocation while search is active,
+separately from ordinary warm redraw, and rebuild only on query change.
 
 * Scope and gate
 :PROPERTIES:

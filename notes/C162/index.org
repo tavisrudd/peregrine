@@ -30,6 +30,10 @@ From the C157 report: at 54 columns the mode line was drawn below the
 picker rows rather than above them in =load-theme=; check whether every
 picker does this and make the layout one rule.
 
+Keep one frame message owner while completion is active. Frame panel
+placement is governed by C256; generated-log refresh lifetime remains C123.
+A placement option must not copy message state into every picker.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f014-8376-77e6-8969-633a12a9b7d1

@@ -10,7 +10,7 @@
 :ID:       org:01a0ec17-74fd-72bd-8645-0c629e2a869e
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
-#+title: C34 — Large print cost
+#+title: C34 — Large print benchmark and residual cost
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -27,8 +27,8 @@ Since this card was written: [[file-rev:81c3b1d:notes/C208/index.org][C208]]
 fused the paragraph reflow (Org --print 13 to 21 per cent fewer
 instructions per copy), [[file-rev:81c3b1d:notes/C209/index.org][C209]]
 lists the remaining repeated passes and allocations in the render path, and
-a spike on a single fused Org render pass is under way; take the biggest
-costs from those rather than profiling from scratch. The rendering now lives
+C216/C217 integrated the fused Org renderer with reference fallback. Measure
+the residual costs on the current path rather than repeating the spike. The rendering now lives
 in =src/render.rs= and =src/render/=, not =src/main.rs=.
 
 Profiling recipe that works here: perf's DWARF unwinding shows no Rust
@@ -41,6 +41,11 @@ of two builds for exact per-function instruction deltas.
 =src/tui.rs= has also grown past the 512 KiB full-cache limit, so the
 large-Rust scroll recipe in =docs/context/measurement.org= now measures cold scrolling
 only; fix the recipe or the limit.
+
+The fused renderer is integrated, with reference fallback still present.
+Keep a reproducible large-print fixture and measure remaining costs; route
+specific changes to C218–C223, C59 or C209 instead of implementing duplicate
+optimization scopes. The large-Rust harness fixture remains a separate task.
 
 * Scope and gate
 :PROPERTIES:
@@ -65,8 +70,9 @@ only; fix the recipe or the limit.
 :END:
 
 Generate the 2.4 MB Org file reproducibly (record the generator here),
-profile =--print= on it, and fix the biggest costs. Record before and after
-instruction counts.
+profile =--print= on it, and map measured costs to their existing owners
+(C218–C223, C59 or C209). Record before and after instruction counts for
+those changes; create a focused card only for a confirmed unowned cost.
 
 * TODO Large Rust scroll recipe
 :PROPERTIES:

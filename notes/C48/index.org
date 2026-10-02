@@ -23,6 +23,10 @@
 Bugs found while doing the structural drift card (C10). All predate it: the
 retained control binary behaves the same.
 
+Reproduce each case against the current renderer separately. C235 changed
+plain indentation; C233 changed background test waits; C191 owns staged frame
+coherence. Existing adjacent fixes do not prove the four gates here are complete.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0edc7-9b70-7662-9643-2c49f95f64bf

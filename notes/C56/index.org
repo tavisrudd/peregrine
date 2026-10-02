@@ -2,13 +2,21 @@
 :PROPERTIES:
 :CARD_ID:  C56
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C51 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee03-d1eb-7e2d-b94b-32018a97e5f4
 :ADDED:    [2026-09-29 Tue 09:33]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-10-01 Thu 23:27]
+  Note: Retained executable-name detection is recorded; ui-testing recipe mandates --tui. No runtime fix claimed.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C56 — Binary exits on first tmux launch
 #+date: 2026-09-29
@@ -42,11 +50,21 @@ exits. A harness quirk, not a startup bug; the retained binary needs
 - Gate: the cause is found; a fix with a regression test if it is a program
   bug, or a note in the =docs/context/ui-testing.org= recipe if it is a harness quirk.
 
-* TODO Find why the first launch exits
+* DONE Find why the first launch exits
 :PROPERTIES:
 :ID:       org:01a0ee03-d1fc-78fc-8329-a4c0b2385799
 :ADDED:    [2026-09-29 Tue 09:33]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-01 Thu 23:27] \\
+  Retained-name cause and current --tui recipe satisfy the harness gate.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Reproduce with a retained binary as the direct =new-session= command,
-capture its exit status and stderr, and find the cause.
+The cause recorded above is executable-name detection for retained binaries.
+[[file-rev:4259954:docs/context/ui-testing.org][The terminal recipe]] explicitly
+requires --tui for org-view-<rev>. This satisfies the cause-or-recipe gate;
+no program fix or new terminal reproduction is claimed.

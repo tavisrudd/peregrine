@@ -27,12 +27,16 @@ worth having for help".
 
 Three concepts, each with one job: the mode (where a command is bound;
 forms its name), the owning namespace (identity; built-ins are the
-implicit global one), and groups: collections that never touch the name,
+explicit =core= namespace), and groups: collections that never touch the name,
 many to many, so one command can be in several and regrouping never breaks
 a name. =*help*= today lays out commands by a hard-coded area per command
 (=src/tui/help.rs=, test =every_bound_command_has_an_area=); those areas
 become the first groups, as data. Membership is declared with each command,
 beside its doc string. User-defined groups are not in scope.
+
+Built-in command/mode identities use the explicit core namespace after C163.
+Groups remain independent many-to-many metadata and must not change names.
+Generate help sections from those groups rather than another area table.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,7 +44,7 @@ beside its doc string. User-defined groups are not in scope.
 :ADDED:    [2026-09-29 Tue 19:06]
 :END:
 
-- Starts after C159 (the naming work touches the same command tables).
+- C159/C163 naming work is complete; preserve qualified identities.
 - Allowed paths: =src/tui/keymap.rs= (command metadata), =src/tui/help.rs=,
   =src/tui/command_palette.rs= (filtering by group, if it fits),
   =README.md=, tests.

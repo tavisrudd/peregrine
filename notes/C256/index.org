@@ -30,6 +30,12 @@ restart matching, selection, preview or the captured command origin.
 [[file-rev:829d995:src/tui/window.rs][Frame layout]] supplies prompt and
 candidate rectangles independent of content windows. Extend that geometry policy instead of copying a menu controller.
 
+C255 owns completion design and terminology. Reuse the existing shared
+controller and maps, aligning placement with that design without requiring
+this implementation to finish every completion feature.
+Choose the binding/side policy before runtime work, and preserve frame-local
+origin, query, selection, preview and cancellation through resize.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f53a-1e48-77a8-b26e-1446b49f2abc

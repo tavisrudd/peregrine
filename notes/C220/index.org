@@ -10,7 +10,7 @@
 :ID:       org:01a0f352-fb0a-7e3f-b023-3ae88750f2a7
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-#+title: C220 — Remaining Org objects in the pass
+#+title: C220 — Complete fused Org renderer coverage
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,11 +20,17 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Fifth step of [[id:org:01a0f309-fc16-7776-a833-b5586de92add][the spike's card sequence]]. The prototype refuses six repository files for
-LaTeX, entities, timestamps and scripts ([[id:org:01a0f309-fbef-7f25-a4f9-cec108b5ccdc][parity]]); planning lines,
-=#+results:=, center blocks, footnotes, item, block and drawer folds and
-shown drawers are also uncovered. This card covers them so the fallback
-takes nothing.
+The fused Org renderer in [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] stops with
+Unsupported for Org constructs and settings it cannot render; Renderer in
+[[file-rev:4259954:src/render.rs][src/render.rs]] then uses the reference orgize-based renderer.
+This card implements the remaining Org constructs so repository and synthetic Org inputs no longer
+need that fallback. Markdown remains separate work in [[file:notes/C221/index.org][C221]].
+
+Coverage includes timestamps, entities, LaTeX and scripts; planning/results, center blocks and
+footnotes; item/block/drawer folds and shown drawers; keyword/COMMENT/meta visibility and the
+current heading-display settings. The reference renderer is the parity oracle while this work lands.
+Preserve source-row maps, heading metadata, hit spans and code-block extents, including current metadata
+visibility settings.
 
 * Scope and gate
 :PROPERTIES:
@@ -32,12 +38,25 @@ takes nothing.
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-- Allowed paths: the pass, its tests.
-- Gate: no fallback on the repository corpus; output byte-identical to the reference renderer (text, row maps, heading rows, code block spans) over every repository Org file and the synthetic corpus at 100, 54 and 30 columns, coloured and plain; a =bench_ab.py= receipt. After [[file-rev:ccef8f4:notes/C216/index.org][C216]].
+Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
+[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]], relevant helpers under src/render/,
+[[file-rev:4259954:src/org_scan.rs][src/org_scan.rs]] where shared source classification is
+required, focused tests/fixtures and
+[[file-rev:4259954:docs/context/render.org][docs/context/render.org]].
 
-* TODO Cover the rest of Org
+[[file:notes/C216/index.org][C216]] is complete. Gate: no fallback on the repository Org corpus and
+explicit fixtures for every listed construct, setting and fold form. Compare text, source-row maps,
+heading rows, drawn link/anchor hits and block spans against the reference at 100, 54 and 30
+columns, colored and plain. Record retained control/candidate performance, warm allocation evidence
+and desktop/phone terminal checks for changed projection behavior.
+
+* TODO Complete Org syntax and visibility coverage
 :PROPERTIES:
 :ID:       org:01a0f352-fc29-747b-a6c8-42e30dc91911
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
-Timestamps, entities, LaTeX with a fragment cache, scripts, planning lines, results, center blocks, footnotes, folds of items, blocks and drawers, drawers shown.
+
+Add one supported construct or setting at a time to the fused Org renderer, with reference parity
+and source mapping regressions. Retain the planned LaTeX fragment cache as shared facts owned by
+the source revision, coordinating with [[file:notes/C219/index.org][C219]]. Keep fallback until every
+required case is supported and measured.

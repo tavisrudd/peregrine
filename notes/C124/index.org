@@ -32,6 +32,11 @@ a buffer's major mode. Two gaps found while building it:
   file highlights nothing. The Emacs Lisp full-file pass and Rust's typed
   rows already follow the mode.
 
+Mode-directed syntax selection is actionable independently of persistence.
+C270 distinguishes killing from burying: a retained buffer keeps its mode;
+remembering a choice after destruction remains a user decision. Split the
+acceptance evidence for live-buffer mode identity and file-level persistence.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ef20-e307-72ae-b2a8-380fc2a15ec1
@@ -50,6 +55,6 @@ a buffer's major mode. Two gaps found while building it:
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-Ask the user whether a chosen mode is remembered per file after its buffer
-is dropped, then carry the mode through every reopen path and pass the
-mode's syntax name to bat.
+Verify mode identity across reopen paths while the buffer is retained, and
+pass its syntax name to bat independently. Ask the user separately whether
+choices survive buffer destruction before implementing file-level persistence.

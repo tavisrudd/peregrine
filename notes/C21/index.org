@@ -37,10 +37,10 @@ cache rules in [[file-rev:4172609:performance.org][performance.org]].
 :END:
 
 - Allowed paths: YAML source highlighting in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and its worker path, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
-- Waits until [[file-rev:4172609:notes/C10/index.org][C10 Structural drift]] lands. C10 pauses feature work in
-  =run_core= until its mechanical extraction is done, so this card does not
-  start before C10 is =DONE=.
-- No dependency on another new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
+- Detection is a mode/highlight capability; shared workers own syntax state
+  and publication. Keep embedded syntax state inside the scalar boundaries
+  and preserve YAML highlighting outside them.
 - Gate: every task below is =DONE=, and each has:
   - a regression test;
   - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
@@ -54,8 +54,8 @@ cache rules in [[file-rev:4172609:performance.org][performance.org]].
 
 #+begin_src sh
 cargo fmt --check
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
 * TODO Language heuristic

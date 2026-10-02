@@ -29,7 +29,10 @@ Left over from the C32 report:
   there.
 - Code inside a Markdown link label, such as =[`$x$`](url)=, is not marked
   literal.
-- An escaped =\|= inside a table cell stays =\|=.
+
+Escaped table pipe implementation belongs to [[file:notes/C245/index.org][C245]],
+including the C173 code-span case. This card retains literal spans in heading,
+header/tree and link labels; test their common source-range representation.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,4 +51,4 @@ Left over from the C32 report:
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
 
-Carry the literal spans to titles, link labels and escaped pipes.
+Carry the literal spans to titles and link labels; C245 owns escaped pipes.
