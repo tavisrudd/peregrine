@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C311
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C302 bounded clean-control diagnostic reproduces Markdown phone stage burst source point10/639 versus sequential9/639 with identical text but different currentline rows; both raw streams captured at54x30
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fec7-4ea4-7afd-a53b-81fc9872cfa9
+:ADDED: [2026-10-02 Fri 15:41]
+:END:
+#+title: C311 — Preserve point through staged key bursts
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fec7-4ea4-7d59-9040-0f15cd095271
+:ADDED: [2026-10-02 Fri 15:41]
+:END:
+
+A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real point/order divergence
+on the clean retained =c37174eafcdd= control, independent of the extraction.
+On the same frozen large Markdown input and final 54×30 geometry, the burst
+ends on blank visual row 2 with echo =10/639=; sequential keys end on heading
+row 1 with echo =9/639=. Body text and foreground are identical, but the
+current-line background moves between those rows. This is not a fade effect.
+
+Both complete streams and final frame state are preserved at
+=~/.cache/org-view/c302-stage-diagnostic/control-{fast,slow}.{raw,json}=;
+=control-summary.json= records requested/observed geometry and differences.
+The replay wrapper is =diagnose_stage.py= in that directory. The input is
+=~/.cache/org-view/c302-frame-fixtures/unique.md=; use its exact path from
+the diagnostic summary if that fixture name differs. Its SHA-256 is
+=03e52506ee2ae180e1a4c48437d4fbada0fef8db4bf89d7592cbabd806b17a85=.
+
+[[file:../C309/index.org][The original title-row discrepancy]] and [[file:../C310/index.org][Markdown mixed-offset findings]] remain
+separate until tracing proves a shared cause. The corrected
+[[file:../C308/index.org][frame observer]] makes this evidence useful; it does not repair runtime state.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fec7-4ea3-78ca-a970-4cd77edabd6f
+:ADDED: [2026-10-02 Fri 15:41]
+:END:
+
+Allowed paths: the current staged document adoption, source/visual point
+restoration and input replay paths under src/tui.rs or their extracted child
+modules; focused regression tests; diagnostic observer support only when
+needed to preserve both comparator streams; routed drawing/render/background/
+navigation/measurement contexts and this card. Read the then-current module
+map because C303/C304 may move these paths. No ownership/domain redesign or
+unrelated movement feature. Preserve the shared behavior/interface rules.
+
+Gate: resize/fold/narrow/depth bursts produce the same source point, visible
+current line and final state as their sequential equivalents, with each
+consumed key applied once. A deterministic regression isolates the failing
+state transfer/order, and paired desktop/phone staged replay plus real terminal
+screenshots demonstrate the fix. Include title and untitled inputs, source
+row/visual row mapping and valid complete-frame publication. Run required
+checks, allocation evidence and retained comparisons before landing.
+Do not call candidate-only absence of the timing-sensitive failure a fix.
+
+* TODO Staged point regression
+:PROPERTIES:
+:ID: org:01a0fec7-4ea2-71e0-9c3f-1a6fd733019b
+:ADDED: [2026-10-02 Fri 15:41]
+:END:
+
+Replay the preserved control streams and reduce the burst sequence with
+explicit stage-completion barriers. Trace source point, visual cursor, top,
+stage generation and consumed/deferred input at every transfer. Identify
+whether a move repeats or restoration chooses a different source anchor;
+add a deterministic failing regression before changing the shared path.
+Preserve [[file:../C177/index.org][staged command replay]] and [[file:../C186/index.org][preview/final point consistency]] rather than
+introducing a second restoration mechanism.
+
+Coordinate with the core extraction stream before editing its shared files.
+This defect does not require completion of the entire architecture migration.
