@@ -21,11 +21,11 @@ Method (performance.org, "Measurement and acceptance"):
   candidate ratio's range over rounds shows the layout spread;
 - ``--print`` output is hashed on every run; the arms must agree on every
   corpus path;
-- ``--print`` runs with ``CLICOLOR_FORCE=1``, so the coloured renderer is
-  measured even though stdout is a pipe (``--uncolored`` measures plain
-  output); binaries before e06b8e7 colour a piped ``--print`` anyway and
-  ignore the variable, binaries from e06b8e7 until 1460d0b print
-  plain text, so comparisons across that range are not like-for-like;
+- print runs use ``--print --pretty`` with ``CLICOLOR_FORCE=1``, selecting
+  decorated, coloured output even though stdout is a pipe; ``--uncolored``
+  uses plain ``--print`` with the force variable removed. Older binaries
+  without ``--pretty`` fail explicitly; no legacy policy is inferred and
+  no fallback silently changes the workload;
 - the load average is sampled every round, and the enabled fraction of every
   counter is recorded.
 
@@ -444,6 +444,8 @@ def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool
         if result.returncode:
             raise SystemExit(f"{' '.join(command)} failed:\n{result.stderr.decode(errors='replace')}")
         row = {"wall_ms": wall_ns / 1e6, "sha256": hashlib.sha256(result.stdout).hexdigest(),
+               "output_bytes": len(result.stdout),
+               "output_sgr": bool(re.search(rb"\x1b\[[0-9;]*m", result.stdout)),
                "enabled": {}}
         for line in counters.read().splitlines():
             fields = line.split(",")
@@ -484,6 +486,80 @@ def benchmark_environment(out: Path) -> tuple[dict, dict]:
         {"path": str(path.resolve()), "sha256": sha256_file(path)} for path in (faces, state)]}
 
 
+def print_policy(uncolored: bool) -> dict:
+    """One explicit policy shared by commands, child environment and receipt."""
+    return {"style": "plain" if uncolored else "pretty",
+            "flags": ["--print"] if uncolored else ["--print", "--pretty"],
+            "environment": {"CLICOLOR_FORCE": None if uncolored else "1"},
+            "stdout": "pipe", "legacy_fallback": False}
+
+
+def print_command(policy: dict, path: str, width: int) -> list[str]:
+    return [*policy["flags"], "--width", str(width), path]
+
+
+def print_environment(policy: dict, environment: dict) -> dict:
+    env = dict(environment)
+    for key, value in policy["environment"].items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    return env
+
+
+class PrintPolicyTests(unittest.TestCase):
+    def test_pretty_requires_flag_and_forces_colour_on_pipe(self):
+        policy = print_policy(False)
+        self.assertEqual(print_command(policy, "a.md", 54),
+                         ["--print", "--pretty", "--width", "54", "a.md"])
+        self.assertEqual(print_environment(policy, {"CLICOLOR_FORCE": "0"}),
+                         {"CLICOLOR_FORCE": "1"})
+        self.assertEqual(policy["style"], "pretty")
+        self.assertFalse(policy["legacy_fallback"])
+
+    def test_plain_removes_inherited_colour_force_without_mutation(self):
+        policy = print_policy(True)
+        inherited = {"CLICOLOR_FORCE": "1", "OV_FACES": "private.toml"}
+        self.assertEqual(print_command(policy, "a.org", 100),
+                         ["--print", "--width", "100", "a.org"])
+        self.assertEqual(print_environment(policy, inherited), {"OV_FACES": "private.toml"})
+        self.assertEqual(inherited["CLICOLOR_FORCE"], "1")
+        self.assertEqual(policy["style"], "plain")
+
+    def test_raw_observations_describe_output_not_requested_policy(self):
+        from unittest.mock import patch
+
+        for stdout, has_sgr in ((b"plain text", False), (b"\x1b[1mHeading\x1b[0m", True)):
+            with self.subTest(has_sgr=has_sgr):
+                def child(command, **kwargs):
+                    counter_path = Path(command[command.index("-o") + 1])
+                    counter_path.write_text("".join(
+                        f"1,,{event},1,100\n" for event in EVENTS.split(",")))
+                    return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr=b"")
+
+                with patch(__name__ + ".subprocess.run", side_effect=child):
+                    row = perf_run(Path("binary"), ["--print", "--pretty", "fixture.org"],
+                                   18, 120, True, {})
+                self.assertEqual(row["output_bytes"], len(stdout))
+                self.assertEqual(row["output_sgr"], has_sgr)
+                self.assertEqual(row["sha256"], hashlib.sha256(stdout).hexdigest())
+
+    def test_unsupported_pretty_failure_is_not_retried_as_plain(self):
+        from unittest.mock import patch
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory:
+            args = argparse.Namespace(widths=[54], rounds=3, layouts=1, cpu=18,
+                                      timeout=120, aslr=False, uncolored=False)
+            corpus = [{"paths": {(1, 0): "fixture.org"}}]
+            with patch(__name__ + ".perf_run", side_effect=SystemExit("unknown --pretty")) as run:
+                with self.assertRaisesRegex(SystemExit, "unknown --pretty"):
+                    run_print(args, {arm: Path(arm) for arm in ARMS}, corpus, Path(directory), {})
+            self.assertEqual(run.call_count, 1)
+            self.assertIn("--pretty", run.call_args.args[1])
+
+
 class EnvironmentTests(unittest.TestCase):
     def test_live_theme_changes_cannot_change_print_arms(self):
         from unittest.mock import patch
@@ -504,6 +580,8 @@ class EnvironmentTests(unittest.TestCase):
                 live_state.write_text('overlays = ["soft-panels"]\n')
                 live.write_text('active = ["soft-panels"]\n')
                 calls.append(str(binary))
+                self.assertIn("--pretty", command)
+                self.assertEqual(child_env["CLICOLOR_FORCE"], "1")
                 self.assertEqual(child_env["OV_FACES"], str((out / "faces.toml").resolve()))
                 for file in recorded["files"]:
                     self.assertEqual(sha256_file(Path(file["path"])), file["sha256"])
@@ -529,13 +607,12 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
     loads = []
     enabled_min = 100.0
 
-    def command(entry, width, copies, layout=0):
-        return ["--print", "--width", str(width), entry["paths"][(copies, layout)]]
+    policy = print_policy(args.uncolored)
 
-    env = dict(environment)
-    env.pop("CLICOLOR_FORCE", None)
-    if not args.uncolored:
-        env["CLICOLOR_FORCE"] = "1"
+    def command(entry, width, copies, layout=0):
+        return print_command(policy, entry["paths"][(copies, layout)], width)
+
+    env = print_environment(policy, environment)
 
     for entry in corpus:  # discarded warm-up: page cache, binary, fixture
         for width in args.widths:
@@ -558,6 +635,7 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
                             raw.write(json.dumps({"round": round_index, "doc": entry["index"],
                                                   "source": entry["source"], "width": width,
                                                   "layout": layout, "arm": arm, "copies": copies,
+                                                  "command": [str(arms[arm]), *command(entry, width, copies, layout)],
                                                   **row}) + "\n")
             print(f"round {round_index + 1}/{args.rounds} order={','.join(order)} "
                   f"layout={layout} load1={loads[-1]:.2f}", file=sys.stderr)
@@ -685,7 +763,7 @@ def main() -> int:
     parser.add_argument("--scroll-cpus", help="taskset -c list for scroll runs (default: --cpu); the "
                         "background syntax worker shares these cores with the UI thread")
     parser.add_argument("--uncolored", action="store_true",
-                        help="measure plain --print output (default: CLICOLOR_FORCE=1, the coloured renderer)")
+                        help="measure plain --print output (default: --print --pretty with CLICOLOR_FORCE=1)")
     parser.add_argument("--picker", action="store_true", help="also measure find-file keys and previews (requires pyte)")
     parser.add_argument("--picker-only", action="store_true", help="measure picker without print/perf or scroll runs")
     parser.add_argument("--picker-files", type=int, default=200)
@@ -738,7 +816,8 @@ def main() -> int:
         "command": sys.argv,
         "harness": {"path": str(Path(__file__).resolve()), "sha256": sha256_file(Path(__file__)),
                     "python": sys.version},
-        "print_color": not args.uncolored,
+        "print_color": None if args.picker_only else not args.uncolored,
+        "print_policy": None if args.picker_only else print_policy(args.uncolored),
         "faces": faces,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
@@ -768,6 +847,7 @@ def main() -> int:
         f"candidate: {receipt['arms']['candidate']['rev']} {receipt['arms']['candidate'].get('dirty', '')} "
         f"sha256={receipt['arms']['candidate']['sha256_measured'][:16]}",
         f"rustc: {receipt['arms']['control'].get('rustc', '?')} / {receipt['arms']['candidate'].get('rustc', '?')}",
+        f"print policy: {json.dumps(receipt['print_policy'], sort_keys=True)}",
         f"cpu={args.cpu} rounds={args.rounds} layouts={args.layouts} perf_event_paranoid={receipt['host']['perf_event_paranoid']} "
         f"aslr={'on' if args.aslr else 'off'} enabled_min={enabled_min}% load1 per round={' '.join(f'{x:.2f}' for x in loads)}",
         "per-copy (2N - N) ratios, median [min, max] over rounds. Rounds rotate the corpus path",

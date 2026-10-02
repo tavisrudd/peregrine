@@ -101,6 +101,22 @@ documents with the same file name stay apart. The default corpus reads the froze
 copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
 =performance.org=), not the live files, so shrinking the live files moves no baseline.
 
+Print runs default to =--print --pretty= with =CLICOLOR_FORCE=1=, so piped stdout
+uses the decorated, coloured renderer. =--uncolored= selects plain =--print= and
+removes any inherited =CLICOLOR_FORCE=. The receipt's =print_policy= field records
+style, exact output flags, force-variable policy and the piped stdout destination;
+=print_color= remains a compatibility summary and is null for picker-only runs.
+Each raw print row records its executed command, output byte count and whether
+SGR escapes occurred. SGR presence observes colour, while the explicit =--pretty=
+flag selects decoration; a colourless document need not emit SGR.
+
+An older binary without =--pretty= fails; the harness never retries with another
+policy. Use an explicitly chosen historical harness for historical CLI versions,
+document its policy, and verify both arms' output before comparing. Earlier
+force-only receipts may report =print_color=true= while the CLI emitted plain
+serialization. Those receipts require a policy check before being cited as
+renderer evidence; newly decorated measurements are a different workload.
+
 Print and picker children receive =OV_FACES= pointing to private =faces.toml= and
 =faces.state.toml= files in the receipt directory. They select the built-in default,
 so a theme saved by another viewer cannot change an arm's output. The receipt's
