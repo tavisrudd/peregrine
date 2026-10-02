@@ -182,3 +182,13 @@ held the host-wide build lock. Logs are =~/.cache/org-view/c245-focused.log=,
 and =~/.cache/org-view/c245-clippy.log=. The independent reviewer inspected source,
 regressions, receipt/raw rows, intentional outputs and both opened screenshots,
 and approved admission after the cold phone frame-miss statement was corrected.
+
+Integration on main is =24ad828=, with the destination handoff in =d648a6a=.
+The actual [[file:../C173/index.org][code-span alias]] closes with the restored example and these gates.
+The combined chrome-extraction and escaped-pipe tree passes formatting,
+workspace tests and workspace clippy with warnings denied. The combined logs
+are =~/.cache/org-view/wave1-combined-workspace-test.log= and
+=~/.cache/org-view/wave1-combined-clippy.log=. A clean release control and test
+executable for the next extraction were retained from =c73797083db5= before
+further runtime edits; this records integration validation, not another
+performance comparison or a speed claim.
