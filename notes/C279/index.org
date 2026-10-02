@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C279
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: on small screens without room for side-by-side panes, t should show the tree in focus immediately
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 22:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 22:55]
+  Note: f705b42 focuses the tree on the first t when only one pane fits
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
   Model: gpt-6.1-sol
