@@ -1,6 +1,180 @@
 #+title: org-view forward sequence
 #+date: 2026-09-28
 
+* Two-day execution plan
+:PROPERTIES:
+:ID: org:01a0fea0-3d9a-7a35-9900-5c7d482eef96
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+Planning window: October 2–4, 2026, America/Los_Angeles. This is a rolling
+two-day work window, not a promised completion date for every architectural
+card. Aim for the greatest amount of tested, integrated progress that preserves
+a coherent core and leaves concrete continuations.
+
+The [[file:../C299/index.org][architecture review]] supplies the global current-state map, desired-state
+diagrams, ubiquitous-language glossary and migration contracts. Its
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] remains the architectural authority. Begin with safe module
+refactoring. Preserve ownership and the domain model during those moves; change
+owners only in their later cards. Screen adaptation belongs to one frame policy.
+
+** Streams and coordination
+:PROPERTIES:
+:ID: org:01a0fea0-3d99-7c02-9ebe-6a0ecee85002
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+Use four coordinated roles: a coordinator, two implementation streams and an
+independent reviewer. Keep within the available agent slots;
+rotate the reviewer into implementation only when no substantial change awaits
+review. Delegate bounded card tasks, not entire architectural programmes.
+
+| Stream | Initial route | Later route | Coordination boundary |
+|--------+---------------+-------------+-----------------------|
+| Core architecture | [[file:../C302/index.org][C302]] → [[file:../C303/index.org][C303]] → [[file:../C304/index.org][C304]] | [[file:../C305/index.org][C305]] and [[file:../C306/index.org][C306]], then [[file:../C296/index.org][C296]] | One writer for shared App/event-loop/domain contracts; integrate each verified step before dependent edits. |
+| Evidence and bounded fixes | [[file:../C294/index.org][C294]] measurement policy, then selected [[file:../C245/index.org][C245]] escaped-pipe fix | First eligible renderer or navigation task with disjoint paths | Check path overlap against the core slice before dispatch; C245 completes the actual [[file:../C173/index.org][C173]] case before its closeout. |
+| Independent review | Challenge each core slice and its retained evidence | Ownership/lifecycle checks and combined-tree review | Review actual diffs and acceptance evidence; report findings to the owning card before admission. |
+| Coordinator | Baseline, ownership assignments, documentation/context cleanup | Dispatch, integration, dependency refresh and queue grooming | Own integration checkout, common contracts and sequence; preserve independently owned edits. |
+
+The coordinator records each assignment on its owning card: task heading,
+branch/worktree, source revision, allowed files, shared interfaces, next
+acceptance gate and handoff point. Each implementation agent uses one isolated
+registered worktree. Live status remains the card metadata and lane symlinks;
+this table is a routing plan, not another status database.
+
+Do not dispatch overlapping edits merely because spare tokens or a slot exist.
+Use that capacity for independent review, reproductions, future interface
+inventories or fixture preparation on the appropriate card. In particular,
+C305 and C306 have independent dependency gates but may touch the same adapters.
+Sequence their overlapping implementation until a reviewed path/interface
+partition makes concurrent work safe. A predecessor's design proposal or
+branch-local result does not satisfy a committed integration gate.
+
+** Dependency waves
+:PROPERTIES:
+:ID: org:01a0fea0-3d99-7a00-af9b-ef2a3632c5cf
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+#+begin_example
+C294 measurement-policy repair -> trustworthy decorated-render comparisons
+
+C302 chrome -> C303 document-view methods -> C304 input/preparation
+                                               |-> C305 responsive policy
+                                               |-> C306 buffer/window owners
+                                                     -> C296 mode publication
+                                                          |-> C278 query adaptation
+                                                          |-> C252 frontend adaptation
+                                                          |-> C307 source positions
+
+C245 bounded escaped-pipe fix runs beside disjoint core work
+#+end_example
+
+C307, query integration and frontend integration require both C306 and C296.
+Each retains its own acceptance gate. C278 remains an unmerged branch with
+recorded refresh/coupling defects and separate optimization scope; C252 retains
+its approved V1 protocol and unproved current-main integration. Neither bypasses
+the shared foundation. Existing bounded fixes need not wait for the migration.
+
+| Window | Main objective | Exit evidence |
+|--------+----------------+---------------|
+| October 2, initial wave | Repair C294; synchronize current docs/card assumptions; retain controls; deliver C302 and as much verified C303 as gates permit; complete C245 beside disjoint work. | Actual decorated-render receipts, accepted move-only diffs, current context maps, independent review findings resolved and tested integration commits. |
+| October 3, middle wave | Finish C303/C304; start C305 or C306 when predecessors pass; use the second stream for independent eligible fixes or bounded preparation of the other contract. | Preserved control flow/input ordering, whole-frame evidence and reviewed responsive/ownership ledgers; no duplicate state or policy owner. |
+| October 4, final wave | Finish the most advanced coherent ownership/policy increment; attempt C296 only after C306; adapt query/frontend or positions only when their foundations actually land. | Integrated validated increments and explicit residual gates; no completion claims based on elapsed time or spent tokens. |
+| Final four hours of the work window | Stabilization, combined-tree regression/performance review, full documentation/context and card reconciliation. | Clean owned integration state, receipts, accurate task/card states, preserved unfinished work and a ready next route. |
+
+These are planning targets. Advance to an eligible next task early when its
+gates pass, and revise the wave when evidence exposes a larger dependency.
+Never cut checks to meet a date. Spend roughly 60% of effort on implementation,
+20% on independent review, and 20% on validation, integration and context upkeep;
+shift toward whichever activity is limiting admitted progress. Extra tokens
+fund counterexamples and useful next increments rather than speculative rewrites.
+
+** Architectural admission rules
+:PROPERTIES:
+:ID: org:01a0fea0-3d98-7073-8a71-296abe825c7b
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+Use the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired-state model and glossary]] for every shared contract. Each
+owner-changing slice records the state/effect it owns, its identity and revision,
+who may mutate it, invalidation and cancellation, and close/replacement behavior.
+Update the field ownership ledger and relevant diagrams when a boundary changes.
+
+- Buffer owns source, mode runtime, folds and shared facts; window owns live
+  point, viewport, zoom and presentation; frame owns resolved screen policy.
+  Session coordinates explicit frame/window/buffer identities and lifetimes.
+- Static mode descriptors expose small capabilities; mode runtimes own
+  preparation and feature state. File-type selection stays in the loader.
+  Generic callers do not acquire mode/query-specific fields or branches.
+- Workers consume immutable inputs and return bounded, revision/generation-
+  tagged results. The authoritative UI owner applies eligible effects once;
+  stale work cannot steal focus, replace newer content or retain dead owners.
+- Shared behaviors use one generic implementation. Extend its interface or
+  explicit options when needed; preserve the existing user-approval rule for
+  a custom per-view implementation. App and run_core coordinate through these
+  contracts instead of accumulating new feature ownership.
+- Distinguish a safe extraction from a semantic change in every diff. Review
+  buffer/window state retention, selected versus displayed preview, parked mode
+  interpretations, link/source origins and complete presented-frame mappings
+  against the existing migration contract.
+
+** Integration and resource discipline
+:PROPERTIES:
+:ID: org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+Land small complete card tasks continuously on the coordinator's integration
+branch. Before admission, independently review substantial changes, resolve
+findings, validate the combined tree against current main, and refresh affected
+downstream contracts. Preserve reviewed branch evidence; do not transfer DONE
+states into unproved integration. Commit only owned paths, with the card's
+required code, docs, tests, evidence and state changes together. Follow the
+repository's existing authorization rules for merges and history operations.
+
+All builds use the host-wide guarded cargo lock, across worktrees. Reserve a
+single measurement slot and pinned core; do not overlap hardware-counter runs
+with another measurement or a heavy build. Review and small read-only work can
+continue while builds queue. Retain controls before edits and reuse retained
+executables; every runtime increment passes the existing checks and applicable
+allocation, terminal, frame and interleaved control/candidate gates. C294 must
+prove the harness actually exercises decorated rendering before its receipts
+are used to admit renderer changes. Declare intended output differences.
+
+An agent whose slice passes hands off its commits, checks/receipts, changed
+contracts, remaining findings and next eligible task. Stop assigning new work
+to a contested contract until its owner resolves the overlap. At each wave
+boundary, audit accumulated integration rather than relying only on isolated
+branch passes. Do not claim a speedup from module movement or spend tokens on
+repeated checks without new changes or unresolved concerns.
+
+** Documentation and card upkeep
+:PROPERTIES:
+:ID: org:01a0fea0-3d95-7e32-9afb-c0b51dcb6e57
+:ADDED: [2026-10-02 Fri 14:58]
+:END:
+
+Start early: check each selected card against current code and linked context
+before implementation, and repair bounded stale assumptions then. Update docs,
+module maps, examples, desired-state glossary/diagrams and dependent card
+contracts with each accepted boundary change. Preserve historical receipts and
+review logs, linking superseding evidence. Record unrelated drift on its owner.
+
+At every handoff and wave boundary, check actual lifecycle state, predecessor
+gates, stranded started work, duplicate scopes and branch/integration status.
+Close cards only when their actual gates pass, including waiting aliases such
+as C173; document blocked work with a named dependency or decision. Keep the
+sequence current and run c validation before card/lane commits. Results and
+completed-work history belong on task cards and in the archive.
+
+Fresh sessions read the lane, this plan, the selected card and its routed
+context. Begin measurement readiness with =go C294=; use =go C302= for the
+core stream after that prerequisite is verified. Bare =go= resumes the lane's
+active work rather than selecting a stream from this table. Inspect live card
+status and branch routing before dispatch. Preserve the requested C245 fix
+and the existing C278 branch work without inferring completion from this plan.
+
 * Forward priority order
 :PROPERTIES:
 :ID:       org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a
@@ -9,60 +183,134 @@
 
 Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
-own status index and is outside this order.
+own status index and is outside this order. Groups explain priorities; they do
+not introduce dependencies beyond the cards' stated gates.
 
+
+** 1. Measurement readiness and safe module refactoring
+:PROPERTIES:
+:ID: org:01a0fe9e-5b1f-7591-b124-c11b7229d9bc
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Move cohesive code into smaller modules while preserving ownership, the domain model
+and behavior. Update module maps and context routes with each extraction.
+
+- [[file:../C294/index.org][C294]] — Repair decorated-print measurement before runtime admission.
 - [[file:../C302/index.org][C302]] — Safe window chrome extraction; first architecture implementation step.
 - [[file:../C303/index.org][C303]] — Safe document-view extraction after C302.
 - [[file:../C304/index.org][C304]] — Safe input/preparation extraction after C303.
+
+** 2. Responsive policy and domain ownership
+:PROPERTIES:
+:ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+After the safe module phase, centralize screen adaptation and separate buffer/window
+ownership. Responsive policy and owner separation are independent after C304;
+their rank does not add a dependency. Publication and source positions retain
+their explicit predecessor gates.
+
 - [[file:../C305/index.org][C305]] — One responsive frame policy after C304.
 - [[file:../C306/index.org][C306]] — Buffer/window state owners after C304.
 - [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
-- [[file:notes/C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
-- [[file:notes/C80/index.org][C80]] — Silent link failures.
-- [[file:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
-- [[file:notes/C92/index.org][C92]] — Buried symbol link disagrees.
-- [[file:notes/C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
-- [[file:notes/C241/index.org][C241]] — Isearch leaves non-matching headings unfolded.
-- [[file:notes/C255/index.org][C255]] — Completion and selection multitool design.
-- [[file:notes/C218/index.org][C218]] — Outline from the fused Org renderer (after C216).
-- [[file:notes/C219/index.org][C219]] — Cache parsed facts by source revision (after C218).
-- [[file:notes/C220/index.org][C220]] — Complete fused Org renderer coverage (after C216).
-- [[file:notes/C221/index.org][C221]] — Fused Markdown rendering and reference retirement (after C220).
-- [[file:notes/C59/index.org][C59]] — Typed style runs from the renderer (after C217).
-- [[file:notes/C222/index.org][C222]] — Stream words into renderer reflow (after C216).
-- [[file:notes/C223/index.org][C223]] — SIMD source structural index (after C222).
-- [[file:notes/C237/index.org][C237]] — Relayout only the folds that changed (after C223).
-- [[file:notes/C34/index.org][C34]] — Large print benchmark and residual cost.
-- [[file:notes/C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
-- [[file:notes/C52/index.org][C52]] — Mark menu alignment and preview edge cases.
-- [[file:notes/C53/index.org][C53]] — Mark preview misses text above the heading.
-- [[file:notes/C54/index.org][C54]] — Org list reflow gaps.
-- [[file:notes/C55/index.org][C55]] — Wrapped rows that look like list items.
-- [[file:notes/C58/index.org][C58]] — Heading search cuts TODO keywords.
-- [[file:notes/C61/index.org][C61]] — Link hover in tmux checks.
-- [[file:notes/C62/index.org][C62]] — Pulse frames delay background results.
-- [[file:notes/C72/index.org][C72]] — Emacs paging keys.
-- [[file:notes/C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
-- [[file:notes/C82/index.org][C82]] — Visible-first Babel highlighting.
-- [[file:notes/C83/index.org][C83]] — Viewport preview splits long blocks.
-- [[file:notes/C84/index.org][C84]] — retain-bin for older revisions.
-- [[file:notes/C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
-- [[file:notes/C102/index.org][C102]] — Startup over budget on large files.
-- [[file:notes/C106/index.org][C106]] — Cancellable document renders.
-- [[file:notes/C105/index.org][C105]] — Definition menu uses frame panel geometry.
-- [[file:notes/C108/index.org][C108]] — Mark previews of generated buffers.
-- [[file:notes/C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
-- [[file:notes/C48/index.org][C48]] — Org render and test gaps.
-- [[file:notes/C11/index.org][C11]] — Incorrect tests and core event coverage.
-- [[file:notes/C13/index.org][C13]] — Reconcile user and design documentation.
-- [[file:notes/C49/index.org][C49]] — Full review and architecture plan.
-- [[file:notes/C18/index.org][C18]] — Inline link-target display toggle.
-- [[file:notes/C19/index.org][C19]] — Source outline parents in header.
-- [[file:notes/C21/index.org][C21]] — YAML block scalar highlighting.
-- [[file:notes/C22/index.org][C22]] — Buffer-local fill column.
-- [[file:notes/C23/index.org][C23]] — Anchor backlinks.
 
+** 3. Navigation correctness
+:PROPERTIES:
+:ID: org:01a0fe9e-5b1d-7967-ac07-553a5e027c9c
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Fix bounded navigation defects without waiting for the whole architecture migration.
+
+- [[file:../C245/index.org][C245]] — Requested bounded escaped-pipe fix; proves the C173 case.
+- [[file:../C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
+- [[file:../C80/index.org][C80]] — Silent link failures.
+- [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
+- [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
+- [[file:../C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
+- [[file:../C241/index.org][C241]] — Isearch leaves non-matching headings unfolded.
+
+** 4. Completion design and renderer work
+:PROPERTIES:
+:ID: org:01a0fe9e-5b1c-7f5e-ada3-668cfb3140c3
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Follow the existing renderer predecessor gates. Retain controls before changes
+and reconcile the current rendering contracts as each increment lands.
+
+- [[file:../C255/index.org][C255]] — Completion and selection multitool design.
+- [[file:../C218/index.org][C218]] — Outline from the fused Org renderer (after C216).
+- [[file:../C219/index.org][C219]] — Cache parsed facts by source revision (after C218).
+- [[file:../C220/index.org][C220]] — Complete fused Org renderer coverage (after C216).
+- [[file:../C221/index.org][C221]] — Fused Markdown rendering and reference retirement (after C220).
+- [[file:../C59/index.org][C59]] — Typed style runs from the renderer (after C217).
+- [[file:../C222/index.org][C222]] — Stream words into renderer reflow (after C216).
+- [[file:../C223/index.org][C223]] — SIMD source structural index (after C222).
+- [[file:../C237/index.org][C237]] — Relayout only the folds that changed (after C223).
+- [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
+
+** 5. Remaining interaction and performance fixes
+:PROPERTIES:
+:ID: org:01a0fe9e-5b1a-7cc4-96af-a963610362c5
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Keep each fix within its card scope. User decisions and external reporting gates
+remain binding.
+
+- [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
+- [[file:../C52/index.org][C52]] — Mark menu alignment and preview edge cases.
+- [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
+- [[file:../C54/index.org][C54]] — Org list reflow gaps.
+- [[file:../C55/index.org][C55]] — Wrapped rows that look like list items.
+- [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
+- [[file:../C61/index.org][C61]] — Link hover in tmux checks.
+- [[file:../C62/index.org][C62]] — Pulse frames delay background results.
+- [[file:../C72/index.org][C72]] — Emacs paging keys.
+- [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
+- [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
+- [[file:../C83/index.org][C83]] — Viewport preview splits long blocks.
+- [[file:../C84/index.org][C84]] — retain-bin for older revisions.
+- [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
+- [[file:../C102/index.org][C102]] — Startup over budget on large files.
+- [[file:../C106/index.org][C106]] — Cancellable document renders.
+- [[file:../C105/index.org][C105]] — Definition menu uses frame panel geometry.
+- [[file:../C108/index.org][C108]] — Mark previews of generated buffers.
+- [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
+
+** 6. Correctness review and documentation reconciliation
+:PROPERTIES:
+:ID: org:01a0fe9e-5b19-743a-a14c-56e96d0cf2a8
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Complete the remaining findings and documentation reconciliation before the later
+full review. C49 retains its broader future-design scope; C299 supplies the current
+architecture baseline and migration plan.
+
+- [[file:../C48/index.org][C48]] — Org render and test gaps.
+- [[file:../C11/index.org][C11]] — Incorrect tests and core event coverage.
+- [[file:../C13/index.org][C13]] — Reconcile user and design documentation.
+- [[file:../C49/index.org][C49]] — Full review and architecture plan.
+
+** 7. Additional buffer and mode features
+:PROPERTIES:
+:ID: org:01a0fe9e-5b17-743a-8786-4aeff91a35e0
+:ADDED: [2026-10-02 Fri 14:56]
+:END:
+
+Deliver the remaining features through shared mode and window interfaces, with
+their existing acceptance gates.
+
+- [[file:../C18/index.org][C18]] — Inline link-target display toggle.
+- [[file:../C19/index.org][C19]] — Source outline parents in header.
+- [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
+- [[file:../C22/index.org][C22]] — Buffer-local fill column.
+- [[file:../C23/index.org][C23]] — Anchor backlinks.
 
 * meta
 :PROPERTIES:
