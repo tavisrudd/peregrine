@@ -2528,8 +2528,17 @@
       "last": 292,
       "purpose": "Track active Babel highlight workers for polling",
       "sequence": 281
+    },
+    {
+      "count": 1,
+      "first": 293,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 293,
+      "purpose": "Pass original source context for live queries in c packets",
+      "sequence": 282
     }
   ],
-  "next_id": 293,
+  "next_id": 294,
   "schema": "codex-task-id-allocations-v1"
 }
