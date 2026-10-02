@@ -167,8 +167,12 @@ to anything that adds a per-row or per-frame loop.
   its source anchor. =TreeProjection= only projects fold visibility. Source
   extents answer =following_entry= for gaps, including gaps between children
   within a parent. =write_preamble= supplies the shared =outline-front-matter=
-  presentation without a bullet. Warm preamble tree row preparation allocates
-  nothing at desktop and phone widths.
+  presentation without a bullet. Document and source =M-t= result labels use
+  the same preamble face; search matches remain shared result patches.
+  Warm preamble tree row preparation allocates
+  nothing at desktop and phone widths. Document menu preamble label formatting
+  retains an allocation ceiling of two allocations per label for its clipped
+  text and styled result string.
   =Companion= gives the buffer explicit ownership of its =OutlineTree= and
   =TreeSearch=, including while hidden; visibility is a layout fact separate
   from contents interaction modes. =TreeRows= prepares only visible entries

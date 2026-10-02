@@ -6443,6 +6443,13 @@ fn clip_outline_path(path: &str, max_width: usize) -> String {
 }
 
 fn colored_outline_path(item: &OutlineItem, max_width: usize) -> String {
+    if item.preamble {
+        let label = clip_outline_path(&item.path, max_width);
+        let mut out =
+            String::with_capacity(faces::OUTLINE_FRONT_MATTER.ansi.len() + label.len() + 4);
+        outline_tree::write_preamble(&label, &mut out);
+        return out;
+    }
     let path = item
         .segments
         .iter()
@@ -18460,6 +18467,47 @@ mod tests {
             }
             assert_eq!(app.search().unwrap().query, "s_");
         }
+    }
+
+    #[test]
+    fn outline_menu_preamble_uses_the_tree_face_and_keeps_match_italics() {
+        let mut app = App::new(
+            "Preamble.\n* First\nbody\n",
+            Path::new("preamble.org"),
+            80,
+            24,
+        );
+        app.start_outline_search();
+        let mut frame = Canvas::new(80, 24);
+        app.draw(&mut frame).unwrap();
+        let panel = app.frame_layout().panel.candidates;
+        let column = panel.x + super::search_ui::RESULT_INDENT;
+        let cell = frame.row(panel.y)[column];
+        assert!(frame.row_text(panel.y).contains("Front Matter"));
+        assert_eq!(
+            frame.palette.rgb_of(cell.fg),
+            super::faces::OUTLINE_FRONT_MATTER.get().fg
+        );
+        assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+        let ordinary = frame.row(panel.y + 1)[column];
+        assert_eq!(ordinary.attrs & ov_render::Face::ITALIC, 0);
+        app.key(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::NONE));
+        app.draw(&mut frame).unwrap();
+        let cell = frame.row(panel.y)[column];
+        assert_eq!(
+            frame.palette.rgb_of(cell.fg),
+            super::faces::SEARCH_CURRENT_MATCH.get().fg
+        );
+        assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                colored_outline_path(&app.outline[0], 80);
+            }
+        });
+        assert!(
+            allocations <= 40,
+            "preamble label formatting allocated {allocations} times"
+        );
     }
 
     #[test]

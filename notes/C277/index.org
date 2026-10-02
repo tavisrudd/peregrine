@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C277
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User: the M-t Front Matter result should use the same grey italic styling as the tree outline.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+:ID: org:01a0fa86-14ae-7bdb-9205-8ff9e9438cc2
+:ADDED: [2026-10-01 Thu 19:51]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-01 Thu 19:53]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C277 — Share Front Matter styling with outline menus
+#+date: 2026-10-01
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fa86-14ad-74bb-8dd1-6f3c0555b093
+:ADDED: [2026-10-01 Thu 19:51]
+:END:
+
+[[file:../C276/index.org][The buffer outline entry work]] makes Front Matter
+available in =M-t=. Its result label must use the same grey italic
+=outline-front-matter= face as the tree rather than heading or symbol colours.
+
+Read [[file-rev:76be874:docs/context/drawing-and-input.org][drawing and input]],
+[[file-rev:76be874:docs/context/navigation-and-pickers.org][navigation and pickers]], and
+[[file-rev:76be874:docs/context/source-view.org][source views]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fa86-14ac-7383-a1bf-5bcdb3420f54
+:ADDED: [2026-10-01 Thu 19:51]
+:END:
+
+Allowed paths: document and source outline menu label formatting, shared
+preamble styling, focused regressions and affected user and context docs.
+
+The gate is a grey italic Front Matter label in the document and source =M-t=
+menus, retaining ordinary label styling and normal search match highlighting.
+The user takes responsibility for terminal width checks; omit those checks.
+
+* DONE Menu label face
+:PROPERTIES:
+:ID: org:01a0fa86-14ab-75c7-ad50-e1c4630fb77c
+:ADDED: [2026-10-01 Thu 19:51]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-01 Thu 19:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-01 Thu 20:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Use the shared preamble presentation in document menus and select its shared
+face in source menus. Check label colours and italics in rendered cells, then
+run the code and documentation checks.
+
+Fermi estimate: one metadata flag check per visible result selects the shared
+face. This adds no whole-buffer scan or new allocation to ordinary labels;
+preamble labels require the same styled string already used by results.
+The expected frame cost is unchanged.
+
+Document and source menu regressions verify the shared grey italic label,
+ordinary label faces and composed search match colours. The document label
+allocation regression permits only the clipped text and styled string.
+Workspace tests, formatting and warning-free clippy pass. Terminal width
+checks are left to the user as requested.
+
+The release control is =9576b5c4628f=, SHA-256
+=5f260aa18e485cd4e92693f4ba5d953ca2cefb0861913d2f45fd32712f0dd2b3=.
+The candidate is =9576b5c4628f-dirty-d47ba1b1=, SHA-256
+=33c086495c5943167f5382bb7ee411c65c7432a88a75ae45a3663e98b06e148e=.
+The six-round interleaved comparison and A/A null used one 80-column benchmark
+geometry, without a terminal width sweep. Receipt:
+=~/.cache/org-view/ab/20261001T195828-c277-menu-face/receipt.json=.
+Output parity passes; median instruction ratios range from 0.99992 to 1.00076,
+with an exact 1.00000 A/A null. Source scroll parity passes at 80×30;
+no measured frame exceeds 8 ms. The menu-specific cell and allocation tests
+cover the changed presentation; the scroll harness covers the shared draw path.

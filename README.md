@@ -508,8 +508,9 @@ tree hides it and returns to contents, keeping the previewed position.
 Accepting with `t` or Enter keeps the companion open. Without tree movement,
 these focus round trips preserve contents point and viewport.
 Text before the first outline node has a `Front Matter` entry in the buffer's
-outline. Tree isearch and `M-t` both find it and land at the preamble. In the
-companion it has an italic face and no bullet; clicking it previews the preamble.
+outline. Tree isearch and `M-t` both find it and land at the preamble. Its label
+uses the same grey italic face in the tree and `M-t` menu. In the companion it
+has no bullet; clicking it previews the preamble.
 In source files, a position between symbols selects the following symbol; Org and Markdown retain section containment.
 
 When a visible tree is inactive, clicking on or before a row’s text (including

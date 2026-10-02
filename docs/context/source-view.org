@@ -108,7 +108,9 @@ or to source highlighting. The scroll harness that measures it is in
 - Source outline preparation adds Front Matter as a symbol entry with its
   label and preamble line extent before building the parent and line indexes.
   The worker performs this work before publication. Tree isearch and the
-  =M-t= picker use the same data and source anchor. =TreeProjection= only
+  =M-t= picker use the same data and source anchor. Its menu preamble label
+  uses =outline-front-matter=, while ordinary labels keep =outline-symbol=.
+  =TreeProjection= only
   omits descendants of folded symbols; there is no companion-only index offset.
   Companion selection in source gaps
   follows the next symbol, including the next child within an enclosing parent.

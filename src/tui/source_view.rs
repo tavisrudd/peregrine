@@ -3895,8 +3895,13 @@ impl SourceView {
                 let symbol = &self.outline[*index];
                 let selected = picker.matches.get(picker.selected) == Some(index);
                 let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
+                let label_style = if symbol.preamble {
+                    faces::OUTLINE_FRONT_MATTER
+                } else {
+                    SYMBOL_STYLE
+                };
                 let colored = format!(
-                    "{}{:>5}\x1b[0m  {SYMBOL_STYLE}{}\x1b[0m",
+                    "{}{:>5}\x1b[0m  {label_style}{}\x1b[0m",
                     faces::SEARCH_LINE.ansi,
                     symbol.line,
                     symbol.qualified
@@ -4728,6 +4733,42 @@ mod tests {
             assert_eq!(view.point, 1);
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn imenu_preamble_uses_the_tree_face_and_keeps_match_italics() {
+        let (mut view, path) = open_ready(
+            "preamble-menu-face",
+            "rs",
+            "// preamble\nfn first() {}\n",
+            None,
+        );
+        view.wait_for_outline();
+        view.resize(80, 24);
+        key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+        let mut frame = Canvas::new(80, 24);
+        view.draw(&mut frame).unwrap();
+        let panel = view.frame_layout().panel.candidates;
+        let column = panel.x + super::super::search_ui::RESULT_INDENT + 7;
+        let cell = frame.row(panel.y)[column];
+        assert!(frame.row_text(panel.y).contains("Front Matter"));
+        assert_eq!(
+            frame.palette.rgb_of(cell.fg),
+            faces::OUTLINE_FRONT_MATTER.get().fg
+        );
+        assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+        let ordinary = frame.row(panel.y + 1)[column];
+        assert_eq!(frame.palette.rgb_of(ordinary.fg), SYMBOL_STYLE.get().fg);
+        assert_eq!(ordinary.attrs & ov_render::Face::ITALIC, 0);
+        key(&mut view, KeyCode::Char('F'), KeyModifiers::NONE);
+        view.draw(&mut frame).unwrap();
+        let cell = frame.row(panel.y)[column];
+        assert_eq!(
+            frame.palette.rgb_of(cell.fg),
+            faces::SEARCH_CURRENT_MATCH.get().fg
+        );
+        assert_ne!(cell.attrs & ov_render::Face::ITALIC, 0);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
