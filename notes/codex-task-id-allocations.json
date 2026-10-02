@@ -2384,8 +2384,17 @@
       "last": 276,
       "purpose": "Make Front Matter a navigable outline entry",
       "sequence": 265
+    },
+    {
+      "count": 1,
+      "first": 277,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 277,
+      "purpose": "Share Front Matter styling with outline menus",
+      "sequence": 266
     }
   ],
-  "next_id": 277,
+  "next_id": 278,
   "schema": "codex-task-id-allocations-v1"
 }
