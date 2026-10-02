@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C20
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   docs/backlog.org: Color source tree nodes by language syntax
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-01 Thu 21:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-01 Thu 22:03]
+  Note: daf63f8 extracts document outline adapters; 1e2fabc shares Rust syntax faces across tree and M-t, with code, frame and performance checks.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fa5f-2885-76d0-9ffd-541b91b6f517
   Model: gpt-6.1-sol
