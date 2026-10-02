@@ -2420,8 +2420,17 @@
       "last": 280,
       "purpose": "Queued work architecture audit",
       "sequence": 269
+    },
+    {
+      "count": 1,
+      "first": 281,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 281,
+      "purpose": "Reconcile open performance and bug review findings",
+      "sequence": 270
     }
   ],
-  "next_id": 281,
+  "next_id": 282,
   "schema": "codex-task-id-allocations-v1"
 }
