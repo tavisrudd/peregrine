@@ -2546,8 +2546,17 @@
       "last": 294,
       "purpose": "Benchmark coloured print uses explicit pretty output",
       "sequence": 283
+    },
+    {
+      "count": 1,
+      "first": 295,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 295,
+      "purpose": "Guard card worktree ownership and shared-state writes",
+      "sequence": 284
     }
   ],
-  "next_id": 295,
+  "next_id": 296,
   "schema": "codex-task-id-allocations-v1"
 }
