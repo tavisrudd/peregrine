@@ -2492,8 +2492,17 @@
       "last": 288,
       "purpose": "Bound regex highlight range work and allocations",
       "sequence": 277
+    },
+    {
+      "count": 1,
+      "first": 289,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 289,
+      "purpose": "Index TOML outline table parents",
+      "sequence": 278
     }
   ],
-  "next_id": 289,
+  "next_id": 290,
   "schema": "codex-task-id-allocations-v1"
 }
