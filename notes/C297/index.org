@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C297
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: c new/next/now; ov f1 f2 focuses and displays f1 first, opens remaining files in background, preserves CLI order in x b, and pulses their names in the startup echo area
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 12:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 12:46]
+  Note: Implemented and verified in d06c872
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
   Model: gpt-6.1-sol
