@@ -27,6 +27,21 @@ features. Establish the actual dependencies and responsibilities, then design
 coherent boundaries and decide how the architecture-related cards should change.
 A smaller module or renamed coordinator alone does not establish ownership.
 
+User direction: begin the migration with safe module refactoring. Move existing
+code into smaller modules while preserving its ownership, domain model and
+behavior. Use those clearer boundaries to support later ownership and model
+changes, which must be planned and landed separately.
+
+The review itself remains global: establish where the complete architecture
+stands, where it should get to, and the gaps between them before choosing
+migration steps. Safe module moves are the first implementation phase of that
+plan; they do not limit the review to file organization or defer consideration
+of the target domain model, ownership, lifecycle and execution architecture.
+
+Documentation synchronization, context cleanup and card reconciliation also
+happen early, so stale descriptions and contracts do not steer the work.
+Maintain them with each subsequent review and migration step to prevent drift.
+
 [[file:notes/C296/index.org][Mode runtime and generic publication]] prompted this review. The overlap check
 found related responsibilities in [[file:notes/C252/index.org][the frontend foundation]],
 [[file:notes/C219/index.org][revision facts and caches]], [[file:notes/C179/index.org][link activation]],
@@ -76,6 +91,31 @@ requirements accounted for. Apply supported administrative changes after review
 and leave an executable next route. The report distinguishes current defects,
 architectural risks and future requirements; it does not declare unrelated
 implementations complete.
+
+* TODO Documentation and card baseline
+:PROPERTIES:
+:ID: org:01a0fe52-5771-74f7-83a4-11aceed5d0c7
+:ADDED: [2026-10-02 Fri 13:33]
+:END:
+
+Begin with a global baseline of the reviewed main revision, accepted decisions,
+current implementation, unmerged proposals and architecture-related work. Use
+that baseline to synchronize descriptions of current behavior, repair stale
+module maps and context routes, and identify contradictory or duplicate card
+contracts. Include README, the architecture plans, routed context docs and the
+lane. Keep historical reports as evidence, adding supersession links when needed.
+
+Apply evidence-backed documentation and administrative corrections early.
+Preserve accepted decisions and distinguish current code from the proposed
+destination. Identify canonical ownership where it is already established;
+keep unresolved architectural dispositions explicit for the global review to
+decide. Do not close implementation work from a description or an unmerged
+branch. Record initial dependencies and review gates before refactoring starts.
+
+Treat this as continuous maintenance: every later module move or ownership
+change updates its documentation, context map, card contract and task evidence
+in the same commit. Recheck related cards and dependencies when scope changes.
+Each migration card includes this synchronization in its acceptance gate.
 
 * TODO Current architecture and execution paths
 :PROPERTIES:
@@ -133,6 +173,26 @@ adding a second provider, preview controller, worker system or publication path.
 :ID: org:01a0fe50-2088-7761-b9b0-ac091c7c6059
 :ADDED: [2026-10-02 Fri 13:30]
 :END:
+
+Establish the target architecture from the global review before choosing the
+migration steps. Start the implementation sequence with behavior-preserving
+module extraction.
+Identify cohesive groups to move out of tui.rs and other large modules, their
+existing callers and dependencies, and the smallest independently verifiable
+move. Keep current App adapters, state owners, object identities, lifetimes,
+data representations and control flow intact during this phase. Preserve
+callable interfaces and execution order; do not combine a move with a new
+abstraction, ownership transfer, domain-model change or feature implementation.
+Update module maps and use existing regression, output parity, terminal and
+required performance checks to establish equivalence. Record unresolved
+coupling explicitly for the later ownership phase to address.
+
+Plan the early documentation/context/card baseline alongside the first safe
+module extractions. Give this extraction phase its own cards and acceptance
+gates, including ongoing documentation and card synchronization. Subsequent
+phases may change ownership, interfaces and the domain model using the reviewed
+architecture and the extracted structure. Keep those changes in distinct
+commits/cards so their behavioral effects can be assessed separately.
 
 Propose coherent domain and module boundaries with explicit dependency direction,
 small traits/default capabilities and ownership/lifecycle contracts. Define how
