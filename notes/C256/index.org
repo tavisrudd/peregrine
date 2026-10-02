@@ -36,6 +36,11 @@ this implementation to finish every completion feature.
 Choose the binding/side policy before runtime work, and preserve frame-local
 origin, query, selection, preview and cancellation through resize.
 
+Implement placement through [[file:../C305/index.org][the shared responsive policy]];
+this feature's binding/vertical-side decision and origin/query/selection/preview/
+cancel gates remain here. Safe extraction and policy consolidation do not add
+vertical placement automatically. Matching and preview do not own rectangles.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f53a-1e48-77a8-b26e-1446b49f2abc

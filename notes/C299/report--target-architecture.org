@@ -1,0 +1,391 @@
+#+title: Desired architecture and ubiquitous language
+#+date: 2026-10-02
+
+* Status and constraints
+:PROPERTIES:
+:ID: org:01a0fe6f-c777-7126-a4ab-091cb7d4c987
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+This report proposes concrete interfaces and ownership for the accepted product
+model. It does not claim those interfaces exist on main. The window plan's
+accepted decisions constrain it: session, frames, windows and buffers; folds
+with buffers; zoom and live point with windows; links in the current window;
+stateless inherited major-mode descriptors with per-buffer mode runtime;
+qualified named commands and capabilities; one generic implementation per
+behavior; immutable worker snapshots and UI-owned effect application; complete
+frames and bounded background work. No live splits, frames, cursor or extension
+host are required by the first migration.
+
+The first implementation phase only extracts existing code into smaller modules.
+Current owners, fields, interfaces and execution order remain intact. The later
+owner migration realizes the model below in separate cards. Documentation and
+card contracts remain synchronized throughout both phases.
+
+* Domain objects and containment
+:PROPERTIES:
+:ID: org:01a0fe6f-c776-7a6b-a368-322d19264803
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+#+begin_example
+Session
+  + BufferStore: BufferId -> Buffer
+  |    + ResourceRef -> ResourceSnapshot(s), source revision(s)
+  |    + MajorMode descriptor -> per-buffer ModeRuntime
+  |    + folds, local marks, remembered active position/companion preference
+  |    + immutable prepared content + revision-keyed facts
+  + shared registries: modes, commands, keymaps, variables, faces, providers
+  + global source marks, project context, typed MessageLog
+  + Frames: FrameId -> Frame
+       + display surface -> one presenter + output cadence
+       + selected content WindowRef; keyboard focus may be minibuffer
+       + ResponsivePolicy -> committed LayoutSnapshot
+       + minibuffer/completion session + echo
+       + Windows: WindowId -> Window
+            + BufferId assignment + per-buffer WindowHistory
+            + source point, goal column, viewport, zoom, search, overlays
+            + geometry/style projection cache and retained surface
+            + companion relation -> companion window/buffer/mode
+#+end_example
+
+Containment shows mutation authority, not mandatory nested allocations. Use dense
+generational stores and shared immutable values where measured appropriate.
+FrameId plus WindowId identifies a window externally; recycled slots must never
+make stale handles name new objects. Display surface and frame are distinct.
+A session can share a buffer across frames without sharing terminal geometry.
+
+A resource identifies content supplied by disk, historical Git, stdin, generated
+session data or an external controller. A buffer is a live interpretation of a
+resource, with mode and fold state. Multiple indirect buffers may share immutable
+source/facts while retaining independent folds and runtimes. A generated tree
+buffer obtains outline facts through the contents buffer capability; its window
+belongs visually to a contents-window group with the shared modeline. Reuse the
+existing tree controller. Multiple contents windows may need distinct companion
+interaction state, while saved defaults and shared folds remain explicit.
+
+The buffer remembers its last active point/companion preference for a new view.
+Each window history retains its own prior point, viewport, zoom and visibility;
+selecting the window makes those active. Remembered buffer values do not replace
+live window-owned point. Buffer marks are source locations; window restoration
+hints do not change their identity. Current single-window restoration is the
+observable compatibility target through the owner migration.
+
+* Dependency direction and capability contracts
+:PROPERTIES:
+:ID: org:01a0fe6f-c775-79c8-b771-867c9e022023
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+#+begin_example
+CLI / terminal / controller input adapters
+               |
+               v
+named invocation + explicit CommandContext(FrameId, WindowId, BufferId)
+               |
+               v
+Session services + generic window behaviors + mode capabilities
+               |
+               +-> Provider.read/resolve -> ResourceSnapshot
+               +-> Mode.prepare -> PreparedContent / diagnostics / effects
+               +-> worker request -> immutable result -> owner validation
+               |
+               v
+Buffer content install -> affected Window projection requests
+               |
+               v
+Frame responsive layout + coherent paint -> presenter -> display surface
+
+Mode/provider implementation -> domain contracts + worker permit
+                     X       -> App / Navigation / terminal event loop
+Renderer -> source/fact/projection/face identifiers; no terminal writer
+#+end_example
+
+These names are proposed seams, not a new giant mode trait. Preserve MajorMode's
+small optional capability slots and inheritance. A capability implementation
+answers a text/resource question or prepares data; generic code owns navigation,
+search, preview, motion, highlighting effects and publication. Resolve capability
+once per operation or frame, not once per row. Move domain command, face and
+identity types below TUI adapters when their owner cards land; do not do that
+while merely relocating modules.
+
+ModeRuntime is instantiated per BufferId and mode epoch through inherited mode
+capabilities. Explicit mode replacement disposes the previous runtime; temporary
+fundamental-mode toggling parks and exchanges a bounded retained interpretation.
+The buffer owns each retained interpretation's mode/fold/runtime state, while
+window history retains its view restoration state. Active-interpretation epochs
+advance on exchange so old work cannot install into the new active view. Restoring
+a retained runtime preserves its instance identity without reusing stale requests.
+Kill/eviction disposes active and retained interpretations. Org mode owns query dependencies, caches, refresh scheduling policy
+and query diagnostics internally. Generic scheduling consumes deadlines, wakes
+and typed work requests; it cannot expose query types, GROUPS rules or mode-kind
+branches. Providers return immutable content and effects and cannot receive,
+construct, clone or replace App. CLI print uses the same preparation contract
+without requiring a frame or an interactive App. External controllers use the
+same providers and named command dispatcher, with connection epoch and explicit
+targets; they do not form an additional movement or publication implementation.
+
+Proposed boundary records are ResourceRef, ResourceSnapshot, PreparedContent,
+PreparationRequest, ContentReady, ViewRequest, ViewReady and CommandContext.
+PreparedContent contains source/origin runs, literal/style/outline facts and
+structured diagnostics, without terminal coordinates or live window state.
+ViewReady adds bounded row/cell maps for a particular window request. Diagnostic
+is data rendered through normal log/echo facilities; Effect requests validated
+owner actions such as content invalidation, a notice or a provider read. Effects
+are not arbitrary callbacks with mutable access to the session.
+
+* Identity, revisions and cache validity
+:PROPERTIES:
+:ID: org:01a0fe6f-c774-7f78-a7c6-8408059f0ed0
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+| Identity or version       | Meaning and owner                                        | Invalidated by                                                                   |
+|---------------------------+----------------------------------------------------------+----------------------------------------------------------------------------------|
+| ResourceId                | Session/provider registry's canonical resource           | Provider retirement; independent of display name                                 |
+| ProviderEpoch             | Connection/session instance of a provider                | Disconnect/reconnect                                                             |
+| SourceRevision            | Provider's opaque immutable content version              | New snapshot; mtime is only a local adapter signal                               |
+| BufferId                  | Live buffer handle with slot generation                  | Kill/eviction; reopening gets a new handle                                       |
+| ModeEpoch                 | Runtime instance on one buffer                           | Explicit replacement or runtime disposal                                         |
+| ActiveInterpretationEpoch | Buffer's currently selected retained mode interpretation | Toggle/exchange/replacement; restored instance gets new activation applicability |
+| ContentGeneration         | Installed prepared buffer interpretation                 | Accepted content/projection update                                               |
+| FoldGeneration            | Buffer fold visibility                                   | Fold mutation shared by every window on this buffer                              |
+| WindowRef                 | FrameId and generational WindowId                        | Window/frame deletion                                                            |
+| ViewGeneration            | Window assignment/projection request                     | Reassignment, zoom, width, relevant presentation change                          |
+| ThemeGeneration           | Resolved face/display settings                           | Theme swap; geometry settings invalidate layout too                              |
+| RequestId                 | Specific pending operation                               | Supersession, cancellation or completion                                         |
+| LayoutGeneration          | Frame's resolved geometry/hit ownership                  | Relevant size, placement or focus-dependent change                               |
+
+Keys include only actual dependencies, with one cache owner. Parsed facts use
+source revision and parser/mode inputs. Layout uses content/fold revision,
+requested width and window zoom. Styling uses semantic spans and theme generation.
+Visible hit maps are tied to the exact projection and presented layout. A content
+revision invalidates source-sensitive data; a color-only change does not reparse
+or fetch resources. Width changes do not refetch content. Share revision facts
+between indirect buffers when their interpretation matches; do not share mutable
+folds, runtime handles or per-window interaction accidentally.
+
+[[file:../C219/index.org][C219]] owns fact/cache separation; [[file:../C296/index.org][C296]] owns generic prepared-content validity.
+[[file:../C237/index.org][C237]] retains local subtree reflow. Cache generations, worker cancellation and
+request identity remain distinct mechanisms. An obsolete result may be retained
+for explicit preview/cache reuse when it is still valid for that resource;
+it cannot overwrite a newer semantic selection or closed object's state.
+Displayed preview identity is distinct from selected candidate identity. Preserve
+Preview::follow_run showing a ready superseded candidate as an intermediate
+frame while the newest selection prepares; that candidate cannot satisfy pending
+acceptance or become the final selected target.
+
+* Commands, work and complete frames
+:PROPERTIES:
+:ID: org:01a0fe6f-c774-74ca-b2ec-041d96613008
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+#+begin_example
+input -> normalize/order -> focused map -> qualified command + arguments
+     -> captured origin/context -> synchronous bounded state/effect decision
+     -> worker request(snapshot, owner ids, revisions, request id, deadline)
+     -> result queue -> UI owner validates -> content/window change or diagnostic
+     -> invalidate dependent view/layout -> prepare visible region
+     -> seal FrameSnapshot(rows + point + chrome + hit maps + panel + echo)
+     -> present synchronized diff -> successful output commits front image
+#+end_example
+
+Input, state mutation, preparation, paint and present are distinct phases.
+One UI owner applies state changes; workers never draw or write the terminal.
+A pending preparation leaves the previous complete frame visible and preserves
+input order; later input cannot bypass a visibility command waiting on a stage.
+Generation validation prevents resurrection after kill and stale geometry adoption.
+A terminal write failure keeps the last completed image authoritative and forces
+recovery; queued geometry cannot become the mouse hit map before presentation.
+
+A preview session captures origin WindowRef, BufferId, live source position,
+viewport/zoom/search and companion state with a validity token. The existing
+Preview controller remains the sole readiness, cancellation, retention and
+pacing owner. Selection work requests a candidate, fits/styles it offscreen and
+publishes through the same window path. Cancel restores the valid origin;
+accept commits once. Closing the origin cancels the session; it must not restore
+into a reused handle. Same-buffer preview remains in place; other-buffer preview
+suppresses companion preparation without changing remembered visibility.
+
+* Responsive layout ownership
+:PROPERTIES:
+:ID: org:01a0fe6f-c773-7e10-85a8-f968bbb42a1b
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+#+begin_example
+size/capabilities + window tree + focus + panel/companion requests
+        -> Frame ResponsivePolicy.resolve
+        -> LayoutSnapshot
+           { window/chrome/panel/echo rects, hit targets, presentation choices }
+                +-> fit/project using body width and height
+                +-> paint using clipped regions and allowed details
+                +-> route mouse using last presented snapshot
+resize/placement change -> resolve once -> invalidate affected windows only
+#+end_example
+
+The responsive policy is the single owner of arrangement, reservations,
+minimum usable body space, chrome suppression, companion fallback and adaptive
+menu placement. Feature code supplies typed content and preferences (candidate
+capacity, annotation fields, placement request), not independently reconstructed
+terminal rows. The resolved layout tells a palette whether annotation detail
+fits and a file picker which scope presentation to use. Draw and click consume
+the same committed rectangles. Whole-frame file-information panels also use
+this contract, with their own content capability.
+
+Preserve the existing companion 100-column/eight-body-row rule, palette detail,
+file-scope and tiny-frame thresholds until equivalence is demonstrated. Different
+purposes need distinct named policy inputs; one universal phone breakpoint is
+not required. Shared output cadence remains scheduling policy, separate from
+geometry; narrower width does not measure network speed. Local Unicode wrapping,
+clipping, tab expansion and ellipsis remain rendering against allocated width.
+Centralizing policy does not move every width calculation into the frame.
+
+On narrow frames, show the focused companion or contents alone, with no stacked
+layout. Preserve hidden window state and restore the pair when it fits. Panel
+placement changes retain query, selection, origin and preview. Echo stays at the
+frame bottom according to the existing tiny-frame policy. Future independent
+splits preserve identity and state when temporarily omitted; their bindings and
+new display-buffer rules remain future feature decisions.
+
+* Lifecycle and failure transitions
+:PROPERTIES:
+:ID: org:01a0fe6f-c772-755c-b91f-fd5c9358e7cb
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+| Transition                | Buffer/runtime action                                                           | Window/frame action                                                                   | Outstanding work                                                           |
+|---------------------------+---------------------------------------------------------------------------------+---------------------------------------------------------------------------------------+----------------------------------------------------------------------------|
+| Create/load               | Reserve new handle; read snapshot; instantiate mode runtime                     | Assign only usable content; keep prior complete frame pending                         | Request carries resource/buffer/mode identity                              |
+| Attach/return             | Reuse live runtime and shared facts                                             | Restore this window history or remembered defaults                                    | Resume demand for visible rows                                             |
+| Content update            | Validate revision/epoch; prepare/install new content                            | Rebase source point, marks and zoom by explicit policy; retain valid companion origin | Reject superseded content; request new dependent layout                    |
+| Geometry change           | Preserve source/facts/folds/runtime                                             | Resolve layout; request affected window projections                                   | Reject old width/view generations                                          |
+| Theme change              | Preserve source and semantic facts                                              | Restyle; reflow only when display settings alter geometry                             | Reject outdated style inputs                                               |
+| Explicit mode replacement | Cancel/dispose old runtime; advance mode epoch; instantiate selected descriptor | Preserve resource position and explicit restoration contract                          | Old-mode results cannot install                                            |
+| Fundamental toggle        | Park/exchange bounded alternate interpretation; advance activation epoch        | Restore retained per-interpretation view state                                        | Old activation cannot install; kill/eviction releases both interpretations |
+| Bury/detach               | Keep live buffer/folds/runtime within retention policy                          | Save per-window state; detach only this assignment                                    | Park offscreen styling; mode-owned bounded refresh policy remains explicit |
+| Kill                      | Invalidate handle/runtime; cancel dependents; release caches when unreferenced  | Replace every affected assignment; cancel origin sessions                             | Late results cannot recreate buffer                                        |
+| Disconnect                | Advance provider epoch; classify unavailable/current snapshot state             | Preserve usable snapshot; show structured failure                                     | Cancel requests; old connection results rejected                           |
+| Failure/cancel            | Preserve last accepted content; report typed reason                             | Keep previous complete frame; resolve acceptance/cancel exactly once                  | Cancel child groups; CPU loops poll permit                                 |
+| Shutdown                  | Dispose runtime/services and jobs                                               | Restore terminal; stop owned logging; release frame/presenter                         | Kill/reap child groups; bounded completion strategy                        |
+
+Content revision changes require an explicit source-position rebasing policy.
+For read-only files with no edit map, use structural/semantic anchors where valid,
+then documented nearest surviving source position; never infer source identity
+from a visual row. Includes preserve their origin resource/revision and link base.
+The source-position card covers cell mapping and affinity; [[file:../C296/index.org][C296]]'s origin runs
+alone do not enable the real cursor.
+
+No unbounded thread join may freeze the UI during runtime disposal. Dropping
+WorkerJob signals cancellation; children are killed/reaped by permits, while
+CPU work stops only at cooperative polling points. [[file:../C106/index.org][C106]] and [[file:../C291/index.org][C291]] keep these
+renderer/parser obligations. Required shutdown guarantees and bounds must be
+proved by deterministic barriers and subprocess tests in the implementation.
+
+* Configuration, introspection and extensions
+:PROPERTIES:
+:ID: org:01a0fe6f-c772-7a8c-9f63-021f931b4b2c
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+The destination includes the broader [[file:../C49/index.org][C49]] requirements without moving them into
+the first extraction: typed variable registry with global defaults and scoped
+buffer/window overrides; validated effects, watchers, audit/undo/reset and safe
+local-value approval; describe/customize buffers and which-key derived from the
+same registries; source provenance for M-. on displayed entities; immutable
+snapshot/effect extension boundary; in-process sandboxed WebAssembly with typed
+interfaces, capability grants, content-hash pinning and time/memory limits.
+
+Configuration images are prepared and checked off the UI thread and swapped
+atomically; startup maps packed configuration and loads extensions lazily.
+Named commands include docstrings, qualified identity and an eventual declarative
+interactive specification. [[file:../C188/index.org][C188]] owns the argument-spec study and review gate.
+[[file:../C49/index.org][C49]] retains guest-language/toolchain comparisons, WIT/host contract investigation,
+compiled-image design and measured startup budgets. These interfaces are planned
+extension points, not a claim that a runtime, interactive evaluator or compiled
+configuration exists. [[file:../C252/index.org][C252]]'s external controller is a separate explicitly
+requested provider/input adapter, not the sandbox extension execution model.
+
+* Alternatives and tradeoffs
+:PROPERTIES:
+:ID: org:01a0fe6f-c771-7b27-91b5-44ae92b9426e
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+Retaining App/SourceView behind renamed files is the lowest-risk extraction,
+but cannot provide independent window state or mode-contained updates. Treat it
+as the first phase, not the destination. Copying whole App per window simplifies
+initial wiring but duplicates content/caches and preserves replacement hazards;
+reject it as the target. One large Buffer trait or mode enum would move feature
+switching behind another central object; retain small inherited capabilities.
+
+A full persistent tree of values could simplify snapshot reasoning but can add
+allocation and pointer traversal on redraw. Prefer immutable shared source/facts
+and compact UI-owned mutable indexes, with persistent structures outside hot
+loops where their cost is justified. Dense stores with generational handles add
+validation discipline but support stable identity and compact access. Phase
+separation avoids callbacks mutating unknown owners during rendering.
+
+Centralize legitimate session coordination, frame geometry, lifecycle validation
+and terminal output. Keep mode/provider preparation and text questions behind
+capabilities. The useful test is adding a provider/content update without App
+feature fields or mode switches, while retaining one shared behavior owner and
+bounded visible work. This is an architectural acceptance test, not a measured
+speedup. Each runtime change still needs retained comparisons and allocation/UI
+receipts.
+
+* Ubiquitous-language glossary
+:PROPERTIES:
+:ID: org:01a0fe6f-c770-7f59-9a33-633a6ceb1a14
+:ADDED: [2026-10-02 Fri 14:05]
+:END:
+
+Names below are target vocabulary, not assertions that matching types exist.
+The referenced model/lifecycle sections specify relations and mutation authority;
+implementation cards record the final Rust names and aliases they replace.
+
+| Term                            | Definition and identity                                                 | Owner, lifetime and current-name relationship                                                     |
+|---------------------------------+-------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------|
+| Session                         | One running viewer's shared object/service domain                       | UI root; replaces run_core service locals as explicit owner                                       |
+| Frame                           | Window/layout/minibuffer container on a display surface                 | Session; FrameId; extends existing window::Frame                                                  |
+| Display surface                 | Terminal or future frontend output endpoint                             | Frame references it; presenter state never buffer-global                                          |
+| Window / WindowRef              | Live view assignment with FrameId and WindowId                          | Frame; independent point/viewport; App/SourceView currently mix it in                             |
+| Buffer / BufferId               | Live mode interpretation of a resource                                  | Session store; folds/local marks/runtime; distinct from path and window                           |
+| Indirect buffer                 | Separate buffer interpretation sharing source facts                     | Independent BufferId/folds/runtime; future feature, not a copied App                              |
+| Companion                       | Owned relationship between contents and auxiliary view                  | Window group with buffer defaults; reuse Companion controller, separate target window/buffer/mode |
+| Resource / ResourceRef          | Canonical provider address and live/pinned selection                    | Provider registry; local path/revision BufferKey is current conflation                            |
+| Snapshot / source revision      | Immutable bytes plus provider version and origin                        | Shared resource value; mtime signal is not universal revision identity                            |
+| Document                        | Mode-prepared interpretation of source text                             | Buffer runtime; OutlineDocument currently projects text/literals                                  |
+| Projection                      | Mapping source/content into displayable structure                       | Prepared content or window geometry by stage; never source identity                               |
+| Origin run                      | Prepared range's original resource/revision/location                    | Buffer content; includes need multi-resource origins                                              |
+| Source position                 | Valid source coordinate with revision and affinity                      | Referenced by window point and marks; visual row is a derived hint                                |
+| Point                           | Live position of a particular window                                    | Window; buffer remembers last active value only                                                   |
+| Goal column                     | Preferred display column during vertical motion                         | Window; reproject from source point, not a second source identity                                 |
+| Mark                            | Saved source location and revision                                      | Buffer or session ring; optional window restoration hints                                         |
+| Marker                          | Change-following source anchor with explicit rebasing policy            | Buffer/source revision service; future model, distinct from saved marks                           |
+| Viewport                        | Display-start source anchor, horizontal offset and zoom                 | Window and per-buffer window history; currently top/narrow_range/zoom                             |
+| Folds                           | Shared buffer element visibility state                                  | Buffer, FoldGeneration; independent only through indirect buffers                                 |
+| Zoom / narrowing                | Window's restricted projection root/range                               | Window; never transfer into shared folds                                                          |
+| Mode descriptor                 | Stateless named parent/capability definition                            | Shared registry; existing static MajorMode                                                        |
+| Mode runtime                    | Buffer-local mutable feature preparation state                          | Buffer; ModeEpoch; Org query policy stays inside it                                               |
+| Capability                      | Small optional behavior contract inherited by mode                      | Descriptor selects implementation; generic code owns behavior                                     |
+| Command / invocation            | Qualified action identity plus typed arguments/context                  | Registry definition; captured target per invocation; existing Command data                        |
+| Keymap                          | Binding definitions and activation/prefix state                         | Shared definitions; focused target owns activation/prefix                                         |
+| Minibuffer / completion session | Frame input and candidates with captured command origin                 | Frame host; query/selection/provider survive placement                                            |
+| Preview                         | Speculative window view with restoration/acceptance contract            | Existing generic Preview session; providers supply content/readiness                              |
+| Provider                        | Umbrella term for capability supplying external or derived data         | Its specific contract determines identity and lifetime; not a major mode                          |
+| Resource provider               | Supplies snapshots and semantic link resolution for canonical resources | Session/provider registry; connection/revision lifecycle; no mutable App access                   |
+| Candidate provider              | Supplies completion records and source membership                       | Completion/session owner with request cancellation; resource provider may supply its data         |
+| Worker / job / permit           | Owned bounded asynchronous work and its cancellation authority          | Owning service/runtime/view request; existing WorkerJob/WorkerPermit                              |
+| Event                           | Observed input, wake, result or lifecycle occurrence                    | Adapter produces it; target/context determines routing                                            |
+| Effect                          | Typed request for validated owner state/action                          | Returned data applied by UI owner; not raw input or arbitrary callback                            |
+| Generation / epoch              | Applicability/version token for a specific domain                       | Owning object; different identity, revision and request tokens stay distinct                      |
+| Cache                           | Reusable derived data keyed by actual dependencies                      | One explicit owner and invalidation point; no per-view fact duplication                           |
+| Responsive policy               | Rules resolving placement, chrome and presentation choices              | Frame layout service; one adaptive-policy owner                                                   |
+| Layout snapshot                 | Resolved rectangles, hit ownership and presentation choices             | Frame; last presented snapshot authoritative for input                                            |
+| Render / paint / present        | Prepare rows / write cells / commit output diff                         | Mode/window preparation, window painter, frame presenter respectively                             |
+| Frame snapshot                  | Coherent rows, state, chrome and hit maps for output                    | Frame sealed before presenter; excludes stale pending state                                       |
+| Configuration / variable        | Typed registry value with scoped managed updates                        | Session registry and explicit buffer/window overrides                                             |
+| Extension                       | Sandboxed in-process component returning typed effects                  | Session host; capability/time/memory limits; future [[file:../C49/index.org][C49]] design         |
+| Diagnostic / echo / log         | Structured result / transient frame notice / durable typed entry        | Producer data, frame echo, session MessageLog respectively                                        |

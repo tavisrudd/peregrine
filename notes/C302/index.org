@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C302
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C299 independently reviewed global architecture migration plan
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fe74-7b85-7453-84e7-6d39584336ef
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+#+title: C302 — Extract window chrome helpers without changing owners
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe74-7b84-73c9-bb0a-5159e4421068
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
+performance and the routed area contexts before editing. This card implements
+only its named step. Update documentation/context maps, plan status and related
+card evidence in the same commit as each change. Preserve all existing bug and
+feature gates; record unrelated discoveries on their own cards.
+
+First implementation step after C299 closes. Move cohesive window chrome and
+label helpers out of tui.rs, retaining App and SourceView owners, signatures,
+call sites, thresholds, data representations and execution order. Start with
+ModelineCache/PositionNotice and their cohesive formatting helpers; inspect the
+actual then-current code before choosing exact module boundaries. No new generic
+interface, BufferId, WindowState or behavior change belongs in this card.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe74-7b84-7b36-93bc-66658ed7238a
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Allowed paths: src/tui.rs, new chrome/label modules under src/tui/, directly
+affected imports in source_view/navigation/header modules, existing affected
+tests, drawing/source/navigation context maps, C299 migration status and this card.
+Gate: helpers are in cohesive modules with unchanged runtime contracts; wide,
+phone and tiny header/modeline/position output is equivalent; current owners and
+Unicode width remain unchanged; documentation and required comparison/checks pass.
+
+Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
+with warnings denied before every commit; c validation passes for card/lane changes.
+Retain a release control before input/draw/render/cache/worker edits and follow
+the measurement context's interleaved comparison, A/A null, output parity,
+allocation and source-scroll/picker receipts as applicable. UI-visible changes
+need real-terminal screen and opened screenshot checks at desktop/phone widths;
+responsive changes also exercise tiny geometry. Keep complete-frame replay and
+input-order evidence. Existing harness limitations are recorded prerequisites,
+not passing checks. No speedup follows from a module move alone.
+
+* TODO Chrome and label extraction
+:PROPERTIES:
+:ID: org:01a0fe74-7b83-7825-8ea8-93cc5b070670
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Move one cohesive helper group per commit. Keep header/modeline ownership,
+formatting caches, faces and caller order intact. Record moved symbols and
+old/new paths, dependency direction, exact equivalence evidence and remaining
+owner coupling. Do not fix unrelated label or geometry defects during the move.

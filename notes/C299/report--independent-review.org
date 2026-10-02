@@ -1,0 +1,194 @@
+#+title: Independent architectural review
+#+date: 2026-10-02
+
+* Review scope
+:PROPERTIES:
+:ID: org:01a0fe74-36fe-7a89-8751-05bca6fb9ca7
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+This independent review inspected the current architecture, desired-state maps
+and glossary, migration plan, card dispositions, Emacs display-policy study and
+the complete card contract. It compared the frontend revision claims against
+the actual branch cards at =92a16b3= and =7d1d717=. It also inspected existing
+responsive thresholds and lifecycle evidence. This is a documentation and design
+review; it changed no runtime implementation or card state and ran no runtime
+tests.
+
+The early factual baseline corrections were independently reviewed before
+=8c93636= landed. They preserve the distinction between accepted decisions,
+implemented prototype behavior and proposed ownership. This report records the
+later substantive review separately.
+
+* Review result
+:PROPERTIES:
+:ID: org:01a0fe74-36fe-70a9-806b-4d7134195a06
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+The overall architecture and extraction-first sequence are suitable for the
+requested migration after the corrections below. No P1 design blocker was
+found. The review distinguishes the real coordination root from the document
+view named App, identifies ownership fusion and whole-view worker replacement,
+and records preparation, input, publication, preview and disposal paths.
+
+The target keeps buffer folds separate from window point, zoom and search,
+distinguishes resource snapshots from live buffers and window assignments,
+retains small inherited mode capabilities and assigns generic publication to
+one owner. Worker cancellation and publication rejection are correctly separate.
+The frame responsive contract preserves distinct existing thresholds and keeps
+local Unicode wrapping and clipping in renderers. The Emacs study does not
+import stacked layout or unrequested split commands.
+
+The card disposition report preserves the original contracts rather than treating
+short task summaries as replacement acceptance. The full correctness review,
+configuration, introspection, immutable values, language/ABI comparisons,
+compiled startup image, external study material and startup measurements remain
+on [[file:../C49/index.org][the later review]]. Historical findings, roadmap,
+backlog and unproved help cases remain on
+[[file:../C13/index.org][documentation remediation]]. Neither card is complete
+from this architectural review.
+
+* Frontend approval provenance
+:PROPERTIES:
+:ID: org:01a0fe74-36fd-780a-89f8-550fe94a7755
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Severity: P2. The branch reconciliation section attributes both protocol review
+and user approval to =92a16b3=. At that revision, the
+[[file-rev:92a16b3:notes/C252/index.org][protocol review card]] explicitly says
+the adoption decision is pending and the implementation gate remains closed.
+The successor
+[[file-rev:7d1d717:notes/C252/index.org][reviewed runtime card]] records approval
+and the completed isolated runtime slice.
+
+Required correction: identify =92a16b3= as the protocol review and =7d1d717= as
+the revision recording approval and runtime acceptance. Preserve the distinction
+between approved branch defaults, implemented unmerged code and unproved
+integration against current main. Do not reopen approved transport choices solely
+because main's routing card describes the older design-only state.
+
+* Publication predecessor
+:PROPERTIES:
+:ID: org:01a0fe74-36fc-73c9-948a-6b3d70e474b6
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Severity: P2. The migration graph and its prose require buffer/window owner
+separation before [[file:../C296/index.org][mode runtime and publication]], but
+the exact administrative change and preservation-matrix row mention only safe
+module-move predecessors. A fresh implementation session could therefore start
+the runtime card before its identity and live-state foundation exists.
+
+Required correction: add the allocated buffer/window owner card as an explicit
+predecessor in the C296 contract, administrative change and matrix. Replace the
+provisional identifier only after allocation through c. Keep that foundation's
+ownership scope separate from C296's canonical prepared-content/publication
+scope; it must not create a competing publication mechanism.
+
+* Alternate mode runtime
+:PROPERTIES:
+:ID: org:01a0fe74-36fb-7812-b1e2-e9c61be5e853
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Severity: P2. The target lifecycle table says every mode change cancels and
+disposes the old runtime. Elsewhere the review preserves
+[[file:../C24/index.org][the fundamental-mode toggle]] and the current bounded
+alternate provider store. That toggle parks and exchanges retained mode views,
+preserving their independent folds and companion state.
+
+Required correction: distinguish ordinary mode replacement from the existing
+fundamental-mode exchange. Replacement cancels and disposes the displaced
+runtime as applicable; exchange parks and retains the alternate under a bounded,
+explicit owner, with validation before reuse. Old-mode work cannot publish into
+the currently selected interpretation. Killing or eviction releases retained
+alternates too. Final type names can remain proposals, but this lifetime
+exception must be explicit rather than hidden in a general restoration clause.
+
+* Vocabulary precision
+:PROPERTIES:
+:ID: org:01a0fe74-36fa-7a57-a60b-751c5c4d2fbe
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Severity: P3. The glossary uses Provider for both resource resolution and
+completion candidates. Those share the idea of a capability implementation but
+have different identities, lifetime and cancellation owners. The marker row
+also combines saved marks with future change-following anchors.
+
+Suggested correction: retain Provider as an umbrella term while naming resource
+provider and candidate provider separately; distinguish a saved mark from a
+marker that rebases through source revisions. Existing code names need not be
+renamed during mechanical extraction. The shared frame layout is not an owner
+of matching, source policy or row wrapping.
+
+* Publication checks
+:PROPERTIES:
+:ID: org:01a0fe74-36f8-7eb2-bea0-d198376cbf1c
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Before publishing the plan, resolve the P2 findings and allocate the promised
+implementation owners through c. Link the new cards, refresh the live-card
+inventory and verify that the actual sequence implements the reviewed
+predecessors. Preserve external dirty documentation and every original gate.
+Repository checks and card/link validation remain the root agent's closeout
+responsibility. This review supplies independent evidence; it does not certify
+those later commands or implementation gates.
+
+* Final draft verification
+:PROPERTIES:
+:ID: org:01a0fe74-9610-7b6f-af33-f2102e6e06b9
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+The revised drafts resolve the substantive findings: frontend approval is
+attributed to the runtime revision, the C296 administrative change and matrix
+require buffer/window owner separation, and the target distinguishes explicit
+mode replacement from parked alternate interpretation exchange. ModeEpoch and
+ActiveInterpretationEpoch now separate runtime instance lifetime from activation
+applicability; window history retains per-interpretation state.
+
+The revised preview contract also distinguishes semantic selection from the
+displayed follow-run candidate. A still-valid superseded result may appear as an
+intermediate preview without becoming the accepted target. This preserves the
+existing controller rather than inventing blanket stale-result rejection.
+
+No additional substantive blocker was found. Vocabulary precision remains a
+nonblocking suggestion. Final allocation and replacement of provisional plan
+identifiers, live routing/card contract changes and repository validation remain
+publication checks; they are not claimed complete by this draft verification.
+
+* Allocated migration verification
+:PROPERTIES:
+:ID: org:01a0fe76-f262-76be-b319-b3b4026ab54e
+:ADDED: [2026-10-02 Fri 14:13]
+:END:
+
+The final allocated contracts preserve the reviewed dependency graph:
+[[file:../C302/index.org][chrome extraction]] precedes
+[[file:../C303/index.org][document-view extraction]], which precedes
+[[file:../C304/index.org][input/preparation extraction]]. All three explicitly
+retain existing fields, receivers, APIs, owners, data and execution order;
+none mixes a move with new worker machinery, responsive policy or feature work.
+Their gates retain context/document synchronization and appropriate repository,
+frame, terminal, allocation and retained performance evidence.
+
+After the mechanical phase,
+[[file:../C305/index.org][responsive policy consolidation]] and
+[[file:../C306/index.org][buffer/window ownership]] have independent gates.
+The former preserves purpose-specific thresholds and local wrapping, and leaves
+definition/completion/placement feature acceptance with its existing owners.
+The latter separates identities and authoritative state without introducing
+another publication system. It covers retained alternate interpretations,
+indirect folds, multiple-window fixtures and lifecycle cleanup.
+
+[[file:../C296/index.org][Mode preparation/publication]] follows the ownership
+foundation. [[file:../C307/index.org][Full source positions]] follows both and
+retains the full visible-cell, Unicode, affinity, rebasing and later cursor
+gate. The allocated-route section of the migration report agrees with these
+contracts. No dependency cycle or duplicate implementation owner was found.
+The root agent is applying the corresponding existing-card and lane changes;
+their final validation remains closeout work.

@@ -166,7 +166,9 @@ Zoom is per window, including when two windows display the same buffer.
   Design and card first; injected command namespaces and WASM come later.
   [[file:../notes/C252/index.org][C252]] owns the work and its
   [[file:../notes/C252/report--frontend-design.org][research and design options]].
-  Transport and protocol recommendations there remain proposals.
+  The isolated V1 review and runtime approval are recorded on the frontend
+  branch; integration into main remains open. Older design options remain
+  historical proposal evidence.
 - <<decision-folds>> Folds are owned by the buffer, as in Emacs. Every window
   showing a buffer shows the same folds. A second, independent fold state
   comes from an indirect (virtual) buffer over the same source, as Emacs's
@@ -811,6 +813,14 @@ any document. Split commands themselves should report insufficient space
 instead of creating an invisible new pane.
 
 * Migration sequence
+
+Current migration order is owned by [[file:../notes/C299/index.org][the global review]] and its
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][reviewed migration plan]]. Behavior-preserving module extractions land first;
+responsive consolidation and owner/model changes follow in distinct cards.
+The technical steps below preserve unfinished requirements and historical progress;
+they no longer determine which implementation card runs first. Full source/cell
+position requirements now have [[file:../notes/C307/index.org][an explicit implementation owner]].
+
 
 1. Promote the source-position and visible-row map from the spike into
    =document/position= and =render/layout=. Add adapters from existing line

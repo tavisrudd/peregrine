@@ -160,6 +160,13 @@ second bulk-data channel until measured latency shows it is needed.
 :ADDED:    [2026-09-30 Wed 16:00]
 :END:
 
+Supersession note, 2026-10-02: the ownership table below is historical proposal
+text. The reviewed V1 branch and [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][global model]] put live point in
+the window, with buffer remembered active state. Protocol review is at =92a16b3=;
+approval and runtime acceptance are recorded at =7d1d717=. Current-main integration
+remains on [[file:../C252/index.org][the frontend card]].
+
+
 | Owner | State |
 | Controller/provider | Resource contents, canonical URI, opaque revision, MIME type, display name, link resolution and directory metadata |
 | ov session | Provider registry, URI-to-resource identity, loaded buffers, pending requests and connection epoch |

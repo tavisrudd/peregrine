@@ -92,6 +92,13 @@ assume full Emacs org-ql compatibility has been requested. Exact syntax is
 part of the first task. c owns card mutations and dependency semantics;
 ov owns read-only evaluation and display.
 
+Architectural predecessor: [[file:../C296/index.org][mode runtime/publication]] follows
+[[file:../C306/index.org][buffer/window ownership]] and the safe module phase under
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][the global migration plan]]. Adapt against those committed interfaces;
+all merge-readiness defects, sidecar/identity requirements, card collisions and
+separate optimization scope remain. Earlier branch-completed tasks or module
+moves alone do not satisfy this integration gate.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a0fae8-e21e-7ad3-a978-ef57145c8946

@@ -41,6 +41,12 @@ Help generation, scrolling and README structure have completed evidence in
 [[file:notes/C154/index.org][C154]]. Verify the corresponding C1 subcases and
 close only those proven complete. Remaining plan/backlog/hygiene findings stay here.
 
+Architectural synchronization: [[id:org:01a0fe6c-86b7-772f-a5b9-a66bd35f1294][the C299 factual baseline]] and
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][ordered migration plan]] are shared evidence for plan/current-context
+reconciliation. Keep every linked C1 finding, roadmap/backlog/hygiene requirement
+and unproved README/help subcase. Close only individually verified cases; this
+review does not replace the remaining documentation work.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eba6-c787-782b-9529-109670e817ee

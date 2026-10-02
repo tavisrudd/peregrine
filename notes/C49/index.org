@@ -107,6 +107,14 @@ first; it records most of what follows. The plan must:
   budget), swaps it in only when every check passes, and otherwise shows
   errors with =M-.= to each; =config-check= is the dry run.
 
+Architectural ownership: [[file:../C299/index.org][the current global review]] supplies the
+core domain model, desired-state diagrams/glossary and migration contracts.
+The Architecture plan task consumes that evidence and stays open for its full
+configuration, introspection, immutable/data-oriented tradeoffs, extension
+language/ABI and compiled-startup-image studies and startup measurement. The
+complete correctness review and original C46/C11/C13 predecessors remain here;
+this shared report does not mark either task complete.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0edc7-9d18-7b7c-9ee2-979a5c295996

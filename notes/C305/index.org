@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C305
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C299 independently reviewed global architecture migration plan
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fe74-7eee-77de-8d9a-904d1da56657
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+#+title: C305 — Centralize responsive screen policy and resolved geometry
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe74-7eed-76c3-bcd5-27ce35b33539
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
+performance and the routed area contexts before editing. This card implements
+only its named step. Update documentation/context maps, plan status and related
+card evidence in the same commit as each change. Preserve all existing bug and
+feature gates; record unrelated discoveries on their own cards.
+
+Predecessor: [[file:../C304/index.org][safe orchestration extraction]] is complete.
+Implement the user-requested single screen-adaptation owner. Use the existing
+FrameLayout as the geometry foundation; features supply typed display requests,
+content fields and minimum/preferred space, and consume resolved LayoutSnapshot
+rectangles and semantic presentation choices. Read the
+[[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs and user configuration study]]. This changes policy ownership after the move-only phase,
+while preserving today's visible behavior and distinct thresholds.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe74-7eec-7b35-8221-980299fa9369
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Allowed paths: frame/window layout and extracted chrome, tui orchestration,
+search_ui, file/command/theme/mark picker policy consumers, source_view and file_info
+geometry adapters, existing affected tests, README when behavior descriptions
+need clarification, routed drawing/navigation/source/file-info/measurement docs,
+C299 migration status and this card. Gate: responsive placement/reservation/detail
+choices have one frame policy owner; input/draw consume the same presented layout;
+local clipping/wrapping uses allocated dimensions; existing thresholds, focus,
+origin restoration, full-frame consistency and warm cost remain equivalent.
+C105 owns its xref-specific fix/acceptance; coordinate the common seam without
+duplicating that fix. C256 owns new vertical placement/binding/side choice, C255
+completion semantics. No new split commands, display rules or threshold changes
+are silently introduced here. Output cadence remains shared scheduling policy.
+
+Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
+with warnings denied before every commit; c validation passes for card/lane changes.
+Retain a release control before input/draw/render/cache/worker edits and follow
+the measurement context's interleaved comparison, A/A null, output parity,
+allocation and source-scroll/picker receipts as applicable. UI-visible changes
+need real-terminal screen and opened screenshot checks at desktop/phone widths;
+responsive changes also exercise tiny geometry. Keep complete-frame replay and
+input-order evidence. Existing harness limitations are recorded prerequisites,
+not passing checks. No speedup follows from a module move alone.
+
+* TODO Responsive decision inventory
+:PROPERTIES:
+:ID: org:01a0fe74-7eeb-7fc8-b669-9950277ee9c2
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Classify arrangement, reservations, chrome suppression, semantic detail and
+local clipping/wrapping. Record exact existing thresholds and all consumers,
+including full-frame panels, tiny body minima and candidate capacity.
+
+* TODO Resolved frame policy
+:PROPERTIES:
+:ID: org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Implement one explicit ResponsivePolicy/LayoutSnapshot owner and migrate
+existing scattered policy consumers in small commits. Preserve separate purpose
+thresholds; no universal phone breakpoint. Retain panel query/selection/preview
+and captured origin through resize. Migrate draw and hit routing together.
+
+* TODO Responsive integration evidence
+:PROPERTIES:
+:ID: org:01a0fe76-6d41-74ac-8461-3bb25d2bd73d
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Verify hidden/visible companion, both focus targets, picker families, searches,
+xref/shared seam and full-frame panels at desktop/phone/tiny sizes. Exercise
+resize while content/preview work is pending; check no overlap, echo policy,
+hit rectangles, restored hidden state, allocation and retained frame/picker cost.

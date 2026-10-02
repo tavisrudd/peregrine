@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C306
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C299 independently reviewed global architecture migration plan
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fe74-800f-75f8-87f3-85fb0a3dd707
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+#+title: C306 — Separate buffer and window state owners
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe74-800f-73c7-b4f5-3192eb1883a3
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
+performance and the routed area contexts before editing. This card implements
+only its named step. Update documentation/context maps, plan status and related
+card evidence in the same commit as each change. Preserve all existing bug and
+feature gates; record unrelated discoveries on their own cards.
+
+Predecessor: [[file:../C304/index.org][safe orchestration extraction]] is complete.
+Realize the reviewed session/buffer/window identity and state-ownership foundation.
+Resource, BufferId, FrameId/WindowRef and source revision are distinct. Buffer
+owns source/mode/folds/local marks/facts and bounded retained interpretations;
+window owns point/goal/viewport/zoom/search/history/presentation. This is the
+owner-changing phase; safe extractions must be verified before it starts.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe74-800e-7885-8434-7be39d07b7a3
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Allowed paths: extracted App/document view, source_view, navigation/buffer,
+frame/window and new shared domain identity/state modules, mode interfaces only
+as needed for existing mode ownership, preview adapters/marks/generated buffers,
+CLI adapter signatures, focused existing/new tests, routed area docs/README,
+window/renderer plan status, C299 migration status and this card.
+Gate: one authoritative owner per state field, distinct generational handles,
+shared source/facts with independent window state, and preserved single-window
+UX/lifetimes. Two-window and indirect-buffer fixtures prove sharing/independent
+fold state without adding live split/cursor commands. Keep current final-buffer
+kill exit. No query types, frontend protocol or new worker/preview/publication
+system is introduced. C296 remains the canonical generic preparation/publication
+owner; this card supplies identities, live state APIs and preservation contracts.
+
+Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
+with warnings denied before every commit; c validation passes for card/lane changes.
+Retain a release control before input/draw/render/cache/worker edits and follow
+the measurement context's interleaved comparison, A/A null, output parity,
+allocation and source-scroll/picker receipts as applicable. UI-visible changes
+need real-terminal screen and opened screenshot checks at desktop/phone widths;
+responsive changes also exercise tiny geometry. Keep complete-frame replay and
+input-order evidence. Existing harness limitations are recorded prerequisites,
+not passing checks. No speedup follows from a module move alone.
+
+* TODO Identity and ownership ledger
+:PROPERTIES:
+:ID: org:01a0fe74-800d-76d4-8ace-aa551fc0bc36
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Write a field-by-field current-to-target ledger and transfer invariants from
+C299 evidence. Introduce generational handles/store without losing current path
+lookup/history semantics; stale close/reopen handles never alias new buffers.
+
+* TODO Buffer and window state separation
+:PROPERTIES:
+:ID: org:01a0fe76-6d47-731c-b24e-f68ca537b94b
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Move one coherent state group per commit, removing duplicate authoritative
+fields. Preserve all return routes, fold/zoom distinctions, window-local history
+and buffer remembered active defaults, companions, frame echo/minibuffer and marks.
+
+* TODO Lifecycle and shared-view evidence
+:PROPERTIES:
+:ID: org:01a0fe76-6d47-737d-81ab-5d11b07a7ea1
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Verify kill/bury/evict, retained modes and fundamental toggle, generated refresh,
+preview accept/cancel, alternate interpretation reuse, stale activation rejection
+and disposal of both interpretations on kill/eviction. Fixtures for multiple
+windows and indirect buffers exercise identities without new UI commands.

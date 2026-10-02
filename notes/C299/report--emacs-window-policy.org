@@ -1,0 +1,130 @@
+#+title: Emacs display and window policy study
+#+date: 2026-10-02
+
+* Sources and limits
+:PROPERTIES:
+:ID: org:01a0fe70-b968-7bc7-908f-2a790a23f4fe
+:ADDED: [2026-10-02 Fri 14:06]
+:END:
+
+The user requested this study and supplied
+[[file-rev:c921009:/home/tavis/.emacs.d/lisp/dss-buffer-and-window-handling.el][dss-buffer-and-window-handling.el]].
+The reviewed .emacs.d revision is =c9210092763ef4ff2683252e612f78b94b6c8919=;
+the file is clean at that revision, with SHA-256
+=a0f8c628c1a73072655e1dcfff456895a78606791b8d57ef54b9c3683f5dd2ea=.
+This is external reference code, not part of the org-view runtime. This report
+records relevant observations so a fresh session can understand the reasoning
+without requiring the user's configuration to remain available.
+
+Also inspected installed Emacs 31.1 window.el source, located beside the library
+reported by a clean batch Emacs. The GNU manual is the canonical reference for
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Choosing-Window.html][window choice]],
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-Display-Action-Functions.html][display actions]],
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-Display-Action-Alists.html][action parameters]],
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Window-Hooks.html][window change hooks]] and
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Window-Sizes.html][window dimensions]].
+Manual search excerpts were available; direct page fetches timed out, so detailed
+precedence and split observations below were checked against installed source.
+No user Emacs functions were executed or modified.
+
+* Emacs mechanisms
+:PROPERTIES:
+:ID: org:01a0fe70-b967-79a0-a184-41a92412eafb
+:ADDED: [2026-10-02 Fri 14:06]
+:END:
+
+Emacs display-buffer takes a buffer and a display action and chooses a window
+without itself selecting it. Rules and action parameters guide reuse, previous
+window, same-window, side-window, split or frame strategies. Installed source
+combines overriding action, display-buffer-alist, the caller action, base action
+and fallback action in that order, then tries the combined action functions
+until one returns a window. This separates displaying from selecting and keeps
+fallback precedence explicit. See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Choosing-Window.html][Choosing a Window]].
+
+Action parameters express constraints such as side/slot, requested size,
+reuse scope and inhibition of same-window or frame switching. This is a useful
+boundary: callers ask for intent; reusable mechanisms enforce window topology
+and available geometry. It is not a requirement to copy Emacs's full action
+alist precedence or expose arbitrary Lisp callbacks in org-view.
+See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-Display-Action-Alists.html][Display Action Alists]].
+
+Installed split-window-sensibly uses preferred direction, named height/width
+thresholds and window-splittable-p, trying alternate directions and a special
+single-window fallback. Window resize mechanisms enforce constraints on the
+window tree. Emacs may stack automatically where org-view currently must show
+only the focused pane; reuse the policy/mechanism separation, not its policy.
+See [[https://www.gnu.org/software/emacs/manual/html_node/elisp/Resizing-Windows.html][Resizing Windows]].
+
+Emacs distinguishes total dimensions from body dimensions. Window change hooks
+observe assignment, size, selection and state changes during redisplay; local
+and frame-level observers have explicit scopes. org-view should publish a typed
+layout/state change to its owners once, rather than let every renderer reread
+terminal size and mutate layout during paint. See
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Window-Sizes.html][Window Sizes]] and
+[[https://www.gnu.org/software/emacs/manual/html_node/elisp/Window-Hooks.html][Window Hooks]].
+
+* User configuration observations
+:PROPERTIES:
+:ID: org:01a0fe70-b966-79db-b280-79e5900f10c9
+:ADDED: [2026-10-02 Fri 14:06]
+:END:
+
+The supplied file's display-buffer-alist entries put Helm, help, messages,
+backtrace, compile and customization buffers through shared side-window actions.
+Most request half-height; warnings request a smaller area, help assigns a slot,
+vterm requests reuse followed by bottom placement, and a Magit predicate uses
+mode and tmux context. Transient has an explicit bottom-side dedicated action.
+These rules express content category, reuse and placement separately from the
+buffer's rendering implementation. They do not form a single width-breakpoint
+engine, and not every function in the file is a layout rule.
+
+The helper dss/find-file-or-switch-window reuses a visible window on the selected
+frame, otherwise switches or loads the buffer. dss/rotate-windows transfers
+buffer assignments and window-start values. dss/frame-clone-other uses window
+state get/put; frame-send-buffer explicitly transfers buffer and point. This
+supports treating buffer identity, window view state, frame selection and display
+surface as different domains rather than one current-file controller.
+
+Side-window toggling saves buffers and window parameters, removes side windows
+and redisplays saved buffers later. Tracking updates on display and removes
+killed buffers. These are useful patterns for persistent layout intent, lifecycle
+cleanup and explicit visibility; this implementation does not promise complete
+point/viewport restoration and should not be copied as that contract. Several
+helper definitions are repeated, and the tracking section is explicitly marked
+for testing. Study the useful mechanism without importing duplication or hidden
+advice-driven mutation.
+
+Window dedication, find/reuse, side toggling, rotation, focus and kill behavior
+are separate commands. They are evidence for a policy vocabulary, not requests
+to implement all these operations now. Current org-view links still open in the
+current window, the tree remains a contents companion, and independent splits
+and new bindings retain their own decision/implementation gates.
+
+* Proposed org-view application
+:PROPERTIES:
+:ID: org:01a0fe70-b964-799e-9c6c-0c2279e20f21
+:ADDED: [2026-10-02 Fri 14:06]
+:END:
+
+Use typed DisplayRequest data for desired target, companion relationship,
+placement preference, allowed reuse and minimum usable body requirements.
+A shared display service resolves which existing window/group receives a
+request; the frame ResponsivePolicy then resolves arrangement and rectangles.
+Those are separate questions, with one canonical owner for each. Ordinary link
+requests select the current-window policy; completion placement preserves its
+captured command origin. Future configurable display rules may use command,
+mode/category or resource metadata without teaching each mode about the screen.
+
+The first responsive consolidation only collects today's decisions and preserves
+their thresholds. Features provide content fields and explicit preferences;
+LayoutSnapshot returns both geometry and semantic detail choices. Views wrap
+and clip within their assigned body rectangles. Hit testing uses the same last
+presented geometry. Pure policy tests exercise tiny, phone, desktop and resize
+transitions; terminal and retained measurements prove integration behavior.
+
+Configuration-driven rule composition, dedication, saved topology and multiple
+frame/window commands remain later work. Define precedence as data if/when they
+are added, avoid callbacks that mutate frame state during paint, and preserve
+source/window identity through redisplay. This is an inference and design
+proposal from the inspected mechanisms, not an assertion that Emacs guarantees
+org-view's complete-frame, zero-allocation or worker-cancellation requirements.

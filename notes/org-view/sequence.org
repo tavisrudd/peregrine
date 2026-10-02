@@ -11,7 +11,13 @@ Take the first card whose gate is met. =WAITING= cards keep their rank but
 cannot start until the stated decision or predecessor lands. Active work has its
 own status index and is outside this order.
 
-- [[file:notes/C296/index.org][C296]] — Mode-owned buffer preparation before C278 integration.
+- [[file:../C302/index.org][C302]] — Safe window chrome extraction; first architecture implementation step.
+- [[file:../C303/index.org][C303]] — Safe document-view extraction after C302.
+- [[file:../C304/index.org][C304]] — Safe input/preparation extraction after C303.
+- [[file:../C305/index.org][C305]] — One responsive frame policy after C304.
+- [[file:../C306/index.org][C306]] — Buffer/window state owners after C304.
+- [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
+- [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
 - [[file:notes/C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:notes/C80/index.org][C80]] — Silent link failures.
 - [[file:notes/C63/index.org][C63]] — Cancelled reload loses fold state.

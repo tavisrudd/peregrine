@@ -45,6 +45,11 @@ migration steps. Safe module moves are the first implementation phase of that
 plan; they do not limit the review to file organization or defer consideration
 of the target domain model, ownership, lifecycle and execution architecture.
 
+User direction: study Emacs window/display mechanisms and the supplied
+[[file-rev:c921009:/home/tavis/.emacs.d/lisp/dss-buffer-and-window-handling.el][buffer/window handling configuration]] as design input. The
+[[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][emacs window policy]] records the reviewed source, observations and
+proposed application. Do not assume the configuration requests new live features.
+
 User direction: screen-size adaptation has one explicit owner. Map every
 responsive decision and consolidate it in the frame layout policy; views,
 pickers and painters consume resolved geometry and capabilities. Preserve
@@ -116,10 +121,17 @@ and leave an executable next route. The report distinguishes current defects,
 architectural risks and future requirements; it does not declare unrelated
 implementations complete.
 
-* TODO Documentation and card baseline
+* DONE Documentation and card baseline
 :PROPERTIES:
 :ID: org:01a0fe52-5771-74f7-83a4-11aceed5d0c7
 :ADDED: [2026-10-02 Fri 13:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Read the linked architectural work inventory and the complete contracts and
@@ -149,10 +161,20 @@ change updates its documentation, context map, card contract and task evidence
 in the same commit. Recheck related cards and dependencies when scope changes.
 Each migration card includes this synchronization in its acceptance gate.
 
-* TODO Current architecture and execution paths
+Initial result: [[id:org:01a0fe70-3941-7ecf-8ae1-11b972917958][card dispositions]] preserves every open task and
+branch approval/integration distinctions.
+
+* DONE Current architecture and execution paths
 :PROPERTIES:
 :ID: org:01a0fe50-208a-711a-b793-af7ca71d8eaa
 :ADDED: [2026-10-02 Fri 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Record the reviewed main revision and the relevant branch revisions. Locate
@@ -185,10 +207,20 @@ ownership and event/effect movement. Name the thread and blocking/cancellation
 boundary at each stage. Cite concrete code and tests; inspect errors, stale
 results and cancellation as well as success paths.
 
-* TODO Coupling and ownership findings
+Result: [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][current architecture]] maps current owners, calls, data/event
+flows, cancellation and responsive decisions against concrete source/tests.
+
+* DONE Coupling and ownership findings
 :PROPERTIES:
 :ID: org:01a0fe50-2089-790d-ac97-7144c401fd39
 :ADDED: [2026-10-02 Fri 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Audit App fields and methods, run_core and tui.rs imports and dispatch, Navigation,
@@ -211,10 +243,20 @@ source-origin runs from visible-cell cursor mapping, and cancel signalling from
 cooperative interruption of CPU work. Expose duplicate mechanisms rather than
 adding a second provider, preview controller, worker system or publication path.
 
-* TODO Desired-state maps and glossary
+Result: [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][current architecture]] records ownership fusion, whole-view
+publication, dependency inversion and remaining state/cancellation risks.
+
+* DONE Desired-state maps and glossary
 :PROPERTIES:
 :ID: org:01a0fe5e-1ec6-7ed9-9b4f-127a8d735f4d
 :ADDED: [2026-10-02 Fri 13:46]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Map the desired architecture as a coherent whole, alongside the current-state
@@ -244,10 +286,20 @@ model, then reconcile their definitions and ownership with every migration step.
 The artifacts must let a fresh reader explain both the destination and the path
 from current main without relying on this conversation.
 
-* TODO Target model and migration plan
+Result: [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][target architecture]] defines desired-state diagrams,
+lifecycles, revision contracts and the ubiquitous-language glossary.
+
+* DONE Target model and migration plan
 :PROPERTIES:
 :ID: org:01a0fe50-2088-7761-b9b0-ac091c7c6059
 :ADDED: [2026-10-02 Fri 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Use the desired-state maps and glossary to establish the target architecture
@@ -291,10 +343,20 @@ source landing, stale results, cancellation, preview origins, failure and cleanu
 Include performance hypotheses and retained comparison/allocation/UI gates for
 implementation cards. No runtime performance gain is inferred from module moves.
 
-* TODO Card ownership and sequencing
+Result: [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] separates mechanical extraction, responsive
+policy consolidation, domain owners, publication and branch integration.
+
+* DONE Card ownership and sequencing
 :PROPERTIES:
 :ID: org:01a0fe50-2087-7dbf-ab39-55781f2ddb1f
 :ADDED: [2026-10-02 Fri 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Review all open cards for architectural dependencies and overlap, expanding beyond
@@ -326,10 +388,20 @@ Read C188 and the frontend extension task alongside those requirements. Keep
 future architecture distinct from features required in the first migration.
 Do not merge or rewrite implementation branches as part of administrative disposition.
 
-* TODO Independent review and plan publication
+Result: [[id:org:01a0fe70-3941-7ecf-8ae1-11b972917958][card dispositions]] accounts for canonical owners,
+original task gates, aliases, branch receipts and preserved future requirements.
+
+* DONE Independent review and plan publication
 :PROPERTIES:
 :ID: org:01a0fe50-2086-7713-8064-97fc1056b677
 :ADDED: [2026-10-02 Fri 13:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 14:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Obtain independent review of factual baseline/card corrections early, so cleanup
@@ -347,3 +419,26 @@ agreed plan from current code. Run card, link, docs and required repository chec
 commit the review and administrative changes, and publish the dependency order and
 next route. Stop at a product decision that cannot be resolved from existing user
 direction; state its concrete alternatives and consequences.
+
+Result: [[id:org:01a0fe74-36fe-7a89-8751-05bca6fb9ca7][independent review]] verified the global findings, desired-state
+maps/glossary, original requirement preservation and allocated dependencies.
+Substantive findings were resolved before contract publication: frontend approval
+provenance, the buffer/window predecessor, retained mode-toggle runtime and
+follow-run preview acceptance. The glossary distinguishes resource/candidate
+providers and saved marks/rebasable markers.
+
+The first implementation route is [[file:../C302/index.org][safe window chrome extraction]].
+[[file:../C303/index.org][Document-view extraction]] and [[file:../C304/index.org][input/preparation extraction]] follow with
+owners and behavior intact. [[file:../C305/index.org][Responsive policy]] and [[file:../C306/index.org][buffer/window ownership]]
+follow separately; [[file:../C296/index.org][mode publication]] depends on C306 and
+[[file:../C307/index.org][full source/cell positions]] depends on both. No runtime changes or branch
+integration were performed by this review. Existing open implementation cards
+retain their own gates and original task evidence.
+
+Validation: c lane/card checks and live open-card disposition coverage pass.
+Review/new-card file links and pinned revisions resolve. Formatting, guarded
+workspace tests and guarded all-targets clippy pass with warnings denied; logs
+are =/home/tavis/.cache/org-view/c299-publication-test.log= and
+=/home/tavis/.cache/org-view/c299-publication-clippy.log=. Runtime sources are
+unchanged, so this review claims no runtime performance improvement or newly
+verified implementation/UI behavior. Implementation cards retain those gates.

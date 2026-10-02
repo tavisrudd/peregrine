@@ -1,0 +1,456 @@
+#+title: Current architecture evidence
+#+date: 2026-10-02
+
+* Review baseline
+:PROPERTIES:
+:ID: org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+This audit inspected main at =ed9cda192187baca7f44e33921be4c08e8c857aa=.
+It read the standing architecture and performance requirements, area contexts,
+and implementation code. No runtime code or tests changed. Named tests below
+are inspected existing regressions, not a claim that this audit ran them.
+The target ownership column is a review proposal constrained by accepted user
+decisions; it does not describe current implementation.
+
+Native query adaptation and remote frontend resources are not present in the
+main source module inventory. Their unmerged implementation evidence and
+integration reviews belong to [[file:../C278/index.org][query adaptation]] and
+[[file:../C252/index.org][frontend integration]]. Main already supports local files,
+historical file content, stdin and generated special buffers. These existing
+paths are evidence for the foundation those proposals must consume.
+
+* Current ownership
+:PROPERTIES:
+:ID: org:01a0fe6b-b368-7c34-9d00-5b3541eaba90
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+The name App is misleading as a global architecture description. It is the
+document view aggregate; it is not the process/session root. The actual
+coordination root is the stack of locals in
+[[file-rev:ed9cda1:src/tui.rs][run_core]], plus
+[[file-rev:ed9cda1:src/tui/navigation.rs][Navigation]]. Navigation retains an App
+placeholder when a SourceView is active. Both concrete views combine buffer,
+window and presentation concerns, and Navigation moves those concrete values
+between active, buried and preview ownership.
+
+| Object or state              | Current owner and identity                        | Proposed destination                    |
+|------------------------------+---------------------------------------------------+-----------------------------------------|
+| Session coordination         | run_core locals; no aggregate Session type        | Session with explicit service ownership |
+| Frame focus                  | window::Frame with FrameId and WindowId           | Frame                                   |
+| Geometry and screen size     | run_core ScreenSize; FrameLayout values           | Frame geometry                          |
+| Active document              | Navigation.app, document-view App                 | Buffer plus Window state                |
+| Active source                | Navigation.source_view, optional SourceView       | Buffer plus Window state                |
+| Retained buffers             | BufferList; path/revision BufferKey               | Buffer store with distinct BufferId     |
+| Alternate mode views         | Navigation.mode_views, another BufferList         | Explicit mode runtime lifecycle         |
+| Text and projection          | App Arc<str>; SourceView Arc<Vec<u8>>             | Resource snapshot and mode runtime      |
+| Mode descriptor              | static MajorMode with inherited trait slots       | Shared immutable descriptor             |
+| Folds                        | App.folded or SourceView.folded                   | Buffer fold state                       |
+| Point and display column     | App.cursor/point_column or SourceView equivalents | Window live source point                |
+| Viewport and narrowing       | App.top/narrowed_to or SourceView.top/zoom        | Window                                  |
+| Local marks                  | Concrete views                                    | Buffer marks, with explicit positions   |
+| History and global marks     | Navigation.file_history/global_marks              | Window history and Session marks        |
+| Search and preview movement  | App.mode or SourceView.mode; Preview origin       | Window interaction and preview session  |
+| Header/modeline/pulse        | Concrete views and run_core echo locals           | Window and Frame presentation           |
+| Render arenas and row cache  | App.renderer/view/full_view; SourceView caches    | Window presentation cache               |
+| Worker channels and epochs   | Views, Navigation, preview and run_core locals    | Owning runtime/service                  |
+| Minibuffer and overlays      | run_core Overlay; picker-specific controllers     | Frame minibuffer/completion session     |
+| Keymaps, logs and recent use | run_core Keymap/MessageLog/recent_files           | Session services                        |
+| Terminal publication         | run_core ScreenPresenter                          | Frame presenter                         |
+
+Concrete declarations are in
+[[file-rev:ed9cda1:src/tui.rs][App]],
+[[file-rev:ed9cda1:src/tui/source_view.rs][SourceView]],
+[[file-rev:ed9cda1:src/tui/navigation.rs][Navigation, DocumentBuffer and BufferList]],
+[[file-rev:ed9cda1:src/tui/window.rs][Frame and FrameLayout]] and
+[[file-rev:ed9cda1:src/tui/preview.rs][Preview]]. The fold/zoom distinction is an
+accepted constraint, even though current retention moves both together inside
+view values. Indirect buffers and multiple contents windows require separate
+identities; path/revision alone cannot distinguish their state.
+
+The current companion is a shared controller in
+[[file-rev:ed9cda1:src/tui/outline_tree.rs][Companion]], consumed through
+[[file-rev:ed9cda1:src/tui/window.rs][CompanionView and synchronize_companion]].
+Frame owns selection independently of the shown buffer. Layout chooses side by
+side or focused-only geometry. This is useful existing ownership to preserve;
+a new session abstraction must not introduce another tree controller.
+
+* Dependency direction
+:PROPERTIES:
+:ID: org:01a0fe6b-b366-70c0-bdf1-ef1472ecfc9b
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/main.rs][main]] delegates to
+[[file-rev:ed9cda1:src/cli.rs][cli::run]]. CLI selects a mode, chooses print or TUI,
+and invokes shared document/renderer entry points. The document capability
+projects Org and Markdown to the shared outline representation; source modes
+use source bytes, syntax workers and symbol outlines.
+
+#+begin_example
+main -> CLI -> mode loader -> document projection -> renderer -> print
+           \-> TUI run_core
+                |-> Navigation -> App / SourceView
+                |-> Overlay -> picker -> Preview -> Navigation
+                |-> Keymap -> Command -> view/session dispatch
+                |-> Canvas -> ScreenPresenter -> terminal
+                \-> workers -> result channels -> UI-owned adoption
+#+end_example
+
+[[file-rev:ed9cda1:src/mode.rs][MajorMode]] is already a static descriptor, with
+parent inheritance and small optional Document, Elements, Symbols, Definitions,
+Highlight, RowProjection and Special capability slots. It does not own mutable
+per-buffer runtime. Its Document trait prepares text; generated buffers also
+use Special/Generator and SessionData. This is an existing capability foundation,
+not a reason to invent a replacement mode registry in each feature.
+
+The dependency boundary is still inverted in places:
+[[file-rev:ed9cda1:src/mode.rs][mode.rs]] imports TUI faces and keymap types;
+[[file-rev:ed9cda1:src/render.rs][render.rs]] uses TUI faces; navigation/loading
+construct document App values. These facts do not prove a user-visible bug, but
+they constrain print, frontend and headless query reuse. Later interface work
+should separate domain command/face identifiers from terminal implementation
+without moving those types during the initial module-only phase.
+
+* Loading and print paths
+:PROPERTIES:
+:ID: org:01a0fe6b-b365-7fe7-a289-a535656b651e
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/cli.rs][cli::run]] resolves stdin/file/directory input,
+loads faces, selects output style, resolves jump/search targets and dispatches
+according to the selected mode's document capability. Source print sanitizes
+bytes and emits raw bytes, symbol trees/zoom ranges, or bat pretty output.
+Document print creates OutlineDocument and calls the renderer or shared tree/
+zoom helpers. BrokenPipe is handled as normal downstream closure on source
+output paths. CLI remains allowed synchronous output work; this does not
+authorize filesystem or parsing work in an interactive input turn.
+
+[[file-rev:ed9cda1:src/document.rs][OutlineDocument and Projection]] preserve
+projected text, mode and literal spans. Literals share Arc-backed spans across
+sections, with a base offset. Projection line correspondence and literal spans
+are not the complete future source-origin map: a generated or query projection
+may refer to several resources, and visible cells still need Unicode/affinity
+mapping. Existing row source_lines and source_first_lines in
+[[file-rev:ed9cda1:src/render.rs][RenderOutput]] are a separate display mapping.
+
+Interactive document startup currently builds a first App synchronously in
+[[file-rev:ed9cda1:src/tui.rs][run_core]], then sends larger staged App values from
+a named worker when needed. Source startup uses
+[[file-rev:ed9cda1:src/tui/async_open.rs][prepare_initial_source]] and a pending
+job; run_core queues typeahead until it can replay in order. Extra CLI files use
+[[file-rev:ed9cda1:src/tui/navigation.rs][StartupBuffers]], one loader at a time,
+with reserved argument-order entries. The target must retain these observable
+staging and input-order semantics while making ownership explicit.
+
+* Input and frame publication
+:PROPERTIES:
+:ID: org:01a0fe6b-b364-79e6-af23-dbe590542f70
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/tui.rs][run_core]] normalizes terminal events, updates
+ScreenSize before dispatch, resolves focused major/minor/overlay keymaps,
+dispatches commands, polls jobs and notices, paces scroll bursts, draws windows
+and overlays, then asks the presenter to commit. It explicitly knows each
+overlay kind and several document/source alternatives. Named commands are data
+in [[file-rev:ed9cda1:src/tui/keymap.rs][Command and Keymap]], but generic
+capability adapters do not yet absorb all concrete view dispatch.
+
+#+begin_example
+terminal event / SIGWINCH / worker wake
+  -> normalize + deferred/typeahead order
+  -> Frame focus + layered Keymap -> named Command
+  -> Navigation / view / overlay mutation or worker request
+  -> poll + adopt ready results on UI thread
+  -> frame readiness hold + pacing
+  -> draw complete Canvas -> ScreenPresenter -> synchronized terminal update
+#+end_example
+
+[[file-rev:ed9cda1:src/tui/buffer.rs][StyledRows and hold_for_styling]] provide
+shared readiness gating. [[file-rev:ed9cda1:src/tui.rs][hold_window_frame]] keeps
+the prior complete frame while newly visible rows are not styled, with the
+established bounded hold policy. This differs from publishing half of a frame.
+[[file-rev:ed9cda1:src/tui/presenter.rs][ScreenPresenter::present]] diffs canvas
+cells through ov_render::FrameComposer and advances terminal state only after
+a successful whole write. TerminalGuard restores terminal state on exit;
+external handoff/resume invalidates the presenter's known terminal image.
+
+Existing inspected regressions include
+[[file-rev:ed9cda1:src/tui.rs][release_and_modifier_events_are_dropped_before_dispatch]],
+[[file-rev:ed9cda1:src/tui.rs][focus_change_cancels_prefix_and_both_which_key_states]],
+[[file-rev:ed9cda1:src/tui/source_view/scroll_harness.rs][source scroll harness]],
+[[file-rev:ed9cda1:src/tui/resize_events.rs][resize event ordering tests]] and
+[[file-rev:ed9cda1:src/tui/alloc_regression.rs][allocation regressions]].
+
+* Preparation and adoption
+:PROPERTIES:
+:ID: org:01a0fe6b-b363-7c87-b369-548e117ab3c5
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+Document preparation constructs whole replacement views:
+[[file-rev:ed9cda1:src/tui.rs][spawn_view_update]] snapshots source, literals,
+mode, path, dimensions, folds and presentation flags; the worker constructs an
+App and sends it through a channel. [[file-rev:ed9cda1:src/tui.rs][adopt_stage]]
+then reconciles current point, search origins, folds, drawer visibility,
+narrowing, companion and presentation state into the result. The loop checks
+geometry/theme and may start another reflow. This is a distributed publication
+protocol whose validity cannot be reduced to one theme generation.
+
+Source preparation has separate protocols in
+[[file-rev:ed9cda1:src/tui/source_view.rs][SourceView]]: outline jobs, literal
+projection jobs, syntax demand, result channels, highlight epochs and theme
+checks. poll drains a bounded number of highlighting results. Old highlight
+epochs are discarded; projection requests replace prior jobs when geometry
+changes. Failed highlighting can install plain rows and record an error rather
+than leaving a forever-pending viewport. Existing
+[[file-rev:ed9cda1:src/tui/source_view.rs][large_wrapped_resize_adopts_only_the_latest_projection]]
+is a preservation scenario for a later generic publication boundary.
+
+#+begin_example
+UI owner snapshots preparation inputs -> worker-owned preparation
+  -> immutable-by-transfer result/channel
+  -> UI verifies applicable state -> reconcile live interaction -> install
+                                  \-> obsolete/error: discard or report
+#+end_example
+
+The word immutable here means the worker does not alias and mutate UI state.
+The current result type may be a mutable App or SourceView transferred by value;
+main does not yet have a generic immutable PreparedBuffer publication type.
+The target should distinguish BufferId, content revision, mode-runtime epoch,
+request generation, geometry and style inputs, with validation performed by
+the owner that can prove applicability.
+
+* Preview lifecycle
+:PROPERTIES:
+:ID: org:01a0fe6b-b362-7c12-8c0b-0431b823eef0
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/tui/preview.rs][Preview]] already owns origin preservation,
+selected/requested targets, pending/superseded candidates, bounded retained
+loads, readiness, pacing and acceptance. LatestWorker distinguishes Current and
+Stale successful results. A stale preview may be retained and shown under the
+explicit follow-run policy when selection advances; it is not blindly installed
+as the current selection. A blanket rule rejecting every stale successful
+result would alter established picker behavior.
+
+#+begin_example
+picker selection -> Preview request -> LatestWorker load
+  -> pending candidate -> fitted/styled/paced -> replace shown window
+  -> cancel: stop jobs + restore exact origin + release candidates
+  -> accept: stop jobs + restore origin + return chosen buffer to Navigation
+  -> current failure: error + cancel pending acceptance + allow retry
+#+end_example
+
+Preview installation uses
+[[file-rev:ed9cda1:src/tui/navigation.rs][PreviewedBuffer::split/join and Navigation::replace_window]].
+This explicitly splits and rejoins concrete view ownership; an App placeholder
+is part of that representation. A target generic publication service should
+reuse this controller and preserve origin/retention behavior, while replacing
+its concrete payload adapter later. It must not duplicate preview lifecycle.
+
+Inspected preservation tests include
+[[file-rev:ed9cda1:src/tui/navigation.rs][cancelling_the_mark_picker_restores_the_origin_window]],
+[[file-rev:ed9cda1:src/tui/navigation.rs][same_buffer_mark_preview_retains_companion_and_cancel_restores_position]]
+and [[file-rev:ed9cda1:src/tui/source_view.rs][cancelled_previews_restore_folds_and_zoom]].
+
+* Buffer and mode lifecycle
+:PROPERTIES:
+:ID: org:01a0fe6b-b35e-7e75-961c-df944f7ffb55
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/tui/navigation.rs][BufferList::bury]] pauses highlighting,
+retains view state and source parse checkpoints, removes duplicate keys and
+evicts the oldest retained buffer at the established bound. Returning checks
+loaded file modification time; immutable historical revisions skip mtime.
+This is not a general provider revision protocol and must not be reused as one
+for remote resources. Main uses path/revision keys, not independent source,
+buffer, indirect-buffer and window identities.
+
+[[file-rev:ed9cda1:src/tui/navigation.rs][toggle_fundamental_mode and exchange_mode]]
+reuse an alternate retained view where available; otherwise prepare the new
+major mode asynchronously. Generated special buffers reject an arbitrary mode
+change. Killing waits for a usable replacement where possible, forgets active
+and alternate-mode retained entries, removes history/buffer-list aliases and
+generation records, or releases the last buffer and exits. Saved global file
+marks can outlive a killed buffer and reopen a file lazily; they are not live
+BufferId references.
+
+Inspected evidence includes
+[[file-rev:ed9cda1:src/tui/navigation.rs][fundamental_toggle_restores_rust_and_releases_both_providers_on_kill]],
+[[file-rev:ed9cda1:src/tui/navigation.rs][killing_releases_a_source_buffer_but_burying_retains_it]],
+[[file-rev:ed9cda1:src/tui/navigation.rs][killing_does_not_reopen_a_killed_buffer_from_older_history]]
+and [[file-rev:ed9cda1:src/tui/navigation.rs][startup_reserved_order_survives_out_of_order_results_and_kills]].
+
+* Cancellation and failure boundaries
+:PROPERTIES:
+:ID: org:01a0fe6b-b35a-7152-b794-f11e34358aa0
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+[[file-rev:ed9cda1:src/tui/async_open.rs][WorkerJob]] owns a result channel and
+JobControl with cancellation, generation and deadline. Dropping its handle
+sets cancellation; WorkerPermit::check lets cooperative Rust work stop.
+WorkerPermit::run and run_command kill/reap subprocesses on cancellation or
+deadline. WorkerJob::poll reports a disconnected worker and an expired deadline.
+Thread-local CURRENT_JOB propagates an existing job's process controls down
+blocking helpers. This is reusable infrastructure, not a second domain owner.
+
+[[file-rev:ed9cda1:src/tui/async_open.rs][spawn_named]] instead starts a named
+detached thread without returning WorkerJob. Document staging and view-update
+paths use it. Dropping a document receiver prevents later publication, but does
+not itself interrupt Rust preparation already running. Sending checks receiver
+closure between stages, not within a renderer's CPU work. The distinction
+between publication rejection and cooperative interruption is therefore a
+concrete open gap, not merely terminology.
+
+Fatal-signal exit returns through run_core, dropping owned jobs and restoring
+the terminal; [[file-rev:ed9cda1:src/tui.rs][run_interactive]] performs child-group
+cleanup. Background panic/external notices are drained into MessageLog and
+echo; worker failures are handled at each owning poll site. A target must retain
+failure classification and cleanup rather than swallowing disconnected channels
+as successful completion.
+
+Existing tests in [[file-rev:ed9cda1:src/tui/async_open.rs][async_open tests]]
+include dropping_a_job_kills_and_reaps_its_child,
+a_cancelled_result_is_never_delivered,
+a_superseded_load_is_cancelled_at_its_next_check and
+a_request_superseded_while_running_is_shown_as_stale. They prove distinct
+mechanisms and do not prove that every renderer/parser loop polls cancellation.
+
+* Responsive policy evidence
+:PROPERTIES:
+:ID: org:01a0fe6c-8a2f-792a-b950-b0ae43f82ec2
+:ADDED: [2026-10-02 Fri 14:02]
+:END:
+
+The user's additional requirement is one clear owner for screen-size adaptation.
+Main already has a useful center in
+[[file-rev:ed9cda1:src/tui/window.rs][FrameLayout::with_tree, in_rect and companion_layout]]:
+one geometry calculation reserves frame echo/panel rows, resolves companion
+side-by-side versus focused-only layout and supplies rectangles used for mouse
+routing. companion_layout selects beside at 100 columns and eight available
+body rows, with bounded tree width. This established policy should be reused,
+not rediscovered by every view.
+
+However, callers still construct several geometry/policy interpretations:
+
+| Decision or calculation     | Inspected code evidence                                 | Classification                              |
+|-----------------------------+---------------------------------------------------------+---------------------------------------------|
+| Companion arrangement       | window::companion_layout/FrameLayout::with_tree         | Shared frame layout policy                  |
+| Body minimum and panel size | App::frame_layout and SourceView::frame_layout          | View requests plus policy in multiple sites |
+| Candidate geometry          | PanelRows::for_frame versus PanelRows::after_viewport   | Shared layout plus legacy inferred rows     |
+| Candidate allocation        | fixed_panel_rows, line_result_rows and picker rows      | Shared helper with distributed maxima       |
+| Definition picker geometry  | xref draw/input recompute height minus panel rows       | Independent geometry reconstruction         |
+| Command annotation density  | CommandPalette::draw width below 56 omits detail        | Distributed responsive content policy       |
+| File scope label density    | FilePicker::scope_label width below 64 chooses basename | Distributed responsive content policy       |
+| Tiny document fallback      | App::draw_leaf below five rows or twelve body columns   | View-local minimum/fallback choice          |
+| Frame pacing                | frame_interval width at most 60; paced_frame_interval   | Presentation pacing policy, already shared  |
+| Row clipping and wrapping   | current_line draw, source projection, canvas regions    | Local consumption of allocated rectangles   |
+
+[[file-rev:ed9cda1:src/tui/search_ui.rs][PanelRows::for_frame]] delegates to
+FrameLayout; after_viewport instead reconstructs prompt/modeline/results from
+a body start and viewport and ignores its height argument. Existing
+[[file-rev:ed9cda1:src/tui/xref.rs][xref input and draw]] independently use this
+formula. That is a concrete consolidation candidate, especially at tiny heights.
+The audit records an inconsistency risk; it does not claim a demonstrated
+out-of-bounds UI failure without a terminal reproduction.
+
+[[file-rev:ed9cda1:src/tui/file_picker.rs][FilePicker]],
+[[file-rev:ed9cda1:src/tui/command_palette.rs][CommandPalette]] and
+[[file-rev:ed9cda1:src/tui/theme_picker.rs][ThemePicker]] already share panel row
+helpers but select their own preferred maximum/result policy. Preferences can
+remain explicit requests. They should not become repeated arithmetic that
+reconstructs the frame's final geometry in input and draw paths.
+
+The target proposal is a Frame-owned ResponsivePolicy accepting screen size,
+focus, summoned companion state, panel requests and capability/preference data.
+It resolves window/panel/echo rectangles and semantic presentation choices once
+per relevant change. Command annotations and file scope components are supplied
+as data; consumers receive resolved choices rather than branching on global
+terminal width. Drawing, picking and hit testing consume the same result. The
+policy keeps existing thresholds explicit until a separate behavior decision
+changes them.
+
+There is no single semantic phone breakpoint in current code: 100 columns for
+companion placement, 64 for file scope, 56 for palette detail, and 60 for frame
+pacing express different purposes. Consolidation does not silently collapse
+them into one breakpoint. Frame pacing remains an explicit shared scheduling
+policy, potentially returned alongside layout policy; a narrow screen alone
+does not prove slow transport. Benchmark desktop/phone dimensions are workloads,
+not runtime layout policy. Unicode width, local clipping, current-line filling
+and source wrapping against a supplied rectangle remain correct local behavior;
+moving every width calculation to the frame would overcentralize rendering.
+
+The safe initial module phase can extract existing responsive helpers and chrome
+with exactly the same calls and thresholds. A later consolidation card replaces
+legacy geometry reconstruction and dispersed presentation choices with the
+resolved frame contract. It verifies desktop/phone/tiny heights, content and
+companion focus, active panels, resize during preview, input hit rectangles,
+frame pacing and full-frame consistency, without ownership changes mixed into
+the initial move.
+
+* Architectural risks
+:PROPERTIES:
+:ID: org:01a0fe6b-b357-7f75-b0bc-42928f654619
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+| Risk                            | Evidence                                         | Migration implication                                                                                    |
+|---------------------------------+--------------------------------------------------+----------------------------------------------------------------------------------------------------------|
+| Buffer/window ownership fusion  | App and SourceView fields                        | Separate after module moves; retain semantics                                                            |
+| Whole-view worker construction  | spawn_view_update and App::adopt_stage           | Prepared data/runtime boundary later                                                                     |
+| Split publication protocols     | Document stages versus SourceView epochs/jobs    | Canonical validity contract with adapters                                                                |
+| Session loop feature knowledge  | run_core Overlay and concrete-view dispatch      | Extract coordination first, domain effects next                                                          |
+| Domain depends on terminal UI   | mode/render imports of TUI faces/keymap          | Relocate identifiers in ownership phase                                                                  |
+| Path keys conflate identities   | BufferKey and alternate mode BufferList          | Typed resource/buffer/window identity later                                                              |
+| Cancellation stops publication  | Detached document staging without permit polling | Keep [[file:../C106/index.org][C106]]/[[file:../C291/index.org][C291]] CPU interruption responsibilities |
+| Incomplete source origin model  | Projection lines and RenderOutput row maps       | Preserve full source-position plan                                                                       |
+| Accidental behavior duplication | Two concrete adapters and many view alternatives | Reuse motion/header/preview/tree interfaces                                                              |
+
+These are risks and missing target capabilities, not assertions that every path
+currently fails. Known concrete regressions remain owned by their existing bug
+cards. [[file:../C296/index.org][C296]] can own runtime/publication foundation without absorbing cache
+optimization, source-cell cursor mapping, worker interruption or frontend
+transport. The independent review must verify the final dependency order.
+
+* Safe extraction candidates
+:PROPERTIES:
+:ID: org:01a0fe6b-b355-77eb-ac6d-a7e04d213edf
+:ADDED: [2026-10-02 Fri 14:01]
+:END:
+
+The first implementation phase should move existing definitions and impl blocks
+with unchanged receivers, fields, data representations, calls and execution
+order. Rust child modules can still implement App methods and use narrowly scoped
+parent visibility; new owner abstractions are unnecessary for extraction.
+
+| Candidate module                   | Existing cohesive symbols                                | Main preservation hazards                        |
+|------------------------------------+----------------------------------------------------------+--------------------------------------------------|
+| Window chrome and labels           | ModelineCache, PositionNotice, label/modeline helpers    | Unicode width, narrow terminals, source callers  |
+| Link resolution and historical I/O | FileLink, related_map, file_link_target, git helpers     | Working-tree fallback, revisions, permit context |
+| Document preparation and staging   | spawn_view_update, spawn_full_mark_view, stage helpers   | Channel lifetime, folds/search/geometry transfer |
+| Input bursts and replay            | PageRamp, WheelRamp, collect_scroll_burst, typeahead     | Exact event ordering, deferred event ownership   |
+| Session dispatch helpers           | finish_open, confirmation, visibility, generated helpers | Command order, overlay modes, source adapters    |
+| Document view implementation       | App impl groups: construction, adoption, drawing         | Private field access and module cycles           |
+
+Prefer the independent chrome/label group first. Link helpers have cross-module
+callers but are cohesive if moved together. Preparation/adoption and run_core
+dispatch extraction are later mechanical steps because their lifecycle coupling
+is harder to verify. Do not replace raw channels with a new job abstraction,
+change Buffer variants, add BufferId or move point during these cards.
+
+Each move updates context routes/module maps and card evidence in the same
+commit. Existing unit/behavior and allocation checks remain relevant. Retained
+control/candidate release comparisons, colored output parity, desktop/phone
+terminal checks and frame consistency checks apply where the moved code touches
+drawing/input/reflow/workers. Module organization itself supplies no measured
+runtime improvement. The known decorated-output harness requirement in
+[[file:../C294/index.org][benchmark output parity]] must be respected before
+using a receipt to claim decorated-renderer equivalence.

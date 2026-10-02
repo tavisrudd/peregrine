@@ -1,0 +1,94 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C307
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C299 independently reviewed global architecture migration plan
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0fe74-813f-7740-ba6f-d902509824d3
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+#+title: C307 — Complete source positions and visible cell mappings
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe74-813f-70e9-914f-dd1c722ea4ec
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
+performance and the routed area contexts before editing. This card implements
+only its named step. Update documentation/context maps, plan status and related
+card evidence in the same commit as each change. Preserve all existing bug and
+feature gates; record unrelated discoveries on their own cards.
+
+Predecessors: [[file:../C306/index.org][buffer/window owners]] and
+[[file:../C296/index.org][generic mode preparation/publication]] are complete.
+Own the full source-position and visible-row mapping requirements in the window
+plan. C296 multi-resource origin runs are prerequisite data, not a complete
+cursor model. Buffer source revision and UTF-8 byte/affinity identify position;
+window point/goal and revision-aware marks use source coordinates.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe74-813d-7dde-bcc7-1bf0acac76a5
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Allowed paths: shared source/origin/position types, document/projection and
+render output maps, source_view and window point/motion/hit adapters, marks/link/
+editor/preview/CLI position consumers, focused fixtures/property tests, routed
+render/drawing/source/navigation/file-info/measurement docs, window plan and this
+card. Gate: current visible mapping round-trips valid source coordinates through
+hidden/inserted/wrapped/wide text with explicit affinity and rebasing; stale maps
+never reinterpret presented cells. Persistent positions survive reflow, fold,
+zoom and content replacement according to explicit policy. CLI preparation
+remains headless. Character movement/cursor follows the proven map, with named
+commands/docs and real-terminal evidence; do not declare a cursor complete from
+line/source origins alone. Full window-plan position tests remain binding.
+
+Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
+with warnings denied before every commit; c validation passes for card/lane changes.
+Retain a release control before input/draw/render/cache/worker edits and follow
+the measurement context's interleaved comparison, A/A null, output parity,
+allocation and source-scroll/picker receipts as applicable. UI-visible changes
+need real-terminal screen and opened screenshot checks at desktop/phone widths;
+responsive changes also exercise tiny geometry. Keep complete-frame replay and
+input-order evidence. Existing harness limitations are recorded prerequisites,
+not passing checks. No speedup follows from a module move alone.
+
+* TODO Source identity and rebasing
+:PROPERTIES:
+:ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
+:ADDED: [2026-10-02 Fri 14:10]
+:END:
+
+Define resource/revision origins, BufferId source positions and UTF-8/affinity
+validation. Distinguish saved marks and rebasable markers; visual rows are hints.
+Specify includes, read-only reload rebasing, removed anchors and history fallbacks.
+
+* TODO Visible cell maps
+:PROPERTIES:
+:ID: org:01a0fe76-6d4b-738d-9e6d-3003350d9b6a
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Build bounded visible runs covering Org/Markdown/source/generated/includes,
+hidden markup, inserted sigils, wrapped tables, Babel frames, tabs, combining
+and grapheme/wide text. Verify cell/source round trips and old-map rejection.
+
+* TODO Persistent point and cursor
+:PROPERTIES:
+:ID: org:01a0fe76-6d4a-779f-be8f-3fe44de34993
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+Migrate point/goal/mark/link/editor/preview consumers to source identity,
+then add character motion only after mapping acceptance. Verify horizontal and
+vertical movement, source landing and desktop/phone cursor/frame/performance
+behavior; no live split-window operations are required.

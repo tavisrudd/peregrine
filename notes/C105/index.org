@@ -26,6 +26,11 @@ selection menus use frame-owned geometry. Route both xref consumers through
 the shared frame layout in src/tui/window.rs and src/tui/search_ui.rs. The
 historical PanelRows::for_frame spelling is not a required API.
 
+The global review assigns responsive decisions to
+[[file:../C305/index.org][one frame policy]]. This card retains the xref-specific draw/mouse consumer
+migration and its regression/terminal gate. Coordinate the common geometry seam;
+do not wait for the entire domain migration or duplicate the fix on both cards.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eea3-e260-7994-9fd1-c4b6f0ebd825

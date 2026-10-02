@@ -36,12 +36,30 @@ Existing constraints: [[file:../../performance.org][performance rules]] and the
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
 
-Current scope: this card and its research/design report, plus the design
-routing reference. No runtime code or protocol is implemented by this session.
-The card stays next until transport, object identities and lifecycle semantics
-have been reviewed. Stage-one implementation must serve multiple virtual
-buffers through the shared loading/navigation APIs. WASM and new command
-namespace registration have their own later gate.
+Current routing: branch =c252-frontend-spike= at =7d1d717= contains the
+protocol review at =92a16b3= and approval recorded with the implemented V1 slice
+at =7d1d717=. It lives in =/home/tavis/.cache/org-view/worktrees/c252-spike=.
+Inspect the complete branch card and receipts, not only this older main contract.
+Approved V1 choices are not reopened solely because the main card was stale.
+The isolated runtime is not integrated into current main. This card owns its
+adaptation/integration gate and the still-open c-controller and later extension
+work. Preserve branch records without copying DONE into unproved main integration.
+
+Predecessors: [[file:../C306/index.org][buffer/window owners]] and
+[[file:../C296/index.org][generic mode preparation/publication]]. Consume their shared identity,
+snapshot, effect and state-retention contracts. Controller resource registry,
+opaque revisions, connection epochs, bounded transport and disconnect behavior
+remain here. Window live point/viewport is distinct from buffer remembered state.
+Multiple virtual buffers are required; source/window identity must not be a path
+alias. WASM/injected namespaces retain a later gate and share
+[[file:../C49/index.org][the broader extension/registry design]].
+
+Allowed integration paths: src/tui/frontend.rs and its extracted shared domain/
+provider/worker modules, CLI/paths/mode/document/buffer/navigation/window/preview/
+command adapters directly required by the reviewed contract, focused tests and
+fixtures, README and routed context/plan docs. No runtime changes are made by
+this architectural review. Preserve required workspace, desktop/phone terminal,
+frame, allocation and retained current-main/candidate integration evidence.
 
 Implementation gate: two or more controller-served buffers retain independent
 state, links request resources over the duplex channel, controller commands
@@ -55,7 +73,11 @@ allocation and control/candidate performance evidence before landing.
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
 
-Review the alternatives and open choices in the design: inherited socket-pair
+Verify the previously reviewed V1 contract against the new shared main owners.
+The branch records approval with =7d1d717=; =92a16b3= is the earlier review.
+Reconcile combined-tree identity, disconnect, lifecycle and bounded transport
+against that approved contract instead of repeating the original choice request.
+The original alternatives were inherited socket-pair
 versus stdio, JSONL versus binary/length framing, content provider versus full
 filesystem capabilities, production frame/window/buffer identities, disconnect
 behavior and content-refresh position mapping. The report separates user
@@ -67,7 +89,8 @@ requirements from recommendations; the protocol examples are illustrative.
 :ADDED:    [2026-09-30 Wed 16:00]
 :END:
 
-After the review gate, implement stages 2–3 in the report. A controller serving
+After the shared foundation and integration review gates, adapt the existing
+reviewed branch slice to main rather than rebuilding it. A controller serving
 two buffers must demonstrate opens, history, folds, link resolution, revision
 refresh and cancellation before any dynamic commands are added.
 

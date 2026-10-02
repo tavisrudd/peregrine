@@ -1,0 +1,239 @@
+#+title: Architecture migration and acceptance plan
+#+date: 2026-10-02
+
+* Plan status
+:PROPERTIES:
+:ID: org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+This plan follows the global current-state audit, desired-state maps/glossary,
+open-task preservation matrix and Emacs/window-policy study. Interface names are
+proposed; accepted product semantics and existing bug gates remain constraints.
+There is no runtime change or branch integration in this review. Safe module
+moves come first, and their acceptance explicitly excludes owner/model changes.
+
+The implementation contracts below were allocated after independent review.
+Their linked cards carry the executable scope and acceptance gates. Each card
+starts from then-current main, records its baseline and keeps documentation,
+context routes, affected plans and related card contracts true in the same commit.
+Each task is a small separately reviewed and committed change.
+
+* Dependency order
+:PROPERTIES:
+:ID: org:01a0fe72-6b16-7f7e-b943-c10937703885
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+#+begin_example
+[[file:../C299/index.org][C299]] reviewed architecture + early doc/card synchronization
+  -> window chrome extraction
+  -> document-view method extraction
+  -> input/preparation orchestration extraction
+       +-> responsive policy consolidation -> existing [[file:../C105/index.org][C105]]/[[file:../C256/index.org][C256]]/[[file:../C255/index.org][C255]] consumers
+       +-> buffer/window owner separation -> [[file:../C296/index.org][C296]] mode runtime/publication
+                                             +-> [[file:../C278/index.org][C278]] query adaptation/integration
+                                             +-> [[file:../C252/index.org][C252]] frontend integration
+                                             +-> full source-position/cell maps
+
+[[file:../C218/index.org][C218]] -> [[file:../C219/index.org][C219]] source facts/cache separation
+[[file:../C59/index.org][C59]] -> typed document/style consumers; [[file:../C197/index.org][C197]] semantic syntax faces (review gate)
+[[file:../C222/index.org][C222]] -> [[file:../C223/index.org][C223]] -> [[file:../C237/index.org][C237]] incremental reflow/splicing (existing gates preserved)
+[[file:../C106/index.org][C106]] / [[file:../C291/index.org][C291]] cooperative CPU cancellation remain distinct owners
+[[file:../C11/index.org][C11]] + [[file:../C13/index.org][C13]] ([[file:../C46/index.org][C46]] already complete) -> [[file:../C49/index.org][C49]] later full correctness/future design review
+#+end_example
+
+Arrows state real interface/predecessor gates; existing unrelated bug fixes do
+not wait for the whole migration. Mode runtime cannot be isolated by moving
+functions alone. [[file:../C296/index.org][C296]] is the canonical prepared-content/publication owner;
+[[file:../C306/index.org][C306]] supplies the buffer/window identity and live-state foundation, not a second
+publication path. The responsive seam is frame-owned and can land independently
+of the broader owner migration once its mechanical extractions are verified.
+
+* Safe module phase
+:PROPERTIES:
+:ID: org:01a0fe72-6b15-7ffe-acf0-fcf4e94b1d11
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+Window chrome extraction moves ModelineCache, PositionNotice and cohesive label/
+header helpers from tui.rs into small modules with unchanged callers and data.
+Keep App and SourceView as the state owners. Preserve Unicode width, tiny-screen
+behavior, source/document modelines and current thresholds. This is the first
+implementation route because it exposes a cohesive, lower-risk boundary.
+
+Document-view extraction moves existing App definitions and implementation groups
+for construction, projection/adoption, drawing and search into child modules.
+App retains every field and receiver; Navigation/Preview keep their existing
+concrete adapters. Establish the module map, keep visibility narrow and preserve
+method names and invocation order. Split large groups into sequential commits.
+Do not introduce BufferId, WindowState, a capability redesign or a new worker
+protocol in this phase.
+
+Input/preparation extraction moves coherent existing typeahead/burst/replay,
+loading/staging and session-dispatch helpers into modules. Retain run_core as
+orchestrator with the same phase order and helper signatures. Keep channels,
+whole-App worker payloads, holds, pacing and error propagation unchanged.
+Do not replace spawn_named with WorkerJob, fix a separate bug, or consolidate
+responsive thresholds during this move. Those semantic changes have their own
+cards. Preserve resize deferred-event ordering and visibility-command stage waits.
+
+Retain control before edits to any rendering, input, cache or worker path. Each
+move runs repository checks, scoped behavior/allocation regressions and required
+control/candidate release comparison. UI-visible consequences need real terminal
+screen/screenshot checks at desktop/phone widths. Evidence must distinguish
+byte/output parity, frame replay and measured cost. [[file:../C294/index.org][C294]]'s pretty-output flag and
+[[file:../C84/index.org][C84]]'s historical retain limits remain visible; fix a missing harness prerequisite
+on its owner card rather than treating invalid parity as passing. Module movement
+has no claimed runtime speedup, and compiler/layout noise is interpreted per the
+standing measurement rules.
+
+* Responsive policy consolidation
+:PROPERTIES:
+:ID: org:01a0fe72-6b15-71f8-ad63-366b9429e1a3
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+After safe moves, create one Frame-owned ResponsivePolicy and resolved
+LayoutSnapshot contract, adapting existing FrameLayout rather than duplicating
+it. Inventory the current companion, panel capacity, chrome suppression, annotation,
+file-scope and tiny-height decisions. Preserve their separate named thresholds.
+Eliminate geometry reconstruction from input/draw consumers; local text wrapping,
+clipping and Unicode measurement remain renderer responsibilities.
+
+[[file:../C105/index.org][C105]] owns xref's concrete migration to shared panel geometry. Consolidation defines
+the common seam and migrates remaining policy decisions; it must not fix [[file:../C105/index.org][C105]]'s
+behavior twice or claim that feature gate complete without its evidence. [[file:../C256/index.org][C256]]
+adds a placement request and binding/side policy later; [[file:../C255/index.org][C255]] owns completion
+semantics. Neither feature is required to centralize today's decisions. Keep
+output cadence in shared scheduling, even if frame capability data is passed to
+it alongside layout. New screen adaptation features and changed thresholds remain
+explicit follow-up decisions.
+
+Acceptance exercises desktop, phone and tiny frames; both focus targets; hidden
+and visible companions; searches, all picker families, xref and full-frame panels;
+resize during selection/accept/cancel and pending content; matching draw/mouse
+rectangles; stable echo placement; restored hidden state and complete-frame
+publication. Warm policy resolution/painting and affected loops have allocation
+regressions. Compare retained scroll, picker and draw workloads as appropriate.
+
+* Buffer and window owners
+:PROPERTIES:
+:ID: org:01a0fe72-6b14-7d59-9752-a0c036ad91bd
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+Introduce distinct generational BufferId/WindowRef and a session buffer store,
+then separate buffer source/mode/folds/marks/facts from window live point,
+viewport/zoom/search/presentation and history. Keep FrameId explicit and preserve
+current visible UX and bounded retention. Migration tasks first record field-by-
+field ownership and each transfer invariant, then move one state group per commit.
+Existing App/SourceView adapters may remain during transition, but cannot become
+another registry or duplicate an authoritative field indefinitely.
+
+Resource locators and source revisions are distinct from buffer identity.
+Multiple windows/indirect-buffer test fixtures verify sharing without implementing
+new split or cursor commands. Frame echo/minibuffer state and companion relation
+have explicit owners. Buffer remembered active values and window-local history
+restore existing single-window semantics. Killing the final buffer still exits
+until a separately requested feature changes that behavior.
+
+Acceptance includes every route back to a retained buffer; live-mode choice and
+fundamental toggle with parked alternate interpretation reuse and active-epoch
+validation; point/folds/marks/zoom/search/companion retention; generated
+log updates; kill versus bury/evict and alternate-mode cleanup; late work after
+close/reopen; two window fixtures on one buffer and indirect fold independence.
+No query runtime or frontend transport enters App under this card. No second
+Preview controller, worker system or object-specific navigation is introduced.
+
+* Mode publication and branch integration
+:PROPERTIES:
+:ID: org:01a0fe72-6b13-719b-bd4d-ebe8002a5dfe
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+[[file:../C296/index.org][C296]] uses the new owner/identity seam to instantiate per-buffer mode runtime,
+expose generic snapshots/origins/diagnostics/effects and unify preparation for
+load, print, preview and refresh. It consolidates content replacement and view
+state retention, while geometry validity remains tied to the window request.
+Retain the existing test-provider isolation gate and stale/disposal/state scenarios.
+Distinguish selected target from displayed follow-run preview; a ready superseded
+candidate may be shown temporarily but cannot satisfy pending acceptance. Preserve
+parked alternate-mode runtime/state on fundamental toggle, and dispose both
+interpretations on kill/eviction.
+Providers cannot receive or reconstruct App; copying captured App fields into
+another restoration list is insufficient.
+
+[[file:../C278/index.org][C278]] then adapts its query branch: contain evaluation/dependencies/cache/policy
+inside org-mode runtime, restore tree-preview return origins and main UX, reconcile
+card collisions through allocation, preserve original-document producer identity
+and separate Rayon/executor optimization. Rebase/integration requires its existing
+combined-current-main checks, terminal/frame and retained performance gates.
+This review authorizes planning and cards, not a merge of unadapted branch code.
+
+[[file:../C252/index.org][C252]] consumes the same generic content and command boundary for its already
+reviewed V1 frontend. Preserve branch approval and evidence, but integration
+against the new owner model remains unproved. Provider registry, opaque revision,
+connection epoch, multiple-buffer resources, bounded transport, disconnect-readable
+snapshots and controller lifecycle stay on [[file:../C252/index.org][C252]]. New namespaces and extension host
+remain later [[file:../C49/index.org][C49]]/[[file:../C252/index.org][C252]] design work, not competing infrastructure.
+
+* Full source positions
+:PROPERTIES:
+:ID: org:01a0fe72-6b12-79d8-854a-b32d3ca23c54
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+Allocate an owner for the previously uncarded complete source-position plan.
+Use buffer/source revision and validated UTF-8 offsets with affinity; include
+cross-resource origins and explicit read-only revision rebasing policies. Build
+visible-cell runs for hidden/inserted markup, wrapped tables, Babel frames,
+Unicode grapheme/combining/wide glyphs and tabs. Persist source point/marks/link
+anchors, with visual rows only as restoration hints.
+
+Window hit tests use the mapping that produced the presented frame; test round
+trips and stale-mapping rejection through reflow, fold, narrowing, includes and
+updates. Add character-column movement only after the mapping gate; do not claim
+[[file:../C296/index.org][C296]] origin runs supply a complete cursor. Keep CLI/headless preparation frame-
+independent, provider origins distinct from host projection, and position history
+valid across returned/closed resources. The card's exact stages and acceptance
+retain the full window-plan requirements rather than a narrow query subset.
+
+* Continuous reconciliation and later design
+:PROPERTIES:
+:ID: org:01a0fe72-6b11-707c-ae87-fb1389efe57a
+:ADDED: [2026-10-02 Fri 14:08]
+:END:
+
+[[file:../C13/index.org][C13]] consumes this review's factual baseline and plan to reconcile its remaining
+[[file:../C1/index.org][C1]] findings, roadmap, backlog and help cases. This review does not mark them done.
+[[file:../C49/index.org][C49]] later consumes the current core architecture and repeats the complete code
+review after its original remediation gates. Its architecture task retains all
+configuration, interactive specification, introspection, extension language/ABI,
+compiled-image and startup-measurement requirements. [[file:../C188/index.org][C188]], [[file:../C197/index.org][C197]] and [[file:../C199/index.org][C199]] retain
+their user-review-before-implementation gates. No new product approval is inferred
+from a shared design document.
+
+For every step: record source revision; update current module map and approved
+plan status; check linked open requirements and dependency cycles; retain histories
+with supersession links; run c validation and full repository checks before commit.
+Do not mark an implementation done from design, a move-only diff or an unmerged
+branch. Publish the first ready card and any concrete remaining product choices.
+
+* Allocated implementation routes
+:PROPERTIES:
+:ID: org:01a0fe76-6d4f-7dc6-947a-4ca7c05b7017
+:ADDED: [2026-10-02 Fri 14:12]
+:END:
+
+- [[file:../C302/index.org][Window chrome extraction]] is first after this review.
+- [[file:../C303/index.org][Document-view extraction]] follows window chrome.
+- [[file:../C304/index.org][Input/preparation extraction]] follows document-view extraction.
+- [[file:../C305/index.org][Responsive policy consolidation]] follows the safe module phase.
+- [[file:../C306/index.org][Buffer/window owner separation]] follows the safe module phase.
+- [[file:../C296/index.org][Mode runtime/publication]] follows buffer/window owner separation.
+- [[file:../C307/index.org][Full source positions/cell maps]] follows owners and publication.
+
+Query and frontend adaptation consume [[file:../C296/index.org][C296]] and keep their own integration gates.
+Responsive consolidation and owner separation are independent after [[file:../C304/index.org][C304]]; their
+ranked sequence is a prioritization, not an invented dependency between them.
