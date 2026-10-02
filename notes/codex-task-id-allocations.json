@@ -2402,8 +2402,17 @@
       "last": 278,
       "purpose": "Support live Org query blocks for tables, lists and includes",
       "sequence": 267
+    },
+    {
+      "count": 1,
+      "first": 279,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 279,
+      "purpose": "Focus summoned tree on narrow screens",
+      "sequence": 268
     }
   ],
-  "next_id": 279,
+  "next_id": 280,
   "schema": "codex-task-id-allocations-v1"
 }
