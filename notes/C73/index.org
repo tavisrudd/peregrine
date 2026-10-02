@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C73
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C65 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee3c-d620-7a10-812b-c801acb321bf
 :ADDED:    [2026-09-29 Tue 10:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 08:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C73 — Picker latency in bench_ab
 #+date: 2026-09-29
@@ -20,10 +27,10 @@
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
 
-=scripts/bench_ab.py= cannot measure picker key latency or preview
-latency, so C65 used a separate script, kept only in its scratch directory.
-Fold that measurement into the harness so picker changes get a receipt like
-other changes.
+[[file:notes/C65/index.org][C65]] used a scratch-only script for picker key
+and preview latency. [[file-rev:4cee9e6:scripts/bench_ab.py][The comparison harness]]
+now provides picker workloads with the same interleaved control, candidate
+and A/A null arms as its print comparison.
 
 * Scope and gate
 :PROPERTIES:
@@ -36,10 +43,91 @@ other changes.
 - Gate: a picker mode in =bench_ab.py= reports key latency percentiles and
   previews shown during a key run, interleaved with an A/A null; documented.
 
-* TODO Picker mode in bench_ab
+* DONE Picker mode in bench_ab
 :PROPERTIES:
 :ID:       org:01a0ee3c-d62f-799e-83d9-e1eaf71f7c5a
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 08:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 Add a picker latency mode to the harness and document it.
+
+** Picker receipt
+:PROPERTIES:
+:ID: org:01a0fd2c-b880-74b9-b646-d77e2c1d7961
+:ADDED: [2026-10-02 Fri 08:12]
+:END:
+
+The harness adds =--picker= and =--picker-only= with a deterministic Org-file
+listing, timed Down keys and complete-frame replay through pyte. Selection
+comes from the picker prompt; preview identity comes from a body marker,
+excluding the header and candidate rows. Receipts retain raw PTY bytes,
+send/frame timestamps, missing-selection counts, p50/p95/p99 latencies and
+paired round ratios. Failed warm-ups and viewers produce incomplete receipts
+and exit nonzero. Viewer process groups are stopped on every exit.
+
+Fermi model: 30 keys at 12 ms span about 360 ms. Fast-run presentation at
+30 frames/s permits roughly eleven selection frames during that run, rather
+than one frame for every key. A skipped selection is not a zero-latency sample.
+The observed run showed ten distinct intermediate previews and eighteen
+coalesced selections per arm and round at both widths.
+
+The retained executable =org-view-4cee9e6263d3= was built with
+=scripts/retain-bin.sh --tests= before editing. All arms used those same
+release bytes (sha256 =c5179fee5d4bd3cf2cc34839ea412e07edcde32833faa8ea05b020323ff6e21f=,
+rustc 1.93.1); only the Python harness and its docs changed. This is an A/A
+harness verification, not a runtime speedup comparison. Runtime instruction,
+allocation and frame-budget acceptance are not inferred from PTY wall latency.
+
+The final receipt is
+=~/.cache/org-view/ab/20261002T080919-c73-picker-aa-final/receipt.json=.
+It records six interleaved measured rounds after one discarded warm-up per arm,
+CPU 18, ASLR off, 200 files, 100 repeated body lines, thirty Down keys at 12 ms,
+and corpus sha256
+=5e02b478692b056d16be9b8334dd0ff35db8a741e599391c4b62db0600c519d4=.
+Its recorded harness hash matches the final script. The control's diagnostic
+figures follow; each arm reached the expected final selection and body preview.
+
+| Size   | Selection p50 ms | Selection p95 ms | Final preview p95 ms | Mid-run previews |
+|--------+------------------+------------------+----------------------+------------------|
+| 100×30 |            8.942 |           21.885 |               61.384 |               10 |
+|  54×30 |            8.608 |           19.136 |               56.228 |               10 |
+
+The null selection-p95 median ratios were 0.908 and 0.987. Wall-time noise
+makes these diagnostics unsuitable for declaring a performance change; the
+accepted result is correctly paired observations, complete arms and previews
+visible during the key run. Final-preview null medians were 0.960 and 0.995.
+
+The combined print/picker smoke receipt at
+=~/.cache/org-view/ab/20261002T080952-c73-print-picker/receipt.json=
+passed output parity on the render ADR at 54 columns, with all counters
+100 percent enabled, and completed its picker arms. The failed-viewer check
+using the installed =false= executable exited 1 and retained an incomplete
+receipt in the =c73-failed-viewer= receipt directory. Missing samples remain
+null, and no unmatched round ratios are produced. Python regressions cover
+header/candidate exclusion, missing prompts, nearest-rank percentiles, warm-up
+exclusion, all six arm orders and warm-up failures.
+
+Desktop and phone tmux screen text and opened screenshots showed selection
+9/200 and body marker 000008 after eight Down keys, with no marker in the
+header or candidate filenames. The private =ov-c73= server and its viewers
+were stopped; scratch captures were removed after inspection. Workspace
+format, tests and clippy passed, as did =c check= and the Python regressions.
+
+#+begin_src sh
+# Replay the A/A verification using the retained executable on both arms.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-4cee9e6263d3 \
+  ~/.cache/org-view/bin/org-view-4cee9e6263d3 \
+  --picker-only --rounds 6 --timeout 10 --label c73-replay
+# Run the harness regressions without pyte or a viewer.
+python3 -m unittest scripts.bench_ab.PickerTests
+#+end_src

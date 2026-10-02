@@ -31,7 +31,6 @@ own status index and is outside this order.
 - [[file-rev:a854e25:notes/C62/index.org][C62]] — Pulse frames delay background results.
 - [[file-rev:a854e25:notes/C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file-rev:0d16c1c:notes/C72/index.org][C72]] — Emacs paging keys.
-- [[file-rev:0d16c1c:notes/C73/index.org][C73]] — Picker latency in bench_ab.
 - [[file-rev:40ac264:notes/C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
 - [[file-rev:c231d45:notes/C80/index.org][C80]] — Silent link failures.
 - [[file-rev:c231d45:notes/C82/index.org][C82]] — Babel highlight: visible rows first.

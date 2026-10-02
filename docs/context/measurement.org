@@ -138,6 +138,58 @@ other stages (jump and zoom cases, first TUI frame, PTY scroll frames, resize
 and wheel bursts) against a given binary; their counter options use the same
 event set.
 
+** Picker latency
+:PROPERTIES:
+:ID: org:01a0fd28-f941-79b8-918c-a9e1991c2a09
+:ADDED: [2026-10-02 Fri 08:08]
+:END:
+
+=scripts/bench_ab.py CONTROL CANDIDATE --picker= adds a find-file picker
+workload. =--picker-only= runs it without print/perf or source-scroll work.
+The picker mode requires =pyte= to replay complete synchronized PTY frames.
+It generates sorted Org files with distinct body markers, waits for the full
+listing and initial preview, then sends Down keys at a fixed interval without
+waiting for a response to each key. Each arm has a discarded warm-up before
+interleaved rounds in the same six rotating orders as the print comparison.
+
+The defaults are 200 files, 100 repeated body lines per file and 30 Down keys at 12 ms
+intervals, at 100×30 and 54×30. =--picker-files=, =--picker-lines=,
+=--picker-keys=, =--picker-interval-ms= and =--picker-sizes= select the workload.
+The key count must stay below the file count so selection never wraps. The
+corpus is content-addressed under the performance cache; the receipt records
+its hash, dimensions, key schedule, binary provenance and per-round load.
+
+=raw-picker.jsonl= records send timestamps, observed frame selections and
+body previews, failures and terminal capture paths. =receipt.json= and
+=summary.txt= report p50/p95/p99 and maximum input-to-selection arrival latency,
+final-key-to-landed-preview arrival latency, previews shown between the first
+and last key send, and selections skipped by frame coalescing. Candidate and
+null ratios compare each round's selection p95 and final preview latency.
+The initial preview and previews arriving after the key run are excluded from
+the during-run count. A filename in the candidate panel is not preview evidence.
+
+Latencies measure when this local PTY observer receives complete frames,
+including OS scheduling and terminal emulation overhead. They do not measure
+physical display or SSH transport. Coalesced selections have no individual
+latency sample; interpret the percentiles alongside their sample count and
+coalescing count. These wall timings and their A/A null diagnose responsiveness;
+they do not replace instruction-count acceptance for runtime code changes.
+Picker-only mode collects no perf counters. A missing final selection or its
+body preview, a failed viewer, or a failed warm-up makes the receipt incomplete
+and exits nonzero unless =--allow-diff= is explicit. Terminal captures remain
+in the receipt directory, and every viewer process group is stopped on exit.
+
+#+begin_src sh
+# Run six interleaved picker rounds with a Python that supplies pyte.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command choom -n 1000 -- python3 scripts/bench_ab.py \
+  ~/.cache/org-view/bin/org-view-<control> \
+  ~/.cache/org-view/bin/org-view-<candidate> --picker-only --label picker
+# Check observation, percentile, arm-order and failure handling regressions.
+python3 -m unittest scripts.bench_ab.PickerTests
+#+end_src
+
 ** Allocation regressions
 :PROPERTIES:
 :ID: org:69cc2044-0b4b-41eb-852a-aea46b8ad01c
@@ -154,6 +206,10 @@ regressions; their current results are listed in
 =docs/context/drawing-and-input.org= under "Current implementation and debt".
 
 ** Tests that must not depend on load
+:PROPERTIES:
+:ID: org:01a0fd28-f93f-73c7-adfc-782df663e81d
+:ADDED: [2026-10-02 Fri 08:08]
+:END:
 
 A test never bounds work by wall-clock seconds, which a loaded machine
 breaks. A linear-time test calls =crate::alloc_count::assert_linear_time=,

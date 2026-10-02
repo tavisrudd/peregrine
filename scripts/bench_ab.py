@@ -34,9 +34,16 @@ With ``--control-tests``/``--candidate-tests`` (test executables retained by
 ``source_scroll_harness`` on the same three arms in the same rotation and
 reports frame-time percentiles.
 
+``--picker`` adds a PTY find-file run; ``--picker-only`` skips print/perf and
+scroll workloads. It requires pyte, sends paced Down keys without waiting for
+each response, and reports observed selection latency percentiles, previews
+published during the run, and final preview latency. Coalesced selections have
+no latency sample. The control, candidate and A/A null use the same arm rotation.
+
 The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when an arm has no scroll results for a case, or when a scroll run
-fails, unless ``--allow-diff`` is given. Receipts, raw rows and the generated
+fails, or a picker run misses its final selection/preview, unless
+``--allow-diff`` is given. Receipts, raw rows and the generated
 synthetic document go to ``~/.cache/org-view/ab/<stamp>-<label>/``; the corpus
 copies that runs read go to ``~/.cache/org-view/ab-corpus/<digest>/``, shared
 by every receipt of the same corpus (see ``prepare_corpus``).
@@ -45,21 +52,30 @@ by every receipt of the same corpus (see ``prepare_corpus``).
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import datetime as dt
 import hashlib
 import itertools
 import json
+import math
 import os
+import fcntl
 from pathlib import Path
 import platform
+import pty
 import re
+import select
 import shutil
+import signal
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import time
+import unittest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -82,6 +98,254 @@ DEFAULT_DOCS = [
 ARMS = ("control", "candidate", "control-null")
 ORDERS = list(itertools.permutations(ARMS))
 SCROLL_LINE = re.compile(r"^(arrow|page|wheel) (cold|warm)( sweep)? size=(\S+) .*$")
+FRAME_END = b"\x1b[?2026l"
+
+
+def picker_observation(display: list[str]) -> tuple[int, int, set[int]] | None:
+    """Read the selection from the prompt, previews only from the body above it."""
+    for row, text in enumerate(display):
+        match = re.search(r"(\d+)/(\d+)\s+Find file", text)
+        if match:
+            previews = {int(value) for line in display[1:row]
+                        for value in re.findall(r"OV_PREVIEW_(\d{6})", line)}
+            return int(match[1]), int(match[2]), previews
+    return None
+
+
+def percentiles(values: list[float]) -> dict | None:
+    """Nearest-rank percentiles; never turn missing observations into zero latency."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return {f"p{p}": ordered[max(0, (len(ordered) * p + 99) // 100 - 1)]
+            for p in (50, 95, 99)} | {"max": ordered[-1], "n": len(ordered)}
+
+
+def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
+    """Deterministic filenames and body markers distinguish a candidate from its preview."""
+    digest = hashlib.sha256(f"picker-v2 files={files} lines={lines}".encode()).hexdigest()
+    root = CACHE / "ab-corpus" / digest[:16]
+    if not root.exists():
+        root.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{root.name}-", dir=root.parent))
+        try:
+            for index in range(files):
+                (staging / f"file-{index:06}.org").write_text(
+                    f"* Preview item {index}\nOV_PREVIEW_{index:06}\n"
+                    + "Preview body text.\n" * lines)
+            try:
+                staging.rename(root)
+            except OSError:
+                if not root.is_dir():
+                    raise
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
+    content_hash = hashlib.sha256()
+    for path in sorted(root.glob("*.org")):
+        content_hash.update(path.name.encode())
+        content_hash.update(path.read_bytes())
+    return root, content_hash.hexdigest()
+
+
+def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: Path) -> dict:
+    """Send a paced key run without waiting for each reply, replaying complete PTY frames.
+
+    Frame arrival is the observer's timestamp, not the viewer's event timestamp.
+    A coalesced selection has no sample; it is counted separately. Only a body
+    marker proves that a preview was published, not a filename in the menu.
+    """
+    import pyte  # optional: only the picker mode requires a terminal emulator
+
+    cols, rows = size
+    screen = pyte.Screen(cols, rows)
+    stream = pyte.Stream(screen)
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    def child_terminal():
+        os.setsid()
+        fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+    command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
+               "choom", "-n", "1000", "--", str(binary), "--tui", str(root)]
+    try:
+        process = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave,
+                                   env={**os.environ, "TERM": "xterm-256color"},
+                                   preexec_fn=child_terminal)
+    except BaseException:
+        os.close(master)
+        raise
+    finally:
+        os.close(slave)
+    pending = bytearray()
+    sent = []
+    observations = []
+    deadline = time.monotonic() + args.timeout
+
+    def read_frames(wait: float):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("picker did not reach its expected selection and preview")
+        if not select.select([master], [], [], max(0, min(wait, deadline - time.monotonic())))[0]:
+            return []
+        chunk = os.read(master, 1 << 20)
+        if not chunk:
+            raise RuntimeError("picker closed its terminal")
+        terminal.write(chunk)
+        pending.extend(chunk)
+        frames = []
+        while (end := pending.find(FRAME_END)) >= 0:
+            end += len(FRAME_END)
+            stream.feed(decoder.decode(bytes(pending[:end])))
+            del pending[:end]
+            observed = picker_observation(screen.display)
+            if observed:
+                frame = {"at_ns": time.perf_counter_ns(), "selected": observed[0],
+                         "total": observed[1], "previews": sorted(observed[2])}
+                observations.append(frame)
+                frames.append(frame)
+        return frames
+
+    try:
+        with capture.open("wb") as terminal:
+            while not any(frame["selected"] == 1 and frame["total"] == args.picker_files
+                          and 0 in frame["previews"] for frame in read_frames(.1)):
+                pass
+            # Scheduling advances from the actual send, avoiding catch-up bursts
+            # when the observer or shared host was delayed.
+            for _ in range(args.picker_keys):
+                sent.append(time.perf_counter_ns())
+                os.write(master, b"\x1b[B")
+                until = time.monotonic() + args.picker_interval_ms / 1000
+                while time.monotonic() < until:
+                    read_frames(until - time.monotonic())
+            while not any(frame["selected"] == args.picker_keys + 1
+                          and args.picker_keys in frame["previews"] for frame in observations):
+                read_frames(.1)
+        first_selection = {}
+        previews_during = set()
+        for frame in observations:
+            index = frame["selected"] - 2
+            if 0 <= index < len(sent) and frame["at_ns"] >= sent[index]:
+                first_selection.setdefault(index, (frame["at_ns"] - sent[index]) / 1e6)
+            if sent[0] <= frame["at_ns"] <= sent[-1]:
+                previews_during.update(frame["previews"])
+        previews_during.discard(0)
+        landed = next(frame["at_ns"] for frame in observations
+                      if args.picker_keys in frame["previews"] and frame["at_ns"] >= sent[-1])
+        return {"command": command, "sent_ns": sent, "frames": observations,
+                "key_latency_ms": list(first_selection.values()),
+                "keys_sent": len(sent), "selections_observed": len(first_selection),
+                "coalesced_selections": len(sent) - len(first_selection),
+                "previews_during_run": sorted(previews_during),
+                "final_selection": args.picker_keys + 1, "final_preview": args.picker_keys,
+                "final_preview_ms": (landed - sent[-1]) / 1e6}
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        os.close(master)
+
+
+def run_picker(args, arms, out) -> dict:
+    root, digest = prepare_picker_corpus(args.picker_files, args.picker_lines)
+    results = {}
+    with (out / "raw-picker.jsonl").open("w") as raw:
+        for size in args.picker_sizes:
+            key = f"{size[0]}x{size[1]}"
+            samples = {arm: [] for arm in ARMS}
+            failures = []
+            loads = []
+            for round_index in range(-1, args.rounds):
+                order = ARMS if round_index < 0 else ORDERS[round_index % len(ORDERS)]
+                loads.append(os.getloadavg()[0])
+                for arm in order:
+                    capture = out / f"picker-{key}-{round_index}-{arm}.ansi"
+                    try:
+                        row = picker_run(args, arms[arm], root, size, capture)
+                    except (OSError, RuntimeError, TimeoutError) as error:
+                        failures.append({"round": round_index, "arm": arm, "error": str(error)})
+                        row = {"error": str(error)}
+                    raw.write(json.dumps({"round": round_index, "size": key, "arm": arm,
+                                          "capture": str(capture), **row}) + "\n")
+                    raw.flush()
+                    if round_index >= 0 and "error" not in row:
+                        samples[arm].append(row)
+                print(f"picker {key} round {round_index + 1}/{args.rounds} "
+                      f"order={','.join(order)} load1={loads[-1]:.2f}", file=sys.stderr)
+            compared = {}
+            for metric in ("key_latency_p95_ms", "final_preview_ms"):
+                by_arm = {arm: [percentiles(row["key_latency_ms"])["p95"]
+                                if metric == "key_latency_p95_ms" else row[metric]
+                                for row in values] for arm, values in samples.items()}
+                # Failed runs can shift list indices; never compare unpaired rounds.
+                if not failures:
+                    compared[metric] = {"ratio": ratios(by_arm["candidate"], by_arm["control"]),
+                                        "null": ratios(by_arm["control-null"], by_arm["control"])}
+            results[key] = {"complete": not failures and all(len(v) == args.rounds for v in samples.values()),
+                            "failures": failures, "load1_per_round": loads,
+                            "comparison": compared,
+                            "arms": {arm: {
+                                "key_latency_ms": percentiles([latency for row in values
+                                                               for latency in row["key_latency_ms"]]),
+                                "final_preview_ms": percentiles([row["final_preview_ms"] for row in values]),
+                                "previews_during_run": summarize([len(row["previews_during_run"]) for row in values]),
+                                "coalesced_selections": summarize([row["coalesced_selections"] for row in values]),
+                            } for arm, values in samples.items()}}
+    return {"corpus_dir": str(root), "sha256": digest, "files": args.picker_files,
+            "lines_per_file": args.picker_lines, "keys": args.picker_keys,
+            "interval_ms": args.picker_interval_ms, "sizes": results}
+
+
+class PickerTests(unittest.TestCase):
+    def test_prompt_and_body_are_distinct(self):
+        self.assertEqual(picker_observation(["OV_PREVIEW_000019", "OV_PREVIEW_000001", "2/20  Find file: ",
+                                             "file-000002.org OV_PREVIEW_000002"]), (2, 20, {1}))
+
+    def test_missing_prompt_is_not_a_selection(self):
+        self.assertIsNone(picker_observation(["2/20", "OV_PREVIEW_000001"]))
+
+    def test_nearest_rank_and_missing_samples(self):
+        self.assertIsNone(percentiles([]))
+        self.assertEqual(percentiles(list(range(1, 101))),
+                         {"p50": 50, "p95": 95, "p99": 99, "max": 100, "n": 100})
+
+    def test_round_orders_and_failed_warmup(self):
+        from unittest.mock import patch
+
+        args = argparse.Namespace(picker_files=20, picker_lines=1, picker_keys=8,
+                                  picker_interval_ms=12, picker_sizes=[(100, 30)], rounds=6)
+        arms = {arm: Path(arm) for arm in ARMS}
+        calls = []
+
+        def sample(args, binary, root, size, capture):
+            calls.append(str(binary))
+            return {"key_latency_ms": [1, 2], "final_preview_ms": 3,
+                    "previews_during_run": [1, 2], "coalesced_selections": 1}
+
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".picker_run", side_effect=sample):
+            result = run_picker(args, arms, Path(directory))["sizes"]["100x30"]
+            self.assertEqual(calls, [*ARMS, *itertools.chain.from_iterable(ORDERS)])
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["arms"]["control"]["key_latency_ms"]["n"], 12)
+            self.assertEqual(result["comparison"]["final_preview_ms"]["null"]["median"], 1)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".picker_run", side_effect=[TimeoutError("warmup"), *[sample(args, Path("x"), None, None, None) for _ in range(20)]]):
+            result = run_picker(args, arms, Path(directory))["sizes"]["100x30"]
+            self.assertFalse(result["complete"])
+            self.assertEqual(result["failures"][0]["round"], -1)
+            self.assertFalse(result["comparison"])
 
 
 def sha256_file(path: Path) -> str:
@@ -373,9 +637,31 @@ def main() -> int:
                         "background syntax worker shares these cores with the UI thread")
     parser.add_argument("--uncolored", action="store_true",
                         help="measure plain --print output (default: CLICOLOR_FORCE=1, the coloured renderer)")
+    parser.add_argument("--picker", action="store_true", help="also measure find-file keys and previews (requires pyte)")
+    parser.add_argument("--picker-only", action="store_true", help="measure picker without print/perf or scroll runs")
+    parser.add_argument("--picker-files", type=int, default=200)
+    parser.add_argument("--picker-lines", type=int, default=100)
+    parser.add_argument("--picker-keys", type=int, default=30)
+    parser.add_argument("--picker-interval-ms", type=float, default=12,
+                        help="interval between Down keys; no wait for each response")
+    parser.add_argument("--picker-sizes", default="100x30,54x30",
+                        type=lambda text: [tuple(int(v) for v in size.split("x")) for size in text.split(",")])
     parser.add_argument("--allow-diff", action="store_true",
-                        help="exit 0 even when parity fails, an arm is missing, or a scroll run fails")
+                        help="exit 0 even when parity fails, an arm is missing, or a scroll/picker run fails")
     args = parser.parse_args()
+    args.picker = args.picker or args.picker_only
+    if args.picker:
+        if (not 1 <= args.picker_keys < args.picker_files or args.picker_lines < 1
+                or not math.isfinite(args.picker_interval_ms) or args.picker_interval_ms <= 0):
+            parser.error("picker needs 1 <= keys < files, positive lines and a positive interval")
+        if any(len(size) != 2 or size[0] < 40 or size[1] < 16 for size in args.picker_sizes):
+            parser.error("picker sizes must be COLSxROWS, at least 40x16")
+        try:
+            import pyte  # noqa: F401
+        except ImportError:
+            parser.error("picker mode requires pyte; see docs/context/measurement.org for the Nix command")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        parser.error("--timeout must be positive")
     if args.rounds < 3 or (args.control_tests and args.scroll_rounds < 3):
         parser.error("--rounds and --scroll-rounds must be at least 3 so the candidate takes every position")
     args.scroll_cpus = args.scroll_cpus or str(args.cpu)
@@ -388,17 +674,20 @@ def main() -> int:
     docs = [REPO / doc for doc in DEFAULT_DOCS] if args.docs is None else [doc.resolve() for doc in args.docs]
     if args.layouts < 1:
         parser.error("--layouts must be at least 1")
-    corpus_dir, corpus = prepare_corpus(docs, args.synthetic_blocks, out, args.layouts)
+    corpus_dir, corpus = (None, []) if args.picker_only else prepare_corpus(docs, args.synthetic_blocks, out, args.layouts)
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
 
     load_start = os.getloadavg()
-    print_results, loads, enabled_min = run_print(args, arms, corpus, out)
-    scroll_results = run_scroll(args, out) if args.control_tests else None
+    print_results, loads, enabled_min = ({}, [], None) if args.picker_only else run_print(args, arms, corpus, out)
+    scroll_results = run_scroll(args, out) if args.control_tests and not args.picker_only else None
+    picker_results = run_picker(args, arms, out) if args.picker else None
     receipt = {
         "stamp": stamp,
         "label": args.label,
         "command": sys.argv,
+        "harness": {"path": str(Path(__file__).resolve()), "sha256": sha256_file(Path(__file__)),
+                    "python": sys.version},
         "print_color": not args.uncolored,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
@@ -407,16 +696,17 @@ def main() -> int:
         "arms": {"control": manifest_row(arms["control"]), "candidate": manifest_row(arms["candidate"])},
         "tests": ({"control": manifest_row(args.control_tests.resolve()),
                    "candidate": manifest_row(args.candidate_tests.resolve())} if args.control_tests else None),
-        "events": EVENTS,
+        "events": None if args.picker_only else EVENTS,
         "aslr": args.aslr,
         "enabled_min_percent": enabled_min,
         "rounds": args.rounds,
         "layouts": args.layouts,
-        "corpus_dir": str(corpus_dir),
+        "corpus_dir": str(corpus_dir) if corpus_dir else None,
         "widths": args.widths,
         "corpus": [{key: value for key, value in entry.items() if key != "paths"} for entry in corpus],
         "print": print_results,
         "scroll": scroll_results,
+        "picker": picker_results,
     }
     (out / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
@@ -428,7 +718,7 @@ def main() -> int:
         f"sha256={receipt['arms']['candidate']['sha256_measured'][:16]}",
         f"rustc: {receipt['arms']['control'].get('rustc', '?')} / {receipt['arms']['candidate'].get('rustc', '?')}",
         f"cpu={args.cpu} rounds={args.rounds} layouts={args.layouts} perf_event_paranoid={receipt['host']['perf_event_paranoid']} "
-        f"aslr={'on' if args.aslr else 'off'} enabled_min={enabled_min:.1f}% load1 per round={' '.join(f'{x:.2f}' for x in loads)}",
+        f"aslr={'on' if args.aslr else 'off'} enabled_min={enabled_min}% load1 per round={' '.join(f'{x:.2f}' for x in loads)}",
         "per-copy (2N - N) ratios, median [min, max] over rounds. Rounds rotate the corpus path",
         "length, which moves the heap layout: the null shares each round's path and cannot show",
         "that spread; the control's own per-copy count over rounds (last column) does:",
@@ -458,6 +748,17 @@ def main() -> int:
             if not result["complete"]:
                 status += f" MISSING runs={result['runs']}"
             lines.append(f"{key:<24} {'  '.join(cells)}  parity {status}")
+    if picker_results:
+        if args.picker_only:
+            lines = lines[:4] + [f"cpu={args.cpu} rounds={args.rounds} aslr={'on' if args.aslr else 'off'} "
+                                "PTY arrival timings; no perf counters or print/scroll workloads"]
+        lines.append("picker PTY arrival latency_ms (p50/p95/p99), observed selections only; "
+                     "preview counts exclude initial/final settling:")
+        for size, result in picker_results["sizes"].items():
+            for arm, metrics in result["arms"].items():
+                lines.append(f"{size} {arm}: {json.dumps(metrics, sort_keys=True)}")
+            lines.append(f"{size} complete={result['complete']} failures={result['failures']}")
+            lines.append(f"{size} paired round ratios: {json.dumps(result['comparison'], sort_keys=True)}")
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
     print(summary)
@@ -473,6 +774,9 @@ def main() -> int:
                 problems.append(f"scroll arm missing: {key} runs={result['runs']}")
             if not result["parity"]:
                 problems.append(f"scroll parity differs: {key}")
+    problems += [f"picker runs incomplete: {size} {result['failures']}"
+                 for size, result in (picker_results or {}).get("sizes", {}).items()
+                 if not result["complete"]]
     for problem in problems:
         print(f"FAILED: {problem}", file=sys.stderr)
     return 0 if not problems or args.allow_diff else 1

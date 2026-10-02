@@ -175,6 +175,12 @@ context docs routed at the end.
     result is claimed. Receipts and bulk output stay in =~/.cache/org-view/=,
     cited by path, with a replay recipe. A wash or loss is recorded, not called
     an improvement; fix it, justify it, or revert it by a forward commit.
+    Picker changes also use =scripts/bench_ab.py --picker= (or =--picker-only=)
+    for interleaved key and preview latency receipts. Interpret observed-key
+    percentiles together with coalesced-selection counts and the A/A null;
+    PTY wall timing supplements runtime counter acceptance. The workload and
+    observer limits are in
+    [[id:org:01a0fd28-f941-79b8-918c-a9e1991c2a09][the picker measurement context]].
 14. Never declare a performance floor or hard limit. That judgment belongs to
     the user.
 15. The machine is shared. Run heavy work under =choom -n 1000=, cap cargo
