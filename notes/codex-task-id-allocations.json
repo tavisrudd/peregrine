@@ -2429,8 +2429,17 @@
       "last": 281,
       "purpose": "Reconcile open performance and bug review findings",
       "sequence": 270
+    },
+    {
+      "count": 1,
+      "first": 282,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 282,
+      "purpose": "Bound JSON outline traversal on worker stacks",
+      "sequence": 271
     }
   ],
-  "next_id": 282,
+  "next_id": 283,
   "schema": "codex-task-id-allocations-v1"
 }
