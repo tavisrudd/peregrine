@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -143,6 +143,13 @@ labels once. Extra loads never select a window or move point.
   runs the header with its own view as that outline. The contents breadcrumb
   stays anchored to contents point and viewport while its companion has focus;
   the companion selection does not replace that header.
+- =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
+  =ModelineCache= and modeline filename hit testing. App and SourceView retain
+  their cache fields and implement the existing data trait; callers and cache
+  keys are unchanged. Unicode label fitting stays shared in =src/tui.rs=.
+- =src/tui/position_notice.rs=: =PositionData=, =PositionNotice= and =NoticeFade=
+  with the existing visibility predicate and position/mtime clocks. App and
+  SourceView implement the data trait; =run_core= retains and paints the notices.
 - =src/tui/current_line.rs=: the one current-line highlight every view and preview
   draws (=hl-line=): when the line first shows, whether a picker's preview shows it,
   its face (=CurrentLineOptions=, including the face while searching) and the row fill,
@@ -336,7 +343,7 @@ labels once. Extra loads never select a window or move point.
   - =App::draw_in= (through the test wrapper) plus =present= on an Org document with tables and source
     blocks, for unchanged frames and for half-page frames at 100×30 and
     54×30: rows are decoded into the warm canvas; the modeline
-    (=ModelineCache= in =src/tui.rs=) is written again only when the path
+    (=ModelineCache= in =src/tui/modeline.rs=) is written again only when the path
     label, major mode, width or theme changes; and the header
     (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
     in storage it keeps, its labels fitted with =LabelFit= rather than

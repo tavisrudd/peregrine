@@ -56,11 +56,15 @@ of the broader owner migration once its mechanical extractions are verified.
 :ADDED: [2026-10-02 Fri 14:08]
 :END:
 
-Window chrome extraction moves ModelineCache, PositionNotice and cohesive label/
-header helpers from tui.rs into small modules with unchanged callers and data.
-Keep App and SourceView as the state owners. Preserve Unicode width, tiny-screen
-behavior, source/document modelines and current thresholds. This is the first
-implementation route because it exposes a cohesive, lower-risk boundary.
+Window chrome extraction is complete in [[file:../C302/index.org][its implementation card]].
+ModelineCache and cohesive buffer/path/modeline helpers live in
+=src/tui/modeline.rs=; PositionNotice, its data trait and fade clocks live in
+=src/tui/position_notice.rs=. App and SourceView retain their state fields and
+existing trait implementations. Shared label fitting remains in tui.rs.
+The card records mechanical equivalence, allocation/checks, retained comparison
+and representative terminal/frame evidence, with existing observer findings
+kept on their own cards. Unicode width, tiny-screen behavior, callers, signatures
+and thresholds are unchanged. Document-view extraction is the next safe move.
 
 Document-view extraction moves existing App definitions and implementation groups
 for construction, projection/adoption, drawing and search into child modules.

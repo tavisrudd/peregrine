@@ -1,0 +1,224 @@
+//! Shared modeline formatting and the cache retained by each view.
+
+use super::{faces, label_width, shorten_label, visible_width};
+use crate::mode::MajorMode;
+use crate::paths::display_path;
+use chrono::{Datelike, Local};
+use std::path::Path;
+
+/// The modeline name of a buffer, from its identity: the major mode's
+/// buffer name, else the display path with `@revision` for an old revision.
+/// Document and source views share it.
+pub(crate) fn buffer_label(
+    major_mode: &'static MajorMode,
+    path: &Path,
+    revision: Option<&str>,
+) -> String {
+    let label = if let Some(name) = major_mode.buffer_name(path) {
+        name
+    } else if let Some(revision) = revision {
+        format!("{}@{revision}", display_path(path))
+    } else {
+        display_path(path)
+    };
+    crate::input_safety::sanitize_label_owned(label)
+}
+
+/// The modeline's path label, compacted to `max_width`. A document mode's
+/// file (`drop_extension`) may lose its extension first, since the icon and
+/// the mode name already say what it is.
+pub(super) fn modeline_file_label(path: &str, max_width: usize, drop_extension: bool) -> String {
+    if label_width(path) <= max_width {
+        return path.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    let basename = path.rsplit('/').next().unwrap_or(path);
+    let id_parent = if card_id_token(basename).is_some() {
+        None
+    } else {
+        path.rsplit_once('/')
+            .and_then(|(directory, _)| directory.rsplit('/').find_map(card_id_token))
+    };
+    let prefix = id_parent.map_or(String::new(), |id| format!("{id}/"));
+    let compact = format!("{prefix}{basename}");
+    if label_width(&compact) <= max_width {
+        return compact;
+    }
+    let dated = compact_current_year_prefix(basename);
+    if let Some(dated) = &dated {
+        let compact = format!("{prefix}{dated}");
+        if label_width(&compact) <= max_width {
+            return compact;
+        }
+    }
+    let basename = dated.as_deref().unwrap_or(basename);
+    let basename = basename
+        .rsplit_once('.')
+        .filter(|(stem, _)| drop_extension && !stem.is_empty())
+        .map_or(basename, |(stem, _)| stem);
+    let compact = format!("{prefix}{basename}");
+    if label_width(&compact) <= max_width {
+        return compact;
+    }
+    if !prefix.is_empty() && label_width(&prefix) < max_width {
+        return format!(
+            "{prefix}{}",
+            shorten_label(basename, max_width.saturating_sub(label_width(&prefix)))
+        );
+    }
+    shorten_label(basename, max_width)
+}
+
+fn card_id_token(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    for (start, byte) in bytes.iter().enumerate() {
+        if !matches!(byte, b'C' | b'c') || start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
+            continue;
+        }
+        let mut end = start + 1;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end - start >= 4 && (end == bytes.len() || !bytes[end].is_ascii_alphanumeric()) {
+            return Some(&text[start..end]);
+        }
+    }
+    None
+}
+
+pub(super) fn compact_current_year_prefix(basename: &str) -> Option<String> {
+    let prefix = basename.as_bytes().get(..11)?;
+    if prefix[4] != b'-'
+        || prefix[7] != b'-'
+        || prefix[10] != b'-'
+        || !prefix[..4].iter().all(u8::is_ascii_digit)
+        || !prefix[5..7].iter().all(u8::is_ascii_digit)
+        || !prefix[8..10].iter().all(u8::is_ascii_digit)
+        || basename[..4].parse::<i32>().ok()? != Local::now().year()
+    {
+        return None;
+    }
+    Some(format!("..{}", &basename[5..]))
+}
+
+pub(super) trait ModelineData {
+    fn modeline_path(&self) -> &str;
+    /// The buffer's major mode, whose icon the modeline shows.
+    fn modeline_mode(&self) -> &'static MajorMode;
+}
+
+fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (String, usize) {
+    let width = columns.saturating_sub(1);
+    let crate::mode::Icon {
+        glyph,
+        face: icon_face,
+    } = mode.icon();
+    let glyph_width = visible_width(glyph) + 1;
+    let show_glyph = width >= glyph_width + 4;
+    let label = modeline_file_label(
+        path,
+        width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
+        mode.document().is_some(),
+    );
+    let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
+        format!(
+            "{}{directory}/{}{basename}",
+            faces::MODELINE_DIRECTORY.ansi,
+            faces::MODELINE_FILENAME.ansi
+        )
+    } else {
+        format!("{}{label}", faces::MODELINE_FILENAME.ansi)
+    };
+    let label = if show_glyph {
+        format!("{}{glyph} {styled_label}", icon_face.ansi)
+    } else {
+        styled_label
+    };
+    let padding = width.saturating_sub(visible_width(&label));
+    (label, padding)
+}
+
+/// The modeline: the buffer's icon and path on the left and, when it fits
+/// with a space on either side, its major mode's name on the right, as
+/// Emacs writes it: `(Org)`.
+#[cfg(test)]
+pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
+    let mut output = String::new();
+    write_modeline(
+        &mut output,
+        buffer.modeline_path(),
+        buffer.modeline_mode(),
+        columns,
+    );
+    output
+}
+
+/// Writes the modeline of the buffer at `path` in `mode` to `output`.
+fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
+    let (path, padding) = modeline_parts(path, mode, columns);
+    let label = mode.label;
+    let name_width = visible_width(label) + 2;
+    let (fill, open, label, close) = if padding >= name_width + 2 {
+        (padding - name_width - 1, "(", label, ") ")
+    } else {
+        (padding, "", "", "")
+    };
+    let _ = std::fmt::Write::write_fmt(
+        output,
+        format_args!(
+            "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
+            faces::MODELINE_BAR.ansi,
+            faces::MODELINE_BAR.ansi,
+            faces::MODELINE_DIRECTORY.ansi,
+            ""
+        ),
+    );
+}
+
+/// A window's modeline, kept between frames: written again only when the
+/// buffer's path label or major mode, the width or the theme changes, so a
+/// warm redraw allocates nothing for it. A compacted label's current-year
+/// prefix is not a key: at the turn of a year it stays until one of those
+/// changes.
+#[derive(Default)]
+pub(super) struct ModelineCache {
+    /// The path label, major mode, width and theme generation `text` was
+    /// written for.
+    path: String,
+    key: Option<(&'static MajorMode, usize, u64)>,
+    text: String,
+}
+
+impl ModelineCache {
+    /// The modeline of the buffer at `path` in `mode`, `columns` wide.
+    pub(super) fn text(&mut self, path: &str, mode: &'static MajorMode, columns: usize) -> &str {
+        let generation = faces::generation();
+        let current = self.key.is_some_and(|(shown, width, theme)| {
+            std::ptr::eq(shown, mode) && width == columns && theme == generation
+        }) && self.path == path;
+        if !current {
+            self.text.clear();
+            write_modeline(&mut self.text, path, mode, columns);
+            self.path.clear();
+            self.path.push_str(path);
+            self.key = Some((mode, columns, generation));
+        }
+        &self.text
+    }
+}
+
+pub(super) fn modeline_filename_hit(
+    buffer: &impl ModelineData,
+    columns: usize,
+    row: usize,
+    column: usize,
+    modeline_row: usize,
+) -> bool {
+    row == modeline_row
+        && column
+            < visible_width(
+                &modeline_parts(buffer.modeline_path(), buffer.modeline_mode(), columns).0,
+            )
+}
