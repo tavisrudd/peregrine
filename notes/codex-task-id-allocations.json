@@ -2447,8 +2447,17 @@
       "last": 283,
       "purpose": "Apply definition exclusions after inclusion globs",
       "sequence": 272
+    },
+    {
+      "count": 1,
+      "first": 284,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 284,
+      "purpose": "Preserve full data outline navigation names",
+      "sequence": 273
     }
   ],
-  "next_id": 284,
+  "next_id": 285,
   "schema": "codex-task-id-allocations-v1"
 }
