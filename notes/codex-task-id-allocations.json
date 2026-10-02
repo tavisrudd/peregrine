@@ -2411,8 +2411,17 @@
       "last": 279,
       "purpose": "Focus summoned tree on narrow screens",
       "sequence": 268
+    },
+    {
+      "count": 1,
+      "first": 280,
+      "kind": "reservation",
+      "lane": "org-view",
+      "last": 280,
+      "purpose": "Queued work architecture audit",
+      "sequence": 269
     }
   ],
-  "next_id": 280,
+  "next_id": 281,
   "schema": "codex-task-id-allocations-v1"
 }
