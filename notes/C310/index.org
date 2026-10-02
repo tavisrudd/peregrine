@@ -1,0 +1,77 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C310
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C308 decorated-reference repair during C302 reveals seven mixed-offset findings on retained clean control README desktop scroll; viewer-versus-reference-model cause unproved
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0febd-f099-7812-9d64-371931c854db
+:ADDED: [2026-10-02 Fri 15:30]
+:END:
+#+title: C310 — Classify Markdown mixed-offset frame findings
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0febd-f098-72c1-8c0a-1ba1cc15222c
+:ADDED: [2026-10-02 Fri 15:30]
+:END:
+
+The [[file:../C308/index.org][decorated-reference observer repair]] makes Markdown row matching useful
+during [[file:../C302/index.org][chrome extraction]] acceptance. At desktop width, the retained clean
+control =c37174eafcdd= reports mixed scroll offsets separated by one row on
+the frozen README. The phone probe reports useful coverage with no such
+finding. This is not yet classified as viewer inconsistency or a reference
+model mismatch; the former raw/plain observer missed most rows.
+
+Use the corrected observer and the exact frozen input, private faces and raw
+streams from C302 acceptance. Do not infer a chrome-extraction regression
+from a finding already present on its control. Keep the comparison with
+the candidate and a unique-paragraph Markdown fixture in the evidence.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0febd-f097-71d0-b5bb-6e68d04b464c
+:ADDED: [2026-10-02 Fri 15:30]
+:END:
+
+Allowed investigation paths: scripts/frame_check.py and focused observer
+tests; the current Markdown projection/render row map and document draw path
+only after a concrete runtime defect is proved; routed render/drawing/
+measurement contexts and this card. Read current module maps before edits.
+No ownership redesign or unrelated Markdown feature work.
+
+Gate: identify the first divergent frame and rows, verify their actual source/
+visual positions independently of CLI reference matching, and classify the
+owner. If the observer is wrong, correct its model without hiding real mixed
+frames and add a counterexample regression. If the viewer is wrong, fix the
+confirmed row/state mismatch with a regression, retained comparison and
+desktop/phone terminal/frame proof. Preserve uncertainty when unreproduced.
+
+* TODO Offset classification
+:PROPERTIES:
+:ID: org:01a0febd-f096-7153-b8ed-9c315bc86dfd
+:ADDED: [2026-10-02 Fri 15:30]
+:END:
+
+Read the repaired-observer C302 receipts and raw frame streams; isolate the
+reported row pair, CLI reference width and frame geometry. Compare blank-row
+emission, wrapping, code/table blocks and terminal clipping using the actual
+rendered view. Replay the same keys from a settled initial state on both
+retained binaries. Stop with a classified owner and minimal regression, or
+a concrete reproducibility limit and next probe.
+
+[[file:../C309/index.org][The staged title-row investigation]] is a separate finding and must not be
+assumed to share this cause.
+
+
+Repaired paired logs are =~/.cache/org-view/c302-fixed-frame-control.log= and
+=~/.cache/org-view/c302-fixed-frame-candidate.log=, with raw/replayed streams
+under the corresponding =c302-fixed-frames-= directories. Both arms report
+identical desktop findings at frames 164–167 and 180–182 with the same
+single-place offset votes. The retained candidate is
+=c37174eafcdd-dirty-4d001c11=. Original raw/plain-probe logs cannot validate
+these offsets because they fail to recognize most decorated rows.
