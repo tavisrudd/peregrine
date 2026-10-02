@@ -2959,6 +2959,7 @@ mod tests {
         let mut view = open_source(&files.rust);
         view.restore_external_mark(crate::tui::SourceMark {
             line: 40,
+            column: 1,
             screen_offset: 3,
         });
         let rust = (files.rust.clone(), None);
@@ -3146,6 +3147,7 @@ mod tests {
             None,
             crate::tui::SourceMark {
                 line: 40,
+                column: 1,
                 screen_offset: 3,
             },
         );
@@ -3219,6 +3221,7 @@ mod tests {
             None,
             crate::tui::SourceMark {
                 line: 40,
+                column: 1,
                 screen_offset: 4,
             },
         ));
@@ -3292,6 +3295,7 @@ mod tests {
             None,
             crate::tui::SourceMark {
                 line: 40,
+                column: 1,
                 screen_offset: 4,
             },
         ));
@@ -3370,6 +3374,7 @@ mod tests {
             None,
             crate::tui::SourceMark {
                 line: 40,
+                column: 1,
                 screen_offset: 4,
             },
         ));
@@ -3662,6 +3667,7 @@ mod tests {
             None,
             crate::tui::SourceMark {
                 line: 40,
+                column: 1,
                 screen_offset: 4,
             },
         ));

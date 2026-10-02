@@ -14,6 +14,11 @@ use std::time::{Duration, Instant};
 
 /// Rows on screen and their styling.
 pub(super) trait StyledRows {
+    /// Geometry still being prepared cannot be drawn through a styling timeout.
+    fn geometry_pending(&self) -> bool {
+        false
+    }
+
     /// Starts styling the rows on screen (syntax colour, code blocks) and
     /// answers whether every one of them is styled, or can never be.
     fn visible_rows_styled(&mut self) -> bool {
@@ -39,7 +44,12 @@ pub(super) fn hold_for_styling(
     since: &mut Option<Instant>,
     now: Instant,
 ) -> bool {
-    if view.visible_rows_styled() {
+    let ready = view.visible_rows_styled();
+    if view.geometry_pending() {
+        *since = None;
+        return true;
+    }
+    if ready {
         *since = None;
         return false;
     }
@@ -129,6 +139,23 @@ mod tests {
     }
 
     #[test]
+    fn geometry_waits_past_the_styling_safety_bound() {
+        struct Preparing;
+        impl StyledRows for Preparing {
+            fn geometry_pending(&self) -> bool {
+                true
+            }
+            fn visible_rows_styled(&mut self) -> bool {
+                false
+            }
+        }
+        let now = Instant::now();
+        let mut since = Some(now - STYLE_HOLD_LIMIT - Duration::from_secs(1));
+        assert!(hold_for_styling(&mut Preparing, &mut since, now));
+        assert!(since.is_none());
+    }
+
+    #[test]
     fn a_frame_is_held_until_rows_are_styled_but_not_past_the_limit() {
         let now = Instant::now();
         let mut since = None;
@@ -145,5 +172,241 @@ mod tests {
         ));
         assert!(!hold_for_styling(&mut Rows(true), &mut since, now));
         assert_eq!(since, None);
+    }
+}
+
+/// A literal line laid out for a window. Columns remain in the unwrapped
+/// display space, so links and source positions use the same map after reflow.
+pub(super) struct LiteralRow {
+    pub text: String,
+    pub columns: std::ops::Range<usize>,
+    pub continued: bool,
+    pub characters: std::ops::Range<usize>,
+}
+
+pub(super) struct LiteralLine {
+    pub rows: Vec<LiteralRow>,
+    pub plain: String,
+}
+
+impl LiteralLine {
+    pub(super) fn project(styled: &str, width: usize) -> Self {
+        use unicode_width::UnicodeWidthChar;
+        struct Glyph {
+            bytes: std::ops::Range<usize>,
+            column: usize,
+            width: usize,
+        }
+        let mut text = String::with_capacity(styled.len());
+        let mut glyphs: Vec<Glyph> = Vec::new();
+        let mut chars = styled
+            .trim_end_matches(['\r', '\n'])
+            .char_indices()
+            .peekable();
+        let mut column = 0;
+        let mut pending = 0;
+        let mut previous = ' ';
+        while let Some((at, ch)) = chars.next() {
+            if ch == '\x1b' {
+                let mut end = at + 1;
+                for (index, code) in chars.by_ref() {
+                    end = index + code.len_utf8();
+                    if code.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+                if styled[at..end].starts_with("\x1b[") && styled[at..end].ends_with('m') {
+                    text.push_str(&styled[at..end]);
+                }
+                continue;
+            }
+            if ch == '\t' {
+                for _ in 0..8 - column % 8 {
+                    text.push(' ');
+                    glyphs.push(Glyph {
+                        bytes: pending..text.len(),
+                        column,
+                        width: 1,
+                    });
+                    pending = text.len();
+                    column += 1;
+                }
+                previous = ' ';
+                continue;
+            }
+            if ch.is_control() {
+                continue;
+            }
+            text.push(ch);
+            let joined =
+                ch.width().unwrap_or(0) == 0 || crate::render::continues_glyph(previous, ch);
+            previous = ch;
+            if joined {
+                if let Some(last) = glyphs.last_mut() {
+                    last.bytes.end = text.len();
+                    let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
+                    column = column - last.width + new_width;
+                    last.width = new_width;
+                    pending = text.len();
+                    continue;
+                }
+            }
+            let size = ch.width().unwrap_or(0);
+            glyphs.push(Glyph {
+                bytes: pending..text.len(),
+                column,
+                width: size,
+            });
+            pending = text.len();
+            column += size;
+        }
+        if let Some(last) = glyphs.last_mut() {
+            last.bytes.end = text.len();
+        }
+        let mut result = Self {
+            rows: Vec::new(),
+            plain: super::strip_ansi(&text),
+        };
+        let mut character = 0;
+        let mut first = 0;
+        let mut state = super::canvas::SgrState::default();
+        while first < glyphs.len() {
+            let start_column = glyphs[first].column;
+            let remaining = column - start_column;
+            let continued = remaining > width;
+            let limit = if continued {
+                width.saturating_sub(1)
+            } else {
+                width
+            }
+            .max(1);
+            let mut end = first;
+            while end < glyphs.len()
+                && glyphs[end].column + glyphs[end].width - start_column <= limit
+            {
+                end += 1;
+            }
+            // A glyph wider than the body still consumes one source glyph.
+            let oversized = end == first;
+            if oversized {
+                end += 1;
+            }
+            let bytes = glyphs[first].bytes.start..glyphs[end - 1].bytes.end;
+            let mut row = String::with_capacity(state.prefix().len() + bytes.len() + 4);
+            row.push_str(state.prefix());
+            if oversized {
+                row.push('�');
+            } else {
+                row.push_str(&text[bytes.clone()]);
+            }
+            row.push_str("\x1b[0m");
+            // Carry SGR state across rows; the canvas starts each write plain.
+            state.update_text(&text[bytes]);
+            let character_end = character
+                + super::strip_ansi(&text[glyphs[first].bytes.start..glyphs[end - 1].bytes.end])
+                    .chars()
+                    .count();
+            result.rows.push(LiteralRow {
+                text: row,
+                columns: start_column..glyphs[end - 1].column + glyphs[end - 1].width,
+                continued: end < glyphs.len(),
+                characters: character..character_end,
+            });
+            character = character_end;
+            first = end;
+        }
+        if result.rows.is_empty() {
+            result.rows.push(LiteralRow {
+                text,
+                columns: 0..0,
+                continued: false,
+                characters: 0..0,
+            });
+        }
+        result
+    }
+
+    /// The visible part of a landing needle in one row, including a needle
+    /// that crosses a wrap boundary. Empty needles pulse the complete row.
+    pub(super) fn pulse_columns(&self, row: usize, needle: &str) -> Option<(usize, usize)> {
+        let row = self.rows.get(row)?;
+        if needle.is_empty() {
+            return Some((0, row.columns.end - row.columns.start));
+        }
+        let at = self.plain.find(needle)?;
+        let start = crate::render::visible_width(&self.plain[..at]);
+        let end = start + crate::render::visible_width(needle);
+        let start = start.max(row.columns.start);
+        let end = end.min(row.columns.end);
+        (start < end).then(|| (start - row.columns.start, end - row.columns.start))
+    }
+
+    pub(super) fn row_at_column(&self, column: usize) -> usize {
+        self.rows
+            .partition_point(|row| row.columns.start <= column)
+            .saturating_sub(1)
+    }
+}
+
+#[cfg(test)]
+mod literal_projection_tests {
+    use super::*;
+
+    #[test]
+    fn literal_rows_use_full_final_width_and_reserve_continuations() {
+        for (text, expected) in [
+            ("", vec![""]),
+            ("abcd", vec!["abcd"]),
+            ("abcde", vec!["abc", "de"]),
+            ("abcdefg", vec!["abc", "defg"]),
+            ("abcdefgh", vec!["abc", "def", "gh"]),
+        ] {
+            let line = LiteralLine::project(text, 4);
+            let rows: Vec<_> = line
+                .rows
+                .iter()
+                .map(|row| super::super::strip_ansi(&row.text))
+                .collect();
+            assert_eq!(rows, expected);
+            for (index, row) in line.rows.iter().enumerate() {
+                assert_eq!(row.continued, index + 1 < line.rows.len());
+            }
+        }
+    }
+
+    #[test]
+    fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
+        let line = LiteralLine::project("\x1b[1ma\t表e\u{301}xy\x1b[0m", 5);
+        let plain: String = line
+            .rows
+            .iter()
+            .map(|row| super::super::strip_ansi(&row.text))
+            .collect();
+        assert_eq!(plain, "a       表e\u{301}xy");
+        assert_eq!(line.plain, plain);
+        let mut canvas = super::super::canvas::Canvas::new(5, line.rows.len());
+        for (index, row) in line.rows.iter().enumerate() {
+            canvas.text(index, 0, &row.text, 5);
+            assert_eq!(canvas.row(index)[0].attrs, ov_render::Face::BOLD);
+        }
+        assert!(line
+            .rows
+            .iter()
+            .all(|row| crate::render::visible_width(&row.text) <= 5));
+        assert!(!line
+            .rows
+            .iter()
+            .any(|row| super::super::strip_ansi(&row.text).starts_with('\u{301}')));
+        assert_eq!(line.row_at_column(4), 1);
+        for width in 0..=2 {
+            let narrow = LiteralLine::project("表xyz", width);
+            assert!(!narrow.rows.is_empty());
+            assert!(!narrow.rows.last().unwrap().continued);
+        }
+        let emoji = LiteralLine::project("abc👩\u{200d}💻def", 5);
+        assert!(emoji
+            .rows
+            .iter()
+            .any(|row| row.text.contains("👩\u{200d}💻")));
     }
 }

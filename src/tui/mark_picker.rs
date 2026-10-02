@@ -949,6 +949,7 @@ mod tests {
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: 3,
+                source_column: 1,
                 visual_row: 0,
                 screen_offset: 0,
             },

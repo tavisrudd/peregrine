@@ -14,6 +14,8 @@ or to source highlighting. The scroll harness that measures it is in
 
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/tui/source_view/highlight.rs=: the per-view highlight worker (checkpointed syntax state).
+  =src/tui/source_view/projection.rs=: literal-line geometry and source-column
+  adaptation for the shared =buffer::LiteralLine= projector.
 
 * Current implementation and debt
 :PROPERTIES:
@@ -29,6 +31,30 @@ or to source highlighting. The scroll harness that measures it is in
   shared frame routing. Visible body link hits and hover spans are stored in
   window coordinates, so drawing and hit testing do not depend on the
   terminal origin; search-result link hits use frame-panel coordinates.
+- The mode's =RowProjection= capability chooses literal wrapping or clipping.
+  Wrapped rows reserve the last body column for a backslash when continued;
+  the final row uses the complete width. The shared =LiteralLine= projector
+  expands tabs at unwrapped eight-column stops, keeps combining and joined
+  glyphs together, and carries SGR faces across row boundaries. A glyph that
+  cannot fit the available text columns shows a replacement character while
+  consuming its source position; zero- and one-column bodies still make progress.
+  =VisibleLines= maps display rows to source lines and row parts. Point has a
+  source character column and cached row part; generic =PointMotion= remains
+  the only movement path. Clicks, links, search ranges and landing pulses map
+  through the unwrapped display columns. Search selects the first matched
+  row part, including matches across a wrap. Marks preserve the source column
+  across resizing and buffer switches.
+  Geometry is prepared on load; resize reprojects it independently of syntax.
+  For buffers over 64 KiB, =WorkerJob= prepares resize geometry with cancellation
+  checks between source lines. A newer width drops the older job, and the
+  shared readiness hold keeps the previous frame until adoption; pending
+  geometry cannot pass through the syntax styling timeout. Smaller
+  buffers reproject synchronously. Syntax row slices are prepared once on
+  demand and invalidated when their source chunk or theme changes.
+  =wrapped_warm_drawing_and_motion_do_not_allocate= holds unlinked warm
+  fundamental-mode drawing and row movement at zero allocations at desktop
+  and phone widths. Cold geometry and syntax slicing allocate; active search
+  and linked-row hit collection retain the existing allocation debt.
 - Each source view has one highlight worker. Workers share one immutable
   syntax set and default theme, initialized off the UI thread for the process.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;

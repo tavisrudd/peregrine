@@ -845,6 +845,12 @@ Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
 and highlights the selected line.
 
+Fundamental-mode and raw text buffers wrap long lines to the body width. A continued row ends
+with a literal backslash; the final row has no marker and can use the full width. Arrows,
+paging and the wheel move through display rows. Search, clicks and marks retain positions
+in the original source line when the window resizes. Programming modes keep clipped lines,
+and CLI output keeps its existing layout.
+
 | Key               | Action                                                                         |
 |-------------------|--------------------------------------------------------------------------------|
 | `C-s`, `C-r`, `/` | Search source text                                                             |

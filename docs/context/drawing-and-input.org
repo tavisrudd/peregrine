@@ -149,7 +149,12 @@ to anything that adds a per-row or per-frame loop.
   preview leaves point to the wheel); a mode's outline answers entry levels through
   =OutlineLevels=, and =OutlineMotion= moves over it, asking the window which rows
   an entry and its subtree take. Documents, =*log*=, =*help*=,
-  source views, =TreeWindow= and the quick preview implement them; pickers move their
+  source views, =TreeWindow= and the quick preview implement them. Source
+  windows expose projected display rows for modes requesting literal wrapping;
+  their source-line and column maps retain positions through reflow. The shared
+  =LiteralLine= projector in =buffer.rs= supplies row text, character ranges,
+  unwrapped columns and continuation flags; syntax and geometry caches remain
+  separate. Pickers move their
   selection with =search_ui::SearchSelection= (step, wrap, page keys, wheel, click).
 - =src/tui/outline_tree.rs=: =OutlineTree= owns selection, display start,
   recentring and click timing for document and source trees. =TreeWindow=

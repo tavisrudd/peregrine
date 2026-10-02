@@ -286,6 +286,7 @@ struct Mark {
     heading_offset: Option<usize>,
     line_in_heading: usize,
     source_line: usize,
+    source_column: usize,
     visual_row: usize,
     screen_offset: usize,
 }
@@ -303,6 +304,7 @@ impl From<SourceMark> for Mark {
             heading_offset: None,
             line_in_heading: 0,
             source_line: mark.line,
+            source_column: mark.column,
             visual_row: 0,
             screen_offset: mark.screen_offset,
         }
@@ -321,6 +323,7 @@ impl FileMark {
     fn source_mark(&self) -> SourceMark {
         SourceMark {
             line: self.mark.source_line,
+            column: self.mark.source_column,
             screen_offset: self.mark.screen_offset,
         }
     }
@@ -343,6 +346,7 @@ fn file_location(
             heading_offset: None,
             line_in_heading: 0,
             source_line: 1,
+            source_column: 1,
             visual_row: 0,
             screen_offset: 0,
         }),
@@ -3487,6 +3491,7 @@ impl App {
             heading_offset,
             line_in_heading,
             source_line: local_line + self.source_line_base,
+            source_column: 1,
             visual_row,
             screen_offset,
         })
@@ -20123,6 +20128,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             None,
             super::SourceMark {
                 line: 2,
+                column: 1,
                 screen_offset: 0,
             },
         ));

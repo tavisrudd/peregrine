@@ -49,6 +49,7 @@ pub(crate) struct MajorMode {
     elements: Option<&'static dyn Elements>,
     symbols: Option<&'static dyn Symbols>,
     outline_presentation: Option<&'static dyn OutlinePresentation>,
+    row_projection: Option<&'static dyn RowProjection>,
     highlight: Option<&'static dyn Highlight>,
     definitions: Option<&'static dyn Definitions>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
@@ -75,6 +76,7 @@ impl MajorMode {
         elements: None,
         symbols: None,
         outline_presentation: None,
+        row_projection: None,
         highlight: None,
         definitions: None,
         keyword_faces: None,
@@ -174,6 +176,13 @@ impl MajorMode {
         self.lineage()
             .find_map(|mode| mode.highlight)
             .unwrap_or(&DefaultHighlight)
+    }
+
+    /// How literal source lines project into window rows.
+    pub(crate) fn row_projection(&'static self) -> &'static dyn RowProjection {
+        self.lineage()
+            .find_map(|mode| mode.row_projection)
+            .unwrap_or(&ClippedRows)
     }
 
     /// Faces for the TODO keywords the mode's text declares beyond Org's.
@@ -438,6 +447,22 @@ pub(crate) trait Symbols: Sync {
     fn symbols(&self, source: &[u8]) -> Vec<Symbol>;
 }
 
+/// A mode's literal-line layout; movement operates on the resulting rows.
+pub(crate) trait RowProjection: Sync {
+    fn wrap(&self) -> bool {
+        false
+    }
+}
+
+struct ClippedRows;
+struct WrappedRows;
+impl RowProjection for ClippedRows {}
+impl RowProjection for WrappedRows {
+    fn wrap(&self) -> bool {
+        true
+    }
+}
+
 /// How the source view's highlight worker treats a mode's text. bat picks
 /// the syntax from the path unless the mode names one.
 pub(crate) trait Highlight: Sync {
@@ -668,6 +693,7 @@ pub(crate) static FUNDAMENTAL_MODE: MajorMode = MajorMode {
     name: Name::core("fundamental-mode"),
     label: "Fundamental",
     doc: Some("Raw text, with no mode features"),
+    row_projection: Some(&WrappedRows),
     keys: WINDOW_KEYS,
     icon: Some(Icon {
         glyph: "",
@@ -718,6 +744,7 @@ pub(crate) static PROG_MODE: MajorMode = MajorMode {
     name: Name::core("prog-mode"),
     label: "Prog",
     doc: Some("Raw text as a program in no particular language"),
+    row_projection: Some(&ClippedRows),
     parent: Some(&FUNDAMENTAL_MODE),
     ..MajorMode::BASE
 };
@@ -889,6 +916,7 @@ pub(crate) static EMACS_LISP_MODE: MajorMode = MajorMode {
 pub(crate) static SPECIAL_MODE: MajorMode = MajorMode {
     name: Name::core("special-mode"),
     label: "Special",
+    row_projection: Some(&ClippedRows),
     parent: Some(&FUNDAMENTAL_MODE),
     special: Some(&SpecialBuffer),
     ..MajorMode::BASE

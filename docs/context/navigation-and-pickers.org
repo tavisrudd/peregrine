@@ -17,6 +17,10 @@ buffer switching, the overlay, or how a file picks its mode.
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.
   =OutlinePresentation= supplies the companion's preamble label (Front Matter
   by default), inherited or overridden by derived modes.
+  =RowProjection= supplies literal-line wrapping. Fundamental and text modes
+  inherit wrapping; programming and special modes override it with clipping.
+  Source marks carry a one-based character column through =SourceMark= and
+  =Mark::source_column=, independently of a document's saved visual row.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
   =file_link_target= and =resolve_link_path= in =src/tui.rs= share file-link
   resolution for document and source links. Every current path candidate is

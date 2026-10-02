@@ -1374,6 +1374,34 @@ fn pulse_foreground([red, green, blue]: [u8; 3], strength: f32) -> Option<[u8; 3
     ])
 }
 
+/// SGR state carried when a text adapter hides bytes or divides a line.
+/// The canvas resets each write, so adapters replay the active prefix.
+#[derive(Default)]
+pub(super) struct SgrState(String);
+
+impl SgrState {
+    pub(super) fn update(&mut self, sequence: &str) {
+        if sequence == "\x1b[0m" || sequence == "\x1b[m" {
+            self.0.clear();
+        } else {
+            self.0.push_str(sequence);
+        }
+    }
+
+    pub(super) fn update_text(&mut self, mut text: &str) {
+        while let Some(at) = text.find("\x1b[") {
+            text = &text[at..];
+            let Some(end) = text.find('m') else { break };
+            self.update(&text[..=end]);
+            text = &text[end + 1..];
+        }
+    }
+
+    pub(super) fn prefix(&self) -> &str {
+        &self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -921,6 +921,7 @@ mod tests {
             crate::mode::mode_for(&path),
             SourceMark {
                 line: 250,
+                column: 1,
                 screen_offset: 4,
             },
             80,

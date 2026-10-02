@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
+mod projection;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
@@ -34,6 +35,7 @@ use crate::source_outline::{self, Symbol};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use projection::LiteralProjection;
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
@@ -44,7 +46,6 @@ use std::{
     time::{Duration, Instant},
 };
 use typed_syntax::{SyntaxChunk, SyntaxRow};
-use unicode_width::UnicodeWidthChar;
 
 const CHUNK: usize = 128;
 /// Worker results one poll installs at most.
@@ -61,6 +62,8 @@ struct LineSpan {
 struct VisibleLines {
     spans: Vec<LineSpan>,
     len: usize,
+    projected: Vec<(usize, usize)>,
+    first_rows: Vec<Option<usize>>,
 }
 
 impl VisibleLines {
@@ -117,7 +120,28 @@ impl VisibleLines {
         }
     }
 
+    fn project(&mut self, lines: &[buffer::LiteralLine]) {
+        self.projected.clear();
+        self.first_rows.clear();
+        self.first_rows.resize(lines.len() + 1, None);
+        for span in &self.spans {
+            for line in span.start..=span.end {
+                self.first_rows[line] = Some(self.projected.len());
+                self.projected
+                    .extend((0..lines[line - 1].rows.len()).map(|part| (line, part)));
+            }
+        }
+        self.len = self.projected.len();
+    }
+
+    fn part_at(&self, row: usize) -> usize {
+        self.projected.get(row).map_or(0, |(_, part)| *part)
+    }
+
     fn line_at(&self, row: usize) -> Option<usize> {
+        if !self.first_rows.is_empty() {
+            return self.projected.get(row).map(|(line, _)| *line);
+        }
         let index = self
             .spans
             .partition_point(|span| span.first <= row)
@@ -127,6 +151,9 @@ impl VisibleLines {
     }
 
     fn row_of(&self, line: usize) -> Option<usize> {
+        if !self.first_rows.is_empty() {
+            return self.first_rows.get(line).copied().flatten();
+        }
         let index = self
             .spans
             .partition_point(|span| span.start <= line)
@@ -164,6 +191,7 @@ struct SymbolPicker {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SourceMark {
     pub(super) line: usize,
+    pub(super) column: usize,
     pub(super) screen_offset: usize,
 }
 
@@ -237,38 +265,61 @@ fn line_in_file(line: usize, total: usize) -> io::Result<usize> {
     Ok(line)
 }
 
-/// Advance a display column over one character, expanding tabs to the same
-/// eight-column stops the canvas uses.
-fn advance_column(column: usize, ch: char) -> usize {
-    if ch == '\t' {
-        column + 8 - column % 8
-    } else {
-        column + ch.width().unwrap_or(0)
-    }
-}
-
-/// The 1-based character column of `line` drawn at display column `screen`
-/// (0-based), with tabs expanded as the view draws them and the `hidden`
-/// byte ranges (sorted, as `CommentLinks` gives them) not drawn at all. A
-/// click past the end of the line lands just after its last character.
-fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
-    let mut column = 0;
+/// Visible glyphs and their one-based source character columns. Hidden link
+/// bytes still contribute source characters, while joined glyphs occupy one
+/// display cluster. All position adapters consume this map.
+fn source_glyphs<'a>(
+    raw: &'a str,
+    hidden: &'a [Range<usize>],
+) -> impl Iterator<Item = (usize, &'a str)> {
+    let raw = raw.trim_end_matches(['\r', '\n']);
+    let mut at = 0;
     let mut count = 0;
     let mut hidden = hidden.iter().peekable();
-    for (at, ch) in line.trim_end_matches(['\r', '\n']).char_indices() {
+    std::iter::from_fn(move || loop {
+        let ch = raw.get(at..)?.chars().next()?;
         while hidden.next_if(|range| range.end <= at).is_some() {}
         if hidden.peek().is_some_and(|range| range.contains(&at)) {
+            at += ch.len_utf8();
             count += 1;
             continue;
         }
-        let next = advance_column(column, ch);
+        let len = crate::render::glyph_len(&raw[at..]);
+        let glyph = &raw[at..at + len];
+        let column = count + 1;
+        count += glyph.chars().count();
+        at += len;
+        return Some((column, glyph));
+    })
+}
+
+fn advance_glyph(column: usize, glyph: &str) -> usize {
+    if glyph == "\t" {
+        column + 8 - column % 8
+    } else {
+        column + crate::render::visible_width(glyph)
+    }
+}
+
+fn advance_text_column(mut column: usize, text: &str) -> usize {
+    for (_, glyph) in source_glyphs(text, &[]) {
+        column = advance_glyph(column, glyph);
+    }
+    column
+}
+
+/// Source character at an unwrapped display column. Clicking past the end
+/// lands after the final source character, including hidden link syntax.
+fn char_column_at(line: &str, hidden: &[Range<usize>], screen: usize) -> usize {
+    let mut column = 0;
+    for (source, glyph) in source_glyphs(line, hidden) {
+        let next = advance_glyph(column, glyph);
         if screen < next {
-            return count + 1;
+            return source;
         }
         column = next;
-        count += 1;
     }
-    count + 1
+    line.trim_end_matches(['\r', '\n']).chars().count() + 1
 }
 
 /// Byte offset where a comment starts on a source line, if it has one. Only
@@ -376,13 +427,9 @@ impl CommentLinks {
             if target.trim().is_empty() {
                 continue;
             }
-            for ch in raw[column_at..start].chars() {
-                column = advance_column(column, ch);
-            }
+            column = advance_text_column(column, &raw[column_at..start]);
             let first = column;
-            for ch in raw[shown.clone()].chars() {
-                column = advance_column(column, ch);
-            }
+            column = advance_text_column(column, &raw[shown.clone()]);
             column_at = end;
             if start < shown.start {
                 found.hidden.push(start..shown.start);
@@ -422,7 +469,7 @@ impl CommentLinks {
             return text.to_owned();
         }
         let mut output = String::with_capacity(text.len() + self.links.len() * 48);
-        let mut state = String::new();
+        let mut state = canvas::SgrState::default();
         let mut at = 0;
         let mut hidden = self.hidden.iter().peekable();
         let mut links = self.links.iter().peekable();
@@ -438,11 +485,7 @@ impl CommentLinks {
                     }
                 }
                 let sequence = &text[index..end];
-                if sequence == "\x1b[0m" || sequence == "\x1b[m" {
-                    state.clear();
-                } else {
-                    state.push_str(sequence);
-                }
+                state.update(sequence);
                 if !inside {
                     output.push_str(sequence);
                 }
@@ -450,7 +493,7 @@ impl CommentLinks {
             }
             if inside && links.peek().is_some_and(|link| at >= link.shown.end) {
                 output.push_str("\x1b[0m");
-                output.push_str(&state);
+                output.push_str(state.prefix());
                 inside = false;
                 links.next();
             }
@@ -467,7 +510,7 @@ impl CommentLinks {
         }
         if inside {
             output.push_str("\x1b[0m");
-            output.push_str(&state);
+            output.push_str(state.prefix());
         }
         output
     }
@@ -1074,6 +1117,13 @@ pub(super) struct SourceView {
     fold_markers: HashSet<usize>,
     zoom: Option<usize>,
     visible: VisibleLines,
+    literal_lines: Vec<buffer::LiteralLine>,
+    literal_styled: Vec<bool>,
+    projection_width: usize,
+    point_part: Option<(usize, usize)>,
+    literal_columns: Vec<Vec<usize>>,
+    projection_job: Option<WorkerJob<LiteralProjection>>,
+    projection_request_width: usize,
     picker: Option<SymbolPicker>,
     tree: Companion,
     tree_lines: TreeRows,
@@ -1225,6 +1275,7 @@ impl SourceView {
             syntax_theme: self.worker_setup.syntax_theme,
         });
         self.cache = HashMap::new();
+        self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache = HashMap::new();
         self.pending = HashSet::new();
@@ -1258,6 +1309,7 @@ impl SourceView {
             return false;
         }
         self.theme_generation = generation;
+        self.literal_styled.fill(false);
         let syntax_theme = faces::settings().syntax_theme;
         if self.worker_setup.syntax_theme == syntax_theme {
             return false;
@@ -1267,6 +1319,7 @@ impl SourceView {
             return false;
         }
         self.cache.clear();
+        self.literal_styled.fill(false);
         self.partial.clear();
         self.typed_cache.clear();
         self.pending.clear();
@@ -1558,6 +1611,13 @@ impl SourceView {
             fold_markers: HashSet::new(),
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
+            literal_lines: Vec::new(),
+            literal_styled: Vec::new(),
+            projection_width: usize::MAX,
+            point_part: None,
+            literal_columns: Vec::new(),
+            projection_job: None,
+            projection_request_width: usize::MAX,
             picker: None,
             tree: Companion::new(0),
             tree_lines: TreeRows::default(),
@@ -1574,6 +1634,7 @@ impl SourceView {
             pending_link: None,
             echo_message: notice.map(Echo::from),
         };
+        view.project_rows(view.frame_layout().rects.body.width);
         if link.line.is_some() || link.search.is_some() {
             view.place_source_jump();
         }
@@ -1718,7 +1779,110 @@ impl SourceView {
     }
 
     fn visible_row(&self) -> usize {
-        self.visible.row_of(self.point).unwrap_or(0)
+        let first = self.visible.row_of(self.point).unwrap_or(0);
+        first
+            + self
+                .point_part
+                .filter(|(line, _)| *line == self.point)
+                .map_or(0, |(_, part)| part)
+    }
+
+    fn sync_point_part(&mut self) {
+        if !self.literal_lines.is_empty() {
+            self.comment_link_line(self.point);
+        }
+        self.point_part = self
+            .literal_lines
+            .get(self.point.saturating_sub(1))
+            .map(|line| (self.point, line.row_at_column(self.display_point_column())));
+    }
+
+    fn display_point_column(&self) -> usize {
+        if self.total == 0 {
+            return 0;
+        }
+        let hidden = self
+            .comment_links
+            .get(&self.point)
+            .map_or(&[][..], |links| &links.hidden);
+        let mut column = 0;
+        for (source, glyph) in source_glyphs(self.source_line_bytes(self.point - 1), hidden) {
+            if source + glyph.chars().count() > self.editor_column() {
+                break;
+            }
+            column = advance_glyph(column, glyph);
+        }
+        column
+    }
+
+    fn project_rows(&mut self, width: usize) {
+        if !self.major_mode.row_projection().wrap() {
+            return;
+        }
+        if self.projection_width == width {
+            self.projection_job = None;
+            self.projection_request_width = width;
+            return;
+        }
+        if self.projection_job.is_some() && self.projection_request_width == width {
+            return;
+        }
+        self.projection_job = None;
+        self.projection_request_width = width;
+        if self.projection_width != usize::MAX && self.source.len() > 64 * 1024 {
+            let source = Arc::clone(&self.source);
+            self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
+                LiteralProjection::prepare(&source, width, Some(permit))
+            }));
+        } else {
+            let prepared = LiteralProjection::prepare(&self.source, width, None)
+                .expect("synchronous projection cannot be cancelled");
+            self.adopt_projection(prepared);
+        }
+    }
+
+    fn adopt_projection(&mut self, prepared: LiteralProjection) {
+        let offset = self.visible_row().saturating_sub(self.top);
+        self.projection_width = prepared.width;
+        self.literal_lines = prepared.lines;
+        self.literal_columns = prepared.columns;
+        self.comment_links = prepared.links;
+        self.literal_styled.clear();
+        self.literal_styled.resize(self.total, false);
+        self.visible.project(&self.literal_lines);
+        self.sync_point_part();
+        self.top = self
+            .visible_row()
+            .saturating_sub(offset)
+            .min(self.max_top());
+        self.request_visible();
+    }
+
+    fn prepare_literal_line(&mut self, line: usize) {
+        let index = line - 1;
+        if self.literal_lines.is_empty() || self.literal_styled[index] {
+            return;
+        }
+        let chunk = index / CHUNK;
+        let offset = index % CHUNK;
+        let Some(styled) = self
+            .cache
+            .get(&chunk)
+            .and_then(|rows| rows.get(offset))
+            .filter(|_| self.partial.get(&chunk).is_none_or(|ready| ready[offset]))
+        else {
+            return;
+        };
+        let text = self
+            .comment_links
+            .get(&line)
+            .map_or_else(|| styled.clone(), |links| links.style(styled));
+        let prepared = buffer::LiteralLine::project(&text, self.projection_width);
+        // Highlighting changes faces, never source geometry.
+        if prepared.rows.len() == self.literal_lines[index].rows.len() {
+            self.literal_lines[index] = prepared;
+            self.literal_styled[index] = true;
+        }
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
@@ -1728,6 +1892,9 @@ impl SourceView {
             .filter_map(|index| self.outline.get(*index).map(|symbol| symbol.line))
             .collect();
         self.visible = VisibleLines::rebuild(self.total, &self.outline, &self.folded, self.zoom);
+        if !self.literal_lines.is_empty() {
+            self.visible.project(&self.literal_lines);
+        }
         self.point = self.visible.nearest(self.point).unwrap_or(1);
         self.top = self
             .visible_row()
@@ -2083,6 +2250,7 @@ impl SourceView {
     fn current_mark(&self) -> SourceMark {
         SourceMark {
             line: self.point,
+            column: self.editor_column(),
             screen_offset: self.visible_row().saturating_sub(self.top),
         }
     }
@@ -2165,6 +2333,8 @@ impl SourceView {
 
     fn restore_mark(&mut self, mark: SourceMark) {
         self.point = mark.line.clamp(1, self.total.max(1));
+        self.point_column = Some((self.point, mark.column));
+        self.sync_point_part();
         self.reveal_line(self.point);
         // A mark saved in a taller view keeps point on screen in a picker preview.
         let screen_offset = mark.screen_offset.min(self.viewport().saturating_sub(1));
@@ -2181,10 +2351,9 @@ impl SourceView {
         if self.visible.len == 0 {
             return;
         }
-        let before = self.point;
         let mark = self.current_mark();
         self.apply_move(edge);
-        if self.point != before {
+        if (self.point, self.editor_column()) != (mark.line, mark.column) {
             self.push_mark(mark);
         }
     }
@@ -2192,7 +2361,7 @@ impl SourceView {
     /// Point to `line`, shown, leaving a mark where it was; the caller
     /// places the window.
     fn show_line_with_mark(&mut self, line: usize) {
-        if line.clamp(1, self.total.max(1)) != self.point {
+        if line.clamp(1, self.total.max(1)) != self.point || self.editor_column() != 1 {
             self.push_mark(self.current_mark());
         }
         self.show_line(line);
@@ -2386,6 +2555,22 @@ impl SourceView {
             .copied()
         {
             self.show_line(line);
+            if let Some(literal) = self.literal_lines.get(line - 1) {
+                let matcher = Orderless::new(&self.search().unwrap().query);
+                if let Some((start, _)) = matcher.ranges(&literal.plain).first() {
+                    let at = char_to_byte(&literal.plain, *start);
+                    let display = advance_text_column(0, &literal.plain[..at]);
+                    let hidden = self
+                        .comment_links
+                        .get(&line)
+                        .map_or(&[][..], |links| &links.hidden);
+                    self.point_column = Some((
+                        line,
+                        char_column_at(&self.source_line_text(line), hidden, display),
+                    ));
+                    self.sync_point_part();
+                }
+            }
             self.center_point(false);
         } else {
             self.request_visible();
@@ -2570,6 +2755,9 @@ impl SourceView {
     }
 
     pub(super) fn first_viewport_ready(&self) -> bool {
+        if self.projection_job.is_some() {
+            return false;
+        }
         if self.tree_only() && self.frame_layout().companion.is_none() {
             return true;
         }
@@ -2650,6 +2838,14 @@ impl SourceView {
 
     pub(super) fn poll(&mut self) -> bool {
         let mut changed = false;
+        if let Some(result) = self.projection_job.as_ref().and_then(WorkerJob::poll) {
+            self.projection_job = None;
+            match result {
+                Ok(prepared) => self.adopt_projection(prepared),
+                Err(error) => self.error = Some(error),
+            }
+            changed = true;
+        }
         if let Ok(outline) = self.outline_result.try_recv() {
             self.install_outline(outline);
             changed = true;
@@ -2756,6 +2952,10 @@ impl SourceView {
                         self.cache.insert(chunk, rows);
                         self.partial.remove(&chunk);
                     }
+                    if !self.literal_styled.is_empty() {
+                        let end = ((chunk + 1) * CHUNK).min(self.total);
+                        self.literal_styled[chunk * CHUNK..end].fill(false);
+                    }
                     match typed {
                         Some(typed) => self.typed_cache.insert(chunk, typed),
                         None => self.typed_cache.remove(&chunk),
@@ -2797,7 +2997,10 @@ impl SourceView {
     }
 
     pub(super) fn waiting(&self) -> bool {
-        !self.pending.is_empty() || self.results_backlog || self.full_pending
+        self.projection_job.is_some()
+            || !self.pending.is_empty()
+            || self.results_backlog
+            || self.full_pending
     }
 
     /// Return true when the viewer should close. Mouse events have already
@@ -3227,9 +3430,19 @@ impl SourceView {
                         let column = char_column_at(
                             &self.source_line_text(line),
                             hidden,
-                            mouse.column as usize,
+                            mouse.column as usize
+                                + self.literal_lines.get(line - 1).map_or(0, |literal| {
+                                    literal.rows
+                                        [self.visible.part_at(self.top + mouse.row as usize - 1)]
+                                    .columns
+                                    .start
+                                }),
                         );
                         self.point_column = Some((line, column));
+                        self.point_part = Some((
+                            line,
+                            self.visible.part_at(self.top + mouse.row as usize - 1),
+                        ));
                     }
                 }
                 _ => {}
@@ -3246,12 +3459,13 @@ impl SourceView {
         self.fit_body(layout.rects.body, height);
     }
 
-    /// Syntax rows do not wrap; the allocated body sets clipping and the
-    /// scroll limit. Frame height is menu-capacity metadata.
+    /// Syntax remains unwrapped in the buffer; the body width selects its
+    /// row projection. Frame height is menu-capacity metadata.
     fn fit_body(&mut self, body: canvas::Rect, frame_height: usize) {
         // Rows are highlighted without wrapping, so they do not depend on the
         // width: the cache and the full pass survive every resize.
         self.height = frame_height;
+        self.project_rows(body.width);
         self.top = self
             .top
             .min(super::eof_max_top(0, self.visible.len, body.height));
@@ -3316,6 +3530,8 @@ impl SourceView {
     /// Point to `line`, unfolding and widening as far as it needs.
     fn show_line(&mut self, line: usize) {
         self.point = line.clamp(1, self.total.max(1));
+        self.point_column = None;
+        self.point_part = None;
         self.reveal_line(self.point);
     }
 
@@ -3349,7 +3565,9 @@ impl SourceView {
         layout: super::window::FrameLayout,
         now: Instant,
     ) -> io::Result<()> {
+        self.project_rows(layout.rects.body.width);
         self.visible_links.clear();
+        let point_row = self.visible_row();
         let current_line = self.current_line_frame();
         let width = layout.rects.body.width;
         if !layout.tree {
@@ -3448,6 +3666,8 @@ impl SourceView {
                 let Some(line_number) = self.visible.line_at(self.top + row) else {
                     break;
                 };
+                self.prepare_literal_line(line_number);
+                let part = self.visible.part_at(self.top + row);
                 let screen_row = row;
                 let local_row = body_start + row;
                 let index = line_number - 1;
@@ -3458,7 +3678,22 @@ impl SourceView {
                     .search()
                     .filter(|_| self.external_picker_rows.is_none());
                 if let Some(links) = links {
-                    self.visible_links.extend(links.hits(local_row, 0));
+                    if let Some(literal) = self.literal_lines.get(index) {
+                        let columns = &literal.rows[part].columns;
+                        self.visible_links
+                            .extend(links.hits(local_row, 0).filter_map(|mut hit| {
+                                let start = hit.start.max(columns.start);
+                                let end = hit.end.min(columns.end);
+                                if start >= end {
+                                    return None;
+                                }
+                                hit.start = start - columns.start;
+                                hit.end = end - columns.start;
+                                Some(hit)
+                            }));
+                    } else {
+                        self.visible_links.extend(links.hits(local_row, 0));
+                    }
                 }
                 let chunk = index / CHUNK;
                 let offset = index % CHUNK;
@@ -3494,36 +3729,92 @@ impl SourceView {
                 // Linked rows show their links, labels only, over bat's colours; plain
                 // rows use the prepared syntax faces, else bat's colours, else
                 // the plain source while highlighting is pending.
-                let end = match (links, syntax, line) {
-                    (Some(links), _, _) => {
-                        let raw = self.source_line_text(line_number);
-                        let text = line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
-                        write(canvas, screen_row, 0, &links.style(text), width)
-                    }
-                    (None, Some(syntax), _) => {
-                        let end =
-                            write(canvas, screen_row, 0, self.source_line_bytes(index), width);
-                        paint_syntax(canvas, screen_row, end, syntax);
-                        end
-                    }
-                    (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
-                    (None, None, None) => {
-                        write(canvas, screen_row, 0, self.source_line_bytes(index), width)
+                let literal = self.literal_lines.get(index).map(|line| &line.rows[part]);
+                let end = if let Some(literal) = literal {
+                    write(
+                        canvas,
+                        screen_row,
+                        0,
+                        &literal.text,
+                        if literal.continued {
+                            self.projection_width.saturating_sub(1)
+                        } else {
+                            self.projection_width
+                        },
+                    )
+                } else {
+                    match (links, syntax, line) {
+                        (Some(links), _, _) => {
+                            let raw = self.source_line_text(line_number);
+                            let text =
+                                line.map_or(raw.trim_end_matches(['\r', '\n']), String::as_str);
+                            write(canvas, screen_row, 0, &links.style(text), width)
+                        }
+                        (None, Some(syntax), _) => {
+                            let end =
+                                write(canvas, screen_row, 0, self.source_line_bytes(index), width);
+                            paint_syntax(canvas, screen_row, end, syntax);
+                            end
+                        }
+                        (None, None, Some(line)) => write(canvas, screen_row, 0, line, width),
+                        (None, None, None) => {
+                            write(canvas, screen_row, 0, self.source_line_bytes(index), width)
+                        }
                     }
                 };
-                let selected = line_number == self.point;
+                let selected = self.top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
-                    let ranges = matcher.ranges(canvas.plain());
+                    let ranges = if let Some(literal) = literal {
+                        matcher
+                            .ranges(&self.literal_lines[index].plain)
+                            .into_iter()
+                            .filter_map(|(start, end)| {
+                                let start = start.max(literal.characters.start);
+                                let end = end.min(literal.characters.end);
+                                (start < end).then(|| {
+                                    (
+                                        start - literal.characters.start,
+                                        end - literal.characters.start,
+                                    )
+                                })
+                            })
+                            .collect()
+                    } else {
+                        matcher.ranges(canvas.plain())
+                    };
                     canvas.patch_chars(screen_row, &ranges, match_patch(selected));
                 }
-                let pulse =
-                    pulse.and_then(|pulse| Some((pulse, canvas.pulse_columns(&pulse.needle)?)));
+                let pulse = pulse.and_then(|pulse| {
+                    let columns = if literal.is_some() {
+                        self.literal_lines[index].pulse_columns(part, &pulse.needle)
+                    } else {
+                        canvas.pulse_columns(&pulse.needle)
+                    }?;
+                    Some((pulse, columns))
+                });
                 if folded {
                     let column = canvas.text(screen_row, end, " ", 1);
                     canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);
                 }
+                if literal.is_some_and(|row| row.continued) && self.projection_width > 0 {
+                    canvas.text_face(
+                        screen_row,
+                        self.projection_width - 1,
+                        "\\",
+                        1,
+                        &faces::WRAP_SIGIL,
+                    );
+                }
                 let under = if selected {
-                    current_line.draw(canvas, screen_row, content_width);
+                    current_line.draw(
+                        canvas,
+                        screen_row,
+                        if literal.is_some() {
+                            self.projection_width
+                        } else {
+                            content_width
+                        },
+                    );
                     current_line.background()
                 } else {
                     None
@@ -3770,7 +4061,7 @@ impl PointMotion for SourceView {
         MotionOptions::TEXT
     }
 
-    /// Rows are the visible (unfolded) lines.
+    /// Rows are the visible projection, including literal continuations.
     fn window_rows(&self) -> WindowRows {
         WindowRows {
             point: self.visible_row(),
@@ -3786,6 +4077,12 @@ impl PointMotion for SourceView {
         self.top = rows.top.max(0) as usize;
         if rows.point != self.visible_row() {
             self.point = self.visible.line_at(rows.point).unwrap_or(1);
+            let part = self.visible.part_at(rows.point);
+            self.point_part = Some((self.point, part));
+            self.point_column = self
+                .literal_columns
+                .get(self.point.saturating_sub(1))
+                .map(|columns| (self.point, columns[part]));
         }
         self.request_visible();
     }
@@ -3874,8 +4171,15 @@ impl Narrowing for SourceView {
 /// The symbol tree in its window, for movement: a list that ends flush,
 /// whose entries are its rows.
 impl buffer::StyledRows for SourceView {
+    fn geometry_pending(&self) -> bool {
+        self.projection_job.is_some()
+    }
+
     fn visible_rows_styled(&mut self) -> bool {
         self.poll();
+        if self.projection_job.is_some() {
+            return false;
+        }
         if !self.highlighting {
             // Suspended, or the worker could not start: rows stay plain.
             return true;
@@ -3904,7 +4208,7 @@ impl CurrentLine for SourceView {
     }
 
     fn point_line(&self) -> usize {
-        self.point
+        self.visible_row() + 1
     }
 
     fn line_context(&self) -> LineContext {
@@ -4018,6 +4322,7 @@ impl super::window::CompanionView for SourceView {
     fn push_origin(&mut self, origin: super::Mark) {
         self.push_mark(SourceMark {
             line: origin.source_line,
+            column: origin.source_column,
             screen_offset: origin.screen_offset,
         });
     }
@@ -5905,6 +6210,7 @@ mod tests {
         view.go_to(40);
         view.push_mark(SourceMark {
             line: 5,
+            column: 1,
             screen_offset: 0,
         });
         // A plain `r` reaching the view opens nothing in it; the loop opens
@@ -5942,10 +6248,12 @@ mod tests {
         );
         view.push_mark(SourceMark {
             line: 1,
+            column: 1,
             screen_offset: 0,
         });
         view.push_mark(SourceMark {
             line: 39_000,
+            column: 1,
             screen_offset: 3,
         });
         // `g m` previews the file on screen through the one preview
@@ -5967,6 +6275,7 @@ mod tests {
         // its rows are coloured, never drawn plain.
         view.restore_external_mark(SourceMark {
             line: 39_000,
+            column: 1,
             screen_offset: 3,
         });
         let mut since = None;
@@ -6436,6 +6745,7 @@ mod tests {
                 None,
                 SourceMark {
                     line,
+                    column: 1,
                     screen_offset: 0,
                 },
             );
@@ -6500,7 +6810,15 @@ mod tests {
                     "{extension}: column {x}"
                 );
             }
-            assert_eq!(cell_background(&frame, 2, 79), None, "{extension}");
+            assert_eq!(
+                cell_background(&frame, 2, 79),
+                if view.major_mode.row_projection().wrap() {
+                    faces::SELECTED_LINE.bg
+                } else {
+                    None
+                },
+                "{extension}"
+            );
             assert_eq!(cell_background(&frame, 1, 0), None, "{extension}");
             key(&mut view, KeyCode::Char('/'), KeyModifiers::NONE);
             assert!(view.search().is_some(), "{extension}");
@@ -7863,6 +8181,175 @@ mod tests {
         assert!(view.point >= 1);
         view.handle(click(2));
         assert_eq!(view.point, 2);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn fundamental_wrapped_movement_marks_clicks_and_resize_keep_source_columns() {
+        let source = "0123456789abcdefghij\nnext line\n";
+        let (mut view, path) = open_ready("wrap-position", "txt", source, None);
+        view.resize(8, 24);
+        assert_eq!(view.visible.len, 5);
+        let mut first_frame = Canvas::new(8, 24);
+        view.draw(&mut first_frame).unwrap();
+        view.move_point(1);
+        view.draw(&mut first_frame).unwrap();
+        assert_eq!(
+            crate::tui::current_line::cell_background(&first_frame, 2, 0),
+            faces::SELECTED_LINE.bg
+        );
+        assert_eq!(
+            crate::tui::current_line::cell_background(&first_frame, 1, 0),
+            None
+        );
+        assert_eq!(
+            (view.point, view.editor_column(), view.visible_row()),
+            (1, 8, 1)
+        );
+        let mark = view.current_mark();
+        let external = FileMark::source(&path, None, mark);
+        assert_eq!(external.source_mark(), mark);
+        view.resize(12, 24);
+        assert_eq!(
+            (view.point, view.editor_column(), view.visible_row()),
+            (1, 8, 0)
+        );
+        view.restore_external_mark(mark);
+        view.resize(8, 24);
+        assert_eq!(view.visible_row(), 1);
+        view.handle(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        }));
+        assert_eq!((view.point, view.editor_column()), (1, 17));
+        view.restore_external_mark(mark);
+        view.draw(&mut Canvas::new(8, 24)).unwrap();
+        let mut frame = Canvas::new(8, 24);
+        view.draw(&mut frame).unwrap();
+        assert_eq!(frame.row_text(1), "0123456\\");
+        assert_eq!(frame.row_text(2), "789abcd\\");
+        assert_eq!(frame.row_text(3).trim_end(), "efghij");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn wrapped_search_lands_on_the_match_and_highlights_across_a_break() {
+        use crate::tui::current_line::cell_background;
+        let source = "0123456789abcdefghij\nlast\n";
+        let (mut view, path) = open_ready("wrap-search", "txt", source, None);
+        view.resize(8, 24);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "89abc".to_owned();
+        view.refresh_search();
+        assert_eq!(
+            (view.point, view.editor_column(), view.visible_row()),
+            (1, 9, 1)
+        );
+        // A second match crosses the 7-column boundary.
+        view.search_mut().unwrap().query = "6789".to_owned();
+        view.refresh_search();
+        let mut frame = Canvas::new(8, 24);
+        view.draw(&mut frame).unwrap();
+        assert_eq!(
+            cell_background(&frame, 1, 6),
+            faces::SEARCH_CURRENT_MATCH.bg
+        );
+        assert_eq!(cell_background(&frame, 2, 0), faces::SEARCH_MATCH.bg);
+        view.resize(12, 24);
+        assert_eq!((view.point, view.editor_column()), (1, 7));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn wrapped_warm_drawing_and_motion_do_not_allocate() {
+        let source = "0123456789 abcdefghij ".repeat(10) + "\n";
+        let (mut view, path) = open_ready("wrap-alloc", "txt", &source.repeat(40), None);
+        for width in [100, 54] {
+            view.resize(width, 30);
+            view.wait_for_first_viewport(&WorkerPermit::for_test())
+                .unwrap();
+            let mut frame = Canvas::new(width, 30);
+            // Prepare every line used by the warm scrolling loop.
+            for line in 1..=view.total {
+                view.prepare_literal_line(line);
+            }
+            for _ in 0..3 {
+                view.draw(&mut frame).unwrap();
+            }
+            view.point_to_start();
+            for _ in 0..8 {
+                view.move_point(1);
+                view.draw(&mut frame).unwrap();
+            }
+            view.point_to_start();
+            view.draw(&mut frame).unwrap();
+            let mut counts = [(0, 0); 8];
+            for count in &mut counts {
+                count.0 = crate::alloc_count::count_allocations(|| view.move_point(1)).1;
+                count.1 =
+                    crate::alloc_count::count_allocations(|| view.draw(&mut frame).unwrap()).1;
+            }
+            assert_eq!(counts, [(0, 0); 8], "width {width}");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn large_wrapped_resize_adopts_only_the_latest_projection() {
+        let source = "0123456789 abcdefghij ".repeat(10) + "\n";
+        let (mut view, path) = open_ready("wrap-worker", "txt", &source.repeat(400), None);
+        view.resize(54, 30);
+        assert!(view.projection_job.is_some());
+        view.resize(80, 30);
+        assert!(view.projection_job.is_none());
+        assert_eq!(view.projection_width, 80);
+        view.resize(54, 30);
+        view.resize(100, 30);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while view.projection_job.is_some() && Instant::now() < deadline {
+            view.poll();
+            std::thread::yield_now();
+        }
+        assert!(view.projection_job.is_none());
+        assert_eq!(view.projection_width, 100);
+        assert_eq!(view.point, 1);
+        let mut frame = Canvas::new(100, 30);
+        view.draw(&mut frame).unwrap();
+        assert_eq!(frame.row_text(1).chars().last(), Some('\\'));
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn source_glyph_mapping_keeps_joined_and_combining_columns() {
+        let raw = "a👩\u{200d}💻e\u{301}\t表x";
+        for (screen, source) in [
+            (0, 1),
+            (1, 2),
+            (2, 2),
+            (3, 5),
+            (4, 7),
+            (7, 7),
+            (8, 8),
+            (9, 8),
+            (10, 9),
+            (11, 10),
+        ] {
+            assert_eq!(char_column_at(raw, &[], screen), source, "display {screen}");
+        }
+    }
+
+    #[test]
+    fn buried_wrapped_link_marks_restore_the_source_column() {
+        let source = "# prefix prefix [[file:other.org][表表 link label]] trailing trailing\n";
+        let (mut view, path) = open_ready("wrap-buried-mark", "txt", source, None);
+        view.resize(12, 24);
+        view.move_point(2);
+        let mark = view.current_mark();
+        let part = view.visible_row();
+        view.suspend_highlighting();
+        view.restore_external_mark(mark);
+        assert_eq!(view.visible_row(), part);
+        assert_eq!(view.editor_column(), mark.column);
         std::fs::remove_file(path).unwrap();
     }
 }
