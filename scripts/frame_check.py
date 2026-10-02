@@ -13,7 +13,7 @@ split at the end of each synchronized update (DEC mode 2026), replayed into
 a virtual screen (pyte), and every frame is checked:
 
 - one scroll offset: the content rows are one contiguous slice of the
-  document as `--print --plain` renders it at the same width;
+  document as `--print --pretty` renders it at the same width;
 - one current line once point has moved, and in a source file it sits on
   the line the echo area's position names;
 - in Org and Markdown the header is the same in every frame with the same
@@ -28,8 +28,8 @@ a virtual screen (pyte), and every frame is checked:
   row a search match covers is left out, since the match face colours it;
 - nothing is drawn outside a synchronized update;
 - in the narrow run, once narrowed, no frame shows a row that only the text
-  outside the narrowed subtree has (a row of `--print --plain` that
-  `--print --plain --jump line:N --zoom` lacks);
+  outside the narrowed subtree has (a row of `--print --pretty` that
+  `--print --pretty --jump line:N --zoom` lacks);
 - no frame echoes a key turned away ("Still loading");
 - the stage run ends on the same screen as its keys given one at a time,
   each after the one before settled, so no key given during a stage is
@@ -71,6 +71,7 @@ import sys
 import tempfile
 import termios
 import time
+import unittest
 
 import pyte
 from wcwidth import wcwidth
@@ -395,7 +396,7 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
     """Each document row's text, mapped to its row numbers.
 
     The source view shows every file line on one row, cut at the edge; Org
-    and Markdown rows are what `--print --plain` wraps at this width.
+    and Markdown rows are what `--print --pretty` wraps at this width.
     """
     index: dict[str, list[int]] = defaultdict(list)
     if source:
@@ -409,14 +410,40 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
             index["".join(row).rstrip()].append(number)
         return index
     text = subprocess.run(
-        [str(binary), "--print", "--plain", "--width", str(width), *args, str(document)],
+        [str(binary), "--print", "--pretty", "--width", str(width), *args, str(document)],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
+    text = re.sub(r"\x1b\[[0-9;:]*m", "", text)
     for number, line in enumerate(text.splitlines()):
         index[line.rstrip()].append(number)
     return index
+
+
+class ReferenceRowsTests(unittest.TestCase):
+    def test_decorated_rows_strip_sgr_keep_unicode_indentation_and_positions(self):
+        from unittest.mock import patch
+
+        rendered = "\x1b[38;2;1;2;3m● Heading\x1b[0m\n\n  漢字 wrapped\n  next\n"
+        with patch(__name__ + ".subprocess.run") as run:
+            run.return_value.stdout = rendered
+            rows = reference_rows(Path("viewer"), Path("file.md"), 54, False,
+                                  ["--jump", "line:3", "--zoom"])
+        self.assertEqual(run.call_args.args[0],
+                         ["viewer", "--print", "--pretty", "--width", "54",
+                          "--jump", "line:3", "--zoom", "file.md"])
+        self.assertEqual(dict(rows),
+                         {"● Heading": [0], "": [1], "  漢字 wrapped": [2], "  next": [3]})
+
+    def test_source_reference_clips_display_cells_without_printing(self):
+        from unittest.mock import patch
+
+        with patch.object(Path, "read_text", return_value="a\t漢字tail\nsecond\n"), \
+                patch(__name__ + ".subprocess.run") as run:
+            rows = reference_rows(Path("viewer"), Path("source.rs"), 10, True)
+        run.assert_not_called()
+        self.assertEqual(dict(rows), {"a       漢": [0], "second": [1]})
 
 
 def source_symbols(binary: Path, document: Path) -> list[tuple[int, int, str]]:

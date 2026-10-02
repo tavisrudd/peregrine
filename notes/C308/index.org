@@ -1,0 +1,108 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C308
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C302 retained control replay finds frame_check.py --print --plain references are raw/unwrapped under current CLI; scroll observer misses 83–95 percent of rows
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0feb4-6816-7204-90e2-d3f915538f8a
+:ADDED: [2026-10-02 Fri 15:20]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 15:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C308 — Frame checker uses decorated print references
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0feb4-6815-7f13-83ad-8731d62407b4
+:ADDED: [2026-10-02 Fri 15:20]
+:END:
+
+The [[file:../C302/index.org][chrome extraction]] replay on retained control =c37174eafcdd= finds that
+[[file-rev:c37174e:scripts/frame_check.py][the frame checker]] obtains document references with =--print --plain=.
+The current CLI preserves source markup and disables wrapping in plain output,
+so those rows cannot serve as the decorated viewer reference. Unknown rows
+make most scroll-offset checks inconclusive. [[file:../C294/index.org][The benchmark repair]] addresses a
+different script; this card owns the frame observer repair.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0feb4-6814-73f2-9385-94bd877c4d75
+:ADDED: [2026-10-02 Fri 15:20]
+:END:
+
+Allowed paths: scripts/frame_check.py, focused observer tests,
+docs/context/measurement.org and this card. Select explicit decorated =--pretty=
+references and strip presentation SGR while preserving indentation and Unicode.
+Keep source clipping and jump/zoom arguments unchanged. No viewer runtime edits.
+
+Gate: focused tests prove the executed policy, ANSI stripping, row positions
+and source-path behavior; actual retained-binary replay at desktop and phone
+width reports useful decorated-row coverage. Report residual unknown rows and
+existing findings rather than treating an inconclusive observer as passing.
+The baseline burst/sequential title-row mismatch is a separate investigation;
+repairing this reference policy must not suppress or fix that finding.
+
+* DONE Decorated reference policy
+:PROPERTIES:
+:ID: org:01a0feb4-6813-781e-b3d7-1c913890b0bd
+:ADDED: [2026-10-02 Fri 15:20]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 15:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Switch document reference printing to =--print --pretty=, strip SGR, add
+policy/row regressions, then replay both retained C302 arms against the same
+fixture. Read the measurement, cards and Org-link contexts before editing.
+The coordinator owns this bounded harness repair and its admission evidence.
+
+
+The observer now requests =--print --pretty= and removes SGR before indexing.
+Focused tests cover executed flags and jump/zoom arguments, Unicode/indentation/
+row positions, inherited SGR, and the unchanged clipped source reference path.
+Independent review and the Nix Python tests pass; formatting, guarded workspace
+checks and clippy with warnings denied pass. Check logs are
+=~/.cache/org-view/c308-workspace-test.log= and
+=~/.cache/org-view/c308-clippy.log=.
+
+Actual paired replay uses the clean retained =c37174eafcdd= control and its
+C302 candidate =c37174eafcdd-dirty-4d001c11=, private default faces, 100×30 and
+54×30. The same frozen untitled Org input is 182,828 bytes with SHA-256
+=1fd0244ac5898f04463bc5044103bf59f685f48d05e8a93dfd1b2f55a6ae8780=.
+Repaired logs are =~/.cache/org-view/c302-fixed-frame-{control,candidate}.log=,
+with raw streams and frame replays in the matching =c302-fixed-frames-= directories.
+Org scroll/stage coverage has no unknown rows and no findings on either arm.
+The README reference now matches all desktop rows and all but approximately
+one percent at phone width. Both arms report the same desktop mixed-offset
+findings, preserved on [[file:../C310/index.org][their diagnostic card]]. The original title-stage discrepancy
+is preserved on [[file:../C309/index.org][its own diagnostic card]]. Neither is claimed fixed here.
+
+#+begin_src sh
+# Run the focused observer regressions with its terminal-emulation dependency.
+nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command python3 -m unittest scripts.frame_check.ReferenceRowsTests
+# Replay both fixed document probes against the retained control.
+OV_FACES=~/.cache/org-view/ab/c302-chrome/faces.toml \
+  choom -n 1000 -- nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command python3 scripts/frame_check.py \
+  --binary ~/.cache/org-view/bin/org-view-c37174eafcdd \
+  --org ~/.cache/org-view/c302-frame-fixtures/untitled.org \
+  --markdown ~/.cache/org-view/worktrees/c302-chrome/README.md \
+  --runs scroll,stage --only org,markdown --widths 100,54
+#+end_src

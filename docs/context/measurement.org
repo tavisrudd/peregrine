@@ -32,6 +32,10 @@ support code.
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
+  Document references use decorated =--print --pretty= output with SGR removed;
+  source references retain source-line clipping. Plain source serialization is
+  not a wrapped-view reference. The observer reports unknown-row coverage; an
+  inconclusive offset observation does not establish frame consistency.
 - =src/context_routes.rs= (test only): the routing test. It reads the =#+routes:= line of every =docs/context/*.org= and fails when a =src/**/*.rs= path matches no route.
 
 * Tools
