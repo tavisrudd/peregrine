@@ -196,7 +196,6 @@ not introduce dependencies beyond the cards' stated gates.
 Move cohesive code into smaller modules while preserving ownership, the domain model
 and behavior. Update module maps and context routes with each extraction.
 
-- [[file:../C294/index.org][C294]] — Repair decorated-print measurement before runtime admission.
 - [[file:../C302/index.org][C302]] — Safe window chrome extraction; first architecture implementation step.
 - [[file:../C303/index.org][C303]] — Safe document-view extraction after C302.
 - [[file:../C304/index.org][C304]] — Safe input/preparation extraction after C303.
