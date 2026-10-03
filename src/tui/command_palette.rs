@@ -5,7 +5,7 @@ use super::help::keys_of;
 use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
 use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
-use super::window::FrameLayout;
+use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
     canvas::Canvas,
     search_prompt,
@@ -268,9 +268,10 @@ impl CommandPalette {
             .map(|entry| entry.name.len())
             .max()
             .unwrap_or(0);
+        let show_detail = ResponsivePolicy::annotation_detail(screen.width);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &self.entries[index];
-            let label = if screen.width < 56 {
+            let label = if !show_detail {
                 format!(
                     "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
                     entry.binding, entry.name
@@ -331,6 +332,36 @@ mod tests {
 
     fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
         CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
+    #[test]
+    fn annotation_uses_frame_width_not_allocated_candidate_width() {
+        let mut palette = palette_for(&ORG_MODE);
+        palette.entries = vec![Entry {
+            name: "Action".into(),
+            qualified: "core/action".into(),
+            binding: "a".into(),
+            detail: "Boundary annotation",
+            command: ViewCommand::OrgEnter,
+        }];
+        palette.matches = vec![0];
+        let layout = test_layout(30);
+        for width in [55, 56, 57] {
+            let mut canvas = crate::tui::Canvas::new(100, 30);
+            palette
+                .draw(
+                    &mut canvas,
+                    crate::tui::ScreenSize { width, height: 30 },
+                    layout,
+                )
+                .unwrap();
+            assert_eq!(
+                canvas
+                    .row_text(layout.panel.candidates.y)
+                    .contains("Boundary annotation"),
+                width >= 56
+            );
+        }
     }
 
     #[test]

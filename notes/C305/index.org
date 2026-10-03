@@ -104,13 +104,13 @@ are silently introduced here. Output cadence remains shared scheduling policy.
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
-Retain a release control before input/draw/render/cache/worker edits and follow
-the measurement context's interleaved comparison, A/A null, output parity,
-allocation and source-scroll/picker receipts as applicable. UI-visible changes
-need real-terminal screen and opened screenshot checks at desktop/phone widths;
-responsive changes also exercise tiny geometry. Keep complete-frame replay and
-input-order evidence. Existing harness limitations are recorded prerequisites,
-not passing checks. No speedup follows from a module move alone.
+For the three remaining batches, retain one clean release/tests baseline before
+all edits and perform one final affected-path comparison with interleaved A/A,
+output parity and appropriate allocation/source-scroll/picker evidence. Each
+batch receives full correctness checks and independent review. Additional
+measurements require a concrete cost concern. One final real-terminal sweep
+covers desktop, phone, tiny and affected complete-frame observations; unchanged
+paths reuse admitted evidence. Existing harness limitations remain recorded.
 
 * TODO Responsive decision inventory
 :PROPERTIES:
@@ -266,6 +266,38 @@ purpose thresholds rather than deriving all choices from one breakpoint.
 :ID: org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
+
+Batch 1 is assigned to the sole writer in the registered =c305-responsive=
+worktree at clean =c5bb9df019ff=. Before edits, Rust 1.93.1 retained
+=org-view-c5bb9df019ff= with SHA256
+=6514c86e93179e3bc378ce321a0a521d9c0f0b688aa93d8efac8fd39870f4abb=
+and its tests with SHA256
+=5af892191fa365b92d046b7ddb0eb65fbb3b63288a565d5d2f59e2f4770f1e40=.
+The retention log is =~/.cache/org-view/c305-remaining-control-retain.log=.
+This baseline covers all three remaining batches; final comparison is deferred
+until their coherent completion.
+
+Allowed runtime paths are =window.rs=, =window/responsive.rs= and its private
+=presentation.rs= child, =document_view/paint.rs=, =command_palette.rs=,
+=file_picker.rs=, =modeline.rs=, =mark_picker.rs= and =tui.rs=. Documentation
+scope is drawing/navigation/render contexts, this card and inventory, and the
+C299 migration status. Scalar requests centralize existing presentation
+thresholds; callers retain measurement, formatting, cache keys and all state.
+Mark location fit is resolved before constructing a compact suffix, preserving
+the full-label early return. Right-empty and context-empty branches retain
+existing measurement order. Source minimum display remains unrestricted.
+Independent review admits the complete presentation batch with actual
+painter/formatter regressions for each consumer group. Rust 1.93.1 fmt,
+workspace tests and all-target clippy with warnings denied pass; logs are
+=~/.cache/org-view/c305-batch1-test-final.log= and
+=~/.cache/org-view/c305-batch1-clippy.log=. Initial test-only constructor,
+test-module naming and context-tail observer failures remain preserved in the
+corresponding =c305-batch1-test-*= logs. Context inclusion is tested through its
+painted separator because existing local result indentation can clip the tail.
+No runtime policy correction or new budget claim follows from those test fixes.
+All three tasks remain TODO. The final comparison and terminal sweep follow
+all remaining batches; C311, C322 and painted identity/generation limits remain
+open.
 
 The native panel atom is assigned to the sole writer on branch
 =c305-responsive= in =/home/tavis/.cache/org-view/worktrees/c305-responsive=,

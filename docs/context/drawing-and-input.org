@@ -11,6 +11,16 @@ usable file frame. Completion uses the existing echo notice and =LinkPulse=
 message effect; filename admission counts Unicode terminal cells and sanitizes
 labels once. Extra loads never select a window or move point.
 
+Presentation decisions are resolved by the frame-owned
+=window::ResponsivePolicy= in its private =responsive/presentation.rs= child.
+Callers supply measured cells and retain text formatting, clipping, caches and
+feature state. Document minimum display uses capped stored frame height and
+allocated body width (five rows and twelve cells); source has no equivalent
+cutoff. Palette annotation uses frame width 56; file scope uses frame width 64.
+File icons, modeline glyph/name, mark location/context and right-side notices
+retain their distinct strict or inclusive measured fit rules. Header/which-key
+retention and full FileInfo/confirmation requests remain the next batch.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
@@ -67,8 +77,9 @@ labels once. Extra loads never select a window or move point.
   resolution returns the existing immutable =FrameLayout= snapshot. Shared
   capacities preserve line-match, half-frame, fixed-maximum, native-outline
   and exact-row purposes separately. Test-only legacy exact-row constructors
-  delegate to this owner. Formatting/clipping, semantic chrome detail and full-frame
-  panel adapters remain their existing consumers pending later consolidation.
+  delegate to this owner. Formatting/clipping stays local. The private presentation child resolves
+  scalar minimum-display and chrome detail requests without new frame state;
+  full-frame panel adapters remain pending consolidation.
 - [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
   responsive =FrameLayout=. =Frame= retains its selected =WindowId= and
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch

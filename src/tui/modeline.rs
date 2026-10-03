@@ -1,5 +1,6 @@
 //! Shared modeline formatting and the cache retained by each view.
 
+use super::window::{IconLabelRequest, ResponsivePolicy};
 use super::{faces, label_width, shorten_label, visible_width};
 use crate::mode::MajorMode;
 use crate::paths::display_path;
@@ -110,18 +111,16 @@ pub(super) trait ModelineData {
 }
 
 fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (String, usize) {
-    let width = columns.saturating_sub(1);
     let crate::mode::Icon {
         glyph,
         face: icon_face,
     } = mode.icon();
-    let glyph_width = visible_width(glyph) + 1;
-    let show_glyph = width >= glyph_width + 4;
-    let label = modeline_file_label(
-        path,
-        width.saturating_sub(if show_glyph { glyph_width } else { 0 }),
-        mode.document().is_some(),
-    );
+    let presentation = ResponsivePolicy::modeline_label(IconLabelRequest {
+        allocated_columns: columns,
+        glyph_cells: visible_width(glyph),
+    });
+    let show_glyph = presentation.show_glyph;
+    let label = modeline_file_label(path, presentation.label_cells, mode.document().is_some());
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
         format!(
             "{}{directory}/{}{basename}",
@@ -136,7 +135,9 @@ fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (Stri
     } else {
         styled_label
     };
-    let padding = width.saturating_sub(visible_width(&label));
+    let padding = presentation
+        .usable_cells
+        .saturating_sub(visible_width(&label));
     (label, padding)
 }
 
@@ -159,12 +160,12 @@ pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
 fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
     let (path, padding) = modeline_parts(path, mode, columns);
     let label = mode.label;
-    let name_width = visible_width(label) + 2;
-    let (fill, open, label, close) = if padding >= name_width + 2 {
-        (padding - name_width - 1, "(", label, ") ")
-    } else {
-        (padding, "", "", "")
-    };
+    let (fill, open, label, close) =
+        if let Some(fill) = ResponsivePolicy::modeline_name(padding, visible_width(label)) {
+            (fill, "(", label, ") ")
+        } else {
+            (padding, "", "", "")
+        };
     let _ = std::fmt::Write::write_fmt(
         output,
         format_args!(
@@ -221,4 +222,39 @@ pub(super) fn modeline_filename_hit(
             < visible_width(
                 &modeline_parts(buffer.modeline_path(), buffer.modeline_mode(), columns).0,
             )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
+        let mode = &crate::mode::ORG_MODE;
+        let glyph = mode.icon().glyph;
+        let threshold = visible_width(glyph) + 6;
+        for columns in [threshold - 1, threshold, threshold + 1] {
+            let (label, _) = modeline_parts("x", mode, columns);
+            assert_eq!(
+                super::super::strip_ansi(&label).starts_with(glyph),
+                columns >= threshold
+            );
+        }
+        let mut first = None;
+        for columns in 0..30 {
+            let mut output = String::new();
+            write_modeline(&mut output, "界.org", mode, columns);
+            let text = super::super::strip_ansi(&output);
+            let (_, padding) = modeline_parts("界.org", mode, columns);
+            assert_eq!(
+                text.contains("(Org)"),
+                padding >= visible_width(mode.label) + 4
+            );
+            if text.contains("(Org)") && first.is_none() {
+                first = Some(columns);
+            }
+            assert!(visible_width(&text) <= columns.saturating_sub(1));
+        }
+        assert!(first.is_some());
+    }
 }

@@ -3,7 +3,7 @@
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
-use super::window::FrameLayout;
+use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
     faces, related_map, search_prompt,
@@ -586,14 +586,14 @@ impl FilePicker {
     /// The prompt's scope: the root directory's name at phone width, a
     /// compacted path otherwise.
     fn scope_label(&self, width: usize) -> String {
-        match (self.kind, width < 64) {
-            (PickerKind::ProjectFiles, true) => {
+        match (self.kind, ResponsivePolicy::location_scope(width)) {
+            (PickerKind::ProjectFiles, LocationScope::Basename) => {
                 let name = self.root.file_name().unwrap_or_default().to_string_lossy();
                 format!("Find file ({})", crate::input_safety::sanitize_label(&name))
             }
-            (PickerKind::ProjectFiles, false) => format!(
+            (PickerKind::ProjectFiles, LocationScope::Compact { path_cells }) => format!(
                 "Find file {}",
-                compact_path_label(&display_home_path(&self.root), width / 3)
+                compact_path_label(&display_home_path(&self.root), path_cells)
             ),
             (PickerKind::MarkedBuffers, _) => "Buffers".to_owned(),
         }
@@ -644,13 +644,12 @@ impl FilePicker {
                 glyph,
                 face: icon_face,
             } = mode_for(path).icon();
-            let content_width = width.saturating_sub(3);
-            let icon_width = visible_width(glyph) + 1;
-            let show_icon = content_width > icon_width;
-            let label = compact_path_label(
-                &self.labels[index],
-                content_width.saturating_sub(if show_icon { icon_width } else { 0 }),
-            );
+            let presentation = ResponsivePolicy::file_icon(IconLabelRequest {
+                allocated_columns: width,
+                glyph_cells: visible_width(glyph),
+            });
+            let show_icon = presentation.show_glyph;
+            let label = compact_path_label(&self.labels[index], presentation.label_cells);
             let styled_label = color_directory_segments(&label);
             let row = candidates_start + display_row;
             let selected = first + display_row == self.selected;
@@ -932,6 +931,27 @@ mod tests {
     fn window(origin: &Path, height: usize) -> Navigation {
         let app = App::new("* Origin\n", origin, 80, height);
         Navigation::new(app, None, false, origin.to_owned())
+    }
+
+    #[test]
+    fn drawn_file_icon_retains_strict_measured_boundary() {
+        let path = PathBuf::from("x.org");
+        let mut picker = FilePicker::from_directory(Path::new("/nonexistent"), test_origin());
+        picker.candidates = vec![path.clone()];
+        picker.labels = vec!["x.org".into()];
+        picker.matches = vec![0];
+        let glyph = crate::mode::mode_for(&path).icon().glyph;
+        let boundary = crate::tui::visible_width(glyph) + 4;
+        for width in [boundary, boundary + 1] {
+            let screen = ScreenSize { width, height: 30 };
+            let layout = test_layout(screen);
+            let mut canvas = Canvas::new(width, 30);
+            picker.draw(&mut canvas, screen, layout).unwrap();
+            assert_eq!(
+                canvas.row_text(layout.panel.candidates.y).contains(glyph),
+                width > boundary
+            );
+        }
     }
 
     #[test]
@@ -1442,6 +1462,9 @@ mod tests {
         let picker = FilePicker::from_directory(Path::new("/tmp/ev\x1b[31mRED"), test_origin());
         assert_eq!(picker.scope_label(54), "Find file (ev?[31mRED)");
         assert!(!picker.scope_label(100).contains('\x1b'));
+        assert_eq!(picker.scope_label(63), picker.scope_label(54));
+        assert!(!picker.scope_label(64).contains("Find file ("));
+        assert_eq!(picker.scope_label(64), picker.scope_label(65));
     }
 
     #[test]

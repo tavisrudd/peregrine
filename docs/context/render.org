@@ -6,6 +6,12 @@ pass, documents and their projections, the Org scanner and fold state. Read it b
 any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_scan.rs=,
 =src/folds.rs=, or to what a document renders.
 
+Document painting delegates its minimum-display decision to frame-owned
+=ResponsivePolicy=: capped stored frame height must reach five rows and
+allocated body width twelve cells. The warning, clipping and compositor order
+remain local. Source painting has no corresponding cutoff. Rendering and
+projection do not acquire a new geometry or state owner.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f

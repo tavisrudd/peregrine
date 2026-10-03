@@ -1,6 +1,15 @@
 #+title: Responsive decision inventory
 #+date: 2026-10-02
 
+The current presentation batch routes document minimum display, palette detail,
+file scope/icons, modeline glyph/name, mark location/context and right notices
+through the existing frame policy's private scalar presentation child. The
+thresholds inventoried below are preserved; text measurement, formatting and
+cache ownership remain local. Header/which-key and full-frame requests, then
+remaining presented bounds, are still pending. One clean baseline covers the
+three remaining batches; final affected-path runtime comparison follows their
+completion rather than repeating benchmarks between batches.
+
 * Baseline and boundaries
 :PROPERTIES:
 :ID: org:01a0ff5a-05ae-760a-bf84-136af1b6f24d

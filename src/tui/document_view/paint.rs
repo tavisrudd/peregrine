@@ -27,7 +27,14 @@ impl App {
         // reflow a document as a side effect of querying terminal size.
         let cols = layout.rects.body.width.min(u16::MAX as usize);
         let rows = self.height.min(u16::MAX as usize);
-        if rows < 5 || cols < 12 {
+        if !window::ResponsivePolicy::allows_display(
+            window::DisplayRequirement {
+                minimum_frame_rows: 5,
+                minimum_body_cells: 12,
+            },
+            rows,
+            cols,
+        ) {
             canvas
                 .region(layout.rects.total)
                 .text(0, 0, "Terminal too small", cols);

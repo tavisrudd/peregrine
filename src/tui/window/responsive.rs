@@ -1,6 +1,12 @@
 //! The frame's responsive decisions, resolved to its existing immutable layout.
 //! Features supply space intent; formatting and state ownership remain local.
 
+mod presentation;
+pub(in crate::tui) use presentation::{
+    DisplayRequirement, IconLabelRequest, LocationScope, MarkContextRequest,
+    MarkLocationBudgetRequest, MarkLocationFitRequest, RightNoticeDecision, RightNoticeRequest,
+};
+
 use super::{
     CompanionLayout, FrameId, FrameLayout, PanelRects, PanelRequest, Rect, ScreenSize, WindowId,
     WindowRects, HEADER_ROWS,

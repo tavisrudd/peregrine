@@ -16,7 +16,9 @@ use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
 
 mod responsive;
 pub(super) use responsive::{
-    BodyMinimum, CandidateCapacity, LayoutRequest, PanelSpace, ResponsivePolicy,
+    BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
+    LocationScope, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
+    PanelSpace, ResponsivePolicy, RightNoticeDecision, RightNoticeRequest,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

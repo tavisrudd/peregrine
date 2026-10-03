@@ -10,7 +10,10 @@
 //! filter, and the same accept for both.
 
 use super::orderless::Candidate;
-use super::window::{FrameLayout, MouseTarget};
+use super::window::{
+    FrameLayout, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
+    MouseTarget, ResponsivePolicy,
+};
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
@@ -426,7 +429,11 @@ pub(super) fn mark_picker_row_label(
             label.context.clone(),
         );
     }
-    if visible_width(&label.location) + 2 + visible_width(&label.line) <= width {
+    if ResponsivePolicy::mark_location_fits(MarkLocationFitRequest {
+        available_cells: width,
+        location_cells: visible_width(&label.location),
+        line_cells: visible_width(&label.line),
+    }) {
         return (
             label.location.clone(),
             label.line.clone(),
@@ -438,8 +445,11 @@ pub(super) fn mark_picker_row_label(
         .as_deref()
         .map_or(String::new(), |revision| format!("@{revision}"));
     let suffix = format!("{revision}:{}", saved.mark.source_line);
-    let line_budget = visible_width(&label.line).min(width * 2 / 3);
-    let path_budget = width.saturating_sub(line_budget + 2 + visible_width(&suffix));
+    let path_budget = ResponsivePolicy::mark_path_cells(MarkLocationBudgetRequest {
+        available_cells: width,
+        line_cells: visible_width(&label.line),
+        suffix_cells: visible_width(&suffix),
+    });
     let path = modeline_file_label(
         &display_path(&saved.path),
         path_budget,
@@ -882,13 +892,21 @@ impl MarkPicker {
                 single_revision,
             );
             let colored_line = label.colored.as_deref().unwrap_or(&line);
-            let show_context = !context.is_empty()
-                && visible_width(&location)
-                    + 2
-                    + visible_width(colored_line)
-                    + 3
-                    + visible_width(&context)
-                    <= width.saturating_sub(1);
+            let show_context = ResponsivePolicy::mark_context(MarkContextRequest {
+                allocated_columns: width,
+                location_cells: if context.is_empty() {
+                    0
+                } else {
+                    visible_width(&location)
+                },
+                line_cells: if context.is_empty() {
+                    0
+                } else {
+                    visible_width(colored_line)
+                },
+                context_cells: visible_width(&context),
+                has_context: !context.is_empty(),
+            });
             let note = super::faces::COMPLETIONS_ANNOTATIONS;
             let colored = if show_context {
                 format!("{note}{location}\x1b[0m  {colored_line}{note}  · {context}\x1b[0m")
@@ -991,6 +1009,63 @@ mod tests {
                 screen_offset: 0,
             },
         }
+    }
+
+    #[test]
+    fn drawn_mark_context_uses_measured_line_and_inclusive_budget() {
+        use crate::tui::window::{FrameLayout, PanelRequest};
+        use crate::tui::{navigation::Navigation, App, Canvas, ScreenSize};
+        let source = "* Heading\nbody\n";
+        let path = PathBuf::from("context.org");
+        let mut app = App::new(source, &path, 54, 30);
+        app.marks.push(app.mark_for_line(2, 0, 0).unwrap());
+        let nav = Navigation::new(app, None, false, path);
+        let document = crate::document::OutlineDocument::org(source);
+        let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
+        picker.labels[0].line = "界".into();
+        picker.labels[0].colored = Some("\x1b[31m界\x1b[0m".into());
+        picker.labels[0].context = "Parent".into();
+        // Single-file location is line 2: 1+2+2+3+6 cells, plus reserved cell.
+        for width in [14, 15] {
+            let size = ScreenSize { width, height: 30 };
+            let layout = FrameLayout::single(
+                size,
+                PanelRequest {
+                    active: true,
+                    rows: 1,
+                },
+                1,
+            );
+            let mut canvas = Canvas::new(width, 30);
+            picker.draw(&mut canvas, size, layout).unwrap();
+            assert_eq!(
+                canvas.row_text(layout.panel.candidates.y).contains("·"),
+                width == 15
+            );
+        }
+    }
+
+    #[test]
+    fn location_formatter_keeps_full_boundary_and_single_file_revision() {
+        let saved = mark_in("/long/directory/name.org");
+        let label = super::MarkLabel {
+            location: "directory/name.org:1".into(),
+            line: "界 body".into(),
+            context: "Parent".into(),
+            colored: None,
+        };
+        let boundary =
+            crate::tui::visible_width(&label.location) + 2 + crate::tui::visible_width(&label.line);
+        let full = super::mark_picker_row_label(&saved, &label, boundary, false, false);
+        assert_eq!(full.0, label.location);
+        let compact = super::mark_picker_row_label(&saved, &label, boundary - 1, false, false);
+        assert_ne!(compact.0, label.location);
+        assert_eq!(
+            (compact.1, compact.2),
+            (label.line.clone(), label.context.clone())
+        );
+        let single = super::mark_picker_row_label(&saved, &label, 0, true, true);
+        assert_eq!(single.0, saved.mark.source_line.to_string());
     }
 
     #[test]

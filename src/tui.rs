@@ -3184,17 +3184,28 @@ fn echo_with_right_into(
     output.clear();
     let left = left.unwrap_or("");
     let right = right.unwrap_or("");
-    // One column short of the screen, like the modeline above the row.
-    let width = columns.saturating_sub(1);
-    if right.is_empty() {
-        push_elided(output, left, width);
-        return !left.is_empty();
-    }
-    let gap = width.saturating_sub(visible_width(left) + visible_width(right));
-    if gap == 0 {
-        push_elided(output, left, width);
-        return !left.is_empty();
-    }
+    // Empty right notices do not require measuring either text.
+    let decision = window::ResponsivePolicy::right_notice(window::RightNoticeRequest {
+        allocated_columns: columns,
+        left_cells: if right.is_empty() {
+            0
+        } else {
+            visible_width(left)
+        },
+        right_cells: if right.is_empty() {
+            0
+        } else {
+            visible_width(right)
+        },
+        has_right: !right.is_empty(),
+    });
+    let gap = match decision {
+        window::RightNoticeDecision::LeftOnly { usable_cells } => {
+            push_elided(output, left, usable_cells);
+            return !left.is_empty();
+        }
+        window::RightNoticeDecision::Paired { gap_cells } => gap_cells,
+    };
     output.push_str(left);
     for _ in 0..gap {
         output.push(' ');
@@ -7784,6 +7795,57 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn minimum_display_uses_stored_height_and_allocated_body_width() {
+        use super::window::{FrameLayout, PanelRequest};
+        for (stored, requested, width, allowed) in [
+            (4, 30, 12, false),
+            (5, 4, 12, true),
+            (6, 30, 11, false),
+            (5, 30, 13, true),
+        ] {
+            let mut app = App::new("* Boundary\nbody\n", Path::new("boundary.org"), 40, stored);
+            let layout = FrameLayout::single(
+                super::ScreenSize {
+                    width,
+                    height: requested,
+                },
+                PanelRequest {
+                    active: false,
+                    rows: 0,
+                },
+                1,
+            );
+            let mut canvas = Canvas::new(40, 32);
+            app.draw_leaf(&mut canvas, layout, Instant::now()).unwrap();
+            assert_eq!(
+                canvas.row_text(0).starts_with("Terminal"),
+                !allowed,
+                "stored={stored}, requested={requested}, width={width}"
+            );
+        }
+    }
+
+    #[test]
+    fn right_notice_fit_keeps_strict_gap_and_nonempty_zero_cell_text() {
+        assert_eq!(
+            super::echo_with_right(Some("界"), Some("R"), 4).unwrap(),
+            "界"
+        );
+        assert_eq!(
+            super::echo_with_right(Some("界"), Some("R"), 5).unwrap(),
+            "界 R"
+        );
+        assert_eq!(
+            strip_ansi(&super::echo_with_right(Some("L"), Some("\x1b[0m"), 3).unwrap()),
+            "L "
+        );
+        assert_eq!(
+            super::echo_with_right(Some("left"), Some(""), 3).unwrap(),
+            "l…"
+        );
+    }
 
     #[test]
     fn document_draw_clips_chrome_body_and_search_at_shifted_origin() {

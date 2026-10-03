@@ -6,6 +6,12 @@ switching, the overlay and every picker with its preview, and how a file picks i
 mode. Read it before any change to a picker, the preview pipeline, history, marks,
 buffer switching, the overlay, or how a file picks its mode.
 
+Palette annotation, file scope/icon and mark location/context choices delegate
+measured scalar inputs to =window::ResponsivePolicy=. Text, matching and
+preview ownership remain local. The presentation-policy module map and its
+thresholds are described in [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawing and input]]; header/which-key and
+full-frame requests remain pending.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
