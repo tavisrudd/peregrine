@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C315
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov peek as shorthand for ov --zoom --jump; autodetect TTY versus print
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 19:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 19:49]
+  Note: 8201c03 implements and verifies Peek; intermittent test observation retained on C314
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
