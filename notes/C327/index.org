@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C327
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User screenshot of C309 shows a file link split across source lines displayed as literal Org syntax.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a102da-c285-74cd-8ac3-dfd2cda096a4
 :ADDED: [2026-10-03 Sat 10:40]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 12:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C327 — Render multiline Org links as links
 #+date: 2026-10-03
@@ -22,13 +29,14 @@
 
 - Cause confirmed: documentation cleanup =ba6a6cc= split C309's previously
   single-line link description. That exposed an existing renderer limitation.
-- Current behavior: both renderers discard multiline link spans, so paragraph
-  wrapping receives literal Org brackets instead of a rendered link label.
-- Documentation mitigation: split descriptions are joined onto single source
-  lines, restoring rendered links on the installed viewer. The renderer fix
-  remains open.
-- Desired behavior: render the complete link where it starts, then wrap the
-  paragraph while preserving its clickable target and source positions.
+- Reported defect: both renderers discarded multiline link spans, so paragraph
+  wrapping received literal Org brackets instead of a rendered link label.
+- Documentation cleanup joined accidental split descriptions onto single
+  source lines. The intentional examples below remain split to exercise the
+  renderer fix.
+- Delivered behavior: descriptions render as links where they start, then
+  wrap with the paragraph while preserving targets and source positions.
+  Indented source continuations join with normal spacing.
 
 The reference scanner has excluded multiline links since at least =1d2d9700=
 (September 29). The fused scanner inherited the same rule in =ad74c94d=
@@ -81,17 +89,56 @@ lines, but it happens after link recognition has already failed.
 
 No renderer code changed during diagnosis.
 
-* TODO Link rendering
+* DONE Link rendering
 :PROPERTIES:
 :ID: org:01a102dd-cfcc-7079-83f1-a9a45043f81b
 :ADDED: [2026-10-03 Sat 10:44]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 12:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 12:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Handle multiline descriptions as complete inline links before paragraph reflow.
-Use one shared behavior and retain target hit metadata and source coordinates.
-Cover continuation text, label markup, neighboring links, literal code and
-plain serialization. A fallback-only workaround is insufficient because both
-paths currently share the limitation.
+The implementation renders parsed description fragments through the shared
+reference converter before paragraph wrapping. The fused renderer delegates
+these links to that converter instead of maintaining a second implementation.
+Each displayed fragment retains the original target and its physical source
+line. Plain output and literal code preserve their source syntax.
+
+Same-line label markup and inline math keep their existing behavior. Emphasis
+that crosses a source newline and multiline display math inside a description
+remain unsupported compositions; this fix does not extend those parsers.
+
+
+Validation: workspace checks and independent review pass. Desktop and phone
+terminal checks confirm normal wrapping, file-link navigation, return navigation
+and ID-link navigation using the live examples below.
+
+The retained release comparison against =bbabb68= uses the same Rust compiler
+and fixed inputs. Unchanged documents retain output parity, and source scrolling
+has no candidate frame-budget failures. Most ordinary inputs use fewer
+instructions. The renderer design document uses about 1.3% more; a targeted
+profile attributes that increase to the fused inline scanner, not reference
+fallback. This small scanner cost is accepted for correct multiline rejection.
+
+The split-link fixture uses about twice the rendering instructions because it
+now takes the shared reference path and renders labels that were previously
+skipped. Keeping one converter is the chosen correctness and maintenance
+tradeoff. Ordinary documents bypass the new reference cursors when unused.
+
+To repeat the comparison, use the
+[[file-rev:bbabb68:docs/context/measurement.org][retained comparison recipe]] with =bbabb68= as control and this fix as candidate.
+Include this card at widths 100 and 54; only its corrected split-link output
+should differ between arms. Other fixtures must come from the same revision
+for both binaries.
 
 ** Live test cases
 :PROPERTIES:

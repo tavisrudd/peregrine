@@ -926,6 +926,10 @@ flicker empty. The modeline shows the filename.
 
 ### Links and definitions
 
+In Org documents, link descriptions may span source lines. The viewer renders
+the label before wrapping the surrounding paragraph, and each wrapped part
+follows the same target. Plain output keeps the Org syntax and source line breaks.
+
 #### Source links
 
 Source links can target declarations by hierarchy, for example

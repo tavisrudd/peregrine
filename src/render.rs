@@ -73,6 +73,8 @@ pub(crate) struct OrgStructure {
     /// LaTeX fragments that span lines, such as `\[ ... \]` over several
     /// lines. Bounded by their paragraph, so a stray delimiter cannot run on.
     pub(crate) display_math: Vec<Range>,
+    /// Parsed bracket links whose descriptions cross source lines.
+    multiline_links: Vec<Range>,
     /// The glyph each Org entity in `inline` shows, by its start offset.
     entities: Vec<(usize, Box<str>)>,
     /// The fences of each Markdown code span piece in `inline` that has
@@ -1190,6 +1192,7 @@ fn scan_org(
     let mut drawers = Vec::new();
     let mut latex_environments = Vec::new();
     let mut display_math = Vec::new();
+    let mut multiline_links = Vec::new();
     let mut blocks = Vec::new();
     let mut centers = Vec::new();
     let mut blank_line = None;
@@ -1391,6 +1394,8 @@ fn scan_org(
                 inline.push((start, end, node.kind()));
             } else if node.kind() == SyntaxKind::LATEX_FRAGMENT {
                 display_math.push((start, end));
+            } else if node.kind() == SyntaxKind::LINK {
+                multiline_links.push((start, end));
             }
         }
     }
@@ -1427,6 +1432,23 @@ fn scan_org(
     if org_rules {
         add_backtick_spans(source, &paragraphs, &display_math, &mut inline);
     }
+    let mut literal_spans = inline
+        .iter()
+        .filter(|span| {
+            matches!(
+                span.2,
+                BACKTICK_CODE | LITERAL_CODE | LITERAL_TEXT | LITERAL_ESCAPED
+            )
+        })
+        .peekable();
+    multiline_links.retain(|&(start, end)| {
+        while literal_spans.peek().is_some_and(|span| span.1 <= start) {
+            literal_spans.next();
+        }
+        !literal_spans
+            .peek()
+            .is_some_and(|span| span.0 < end && start < span.1)
+    });
     entities.sort_unstable_by_key(|(start, _)| *start);
     blocks.sort_unstable_by_key(|block| block.begin);
     centers.sort_unstable_by_key(|block| block.begin);
@@ -1441,6 +1463,7 @@ fn scan_org(
         folded_lines,
         latex_environments,
         display_math,
+        multiline_links,
         entities,
         code_fences,
     }
@@ -2471,11 +2494,134 @@ struct DisplayMath<'a> {
     resume: usize,
 }
 
+/// Multiline link fragments stay attached to their physical source lines.
+/// A forward cursor visits each parsed link once; neither targets nor source
+/// offsets are rewritten when paragraph reflow joins the displayed labels.
+struct MultilineLinks<'a> {
+    source: &'a str,
+    ranges: &'a [Range],
+    cursor: usize,
+}
+
+impl MultilineLinks<'_> {
+    fn at(&mut self, offset: usize) -> Option<Range> {
+        while self
+            .ranges
+            .get(self.cursor)
+            .is_some_and(|range| range.1 <= offset)
+        {
+            self.cursor += 1;
+        }
+        self.ranges.get(self.cursor).copied()
+    }
+
+    fn render_line(
+        &mut self,
+        line: &str,
+        offset: usize,
+        markup: Markup<'_>,
+        color: bool,
+        labels: &StableHashMap<String, String>,
+        drawn: &mut Vec<Drawn>,
+    ) -> String {
+        let end = offset + line.len();
+        if self.at(offset).is_none_or(|range| range.0 >= end) {
+            return inline_text(line, offset, markup, color, labels, "", drawn);
+        }
+        let mut cursor = offset;
+        let mut out = String::new();
+        while let Some((start, stop)) = self.at(cursor).filter(|range| range.0 < end) {
+            if start > cursor {
+                out.push_str(&inline_text(
+                    &line[cursor - offset..start - offset],
+                    cursor,
+                    markup,
+                    color,
+                    labels,
+                    "",
+                    drawn,
+                ));
+            }
+            let from = cursor.max(start);
+            let to = end.min(stop);
+            if markup.plain {
+                out.push_str(&self.source[from..to]);
+            } else {
+                let object = &self.source[start + 2..stop - 2];
+                // Only parsed described links can contain a newline.
+                let (target, _) = object
+                    .split_once("][")
+                    .expect("parsed multiline description");
+                let label_start = start + target.len() + 4;
+                let label_from = from.max(label_start);
+                let label_to = to.min(stop - 2);
+                if label_from < label_to {
+                    let raw_label = &self.source[label_from..label_to];
+                    let label = if label_from > label_start
+                        && self.source.as_bytes().get(label_from - 1) == Some(&b'\n')
+                    {
+                        raw_label.trim_start()
+                    } else {
+                        raw_label
+                    };
+                    let label_offset = label_from + raw_label.len() - label.len();
+                    let label =
+                        if matches!(self.source.as_bytes().get(label_to), Some(b'\r' | b'\n')) {
+                            label.trim_end()
+                        } else {
+                            label
+                        };
+                    if label.is_empty() {
+                        cursor = to;
+                        if stop > end {
+                            break;
+                        }
+                        continue;
+                    }
+                    if color {
+                        out.push_str(faces::LINK.ansi);
+                        drawn.push(Drawn::link(start + 2, start + 2 + target.len()));
+                    }
+                    out.push_str(&inline_text(
+                        label,
+                        label_offset,
+                        markup,
+                        false,
+                        labels,
+                        "",
+                        drawn,
+                    ));
+                    if color {
+                        out.push_str("\x1b[0m");
+                    }
+                }
+            }
+            cursor = to;
+            if stop > end {
+                break;
+            }
+        }
+        if cursor < end {
+            out.push_str(&inline_text(
+                &line[cursor - offset..],
+                cursor,
+                markup,
+                color,
+                labels,
+                "",
+                drawn,
+            ));
+        }
+        out
+    }
+}
+
 /// Render one line of body text. A LaTeX fragment that spans lines comes from
 /// orgize, so it is bounded by its paragraph and never starts inside code or
 /// verbatim. It is converted whole on the line where it starts, and
 /// `math.resume` is set to its end so the caller skips the lines it covers.
 /// Returns the text and whether a display fragment starts here.
+#[allow(clippy::too_many_arguments)] // Existing inline inputs plus the two forward object cursors.
 fn org_text_with_display_math(
     line: &str,
     offset: usize,
@@ -2483,8 +2629,15 @@ fn org_text_with_display_math(
     color: bool,
     labels: &StableHashMap<String, String>,
     math: &mut DisplayMath<'_>,
+    links: &mut MultilineLinks<'_>,
     drawn: &mut Vec<Drawn>,
 ) -> (String, bool) {
+    if links.ranges.is_empty() && math.ranges.is_empty() {
+        return (
+            inline_text(line, offset, markup, color, labels, "", drawn),
+            false,
+        );
+    }
     let end = offset + line.len();
     while math
         .ranges
@@ -2500,13 +2653,12 @@ fn org_text_with_display_math(
         math.ranges.get(math.cursor).filter(|range| range.0 < end)
     {
         if math_start >= cursor {
-            output.push_str(&inline_text(
+            output.push_str(&links.render_line(
                 &line[cursor - offset..math_start - offset],
                 cursor,
                 markup,
                 color,
                 labels,
-                "",
                 drawn,
             ));
             let fragment = &math.source[math_start..math_end];
@@ -2536,13 +2688,12 @@ fn org_text_with_display_math(
         math.cursor += 1;
     }
     if cursor < end {
-        output.push_str(&inline_text(
+        output.push_str(&links.render_line(
             &line[cursor - offset..],
             cursor,
             markup,
             color,
             labels,
-            "",
             drawn,
         ));
     }
@@ -3635,6 +3786,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         blocks,
         centers,
         display_math,
+        multiline_links,
         entities,
         code_fences,
         hidden_headings: _,
@@ -3681,11 +3833,21 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         resume: 0,
     };
     let mut display_pending = false;
+    let mut links = MultilineLinks {
+        source,
+        ranges: &multiline_links,
+        cursor: 0,
+    };
     let mut in_center = false;
     for (source_index, raw) in source.split_inclusive('\n').enumerate() {
         let source_line = source_index + 1;
         let line = raw.trim_end_matches(['\r', '\n']);
         let line_end = offset + raw.len();
+        let link_range = if multiline_links.is_empty() {
+            None
+        } else {
+            links.at(offset).filter(|range| range.0 < line_end)
+        };
         let hidden = excluded_overlaps(&excluded, &mut excluded_cursor, offset, line_end);
         if hidden {
             in_table = false;
@@ -3733,6 +3895,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     color,
                     &labels,
                     &mut math,
+                    &mut links,
                     &mut drawn,
                 );
                 if display {
@@ -3758,6 +3921,24 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 offset = line_end;
                 continue;
             }
+        }
+        if !in_center && link_range.is_some_and(|range| range.0 < offset) {
+            // A parsed description continuation is paragraph text, even if
+            // it starts like a list, keyword or other structural element.
+            let (text, _) = org_text_with_display_math(
+                line, offset, inline, color, &labels, &mut math, &mut links, &mut drawn,
+            );
+            if !text.trim().is_empty() {
+                let indent = if layout.decorations.is_plain() {
+                    line.len() - line.trim_start().len()
+                } else {
+                    layout.body_indent(current_level)
+                        + paragraph.list_continuation_indent.unwrap_or(0)
+                };
+                paragraph.append(&text, source_line, indent);
+            }
+            offset = line_end;
+            continue;
         }
         let center = block_at(&centers, &mut center_cursor, offset)
             .filter(|center| offset == center.begin || offset == center.end_line);
@@ -3957,9 +4138,14 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 color,
                 &labels,
                 &mut math,
+                &mut links,
                 &mut drawn,
             );
             if text.trim().is_empty() {
+                if link_range.is_some() && !layout.decorations.is_plain() {
+                    offset = line_end;
+                    continue;
+                }
                 out.push('\n');
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
@@ -4204,6 +4390,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 color,
                 &labels,
                 &mut math,
+                &mut links,
                 &mut drawn,
             );
             if display {
@@ -4248,6 +4435,10 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             style = faces::ORG_CODE.ansi;
         }
         if text.trim().is_empty() {
+            if link_range.is_some() && !layout.decorations.is_plain() {
+                offset = line_end;
+                continue;
+            }
             let count = paragraph.flush(
                 &mut out,
                 &mut source_first_lines,
@@ -5609,6 +5800,295 @@ mod tests {
         let preview = render(source, 80, true);
         assert!(preview.contains(&format!("{}=Readout::decode=\x1b[0m", faces::LINK)));
         faces::activate(&[]);
+    }
+
+    #[test]
+    fn multiline_org_links_keep_labels_targets_and_source_rows() {
+        let source = "Before [[file:../C1/index.org][C1\nreport]] after [[https://example.invalid/second][second]].\n";
+        for width in [100, 54, 30] {
+            for color in [false, true] {
+                let folded = Folds::new();
+                let input = super::RenderInput {
+                    source,
+                    width,
+                    color,
+                    folded: &folded,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(&ORG_MODE),
+                    literals: LiteralView::NONE,
+                };
+                let mut view = super::RenderOutput::default();
+                super::Renderer::default().render(&input, &mut view);
+                assert_eq!(
+                    view.fallback.as_ref().unwrap().what,
+                    "multiline link description"
+                );
+                let reference = super::render_reference(&input);
+                assert_eq!(view.text, reference.text);
+                let plain = crate::tui::strip_ansi(&view.text);
+                let words = plain
+                    .split_whitespace()
+                    .filter(|word| *word != "↳")
+                    .collect::<Vec<_>>();
+                assert_eq!(words.join(" "), "Before C1 report after second.");
+                assert_eq!(view.source_first_lines.first().copied().flatten(), Some(1));
+                assert_eq!(view.source_lines.last().copied().flatten(), Some(2));
+                if color {
+                    view.index_rows();
+                    let hits = view.links();
+                    assert!(hits.iter().any(
+                        |hit| hit.drawn.target_text(source) == "https://example.invalid/second"
+                    ));
+                    let mut label = String::new();
+                    for hit in hits
+                        .iter()
+                        .filter(|hit| hit.drawn.target_text(source) == "file:../C1/index.org")
+                    {
+                        let shown = view.plain_row(hit.row);
+                        label.extend(shown.chars().skip(hit.start).take(hit.end - hit.start));
+                    }
+                    assert_eq!(label.split_whitespace().collect::<String>(), "C1report");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_keep_supported_label_markup_and_plain_syntax() {
+        let source = "Before [[file:render.rs][*Reference* renderer\n  with =inline_text= and 漢字]] continues.\n";
+        for width in [100, 54, 30] {
+            let colored = render_view_with_layout(
+                source,
+                width,
+                true,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                LiteralView::NONE,
+            );
+            let plain = crate::tui::strip_ansi(&colored.text);
+            assert!(!plain.contains("[["));
+            assert!(plain.contains("Reference"));
+            assert!(plain.contains("inline_text"));
+            assert!(plain.contains("漢字"));
+            let chars = drawer_face_chars(&colored.text);
+            let link_face = drawer_style(faces::LINK);
+            assert!(chars
+                .iter()
+                .any(|(ch, style)| *ch == '漢' && *style == Some(link_face)));
+            let typed = render_view_with_layout(
+                source,
+                width,
+                false,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE).with_decorations(super::Decorations::Plain),
+                LiteralView::NONE,
+            );
+            assert_eq!(typed.text.trim(), source.trim());
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_normalize_indented_joins_like_single_line_labels() {
+        let multiline = "Before [[file:x][C1 \n  report  with  spacing]] after.\n";
+        let single_line = "Before [[file:x][C1 report  with  spacing]] after.\n";
+        for width in [100, 54, 30] {
+            for color in [false, true] {
+                let render = |source| {
+                    render_view_with_layout(
+                        source,
+                        width,
+                        color,
+                        &Folds::new(),
+                        false,
+                        ParagraphLayout::for_mode(&ORG_MODE),
+                        LiteralView::NONE,
+                    )
+                };
+                let actual = render(multiline);
+                let expected = render(single_line);
+                assert_eq!(
+                    crate::tui::strip_ansi(&actual.text),
+                    crate::tui::strip_ansi(&expected.text)
+                );
+                assert_eq!(actual.drawn.len(), if color { 2 } else { 0 });
+                assert!(actual
+                    .drawn
+                    .iter()
+                    .all(|hit| hit.target_text(multiline) == "file:x"));
+            }
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_keep_single_line_math_conversion() {
+        let source = "Before [[file:x][math \\(x^2\\)\nsecond]] after.\n";
+        let view = render_view_with_layout(
+            source,
+            100,
+            true,
+            &Folds::new(),
+            false,
+            ParagraphLayout::for_mode(&ORG_MODE),
+            LiteralView::NONE,
+        );
+        let text = crate::tui::strip_ansi(&view.text);
+        assert!(text.contains("math x² second"), "{text}");
+        assert_eq!(view.drawn.len(), 2);
+        assert!(view
+            .drawn
+            .iter()
+            .all(|hit| hit.target_text(source) == "file:x"));
+    }
+
+    #[test]
+    fn multiline_org_links_do_not_create_empty_paragraphs() {
+        for source in [
+            "Before [[file:x][\nlabel]] after.\n",
+            "[[file:x][\nlabel]] after.\n",
+            "Before [[file:x][first\nsecond]] after.\n",
+        ] {
+            let view = render_view_with_layout(
+                source,
+                100,
+                false,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                LiteralView::NONE,
+            );
+            assert!(view.fallback.is_some());
+            assert_eq!(view.text.lines().count(), 1, "{}", view.text);
+            assert!(!view.text.contains("[["));
+            assert!(view.text.contains("after."));
+            if source.starts_with("[[") {
+                assert_eq!(view.source_first_lines, [Some(2)]);
+            }
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_preserve_reference_fallback_and_literal_blocks() {
+        let source = "\\alpha Before [[file:x][first\nsecond]] after.\n\n#+begin_example\n[[file:x][literal\nlabel]]\n#+end_example\n";
+        let view = render_view_with_layout(
+            source,
+            100,
+            true,
+            &Folds::new(),
+            false,
+            ParagraphLayout::for_mode(&ORG_MODE),
+            LiteralView::NONE,
+        );
+        let text = crate::tui::strip_ansi(&view.text);
+        assert!(text.contains("Before first second after."));
+        assert!(text.contains("[[file:x][literal"));
+        assert!(text.contains("label]]"));
+        assert_eq!(view.drawn.len(), 2);
+        for drawn in &view.drawn {
+            assert_eq!(drawn.target_text(source), "file:x");
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_respect_parser_structural_boundaries() {
+        for continuation in [
+            "- continuation",
+            ": fixed text",
+            "#+RESULTS: label",
+            "| cell |",
+            "* Heading",
+        ] {
+            let source = format!("Before [[file:x][first\n{continuation}]] after.\n");
+            let structure = super::visible_source(&source, &Folds::new(), false);
+            assert!(structure.multiline_links.is_empty(), "{source}");
+            let view = render_view_with_layout(
+                &source,
+                100,
+                true,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                LiteralView::NONE,
+            );
+            assert!(view.drawn.is_empty(), "{source}");
+        }
+    }
+
+    #[test]
+    fn multiline_org_list_links_keep_empty_first_fragment_and_indent() {
+        let source = "- [[file:x][\n  label with words that will wrap at phone width and stay in this list]] after.\n- Next.\n";
+        for width in [100, 54, 30] {
+            let view = render_view_with_layout(
+                source,
+                width,
+                false,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                LiteralView::NONE,
+            );
+            let text = crate::tui::strip_ansi(&view.text);
+            assert!(!text.contains("[["));
+            assert!(!text.contains("\n\n"));
+            assert!(
+                text.lines()
+                    .next()
+                    .unwrap()
+                    .trim_start()
+                    .starts_with("– label"),
+                "{text}"
+            );
+            assert!(text.contains("Next."));
+            assert_eq!(view.source_first_lines.first().copied().flatten(), Some(1));
+        }
+    }
+
+    #[test]
+    fn multiline_org_links_drop_any_projected_literal_overlap() {
+        let source = "Before [[file:target][first\nsecond]] after.\n";
+        for at in [
+            source.find("target").unwrap(),
+            source.find("second").unwrap(),
+            source.find("]]").unwrap(),
+        ] {
+            let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
+                start: at,
+                end: at + 1,
+                kind: crate::document::LiteralKind::Text,
+            }]);
+            let view = render_view_with_layout(
+                source,
+                100,
+                true,
+                &Folds::new(),
+                false,
+                ParagraphLayout::for_mode(&ORG_MODE),
+                literals.view(0..source.len()),
+            );
+            assert!(view.drawn.is_empty());
+            let text = crate::tui::strip_ansi(&view.text);
+            assert!(text.contains("[[file:target][first"), "{text}");
+            assert!(text.contains("second]]"));
+        }
+    }
+
+    #[test]
+    fn multiline_org_link_cursor_allocates_nothing() {
+        let ranges = [(1, 20), (30, 40), (50, 90)];
+        let mut links = super::MultilineLinks {
+            source: "",
+            ranges: &ranges,
+            cursor: 0,
+        };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for offset in 0..100 {
+                std::hint::black_box(links.at(offset));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(links.cursor, ranges.len());
     }
 
     #[test]

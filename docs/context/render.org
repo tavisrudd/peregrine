@@ -233,6 +233,25 @@ owners. This changes hit geometry, not projection or source-position identity.
   wrapped lists and tables, and literal source blocks.
 
 
+- Parsed Org links with multiline descriptions render their label fragments in
+  the originating paragraph or list, then use ordinary wrapping. Each fragment
+  keeps its physical source line and the original target range; empty fragments
+  do not add paragraphs. Source newlines and continuation indentation join as
+  ordinary paragraph spacing, while spacing within each fragment is preserved.
+  Plain output preserves the original per-line syntax.
+  A projected literal overlapping any part of the link excludes conversion.
+  The fused renderer deliberately falls back for multiline descriptions, so
+  both paths use the reference inline converter. Same-line label markup and
+  inline math retain their existing conversion. Cross-line emphasis and a
+  multiline display-math fragment inside a description remain unsupported
+  composition boundaries; the math converter can render that fragment outside
+  the link face and hit accounting.
+  A forward cursor traverses the parsed link ranges without allocations or
+  repeated whole-document searches. Documents without multiline links or math
+  call the existing inline converter directly, avoiding cursor dispatch and an
+  extra temporary string copy. Reference parsing and string formatting
+  still allocate; this fallback does not establish allocation-free rendering.
+
 - A window's rows, the rows search matches and the link hits come from the
   render, not from the source again. Both renderers record each link and
   anchor they draw in the link or anchor face (=RenderOutput::drawn=, a

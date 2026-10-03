@@ -2033,9 +2033,10 @@ impl Fused {
             return Ok(None);
         }
         let object_end = at + 2;
-        if !src[p..object_end].contains(&b'\n') {
-            self.spans.push((p, object_end, SyntaxKind::LINK));
+        if src[p..object_end].contains(&b'\n') {
+            return unsupported(p, "multiline link description");
         }
+        self.spans.push((p, object_end, SyntaxKind::LINK));
         if let Some((from, to)) = description {
             self.objects(ctx, from, to, depth + 1)?;
         }
