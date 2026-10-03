@@ -103,6 +103,13 @@ context docs routed at the end.
 :ID: org:ef3118c9-f5b4-4981-9098-607be8ffbc2c
 :END:
 
+Use judgment to run one affected-path retained comparison after major or
+performance-risky implementation steps, not only when a multi-step card closes.
+During continuous work through multiple refactors, compare at least once per
+hour of active work. Reuse controls and a fixed corpus; small edits inside a
+step do not each need a comparison. Additional runs need a concrete unresolved
+hypothesis or failure, and earlier adverse results remain part of the evidence.
+
 1. Write a Fermi estimate first: count the events removed per frame and the
    predicted cost per event. If measurement disagrees, correct the model.
 2. Profile startup, first frame, point movement, folded and unfolded scroll,

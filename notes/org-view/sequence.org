@@ -148,10 +148,15 @@ single measurement slot and pinned core; do not overlap hardware-counter runs
 with another measurement or a heavy build. Review and small read-only work can
 continue while builds queue. Retain one clean control before a coherent card
 refactor and reuse it across its implementation batches. Run meaningful
-correctness checks and independent review for each batch, then one final
-control/candidate comparison of the paths actually affected. Add an intermediate
-benchmark only for a concrete hypothesis, changed hot path, new failure or
-unresolved allocation/cost concern; record the reason on the card first.
+correctness checks and independent review for each batch, and one affected-path
+control/candidate comparison after major or performance-risky implementation
+steps. Use judgment about risk: changed hot paths, ownership/lifecycle boundaries,
+shared services and cache/layout changes warrant measurement; every small move
+does not. While continuously working through multiple refactors, run at least
+one comparison per hour of active work, even if a card has not closed. Record
+the measured boundary and elapsed cadence on the card.
+Additional runs within that step require a concrete hypothesis, changed hot
+path, new failure or unresolved allocation/cost concern.
 Do not repeat retention, full terminal sweeps, deployment or benchmarks for
 each scalar decision. C294 must
 prove the harness actually exercises decorated rendering before its receipts
@@ -178,8 +183,9 @@ gates. Token availability supplies capacity for that work; spending it is not
 an acceptance criterion. Before a measurement run, name the question, affected
 path, control, candidate and stopping condition on the card. Once the evidence
 answers that question, return to implementation or integration. A new family of
-changes can reuse an existing control; it does not justify repeating unchanged
-fixtures, terminal sweeps or deployment probes. Investigate an adverse result
+changes can reuse an existing control and fixed corpus for its major-step
+comparison. This does not require repeated terminal sweeps, deployment probes
+or dozens of comparison runs within the step. Investigate an adverse result
 with a concrete hypothesis, or retain it as an explicit unresolved limit on the
 owning card rather than running comparisons until a favorable sample appears.
 

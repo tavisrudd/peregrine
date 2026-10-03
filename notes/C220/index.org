@@ -48,8 +48,9 @@ Reuse the retained C317 candidate
 its runtime source matched the pre-edit renderer baseline, not current main after
 the intervening C306 ownership/resource work. The admitted calendar/script
 endpoint uses candidate =62c09a9= and preserves that baseline distinction. Run focused correctness and
-independent review per batch, full required checks before commits, then one
-final affected-path comparison. Intermediate benchmarks require a concrete new
+independent review per batch and full required checks before commits. Compare
+major or performance-risky steps and at least hourly during continuous
+multi-refactor work; additional runs within a step need a concrete unresolved
 hypothesis or failure under the
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]]. Keep whole-card status active until every
 listed coverage requirement is actually met; a useful syntax batch alone does
@@ -68,8 +69,8 @@ facts dependency. Diary timestamps, clocks, entities, LaTeX and nested fold
 contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
 fallback until their reference semantics are established. The private orgize
 entity table must not be duplicated. The broad no-fallback corpus gate remains
-open; a final useful joint runtime endpoint with C306 is deferred, rather than
-a new benchmark/UI sweep after every syntax family.
+open. The final joint runtime gate with C306 is separate from major/risky-step
+and hourly comparisons; small grammar edits do not each need a full UI sweep.
 
 Read current renderer, drawing, measurement, Org-link and terminal-testing
 contexts and standing performance rules before editing. Pinned references below

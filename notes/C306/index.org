@@ -40,8 +40,9 @@ applicability and shared document folds with independent width, zoom, search and
 section/stage maps. Next, implement session-managed attachments and active-mode
 rebinding, shared source facts/checkpoint service with independent window demand,
 and explicit window history/frame echo/minibuffer owners. Finally, audit every
-transfer/field boundary and run one affected-path runtime comparison and terminal
-sweep. No UI split commands or intermediate benchmark/deployment cycles are needed.
+transfer/field boundary and complete the terminal/runtime gate. Apply the
+major/risky-step and hourly comparison cadence throughout continuous refactoring;
+no UI split commands or benchmark/deployment cycle per field is needed.
 
 The approved protocol uses one UI-owned store, generational BufferId and a
 separate runtime nonce. Each physical provider carries one noncloneable lease
@@ -65,9 +66,11 @@ presented FrameLayout/MouseTarget arguments remain geometry, not buffer identity
 Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
 pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
 from ownership costs; the final comparison must freeze inputs that avoid those
-new syntax cases. No new control build or intermediate measurement is required. Run meaningful
-actual lifecycle tests, full code checks and independent review per coherent batch, then one final affected-path comparison. Extra
-benchmarks require a concrete new hypothesis or failure. The
+new syntax cases. Reuse the control instead of rebuilding it. Run meaningful
+actual lifecycle tests, full code checks and independent review per coherent
+batch. Measure major or performance-risky steps and at least hourly during
+continuous multi-refactor work; additional runs within a step require a concrete
+unresolved hypothesis or failure. The
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
 
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
@@ -106,7 +109,8 @@ owner; this card supplies identities, live state APIs and preservation contracts
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit. Card/lane edits also pass c validation.
 Use the shared clean pre-edit runtime baseline across the coherent batches and
-one final affected-path interleaved comparison, A/A null and output parity;
+affected-path interleaved comparisons at major/risky steps and the hourly cadence,
+with an A/A null and output parity;
 allocation and source-scroll/picker receipts as applicable. UI-visible changes
 need real-terminal screen and opened screenshot checks at desktop/phone widths;
 responsive changes also exercise tiny geometry. Keep complete-frame replay and
@@ -314,3 +318,21 @@ Verify kill/bury/evict, retained modes and fundamental toggle, generated refresh
 preview accept/cancel, alternate interpretation reuse, stale activation rejection
 and disposal of both interpretations on kill/eviction. Fixtures for multiple
 windows and indirect buffers exercise identities without new UI commands.
+
+The user requested a comparison of installed main =003c7e0a= against a retained
+build from before October 2 at 18:00 America/Los_Angeles. The chosen control is
+=org-view-16dd218ad190-dirty-75a51d9b=, retained at 17:45:06 PDT; its manifest
+records the dirty orchestration-extraction snapshot. Candidate is the actual
+installed Nix executable, built with Rust 1.98.1, versus control Rust 1.93.1.
+This comparison includes toolchain and packaging differences and cannot isolate
+source-code gains. No control is rebuilt and no candidate is substituted.
+
+Question: how do decorated print work and real picker latency compare across
+the overnight changes? Reuse the standard frozen-doc/synthetic corpus, 100/54
+columns, six interleaved rounds, six layouts, A/A null and both picker sizes.
+Expected work: fused syntax avoids reference parsing, while shared immutable
+resources reduce copies; magnitude is unproved and refactoring can lose.
+Stop after one complete receipt, retaining adverse results and parity failures.
+Installed packaging has no retained test executable, so this run does not claim
+source-scroll-harness coverage. Inputs and receipt are under
+=~/.cache/org-view/ab/installed-main-vs-pre6pm-20261003/=.
