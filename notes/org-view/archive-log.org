@@ -208,6 +208,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-02 Fri 16:05] [[file:../C313/index.org][C313]] — Replay actions aligned with current commands in ea43d55; desktop/phone Org and Markdown fold state proved
 - [2026-10-02 Fri 16:47] [[file:../C303/index.org][C303]] — Document view extraction validated in 1ecc0d6 and source 5625c3d; retained stage residual preserved on C311
 - [2026-10-02 Fri 18:08] [[file:../C304/index.org][C304]] — 0114f0a, 87f6bde; verified extraction with C311 diagnostic retained.
+- [2026-10-02 Fri 19:36] [[file:../C316/index.org][C316]] — 56b8c66: card-only planning, preserved historical records and corrected fixture paths
 * meta
 :PROPERTIES:
 :LANE:     org-view

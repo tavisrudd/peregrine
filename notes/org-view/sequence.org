@@ -42,6 +42,12 @@ acceptance gate and handoff point. Each implementation agent uses one isolated
 registered worktree. Live status remains the card metadata and lane symlinks;
 this table is a routing plan, not another status database.
 
+The user requests continuous execution through this sequence. After a verified
+card is committed and closed, advance to the first eligible next card without
+waiting for another =go=. Stop for a required user decision or dependency,
+while continuing independent eligible work where possible. Keep card and
+worktree ownership, queue gates and deployment evidence current at each handoff.
+
 Do not dispatch overlapping edits merely because spare tokens or a slot exist.
 Use that capacity for independent review, reproductions, future interface
 inventories or fixture preparation on the appropriate card. In particular,
@@ -85,6 +91,9 @@ the shared foundation. Existing bounded fixes need not wait for the migration.
 
 These are planning targets. Advance to an eligible next task early when its
 gates pass, and revise the wave when evidence exposes a larger dependency.
+The wave table records planning assumptions, not live completion or assignment
+status. Inspect =c next= and the cards before dispatch; the forward priority
+order below is the sole ranked queue.
 Never cut checks to meet a date. Spend roughly 60% of effort on implementation,
 20% on independent review, and 20% on validation, integration and context upkeep;
 shift toward whichever activity is limiting admitted progress. Extra tokens
@@ -250,6 +259,7 @@ Keep each fix within its card scope. User decisions and external reporting gates
 remain binding.
 
 - [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
+- [[file:../C317/index.org][C317]] — Empty Org property values retain the drawer property face.
 - [[file:../C52/index.org][C52]] — Mark menu alignment and preview edge cases.
 - [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
