@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C324
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report: on phone, after opening and closing Org tree, finger mouse-wheel scrolling jumps heading by heading instead of lines
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 08:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 08:50]
+  Note: Shared routing correction; phone and desktop terminal checks pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -53,13 +59,46 @@ Generic layout tests cover ordinary and nonzero contents WindowIds, narrow
 focus changes and wide layouts. Run the required code/card checks and inspect
 desktop/phone real-terminal screenshots before closeout and deployment.
 
-* TODO First action
+* DONE First action
 :PROPERTIES:
 :ID: org:01a10267-b751-7f28-a6f9-5cf7129d413c
 :ADDED: [2026-10-03 Sat 08:35]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 08:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 08:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Reproduce with the installed binary, correct the shared layout/routing owner,
 and verify the same terminal sequence on the candidate. Reuse the retained
 installed artifact and the current hourly comparison receipt; this bounded
 identity correction adds no loops, allocations or new performance mechanism.
+
+The shared resolver retained the whole-tree identity after contents regained
+focus at narrow widths. It now preserves the requested contents identity until
+applying the final focus decision. The wheel regression covers default tree
+focus, explicit accept/cancel focus, hidden companions, nonzero contents IDs
+and wide companion routing. Existing allocation checks still pass.
+
+Actual installed =003c7e0a= phone accept/cancel sequences moved from source line
+1 to heading line 47 after one wheel event. The candidate moves to line 4 after
+=t=, Enter, Escape and =q=. Focused tree wheel still selects the next heading;
+accept lands at line 47. Desktop accept/cancel contents-wheel checks also move
+to line 4. Phone and desktop screenshots were opened and inspected. Evidence
+is under =~/.cache/org-view/c324-wheel/=; private tmux servers were stopped.
+
+Pinned Rust 1.93.1 formatting, workspace tests and warning-free all-target
+workspace clippy pass in the isolated =target-c324= correctness cache. The
+initial Rust 1.99 run passed tests but exposed unrelated new clippy diagnostics;
+its logs remain alongside the successful pinned receipts. Independent review
+admits the source, regression and context update. This identity assignment
+correction adds no loops or allocations and does not justify repeating the
+completed hourly benchmark.

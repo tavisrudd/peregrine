@@ -116,7 +116,11 @@ or source-position identity. App and SourceView state separation remains C306.
   a summoned tree gets a left rectangle from 100 columns and eight body
   rows, otherwise the whole window. Its width is 30 percent, clamped to
   28 through 48 columns, with one divider column. A hidden tree retains
-  the single-window geometry. =WindowPaint= supplies one leaf painter;
+  the single-window geometry. At narrow widths, returning from a summoned tree
+  restores the requested contents =WindowId= for both painting and mouse routing;
+  only a displayed whole-window tree uses the companion identity. Wheel input
+  therefore scrolls contents by rows after tree accept or cancel.
+  =WindowPaint= supplies one leaf painter;
   =draw_windows= composes tree and contents with one shared modeline and a
   =vertical-border= divider. A companion has a one-row =Outline= header,
   painted by the shared compositor with the fixed =header-line= background.

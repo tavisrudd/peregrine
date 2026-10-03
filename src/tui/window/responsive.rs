@@ -119,7 +119,6 @@ impl ResponsivePolicy {
         ) {
             CompanionLayout::Hidden => {}
             CompanionLayout::Whole => {
-                layout.window = WindowId(1);
                 layout.tree = true;
             }
             CompanionLayout::Beside { tree_width } => {
@@ -161,9 +160,7 @@ impl ResponsivePolicy {
                 }
             }
         }
-        request
-            .focus_tree
-            .map_or(layout, |tree| layout.focused(tree))
+        layout.focused(request.focus_tree.unwrap_or(layout.tree))
     }
 
     pub(in crate::tui) fn companion_layout(
@@ -316,6 +313,59 @@ mod tests {
                 assert_eq!(layout.panel.candidates.height, rows);
                 assert_eq!(layout.panel.prompt.height, usize::from(active));
                 assert_eq!(layout.tree, !beside && focused);
+            }
+        }
+    }
+
+    #[test]
+    fn narrow_companion_focus_routes_wheel_to_the_displayed_window() {
+        use super::super::MouseTarget;
+        use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+
+        for window in [WindowId(0), WindowId(11)] {
+            for (width, companion, focus) in [
+                (54, true, None),
+                (54, true, Some(true)),
+                (54, true, Some(false)),
+                (54, false, Some(false)),
+                (100, true, Some(false)),
+                (100, true, Some(true)),
+            ] {
+                let mut request = LayoutRequest::for_screen(
+                    ScreenSize { width, height: 30 },
+                    PanelSpace::exact(false, 0),
+                    BodyMinimum(1),
+                    companion,
+                );
+                request.window = window;
+                request.focus_tree = focus;
+                let layout = ResponsivePolicy::resolve(request);
+                let tree = width < 100 && companion && focus.unwrap_or(true);
+                let target = if tree { WindowId(1) } else { window };
+                assert_eq!(layout.tree, tree);
+                assert_eq!(layout.window, target);
+                let mouse = MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    column: layout.rects.body.x as u16 + 2,
+                    row: layout.rects.body.y as u16 + 2,
+                    modifiers: KeyModifiers::NONE,
+                };
+                assert_eq!(
+                    layout.route_mouse(mouse).unwrap().target,
+                    MouseTarget::Window(target)
+                );
+                if let Some(companion) = layout.companion {
+                    assert_eq!(
+                        layout
+                            .route_mouse(MouseEvent {
+                                column: companion.body.x as u16 + 2,
+                                ..mouse
+                            })
+                            .unwrap()
+                            .target,
+                        MouseTarget::Window(WindowId(1))
+                    );
+                }
             }
         }
     }
