@@ -149,7 +149,9 @@ remains unresolved. Reload does not repair that pre-existing finding.
   Effort: medium
 :END:
 
-Implemented in =fcdd3844=. One frame-owned monitor watches the actually displayed file resources, including
+Implemented in =fcdd3844= and deployed from =4dc40cc5=. Installed-viewer
+checks pass at desktop and phone widths, including stale previews, search
+notifications, refresh and deleted-file errors. One frame-owned monitor watches the actually displayed file resources, including
 picker previews whose origin buffer is retained elsewhere. Tree and contents
 share a file subscription. Replacing the displayed resource cancels its old
 watch; late subscription events cannot mark the new snapshot stale. Hidden
