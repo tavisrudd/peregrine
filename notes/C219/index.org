@@ -33,6 +33,22 @@ cache must also serve reference-fallback documents or explicitly define their re
 refusal of a source revision must bypass a failed fused attempt on later layouts of the same
 revision, without hiding a changed revision.
 
+The integrated [[file:../C306/index.org][resource foundation]] provides
+[[file-rev:f42b84b:src/resource.rs][immutable raw resources and shared prepared text]] and
+[[file-rev:f42b84b:src/document.rs][shared lazy DocumentFacts]]. Those facts currently cover
+prepared line offsets and block ranges; they do not satisfy this card's inline,
+outline, layout or style gates. Reuse that ownership boundary and the final C306
+attachment contract. Raw resource identity alone is insufficient when two major
+modes prepare different text from the same bytes.
+
+[[file:../C220/index.org][Remaining fused Org coverage]] needs revision-owned resolved entity
+glyphs and LaTeX fragment projections. Orgize's entity table is private; its
+public Entity::utf8 method requires a parsed entity. Resolve through the existing
+provider during source preparation and retain immutable results for both render
+paths. Do not duplicate the table or parse fragments anew on every resize.
+Coordinate the facts interface with C220; its grammar batches do not implement
+this cache or close this card.
+
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f352-f840-704c-a5ca-65a94951256b
