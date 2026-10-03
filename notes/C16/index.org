@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: DONE
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Move point before scrolling on arrow keys
+:ORIGIN:   Legacy feature request: Move point before scrolling on arrow keys
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6280-7d7c-b5d6-01a1ea775b58
@@ -29,7 +29,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:54da488d-2e36-4343-9df7-b5a2edf1206f][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:54da488d-2e36-4343-9df7-b5a2edf1206f][original feature request]] is retained with the migration records.
 
 Today Up and Down scroll the viewport. They should instead move the
 selected cursor line within the visible viewport, and scroll only when point

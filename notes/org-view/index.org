@@ -15,10 +15,13 @@ card. The lane directories contain tracked symlinks to those card directories:
   have a dependency or user decision gate.
 - A completed card has no status symlink and a =DONE= state.
 
-Move one symlink to change state, through =c set=. Do not keep a second status
-list in this file. [[file-rev:c132d5e:notes/org-view/sequence.org][The forward sequence]] orders only
+Use =c set= to change state; do not move symlinks by hand. =c= is the source of
+truth for live work planning and status. Do not keep a second status list or
+ad hoc work plan. [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][The forward priority order]] is the sole ranked queue input and orders only
 explicitly prioritized next cards; other =next/= cards are unranked. Scope,
-gates and next actions live in the cards. [[file-rev:c132d5e:notes/org-view/archive-log.org][The lane
+gates and next actions live in the cards. Design/context documents supply
+contracts, while dated reports supply evidence; they do not replace the card
+queue or live gates. [[file-rev:c132d5e:notes/org-view/archive-log.org][The lane
 archive log]] records closeouts.
 
 * Routing context
@@ -46,8 +49,8 @@ archive log]] records closeouts.
   [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][its report]]. Remediation
   cards link to its findings by Org ID; when a card fixes a finding, move that
   finding to =DONE= with =c todo FILE ID DONE=.
-- Older feature ideas: [[file-rev:c132d5e:docs/backlog.org][the backlog]], until they
-  become cards.
+- Feature ideas, defects and investigations live in cards. Use =c new= to
+  record work and the forward sequence to rank it.
 
 Common queries, run from the repository root:
 

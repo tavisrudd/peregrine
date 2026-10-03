@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Highlight shell and Python in YAML block scalars
+:ORIGIN:   Legacy feature request: Highlight shell and Python in YAML block scalars
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6d3c-73ba-96e8-99f4104a2d53
@@ -20,7 +20,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original feature request]] is retained with the migration records.
 
 YAML =|= block scalars often hold shell or Python. Use cheap heuristics to
 detect either language, and syntax-color the block while keeping its

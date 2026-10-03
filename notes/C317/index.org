@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C317
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Uncarded legacy feature request: empty property names and values should retain the drawer property face
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff8b-0c3c-7a5d-b6fa-27db27ad4a8f
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+#+title: C317 — Keep empty Org properties on the property face
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff8b-0c3b-7ffb-b489-aa21a0733e4b
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+
+An empty Org property such as =:original-file:= was reported to switch to bright
+body text. Keep its property name and empty value on the drawer property face,
+including when neighboring properties contain links or dates. This request was
+previously uncarded; [[file:../C316/index.org][the tracking cleanup]] preserves
+the original request record. Reproduce the reported behavior against current
+main before changing the renderer; the older report is not current proof.
+
+Read [[file-rev:6084a33:docs/context/render.org][renderer context]],
+[[file-rev:6084a33:docs/context/drawing-and-input.org][faces/drawing context]],
+[[file-rev:6084a33:docs/context/measurement.org][measurement context]] and
+[[file-rev:6084a33:docs/context/ui-testing.org][terminal verification]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff8b-0c3a-78d7-8e8a-2101d53f29ee
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+
+Allowed paths: shared Org property/drawer rendering and faces, affected existing
+tests, routed renderer/drawing documentation and this card. Reuse the shared
+property rendering behavior; no per-view face workaround. Gate: reproduce or
+classify the current behavior, and if a fix is needed prove empty and nonempty
+properties retain the intended face and source mapping. Verify adjacent link/date
+values, desktop/phone terminal output and renderer regression/performance
+requirements. Run required code/document/card checks before committing.
+
+* TODO Empty property face
+:PROPERTIES:
+:ID: org:01a0ff8b-0c39-70e8-a05a-0a8581431538
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+
+Create a small drawer with empty, linked and dated properties. Classify current
+styles, preserve a meaningful regression if a defect exists, and correct shared
+rendering. No implementation or current reproduction is claimed by card creation.

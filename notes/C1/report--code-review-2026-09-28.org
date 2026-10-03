@@ -68,7 +68,8 @@ cosmetic, or latent.
   =main.rs= kept growing. Four migration sequences overlap with no single
   roadmap.
 
-The [[id:org:01a0eb90-b1b3-765d-8adb-1c64ebd13ebb][remediation plan]] at the end orders the work.
+The [[id:org:01a0eb90-b1b3-765d-8adb-1c64ebd13ebb][remediation plan]] records the original review order.
+Live execution order and status come from =c next= and the linked cards.
 
 * Build and test state
 :PROPERTIES:
@@ -1916,7 +1917,9 @@ The risks are about ordering:
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-The steps are in order. Each step should land as small commits with the
+The steps record the original review order, not the live execution queue.
+Use =c next= and each card's gates for current planning and status. Each step
+should land as small commits with the
 workflow checks from =AGENTS.md= passing. Findings link back here, so a
 finding's state and its step's state can be tracked together.
 

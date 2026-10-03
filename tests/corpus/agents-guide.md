@@ -1,3 +1,5 @@
+<!-- Renderer corpus fixture. Its quoted workflow is historical; live agent
+rules are in AGENTS.md, and live planning and status belong to c and cards. -->
 # org-view agent guide
 
 Read-only terminal viewer for Org, Markdown, and source files. README.md is the
@@ -241,7 +243,7 @@ performance, and the workflow rules every session follows.
   the next frame); Esc/`C-g` activates the opening stack again, RET keeps and
   saves the shown one.
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
-  `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
+  `docs/architecture-review-2026-09-26.org`. All planned work belongs in cards.
 
 ## Performance rules
 
@@ -526,8 +528,8 @@ Which doc owns what:
   Record new user decisions under "User decisions", each with an anchor.
 - `performance.org`: standing performance rules, plus its "current
   implementation and debt" section, which must match the code.
-- `docs/backlog.org`: ideas not yet carded. When an item becomes a card,
-  replace it with a link to the card; mark it DONE when it lands.
+- Cards hold every planned feature, defect and investigation. Create a card
+  with `c new` instead of keeping a separate feature list.
 - `notes/C<ID>/`: card state and task results. Dated measurement or review
   logs are history: do not rewrite them; add a one-line "superseded by …" note
   when they go stale.

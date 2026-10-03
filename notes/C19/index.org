@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Always show source outline parents in the header
+:ORIGIN:   Legacy feature request: Always show source outline parents in the header
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-697c-7ddc-aac3-d27abb3d22e5
@@ -20,7 +20,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:2045f152-62ee-4980-8fc8-cdef7d016cc6][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:2045f152-62ee-4980-8fc8-cdef7d016cc6][original feature request]] is retained with the migration records.
 
 In source modes, the header should always show the current symbol's outline
 parents, even when their declarations are visible in the viewport. Source

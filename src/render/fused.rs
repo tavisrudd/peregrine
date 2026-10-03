@@ -3052,7 +3052,8 @@ mod tests {
         let synthetic = covered(40);
         let documents = [
             synthetic.as_str(),
-            std::str::from_utf8(fixture!("docs/source-row-cell-migration.org").1).unwrap(),
+            std::str::from_utf8(fixture!("notes/C46/report--source-row-cell-migration.org").1)
+                .unwrap(),
             std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
         ];
         for source in documents {
@@ -3072,7 +3073,8 @@ mod tests {
             "* A\n:PROPERTIES:\n:CUSTOM_ID: here\n:END:\nSee [[#here]] and [[#here][the *spot*]] \
              and [[file:x.org]].\n** B\n*** C\n- item\n  more\n  - nested\n    deeper\n\
              | a | bb |\n|---+----|\n| long cell text | c |\n",
-            std::str::from_utf8(fixture!("docs/source-row-cell-migration.org").1).unwrap(),
+            std::str::from_utf8(fixture!("notes/C46/report--source-row-cell-migration.org").1)
+                .unwrap(),
             std::str::from_utf8(fixture!("notes/C209/index.org").1).unwrap(),
         ];
         for source in documents {

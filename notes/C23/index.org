@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Show backlinks when an Org anchor bookmark is clicked
+:ORIGIN:   Legacy feature request: Show backlinks when an Org anchor bookmark is clicked
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7164-7044-a49c-214f4deb340b
@@ -20,7 +20,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one backlog item from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The original anchor-backlink request is tracked on this card.
 
 The compact bookmark sigil for =<<anchor>>= and =\label{anchor}= shows its
 target on hover. Clicking it should open a selectable list of the links to

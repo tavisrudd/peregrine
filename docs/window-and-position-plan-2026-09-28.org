@@ -814,8 +814,10 @@ instead of creating an invisible new pane.
 
 * Migration sequence
 
-Current migration order is owned by [[file:../notes/C299/index.org][the global review]] and its
-[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][reviewed migration plan]]. Behavior-preserving module extractions land first;
+Architectural dependency contracts come from [[file:../notes/C299/index.org][the global review]] and its
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][reviewed migration plan]]. Live planning and status come from =c=;
+the [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][forward priority order]] supplies the ranked queue shown by =c next=.
+Behavior-preserving module extractions land first;
 responsive consolidation and owner/model changes follow in distinct cards.
 The technical steps below preserve unfinished requirements and historical progress;
 they no longer determine which implementation card runs first. Full source/cell

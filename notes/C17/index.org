@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: DONE
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Style Markdown inline code
+:ORIGIN:   Legacy feature request: Style Markdown inline code
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-64fc-7b51-b336-0d4af44de81b
@@ -26,7 +26,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb][original feature request]] is retained with the migration records.
 
 Markdown backtick code spans render in the body face today. Give them a
 distinct face, while keeping source links, search highlights and click

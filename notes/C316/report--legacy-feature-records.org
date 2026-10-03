@@ -1,20 +1,28 @@
-#+TITLE: org-view follow-ups
+#+title: Legacy feature records
+
+This is the historical source record retained during the move to cards.
+Its heading states describe the old record, not the live queue. Existing
+feature cards own current work; the uncarded empty-property request is tracked
+in [[file:../C317/index.org][the property-face card]].
 
 * TODO Style Markdown inline code
 :PROPERTIES:
 :ID:       org:2560a3dc-2019-4c3d-9986-0b9b63c52ccb
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C17/index.org][C17 Markdown inline code face]].
+Carded as [[file:../C17/index.org][C17 Markdown inline code face]].
 
 * TODO Allow buffer-local paragraph fill overrides
 :PROPERTIES:
 :ID:       org:9e893932-a4c1-479e-989d-889639d419b4
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C22/index.org][C22 Buffer-local fill column]].
+Carded as [[file:../C22/index.org][C22 Buffer-local fill column]].
 
 * DONE Keep mark previews styled during scrolling
 :PROPERTIES:
 :ID:       org:f3cca7e4-4312-4e57-a904-764b2d34db4a
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 Remove the unstyled first paint of source files when opening the mark ring
 with =r= and when =q= walks back through source-file history. Org and Markdown
@@ -34,12 +42,14 @@ file and checks that its visible syntax rows are colored.
 * TODO Highlight shell and Python in YAML block scalars
 :PROPERTIES:
 :ID:       org:ca67c33d-c572-41cf-aa44-b55e7a1a4978
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C21/index.org][C21 YAML block scalar highlighting]].
+Carded as [[file:../C21/index.org][C21 YAML block scalar highlighting]].
 
 * DONE Add buffer picker bindings under F7 and C-x
 :PROPERTIES:
 :ID:       org:4b15aa2e-8318-44e5-99f7-9466d14f7c5b
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 Bind =<f7> m= and =C-x b= to the same open-buffer command as =x b=. The F7
 binding starts a prefix map for later commands.
@@ -47,6 +57,7 @@ binding starts a prefix map for later commands.
 * DONE Move point before scrolling on arrow keys
 :PROPERTIES:
 :ID:       org:54da488d-2e36-4343-9df7-b5a2edf1206f
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
@@ -54,17 +65,19 @@ binding starts a prefix map for later commands.
   Agent: Claude Code
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
-Carded as [[file-rev:395ce56:notes/C16/index.org][C16 Point movement before scrolling]].
+Carded as [[file:../C16/index.org][C16 Point movement before scrolling]].
 
 * TODO Always show source outline parents in the header
 :PROPERTIES:
 :ID:       org:2045f152-62ee-4980-8fc8-cdef7d016cc6
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in header]].
+Carded as [[file:../C19/index.org][C19 Source outline parents in header]].
 
 * DONE Color source tree nodes by language syntax
 :PROPERTIES:
 :ID:       org:33ddf3a9-67ab-453d-91a6-a990cd3c1859
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO" [2026-10-01 Thu 22:03] \\
@@ -73,34 +86,43 @@ Carded as [[file-rev:395ce56:notes/C19/index.org][C19 Source outline parents in 
   Model: gpt-6.1-sol
   Effort: medium
 :END:
-Carded as [[file-rev:395ce56:notes/C20/index.org][C20 Syntax colors for source tree nodes]].
+Carded as [[file:../C20/index.org][C20 Syntax colors for source tree nodes]].
 
 * TODO Show tree and contents side by side on wide screens
 :PROPERTIES:
 :ID:       org:9e074114-1759-46cd-8e60-235b4d668bb0
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C25/index.org][C25 Side-by-side tree and contents]].
+Carded as [[file:../C25/index.org][C25 Side-by-side tree and contents]].
 
 * TODO Hide Org and Markdown link targets until requested
 :PROPERTIES:
 :ID:       org:70e1cc37-f982-4357-8b2b-15d441364f73
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
-Carded as [[file-rev:395ce56:notes/C18/index.org][C18 Hidden link targets]].
+Carded as [[file:../C18/index.org][C18 Hidden link targets]].
 
 * TODO Show backlinks when an Org anchor bookmark is clicked
-Carded as [[file-rev:395ce56:notes/C23/index.org][C23 Anchor backlinks]].
+:PROPERTIES:
+:ID: org:01a0ff8d-2a8b-7769-a0dd-4b42efa2d49d
+:ADDED: [2026-10-02 Fri 19:17]
+:END:
+Carded as [[file:../C23/index.org][C23 Anchor backlinks]].
 
 * TODO Dim empty Org property lines consistently
 :PROPERTIES:
 :ID:       org:a4fd2c30-0717-4b5c-9097-73da203edc95
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 An empty property such as =:original-file:= currently switches to bright
 body-text coloring. Keep the property name and empty value on the drawer's
 property face, including when adjacent properties contain links or dates.
+Current work belongs to [[file:../C317/index.org][the property-face card]].
 
 * DONE Correct mark menu mouse row mapping
 :PROPERTIES:
 :ID:       org:1b38525f-ee9c-41f7-84c6-b2eb310e785f
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
@@ -116,6 +138,7 @@ displayed result rows and exclude the input and separator rows.
 * DONE Fix Markdown table header rule widths
 :PROPERTIES:
 :ID:       org:36a42b14-99c0-4e4b-966d-e7158c2cc4b6
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:21] \\
@@ -140,11 +163,12 @@ its column's displayed width, including wide tables whose cells wrap.
   Model: gpt-6.1-sol
   Effort: medium
 :END:
-Carded as [[file:../notes/C24/index.org][C24 Fundamental-mode toggle]].
+Carded as [[file:../C24/index.org][C24 Fundamental-mode toggle]].
 
 * DONE Keep multiline LaTeX spans intact in Org pretty view
 :PROPERTIES:
 :ID:       org:6f3c666e-0f9c-40ac-bd36-753860bc5d24
+:ADDED: [2026-10-02 Fri 19:17]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-28 Mon 23:04] \\
