@@ -27,7 +27,7 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-The renderer implementation stream starts from integrated =f8c4f95= on branch
+The renderer implementation stream was assigned at =1144774= on branch
 =c220-fused-org= in =~/.cache/org-view/worktrees/c220-fused-org=. The first
 coherent batch extends syntax coverage while preserving Renderer, RenderOutput
 and all mode/buffer-facing interfaces. The coordinator confirmed this partition
@@ -45,13 +45,31 @@ The planned source-revision cache remains with its named owner.
 
 Reuse the retained C317 candidate
 =org-view-dc22238fd36f-dirty-a5505763= as the pre-edit release control;
-its runtime source is identical to integrated main. Run focused correctness and
+its runtime source matched the pre-edit renderer baseline, not current main after
+the intervening C306 ownership/resource work. The admitted calendar/script
+endpoint uses candidate =62c09a9= and preserves that baseline distinction. Run focused correctness and
 independent review per batch, full required checks before commits, then one
 final affected-path comparison. Intermediate benchmarks require a concrete new
 hypothesis or failure under the
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]]. Keep whole-card status active until every
 listed coverage requirement is actually met; a useful syntax batch alone does
 not complete this card.
+
+Current checked coverage includes calendar timestamps and planning, braced
+scripts through the shared converter, center text/tables, RESULTS metadata,
+indented fixed-width lines and exact hard breaks, item/non-center block folds,
+raw macros/export snippets and single-line inline Babel source/calls. Each
+family has full semantic/source/hit/block parity and warm allocation regressions;
+completed family evidence remains below. Do not restart these families.
+
+Next work covers unproved footnote and visibility/fold families or another
+coherent remaining syntax group. Diary timestamps, clocks, entities, LaTeX,
+shown/drawer folds, nested fold contexts and remaining heading/metadata settings
+still require proof. Keep malformed, multiline and ambiguous boundaries on
+fallback until their reference semantics are established. The private orgize
+entity table must not be duplicated. The broad no-fallback corpus gate remains
+open; a final useful joint runtime endpoint with C306 is deferred, rather than
+a new benchmark/UI sweep after every syntax family.
 
 Read current renderer, drawing, measurement, Org-link and terminal-testing
 contexts and standing performance rules before editing. Pinned references below
@@ -332,3 +350,31 @@ isolated workspace and warnings-denied Clippy checks pass; logs are
 =~/.cache/org-view/c220-calendar/raw-object-workspace.log= and
 =raw-object-clippy.log= in that parent. Formatting, card and diff checks pass.
 The broad residual gate remains open; no intermediate runtime sweep was run.
+
+
+The inline Babel batch follows pinned orgize 0.10.0-alpha.10
+=syntax/inline_src.rs= and =syntax/inline_call.rs=. Source language tokens
+exclude ASCII whitespace and opening bracket/brace; optional headers and
+bodies stop at the first closing delimiter. Call names permit spaces and
+empty names, with optional headers before and after arguments. Bounded
+single-line objects remain typed opaque scopes using the existing backtick-gap
+and link processing. No code executes and no mode/resource interface changes.
+
+Full semantic text/style/source/hit/block parity at 100, 54 and 30 columns
+colored/uncolored/plain covers headings, lists, tables, links, Unicode/tabs,
+empty bodies/names, optional headers and first-close behavior. Malformed and
+multiline objects, dollar math and the enclosing-emphasis counterexample
+=*outside src_C{*inside*} bold*= remain fallback. Warm rerenders allocate
+nothing. Initial focused logs preserve the accidentally valid unclosed test
+and the first-close fixture whose backslash had actually fallen outside its
+source body; corrected fixtures follow the pinned parser rather than balanced
+Babel delimiters. No intermediate runtime sweep was run.
+
+
+The coordinator independently admitted the pinned Babel grammar, UTF-8-safe
+extents, opaque scopes and conservative boundaries. Final isolated workspace
+and warnings-denied Clippy checks pass; logs are
+=~/.cache/org-view/c220-calendar/inline-babel-workspace.log= and
+=inline-babel-clippy.log= in that parent. Formatting, card and diff checks pass.
+The front coverage summary and renderer module map reflect the supported fold
+and syntax families; historical endpoint receipts remain unchanged.

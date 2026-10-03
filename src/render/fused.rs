@@ -765,6 +765,53 @@ fn raw_object_end(source: &str, start: usize, end: usize) -> Option<usize> {
     }
 }
 
+/// Opaque inline Babel objects follow orgize's first-close, single-line grammar.
+/// They remain typed and never execute code or collect nested inline faces.
+fn babel_object_end(source: &str, start: usize, end: usize) -> Option<usize> {
+    fn group(text: &str, at: usize, open: u8, close: u8) -> Option<usize> {
+        if text.as_bytes().get(at) != Some(&open) {
+            return None;
+        }
+        let stop = text[at + 1..]
+            .bytes()
+            .position(|byte| byte == close || byte == b'\n')?;
+        let stop = at + 1 + stop;
+        (text.as_bytes()[stop] == close).then_some(stop + 1)
+    }
+    let text = &source[start..end];
+    let mut at;
+    if text.starts_with("src_") {
+        at = 4;
+        at += text[at..]
+            .bytes()
+            .take_while(|byte| !byte.is_ascii_whitespace() && !matches!(byte, b'[' | b'{'))
+            .count();
+        if at == 4 {
+            return None;
+        }
+        if text.as_bytes().get(at) == Some(&b'[') {
+            at = group(text, at, b'[', b']')?;
+        }
+        at = group(text, at, b'{', b'}')?;
+    } else if text.starts_with("call_") {
+        at = 5;
+        at += text[at..]
+            .bytes()
+            .take_while(|byte| !matches!(byte, b'[' | b'\n' | b'(' | b')'))
+            .count();
+        if text.as_bytes().get(at) == Some(&b'[') {
+            at = group(text, at, b'[', b']')?;
+        }
+        at = group(text, at, b'(', b')')?;
+        if text.as_bytes().get(at) == Some(&b'[') {
+            at = group(text, at, b'[', b']')?;
+        }
+    } else {
+        return None;
+    }
+    Some(start + at)
+}
+
 /// A calendar timestamp's source extent, following orgize's date, optional
 /// day name/time and repeater/delay grammar without building an AST. Diary
 /// timestamps and malformed calendar candidates remain on the reference path.
@@ -1743,10 +1790,20 @@ impl Fused {
                     what: "macro",
                 }),
             b'c' if verify_pre(head) && src[p..end].starts_with(b"call_") => {
-                unsupported(p, "inline call")
+                babel_object_end(ctx.source, p, end)
+                    .map(Some)
+                    .ok_or(Unsupported {
+                        offset: Some(p),
+                        what: "inline call",
+                    })
             }
             b's' if verify_pre(head) && src[p..end].starts_with(b"src_") => {
-                unsupported(p, "inline source")
+                babel_object_end(ctx.source, p, end)
+                    .map(Some)
+                    .ok_or(Unsupported {
+                        offset: Some(p),
+                        what: "inline source",
+                    })
             }
             b'$' => unsupported(p, "latex fragment"),
             b'\\' if next == b'\\' && (p + 2 == end || src.get(p + 2) == Some(&b'\n')) => {
@@ -3792,6 +3849,59 @@ mod tests {
             }
         });
         assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn inline_babel_objects_keep_reference_semantics() {
+        let source = "* H src_Rust{*typed* x^{2}} call_name(漢字)\nInline src_C[:exports code]{`typed` \\alpha [2026-10-03]} and call_square[:results output](4)[:results html].\ncall_(*typed*) call_name with spaces(漢字\targ) src_漢字{} src_C{{first}tail.\n- src_xml{<tag>text</tag>} and call_fn([[https://example.org][Link]])\n| src_C{*raw*} | call_fn(`raw`) |\n*outside* src_C{*inside*} *bold* and `before src_C{`typed`} after`.\n";
+        let folds = Folds::new();
+        for width in [100, 54, 30] {
+            for color in [true, false] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+        for source in [
+            "src_[:exports code]{body}\n",
+            "src_C[unclosed{body}\n",
+            "src_C{over\ntwo lines}\n",
+            "call_fn[unclosed(arg)\n",
+            "call_fn(over\ntwo lines)\n",
+            "call_fn(arg)[unclosed\n",
+            "*outside src_C{*inside*} bold*\n",
+            "src_C{$math$}\n",
+        ] {
+            let request = input(source, 54, true, &folds);
+            let mut renderer = Renderer::default();
+            let mut actual = RenderOutput::default();
+            renderer.render(&request, &mut actual);
+            assert!(actual.fallback.is_some(), "{source:?}");
+            let expected = render_reference(&request);
+            assert_eq!(
+                crate::tui::strip_ansi(&actual.text),
+                crate::tui::strip_ansi(&expected.text)
+            );
+            assert_eq!(actual.source_lines, expected.source_lines);
+        }
+    }
+
+    #[test]
+    fn inline_babel_rerenders_allocate_nothing() {
+        let source = "* H src_C{*typed*}\ncall_square[:results output](漢字)[:results html] src_C{`raw` \\alpha x^{2}}.\n| src_C{body} | call_name([[https://example.org][Link]]) |\n".repeat(40);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none(), "{:?}", output.fallback);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none(), "{:?}", output.fallback);
         assert_eq!(allocations, 0);
     }
 

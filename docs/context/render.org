@@ -47,7 +47,7 @@ owners. This changes hit geometry, not projection or source-position identity.
   pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,
   paragraphs). =src/render/fused.rs=: the fused pass, one forward pass from Org source
   to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
-  literal spans, drawers shown, item, block and drawer folds, highlighted blocks and
+  literal spans, drawers shown, drawer folds and nested fold contexts, highlighted blocks and
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
   =CodeHighlightCache=; =src/render/table.rs=: table layout and rows. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
@@ -177,6 +177,12 @@ owners. This changes hit geometry, not projection or source-position identity.
   text/style/source/hit/block parity covers headings, lists, tables, scripts,
   labels, Unicode/tab boundaries and lexical nesting; warm arenas allocate
   nothing. Macro expansion and export execution are not renderer behaviors.
+  Single-line inline Babel source/call objects also keep opaque typed contents,
+  following pinned first-closing-delimiter grammar with optional headers. They
+  reuse the same TEXT-token gap and link rules; malformed/multiline objects,
+  dollar math and ambiguous enclosing emphasis remain fallback. Source, style,
+  hit and block parity and warm zero-allocation tests cover both forms without
+  running code or changing resource ownership.
   Subtree item folds use the shared =org_scan::ListItemArena= scanner and
   render the first row with the existing fold marker, excluding hidden bodies
   from inline scans. Source, example, quote and other non-center block folds
