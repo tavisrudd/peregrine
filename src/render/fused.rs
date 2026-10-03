@@ -19,7 +19,7 @@ use super::{
     FRAME_COLOR, LITERAL_CODE, LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR,
     ORG_PRIORITY_COLOR, ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
 };
-use crate::folds::Fold;
+use crate::folds::{Fold, Folds};
 use crate::tui::faces;
 use orgize::SyntaxKind;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -130,6 +130,9 @@ pub(crate) struct Fused {
     /// The level of the last heading drawn, which indents tables.
     heading_level: Option<usize>,
     table: TableArena,
+    item_extents: crate::org_scan::ListItemArena,
+    /// Sorted request fold offsets for logarithmic nested-element guards.
+    fold_offsets: Vec<usize>,
 }
 
 /// A table group's arenas: each cell rendered once, measured as it is
@@ -682,6 +685,8 @@ struct Ctx<'a> {
     width: usize,
     fill_width: usize,
     centered: bool,
+    folded: &'a Folds,
+    folded_item: bool,
     layout: ParagraphLayout,
     rules: &'a Rules,
 }
@@ -1107,6 +1112,7 @@ impl Fused {
         self.drawn.clear();
         self.spans.clear();
         self.lists.clear();
+        self.fold_offsets.clear();
         self.reset_cursors();
         self.block_miss = (0, 0, 0);
         self.drawer_miss = 0;
@@ -1160,6 +1166,13 @@ impl Fused {
         }
     }
 
+    fn fold_inside(&self, start: usize, end: usize) -> bool {
+        let at = self.fold_offsets.partition_point(|offset| *offset < start);
+        self.fold_offsets
+            .get(at)
+            .is_some_and(|offset| *offset < end)
+    }
+
     fn flush(&mut self, fill_width: usize) {
         self.paragraph.flush(
             &mut self.text,
@@ -1170,8 +1183,8 @@ impl Fused {
     }
 
     /// Renders `input` as the reference renderer does, or refuses before
-    /// the first difference: Markdown, literal spans, drawers shown, folds
-    /// other than a heading's, and coloured blocks that the render would
+    /// the first difference: Markdown, literal spans, drawers shown, unproved
+    /// folds, and coloured blocks that the render would
     /// highlight itself are outside the pass, as are the objects and
     /// elements [`Unsupported`] names.
     pub(super) fn render(&mut self, input: &RenderInput<'_>) -> Result<()> {
@@ -1196,14 +1209,27 @@ impl Fused {
             return outside("drawers shown");
         }
         for (at, fold) in folded.iter() {
+            self.fold_offsets.push(at);
             let heading = source
                 .get(at..)
                 .is_some_and(|rest| heading_level(rest).is_some())
                 && (at == 0 || source.as_bytes()[at - 1] == b'\n');
-            if !heading || matches!(fold, Fold::Block | Fold::Drawer) {
+            let line = source
+                .get(at..)
+                .and_then(|rest| rest.lines().next())
+                .unwrap_or("");
+            let supported_element = match fold {
+                Fold::Subtree => crate::org_scan::list_item_indent(line).is_some(),
+                Fold::Block => {
+                    block_name(line).is_some_and(|name| !name.eq_ignore_ascii_case("center"))
+                }
+                _ => false,
+            };
+            if !(heading && !matches!(fold, Fold::Block | Fold::Drawer) || supported_element) {
                 return outside("item, block or drawer fold");
             }
         }
+        self.fold_offsets.sort_unstable();
         let highlight = color && highlight_source_blocks;
         if highlight {
             // The reference highlights blocks as it renders them: refuse at
@@ -1226,6 +1252,8 @@ impl Fused {
             width: layout.columns(width),
             fill_width: layout.width(width),
             centered: false,
+            folded,
+            folded_item: false,
             layout,
             rules: &Rules::ORG,
         };
@@ -1429,6 +1457,15 @@ impl Fused {
             // them from its paragraph, scanned once when the paragraph
             // starts; element lines have none.
             let marker = list_marker(line, false);
+            let item_hidden = if marker.is_some() && folded.get(offset) == Some(Fold::Subtree) {
+                self.item_extents
+                    .scan(source, offset)
+                    .first()
+                    .map(|item| item.hidden(source))
+                    .filter(|range| !range.is_empty())
+            } else {
+                None
+            };
             let indent = indent_of(line);
             let depth = marker.map_or(indent, |(item, _)| item);
             while self.lists.last().is_some_and(|top| *top >= depth) {
@@ -1436,7 +1473,11 @@ impl Fused {
             }
             let paragraph_line = marker.is_some() || !element_start(line);
             if paragraph_line && offset >= scope_end {
-                scope_end = self.scope_end(source, next, marker.map(|(item, _)| item));
+                scope_end = if item_hidden.is_some() {
+                    end
+                } else {
+                    self.scope_end(source, next, marker.map(|(item, _)| item))
+                };
                 self.spans.clear();
                 self.gaps.clear();
                 self.masked.clear();
@@ -1456,8 +1497,18 @@ impl Fused {
             if let Some((item, _)) = marker {
                 self.lists.push(item);
             }
-            self.render_text_line(&ctx, offset, line, line_no, current_level)?;
-            offset = next;
+            let item_ctx = Ctx {
+                folded_item: item_hidden.is_some(),
+                ..ctx
+            };
+            self.render_text_line(&item_ctx, offset, line, line_no, current_level)?;
+            if let Some(hidden) = item_hidden {
+                self.flush(fill_width);
+                line_no += newlines(&source[next..hidden.end]);
+                offset = hidden.end;
+            } else {
+                offset = next;
+            }
         }
         self.flush(fill_width);
         // End with exactly one newline; the row count is known, so the
@@ -2283,6 +2334,9 @@ impl Fused {
             && !text.starts_with("---")
             && !looks_like_numbered_list(line);
         if let Some((source_indent, continuation)) = marker.filter(|_| style.is_empty()) {
+            if ctx.folded_item {
+                text.push_str(Fold::Subtree.mark());
+            }
             self.flush(fill_width);
             self.paragraph.append(
                 &text,
@@ -2350,6 +2404,9 @@ impl Fused {
         after: usize,
         mut line_no: usize,
     ) -> Result<usize> {
+        if self.fold_inside(start, after) {
+            return unsupported(start, "fold inside center block");
+        }
         let centered = Ctx {
             centered: true,
             ..*ctx
@@ -2706,10 +2763,22 @@ impl Fused {
         if ctx.highlight && !ctx.layout.decorations.is_plain() {
             return unsupported(begin, "block highlighted in the render");
         }
+        let folded = ctx.folded.get(begin) == Some(Fold::Block);
+        if !folded && self.fold_inside(first_content, after) {
+            return unsupported(begin, "fold inside block");
+        }
         // Blocks of elements (quote, special, center) hide the drawers and
         // keywords inside them; not covered.
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
         let indent = ctx.layout.body_indent(current_level);
+        if folded && ctx.layout.decorations.is_plain() {
+            push_spaces(&mut self.text, indent);
+            self.text.push_str(begin_line.trim());
+            self.text.push_str(Fold::Block.mark());
+            self.text.push('\n');
+            self.push_rows(line_no, 1);
+            return Ok(line_no + newlines(&source[first_content..after]));
+        }
         if ctx.layout.decorations.is_plain() {
             return self.render_plain_block(
                 ctx,
@@ -2719,7 +2788,11 @@ impl Fused {
                 line_no,
             );
         }
-        let block_width = ctx.width.saturating_sub(indent).max(8);
+        let mark = if folded { Fold::Block.mark() } else { "" };
+        let block_width = ctx
+            .width
+            .saturating_sub(indent + visible_width(mark))
+            .max(8);
         // Header: `╭─ label ───╮`.
         push_spaces(&mut self.text, indent);
         if color {
@@ -2760,8 +2833,9 @@ impl Fused {
         if color {
             self.text.push_str("\x1b[0m");
         }
+        self.text.push_str(mark);
         self.text.push('\n');
-        if qualifier.is_some() && color {
+        if qualifier.is_some() && color && !folded {
             self.code_blocks.push(CodeBlockSpan {
                 start_row: self.rows(),
                 end_row: 0,
@@ -2771,6 +2845,9 @@ impl Fused {
             });
         }
         self.push_rows(line_no, 1);
+        if folded {
+            return Ok(line_no + newlines(&source[first_content..after]));
+        }
         let mut at = first_content;
         while at < end_line {
             let (end, next) = line_bounds(source, at);
@@ -3507,6 +3584,87 @@ mod tests {
         assert_eq!(allocations, 0);
     }
 
+    #[test]
+    fn item_and_block_folds_keep_reference_rows_styles_and_hits() {
+        let source = "* H\n- *First* [[https://example.org][linked item]]\n  hidden \\alpha and nested text\n  - child\n    child body\n- Second\n  own body\n\n#+begin_src rust\nfn hidden() {}\n#+end_src\n#+begin_quote\nHidden quote.\n#+end_quote\nAfter [[https://example.org/after][after link]].\n";
+        let mut folds = Folds::new();
+        for needle in ["- *First*", "#+begin_src", "#+begin_quote"] {
+            let at = source.find(needle).unwrap();
+            folds.set(
+                at,
+                Some(if needle.starts_with('-') {
+                    Fold::Subtree
+                } else {
+                    Fold::Block
+                }),
+            );
+        }
+        for width in [100, 54, 30] {
+            for color in [true, false] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+    }
+
+    #[test]
+    fn nested_and_empty_item_fold_boundaries_match_reference() {
+        let source = "* H\n- Empty\n- Parent\n  own body\n  - Child [[https://example.org][link]]\n    child body 漢字\n  - Sibling\n    sibling body\n\n- Last\n  last body\n\n\nAfter list.\n#+begin_example\nwide 漢字 example\n#+end_example\n";
+        for needle in [
+            "- Empty",
+            "- Parent",
+            "- Child",
+            "- Last",
+            "#+begin_example",
+        ] {
+            let mut folds = Folds::new();
+            folds.set(
+                source.find(needle).unwrap(),
+                Some(if needle.starts_with("#+") {
+                    Fold::Block
+                } else {
+                    Fold::Subtree
+                }),
+            );
+            for width in [100, 54, 30, 12] {
+                for color in [true, false] {
+                    assert_full_parity(input(source, width, color, &folds));
+                }
+                assert_full_parity(plain_input(source, width, &folds));
+            }
+        }
+    }
+
+    #[test]
+    fn item_and_block_fold_rerenders_allocate_nothing() {
+        let mut source = String::from("* H\n");
+        source.push_str(&"- Item [[https://example.org][link]]\n  hidden body\n  - Child\n    hidden nested body\n- After\n  visible body\n".repeat(128));
+        source.push_str("#+begin_src rust\nfn hidden() {}\n#+end_src\n");
+        let mut folds = Folds::new();
+        for (at, _) in source.match_indices("- Item") {
+            folds.set(at, Some(Fold::Subtree));
+        }
+        for (at, _) in source.match_indices("#+begin_src") {
+            folds.set(at, Some(Fold::Block));
+        }
+        assert_full_parity(input(&source, 100, true, &folds));
+        assert_full_parity(input(&source, 54, false, &folds));
+        assert_full_parity(plain_input(&source, 30, &folds));
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
     fn assert_full_parity(request: RenderInput<'_>) {
         let mut expected = render_reference(&request);
         let mut renderer = Renderer::default();
@@ -4129,13 +4287,10 @@ mod tests {
 
     #[test]
     fn refused_text_falls_back_to_the_reference_and_says_why() {
-        let source = "* H\n- item\n  more\n#+begin_src sh\necho x\n#+end_src\n";
-        let item = source.find("- item").unwrap();
-        let block = source.find("#+begin").unwrap();
-        let mut item_fold = Folds::new();
-        item_fold.set(item, Some(Fold::Subtree));
-        let mut block_fold = Folds::new();
-        block_fold.set(block, Some(Fold::Block));
+        let source =
+            "* H\n:PROPERTIES:\n:ID: x\n:END:\n- item\n  more\n#+begin_src sh\necho x\n#+end_src\n";
+        let mut drawer_fold = Folds::new();
+        drawer_fold.set(source.find(":PROPERTIES:").unwrap(), Some(Fold::Drawer));
         let none = Folds::new();
         let viewer = input(source, 60, true, &none);
         let print = RenderInput {
@@ -4153,11 +4308,7 @@ mod tests {
                 "timestamp",
             ),
             (
-                input(source, 60, true, &item_fold),
-                "item, block or drawer fold",
-            ),
-            (
-                input(source, 60, true, &block_fold),
+                input(source, 60, true, &drawer_fold),
                 "item, block or drawer fold",
             ),
             (print, "block highlighted in the render"),

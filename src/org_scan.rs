@@ -472,73 +472,90 @@ impl ListItem {
 /// more than the item's bullet (lines inside a block go with the block's
 /// first line), and a heading or two blank lines in a row end the list.
 pub(crate) fn list_items(text: &str, line: usize) -> Vec<ListItem> {
-    let Some(rest) = text.get(line..) else {
-        return Vec::new();
-    };
-    if line > 0 && !text[..line].ends_with('\n') {
-        return Vec::new();
-    }
-    let mut items: Vec<ListItem> = Vec::new();
-    // The open items: index into `items` and bullet indent, innermost last.
-    let mut open: Vec<(usize, usize)> = Vec::new();
-    // The end of the last line with text, which ends every item it closes.
-    let mut last_text_end = line;
-    let mut blank_run = 0;
-    for scanned in structure(rest) {
-        let offset = line + scanned.offset;
-        let line_end = text[offset..]
-            .find('\n')
-            .map_or(text.len(), |newline| offset + newline + 1);
-        let in_block = matches!(
-            scanned.kind,
-            LineKind::BlockLine { .. } | LineKind::BlockEnd { .. }
-        );
-        if matches!(scanned.kind, LineKind::Heading(_)) {
-            break;
+    let mut arena = ListItemArena::default();
+    arena.scan(text, line);
+    arena.items
+}
+
+/// Reusable list extent scan storage; semantics are shared with `list_items`.
+#[derive(Default)]
+pub(crate) struct ListItemArena {
+    items: Vec<ListItem>,
+    open: Vec<(usize, usize)>,
+}
+
+impl ListItemArena {
+    pub(crate) fn scan(&mut self, text: &str, line: usize) -> &[ListItem] {
+        self.items.clear();
+        self.open.clear();
+        let Some(rest) = text.get(line..) else {
+            return &self.items;
+        };
+        if line > 0 && !text[..line].ends_with('\n') {
+            return &self.items;
         }
-        if scanned.text.trim().is_empty() && !in_block {
-            blank_run += 1;
-            if blank_run >= 2 {
+        let items = &mut self.items;
+        // The open items: index into `items` and bullet indent, innermost last.
+        let open = &mut self.open;
+        // The end of the last line with text, which ends every item it closes.
+        let mut last_text_end = line;
+        let mut blank_run = 0;
+        for scanned in structure(rest) {
+            let offset = line + scanned.offset;
+            let line_end = text[offset..]
+                .find('\n')
+                .map_or(text.len(), |newline| offset + newline + 1);
+            let in_block = matches!(
+                scanned.kind,
+                LineKind::BlockLine { .. } | LineKind::BlockEnd { .. }
+            );
+            if matches!(scanned.kind, LineKind::Heading(_)) {
                 break;
             }
-            continue;
-        }
-        blank_run = 0;
-        if !in_block {
-            let indent = scanned
-                .text
-                .bytes()
-                .take_while(|byte| *byte == b' ' || *byte == b'\t')
-                .count();
-            while open.last().is_some_and(|(_, bullet)| *bullet >= indent) {
-                let (index, _) = open.pop().unwrap();
-                items[index].end = last_text_end;
-            }
-            let item = (scanned.kind == LineKind::Text)
-                .then(|| list_item_indent(scanned.text))
-                .flatten();
-            match (item, open.last()) {
-                (Some(bullet), _) if items.is_empty() || !open.is_empty() => {
-                    items.push(ListItem {
-                        offset,
-                        depth: open.len() + 1,
-                        end: line_end,
-                        body: false,
-                    });
-                    open.push((items.len() - 1, bullet));
+            if scanned.text.trim().is_empty() && !in_block {
+                blank_run += 1;
+                if blank_run >= 2 {
+                    break;
                 }
-                (None, Some((index, _))) => items[*index].body = true,
-                _ => break,
+                continue;
             }
-        } else if let Some((index, _)) = open.last() {
-            items[*index].body = true;
+            blank_run = 0;
+            if !in_block {
+                let indent = scanned
+                    .text
+                    .bytes()
+                    .take_while(|byte| *byte == b' ' || *byte == b'\t')
+                    .count();
+                while open.last().is_some_and(|(_, bullet)| *bullet >= indent) {
+                    let (index, _) = open.pop().unwrap();
+                    items[index].end = last_text_end;
+                }
+                let item = (scanned.kind == LineKind::Text)
+                    .then(|| list_item_indent(scanned.text))
+                    .flatten();
+                match (item, open.last()) {
+                    (Some(bullet), _) if items.is_empty() || !open.is_empty() => {
+                        items.push(ListItem {
+                            offset,
+                            depth: open.len() + 1,
+                            end: line_end,
+                            body: false,
+                        });
+                        open.push((items.len() - 1, bullet));
+                    }
+                    (None, Some((index, _))) => items[*index].body = true,
+                    _ => break,
+                }
+            } else if let Some((index, _)) = open.last() {
+                items[*index].body = true;
+            }
+            last_text_end = line_end;
         }
-        last_text_end = line_end;
+        for (index, _) in open.drain(..) {
+            items[index].end = last_text_end;
+        }
+        &self.items
     }
-    for (index, _) in open {
-        items[index].end = last_text_end;
-    }
-    items
 }
 
 /// Whether `line` opens a drawer other than the property drawer: a

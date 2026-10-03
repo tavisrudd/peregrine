@@ -146,8 +146,8 @@ owners. This changes hit geometry, not projection or source-position identity.
   0.33 of the reference's instructions and 0.23 of its cycles per copy of
   the 3.46 MB synthetic Org file, 0.52 and 0.32 on the window plan
   (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
-  pass does not cover (Markdown, literal spans, drawers shown, item, block
-  and drawer folds, blocks highlighted as they render, which is coloured
+  pass does not cover (Markdown, literal spans, drawers shown, unproved nested folds and
+  drawer folds, blocks highlighted as they render, which is coloured
   =--print=, and diary timestamps, entities, LaTeX, unproved script boundaries, footnotes and
   the other objects =Unsupported= names) goes to the reference renderer; the
   refusal is kept in =RenderOutput::fallback= and a document window's
@@ -169,6 +169,17 @@ owners. This changes hit geometry, not projection or source-position identity.
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.
+  Subtree item folds use the shared =org_scan::ListItemArena= scanner and
+  render the first row with the existing fold marker, excluding hidden bodies
+  from inline scans. Source, example, quote and other non-center block folds
+  reuse the block header converter with the marker's width reserved; plain
+  output keeps the typed opener and marker. Folded blocks emit no hidden code
+  span. Nested fold contexts inside open blocks/centers and drawer folds stay
+  fallback. Sorted reusable fold offsets bound each nested-element guard;
+  item scans visit visible folded subtrees without scanning hidden descendants
+  again. Reference parity covers nested/empty items, surrounding source/hit maps,
+  narrow/plain layouts and hidden unsupported syntax; warm folded rerenders
+  allocate nothing. Existing =list_items= delegates to the same reusable scanner.
   Results metadata stays visible and typed, including embedded links/backticks,
   in the shared metadata face and row layout. Indented fixed-width lines retain
   literal content and source indentation; only column-zero fixed lines inherit

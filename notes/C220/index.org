@@ -118,7 +118,7 @@ with a diary timestamp instead of a supported inactive calendar timestamp.
 
 Remaining coverage includes diary timestamps, entities, LaTeX, and unproved
 script boundaries,
-clock elements, unproved center boundaries, footnotes, item/block/drawer folds and shown drawers,
+clock elements, unproved center boundaries, footnotes, nested/drawer folds and shown drawers,
 and the remaining visibility/display settings. This batch does not satisfy the
 whole-card gate. The retained affected-path comparison and desktop/phone terminal checks below
 admit the calendar and braced-script bundle; the whole-card gate remains open.
@@ -275,3 +275,32 @@ literal layout, full semantic/source/hit oracle and allocation proofs. The
 terminal backslash admission is conservative: trailing whitespace, CRLF and
 other backslash object forms retain fallback. Final runtime evidence remains
 reserved for a useful combined endpoint rather than a per-family sweep.
+
+
+The item/block fold batch uses a shared reusable =ListItemArena= in
+[[file-rev:2860a5a:src/org_scan.rs][org_scan.rs]], a coordinator-approved scanner
+partition extension. Existing =list_items= callers retain their interface and
+semantics; renderer scratch does not become revision facts or a cache owner.
+Visible folded items scan their extent once, render the first line and existing
+marker, and bypass hidden inline content. Block folds reuse the header converter,
+reserve marker width and suppress hidden code-span metadata. Plain output keeps
+the typed opener and marker. Sorted scratch fold offsets bound nested-context
+guards. Nested folds inside open blocks/centers and drawer folds remain fallback.
+
+Full reference parity covers nested/empty items, nearby folds, Unicode and links,
+hidden unsupported syntax and source/hit/block maps at 100, 54, 30 and selected
+12-column layouts, colored/uncolored/plain. Warm folded rerenders check zero
+allocations. The existing fallback regression now uses an unproved drawer fold
+instead of newly covered item/block folds. No intermediate runtime sweep was run.
+
+
+The coordinator independently admitted the item-extent extraction, disjoint
+visible folded-subtree scans, marker/header placement, hidden source/hit metadata
+and sorted nested guards. The contiguous sibling/nested workload passes full
+oracle parity and warm zero-allocation rerenders. Final isolated workspace and
+Clippy checks pass against integrated C306 resource code at =f42b84b=; logs are
+=~/.cache/org-view/c220-calendar/folds-combined-workspace.log= and
+=folds-combined-clippy.log= in that parent. The subsequent =1e648d1= merge changes
+migration-plan prose only, preserving the checked Rust inputs. Formatting, card
+and diff checks pass on the merged tree. Final runtime evidence remains deferred
+to the joint useful endpoint; the broad residual gate remains open.
