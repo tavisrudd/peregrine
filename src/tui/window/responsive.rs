@@ -1,0 +1,405 @@
+//! The frame's responsive decisions, resolved to its existing immutable layout.
+//! Features supply space intent; formatting and state ownership remain local.
+
+use super::{
+    CompanionLayout, FrameId, FrameLayout, PanelRects, PanelRequest, Rect, ScreenSize, WindowId,
+    WindowRects, HEADER_ROWS,
+};
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) enum CandidateCapacity {
+    LineMatches,
+    HalfFrame,
+    Maximum(usize),
+    NativeOutline,
+    Exact(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) struct PanelSpace {
+    pub active: bool,
+    pub capacity: CandidateCapacity,
+}
+
+impl PanelSpace {
+    pub(in crate::tui) fn exact(active: bool, rows: usize) -> Self {
+        Self {
+            active,
+            capacity: CandidateCapacity::Exact(rows),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) struct BodyMinimum(pub usize);
+
+/// Geometry for the existing contents/outline pair, not an arbitrary window tree.
+/// The built-in outline companion keeps WindowId(1); state ownership is unchanged.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::tui) struct LayoutRequest {
+    pub frame: FrameId,
+    pub window: WindowId,
+    pub surface: Rect,
+    pub panel: PanelSpace,
+    pub minimum_body: BodyMinimum,
+    pub companion: bool,
+    pub(super) focus_tree: Option<bool>,
+}
+
+impl LayoutRequest {
+    pub(in crate::tui) fn for_screen(
+        size: ScreenSize,
+        panel: PanelSpace,
+        minimum_body: BodyMinimum,
+        companion: bool,
+    ) -> Self {
+        Self {
+            frame: FrameId(0),
+            window: WindowId(0),
+            surface: Rect {
+                x: 0,
+                y: 0,
+                width: size.width,
+                height: size.height,
+            },
+            panel,
+            minimum_body,
+            companion,
+            focus_tree: None,
+        }
+    }
+
+    pub(in crate::tui) fn focused(mut self, tree: bool) -> Self {
+        self.focus_tree = Some(tree);
+        self
+    }
+}
+
+pub(in crate::tui) struct ResponsivePolicy;
+
+impl ResponsivePolicy {
+    pub(in crate::tui) fn candidate_rows(height: usize, capacity: CandidateCapacity) -> usize {
+        match capacity {
+            CandidateCapacity::LineMatches => height.saturating_sub(8).min(8),
+            CandidateCapacity::HalfFrame => (height / 2).min(height.saturating_sub(5)),
+            CandidateCapacity::Maximum(maximum) => {
+                maximum.min(height / 2).min(height.saturating_sub(5))
+            }
+            CandidateCapacity::NativeOutline => height.saturating_sub(3) / 2,
+            CandidateCapacity::Exact(rows) => rows,
+        }
+    }
+
+    pub(in crate::tui) fn resolve(request: LayoutRequest) -> FrameLayout {
+        let panel = PanelRequest {
+            active: request.panel.active,
+            rows: Self::candidate_rows(request.surface.height, request.panel.capacity),
+        };
+        let mut layout = Self::resolve_rect(
+            request.frame,
+            request.window,
+            request.surface,
+            panel,
+            request.minimum_body.0,
+        );
+        match Self::companion_layout(
+            request.surface.width,
+            layout.rects.body.height,
+            request.companion,
+        ) {
+            CompanionLayout::Hidden => {}
+            CompanionLayout::Whole => {
+                layout.window = WindowId(1);
+                layout.tree = true;
+            }
+            CompanionLayout::Beside { tree_width } => {
+                let tree = Rect {
+                    width: tree_width,
+                    height: layout.rects.modeline.y.saturating_sub(request.surface.y),
+                    ..layout.rects.total
+                };
+                layout.companion = Some(WindowRects {
+                    total: tree,
+                    header: Rect {
+                        height: HEADER_ROWS,
+                        ..tree
+                    },
+                    body: Rect {
+                        y: tree.y + HEADER_ROWS,
+                        height: tree.height.saturating_sub(HEADER_ROWS),
+                        ..tree
+                    },
+                    modeline: Rect {
+                        height: 0,
+                        ..layout.rects.modeline
+                    },
+                });
+                layout.divider = Some(Rect {
+                    x: request.surface.x + tree_width,
+                    width: 1,
+                    ..tree
+                });
+                let contents_extent = tree_width + 1;
+                let contents_x = request.surface.x + contents_extent;
+                for rect in [
+                    &mut layout.rects.total,
+                    &mut layout.rects.header,
+                    &mut layout.rects.body,
+                ] {
+                    rect.x = contents_x;
+                    rect.width = request.surface.width.saturating_sub(contents_extent);
+                }
+            }
+        }
+        request
+            .focus_tree
+            .map_or(layout, |tree| layout.focused(tree))
+    }
+
+    pub(in crate::tui) fn companion_layout(
+        width: usize,
+        body_rows: usize,
+        summoned: bool,
+    ) -> CompanionLayout {
+        const MIN_COLUMNS: usize = 100;
+        const MIN_BODY_ROWS: usize = 8;
+        const MIN_TREE_COLUMNS: usize = 28;
+        const MAX_TREE_COLUMNS: usize = 48;
+        if !summoned {
+            CompanionLayout::Hidden
+        } else if width >= MIN_COLUMNS && body_rows >= MIN_BODY_ROWS {
+            CompanionLayout::Beside {
+                tree_width: (width / 10 * 3 + width % 10 * 3 / 10)
+                    .clamp(MIN_TREE_COLUMNS, MAX_TREE_COLUMNS),
+            }
+        } else {
+            CompanionLayout::Whole
+        }
+    }
+
+    fn resolve_rect(
+        frame: FrameId,
+        window: WindowId,
+        rect: Rect,
+        panel: PanelRequest,
+        minimum_body: usize,
+    ) -> FrameLayout {
+        let body_height = rect
+            .height
+            .saturating_sub(HEADER_ROWS + 2 + panel.rows + usize::from(panel.active))
+            .max(minimum_body);
+        let header = Rect {
+            height: HEADER_ROWS,
+            ..rect
+        };
+        let body = Rect {
+            y: rect.y + HEADER_ROWS,
+            height: body_height,
+            ..rect
+        };
+        let modeline = Rect {
+            y: body.y + body.height,
+            height: 1,
+            ..rect
+        };
+        FrameLayout {
+            frame,
+            window,
+            companion: None,
+            divider: None,
+            tree: false,
+            surface: rect,
+            rects: WindowRects {
+                total: Rect {
+                    height: HEADER_ROWS + body_height + 1,
+                    ..rect
+                },
+                header,
+                body,
+                modeline,
+            },
+            panel: PanelRects {
+                modeline,
+                prompt: Rect {
+                    y: modeline.y + 1,
+                    height: usize::from(panel.active),
+                    ..rect
+                },
+                candidates: Rect {
+                    y: modeline.y + 2,
+                    height: panel.rows,
+                    ..rect
+                },
+            },
+            echo: Rect {
+                y: rect.y + rect.height.saturating_sub(1),
+                height: usize::from(rect.height > 0),
+                ..rect
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capacity_purposes_preserve_distinct_height_edges() {
+        // Expected legacy capacities: line matches, half-frame, fixed 12,
+        // native source outline. A source outline intentionally differs.
+        for (height, expected) in [
+            (0, [0, 0, 0, 0]),
+            (4, [0, 0, 0, 0]),
+            (5, [0, 0, 0, 1]),
+            (6, [0, 1, 1, 1]),
+            (7, [0, 2, 2, 2]),
+            (8, [0, 3, 3, 2]),
+            (9, [1, 4, 4, 3]),
+            (15, [7, 7, 7, 6]),
+            (16, [8, 8, 8, 6]),
+            (24, [8, 12, 12, 10]),
+            (26, [8, 13, 12, 11]),
+        ] {
+            for (capacity, rows) in [
+                CandidateCapacity::LineMatches,
+                CandidateCapacity::HalfFrame,
+                CandidateCapacity::Maximum(12),
+                CandidateCapacity::NativeOutline,
+            ]
+            .into_iter()
+            .zip(expected)
+            {
+                assert_eq!(ResponsivePolicy::candidate_rows(height, capacity), rows);
+            }
+            assert_eq!(
+                ResponsivePolicy::candidate_rows(height, CandidateCapacity::Exact(17)),
+                17
+            );
+        }
+    }
+
+    #[test]
+    fn companion_edges_use_body_after_prompt_and_candidate_reservation() {
+        for (width, height, active, rows, beside) in [
+            (99, 12, false, 0, false),
+            (100, 10, false, 0, false),
+            (100, 11, false, 0, true),
+            (101, 12, false, 0, true),
+            (100, 11, true, 0, false),
+            (100, 12, true, 0, true),
+            (100, 13, true, 1, true),
+            (100, 12, true, 1, false),
+        ] {
+            for focused in [false, true] {
+                let layout = ResponsivePolicy::resolve(
+                    LayoutRequest::for_screen(
+                        ScreenSize { width, height },
+                        PanelSpace::exact(active, rows),
+                        BodyMinimum(1),
+                        true,
+                    )
+                    .focused(focused),
+                );
+                assert_eq!(layout.companion.is_some(), beside);
+                assert_eq!(layout.echo.y, height - 1);
+                assert_eq!(layout.panel.candidates.height, rows);
+                assert_eq!(layout.panel.prompt.height, usize::from(active));
+                assert_eq!(layout.tree, !beside && focused);
+            }
+        }
+    }
+
+    #[test]
+    fn shifted_surface_companion_and_mouse_use_the_same_coordinates() {
+        use super::super::MouseTarget;
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let layout = ResponsivePolicy::resolve(LayoutRequest {
+            frame: FrameId(7),
+            window: WindowId(11),
+            surface: Rect {
+                x: 5,
+                y: 7,
+                width: 100,
+                height: 17,
+            },
+            panel: PanelSpace::exact(true, 2),
+            minimum_body: BodyMinimum(1),
+            companion: true,
+            focus_tree: None,
+        });
+        let tree = layout.companion.unwrap();
+        assert_eq!(
+            (
+                tree.total.x,
+                tree.total.y,
+                tree.total.width,
+                tree.total.height
+            ),
+            (5, 7, 30, 12)
+        );
+        assert_eq!((tree.body.x, tree.body.y, tree.body.height), (5, 8, 11));
+        assert_eq!(
+            (
+                layout.rects.body.x,
+                layout.rects.body.y,
+                layout.rects.body.width,
+                layout.rects.body.height
+            ),
+            (36, 8, 69, 11)
+        );
+        assert_eq!(
+            (layout.divider.unwrap().x, layout.divider.unwrap().y),
+            (35, 7)
+        );
+        assert_eq!((layout.rects.modeline.y, layout.echo.y), (19, 23));
+        let mouse = |column, row| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        for (column, row, target, local_column, local_row) in [
+            (7, 9, MouseTarget::Window(WindowId(1)), 2, 2),
+            (37, 9, MouseTarget::Window(WindowId(11)), 1, 2),
+            (34, 9, MouseTarget::Window(WindowId(1)), 29, 2),
+            (36, 9, MouseTarget::Window(WindowId(11)), 0, 2),
+            (7, 21, MouseTarget::Frame(FrameId(7)), 2, 14),
+            (5, 23, MouseTarget::Frame(FrameId(7)), 0, 16),
+        ] {
+            let routed = layout.route_mouse(mouse(column, row)).unwrap();
+            assert_eq!(routed.target, target);
+            assert_eq!(
+                (routed.event.column, routed.event.row),
+                (local_column, local_row)
+            );
+        }
+        assert!(layout.route_mouse(mouse(35, 8)).is_none());
+        assert!(layout.route_mouse(mouse(4, 8)).is_none());
+    }
+
+    #[test]
+    fn warm_resolution_preserves_zero_body_and_allocates_nothing() {
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for height in [0, 1, 2, 3, 4, 5, 11, 30] {
+                for width in [0, 12, 54, 99, 100, 101, 160] {
+                    for minimum in [0, 1] {
+                        let layout = ResponsivePolicy::resolve(LayoutRequest::for_screen(
+                            ScreenSize { width, height },
+                            PanelSpace::exact(true, 0),
+                            BodyMinimum(minimum),
+                            true,
+                        ));
+                        assert_eq!(
+                            layout.rects.body.height,
+                            height.saturating_sub(4).max(minimum)
+                        );
+                        assert_eq!(layout.echo.height, usize::from(height > 0));
+                        std::hint::black_box(layout);
+                    }
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+}

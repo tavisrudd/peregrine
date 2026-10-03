@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -59,6 +59,14 @@ labels once. Extra loads never select a window or move point.
   are local. Window bodies, headers, modelines and built-in search panels
   draw through these regions. =RowCanvas= lets the shared tree, current-line,
   syntax and search painters use a full frame or a clipped region.
+- =src/tui/window/responsive.rs=: the pure frame-owned =ResponsivePolicy=.
+  Typed =LayoutRequest=, =PanelSpace=, =CandidateCapacity= and =BodyMinimum=
+  express surface, prompt/capacity, companion/focus and minimum-body intent;
+  resolution returns the existing immutable =FrameLayout= snapshot. Shared
+  capacities preserve line-match, half-frame, fixed-maximum, native-outline
+  and exact-row purposes separately. Legacy exact-row constructors delegate
+  to this owner. Formatting/clipping, semantic chrome detail and full-frame
+  panel adapters remain their existing consumers pending later consolidation.
 - [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
   responsive =FrameLayout=. =Frame= retains its selected =WindowId= and
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch
@@ -68,7 +76,8 @@ labels once. Extra loads never select a window or move point.
   Selecting the same window or a frame panel preserves them; hover and wheel
   events do not move keyboard focus. The frame can show a buffer's tree
   companion beside its contents.
-  =FrameLayout::with_tree= supplies the tested companion rectangle policy:
+  =ResponsivePolicy= supplies the tested companion rectangle policy through
+  typed requests and the =FrameLayout::with_tree= exact-row adapter:
   a summoned tree gets a left rectangle from 100 columns and eight body
   rows, otherwise the whole window. Its width is 30 percent, clamped to
   28 through 48 columns, with one divider column. A hidden tree retains

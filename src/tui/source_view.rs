@@ -25,10 +25,10 @@ use super::search_ui::{
 };
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
-    initial_search_selection, line_search_result_rows, load_buffer_text, next_word_end,
-    previous_char_boundary, previous_word_start, search_line_in_bytes, search_prompt, CurrentLine,
-    CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless,
-    WordCase, SEARCH_PROMPT_STYLE,
+    initial_search_selection, load_buffer_text, next_word_end, previous_char_boundary,
+    previous_word_start, search_line_in_bytes, search_prompt, CurrentLine, CurrentLineHighlight,
+    CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, WordCase,
+    SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
@@ -1681,27 +1681,32 @@ impl SourceView {
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let external_menu = self.external_picker_rows.is_some();
         let tree = self.tree_only();
-        super::window::FrameLayout::with_tree(
-            size,
-            super::window::PanelRequest {
-                active: external_menu
-                    || if tree {
-                        self.tree_search().is_some()
-                    } else {
-                        self.picker_rows_for_height(size.height) > 0 || self.search().is_some()
-                    },
-                rows: self.external_picker_rows.unwrap_or_else(|| {
-                    if tree {
-                        0
-                    } else {
-                        self.picker_rows_for_height(size.height)
-                    }
-                }),
-            },
-            usize::from(tree),
-            !(external_menu && self.picker_contents_only) && self.tree.shown,
+        super::window::ResponsivePolicy::resolve(
+            super::window::LayoutRequest::for_screen(
+                size,
+                super::window::PanelSpace {
+                    active: external_menu
+                        || if tree {
+                            self.tree_search().is_some()
+                        } else {
+                            self.picker_rows_for_height(size.height) > 0 || self.search().is_some()
+                        },
+                    capacity: self.external_picker_rows.map_or_else(
+                        || {
+                            if tree {
+                                super::window::CandidateCapacity::Exact(0)
+                            } else {
+                                self.picker_capacity()
+                            }
+                        },
+                        super::window::CandidateCapacity::Exact,
+                    ),
+                },
+                super::window::BodyMinimum(usize::from(tree)),
+                !(external_menu && self.picker_contents_only) && self.tree.shown,
+            )
+            .focused(tree),
         )
-        .focused(tree)
     }
 
     pub(super) fn viewport(&self) -> usize {
@@ -2260,15 +2265,20 @@ impl SourceView {
     }
 
     fn picker_rows_for_height(&self, height: usize) -> usize {
+        super::window::ResponsivePolicy::candidate_rows(height, self.picker_capacity())
+    }
+
+    fn picker_capacity(&self) -> super::window::CandidateCapacity {
+        use super::window::CandidateCapacity;
         if self.external_picker_rows.is_some() {
-            return 0;
+            return CandidateCapacity::Exact(0);
         }
         if self.picker.is_some() {
-            height.saturating_sub(3) / 2
+            CandidateCapacity::NativeOutline
         } else if self.search().is_some() {
-            line_search_result_rows(height)
+            CandidateCapacity::LineMatches
         } else {
-            0
+            CandidateCapacity::Exact(0)
         }
     }
 

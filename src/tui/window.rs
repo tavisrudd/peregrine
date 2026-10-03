@@ -14,6 +14,11 @@ use super::{
 
 use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
 
+mod responsive;
+pub(super) use responsive::{
+    BodyMinimum, CandidateCapacity, LayoutRequest, PanelSpace, ResponsivePolicy,
+};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct FrameId(pub usize);
 
@@ -107,21 +112,9 @@ pub(super) enum CompanionLayout {
     Beside { tree_width: usize },
 }
 
+#[cfg(test)]
 pub(super) fn companion_layout(width: usize, body_rows: usize, summoned: bool) -> CompanionLayout {
-    const MIN_COLUMNS: usize = 100;
-    const MIN_BODY_ROWS: usize = 8;
-    const MIN_TREE_COLUMNS: usize = 28;
-    const MAX_TREE_COLUMNS: usize = 48;
-    if !summoned {
-        CompanionLayout::Hidden
-    } else if width >= MIN_COLUMNS && body_rows >= MIN_BODY_ROWS {
-        CompanionLayout::Beside {
-            tree_width: (width / 10 * 3 + width % 10 * 3 / 10)
-                .clamp(MIN_TREE_COLUMNS, MAX_TREE_COLUMNS),
-        }
-    } else {
-        CompanionLayout::Whole
-    }
+    ResponsivePolicy::companion_layout(width, body_rows, summoned)
 }
 
 /// Menu geometry is independent of the buffer it previews. A future menu
@@ -227,63 +220,12 @@ impl FrameLayout {
         minimum_body: usize,
         summoned: bool,
     ) -> Self {
-        let mut layout = Self::in_rect(
-            FrameId(0),
-            WindowId(0),
-            Rect {
-                x: 0,
-                y: 0,
-                width: size.width,
-                height: size.height,
-            },
-            panel,
-            minimum_body,
-        );
-        match companion_layout(size.width, layout.rects.body.height, summoned) {
-            CompanionLayout::Hidden => {}
-            CompanionLayout::Whole => {
-                layout.window = WindowId(1);
-                layout.tree = true;
-            }
-            CompanionLayout::Beside { tree_width } => {
-                let tree = Rect {
-                    width: tree_width,
-                    height: layout.rects.modeline.y,
-                    ..layout.rects.total
-                };
-                layout.companion = Some(WindowRects {
-                    total: tree,
-                    header: Rect {
-                        height: HEADER_ROWS,
-                        ..tree
-                    },
-                    body: Rect {
-                        y: tree.y + HEADER_ROWS,
-                        height: tree.height.saturating_sub(HEADER_ROWS),
-                        ..tree
-                    },
-                    modeline: Rect {
-                        height: 0,
-                        ..layout.rects.modeline
-                    },
-                });
-                layout.divider = Some(Rect {
-                    x: tree_width,
-                    width: 1,
-                    ..tree
-                });
-                let contents_x = tree_width + 1;
-                for rect in [
-                    &mut layout.rects.total,
-                    &mut layout.rects.header,
-                    &mut layout.rects.body,
-                ] {
-                    rect.x = contents_x;
-                    rect.width = size.width.saturating_sub(contents_x);
-                }
-            }
-        }
-        layout
+        ResponsivePolicy::resolve(LayoutRequest::for_screen(
+            size,
+            PanelSpace::exact(panel.active, panel.rows),
+            BodyMinimum(minimum_body),
+            summoned,
+        ))
     }
 
     pub(super) fn focused(mut self, tree: bool) -> Self {
@@ -297,6 +239,7 @@ impl FrameLayout {
     /// The minimum body preserves the existing document/tree one-row rule;
     /// source contents allow an empty body at tiny terminal heights. Canvas
     /// regions clip either policy to the real frame boundary.
+    #[cfg(test)]
     pub(super) fn in_rect(
         frame: FrameId,
         window: WindowId,
@@ -304,59 +247,15 @@ impl FrameLayout {
         panel: PanelRequest,
         minimum_body: usize,
     ) -> Self {
-        let body_height = rect
-            .height
-            .saturating_sub(HEADER_ROWS + 2 + panel.rows + usize::from(panel.active))
-            .max(minimum_body);
-        let header = Rect {
-            height: HEADER_ROWS,
-            ..rect
-        };
-        let body = Rect {
-            y: rect.y + HEADER_ROWS,
-            height: body_height,
-            ..rect
-        };
-        let modeline = Rect {
-            y: body.y + body.height,
-            height: 1,
-            ..rect
-        };
-        Self {
+        ResponsivePolicy::resolve(LayoutRequest {
             frame,
             window,
-            companion: None,
-            divider: None,
-            tree: false,
             surface: rect,
-            rects: WindowRects {
-                total: Rect {
-                    height: HEADER_ROWS + body_height + 1,
-                    ..rect
-                },
-                header,
-                body,
-                modeline,
-            },
-            panel: PanelRects {
-                modeline,
-                prompt: Rect {
-                    y: modeline.y + 1,
-                    height: usize::from(panel.active),
-                    ..rect
-                },
-                candidates: Rect {
-                    y: modeline.y + 2,
-                    height: panel.rows,
-                    ..rect
-                },
-            },
-            echo: Rect {
-                y: rect.y + rect.height.saturating_sub(1),
-                height: usize::from(rect.height > 0),
-                ..rect
-            },
-        }
+            panel: PanelSpace::exact(panel.active, panel.rows),
+            minimum_body: BodyMinimum(minimum_body),
+            companion: false,
+            focus_tree: None,
+        })
     }
 }
 

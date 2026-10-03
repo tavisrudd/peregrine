@@ -1,0 +1,236 @@
+#+title: Responsive decision inventory
+#+date: 2026-10-02
+
+* Baseline and boundaries
+:PROPERTIES:
+:ID: org:01a0ff5a-05ae-760a-bf84-136af1b6f24d
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+This source inventory is pinned to =6084a33= on the registered
+=c305-responsive= branch at
+=/home/tavis/.cache/org-view/worktrees/c305-responsive=. It describes existing
+behavior and a proposed consumer migration, not executed threshold/UI acceptance.
+The coordinator retains the clean release/test control before runtime edits.
+No source edits, builds, counters or terminal sessions accompanied this inventory.
+
+The [[file:../C299/index.org][global architecture review]] and its
+[[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs study]] separate caller intent from frame geometry. Adopt that separation,
+without new splits, stacked fallback, configurable display rules, domain/state-
+owner changes,
+new bindings or a universal phone breakpoint. Preserve the existing
+[[file:../C105/index.org][xref migration]], [[file:../C256/index.org][future placement]] and
+[[file:../C255/index.org][completion semantics]] gates. Output cadence remains scheduling policy.
+
+* Arrangement and reservations
+:PROPERTIES:
+:ID: org:01a0ff5a-05ae-724e-8167-1b6d2418d0e1
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+[[file-rev:6084a33:src/tui/window.rs][FrameLayout, companion_layout and mouse routing]] provide the current shared
+rectangle mechanism. A request carries surface dimensions, an active prompt,
+candidate rows, a body minimum, summoned companion intent and focus. These
+inputs already remain distinct from buffer identity and contents formatting.
+
+- Hidden companion keeps the single-window arrangement. A summoned companion
+  is beside contents only at width >=100 and allocated body height >=8;
+  otherwise the focused window alone fills the available window. No stacking.
+- Paired tree width is floor(3×width/10), clamped to 28..48; the divider is one
+  column. The formula avoids overflowing width×3. Tree has its own header,
+  zero-height modeline, and shares the full-width contents modeline.
+- Header reservation is HEADER_ROWS (one), modeline one, echo one, prompt one
+  iff active, plus requested candidate rows. Body is
+  max(minimum_body, height.saturating_sub(HEADER_ROWS+2+rows+active)).
+  Candidate rows are reserved even if active=false; do not silently normalize
+  unusual requests. Prompt activity and candidate count are separate.
+- Document/tree preserve minimum body one; source contents can use zero.
+  The source adapter chooses minimum one when tree-only focus is active, zero
+  otherwise. Synthetic minimum geometry can extend outside tiny surfaces;
+  canvas clipping and mouse surface clipping preserve the existing result.
+- Echo is at height.saturating_sub(1), with zero height if the surface is empty.
+  Prompt, candidates and echo take mouse precedence over overlapping synthetic
+  body geometry. Divider is inert; all routed window coordinates include the
+  header's origin, while panel/echo coordinates stay frame-local.
+
+[[file-rev:6084a33:src/tui/document_view/projection.rs][Document layout requests]] choose panel activity from search/tree search/external
+menu, exact picker rows or search capacity, body minimum one and retained
+companion intent. Another-buffer picker preview suppresses its companion without
+losing hidden state. [[file-rev:6084a33:src/tui/source_view.rs][Source layout requests]] retain the same external-menu
+suppression, tree intent and focus, but their native outline capacity and minimum
+body differ. [[file-rev:6084a33:src/tui/preparation.rs][Fitting/preparation]] consumes resolved body width and existing
+restyle/resize/stage guards. It does not own new responsive thresholds.
+
+* Candidate capacity
+:PROPERTIES:
+:ID: org:01a0ff5a-05ad-7639-9233-36e0b9d92bc9
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+[[file-rev:6084a33:src/tui/search_ui.rs][Shared panel capacities and PanelRows]] expose these separate formulas:
+
+| Request/consumer                       | Existing candidate capacity                         | Draw/input consumers                                                                 |
+|----------------------------------------+-----------------------------------------------------+--------------------------------------------------------------------------------------|
+| Line isearch, documents and source     | min(height.saturating_sub(8),8)                      | Document/source search paint, selection, mouse, paging, panel reservation               |
+| Document headings, file/buffer, marks  | min(height/2,height.saturating_sub(5))                | App heading search; FilePicker/MarkPicker draw, mouse, paging, preview fitting           |
+| Palette/theme                         | min(12,height/2,height.saturating_sub(5))             | CommandPalette/ThemePicker draw, mouse, paging, overlay fitting                         |
+| Xref                                  | min(10,height/2,height.saturating_sub(5))             | Xref draw/input retains C105's separate after_viewport seam                             |
+| Source native outline picker          | height.saturating_sub(3)/2                           | SourceView picker draw, selection, mouse/paging, panel reservation                      |
+| External explicit picker rows         | Exact existing requested row count                  | App/SourceView external panel reservation and Preview fitting                          |
+| Tree search                           | Zero candidates, active prompt                      | Shared companion/tree search prompt and panel reservation                              |
+
+Do not collapse the source formula into the shared half-frame formula. At height
+six, source capacity is one while shared half-frame capacity is one; at height
+seven source is two versus shared two, but height eight source is two versus
+shared three. At heights below five, shared candidate capacity is zero while an
+active prompt still reserves its row. Line matches begin at height nine and
+saturate at height sixteen. Fixed caps saturate only after both half-height and
+five-row reserve permit them.
+
+* Semantic detail and full-frame panels
+:PROPERTIES:
+:ID: org:01a0ff5a-05ac-7460-8c5b-325ad79be90a
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+[[file-rev:6084a33:src/tui/command_palette.rs][Command palette]] omits annotation detail below frame width56; binding and name
+remain. [[file-rev:6084a33:src/tui/file_picker.rs][File scope]] switches project root basename below frame width64 versus a
+compacted path budget width/3 at/above64. Buffer scope remains Buffers. Their
+row formatting, label sanitization, matching, Unicode clipping and ellipsis stay
+local; the decision to offer detail/scope style belongs to frame policy.
+
+[[file-rev:6084a33:src/tui/modeline.rs][Modeline]] receives allocated columns. Its usable width is columns-1. It shows
+the mode glyph when usable width >= glyph cell width+1+4. Mode name with
+parentheses appears only when remaining padding >= (mode-label cell width+2)+2.
+These are content-dependent detail choices, not fixed phone thresholds. The frame
+can resolve typed measured content fields; mode lookup, path compaction/current-
+year rewriting, sanitization and formatted cache bytes remain local.
+
+File candidate icons use content width=frame width-3 and appear only when that
+width > glyph cell width+1. Mark location/text fitting uses content budgets and
+actual styled widths, including a width×2/3 line budget. Header breadcrumbs fit
+ancestors and ellipsis within allocated width. Unicode measurement, LabelFit and
+shortening stay local, but semantic ancestor retention/budgets, optional mark
+context and whole which-key entry retention are measured-item policy choices.
+Header fitting narrows middle ancestors to 8 then 1, drops them to keep root/current,
+then budgets root max(width/3,4) and current max(width/2,4). Mark context appears
+only if location+2+line+3+context fits width-1. Which-key retains whole entries
+with separator/ellipsis space; its current full-frame width input differs from
+the echo usable width-1. Preserve these inputs/choices when centralizing them;
+paint-derived hit columns remain local and authoritative.
+
+[[file-rev:6084a33:src/tui/file_info/view.rs][FileInfo]] independently reserves a header at row0, modeline at height-2 when
+height>=2, echo at the frame's final row, and content width=frame width-1. Facts
+consume rows first; up to five Git records plus their heading fit only in the
+remaining body. Status paints row2 before canvas clipping. Git dates show at
+content width>=56, hence at frame width>=57; this is distinct from palette56.
+Policy needs measured field-row count and available Git count, not record text.
+Wrapped fields, SHA/date/subject painting and cached canvas bytes remain local.
+At height 0 painting is inert; height 1 omits modeline, height 2 places modeline at
+row0 over the title before the compositor paints echo. Preserve these overlaps
+and clipping priorities in the full-frame policy, not a generic body minimum.
+
+[[file-rev:6084a33:src/tui/confirm.rs][Confirmation]] centers above echo. At width>24 its outer width is min(width-4,76),
+otherwise width; inner width requires outer-4>0. Buttons use one row iff yes_label().len()+2+NO.len() fits inner width, otherwise
+two. Existing labels are ASCII; preserve that exact byte metric rather than
+introducing a Unicode-label policy change. Height above echo must fit
+two borders, at least one target row and button rows; target rows and optional
+blank derive from wrapped content count. Insufficient space selects the existing
+compact top-row question. Button hit rectangles are retained from drawing.
+This is a separate modal request; wrapped target production remains local.
+
+[[file-rev:6084a33:src/tui/position_notice.rs][Position/mtime notices]] own temporal fade and eligibility; their clocks are not
+screen geometry. [[file-rev:6084a33:src/tui.rs][echo_with_right_into]] suppresses a nonempty right notice unless usable width
+(frame columns-1) is strictly greater than measured left+right cell widths,
+leaving at least one separating cell. Left text is locally elided when alone.
+The frame policy can resolve show-right from measured widths and an eligible
+notice request; it must not reset notice clocks or conflate mtime and position.
+
+Generated help/log buffers use normal document layout, not new whole-frame
+policy. Which-key fits whole entries/ellipsis within the final echo rectangle;
+header breadcrumb ancestor priority and shorter labels use allocated columns.
+Neither header has a fixed phone suppression breakpoint. Document draw_leaf,
+however, suppresses its header/body/modeline/search when full stored height<5
+or allocated body width<12 (inputs capped to u16), painting Terminal too small
+in the total rectangle before returning. Source has no analogous cutoff; the
+shared compositor can subsequently paint outline over that warning. This is
+an explicit minimum-display policy request, with warning text local. Height 4/5/6
+and body width 11/12/13 whole/paired/focus cases remain for a semantic slice.
+Renderer minimum widths 20, fundamental 12 and external formatting floors 20/40
+remain explicit local projection/tool constraints, distinct from suppression. Existing 60-column
+pacing is scheduling and must not migrate into ResponsivePolicy.
+
+* Presented geometry
+:PROPERTIES:
+:ID: org:01a0ff5a-05ab-7d08-8c0a-cfd51dc41358
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+[[file-rev:6084a33:src/tui.rs][run_core]] updates mouse_layout only after successful ScreenPresenter::present;
+held stages and previews leave that committed geometry intact. Scroll collection
+uses the same snapshot; header/body/tree/link/modeline hits use window-local
+coordinates, panel and echo use frame coordinates. This is the authority to
+preserve, rather than publishing newly requested geometry before its frame.
+
+The current [[file-rev:6084a33:src/tui/overlay.rs][overlay dispatcher]] passes current ScreenSize to menu drawing/input;
+file/mark/palette/theme reconstruct PanelRows from that height. They must consume
+one resolved snapshot for draw and hit routing together when migrated. Source
+native picker mouse also reconstructs after_viewport using its viewport; trace
+that adapter independently of source wrapping. Existing built-in search painters
+already consume layout.panel rectangles. C105's xref-specific after_viewport
+migration remains separate; sharing capacity/panel contract does not fix its gate.
+If C305's final contract requires every xref consumer migrated, its completion
+must explicitly depend on C105 or document that excluded consumer seam, rather
+than claim all input/draw geometry has been centralized.
+
+* Proposed implementation slices
+:PROPERTIES:
+:ID: org:01a0ff5a-05ab-7be3-b8f7-4d026991c335
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+First proposed slice introduces pure typed ResponsivePolicy input for current
+arrangement/reservations and candidate-capacity purposes, over existing FrameLayout.
+Treat the existing FrameLayout as the copyable allocation-free LayoutSnapshot,
+using the same rectangle mechanism, with separate prompt activity, exact capacity choice, body minimum,
+companion intent and focus. Keep FrameId/WindowId/state owners and mouse-layout
+commit timing unchanged. The resolved object replaces the existing geometry
+object rather than creating another mutable layout cache. Preserve constructors
+only as narrow mechanism adapters during bounded migration, without new rules.
+
+Next slices migrate picker draw/mouse/preview fitting together, then semantic
+palette/file scope/modeline choices, then FileInfo/confirmation requests. Each
+slice removes the corresponding independently reconstructed policy and uses
+allocated width for local rendering. The xref concrete fix remains C105; define
+and review its common seam without duplicating that work.
+
+The first source proposal needs coordinator/reviewer approval and confirmed
+pre-edit control before editing. Exact allowed first-slice files, method inventory
+and threshold/regression matrix are recorded on the card before the source diff.
+No runtime or performance gain is claimed by this inventory.
+
+* Acceptance matrix
+:PROPERTIES:
+:ID: org:01a0ff5a-05aa-7882-8b2d-94cb58507c91
+:ADDED: [2026-10-02 Fri 18:21]
+:END:
+
+Pure tests cover widths99/100/101 and body rows7/8/9, both focus targets, hidden/
+summoned/restored intent, tree clamp edges, active prompt with zero candidates,
+minimum-body0/1, zero width/height and all capacity formulas across height
+boundaries. Later detail slices exercise palette55/56/57, file scope63/64/65,
+FileInfo allocated55/56/57 (frame56/57/58), width24/25 confirmation sizing,
+content-dependent icon/mode-fit boundaries and height-only transitions.
+
+Integration uses repeated desktop/phone/tiny transitions, selection/query/preview
+preservation and accepted/cancelled origins separately. Resize during pending
+content must preserve complete frames and route hits through the last presented
+geometry, with no overlap or moved echo. Existing warm allocation ceilings,
+interleaved decorated/cold-scroll/picker receipts and complete-frame probes remain
+gates. Preserve original [[file:../C309/index.org][title]], [[file:../C310/index.org][mapping]] and
+[[file:../C311/index.org][stage]] observations without claiming that absence repairs them. The observer's
+quiet-output heuristic remains weaker than a stage/held-input completion barrier.
+
+The first arrangement/reservation/capacity slice has executed paired terminal,
+frame and performance proof recorded on the card. The semantic inventory above
+is source inspection, not a claim that all remaining thresholds are executed.

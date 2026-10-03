@@ -3,7 +3,7 @@
 use super::{
     canvas::{Patch, RowCanvas},
     faces,
-    window::{FrameLayout, PanelRequest},
+    window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy},
     Orderless, ScreenSize,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
@@ -44,12 +44,13 @@ impl PanelRows {
     }
 }
 
+#[cfg(test)]
 pub(super) fn line_result_rows(height: usize) -> usize {
-    height.saturating_sub(8).min(8)
+    ResponsivePolicy::candidate_rows(height, CandidateCapacity::LineMatches)
 }
 
 pub(super) fn fixed_panel_rows(height: usize, maximum: usize) -> usize {
-    maximum.min(height / 2).min(height.saturating_sub(5))
+    ResponsivePolicy::candidate_rows(height, CandidateCapacity::Maximum(maximum))
 }
 
 pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) -> String {

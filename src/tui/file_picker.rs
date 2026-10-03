@@ -5,7 +5,7 @@ use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::{
     canvas::Canvas,
-    faces, fixed_panel_rows, related_map, search_prompt,
+    faces, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
     selection_counter, visible_width, App, Orderless, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
@@ -442,7 +442,10 @@ impl FilePicker {
     }
 
     pub(super) fn panel_rows(&self, height: usize) -> usize {
-        fixed_panel_rows(height, height / 2)
+        super::window::ResponsivePolicy::candidate_rows(
+            height,
+            super::window::CandidateCapacity::HalfFrame,
+        )
     }
 
     pub(super) fn visible_candidate_rows(&self, height: usize) -> usize {
