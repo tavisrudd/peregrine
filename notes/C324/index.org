@@ -1,0 +1,65 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C324
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User report: on phone, after opening and closing Org tree, finger mouse-wheel scrolling jumps heading by heading instead of lines
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10267-b754-7c34-9d4a-02128a3282ca
+:ADDED: [2026-10-03 Sat 08:35]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 08:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C324 — Restore line scrolling after closing the tree on narrow Org windows
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10267-b753-76c5-ac61-bac160b2e7a0
+:ADDED: [2026-10-03 Sat 08:35]
+:END:
+
+The user reports that phone-width Org windows scroll between headings after
+opening and leaving the tree. Installed main is =003c7e0a=. Narrow presentation
+can leave the companion summoned while contents regains focus. Painting and
+mouse routing must identify the same contents window; tree scrolling remains
+heading-based only while the addressed window is the tree.
+
+Read current drawing/input, navigation, measurement and terminal-testing
+contexts, plus the standing performance and Org/card rules.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10267-b752-7faf-9dbe-d0b75a51825f
+:ADDED: [2026-10-03 Sat 08:35]
+:END:
+
+Allowed paths: shared responsive/window layout and focused regression tests,
+drawing/input context, this card and lane files. Preserve arbitrary contents
+WindowIds, tree-focused routing and wide companion behavior. Do not add a
+document-specific wheel workaround or change wheel acceleration.
+
+Gate: actual phone-width tree accept/leave/hide followed by SGR wheel input
+scrolls contents by rows; tree-focused wheel still moves tree selections.
+Generic layout tests cover ordinary and nonzero contents WindowIds, narrow
+focus changes and wide layouts. Run the required code/card checks and inspect
+desktop/phone real-terminal screenshots before closeout and deployment.
+
+* TODO First action
+:PROPERTIES:
+:ID: org:01a10267-b751-7f28-a6f9-5cf7129d413c
+:ADDED: [2026-10-03 Sat 08:35]
+:END:
+
+Reproduce with the installed binary, correct the shared layout/routing owner,
+and verify the same terminal sequence on the candidate. Reuse the retained
+installed artifact and the current hourly comparison receipt; this bounded
+identity correction adds no loops, allocations or new performance mechanism.
