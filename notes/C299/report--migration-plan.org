@@ -75,6 +75,12 @@ method names and invocation order. Split large groups into sequential commits.
 Do not introduce BufferId, WindowState, a capability redesign or a new worker
 protocol in this phase.
 
+Input ordering extraction lives in =src/tui/input_orchestration.rs=: existing
+classification, burst/ramp/tail and focused-map helpers, with parent aliases.
+The parent keeps run_core, live queues, deferred slots, resize replay and frame
+pacing. Preparation and visibility dispatch extraction remains pending in
+[[file:../C304/index.org][its implementation card]]; owners, channels and phase order are unchanged.
+
 Input/preparation extraction moves coherent existing typeahead/burst/replay,
 loading/staging and session-dispatch helpers into modules. Retain run_core as
 orchestrator with the same phase order and helper signatures. Keep channels,

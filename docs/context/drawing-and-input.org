@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -151,6 +151,13 @@ labels once. Extra loads never select a window or move point.
 - =src/tui/fatal_signal.rs=: =SIGHUP= and =SIGTERM= handlers that record the
   signal and wake the loop, which returns like a quit (terminal restored, child
   groups killed) before the process exits by the signal.
+- =src/tui/input_orchestration.rs=: unchanged typeahead classification and cap,
+  input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
+  tail polling, plus active minor-mode and focus-transition adapters. Parent
+  aliases preserve existing callers and tests. Live deferred slots, held FIFO,
+  resize replay/coalescing, pace ownership, frame timing and run_core phase order
+  remain in =src/tui.rs= and =resize_events.rs=; this module owns no new queue
+  or policy.
 - =src/tui/input_pace.rs=: =InputPace=, the window's one input pace tracker: motions
   (kind, direction, time) that frame pacing (including a previewing picker's
   30 frames a second during a fast run), resize coalescing, the page and

@@ -148,3 +148,39 @@ instrument which stopping condition ended a group. Treat these as last
 captured frames until deterministic barriers establish settled runtime state.
 Trace command dispatch, pending stage/input queues and later adoption before
 assigning a cause. The candidate's absence of this failure is not a fix.
+
+** Input extraction captured divergence
+:PROPERTIES:
+:ID: org:01a0ff22-58f6-7207-95fb-63cb9c9bb0ed
+:ADDED: [2026-10-02 Fri 17:20]
+:END:
+
+The first [[file:../C304/index.org][input extraction]] comparison adds a distinct genuine-fold
+Org burst observation at the requested 54×30 geometry. Candidate frame 38
+shows Build/test current on row 5, an echo of 72/2243 and nested findings;
+row 1 contains the raw TODO directive. The observer's sequential comparator
+reports the remediation paragraph on row 1. This shares the earlier finding's
+row-text discrepancy, but differs from its Summary/OVERVIEW point and fold
+state. A shared cause has not been established.
+
+The preserved failure is
+=~/.cache/org-view/c304-task1-frames-candidate-document.log= and
+=~/.cache/org-view/c304-task1-frames-candidate-document/org@54-stage.raw=
+with replayed frames alongside it. Commands and return codes are in
+=~/.cache/org-view/c304-task1-frames-results.json=. The candidate is
+=org-view-e8958bf95387-dirty-ce0be8d1=, release SHA-256
+=fa74f6ad21ab53c943a063e16f539d9a90b0d9040598a9148ea0f46b25beecd3=,
+using rustc 1.93.1. It uses the same frozen untitled Org input recorded above.
+The current clean control's document runs have no finding in this sample;
+that does not erase the earlier retained control failure. Exact moved-source
+comparison and an unchanged run_core establish mechanical equivalence, not
+a repair or an attribution of this timing-sensitive finding to the extraction.
+
+The original dump preserves burst bytes, frame timestamps and current rows.
+It does not save the sequential comparator's full stream or final screen,
+input/read timestamps, observed resize geometry or the drain exit condition.
+Its source preserves the configured key and resize recipe; the log preserves
+the first differing sequential row. The same quiet/deadline observer limits
+apply, with no stage-completion barrier. Preserve this original observation
+and instrument both sides before assigning a cause; no repeat-until-pass
+procedure or full frame-pass claim follows from this comparison.

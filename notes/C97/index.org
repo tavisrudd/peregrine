@@ -77,6 +77,10 @@ things in its text.
 
 List every movement implementation, what differs, and why.
 
+The historical inventory below is superseded for burst/ramp locations by
+[[file:../C304/index.org][the input extraction]] and the current
+[[file-rev:0114f0a:docs/context/drawing-and-input.org][drawing/input module map]]. Live ramp instances and queues remain in run_core.
+
 Inventory at commit 30ddf69. Every window view keeps a
 point row and a top row over a range of rows, and moves them with the same
 few operations. Today each view has its own copy of each operation.

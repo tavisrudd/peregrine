@@ -187,18 +187,7 @@ own status index and is outside this order. Groups explain priorities; they do
 not introduce dependencies beyond the cards' stated gates.
 
 
-** 1. Measurement readiness and safe module refactoring
-:PROPERTIES:
-:ID: org:01a0fe9e-5b1f-7591-b124-c11b7229d9bc
-:ADDED: [2026-10-02 Fri 14:56]
-:END:
-
-Move cohesive code into smaller modules while preserving ownership, the domain model
-and behavior. Update module maps and context routes with each extraction.
-
-- [[file:../C304/index.org][C304]] — Safe input/preparation extraction after C303.
-
-** 2. Responsive policy and domain ownership
+** 1. Responsive policy and domain ownership
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
@@ -214,7 +203,7 @@ their explicit predecessor gates.
 - [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
 
-** 3. Navigation correctness
+** 2. Navigation correctness
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1d-7967-ac07-553a5e027c9c
 :ADDED: [2026-10-02 Fri 14:56]
@@ -232,7 +221,7 @@ Fix bounded navigation defects without waiting for the whole architecture migrat
 - [[file:../C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
 - [[file:../C241/index.org][C241]] — Isearch leaves non-matching headings unfolded.
 
-** 4. Completion design and renderer work
+** 3. Completion design and renderer work
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1c-7f5e-ada3-668cfb3140c3
 :ADDED: [2026-10-02 Fri 14:56]
@@ -252,7 +241,7 @@ and reconcile the current rendering contracts as each increment lands.
 - [[file:../C237/index.org][C237]] — Relayout only the folds that changed (after C223).
 - [[file:../C34/index.org][C34]] — Large print benchmark and residual cost.
 
-** 5. Remaining interaction and performance fixes
+** 4. Remaining interaction and performance fixes
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1a-7cc4-96af-a963610362c5
 :ADDED: [2026-10-02 Fri 14:56]
@@ -281,7 +270,7 @@ remain binding.
 - [[file:../C108/index.org][C108]] — Mark previews of generated buffers.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 
-** 6. Correctness review and documentation reconciliation
+** 5. Correctness review and documentation reconciliation
 :PROPERTIES:
 :ID: org:01a0fe9e-5b19-743a-a14c-56e96d0cf2a8
 :ADDED: [2026-10-02 Fri 14:56]
@@ -296,7 +285,7 @@ architecture baseline and migration plan.
 - [[file:../C13/index.org][C13]] — Reconcile user and design documentation.
 - [[file:../C49/index.org][C49]] — Full review and architecture plan.
 
-** 7. Additional buffer and mode features
+** 6. Additional buffer and mode features
 :PROPERTIES:
 :ID: org:01a0fe9e-5b17-743a-8786-4aeff91a35e0
 :ADDED: [2026-10-02 Fri 14:56]
