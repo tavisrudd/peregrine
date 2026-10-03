@@ -1,0 +1,188 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C315
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: ov peek as shorthand for ov --zoom --jump; autodetect TTY versus print
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff78-ade5-7653-b2ef-8dd811b073cd
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 19:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 19:49]
+  Note: 8201c03 implements and verifies Peek; intermittent test observation retained on C314
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C315 — ov peek shorthand with automatic output destination
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff78-ade4-7905-8d0c-fbd50317808e
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+
+The user requests =ov peek= as shorthand for =ov --zoom --jump=, with
+interactive viewing when stdout is a terminal and print output otherwise.
+When its only argument is an =id:…= target, it must locate the containing file
+without requiring a file argument. Reuse the existing repository/directory ID
+lookup and document its search root; do not require the user to repeat the path.
+Reuse the existing jump-target resolution, narrowing and destination/style
+decision in [[file-rev:6084a33:src/cli.rs][the CLI]], rather than adding another
+renderer or output policy. Existing =output_style= already selects stdout when
+stdout is not a terminal and respects explicit print/plain/pretty flags.
+
+Read [[file-rev:6084a33:README.md][the CLI and jump-target specification]],
+[[file-rev:6084a33:docs/context/file-info-and-external.org][the CLI context]],
+[[file-rev:6084a33:docs/context/navigation-and-pickers.org][navigation context]]
+and [[file-rev:6084a33:docs/context/ui-testing.org][terminal verification]] before
+implementation. Coordinate CLI ownership with the architecture stream.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff78-ade3-79bd-9a01-58b87491cf41
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+
+Allowed paths: CLI parsing/normalization and existing CLI tests, README usage
+and jump documentation, affected CLI/navigation context and this card. Delegate
+to existing jump and zoom behavior; preserve all existing target forms, error
+handling, styles and explicit output flags. No new rendering, ownership or
+interactive command system belongs here.
+
+Gate: the documented =ov peek= invocation resolves its target and displays the
+same narrowed content as the equivalent existing flags. With terminal stdout
+it opens the viewer; with redirected or piped stdout it prints without opening
+a viewer. Explicit =--print=, =--plain= and =--pretty= retain existing meaning.
+Bare =ov peek id:…= finds the target without a file argument. Cover a valid ID,
+an absent ID and duplicate IDs through the existing resolution/error policy,
+including invocation from a repository subdirectory.
+Parsing must preserve a way to open a file literally named =peek=, such as an
+explicit relative path. Test invalid/missing arguments and existing invocation
+regressions. Verify real-terminal desktop/phone use and non-TTY output; run the
+required code, documentation and card checks before committing.
+
+* DONE Peek invocation
+:PROPERTIES:
+:ID: org:01a0ff78-ade2-7041-9014-40e394a952b2
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 19:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+The intended syntax is =ov peek TARGET [FILE] [OPTIONS]=, equivalent to
+=ov FILE --zoom --jump TARGET=. Preserve existing target forms and explicit
+stdin support. Only an Org ID target may omit FILE. For that invocation,
+search from the nearest Git ancestor of the current directory, including the
+current directory itself; outside Git use the current directory. An explicit
+directory still limits lookup to its subtree. Duplicate IDs retain existing
+tracked/preferred selection and warning behavior, rather than gaining a new
+error policy.
+
+Normalize through the existing CLI and retain one destination/style decision.
+Independent review approves injecting the jump target before ordinary parsing
+and enabling zoom on the parsed peek invocation afterward, so an explicit
+=--zoom= remains harmless without scanning option values or adding a second
+parser. Keep native path arguments intact.
+Provide useful =ov peek --help=, clear missing/invalid/extra-argument errors and
+native path handling. Avoid global current-directory/environment mutation in
+parallel tests. Add meaningful parser/destination and ID-root regressions, then
+record terminal/output evidence here.
+
+The bounded CLI stream is assigned branch =c315-peek= in registered worktree
+=/home/tavis/.cache/org-view/worktrees/c315-peek=, based on =569a315=.
+Allowed implementation paths are =src/cli.rs=, README CLI/jump documentation,
+affected CLI/navigation context and this card. C305 keeps its own source worktree
+and frozen evidence inputs; no TUI, renderer or domain-owner edits belong here.
+The clean retained =6084a33= control predates these edits and has the same runtime
+source as this documentation-only baseline. Its release SHA-256 is
+=a174c27ea2be02a6155da7427d5db03aa633e586df308ad190f55991ebe3f80d=;
+retained test SHA-256 is
+=7a2095b896171c6300b5ddbfd2683ac63f4d20435b37147bc8ca550c68546561=.
+Implementation may proceed while C305 observes frozen binaries, but builds,
+tests and terminal runs wait for the coordinator's resource handoff. The
+primary README has independently owned drafts; integrate only this stream's
+authored documentation changes, preserving those drafts.
+
+The first implementation changes only CLI normalization/input selection and
+help, delegating target parsing, narrowing, lookup and output to their existing
+paths. =parse_invocation= reserves only the first =peek= token, injects
+=--jump= before ordinary Clap parsing and enables zoom afterward; explicit
+=--zoom= remains harmless. Native path/option arguments are preserved.
+=peek_input= validates the single input after ordinary stdin normalization and
+uses the nearest current-directory Git ancestor only for file-free IDs.
+Focused regressions cover existing-flag destination equivalence, invalid and
+literal invocations (including empty targets through existing jump validation),
+native paths, root/subdirectory lookup and absent IDs. The existing stdin
+normalization is factored into a small shared method: regressions exercise
+=peek TARGET --stdin=, =peek TARGET -= and the combined explicit forms, plus
+rejection of =--stdin= with a named file. Tests use the runtime method rather
+than repeating its branches.
+Formatting, guarded workspace tests and all-target clippy with warnings denied
+pass; =c315-workspace-test.log= and =c315-clippy.log= retain the results under
+=~/.cache/org-view/=. The guarded debug build is recorded in =c315-build.log=.
+Actual CLI checks in =c315-evidence-v2/receipt.json= pass 23 cases, including
+ten exact stdout/stderr/status comparisons with retained control and equivalent
+existing flags. Coverage includes plain/pretty/print/autodestination, explicit
+stdin forms, source-symbol zoom, file-free ID lookup from a Git subdirectory and
+an isolated worktree-style =.git= file, absent IDs, duplicate tracked-ID warning
+selection, invalid/missing/extra arguments, literal paths and help.
+
+The original =c315-cli-check.log= and =c315-evidence/= retain an observer failure:
+the check expected the echo summary phrase Duplicate ID on stderr; the existing
+CLI emits Org ID … is in 2 files instead. Control and candidate output already
+matched. The corrected v2 cue changes no runtime source.
+
+=c315-ui-scratch/receipt.json= records seven private-terminal cases: ID/file/stdin
+at 100×30 and 54×30, plus explicit =--print= on terminal stdout exiting 0 without
+a viewer. Captures show only Wanted and Child with their target bodies, excluding
+outside/after siblings; the ID invocation retains the existing duplicate warning.
+All seven screenshots were opened. The private server is killed and no owned
+viewers remain. =c315-evidence-v2/final-provenance.json= freezes source, inputs,
+receipts, captures and screenshots; the exact debug executable is archived there
+as =org-view-candidate-debug= because the shared target path may later be rebuilt.
+
+Independent review admits the CLI invocation and terminal evidence; native
+task/card closeout follows.
+The coordinator integrates this CLI-only slice with current main and deploys
+the committed result; no branch-local deployment is claimed.
+
+The primary integration initially failed the outside-Git fallback assertion in
+=file_free_peek_uses_git_root_and_existing_id_resolution=: the observed root was
+/tmp rather than the fixture directory. The two existing header-prefix failures
+recorded on [[file:../C314/index.org][the intermittent header investigation]] also recurred.
+No resolver defect or common cause is established. The exact initial test
+executable is retained as =~/.cache/org-view/c315-integration-initial-test-binary=,
+SHA-256 =438b13cb33e37952d0e186d3bd5b7cbab17429294ce0f8df525adef142627450=;
+=c315-integration-test.log= retains the original failure.
+
+One bounded diagnostic workspace run traced filesystem marker operations and
+passed, without source changes. =c315-integration-instrumented-test.log= and
+=c315-integration-filesystem.trace= retain that run. The trace observed no Git
+marker at /tmp or / during the relevant fallback lookup; this does not explain
+the preceding failure. The outside-Git test assumes those shared ancestors
+contain no marker. Actual isolated project/subdirectory/worktree CLI receipts
+remain successful. The unresolved test-environment observation stays on C314;
+this passing diagnostic run is not evidence that the intermittency is fixed.
+The coordinator opened the desktop and phone ID screenshots during integration.
+
+Primary formatting, the diagnostic guarded workspace run and all-target
+clippy with warnings denied pass. The clippy receipt is
+=~/.cache/org-view/c315-integration-clippy.log=. Independent integration review
+admits this scoped result with the C314 uncertainty explicitly retained.

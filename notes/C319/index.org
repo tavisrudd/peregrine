@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C319
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: Org companion previews the first link on selected line or hovered link; right when space, bottom otherwise; bottom hidden during minibuffer/menus
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff9a-c160-7a6e-ac2b-b72b503eac31
+:ADDED: [2026-10-02 Fri 19:32]
+:END:
+#+title: C319 — Org link-preview companion beside or below contents
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff9a-c15f-722f-88f1-2bf1f2a67ed2
+:ADDED: [2026-10-02 Fri 19:32]
+:END:
+
+The user requests an Org-mode link-preview companion. Preview the link under
+the mouse when one is hovered, otherwise the first link on the selected line.
+Place it on the right when enough space exists and below the contents otherwise.
+Hide the bottom companion while the minibuffer or menus are active, then restore
+it when they close. This is a new display rule for link previews; it does not
+change the existing tree/contents no-stacking behavior by implication.
+
+Use Org link facts with shared preview, frame geometry and window APIs rather
+than a custom Org painter or a second preview controller. Read
+[[file:../C299/index.org][the architectural model]],
+[[file:../C305/index.org][responsive policy]],
+[[file:../C306/index.org][buffer/window ownership]] and
+[[file:../C296/index.org][mode preparation/publication]], plus routed navigation,
+source, drawing/input, background-work, measurement and terminal-test context.
+Coordinate placement with [[file:../C256/index.org][menu placement]]; menu-specific
+bindings and completion semantics remain on their owning cards.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff9a-c15e-78b0-83ca-f9d3032dc87d
+:ADDED: [2026-10-02 Fri 19:32]
+:END:
+
+Allowed paths: Org link capability/request adapter, shared preview and frame
+companion/window geometry, named commands/keymaps/help only as needed, affected
+tests, README/context/design decisions and this card. Keep screen adaptation in
+the shared frame policy. Reuse existing link resolution and preview providers;
+document supported targets and visible fallback. No manual split commands,
+second worker system or mode/file-type branches in generic preview behavior.
+
+Gate: selected-line and hovered-link previews choose the correct target without
+moving the main view's point or losing its folds/zoom. Right/bottom placement
+adapts on repeated wide/phone/tiny resize; the bottom preview yields to active
+minibuffer/search/picker/menu panels and restores correctly. Hover takes
+precedence while over a link; leaving it returns to the selected-line target,
+and no eligible target clears stale preview content. Rapid target changes and
+late results cannot publish the wrong preview. Drawing and mouse hits use the
+same presented layout. Preserve current tree/contents behavior and explicitly
+resolve coexistence with its companion through shared layout intent.
+
+The review first identifies the required existing foundation APIs and records
+actual dependency gates. Do not assume unfinished ownership/publication cards
+are implemented. Follow required code/document/card, allocation/performance and
+real desktop/phone/tiny terminal checks before closeout.
+
+* TODO Link-preview contract
+:PROPERTIES:
+:ID: org:01a0ff9a-c15d-7bde-9c86-809ffa3a734c
+:ADDED: [2026-10-02 Fri 19:32]
+:END:
+
+Map selected-line and hover link facts into one generic preview request and
+identify the authoritative preview window/buffer, target generation and frame
+placement request. Specify available-space minima, coexistence with the tree,
+bottom suppression/restoration, target support and cancellation before a bounded
+implementation slice. Then implement through shared interfaces and retain
+meaningful target/resize/panel/race evidence here.

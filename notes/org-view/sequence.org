@@ -42,6 +42,12 @@ acceptance gate and handoff point. Each implementation agent uses one isolated
 registered worktree. Live status remains the card metadata and lane symlinks;
 this table is a routing plan, not another status database.
 
+The user requests continuous execution through this sequence. After a verified
+card is committed and closed, advance to the first eligible next card without
+waiting for another =go=. Stop for a required user decision or dependency,
+while continuing independent eligible work where possible. Keep card and
+worktree ownership, queue gates and deployment evidence current at each handoff.
+
 Do not dispatch overlapping edits merely because spare tokens or a slot exist.
 Use that capacity for independent review, reproductions, future interface
 inventories or fixture preparation on the appropriate card. In particular,
@@ -85,6 +91,9 @@ the shared foundation. Existing bounded fixes need not wait for the migration.
 
 These are planning targets. Advance to an eligible next task early when its
 gates pass, and revise the wave when evidence exposes a larger dependency.
+The wave table records planning assumptions, not live completion or assignment
+status. Inspect =c next= and the cards before dispatch; the forward priority
+order below is the sole ranked queue.
 Never cut checks to meet a date. Spend roughly 60% of effort on implementation,
 20% on independent review, and 20% on validation, integration and context upkeep;
 shift toward whichever activity is limiting admitted progress. Extra tokens
@@ -198,7 +207,6 @@ ownership. Responsive policy and owner separation are independent after C304;
 their rank does not add a dependency. Publication and source positions retain
 their explicit predecessor gates.
 
-- [[file:../C305/index.org][C305]] — One responsive frame policy; safe extraction gate met.
 - [[file:../C306/index.org][C306]] — Buffer/window state owners; safe extraction gate met.
 - [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
@@ -216,6 +224,7 @@ Fix bounded navigation defects without waiting for the whole architecture migrat
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
 - [[file:../C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:../C80/index.org][C80]] — Silent link failures.
+- [[file:../C318/index.org][C318]] — Back navigation to deleted-file buffers; retained memory or a clear failure.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file:../C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
@@ -251,6 +260,7 @@ Keep each fix within its card scope. User decisions and external reporting gates
 remain binding.
 
 - [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
+- [[file:../C317/index.org][C317]] — Empty Org property values retain the drawer property face.
 - [[file:../C52/index.org][C52]] — Mark menu alignment and preview edge cases.
 - [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
@@ -295,6 +305,7 @@ Deliver the remaining features through shared mode and window interfaces, with
 their existing acceptance gates.
 
 - [[file:../C18/index.org][C18]] — Inline link-target display toggle.
+- [[file:../C319/index.org][C319]] — Org link-preview companion right or below; bottom yields to minibuffer/menus.
 - [[file:../C19/index.org][C19]] — Source outline parents in header.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
 - [[file:../C22/index.org][C22]] — Buffer-local fill column.

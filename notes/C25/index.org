@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: DONE
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Show tree and contents side by side on wide screens
+:ORIGIN:   Legacy feature request: Show tree and contents side by side on wide screens
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-7587-79a0-b08b-12be15600665
@@ -46,7 +46,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:9e074114-1759-46cd-8e60-235b4d668bb0][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:9e074114-1759-46cd-8e60-235b4d668bb0][original feature request]] is retained with the migration records.
 
 The tree is hidden until =t= summons it. On wide terminals, show it in a
 left window beside the contents. Moving the tree selection moves the

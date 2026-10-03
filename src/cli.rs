@@ -13,6 +13,7 @@ use clap::Parser;
 use std::io::{self, IsTerminal, Write};
 use std::{
     env,
+    ffi::OsString,
     path::{Path, PathBuf},
     process,
     time::Instant,
@@ -52,7 +53,8 @@ const HELP_STYLES: Styles = Styles::styled()
     name = "org-view",
     version,
     styles = HELP_STYLES,
-    about = "Read-only Org and Markdown preview and outline explorer"
+    about = "Read-only Org and Markdown preview and outline explorer",
+    after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Use ./peek to open a file named peek."
 )]
 struct Cli {
     /// Org, Markdown, or source files to open; the first is displayed, others open in the background
@@ -114,7 +116,87 @@ struct Cli {
     bench: Option<usize>,
 }
 
+/// Normalize the target-first shorthand before the ordinary option parser.
+/// Paths and option values remain native arguments; only argv[1] is reserved.
+fn parse_invocation(
+    arguments: impl IntoIterator<Item = OsString>,
+) -> Result<(Cli, bool), clap::Error> {
+    let mut arguments: Vec<_> = arguments.into_iter().collect();
+    let peek = arguments.get(1).is_some_and(|argument| argument == "peek");
+    if !peek {
+        return Cli::try_parse_from(arguments).map(|args| (args, false));
+    }
+    arguments.remove(1);
+    if arguments
+        .get(1)
+        .is_some_and(|target| target == "--help" || target == "-h")
+    {
+        return Cli::try_parse_from(arguments).map(|args| (args, false));
+    }
+    let Some(target) = arguments.get(1) else {
+        use clap::CommandFactory;
+        return Err(Cli::command().error(
+            clap::error::ErrorKind::MissingRequiredArgument,
+            "peek needs TARGET and optionally FILE: ov peek TARGET [FILE] [OPTIONS]",
+        ));
+    };
+    if target.as_encoded_bytes().starts_with(b"-") {
+        use clap::CommandFactory;
+        return Err(Cli::command().error(
+            clap::error::ErrorKind::InvalidValue,
+            "peek needs TARGET before options: ov peek TARGET [FILE] [OPTIONS]",
+        ));
+    }
+    arguments.insert(1, OsString::from("--jump"));
+    let mut args = Cli::try_parse_from(arguments)?;
+    args.zoom = true;
+    Ok((args, true))
+}
+
+/// Include cwd itself: project_root's ordinary callers pass a file path.
+fn peek_search_root(directory: &Path) -> PathBuf {
+    directory
+        .ancestors()
+        .find(|ancestor| ancestor.join(".git").exists())
+        .unwrap_or(directory)
+        .to_owned()
+}
+
 impl Cli {
+    /// Standard input names one buffer, whether selected by flag or by `-`.
+    fn normalize_stdin(&mut self) -> Result<(), String> {
+        if self.stdin {
+            match self.files.as_slice() {
+                [] => self.files.push(PathBuf::from("-")),
+                [file] if file == Path::new("-") => {}
+                _ => {
+                    return Err(
+                        "--stdin cannot be combined with a FILE (use one or the other)".to_owned(),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Finish shorthand input selection after the ordinary stdin normalization.
+    fn peek_input(&mut self, directory: &Path) -> Result<(), String> {
+        if self.files.len() > 1 {
+            return Err("peek accepts one FILE: ov peek TARGET [FILE] [OPTIONS]".to_owned());
+        }
+        let target = tui::parse_jump(self.jump.as_deref().expect("peek supplies --jump"))?;
+        if self.files.is_empty() {
+            if let Some(option) = self.stdin_only_option() {
+                return Err(format!("{option} needs - or --stdin (standard input)"));
+            }
+            if !matches!(target, tui::JumpTarget::Id(_)) {
+                return Err("peek needs FILE unless TARGET is an Org ID".to_owned());
+            }
+            self.files.push(peek_search_root(directory));
+        }
+        Ok(())
+    }
+
     /// The first option given that only makes sense with standard input.
     fn stdin_only_option(&self) -> Option<&'static str> {
         [
@@ -297,17 +379,23 @@ const DEFAULT_MIME: &str = "text/x-org";
 pub(crate) fn run() {
     install_worker_panic_hook();
     let program = env::args().next().unwrap_or_default();
-    let mut args = Cli::parse();
-    if args.stdin {
-        match args.files.as_slice() {
-            [] => args.files.push(PathBuf::from("-")),
-            [file] if file == Path::new("-") => {}
-            _ => {
-                eprintln!(
-                    "org-view: --stdin cannot be combined with a FILE (use one or the other)"
-                );
+    let (mut args, peek) = parse_invocation(env::args_os()).unwrap_or_else(|error| error.exit());
+    if let Err(error) = args.normalize_stdin() {
+        eprintln!("org-view: {error}");
+        process::exit(2);
+    }
+    if peek {
+        let directory = if args.files.is_empty() {
+            env::current_dir().unwrap_or_else(|error| {
+                eprintln!("org-view: could not read current directory: {error}");
                 process::exit(2);
-            }
+            })
+        } else {
+            PathBuf::from(".")
+        };
+        if let Err(error) = args.peek_input(&directory) {
+            eprintln!("org-view: {error}");
+            process::exit(2);
         }
     }
     // Faces resolve once, before anything renders.
@@ -647,6 +735,179 @@ mod tests {
             decorations,
             color,
         }
+    }
+
+    fn invocation(arguments: &[&str]) -> Result<(Cli, bool), clap::Error> {
+        super::parse_invocation(
+            arguments
+                .iter()
+                .map(|argument| std::ffi::OsString::from(*argument)),
+        )
+    }
+
+    #[test]
+    fn peek_delegates_target_and_output_options() {
+        for target in [
+            "42",
+            "line:42",
+            "id:org:example",
+            "org:example",
+            "heading:Review",
+            "<<anchor>>",
+        ] {
+            for flag in ["--print", "--plain", "--pretty", "--zoom"] {
+                let (args, peek) = invocation(&["ov", "peek", target, "notes.org", flag]).unwrap();
+                let existing =
+                    Cli::try_parse_from(["ov", "notes.org", "--jump", target, "--zoom", flag]);
+                // A redundant --zoom is accepted by peek without injecting a duplicate.
+                assert!(peek);
+                assert!(args.zoom);
+                assert_eq!(args.jump.as_deref(), Some(target));
+                assert_eq!(args.files, [std::path::PathBuf::from("notes.org")]);
+                if flag != "--zoom" {
+                    let existing = existing.unwrap();
+                    for terminal in [false, true] {
+                        let output = |args: &Cli| {
+                            output_style(OutputChoice {
+                                print: args.print,
+                                plain: args.plain,
+                                pretty: args.pretty,
+                                terminal,
+                                color_forced: false,
+                            })
+                        };
+                        assert_eq!(output(&args), output(&existing));
+                    }
+                }
+            }
+        }
+        for terminal in [false, true] {
+            let (args, _) = invocation(&["ov", "peek", "heading:Review", "notes.org"]).unwrap();
+            assert_eq!(
+                output_style(OutputChoice {
+                    print: args.print,
+                    plain: args.plain,
+                    pretty: args.pretty,
+                    terminal,
+                    color_forced: false
+                })
+                .to_stdout,
+                !terminal
+            );
+        }
+    }
+
+    #[test]
+    fn peek_errors_and_literal_paths_keep_invocations_distinct() {
+        for arguments in [
+            vec!["ov", "peek"],
+            vec!["ov", "peek", "--plain"],
+            vec!["ov", "peek", "x", "a.org", "--search", "query"],
+            vec!["ov", "peek", "x", "a.org", "--bench"],
+            vec!["ov", "peek", "x", "a.org", "--jump", "y"],
+        ] {
+            assert!(invocation(&arguments).is_err(), "{arguments:?}");
+        }
+        assert_eq!(
+            invocation(&["ov", "peek", "--help"]).unwrap_err().kind(),
+            clap::error::ErrorKind::DisplayHelp
+        );
+        for arguments in [
+            vec!["ov", "./peek"],
+            vec!["ov", "--", "peek"],
+            vec!["ov", "--plain", "peek"],
+            vec!["ov", "notes.org", "--name", "peek"],
+        ] {
+            assert!(!invocation(&arguments).unwrap().1);
+        }
+        for arguments in [
+            vec!["ov", "peek", "heading:Review"],
+            vec!["ov", "peek", "line:0", "notes.org"],
+            vec!["ov", "peek", "id:"],
+            vec!["ov", "peek", "", "notes.org"],
+            vec!["ov", "peek", "heading:", "notes.org"],
+            vec!["ov", "peek", "<<>>", "notes.org"],
+            vec!["ov", "peek", "x", "a.org", "b.org"],
+        ] {
+            let (mut args, _) = invocation(&arguments).unwrap();
+            assert!(
+                args.peek_input(std::path::Path::new(".")).is_err(),
+                "{arguments:?}"
+            );
+        }
+        use std::os::unix::ffi::OsStringExt;
+        let file = std::ffi::OsString::from_vec(b"notes-\xff.org".to_vec());
+        let (args, _) = super::parse_invocation([
+            "ov".into(),
+            "peek".into(),
+            "line:1".into(),
+            file.clone(),
+            "--plain".into(),
+        ])
+        .unwrap();
+        assert_eq!(args.files, [std::path::PathBuf::from(file)]);
+    }
+
+    #[test]
+    fn peek_stdin_forms_share_normalization_and_reject_named_files() {
+        let inputs = [
+            vec!["ov", "peek", "heading:Review", "--stdin", "--plain"],
+            vec!["ov", "peek", "heading:Review", "-", "--plain"],
+            vec!["ov", "peek", "heading:Review", "-", "--stdin", "--plain"],
+        ];
+        for input in inputs {
+            let (mut args, peek) = invocation(&input).unwrap();
+            assert!(peek);
+            args.normalize_stdin().unwrap();
+            args.peek_input(std::path::Path::new(".")).unwrap();
+            assert_eq!(args.files, [std::path::PathBuf::from("-")]);
+            assert_eq!(args.jump.as_deref(), Some("heading:Review"));
+            assert!(args.zoom && args.plain);
+        }
+        let (mut args, _) =
+            invocation(&["ov", "peek", "heading:Review", "notes.org", "--stdin"]).unwrap();
+        assert_eq!(
+            args.normalize_stdin().unwrap_err(),
+            "--stdin cannot be combined with a FILE (use one or the other)"
+        );
+    }
+
+    #[test]
+    fn file_free_peek_uses_git_root_and_existing_id_resolution() {
+        use crate::{
+            paths::resolve_input_path,
+            test_fixtures::FixtureDir,
+            tui::{InitialTarget, JumpTarget},
+        };
+        let document = b"* Review\n:PROPERTIES:\n:ID: org:example\n:END:\nbody\n";
+        let fixture = FixtureDir::new(&[
+            (".git", b"gitdir: elsewhere\n"),
+            ("notes/entry.org", document),
+            ("subdir/child/place.txt", b"subdir"),
+        ]);
+        let nested = fixture.path().join("subdir/child");
+        for directory in [fixture.path(), nested.as_path()] {
+            let (mut args, _) = invocation(&["ov", "peek", "id:org:example"]).unwrap();
+            args.peek_input(directory).unwrap();
+            assert_eq!(args.files, [fixture.path().to_owned()]);
+            let target = InitialTarget::Jump(JumpTarget::Id("org:example".into()));
+            let resolved = resolve_input_path(&args.files[0], Some(&target)).unwrap();
+            assert_eq!(resolved.path, fixture.path().join("notes/entry.org"));
+            assert!(resolved.duplicate.is_none());
+        }
+        let absent = InitialTarget::Jump(JumpTarget::Id("org:missing".into()));
+        assert_eq!(
+            resolve_input_path(fixture.path(), Some(&absent))
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
+        assert_eq!(super::peek_search_root(&nested), fixture.path());
+        let outside = FixtureDir::new(&[("nested/file.org", document)]);
+        assert_eq!(super::peek_search_root(outside.path()), outside.path());
+        let (mut explicit, _) = invocation(&["ov", "peek", "id:org:example", "subdir"]).unwrap();
+        explicit.peek_input(fixture.path()).unwrap();
+        assert_eq!(explicit.files, [std::path::PathBuf::from("subdir")]);
     }
 
     #[test]

@@ -23,8 +23,8 @@ context docs to read for the area you change.
   No stacked layout for now.
 - No window operations (split, delete, resize) exist yet.
 - Decisions and design: "User decisions" in
-  `docs/window-and-position-plan-2026-09-28.org`. Open review findings and the
-  remediation order: `notes/C1/report--code-review-2026-09-28.org`.
+  `docs/window-and-position-plan-2026-09-28.org`. Review findings:
+  `notes/C1/report--code-review-2026-09-28.org`. Live work order comes from `c next`.
 
 ## Architecture
 
@@ -90,7 +90,7 @@ Design documents are in `docs/` and cards and reports in `notes/`. Each area's m
 implementation notes and recorded debt are in its context doc, routed below.
 
 - Design: `docs/adr-0001-render-system.org`, `docs/window-and-position-plan-2026-09-28.org`,
-  `docs/architecture-review-2026-09-26.org`. Backlog: `docs/backlog.org`.
+  `docs/architecture-review-2026-09-26.org`. All planned work belongs in cards.
 
 ## Context docs
 
@@ -148,22 +148,25 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
 
 A session that starts with a bare `go` runs this loop without asking:
 
-1. Read `notes/org-view/index.org`. If `notes/org-view/active/` holds a card,
-   resume it. Otherwise take the first card in `notes/org-view/sequence.org`
-   whose gate is met and run `c set C<ID> active`.
+1. Read `notes/org-view/index.org` and `c next`. Resume the active card
+   assigned to your worktree; preserve work owned by other agents. Otherwise
+   take the first eligible card in the forward sequence shown by `c next`
+   and run `c set C<ID> active`.
 2. Read the card and the context it names, then the context doc of each area
    its allowed paths touch (routing table under "Context docs"; each doc's
    `#+routes:` line lists its files). Work its open task headings in order. For a remediation card, each task is one finding in the C1
    report: read the finding, fix it, and add a regression test.
 3. After each fix: run the code checks and the docs check, commit the fix with
    its doc and note updates, and mark the finding and card task `DONE`.
-4. Stop at the first of:
-   - the card's gate is met: `c set C<ID> done --note ...` naming the commits,
-     then commit the card and lane files;
+4. At a verified card gate: run `c set C<ID> done --note ...` naming the commits,
+   then commit the card and lane files. When the user requests continuous
+   execution, take the first eligible next card from `c next` and continue;
+   do not require another `go`. Stop at the first of:
+   - the assigned bounded task ends without continuous execution requested;
    - a user decision or external dependency blocks progress:
      `c set C<ID> waiting --note ...` stating the question;
    - the session is ending.
-5. End the reply with a one-line vibe check and the next route to paste, for
+5. When the session actually ends, give a one-line vibe check and next route, for
    example `go` or `go C5 navigation state`.
 
 `go C<ID>` or a bare `C<ID>` works the same loop on that card. `go`, `next?`
@@ -181,6 +184,14 @@ you did not make; stop and ask before any of those.
 
 Work is tracked as Org C cards per `~/src/agentic-workflow/ORG-CARDS.org`,
 through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
+
+`c` is the source of truth for live work planning and status. Task plans,
+scope, dependencies and acceptance gates live in cards; `sequence.org` is
+the sole ranked queue input displayed by `c next`. Change states through `c`,
+and inspect card/worktree assignments before resuming active work owned by
+another agent. Do not create ad hoc work-plan documents or parallel status
+lists. Design documents record intent and contracts, and dated reports retain
+evidence; neither supplies another execution queue or overrides live card gates.
 
 - One lane, `org-view`: `notes/org-view/index.org` (routing),
   `sequence.org` (ranked next cards only, never history), `archive-log.org`
@@ -200,7 +211,7 @@ through the `c` CLI (installed by Nix profile from `../agentic-workflow`).
   such as a multi-section review or a measurement write-up. No other Org files.
 - Create cards with `c new TITLE --origin ...`,
   or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
-- Change card state only with `c set C<ID> active|next|waiting|done`. Change
+- Change card state only with `c set`; `c set -h` lists its accepted states. Change
   a task or finding heading's state only with `c todo FILE ID STATE`. Both
   log who made the change. Never edit a TODO keyword by hand.
 - State changes are logged by `c` in the heading's `:LOGBOOK:` drawer,
@@ -311,10 +322,12 @@ Which doc owns what:
   per-feature note in the area's doc, never in `AGENTS.md` or `performance.org`.
 - `docs/window-and-position-plan-2026-09-28.org`, `docs/adr-0001-render-system.org`,
   `docs/architecture-review-2026-09-26.org`: design and plans. When work
-  implements, changes, or abandons a plan step, update that step's status.
+  implements, changes, or abandons a design step, update its evidence and
+  implementation links. Live work status and execution order stay in cards
+  and `c`; do not maintain another task/status list in a design document.
   Record new user decisions under "User decisions", each with an anchor.
-- `docs/backlog.org`: ideas not yet carded. When an item becomes a card,
-  replace it with a link to the card; mark it DONE when it lands.
+- Cards hold every planned feature, defect and investigation. Create a card
+  with `c new` instead of keeping a separate feature list.
 - `notes/C<ID>/`: card state and task results. Dated measurement or review
   logs are history: do not rewrite them; add a one-line "superseded by …" note
   when they go stale.

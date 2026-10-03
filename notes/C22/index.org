@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: TODO
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Allow buffer-local paragraph fill overrides
+:ORIGIN:   Legacy feature request: Allow buffer-local paragraph fill overrides
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6f50-730f-be2f-f5787c0cfdcb
@@ -20,7 +20,7 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-This card carries one [[id:org:9e893932-a4c1-479e-989d-889639d419b4][backlog item]] from [[file-rev:4172609:docs/backlog.org][the backlog]].
+The [[id:org:9e893932-a4c1-479e-989d-889639d419b4][original feature request]] is retained with the migration records.
 
 Org and Markdown keep their mode default fill columns (from
 =--fill-column=, =--org-fill-column= and =--markdown-fill-column=). An

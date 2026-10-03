@@ -4,7 +4,7 @@
 :LANE:     org-view
 :TODO_STATE: DONE
 :MODE:     GATED
-:ORIGIN:   docs/backlog.org: Color source tree nodes by language syntax
+:ORIGIN:   Legacy feature request: Color source tree nodes by language syntax
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0ebbe-6b5a-7a05-aa06-c8dfc38705b4

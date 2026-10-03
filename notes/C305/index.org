@@ -242,6 +242,19 @@ purpose thresholds rather than deriving all choices from one breakpoint.
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
 
+The first policy/capacity slice is authored in =71b4a88=. Its
+[[file-rev:71b4a88:src/tui/window/responsive.rs][pure responsive resolver]] and
+[[file-rev:71b4a88:src/tui/window.rs][existing immutable frame layout]] retain
+the reviewed request/geometry boundary. The coordinator's copied ten runtime
+files match the frozen evidence hashes. Combined fmt, workspace tests and
+all-target warnings-denied clippy pass; logs are
+=~/.cache/org-view/c305-first-integration-test.log= and
+=~/.cache/org-view/c305-first-integration-clippy.log=. The initial combined
+compile failure came from two fixture paths in the separately owned tracking
+cleanup, not the responsive code; that log is retained and its references are
+corrected on [[file:../C316/index.org][the cleanup card]]. Remaining policy and
+draw/hit consumers keep this task and the card open.
+
 Implement one explicit ResponsivePolicy/LayoutSnapshot owner and migrate
 existing scattered policy consumers in small commits. Preserve separate purpose
 thresholds; no universal phone breakpoint. Retain panel query/selection/preview

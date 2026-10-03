@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C316
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: remove the old feature-list file and its references; all work belongs in cards
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff8b-0ac8-79fa-b5b8-e34c22437058
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 19:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-02 Fri 19:36]
+  Note: 56b8c66: card-only planning, preserved historical records and corrected fixture paths
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C316 — Retire legacy feature list in favor of cards
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff8b-0ac8-7904-8aa3-a03e2985dc71
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+
+The user requests removal of the separate feature list and every reference to
+it. Cards become the sole home for planned work. Preserve existing feature
+cards and historical results; this is documentation and tracking cleanup,
+not a renderer or UI change. The coordinator owns these edits while the
+bounded architecture and CLI streams retain their source worktrees.
+
+The user also requires =c= to be the source of truth for live work planning
+and status, and clarifies that the concern is ad hoc work-plan documents,
+not architecture/design documents. Preserve design contracts and historical
+evidence while removing competing queues and routing execution to cards.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff8b-0ac7-7ed9-a0c9-99374c81602a
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+
+Allowed paths: the retired feature-list file, AGENTS and its existing Markdown
+corpus copy, lane routing and sequence, affected feature-card references, this
+card's historical migration record, the new property-face card and references
+to competing standalone work plans, their existing renderer test-fixture
+references and the historical source-cell report moved into its owning card.
+Preserve
+independently owned AGENTS/README/context drafts; stage only authored changes.
+Gate: no reference to the retired filename remains, every open request has an
+actual feature card, original note IDs and completed records remain available
+inside this card, and card/document validation passes. No feature is implemented
+or declared newly fixed by moving its record. Explicit authority rules prevent
+design/history documents from overriding =c=, live card gates or the sole
+ranked sequence. Any migrated historical work log remains evidence on its
+owning card, not another live plan.
+
+* DONE Card-only tracking
+:PROPERTIES:
+:ID: org:01a0ff8b-0ac6-7e98-af66-2dc2184f8923
+:ADDED: [2026-10-02 Fri 19:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 19:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Existing feature requests already have their own cards. The empty-property
+request was uncarded and now belongs to [[file:../C317/index.org][the property-face
+card]]. Historical feature records, including original note IDs and completed
+mark-preview, key-binding and rendering results, remain in this card's migration
+report. Their historical heading states do not form another live queue.
+
+Live routing, authoring rules and old feature-card contexts now use cards.
+The historical source record is retained before the old file is removed.
+Independent review confirms original note IDs, historical bodies and logbooks
+are preserved, and the retired filename has no remaining reference. The old
+source-cell work log is historical evidence under its owning card, with its
+existing renderer fixtures updated to the new location. The initial compile
+failure from those two stale fixture paths is retained at
+=~/.cache/org-view/c305-first-integration-test-initial-compile-fail.log=;
+the corrected combined workspace tests, fmt and warnings-denied clippy pass.
+Logs are =c305-first-integration-test.log= and
+=c305-first-integration-clippy.log= in the same cache directory. Card validation
+passes. Only authored AGENTS changes are staged; unrelated tool-guide and README
+drafts remain independently owned.

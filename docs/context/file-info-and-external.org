@@ -27,6 +27,14 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH
   and a skin change redraw it from the records without I/O.
 
+- =ov peek TARGET [FILE] [OPTIONS]= normalizes the target to the existing
+  =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
+  stdout and the style. Only an Org ID may omit FILE: its search root is the
+  nearest current-directory Git ancestor (including a worktree's =.git= file),
+  or the current directory outside Git. Explicit directories retain subtree
+  lookup and existing duplicate-ID preference/warnings. =./peek= or =-- peek=
+  opens a literal file named =peek=; stdin remains explicit.
+
 - Multiple positional files are an interactive request. The CLI passes extra
   paths untouched to startup navigation; their resolution and loading begin
   after the first usable frame. Output modes and stdin combinations are rejected;
