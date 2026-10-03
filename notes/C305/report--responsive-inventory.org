@@ -22,8 +22,9 @@ is superseded by the independently admitted bounded implementation integrated
 in =d1bcd2c=. The adverse cold phone page-tail sample remains unresolved
 on the card; admission does not claim a satisfied tail budget.
 The current native-panel implementation has independent source/frame/paired
-terminal-state and immutable provenance/cleanup approval, pending primary
-integration: document/source
+terminal-state and immutable provenance/cleanup approval. It is integrated on
+primary =main= in =cb051b1= with passing combined-tree checks and exact-revision
+deployment; installed desktop/phone/tiny smoke passes. Document/source
 draw budgets and candidate hits consume resolved/presented allocations, with
 explicit Frame-target eligibility and target-aware Mark fallback. Its baseline
 reconstruction below is source history, not the current hit implementation.

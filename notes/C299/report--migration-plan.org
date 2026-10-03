@@ -123,8 +123,10 @@ mark body-wheel fallback and C105 xref remain outside that slice.
 The current native-panel atom supplies document/source draw budgets and
 last-presented candidate hits, including explicit target eligibility and Mark
 fallback. Its source, representative frame and forty paired terminal-state
-gates and immutable provenance/cleanup have independent approval; primary
-integration remains pending. No whole-step completion follows.
+gates and immutable provenance/cleanup have independent approval. The atom is
+integrated on primary =main= in =cb051b1= with passing combined-tree checks;
+the exact revision is deployed, with passing installed desktop/phone/tiny smoke.
+No whole-step completion follows.
 External menu rows no longer select underlying native matches on a miss.
 Ordinary and tree wheel policies remain; broader body/header/link geometry,
 C105 concrete xref, C255 data generations and semantic policy remain open.

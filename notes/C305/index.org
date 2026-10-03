@@ -273,7 +273,9 @@ pinned full checks and retained paired runtime/UI evidence. All tasks stay
 open. Broader body/header/link geometry, C105 concrete xref, C255 data-snapshot
 ownership, semantic chrome and C306 domain ownership remain outside this atom.
 
-Production native input uses =SourceView::handle_in= and =App::mouse_in= with
+Production native input uses
+[[file-rev:cb051b1:src/tui/source_view.rs][SourceView::handle_in]] and
+[[file-rev:cb051b1:src/tui.rs][App::mouse_in]] with
 explicit presented geometry; the old convenience entries are test-only. Mark
 fallback uses the same target without letting external menu rows select hidden
 native matches. This is an intended eligibility correction in rare coexistence,
@@ -395,8 +397,35 @@ only the three owned native scratch directories, SHA256
 =89e9bda7489a17ff1e0a6dff0faa368edc828ca7370b8184e42134e76d6fdf5f=.
 The original final manifest remains immutable; historical scratch paths now
 resolve through the migration map. Independent final cleanup/evidence review admits this bounded native panel
-allocation/eligibility slice; primary integration remains pending. No task or
-card closes here. Broader body/header/tree/preview/link bounds, modeline hit width,
+allocation/eligibility slice. It is committed and fast-forwarded onto primary
+=main= in =cb051b1=. The primary runtime source matches the retained candidate's
+seven Rust input hashes. Primary Rust 1.93.1 formatting, guarded workspace tests
+and warnings-denied all-target clippy pass; logs are
+=~/.cache/org-view/c305-native-integration-fmt.log=,
+=c305-native-integration-test.log= and =c305-native-integration-clippy.log=.
+Foreign tracked drafts and the unrelated card's files and lane link were
+preserved. The exact =cb051b1= package is installed at
+=/nix/store/hnhbm9xrih4w73qwikfx1rwh9wk54bn8-org-view-0.1.0=; its executable
+SHA256 is =6a09a6aea8c84814e4decb292d824092cc44fa7d47af8610dc2a4496678ef104=.
+The derivation reports =OV_BUILD_REV= is =cb051b1= and =OV_BUILD_DIRTY= is =0=.
+=~/.cache/org-view/c305-native-deploy-receipt.json= records the exact profile
+revision, store and binary; other profile elements were unchanged. This is a
+Nix Rust 1.98.1 package, distinct from the retained Rust 1.93.1 comparisons;
+no cross-compiler equivalence is claimed. Installed smoke passes: all eleven
+screenshots were opened, with desktop/phone native click, wheel, accepted point
+and saved-origin cancellation checks, height-four source prompts, external
+palette cancellation and file-free nonterminal Peek from a nested Git directory.
+The receipt is =~/.cache/org-view/c305-native-installed/receipt.json=, SHA256
+=0e83de48fc5723b8c8b0457ead2d60a69fc91d0fae9b69565b7c55fe6cb36e29=.
+The coordinator opened four representative desktop/phone/tiny/menu screenshots;
+all private viewers and the server are stopped. Owned scratch artifacts are
+preserved byte-for-byte through
+=c305-native-evidence/installed-preservation-migration.json=.
+All 38 preserved file identities were reverified before and after removing only
+the owned installed scratch directory. The original receipt remains unchanged;
+=c305-native-evidence/installed-cleanup-addendum.json= has SHA256
+=4d06c001e5f52afa59d8e9dff7939b8f716937e43f5fac6cae051f4f99f8401a=.
+No task or card closes here. Broader body/header/tree/preview/link bounds, modeline hit width,
 semantic chrome/minimum-display/full-frame policy and C105 concrete xref remain
 open. C255 retains data/candidate generations, C256 link/menu geometry,
 C306 domain identity and C307 position contracts.
