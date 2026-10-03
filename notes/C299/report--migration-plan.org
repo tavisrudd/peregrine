@@ -17,7 +17,10 @@ The implementation contracts below were allocated after independent review.
 Their linked cards carry the executable scope and acceptance gates. Each card
 starts from then-current main, records its baseline and keeps documentation,
 context routes, affected plans and related card contracts true in the same commit.
-Each task is a small separately reviewed and committed change.
+Implement tasks in coherent, bounded batches with independent review and
+meaningful correctness checks. The [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence integration and measurement rules]]
+govern batching, control reuse and final affected-path comparisons; a field move
+does not require its own benchmark, terminal sweep or deployment cycle.
 
 * Dependency order
 :PROPERTIES:
