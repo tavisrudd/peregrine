@@ -78,3 +78,7 @@ the rejected =next= argument. All referenced revisions contain their targets;
 installed =c set --help= and native card validation confirm the command/state
 claims. No runtime source changed; the current main formatting, diagnostic
 workspace and warnings-denied clippy receipts remain applicable.
+
+Independent review confirms the isolated guidance cleanup. The two existing
+layout/cursor spot links now use the same current window-plan revision as the
+file entry, so packet expansion does not retain older section context.

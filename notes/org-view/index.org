@@ -47,8 +47,8 @@ historical evidence.
 - Window, position and layout design:
   [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org][the window plan]],
   with [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the user decisions]], such as
-  [[file-rev:70e7f7a:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout]] and
-  [[file-rev:70e7f7a:docs/window-and-position-plan-2026-09-28.org::decision-cursor][the cursor]].
+  [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout]] and
+  [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org::decision-cursor][the cursor]].
 - Render system: [[file-rev:8c93636:docs/adr-0001-render-system.org][ADR 0001]].
 - The historical 2026-09-28 code review: [[file:../C1/index.org][C1]] and
   [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][its report]]. Remediation
