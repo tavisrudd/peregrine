@@ -214,6 +214,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-03 Sat 00:35] [[file:../C305/index.org][C305]] — Integrated 1cb2b0d, 9a5c0f9 and 0f49a11; reviewed comparison, terminal and installed smoke pass
 - [2026-10-03 Sat 01:02] [[file:../C317/index.org][C317]] — 8f7f4f1; empty properties keep drawer faces; tests, review and desktop/phone checks passed
 - [2026-10-03 Sat 08:51] [[file:../C324/index.org][C324]] — 494cfa8 restores contents wheel routing after narrow tree return.
+- [2026-10-03 Sat 09:52] [[file:../C325/index.org][C325]] — c44b6ba readability trace and cleanup; workflow source list fixed in 10d9190.
 * meta
 :PROPERTIES:
 :LANE:     org-view
