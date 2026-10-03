@@ -111,7 +111,8 @@ impl FileInfo {
         if height == 0 {
             return;
         }
-        let content_width = width.saturating_sub(1);
+        let allocation = crate::tui::window::ResponsivePolicy::file_info_space(width, height);
+        let content_width = allocation.content_cells;
         let title = canvas.style_of(&self.skin.title());
         let column = canvas.text_styled(0, 0, "File info", content_width, title);
         let column = canvas.text(0, column, "  ", content_width.saturating_sub(column));
@@ -120,7 +121,7 @@ impl FileInfo {
         if let Some(background) = self.skin.header_bg() {
             canvas.fill_background(0, 0, width, background);
         }
-        let modeline_row = height.saturating_sub(2);
+        let modeline_row = allocation.modeline_row;
         if let Some(facts) = &self.facts {
             let mut lines = Vec::new();
             lines.extend(wrapped_field("Path", &facts.path, content_width));
@@ -132,25 +133,20 @@ impl FileInfo {
             if let Some(id) = &facts.id {
                 lines.extend(wrapped_field("Org ID", id, content_width));
             }
-            let space = modeline_row.saturating_sub(1);
-            // The file's own rows come first; the commits (and their
-            // heading) take only the rows left below them.
-            let log_count = facts
-                .git
-                .len()
-                .min(5)
-                .min(space.saturating_sub(lines.len() + 1));
-            let log_start = modeline_row.saturating_sub(log_count + 1);
-            let field_rows = if log_count > 0 {
-                log_start.saturating_sub(1)
-            } else {
-                space
-            };
+            // Wrapped field rows retain priority over the log section.
+            let decisions = crate::tui::window::ResponsivePolicy::file_info_rows(
+                allocation,
+                lines.len(),
+                facts.git.len(),
+            );
+            let log_count = decisions.log_count;
+            let log_start = decisions.log_start;
+            let field_rows = decisions.field_rows;
             for (row, line) in lines.iter().enumerate().take(field_rows) {
                 canvas.text(row + 1, 0, line, content_width);
             }
             // Outside a repository there are no commits and no header.
-            if log_count > 0 && log_start > 0 && log_start < modeline_row {
+            if decisions.show_section {
                 let section = canvas.style_of(&self.skin.section());
                 canvas.text_styled(log_start, 0, "Recent Git commits", width, section);
             }
@@ -161,7 +157,7 @@ impl FileInfo {
             let status = self.error.as_deref().unwrap_or("Loading file information…");
             canvas.text(2, 0, status, content_width);
         }
-        if height >= 2 {
+        if allocation.has_modeline {
             let path = canvas.style_of(&faces::FILE_INFO_PATH);
             canvas.text_styled(modeline_row, 0, &self.path, content_width, path);
             canvas.patch(modeline_row, 0, content_width, self.skin.modeline());
@@ -196,7 +192,7 @@ fn wrapped_field(name: &str, value: &str, width: usize) -> Vec<String> {
 fn git_line(canvas: &mut Canvas, row: usize, entry: &GitEntry, width: usize, skin: InfoSkin) {
     let sha = canvas.style_of(&skin.sha());
     let mut column = canvas.text_styled(row, 0, &entry.sha, width, sha);
-    if width >= 56 {
+    if crate::tui::window::ResponsivePolicy::file_info_date(width) {
         column = canvas.text(row, column, "  ", width.saturating_sub(column));
         column = canvas.text(row, column, &entry.date, width.saturating_sub(column));
     }
@@ -229,6 +225,27 @@ mod tests {
             render_cache: None,
             render_dirty: true,
         }
+    }
+
+    #[test]
+    fn actual_file_info_date_uses_content_width_and_tiny_modeline_precedence() {
+        let info = fixture();
+        for width in [56, 57, 58] {
+            let mut canvas = Canvas::new(width, 30);
+            info.render(&mut canvas);
+            assert_eq!(
+                canvas
+                    .text_rows()
+                    .iter()
+                    .any(|row| row.contains("2026-09-26")),
+                width >= 57
+            );
+        }
+        let mut tiny = Canvas::new(54, 2);
+        info.render(&mut tiny);
+        assert!(!tiny.row_text(0).contains("File info"));
+        assert!(tiny.row_text(0).contains("a-long-file.org"));
+        assert!(tiny.row_text(1).trim().is_empty());
     }
 
     #[test]

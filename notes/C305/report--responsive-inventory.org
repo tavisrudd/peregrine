@@ -5,8 +5,9 @@ The current presentation batch routes document minimum display, palette detail,
 file scope/icons, modeline glyph/name, mark location/context and right notices
 through the existing frame policy's private scalar presentation child. The
 thresholds inventoried below are preserved; text measurement, formatting and
-cache ownership remain local. Header/which-key and full-frame requests, then
-remaining presented bounds, are still pending. One clean baseline covers the
+cache ownership remain local. Measured header/which-key retention and FileInfo/confirmation requests now
+delegate to that same policy. Remaining presented bounds and the final audit
+are pending. One clean baseline covers the
 three remaining batches; final affected-path runtime comparison follows their
 completion rather than repeating benchmarks between batches.
 

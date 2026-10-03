@@ -295,6 +295,22 @@ test-module naming and context-tail observer failures remain preserved in the
 corresponding =c305-batch1-test-*= logs. Context inclusion is tested through its
 painted separator because existing local result indentation can clip the tail.
 No runtime policy correction or new budget claim follows from those test fixes.
+Batch 2 now delegates header and which-key measured-item retention,
+FileInfo reservations/date detail and confirmation feasibility/placement to a
+private =responsive/fitting.rs= child of the same policy. Allowed source paths
+are =window.rs=, =window/responsive.rs= and its fitting child, =header_line.rs=,
+=keymap.rs=, =file_info/view.rs= and =confirm.rs=; routed drawing/navigation/
+file-info contexts, this card/inventory and C299 status accompany the change.
+Header narrowing/removal order and last-maximum tie remain exact; local label
+fits, wrapping, painted hits, cache keys and state remain with their consumers.
+Which-key still receives full frame width rather than echo usable width.
+Confirmation resolves feasibility before touching its wrap cache. Batch 2
+is independently admitted with actual caller output, hit and cache regressions.
+Pinned Rust 1.93.1 fmt, full workspace tests and all-target clippy with warnings
+denied pass; logs are =~/.cache/org-view/c305-batch2-test.log= and
+=~/.cache/org-view/c305-batch2-clippy.log=. No intermediate performance or
+terminal result is claimed; those gates follow the final coherent batch.
+
 All three tasks remain TODO. The final comparison and terminal sweep follow
 all remaining batches; C311, C322 and painted identity/generation limits remain
 open.

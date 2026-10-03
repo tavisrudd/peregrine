@@ -1381,32 +1381,23 @@ impl KeyChord {
 fn fit_which_key(head: &str, entries: &[String], width: usize) -> String {
     const SEPARATOR: &str = "   ·   ";
     const ELLIPSIS: &str = "…";
-    let total: usize = super::visible_width(head)
-        + entries
-            .iter()
-            .map(|e| super::visible_width(e))
-            .sum::<usize>()
-        + super::visible_width(SEPARATOR) * entries.len().saturating_sub(1);
-    if total <= width {
-        return format!("{head}{}", entries.join(SEPARATOR));
-    }
+    let decision = super::window::ResponsivePolicy::retain_entries(
+        super::visible_width(head),
+        entries.iter().map(|entry| super::visible_width(entry)),
+        super::visible_width(SEPARATOR),
+        super::visible_width(ELLIPSIS),
+        width,
+    );
     let mut out = head.to_owned();
-    let mut used = super::visible_width(head);
-    for (index, entry) in entries.iter().enumerate() {
-        let separator = if index == 0 { "" } else { SEPARATOR };
-        let next = used + super::visible_width(separator) + super::visible_width(entry);
-        // Keep room for the ellipsis after this entry.
-        if next + super::visible_width(SEPARATOR) + super::visible_width(ELLIPSIS) > width
-            && index + 1 < entries.len()
-            || next > width
-        {
-            break;
+    for (index, entry) in entries.iter().take(decision.count).enumerate() {
+        if index > 0 {
+            out.push_str(SEPARATOR);
         }
-        out.push_str(separator);
         out.push_str(entry);
-        used = next;
     }
-    out.push_str(ELLIPSIS);
+    if decision.ellipsis {
+        out.push_str(ELLIPSIS);
+    }
     out
 }
 
@@ -1494,6 +1485,15 @@ mod tests {
     use super::*;
     use crate::mode::{FUNDAMENTAL_MODE, LOG_MODE, MARKDOWN_MODE, ORG_MODE, RUST_MODE};
     use crate::tui::visible_width;
+
+    #[test]
+    fn which_key_exact_fit_and_oversized_head_keep_existing_retention() {
+        let entries = vec!["a".into(), "b".into()];
+        assert_eq!(super::fit_which_key("H", &entries, 10), "Ha   ·   b");
+        assert_eq!(super::fit_which_key("H", &entries, 9), "H…");
+        assert_eq!(super::fit_which_key("界 prefix", &entries, 0), "界 prefix…");
+        assert_eq!(super::fit_which_key("", &[], 0), "");
+    }
 
     #[test]
     fn shifted_csi_u_text_keeps_printed_characters() {

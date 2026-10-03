@@ -326,15 +326,6 @@ fn layout(
     hits: &mut Vec<HeaderHit>,
 ) {
     let label = |index: usize| segments[index].2.as_str();
-    // Narrows a shown segment to `limit` columns; a fit never widens.
-    let narrow = |entry: &mut (usize, LabelFit), limit: usize| {
-        if entry.1.width() > limit {
-            entry.1 = LabelFit::of(label(entry.0), limit);
-        }
-    };
-    let width = |fits: &[(usize, LabelFit)]| {
-        fits.iter().map(|(_, fit)| fit.width()).sum::<usize>() + fits.len().saturating_sub(1) * 3
-    };
     fits.clear();
     fits.extend(segments.iter().enumerate().map(|(index, segment)| {
         (
@@ -344,38 +335,28 @@ fn layout(
             },
         )
     }));
-    let middle = segments.len().saturating_sub(2);
-    for limit in [8, 1] {
-        if width(fits) > max_width {
-            for entry in fits.iter_mut().skip(1).take(middle) {
-                narrow(entry, limit);
+    struct HeaderItems<'a> {
+        segments: &'a [Segment],
+        fits: &'a mut Vec<(usize, LabelFit)>,
+    }
+    impl super::window::MeasuredItems for HeaderItems<'_> {
+        fn len(&self) -> usize {
+            self.fits.len()
+        }
+        fn cells(&self, index: usize) -> usize {
+            self.fits[index].1.width()
+        }
+        fn narrow(&mut self, index: usize, cells: usize) {
+            let entry = &mut self.fits[index];
+            if entry.1.width() > cells {
+                entry.1 = LabelFit::of(&self.segments[entry.0].2, cells);
             }
         }
-    }
-    // Squeezed to a character each, the middle entries say nothing: drop
-    // them, so the first and the current entry keep their names.
-    while width(fits) > max_width && fits.len() > 2 {
-        fits.remove(1);
-    }
-    if width(fits) > max_width && fits.len() > 1 {
-        narrow(&mut fits[0], (max_width / 3).max(4));
-        let last = fits.len() - 1;
-        narrow(&mut fits[last], (max_width / 2).max(4));
-    }
-    while width(fits) > max_width {
-        let candidate = (0..fits.len())
-            .filter(|index| fits[*index].1.width() > 1)
-            .max_by_key(|index| fits[*index].1.width());
-        if let Some(index) = candidate {
-            let current = fits[index].1.width();
-            let excess = width(fits) - max_width;
-            narrow(&mut fits[index], current.saturating_sub(excess).max(1));
-        } else if fits.len() > 1 {
-            fits.remove(1);
-        } else {
-            break;
+        fn remove(&mut self, index: usize) {
+            self.fits.remove(index);
         }
     }
+    super::window::ResponsivePolicy::fit_header(&mut HeaderItems { segments, fits }, max_width);
     out.clear();
     out.push_str(faces::HEADER.ansi);
     hits.clear();
@@ -492,6 +473,24 @@ mod tests {
 
     fn at(start: Instant, millis: u64) -> Instant {
         start + Duration::from_millis(millis)
+    }
+
+    #[test]
+    fn last_equal_width_header_is_narrowed_and_hits_follow_fitted_labels() {
+        let segments = vec![(1, 1, "abcd".into()), (2, 2, "efgh".into())];
+        let (text, hits) = laid_out(&segments, 10, None);
+        assert_eq!(crate::tui::strip_ansi(&text), "abcd › ef…");
+        assert_eq!(
+            (hits[0].start, hits[0].end, hits[1].start, hits[1].end),
+            (0, 4, 7, 10)
+        );
+        let (tiny, hits) = laid_out(&segments, 0, None);
+        assert!(!crate::tui::strip_ansi(&tiny).is_empty());
+        assert_eq!(
+            hits.len(),
+            1,
+            "minimum one-cell label remains canvas-clipped"
+        );
     }
 
     #[test]

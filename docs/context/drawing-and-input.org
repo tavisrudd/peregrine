@@ -18,8 +18,10 @@ feature state. Document minimum display uses capped stored frame height and
 allocated body width (five rows and twelve cells); source has no equivalent
 cutoff. Palette annotation uses frame width 56; file scope uses frame width 64.
 File icons, modeline glyph/name, mark location/context and right-side notices
-retain their distinct strict or inclusive measured fit rules. Header/which-key
-retention and full FileInfo/confirmation requests remain the next batch.
+retain their distinct strict or inclusive measured fit rules. The private =responsive/fitting.rs= child resolves measured header/which-key
+item retention and ephemeral FileInfo/confirmation requests. Header labels,
+which-key command grouping, wrapping and painted button/header hit records
+remain local; no new snapshot or data owner is introduced.
 
 * Modules
 :PROPERTIES:

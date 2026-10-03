@@ -22,6 +22,13 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- FileInfo supplies locally wrapped field-row counts to frame-owned
+  =ResponsivePolicy=, which reserves its header/modeline and remaining Git rows.
+  Date detail uses content width 56 (frame width 57), separately from palette
+  annotation. Text wrapping, painting, skin/cache keys and fetched records remain
+  local. Confirmation's ephemeral full-frame placement uses that same owner;
+  locally painted button hits remain the event authority.
+
 - =x i= collects complete metadata and recent Git records in a deadline-bound
   worker. Its render cache is a retained canvas, keyed by screen size, skin
   and theme generation, that each frame copies. Echo-only updates reuse that cache; SIGWINCH

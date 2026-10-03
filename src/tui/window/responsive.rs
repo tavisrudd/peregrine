@@ -1,6 +1,9 @@
 //! The frame's responsive decisions, resolved to its existing immutable layout.
 //! Features supply space intent; formatting and state ownership remain local.
 
+mod fitting;
+pub(in crate::tui) use fitting::{MeasuredItems, ModalLayout, ModalRequest};
+
 mod presentation;
 pub(in crate::tui) use presentation::{
     DisplayRequirement, IconLabelRequest, LocationScope, MarkContextRequest,

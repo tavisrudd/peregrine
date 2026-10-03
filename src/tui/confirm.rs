@@ -37,7 +37,7 @@ use unicode_width::UnicodeWidthChar;
 pub(super) const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The widest the window grows on a wide terminal.
-const MAX_WIDTH: usize = 76;
+use super::window::{ModalLayout as Layout, ModalRequest, ResponsivePolicy};
 
 /// Blank cells the window's rows are filled from.
 const BLANK: &str =
@@ -249,37 +249,15 @@ impl Confirmation {
 
     /// Where the window goes on `screen`, with the target wrapped to fit.
     fn layout(&mut self, screen: ScreenSize) -> Option<Layout> {
-        let ScreenSize { width, height } = screen;
-        // The echo area stays visible below the window.
-        let rows = height.saturating_sub(1);
-        let outer = if width > 24 {
-            (width - 4).min(MAX_WIDTH)
-        } else {
-            width
-        };
-        // A border and a blank column on each side.
-        let inner = outer.checked_sub(4).filter(|inner| *inner > 0)?;
-        let buttons_row = self.action.yes_label().len() + 2 + NO.len() <= inner;
-        let button_rows = if buttons_row { 1 } else { 2 };
-        // Two borders, at least one target row, the buttons.
-        let least = 3 + button_rows;
-        if rows < least {
-            return None;
-        }
-        self.wrap(inner);
-        let target_rows = self.wrapped.len().min(rows - least + 1);
-        let blank = rows > least - 1 + target_rows;
-        let box_rows = least - 1 + target_rows + usize::from(blank);
-        Some(Layout {
-            top: (rows - box_rows) / 2,
-            left: (width - outer) / 2,
-            outer,
-            inner,
-            target_rows,
-            blank,
-            buttons_row,
-            box_rows,
-        })
+        let space = ResponsivePolicy::modal_space(ModalRequest {
+            columns: screen.width,
+            rows: screen.height,
+            yes_bytes: self.action.yes_label().len(),
+            no_bytes: NO.len(),
+        })?;
+        // Resolve feasibility before mutating the local wrap cache.
+        self.wrap(space.inner);
+        Some(ResponsivePolicy::modal_layout(space, self.wrapped.len()))
     }
 
     /// Draw the window centred over the frame's rows above the echo area.
@@ -355,7 +333,7 @@ impl Confirmation {
         let first = top + 1 + target_rows + usize::from(blank);
         let yes = self.action.yes_label();
         if buttons_row {
-            let x = left + 2 + (inner - (yes.len() + 2 + NO.len())) / 2;
+            let x = ResponsivePolicy::modal_button_column(left, inner, yes.len(), NO.len());
             let end = self.button(canvas, first, x, yes, inner, Command::ConfirmYes);
             self.button(canvas, first, end + 2, NO, inner, Command::ConfirmNo);
         } else {
@@ -364,8 +342,7 @@ impl Confirmation {
         }
         // The countdown at the bottom border's right, when it fits.
         let countdown = self.countdown.len();
-        if countdown + 6 <= outer {
-            let x = right - 3 - countdown;
+        if let Some(x) = ResponsivePolicy::modal_countdown_column(left, outer, countdown) {
             let end = write(canvas, bottom, x - 1, " ", 1, &faces::CONFIRM_WINDOW);
             let end = write(
                 canvas,
@@ -432,24 +409,6 @@ impl Confirmation {
 
 /// The No button's label.
 const NO: &str = "[n] Cancel";
-
-/// Where the window is and how its rows are used.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Layout {
-    top: usize,
-    left: usize,
-    /// Columns, borders included.
-    outer: usize,
-    /// Columns inside the borders and their padding.
-    inner: usize,
-    target_rows: usize,
-    /// A blank row between the target and the buttons.
-    blank: bool,
-    /// Both buttons on one row.
-    buttons_row: bool,
-    /// Rows, borders included.
-    box_rows: usize,
-}
 
 /// Blank `columns` cells of `row` from `x` in the window's face.
 fn fill(canvas: &mut Canvas, row: usize, x: usize, columns: usize) {
@@ -530,6 +489,47 @@ mod tests {
         let mut canvas = Canvas::new(width, height);
         confirmation.draw(&mut canvas, ScreenSize { width, height });
         canvas.text_rows()
+    }
+
+    #[test]
+    fn infeasible_box_keeps_wrap_cache_and_feasible_box_uses_full_frame() {
+        let mut confirmation = open(Instant::now());
+        let normal = confirmation
+            .layout(ScreenSize {
+                width: 80,
+                height: 30,
+            })
+            .unwrap();
+        assert_eq!(normal.outer, 76);
+        let old_width = confirmation.wrapped_width;
+        let old_rows = confirmation.wrapped.clone();
+        assert!(confirmation
+            .layout(ScreenSize {
+                width: 5,
+                height: 4
+            })
+            .is_none());
+        assert_eq!(
+            (confirmation.wrapped_width, &confirmation.wrapped),
+            (old_width, &old_rows)
+        );
+        let narrow = confirmation
+            .layout(ScreenSize {
+                width: 24,
+                height: 8,
+            })
+            .unwrap();
+        assert_eq!((narrow.outer, narrow.inner), (24, 20));
+        let capped = confirmation
+            .layout(ScreenSize {
+                width: 81,
+                height: 30,
+            })
+            .unwrap();
+        assert_eq!(capped.outer, 76);
+        let rows = drawn(&mut confirmation, 24, 8);
+        assert!(rows.iter().take(7).any(|row| row.contains("[n] Cancel")));
+        assert!(rows[7].trim().is_empty(), "echo remains outside modal");
     }
 
     #[test]
