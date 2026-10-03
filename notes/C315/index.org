@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C315
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: ov peek as shorthand for ov --zoom --jump; autodetect TTY versus print
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff78-ade5-7653-b2ef-8dd811b073cd
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+#+title: C315 — ov peek shorthand with automatic output destination
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff78-ade4-7905-8d0c-fbd50317808e
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+
+The user requests =ov peek= as shorthand for =ov --zoom --jump=, with
+interactive viewing when stdout is a terminal and print output otherwise.
+When its only argument is an =id:…= target, it must locate the containing file
+without requiring a file argument. Reuse the existing repository/directory ID
+lookup and document its search root; do not require the user to repeat the path.
+Reuse the existing jump-target resolution, narrowing and destination/style
+decision in [[file-rev:6084a33:src/cli.rs][the CLI]], rather than adding another
+renderer or output policy. Existing =output_style= already selects stdout when
+stdout is not a terminal and respects explicit print/plain/pretty flags.
+
+Read [[file-rev:6084a33:README.md][the CLI and jump-target specification]],
+[[file-rev:6084a33:docs/context/file-info-and-external.org][the CLI context]],
+[[file-rev:6084a33:docs/context/navigation-and-pickers.org][navigation context]]
+and [[file-rev:6084a33:docs/context/ui-testing.org][terminal verification]] before
+implementation. Coordinate CLI ownership with the architecture stream.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff78-ade3-79bd-9a01-58b87491cf41
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+
+Allowed paths: CLI parsing/normalization and existing CLI tests, README usage
+and jump documentation, affected CLI/navigation context and this card. Delegate
+to existing jump and zoom behavior; preserve all existing target forms, error
+handling, styles and explicit output flags. No new rendering, ownership or
+interactive command system belongs here.
+
+Gate: the documented =ov peek= invocation resolves its target and displays the
+same narrowed content as the equivalent existing flags. With terminal stdout
+it opens the viewer; with redirected or piped stdout it prints without opening
+a viewer. Explicit =--print=, =--plain= and =--pretty= retain existing meaning.
+Bare =ov peek id:…= finds the target without a file argument. Cover a valid ID,
+an absent ID and duplicate IDs through the existing resolution/error policy,
+including invocation from a repository subdirectory.
+Parsing must preserve a way to open a file literally named =peek=, such as an
+explicit relative path. Test invalid/missing arguments and existing invocation
+regressions. Verify real-terminal desktop/phone use and non-TTY output; run the
+required code, documentation and card checks before committing.
+
+* TODO Peek invocation
+:PROPERTIES:
+:ID: org:01a0ff78-ade2-7041-9014-40e394a952b2
+:ADDED: [2026-10-02 Fri 18:54]
+:END:
+
+The intended syntax is =ov peek TARGET [FILE] [OPTIONS]=, equivalent to
+=ov FILE --zoom --jump TARGET=. Preserve existing target forms and explicit
+stdin support. Only an Org ID target may omit FILE. For that invocation,
+search from the nearest Git ancestor of the current directory, including the
+current directory itself; outside Git use the current directory. An explicit
+directory still limits lookup to its subtree. Duplicate IDs retain existing
+tracked/preferred selection and warning behavior, rather than gaining a new
+error policy.
+
+Normalize through the existing CLI and retain one destination/style decision.
+Independent review approves injecting the jump target before ordinary parsing
+and enabling zoom on the parsed peek invocation afterward, so an explicit
+=--zoom= remains harmless without scanning option values or adding a second
+parser. Keep native path arguments intact.
+Provide useful =ov peek --help=, clear missing/invalid/extra-argument errors and
+native path handling. Avoid global current-directory/environment mutation in
+parallel tests. Add meaningful parser/destination and ID-root regressions, then
+record terminal/output evidence here. No runtime slice has been assigned yet;
+the reviewed C305 source and evidence inputs remain frozen.
