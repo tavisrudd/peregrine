@@ -328,6 +328,14 @@ Zoom is per window, including when two windows display the same buffer.
   tuned or given a stacked mode later. This refines [[decision-layout]].
   C25 implements the policy, shared composition, synchronized preview and
   focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
+- <<decision-org-link-preview-companion>> The user requests an Org-mode link
+  preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its
+  implementation card]]. It previews the hovered link or the first link on
+  the selected line, sits on the right when space permits and below otherwise.
+  The bottom preview hides while the minibuffer or menus are active. This is
+  a requested link-preview display rule; the tree/contents no-stacking decision
+  above remains scoped to that pair. Current implementation status and gates
+  come from the card and =c=.
 - <<decision-companion-shared-folds>> Tree and contents share the buffer’s
   folds. Folding from either hides descendants in both. Alt-left/right and
   fold-depth commands work from the companion and keep its keyboard focus;

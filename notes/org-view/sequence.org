@@ -305,6 +305,7 @@ Deliver the remaining features through shared mode and window interfaces, with
 their existing acceptance gates.
 
 - [[file:../C18/index.org][C18]] — Inline link-target display toggle.
+- [[file:../C319/index.org][C319]] — Org link-preview companion right or below; bottom yields to minibuffer/menus.
 - [[file:../C19/index.org][C19]] — Source outline parents in header.
 - [[file:../C21/index.org][C21]] — YAML block scalar highlighting.
 - [[file:../C22/index.org][C22]] — Buffer-local fill column.
