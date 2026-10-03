@@ -3,8 +3,13 @@
 use super::{
     canvas::{Patch, RowCanvas},
     faces,
-    window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy},
-    Orderless, ScreenSize,
+    window::{CandidateCapacity, ResponsivePolicy},
+    Orderless,
+};
+#[cfg(test)]
+use super::{
+    window::{FrameLayout, PanelRequest},
+    ScreenSize,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 
@@ -24,6 +29,7 @@ impl PanelRows {
     /// put whatever the window above it shows: the header row, a window of
     /// at least one row, the modeline, the prompt, the results, then the
     /// echo row.
+    #[cfg(test)]
     pub(super) fn for_frame(height: usize, rows: usize) -> Self {
         FrameLayout::single(
             ScreenSize { width: 0, height },
@@ -427,6 +433,148 @@ pub(super) fn draw_line_result(
         selected,
         &ranges,
     );
+}
+
+/// Exercise the real menu handler against a previously presented allocation.
+#[cfg(test)]
+pub(super) fn check_presented_panel_mouse(
+    purpose: CandidateCapacity,
+    mut handle: impl FnMut(crossterm::event::Event, ScreenSize, FrameLayout, bool) -> usize,
+) {
+    use super::canvas::Rect;
+    use crossterm::event::{Event, MouseButton, MouseEvent, MouseEventKind};
+    for (old_height, new_height) in [(12, 30), (30, 12), (4, 30)] {
+        let old_rows = ResponsivePolicy::candidate_rows(old_height, purpose);
+        let layout = FrameLayout::in_rect(
+            super::window::FrameId(7),
+            super::window::WindowId(0),
+            Rect {
+                x: 5,
+                y: 7,
+                width: 54,
+                height: old_height,
+            },
+            PanelRequest {
+                active: true,
+                rows: old_rows,
+            },
+            0,
+        );
+        let panel = layout.frame_panel();
+        let screen = ScreenSize {
+            width: 54,
+            height: new_height,
+        };
+        for row in 0..old_height {
+            let inside = (panel.candidates.y..panel.candidates.y + old_rows).contains(&row);
+            for kind in [
+                MouseEventKind::Down(MouseButton::Left),
+                MouseEventKind::ScrollDown,
+            ] {
+                let raw = MouseEvent {
+                    kind,
+                    column: 6,
+                    row: (row + 7) as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                let routed = layout.route_mouse(raw).expect("inside frame");
+                // The callback resets selection to zero before each real event.
+                for empty in [false, true] {
+                    let expected = if inside && !empty {
+                        if kind == MouseEventKind::ScrollDown {
+                            1
+                        } else {
+                            row - panel.candidates.y
+                        }
+                    } else {
+                        0
+                    };
+                    assert_eq!(
+                        handle(Event::Mouse(routed.event), screen, layout, empty),
+                        expected,
+                        "old {old_height}, new {new_height}, row {row}, kind {kind:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Assert all menu painting stays inside the resolved allocations, including
+/// an empty candidate region and composition with the authoritative echo row.
+#[cfg(test)]
+pub(super) fn check_resolved_panel_draw(
+    purpose: CandidateCapacity,
+    mut draw: impl FnMut(&mut super::canvas::Canvas, ScreenSize, FrameLayout, bool),
+) {
+    use super::canvas::{Canvas, Rect};
+    for minimum in [0, 1] {
+        for height in (0..=6).chain([12, 30]) {
+            for shifted in [false, true] {
+                let (x, y) = if shifted { (5, 7) } else { (0, 0) };
+                let layout = FrameLayout::in_rect(
+                    super::window::FrameId(7),
+                    super::window::WindowId(0),
+                    Rect {
+                        x,
+                        y,
+                        width: 54,
+                        height,
+                    },
+                    PanelRequest {
+                        active: true,
+                        rows: ResponsivePolicy::candidate_rows(height, purpose),
+                    },
+                    minimum,
+                );
+                for empty in [false, true] {
+                    let mut canvas = Canvas::new(x + 60, y + height);
+                    for row in 0..canvas.height() {
+                        canvas.text(row, 0, &"~".repeat(canvas.width()), canvas.width());
+                    }
+                    let before: Vec<_> = (0..canvas.height()).map(|r| canvas.row_text(r)).collect();
+                    draw(
+                        &mut canvas,
+                        ScreenSize {
+                            width: 54,
+                            height: 30,
+                        },
+                        layout,
+                        empty,
+                    );
+                    let contains = |rect: Rect, row: usize, col: usize| {
+                        row >= rect.y
+                            && row - rect.y < rect.height
+                            && col >= rect.x
+                            && col - rect.x < rect.width
+                    };
+                    for (row, old) in before.iter().enumerate() {
+                        let now = canvas.row_text(row);
+                        for (col, (a, b)) in old.chars().zip(now.chars()).enumerate() {
+                            if !contains(layout.panel.prompt, row, col)
+                                && !contains(layout.panel.candidates, row, col)
+                            {
+                                assert_eq!(a, b, "outside allocated panel: h{height}, min{minimum}, ({col},{row})");
+                            }
+                        }
+                    }
+                    if height == 4 && minimum == 0 {
+                        assert_eq!(layout.panel.prompt.y, y + 2);
+                        assert!(canvas.row_text(y + 2).contains(':'));
+                    }
+                    if height > 0 {
+                        draw_prompt(
+                            &mut canvas.region(layout.echo),
+                            0,
+                            "ECHO",
+                            layout.echo.width,
+                        );
+                        assert!(canvas.row_text(y + height - 1).contains("ECHO"));
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

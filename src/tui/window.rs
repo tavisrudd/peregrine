@@ -153,6 +153,21 @@ pub(super) struct FrameLayout {
 }
 
 impl FrameLayout {
+    /// Panel coordinates for input already routed to this frame's surface.
+    /// Drawing retains the absolute panel rectangles in this same snapshot.
+    pub(super) fn frame_panel(self) -> PanelRects {
+        let local = |rect: Rect| Rect {
+            x: rect.x.saturating_sub(self.surface.x),
+            y: rect.y.saturating_sub(self.surface.y),
+            ..rect
+        };
+        PanelRects {
+            prompt: local(self.panel.prompt),
+            candidates: local(self.panel.candidates),
+            modeline: local(self.panel.modeline),
+        }
+    }
+
     /// Route against the presented layout, clipping synthetic minimum-body
     /// rows to the surface. The echo and panel belong to the frame even when
     /// they overlap a window's minimum geometry in a tiny terminal.
@@ -208,12 +223,14 @@ impl FrameLayout {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn single(size: ScreenSize, panel: PanelRequest, minimum_body: usize) -> Self {
         Self::with_tree(size, panel, minimum_body, false)
     }
 
     /// Reserve frame rows once, then apply the one companion policy. A tree
     /// has its own header; both windows share the contents modeline.
+    #[cfg(test)]
     pub(super) fn with_tree(
         size: ScreenSize,
         panel: PanelRequest,
@@ -624,6 +641,75 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 mod tests {
     use super::*;
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn frame_panel_is_surface_local_beside_contents_and_conversion_is_free() {
+        let layout = ResponsivePolicy::resolve(LayoutRequest {
+            frame: FrameId(8),
+            window: WindowId(0),
+            surface: Rect {
+                x: 5,
+                y: 7,
+                width: 100,
+                height: 30,
+            },
+            panel: PanelSpace::exact(true, 6),
+            minimum_body: BodyMinimum(1),
+            companion: true,
+            focus_tree: None,
+        });
+        assert!(layout.companion.is_some());
+        assert!(layout.rects.total.x > 5);
+        let local = layout.frame_panel();
+        for (absolute, translated) in [
+            (layout.panel.prompt, local.prompt),
+            (layout.panel.candidates, local.candidates),
+            (layout.panel.modeline, local.modeline),
+        ] {
+            assert_eq!(
+                translated,
+                Rect {
+                    x: absolute.x - 5,
+                    y: absolute.y - 7,
+                    ..absolute
+                }
+            );
+        }
+        let mouse = |column, row| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        for row in [
+            layout.panel.prompt.y,
+            layout.panel.candidates.y,
+            layout.panel.candidates.y + 5,
+            layout.echo.y,
+        ] {
+            let routed = layout.route_mouse(mouse(5, row as u16)).unwrap();
+            assert_eq!(routed.target, MouseTarget::Frame(FrameId(8)));
+            assert_eq!(
+                (routed.event.column, routed.event.row as usize),
+                (0, row - 7)
+            );
+        }
+        assert!(layout
+            .route_mouse(mouse(layout.divider.unwrap().x as u16, 8))
+            .is_none());
+        assert!(layout
+            .route_mouse(mouse(4, layout.panel.candidates.y as u16))
+            .is_none());
+        assert!(layout
+            .route_mouse(mouse(105, layout.panel.candidates.y as u16))
+            .is_none());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(layout.frame_panel());
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn companion_policy_thresholds_and_resize() {

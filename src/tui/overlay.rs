@@ -15,6 +15,7 @@ use super::{
     navigation::Navigation,
     preview::Preview,
     theme_picker::{Purpose as ThemePurpose, ThemePicker},
+    window::FrameLayout,
     xref::XrefPicker,
     ScreenSize,
 };
@@ -87,16 +88,21 @@ impl Overlay {
     }
 
     /// Draws a menu over the window already in `frame`, in the frame's own
-    /// panel rows (`PanelRows::for_frame`), whatever the window shows. The
+    /// resolved panel rectangles, whatever the window shows. The
     /// file information panel is presented on its own and draws nothing here.
-    pub(super) fn draw(&mut self, frame: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
+    pub(super) fn draw(
+        &mut self,
+        frame: &mut Canvas,
+        screen: ScreenSize,
+        layout: FrameLayout,
+    ) -> io::Result<()> {
         match self {
-            Self::FilePicker(picker) => picker.draw(frame, screen),
-            Self::MarkPicker(picker) => picker.draw(frame, screen),
-            Self::CommandPalette(palette) => palette.draw(frame, screen),
+            Self::FilePicker(picker) => picker.draw(frame, screen, layout),
+            Self::MarkPicker(picker) => picker.draw(frame, screen, layout),
+            Self::CommandPalette(palette) => palette.draw(frame, screen, layout),
             Self::Xref(picker) => picker.draw(frame, screen.width, screen.height),
             Self::ThemePicker(picker) => {
-                picker.draw(frame, screen);
+                picker.draw(frame, screen, layout);
                 Ok(())
             }
             Self::Confirm(confirmation) => {

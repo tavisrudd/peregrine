@@ -13,6 +13,16 @@ This source inventory is pinned to =6084a33= on the registered
 behavior and a proposed consumer migration, not executed threshold/UI acceptance.
 The coordinator retains the clean release/test control before runtime edits.
 No source edits, builds, counters or terminal sessions accompanied this inventory.
+The baseline observations and proposed order below remain source evidence.
+Current implementation/admission lives on [[file:./index.org][C305]]: the first
+policy/capacity slice is integrated. The next bounded code under review makes
+external file, mark, theme and command-palette draw/hit consumers use current
+resolved/presented geometry respectively; their baseline reconstruction below
+is superseded by the independently admitted bounded implementation, pending
+final integration. The adverse cold phone page-tail sample remains unresolved
+on the card; admission does not claim a satisfied tail budget.
+Native document/source hits, mark body-wheel fallback, C105 xref and remaining
+semantic chrome/full-panel policy are not included in that claim.
 
 The [[file:../C299/index.org][global architecture review]] and its
 [[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs study]] separate caller intent from frame geometry. Adopt that separation,

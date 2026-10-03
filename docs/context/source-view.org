@@ -27,7 +27,12 @@ or to source highlighting. The scroll harness that measures it is in
   zero-body minimum for contents and one for tree focus. Native outline capacity
   retains =(height-3)/2= with saturating subtraction; line matches use their
   separate eight-result policy. External exact rows and companion suppression
-  remain unchanged.
+  remain unchanged. External file, mark, theme and command-palette menus use
+  the actual resolved panel for drawing and the last presented panel for hits.
+  With a four-row source frame, the zero-body policy allocates their prompt at
+  row two, above echo at row three; the former one-body reconstruction put the
+  prompt on the echo row. Document minimum-body one is unchanged. Native source
+  picker hit adaptation remains a separate pending C305 consumer.
 - A source window draws its header, body and modeline into =WindowRects=
   from the frame layout. Syntax painting, current-line highlighting and the
   tree use =RowCanvas=, so effects are clipped with the text. The viewport

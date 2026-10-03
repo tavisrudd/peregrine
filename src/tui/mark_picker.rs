@@ -10,6 +10,7 @@
 //! filter, and the same accept for both.
 
 use super::orderless::Candidate;
+use super::window::FrameLayout;
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
@@ -19,8 +20,8 @@ use super::{
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
     search_ui::{
-        self, draw_prompt, draw_result, first_visible_match, selection_counter, PanelRows,
-        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, draw_prompt, draw_result, first_visible_match, selection_counter, SearchSelection,
+        PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
     FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
@@ -531,6 +532,7 @@ impl MarkPicker {
         input: Event,
         nav: &mut Navigation,
         screen: ScreenSize,
+        presented_layout: FrameLayout,
     ) -> Action {
         let mut refresh_preview = false;
         match input {
@@ -589,11 +591,12 @@ impl MarkPicker {
                 refresh_preview = true;
             }
             Event::Mouse(mouse) => {
+                let panel = presented_layout.frame_panel();
                 refresh_preview = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
-                    self.panel_rows(screen.height).results,
-                    self.rows(screen.height),
+                    panel.candidates.y,
+                    panel.candidates.height,
                 );
                 if !refresh_preview && wheel_direction(mouse.kind).is_some() {
                     if let Some(view) = &mut nav.source_view {
@@ -781,8 +784,9 @@ impl MarkPicker {
     }
 
     /// Where the picker sits in a frame `height` rows tall.
-    pub(super) fn panel_rows(&self, height: usize) -> PanelRows {
-        PanelRows::for_frame(height, self.rows(height))
+    #[cfg(test)]
+    pub(super) fn panel_rows(&self, height: usize) -> super::PanelRows {
+        super::PanelRows::for_frame(height, self.rows(height))
     }
 
     pub(super) fn refresh(&mut self) {
@@ -802,16 +806,28 @@ impl MarkPicker {
         self.selected = 0;
     }
 
-    pub(super) fn draw(&mut self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
-        let ScreenSize { width, height } = screen;
-        let rows = self.rows(height);
-        let panel = self.panel_rows(height);
+    pub(super) fn draw(
+        &mut self,
+        canvas: &mut Canvas,
+        _screen: ScreenSize,
+        layout: FrameLayout,
+    ) -> io::Result<()> {
+        let panel = layout.panel;
+        let width = panel.candidates.width;
+        let rows = panel.candidates.height;
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.listed),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(canvas, panel.prompt, &prompt, width);
+        draw_prompt(
+            &mut canvas.region(panel.prompt),
+            0,
+            &prompt,
+            panel.prompt.width,
+        );
+        let mut candidates = canvas.region(panel.candidates);
+        let canvas = &mut candidates;
         let first = first_visible_match(self.matches.len(), self.selected, rows);
         if self.labels_theme != super::faces::generation() {
             self.labels_theme = super::faces::generation();
@@ -865,7 +881,7 @@ impl MarkPicker {
                 matcher.ranges_from(&strip_ansi(colored_line), location.chars().count() + 2);
             draw_result(
                 canvas,
-                panel.results + screen_row,
+                screen_row,
                 &colored,
                 width.saturating_sub(1),
                 first + screen_row == self.selected,
@@ -874,7 +890,7 @@ impl MarkPicker {
         }
         search_ui::draw_blank_results(
             canvas,
-            panel.results,
+            0,
             self.matches.len().saturating_sub(first).min(rows),
             rows,
             width.saturating_sub(1),
@@ -957,6 +973,47 @@ mod tests {
                 screen_offset: 0,
             },
         }
+    }
+
+    #[test]
+    fn panel_draw_and_mouse_use_their_explicit_layouts() {
+        use super::{Action, Ring};
+        use crate::document::OutlineDocument;
+        use crate::tui::{navigation::Navigation, search_ui, window::CandidateCapacity, App};
+        let source: String = (0..32)
+            .map(|i| format!("* Heading {i}\nbody {i}\n"))
+            .collect();
+        let path = PathBuf::from("panel.org");
+        let mut app = App::new(&source, &path, 54, 30);
+        for line in (1..64).step_by(2) {
+            app.marks.push(app.mark_for_line(line, 0, 0).unwrap());
+        }
+        let mut nav = Navigation::new(app, None, false, path);
+        let document = OutlineDocument::org(&source);
+        let mut picker = Some(Box::new(MarkPicker::new(&nav, &document, Ring::Buffer)));
+        assert!(picker.as_ref().unwrap().matches.len() >= 30);
+        let matches = picker.as_ref().unwrap().matches.clone();
+        search_ui::check_presented_panel_mouse(
+            CandidateCapacity::HalfFrame,
+            |event, screen, layout, empty| {
+                let mut active = picker.take().unwrap();
+                active.selected = 0;
+                active.matches = if empty { Vec::new() } else { matches.clone() };
+                picker = Some(match active.handle(event, &mut nav, screen, layout) {
+                    Action::Keep(active) => active,
+                    _ => panic!("Mouse keeps the menu open"),
+                });
+                picker.as_ref().unwrap().selected
+            },
+        );
+        let mut picker = picker.unwrap();
+        search_ui::check_resolved_panel_draw(
+            CandidateCapacity::HalfFrame,
+            |canvas, screen, layout, empty| {
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.draw(canvas, screen, layout).unwrap();
+            },
+        );
     }
 
     #[test]

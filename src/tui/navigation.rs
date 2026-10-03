@@ -2128,6 +2128,19 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 
 #[cfg(test)]
 mod tests {
+    fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
+        use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
+
+        FrameLayout::single(
+            screen,
+            PanelRequest {
+                active: true,
+                rows: ResponsivePolicy::candidate_rows(screen.height, CandidateCapacity::HalfFrame),
+            },
+            1,
+        )
+    }
+
     use super::*;
     use crate::tui::preview::PreviewOptions;
     use crate::tui::search_ui::SearchSelection;
@@ -2291,6 +2304,10 @@ mod tests {
                 width: WIDTH,
                 height: HEIGHT,
             },
+            test_panel_layout(super::super::ScreenSize {
+                width: WIDTH,
+                height: HEIGHT,
+            }),
         );
         assert_eq!(picker.selected_path(), Some(files.b.as_path()));
     }
@@ -3624,6 +3641,10 @@ mod tests {
                     width: WIDTH,
                     height: HEIGHT,
                 },
+                test_panel_layout(crate::tui::ScreenSize {
+                    width: WIDTH,
+                    height: HEIGHT,
+                }),
             )
             .unwrap();
         assert!(frame.row_text(panel.prompt).contains("Find file"));
@@ -3703,6 +3724,10 @@ mod tests {
                 width: WIDTH,
                 height: HEIGHT,
             },
+            test_panel_layout(crate::tui::ScreenSize {
+                width: WIDTH,
+                height: HEIGHT,
+            }),
         )
         .unwrap();
         assert!(crate::tui::strip_ansi(&frame.ansi()).contains("No match"));
@@ -3826,7 +3851,7 @@ mod tests {
             height: HEIGHT,
         };
         assert!(matches!(
-            Box::new(picker).handle(esc, &mut nav, screen),
+            Box::new(picker).handle(esc, &mut nav, screen, test_panel_layout(screen),),
             MarkPickerAction::Closed
         ));
         assert_eq!(nav.app.path, files.a);
@@ -3854,7 +3879,9 @@ mod tests {
     /// The rows of the picker's list, as drawn.
     fn picker_rows(picker: &mut crate::tui::mark_picker::MarkPicker) -> Vec<String> {
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
-        picker.draw(&mut frame, mark_screen()).unwrap();
+        picker
+            .draw(&mut frame, mark_screen(), test_panel_layout(mark_screen()))
+            .unwrap();
         let panel = picker.panel_rows(HEIGHT);
         (panel.prompt..HEIGHT)
             .map(|row| frame.row_text(row).trim_end().to_owned())
@@ -3932,6 +3959,7 @@ mod tests {
             press(KeyCode::Enter, KeyModifiers::NONE),
             &mut nav,
             mark_screen(),
+            test_panel_layout(mark_screen()),
         ) else {
             panic!("Enter on a previewed mark accepts it");
         };
@@ -4059,7 +4087,12 @@ mod tests {
             assert_eq!(nav.source_view.as_ref().unwrap().mark().line, last);
             // Esc and C-g put the view back as it was, marks and all.
             assert!(matches!(
-                Box::new(picker).handle(cancel, &mut nav, mark_screen()),
+                Box::new(picker).handle(
+                    cancel,
+                    &mut nav,
+                    mark_screen(),
+                    test_panel_layout(mark_screen()),
+                ),
                 MarkPickerAction::Closed
             ));
             let view = nav.source_view.as_ref().unwrap();
@@ -4073,6 +4106,7 @@ mod tests {
             press(KeyCode::Enter, KeyModifiers::NONE),
             &mut nav,
             mark_screen(),
+            test_panel_layout(mark_screen()),
         ) else {
             panic!("Enter on a previewed mark accepts it");
         };
@@ -4176,6 +4210,7 @@ mod tests {
                 press(KeyCode::Down, KeyModifiers::NONE),
                 &mut nav,
                 mark_screen(),
+                test_panel_layout(mark_screen()),
             ) {
                 MarkPickerAction::Keep(picker) => picker,
                 _ => panic!("Down keeps the picker open"),
@@ -4188,6 +4223,7 @@ mod tests {
                 press(KeyCode::Char(ch), KeyModifiers::NONE),
                 &mut nav,
                 mark_screen(),
+                test_panel_layout(mark_screen()),
             ) {
                 MarkPickerAction::Keep(picker) => picker,
                 _ => panic!("typing keeps the picker open"),
@@ -4214,6 +4250,7 @@ mod tests {
                 press(KeyCode::Backspace, KeyModifiers::NONE),
                 &mut nav,
                 mark_screen(),
+                test_panel_layout(mark_screen()),
             ) {
                 MarkPickerAction::Keep(picker) => picker,
                 _ => panic!("Backspace keeps the picker open"),
@@ -4233,7 +4270,8 @@ mod tests {
             picker.handle(
                 press(KeyCode::Esc, KeyModifiers::NONE),
                 &mut nav,
-                mark_screen()
+                mark_screen(),
+                test_panel_layout(mark_screen())
             ),
             MarkPickerAction::Closed
         ));
@@ -4281,7 +4319,8 @@ mod tests {
             width: WIDTH,
             height: HEIGHT,
         };
-        let MarkPickerAction::Accepted(visit) = Box::new(picker).handle(enter, &mut nav, screen)
+        let MarkPickerAction::Accepted(visit) =
+            Box::new(picker).handle(enter, &mut nav, screen, test_panel_layout(screen))
         else {
             panic!("Enter on a previewed mark accepts it");
         };

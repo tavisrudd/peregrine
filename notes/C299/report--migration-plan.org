@@ -111,7 +111,16 @@ The first consolidation slice routes arrangement, reservations and candidate
 capacity through Frame-owned ResponsivePolicy; existing FrameLayout remains the
 sole immutable LayoutSnapshot. Its first-slice runtime admission is independently verified under
 [[file:../C305/index.org][C305]]; the overall step remains active. Semantic chrome/full-frame policy and draw/hit consumer migration remain
-later slices. Inventory the current companion, panel capacity, chrome suppression, annotation,
+later slices. The next bounded implementation connects file, mark, theme and
+command-palette drawing to current resolved regions and Mouse handling to the
+last presented surface-local panel. Independent code/regression, comparison
+and terminal review admits this bounded implementation; the adverse cold phone
+page-tail sample remains unresolved on C305, without a satisfied budget or
+no-regression claim. Final integration is pending. Source
+height-four prompt placement is an explicitly accepted correction, preserving
+zero-body source and one-body document requests. Native document/source hits,
+mark body-wheel fallback and C105 xref remain outside that slice.
+Inventory the current companion, panel capacity, chrome suppression, annotation,
 file-scope and tiny-height decisions. Preserve their separate named thresholds.
 Eliminate geometry reconstruction from input/draw consumers; local text wrapping,
 clipping and Unicode measurement remain renderer responsibilities.

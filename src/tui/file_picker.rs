@@ -3,11 +3,12 @@
 use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::navigation::{BufferKey, Navigation};
 use super::preview::{Landing, Preview, PreviewOptions, Target};
+use super::window::FrameLayout;
 use super::{
     canvas::Canvas,
     faces, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
-    selection_counter, visible_width, App, Orderless, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    selection_counter, visible_width, App, Orderless, SourceView, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
@@ -137,6 +138,7 @@ impl FilePicker {
         nav: &mut Navigation,
         session: &SessionData,
         screen: ScreenSize,
+        presented_layout: FrameLayout,
     ) -> Action {
         if let Some(command) = command {
             let changed = match command {
@@ -206,12 +208,12 @@ impl FilePicker {
                 }
             }
             Event::Mouse(mouse) => {
-                let panel = PanelRows::for_frame(screen.height, self.panel_rows(screen.height));
+                let panel = presented_layout.frame_panel();
                 changed = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
-                    self.candidate_row_start(panel.results),
-                    self.visible_candidate_rows(screen.height),
+                    self.candidate_row_start(panel.candidates.y),
+                    panel.candidates.height,
                 );
             }
             Event::Resize(width, height) => {
@@ -602,11 +604,16 @@ impl FilePicker {
         self.preview.set_picker_rows(nav, self.panel_rows(height));
     }
 
-    pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
-        let ScreenSize { width, height } = screen;
-        let rows = self.visible_candidate_rows(height);
-        let panel = PanelRows::for_frame(height, self.panel_rows(height));
-        let scope = self.scope_label(width);
+    pub(super) fn draw(
+        &self,
+        canvas: &mut Canvas,
+        screen: ScreenSize,
+        layout: FrameLayout,
+    ) -> io::Result<()> {
+        let panel = layout.panel;
+        let width = panel.candidates.width;
+        let rows = panel.candidates.height;
+        let scope = self.scope_label(screen.width);
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m {}",
             selection_counter(
@@ -620,8 +627,15 @@ impl FilePicker {
             ),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
         );
-        draw_prompt(canvas, panel.prompt, &prompt, width);
-        let candidates_start = self.candidate_row_start(panel.results);
+        draw_prompt(
+            &mut canvas.region(panel.prompt),
+            0,
+            &prompt,
+            panel.prompt.width,
+        );
+        let mut candidates = canvas.region(panel.candidates);
+        let canvas = &mut candidates;
+        let candidates_start = self.candidate_row_start(0);
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = Orderless::new(&self.query);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
@@ -881,6 +895,19 @@ fn normalize_lexically(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    fn test_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
+        use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
+
+        FrameLayout::single(
+            screen,
+            PanelRequest {
+                active: true,
+                rows: ResponsivePolicy::candidate_rows(screen.height, CandidateCapacity::HalfFrame),
+            },
+            1,
+        )
+    }
+
     use super::{color_directory_segments, Action, FilePicker, SearchSelection, SessionData};
     use crate::tui::message_log::MessageLog;
     use crate::tui::{
@@ -908,6 +935,51 @@ mod tests {
     }
 
     #[test]
+    fn panel_draw_and_mouse_use_their_explicit_layouts() {
+        use crate::tui::{search_ui, window::CandidateCapacity};
+        let root = std::env::temp_dir().join(format!("ov-c305-panel-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let paths: Vec<_> = (0..32)
+            .map(|i| {
+                let path = root.join(format!("item{i:02}.org"));
+                std::fs::write(&path, "* Item\n").unwrap();
+                path
+            })
+            .collect();
+        let mut picker = FilePicker::marked_buffers(&paths[0], &paths, test_origin());
+        let app = App::new("* Heading\n", &paths[0], 54, 30);
+        let mut nav = Navigation::new(app, None, false, paths[0].clone());
+        let messages = MessageLog::default();
+        let matches = picker.matches.clone();
+        search_ui::check_presented_panel_mouse(
+            CandidateCapacity::HalfFrame,
+            |event, screen, layout, empty| {
+                picker.selected = 0;
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.handle(
+                    event,
+                    None,
+                    &mut nav,
+                    &SessionData::with_log(&messages),
+                    screen,
+                    layout,
+                );
+                picker.selected
+            },
+        );
+        search_ui::check_resolved_panel_draw(
+            CandidateCapacity::HalfFrame,
+            |canvas, screen, layout, empty| {
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.draw(canvas, screen, layout).unwrap();
+            },
+        );
+        drop(picker);
+        drop(nav);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn handle_cancels_to_the_origin_or_quits_the_launcher() {
         let dir = std::env::temp_dir().join(format!("ov-picker-handle-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
@@ -926,14 +998,21 @@ mod tests {
         let app = App::new("* Origin\n", &file, 80, 24);
         let mut nav = Navigation::new(app, None, false, file.clone());
         let mut picker = FilePicker::from_directory(&dir, test_origin());
-        let action = picker.handle(esc.clone(), None, &mut nav, &session, screen);
+        let action = picker.handle(
+            esc.clone(),
+            None,
+            &mut nav,
+            &session,
+            screen,
+            test_layout(screen),
+        );
         assert_eq!(action, Action::Closed);
         // In the directory launcher's buffer, cancelling quits.
         let launcher = dir.join(crate::mode::LAUNCHER_NAME);
         let app = App::new("", &launcher, 80, 24);
         let mut nav = Navigation::new(app, None, false, launcher);
         let mut picker = FilePicker::from_directory(&dir, test_origin());
-        let action = picker.handle(esc, None, &mut nav, &session, screen);
+        let action = picker.handle(esc, None, &mut nav, &session, screen, test_layout(screen));
         assert_eq!(action, Action::Quit);
         fs::remove_dir_all(dir).unwrap();
     }
@@ -985,6 +1064,7 @@ mod tests {
                 nav,
                 &SessionData::with_log(&messages),
                 screen,
+                test_layout(screen),
             );
             assert_eq!(action, Action::Keep);
         };
@@ -1607,6 +1687,7 @@ mod tests {
                     width: 80,
                     height: 20,
                 },
+                app.frame_layout(),
             )
             .unwrap();
         let prompt = strip_ansi(&frame.row_ansi(panel.prompt));
@@ -1637,6 +1718,7 @@ mod tests {
                     width: 80,
                     height: 20,
                 },
+                app.frame_layout(),
             )
             .unwrap();
         let result = frame.row_ansi(panel.results);
@@ -1915,7 +1997,7 @@ mod tests {
             picker.preview.wait_loaded();
             let event = input(&picker, screen.height);
             assert_eq!(
-                picker.handle(event, None, &mut nav, &session, screen),
+                picker.handle(event, None, &mut nav, &session, screen, test_layout(screen)),
                 Action::Keep
             );
         }

@@ -56,10 +56,15 @@ buffer switching, the overlay, or how a file picks its mode.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview
   origins and local candidate formatting remain in the picker.
-  Every picker's panel (prompt and results) is placed by the frame, with
-  =search_ui::PanelRows::for_frame= over =window::FrameLayout=, never from
-  the view it previews. Built-in searches paint into the layout's prompt and
-  candidate rectangles. Menu matching and preview do not own placement;
+  File, mark, theme and command-palette panels draw into the current resolved
+  =FrameLayout= prompt/candidate regions. Their Mouse handlers consume the
+  last successfully presented layout, translated to frame-surface coordinates
+  by =FrameLayout::frame_panel=; newly requested screen dimensions cannot move
+  their hit rows before presentation. Key/resize capacities remain current,
+  and query, selection and preview retain their existing owners. The legacy
+  =PanelRows::for_frame= helper is test-only. Built-in searches paint into the
+  layout's prompt and candidate rectangles; their native hit adapters and mark
+  body-wheel fallback remain pending, while C105 owns the concrete xref seam. Menu matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
 - =src/tui/document_view/search.rs=: the existing document search, reveal and

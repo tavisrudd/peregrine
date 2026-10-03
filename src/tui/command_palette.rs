@@ -5,12 +5,12 @@ use super::help::keys_of;
 use super::keymap::{CommandName, Keymap, NameDisplay, Namespace};
 use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
+use super::window::FrameLayout;
 use super::{
     canvas::Canvas,
     search_prompt,
     search_ui::{draw_prompt, draw_result},
-    selection_counter, App, Orderless, PanelRows, ScreenSize, SourceView, ViewCommand,
-    SEARCH_PROMPT_STYLE,
+    selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
 use crate::mode::MajorMode;
@@ -177,6 +177,7 @@ impl CommandPalette {
         app: &mut App,
         source_view: &mut Option<SourceView>,
         screen_height: usize,
+        presented_layout: FrameLayout,
     ) -> Action {
         let mut changed = false;
         match input {
@@ -207,12 +208,12 @@ impl CommandPalette {
                 }
             }
             Event::Mouse(mouse) => {
-                let panel = PanelRows::for_frame(screen_height, self.rows(screen_height));
+                let panel = presented_layout.frame_panel();
                 changed = self.mouse(
                     mouse.kind,
                     mouse.row as usize,
-                    panel.results,
-                    self.rows(screen_height),
+                    panel.candidates.y,
+                    panel.candidates.height,
                 );
             }
             Event::Resize(width, height) => {
@@ -231,16 +232,28 @@ impl CommandPalette {
         Action::Keep
     }
 
-    pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) -> io::Result<()> {
-        let ScreenSize { width, height } = screen;
-        let rows = self.rows(height);
-        let panel = PanelRows::for_frame(height, rows);
+    pub(super) fn draw(
+        &self,
+        canvas: &mut Canvas,
+        screen: ScreenSize,
+        layout: FrameLayout,
+    ) -> io::Result<()> {
+        let panel = layout.panel;
+        let width = panel.candidates.width;
+        let rows = panel.candidates.height;
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.entries.len()),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(canvas, panel.prompt, &prompt, width);
+        draw_prompt(
+            &mut canvas.region(panel.prompt),
+            0,
+            &prompt,
+            panel.prompt.width,
+        );
+        let mut candidates = canvas.region(panel.candidates);
+        let canvas = &mut candidates;
         let first = super::first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = Orderless::new(&self.query);
         let keys = self
@@ -257,7 +270,7 @@ impl CommandPalette {
             .unwrap_or(0);
         for (display_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             let entry = &self.entries[index];
-            let label = if width < 56 {
+            let label = if screen.width < 56 {
                 format!(
                     "{SEARCH_PROMPT_STYLE}{:<keys$}\x1b[0m  {}",
                     entry.binding, entry.name
@@ -273,7 +286,7 @@ impl CommandPalette {
             };
             draw_result(
                 canvas,
-                panel.results + display_row,
+                display_row,
                 &label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
@@ -281,14 +294,7 @@ impl CommandPalette {
             );
         }
         for row in self.matches.len().saturating_sub(first).min(rows)..rows {
-            draw_result(
-                canvas,
-                panel.results + row,
-                "",
-                width.saturating_sub(1),
-                false,
-                &[],
-            );
+            draw_result(canvas, row, "", width.saturating_sub(1), false, &[]);
         }
         Ok(())
     }
@@ -296,6 +302,22 @@ impl CommandPalette {
 
 #[cfg(test)]
 mod tests {
+    fn test_layout(height: usize) -> crate::tui::window::FrameLayout {
+        use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
+        let screen = crate::tui::ScreenSize { width: 100, height };
+        FrameLayout::single(
+            screen,
+            PanelRequest {
+                active: true,
+                rows: ResponsivePolicy::candidate_rows(
+                    screen.height,
+                    CandidateCapacity::Maximum(12),
+                ),
+            },
+            1,
+        )
+    }
+
     use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::tui::keymap::{CommandName, Keymap, NameDisplay, Namespace};
@@ -309,6 +331,31 @@ mod tests {
 
     fn palette_for(mode: &'static crate::mode::MajorMode) -> CommandPalette {
         CommandPalette::new(&Keymap::document_defaults(), mode)
+    }
+
+    #[test]
+    fn panel_draw_and_mouse_use_their_explicit_layouts() {
+        use crate::tui::{search_ui, window::CandidateCapacity};
+        let mut picker = palette_for(&ORG_MODE);
+        let mut app = App::new("* Heading\n", Path::new("panel.org"), 54, 30);
+        let mut view = None;
+        let matches = picker.matches.clone();
+        search_ui::check_presented_panel_mouse(
+            CandidateCapacity::Maximum(12),
+            |event, screen, layout, empty| {
+                picker.selected = 0;
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.handle(event, &mut app, &mut view, screen.height, layout);
+                picker.selected
+            },
+        );
+        search_ui::check_resolved_panel_draw(
+            CandidateCapacity::Maximum(12),
+            |canvas, screen, layout, empty| {
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.draw(canvas, screen, layout).unwrap();
+            },
+        );
     }
 
     #[test]
@@ -346,9 +393,15 @@ mod tests {
                 assert_eq!(app.tree_focused(), focused);
                 assert_eq!(app.frame_layout().companion.is_some(), width == 100);
                 assert_eq!(app.frame_layout().tree, focused && width == 54);
-                palette.handle(key(KeyCode::Char('q')), &mut app, &mut view, 30);
+                palette.handle(
+                    key(KeyCode::Char('q')),
+                    &mut app,
+                    &mut view,
+                    30,
+                    test_layout(30),
+                );
                 assert_eq!(app.tree_focused(), focused);
-                palette.handle(key(KeyCode::Esc), &mut app, &mut view, 30);
+                palette.handle(key(KeyCode::Esc), &mut app, &mut view, 30, test_layout(30));
                 assert!(app.companion().unwrap().shown);
                 assert_eq!(app.tree_focused(), focused);
             }
@@ -363,13 +416,25 @@ mod tests {
         palette.adjust_viewport(&mut app, &mut view, 24);
         for ch in "&log".chars() {
             assert_eq!(
-                palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24),
+                palette.handle(
+                    key(KeyCode::Char(ch)),
+                    &mut app,
+                    &mut view,
+                    24,
+                    test_layout(24)
+                ),
                 Action::Keep
             );
         }
         assert_eq!(palette.query, "&log");
         assert_eq!(
-            palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            palette.handle(
+                key(KeyCode::Enter),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
             Action::Run(ViewCommand::ShowLog)
         );
         assert_eq!(app.picker_rows, None);
@@ -377,7 +442,7 @@ mod tests {
         palette.adjust_viewport(&mut app, &mut view, 24);
         assert!(app.picker_rows.is_some());
         assert_eq!(
-            palette.handle(key(KeyCode::Esc), &mut app, &mut view, 24),
+            palette.handle(key(KeyCode::Esc), &mut app, &mut view, 24, test_layout(24)),
             Action::Cancel
         );
         assert_eq!(app.picker_rows, None);
@@ -391,11 +456,29 @@ mod tests {
         palette.adjust_viewport(&mut app, &mut view, 24);
         let half = crate::tui::half_page(palette.rows(24));
         assert!(half > 1 && palette.match_count() > 3 * half);
-        palette.handle(key(KeyCode::PageDown), &mut app, &mut view, 24);
+        palette.handle(
+            key(KeyCode::PageDown),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert_eq!(palette.selected, half);
-        palette.handle(key(KeyCode::PageDown), &mut app, &mut view, 24);
+        palette.handle(
+            key(KeyCode::PageDown),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert_eq!(palette.selected, 2 * half);
-        palette.handle(key(KeyCode::PageUp), &mut app, &mut view, 24);
+        palette.handle(
+            key(KeyCode::PageUp),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert_eq!(palette.selected, half);
     }
 
@@ -551,11 +634,23 @@ mod tests {
         let mut view = None;
         let mut palette = palette_for(&ORG_MODE);
         for ch in "describe-bind".chars() {
-            palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+            palette.handle(
+                key(KeyCode::Char(ch)),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24),
+            );
         }
         assert_eq!(palette.match_count(), 1);
         assert_eq!(
-            palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            palette.handle(
+                key(KeyCode::Enter),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
             Action::Run(ViewCommand::Help)
         );
         assert_eq!(
@@ -581,11 +676,23 @@ mod tests {
             ] {
                 let mut palette = palette_for(mode);
                 for ch in query.chars() {
-                    palette.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+                    palette.handle(
+                        key(KeyCode::Char(ch)),
+                        &mut app,
+                        &mut view,
+                        24,
+                        test_layout(24),
+                    );
                 }
                 assert_eq!(palette.match_count(), 1, "{name}: {query}");
                 assert_eq!(
-                    palette.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+                    palette.handle(
+                        key(KeyCode::Enter),
+                        &mut app,
+                        &mut view,
+                        24,
+                        test_layout(24)
+                    ),
                     Action::Run(command),
                     "{name}: {query}"
                 );

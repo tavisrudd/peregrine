@@ -5978,7 +5978,7 @@ fn run_core(
                     } else {
                         nav.app.draw_in(&mut frame, layout)?;
                     }
-                    overlay.draw(&mut frame, screen)?;
+                    overlay.draw(&mut frame, screen, layout)?;
                 }
                 let position_visible = position_notice
                     .as_ref()
@@ -7186,7 +7186,13 @@ fn run_core(
             }
         }
         if let Some(mut palette) = overlay.take_command_palette() {
-            match palette.handle(input, &mut nav.app, &mut nav.source_view, screen.height) {
+            match palette.handle(
+                input,
+                &mut nav.app,
+                &mut nav.source_view,
+                screen.height,
+                mouse_layout,
+            ) {
                 PaletteAction::Keep => overlay = Overlay::CommandPalette(palette),
                 PaletteAction::Cancel => {}
                 PaletteAction::Run(command @ (ViewCommand::ShowLog | ViewCommand::Help)) => {
@@ -7259,7 +7265,13 @@ fn run_core(
             continue;
         }
         if let Some(mut picker) = overlay.take_theme_picker() {
-            match picker.handle(input, &mut nav.app, &mut nav.source_view, screen.height) {
+            match picker.handle(
+                input,
+                &mut nav.app,
+                &mut nav.source_view,
+                screen.height,
+                mouse_layout,
+            ) {
                 ThemeAction::Keep => overlay = Overlay::ThemePicker(picker),
                 ThemeAction::Cancel => {}
                 ThemeAction::Accept(stack) => match faces::save_stack(&stack) {
@@ -7279,7 +7291,14 @@ fn run_core(
         }
         if let Some(mut picker) = overlay.take_file_picker() {
             let session = session_data(&messages, &keymap, nav.major_mode());
-            match picker.handle(input, picker_command, &mut nav, &session, screen) {
+            match picker.handle(
+                input,
+                picker_command,
+                &mut nav,
+                &session,
+                screen,
+                mouse_layout,
+            ) {
                 FilePickerAction::Keep => overlay = Overlay::FilePicker(picker),
                 FilePickerAction::Closed => {}
                 FilePickerAction::Quit => return Ok(()),
@@ -7293,7 +7312,7 @@ fn run_core(
             continue;
         }
         if let Some(picker) = overlay.take_mark_picker() {
-            match picker.handle(input, &mut nav, screen) {
+            match picker.handle(input, &mut nav, screen, mouse_layout) {
                 MarkPickerAction::Keep(picker) => overlay = Overlay::MarkPicker(picker),
                 MarkPickerAction::Closed => {}
                 MarkPickerAction::Accepted(visit) => {
@@ -16491,6 +16510,17 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     width: 80,
                     height: 24,
                 },
+                super::window::FrameLayout::single(
+                    super::ScreenSize {
+                        width: 80,
+                        height: 24,
+                    },
+                    super::window::PanelRequest {
+                        active: true,
+                        rows: picker.rows(24),
+                    },
+                    1,
+                ),
             )
             .unwrap();
         let screen = super::strip_ansi(&drawn.ansi());

@@ -22,6 +22,7 @@ pub(in crate::tui) struct PanelSpace {
 }
 
 impl PanelSpace {
+    #[cfg(test)]
     pub(in crate::tui) fn exact(active: bool, rows: usize) -> Self {
         Self {
             active,

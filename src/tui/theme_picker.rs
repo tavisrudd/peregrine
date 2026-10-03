@@ -15,9 +15,10 @@ use super::faces::{self, FacesFile, ThemeStack};
 use super::keymap::NameDisplay;
 use super::orderless::Candidate;
 use super::search_ui::{self, draw_blank_results, draw_prompt, draw_result, SearchSelection};
+use super::window::FrameLayout;
 use super::{
     canvas::Canvas, first_visible_match, search_prompt, selection_counter, source_view, App,
-    Orderless, PanelRows, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
@@ -304,6 +305,7 @@ impl ThemePicker {
         app: &mut App,
         source_view: &mut Option<SourceView>,
         screen_height: usize,
+        presented_layout: FrameLayout,
     ) -> Action {
         let mut changed = false;
         match input {
@@ -336,9 +338,13 @@ impl ThemePicker {
                 }
             }
             Event::Mouse(mouse) => {
-                let rows = self.rows(screen_height);
-                let panel = PanelRows::for_frame(screen_height, rows);
-                changed = self.mouse(mouse.kind, mouse.row as usize, panel.results, rows);
+                let panel = presented_layout.frame_panel();
+                changed = self.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.candidates.y,
+                    panel.candidates.height,
+                );
             }
             Event::Resize(width, height) => {
                 if let Some(view) = source_view {
@@ -357,17 +363,24 @@ impl ThemePicker {
         Action::Keep
     }
 
-    pub(super) fn draw(&self, canvas: &mut Canvas, screen: ScreenSize) {
-        let ScreenSize { width, height } = screen;
-        let rows = self.rows(height);
-        let panel = PanelRows::for_frame(height, rows);
+    pub(super) fn draw(&self, canvas: &mut Canvas, _screen: ScreenSize, layout: FrameLayout) {
+        let panel = layout.panel;
+        let width = panel.candidates.width;
+        let rows = panel.candidates.height;
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  {}:\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.entries.len()),
             self.purpose.name(),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(canvas, panel.prompt, &prompt, width);
+        draw_prompt(
+            &mut canvas.region(panel.prompt),
+            0,
+            &prompt,
+            panel.prompt.width,
+        );
+        let mut candidates = canvas.region(panel.candidates);
+        let canvas = &mut candidates;
         let first = first_visible_match(self.matches.len(), self.selected, rows);
         let matcher = Orderless::new(&self.query);
         let label_width = self
@@ -387,7 +400,7 @@ impl ThemePicker {
             );
             draw_result(
                 canvas,
-                panel.results + display_row,
+                display_row,
                 &label,
                 width.saturating_sub(1),
                 first + display_row == self.selected,
@@ -397,7 +410,7 @@ impl ThemePicker {
         let drawn = self.matches.len().saturating_sub(first).min(rows);
         draw_blank_results(
             canvas,
-            panel.results,
+            0,
             drawn,
             rows,
             width.saturating_sub(1),
@@ -408,6 +421,22 @@ impl ThemePicker {
 
 #[cfg(test)]
 mod tests {
+    fn test_layout(height: usize) -> crate::tui::window::FrameLayout {
+        use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
+        let screen = crate::tui::ScreenSize { width: 100, height };
+        FrameLayout::single(
+            screen,
+            PanelRequest {
+                active: true,
+                rows: ResponsivePolicy::candidate_rows(
+                    screen.height,
+                    CandidateCapacity::Maximum(12),
+                ),
+            },
+            1,
+        )
+    }
+
     use super::{Action, Purpose, ThemePicker};
     use crate::tui::faces::{self, FacesFile, ThemeStack};
     use crate::tui::App;
@@ -461,6 +490,41 @@ org-level-1 = { italic = true }
     }
 
     #[test]
+    fn panel_draw_and_mouse_use_their_explicit_layouts() {
+        use crate::tui::{search_ui, window::CandidateCapacity};
+        let text: String = (0..32)
+            .map(|i| format!("[themes.t{i:02}]\norg-level-1 = {{ fg = \"#ff0000\" }}\n"))
+            .collect();
+        let (file, problems) = faces::parse_faces_file(&text);
+        assert!(problems.is_empty(), "{problems:?}");
+        let mut picker = ThemePicker::open(
+            Purpose::Load,
+            Box::leak(Box::new(file)),
+            ThemeStack::default(),
+        )
+        .unwrap();
+        let mut app = app();
+        let mut view = None;
+        let matches = picker.matches.clone();
+        search_ui::check_presented_panel_mouse(
+            CandidateCapacity::Maximum(12),
+            |event, screen, layout, empty| {
+                picker.selected = 0;
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.handle(event, &mut app, &mut view, screen.height, layout);
+                picker.selected
+            },
+        );
+        search_ui::check_resolved_panel_draw(
+            CandidateCapacity::Maximum(12),
+            |canvas, screen, layout, empty| {
+                picker.matches = if empty { Vec::new() } else { matches.clone() };
+                picker.draw(canvas, screen, layout);
+            },
+        );
+    }
+
+    #[test]
     fn notes_match_only_with_an_ampersand() {
         let file = file();
         let mut picker = ThemePicker::open(Purpose::Load, file, stack(None, &[])).unwrap();
@@ -505,8 +569,8 @@ org-level-1 = { italic = true }
         assert_eq!(labels, ["default", "big-tags", "cool", "warm"]);
 
         // Down to cool: the shown document restyles on the next frame.
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
         assert_eq!(faces::stack(), stack(Some("cool"), &[]));
         assert_eq!(heading_fg(), Some([0, 0, 255]));
         assert_eq!(syntax_theme(), Some("Nord"));
@@ -521,7 +585,7 @@ org-level-1 = { italic = true }
         // The file's own faces stay on top of every base.
         assert_eq!(faces::LINK.fg, Some([1, 1, 1]));
 
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
         assert_eq!(heading_fg(), Some([255, 0, 0]));
         assert_eq!(
             syntax_theme(),
@@ -531,7 +595,7 @@ org-level-1 = { italic = true }
 
         // Esc restores exactly: the same table and generation as before.
         assert_eq!(
-            picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24),
+            picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24, test_layout(24)),
             Action::Cancel
         );
         assert_eq!(faces::generation(), before);
@@ -553,11 +617,11 @@ org-level-1 = { italic = true }
         let mut view = None;
         let mut picker = ThemePicker::open(Purpose::Load, file, origin.clone()).unwrap();
         assert_eq!(picker.selected, 3, "the current base is selected");
-        picker.handle(key(KeyCode::Up), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Up), &mut app, &mut view, 24, test_layout(24));
         assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
         let ctrl_g = Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert_eq!(
-            picker.handle(ctrl_g, &mut app, &mut view, 24),
+            picker.handle(ctrl_g, &mut app, &mut view, 24, test_layout(24)),
             Action::Cancel
         );
         assert_eq!(faces::generation(), before);
@@ -565,26 +629,50 @@ org-level-1 = { italic = true }
         // Typing narrows; the first match previews; RET keeps it.
         let mut picker = ThemePicker::open(Purpose::Load, file, origin).unwrap();
         for ch in "defa".chars() {
-            picker.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+            picker.handle(
+                key(KeyCode::Char(ch)),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24),
+            );
         }
         assert_eq!(faces::stack(), stack(None, &["big-tags"]));
         // The overlay stays on the new base.
         assert!(faces::ORG_LEVEL_1.attrs & ov_render::Face::ITALIC != 0);
         assert_eq!(
-            picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            picker.handle(
+                key(KeyCode::Enter),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
             Action::Accept(stack(None, &["big-tags"]))
         );
         assert_eq!(faces::stack(), stack(None, &["big-tags"]));
 
         // A query that matches nothing shows the opening stack; RET waits.
         let mut picker = ThemePicker::open(Purpose::Load, file, stack(None, &[])).unwrap();
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
         for ch in "zzz".chars() {
-            picker.handle(key(KeyCode::Char(ch)), &mut app, &mut view, 24);
+            picker.handle(
+                key(KeyCode::Char(ch)),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24),
+            );
         }
         assert_eq!(faces::stack(), stack(None, &[]));
         assert_eq!(
-            picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24),
+            picker.handle(
+                key(KeyCode::Enter),
+                &mut app,
+                &mut view,
+                24,
+                test_layout(24)
+            ),
             Action::Keep
         );
     }
@@ -645,7 +733,7 @@ org-level-1 = { italic = true }
 
         // Esc hides them again, with the rows of before.
         assert_eq!(
-            picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24),
+            picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24, test_layout(24)),
             Action::Cancel
         );
         assert!(app.restyle());
@@ -673,8 +761,13 @@ org-level-1 = { italic = true }
         assert_eq!(faces::ORG_TAG.fg, Some([0, 255, 0]));
         // An overlay without a syntax theme keeps the base's.
         assert_eq!(syntax_theme(), Some("Nord"));
-        let Action::Accept(chosen) = picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24)
-        else {
+        let Action::Accept(chosen) = picker.handle(
+            key(KeyCode::Enter),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        ) else {
             panic!("RET accepts");
         };
         assert_eq!(chosen, stack(Some("cool"), &["big-tags"]));
@@ -682,7 +775,13 @@ org-level-1 = { italic = true }
         // A second overlay goes on top and wins where both set a face.
         let mut picker = ThemePicker::open(Purpose::Enable, file, faces::stack()).unwrap();
         assert_eq!(picker.entries.len(), 1);
-        picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24);
+        picker.handle(
+            key(KeyCode::Enter),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags", "warm"]));
         assert_eq!(heading_fg(), Some([255, 0, 0]));
         assert!(faces::ORG_LEVEL_1.attrs & ov_render::Face::ITALIC != 0);
@@ -700,14 +799,20 @@ org-level-1 = { italic = true }
             .collect();
         assert_eq!(labels, ["warm", "big-tags"]);
         assert_eq!(heading_fg(), Some([0, 0, 255]));
-        picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24);
+        picker.handle(
+            key(KeyCode::Enter),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
 
         // Loading a base keeps the overlays above it.
         let mut picker = ThemePicker::open(Purpose::Load, file, faces::stack()).unwrap();
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
         assert_eq!(faces::stack(), stack(Some("warm"), &["big-tags"]));
-        picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Esc), &mut app, &mut view, 24, test_layout(24));
         assert_eq!(faces::stack(), stack(Some("cool"), &["big-tags"]));
 
         let empty: &'static FacesFile = Box::leak(Box::default());
@@ -786,8 +891,14 @@ org-level-1 = { italic = true }
         let mut picker = ThemePicker::open(Purpose::Load, file, stack(None, &[])).unwrap();
         let mut app = app();
         let mut view = None;
-        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24);
-        picker.handle(key(KeyCode::Enter), &mut app, &mut view, 24);
+        picker.handle(key(KeyCode::Down), &mut app, &mut view, 24, test_layout(24));
+        picker.handle(
+            key(KeyCode::Enter),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
         assert!(app.restyle());
         // With the stack chosen, reading faces allocates nothing and a
         // frame's restyle check is one comparison.
