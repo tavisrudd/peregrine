@@ -115,12 +115,22 @@ fn run_scroll(
     let mut frame = super::super::Canvas::default();
     let mut painted = Vec::with_capacity(16 * 1024);
     let mut presenter = super::super::ScreenPresenter::default();
+    let mut presented_layout: Option<FrameLayout> = None;
     // Slowest frame: total, step, and its handle, poll and draw parts (µs).
     let mut worst = (0, 0, 0, 0, 0);
     for step in 0..steps {
         let down = !sweep || matches!(step / (steps / 4).max(1), 0 | 3);
         let started = Instant::now();
-        view.handle(input.event(down));
+        let event = input.event(down);
+        let geometry = match event {
+            Event::Mouse(mouse) => presented_layout.and_then(|layout| {
+                layout
+                    .route_mouse(mouse)
+                    .map(|routed| (layout, routed.target))
+            }),
+            _ => None,
+        };
+        view.handle_in(event, geometry);
         let handled = Instant::now();
         view.poll();
         let polled = Instant::now();
@@ -135,6 +145,7 @@ fn run_scroll(
             .present(&mut painted, &mut frame)
             .expect("paint source frame");
         emitted_bytes += painted.len();
+        presented_layout = Some(view.frame_layout());
         let total = started.elapsed().as_micros();
         if total > worst.0 {
             worst = (

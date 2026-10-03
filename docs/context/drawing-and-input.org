@@ -149,8 +149,16 @@ labels once. Extra loads never select a window or move point.
   absolute panel rectangles. Their Mouse handlers receive the last successfully
   presented snapshot and use =FrameLayout::frame_panel= to subtract the frame
   surface origin, without another stored rectangle or routing pass. Native
-  document/source hits, mark body-wheel fallback and C105 xref remain separate
-  migration gates; this does not snapshot mutable candidate data (C255).
+  document/source panels likewise consume supplied draw budgets and presented
+  candidate bounds, with explicit Frame-target eligibility. The loop bypasses
+  document body-link/header/viewport-preview interception for presented panel
+  input, even after search closes. Clicks cannot become body hits; ordinary
+  closed-state wheel behavior remains. Mark's native fallback consumes the
+  same target/allocation, without granting external rows native selection.
+  =mouse_body= exposes clipped addressed Window bounds only for existing
+  bounded fallback; it is not a universal wheel restriction. Broader native
+  body/header/tree/preview/link geometry and C105 xref remain separate gates;
+  mutable candidate data and paint-cache generations are not snapshotted (C255).
   =FrameLayout::route_mouse= clips mouse events to the surface and returns
   an explicit window or frame target with local coordinates. The loop routes
   queued input after startup waits through the last successfully presented

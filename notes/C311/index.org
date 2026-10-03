@@ -149,6 +149,38 @@ captured frames until deterministic barriers establish settled runtime state.
 Trace command dispatch, pending stage/input queues and later adoption before
 assigning a cause. The candidate's absence of this failure is not a fix.
 
+** Responsive control captured divergence
+:PROPERTIES:
+:ID: org:01a10020-eca9-74bd-b26b-bc0a781380e4
+:ADDED: [2026-10-02 Fri 21:58]
+:END:
+
+The native-panel comparison for [[file:../C305/index.org][responsive policy]] preserves a new
+100×30 desktop observation on the unchanged retained =afa684225b37= control.
+Its last captured frame, frame 37 of 38, has Build and test state current on
+row 5, echo =72/2243= and nested findings visible. Body row 1 contains the raw
+TODO directive; the observer's sequential comparator reports the remediation
+paragraph there. The other document cases have no reported finding or unknown
+row. This is a substantive presented-state discrepancy within this card's
+staged-burst scope. Its cause and relationship to earlier phone observations
+remain unproved.
+
+The immutable summary is
+=~/.cache/org-view/c305-native-evidence/first-control-frame-finding.json=,
+SHA-256 =41c0eda3c652d0d6db303d64284e1b1382bbeccc881be61cd58e998d81e3366e=.
+It records the original control log, exit receipt, burst raw stream and frame
+dump with their hashes. The executable is =org-view-afa684225b37=, SHA-256
+=095a9e2f6a77200ea123d8b90f25d9a0c8cdddd056554a8e757b5d9d6b7eb5ca=.
+Independent review verified the artifacts and classified the observation
+before allowing only the remaining comparison cases to proceed. The completed
+control document group was not replayed or replaced.
+
+The observer preserves the burst stream and comparator's first differing row,
+but not the complete sequential stream or key/read timestamps. Its quiet or
+deadline drain does not establish internal stage completion or record the
+actual stopping condition. These are last captured frames, not proof of final
+domain state, a candidate regression or a repaired runtime.
+
 ** Input extraction captured divergence
 :PROPERTIES:
 :ID: org:01a0ff22-58f6-7207-95fb-63cb9c9bb0ed

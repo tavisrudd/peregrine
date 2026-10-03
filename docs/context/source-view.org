@@ -32,7 +32,10 @@ or to source highlighting. The scroll harness that measures it is in
   With a four-row source frame, the zero-body policy allocates their prompt at
   row two, above echo at row three; the former one-body reconstruction put the
   prompt on the echo row. Document minimum-body one is unchanged. Native source
-  picker hit adaptation remains a separate pending C305 consumer.
+  picker draw budgets use the supplied candidate rectangle; native Mouse
+  selection receives the last presented layout and explicit target through
+  =SourceView::handle_in=. Imenu keeps its inactive zero-row prompt, while
+  Isearch retains an active prompt at zero capacity.
 - A source window draws its header, body and modeline into =WindowRects=
   from the frame layout. Syntax painting, current-line highlighting and the
   tree use =RowCanvas=, so effects are clipped with the text. The viewport
@@ -41,6 +44,16 @@ or to source highlighting. The scroll harness that measures it is in
   shared frame routing. Visible body link hits and hover spans are stored in
   window coordinates, so drawing and hit testing do not depend on the
   terminal origin; search-result link hits use frame-panel coordinates.
+- Native panel Frame input bypasses header/body-link interception, including
+  after current search state closes. Closed state ignores clicks but preserves
+  ordinary unbounded wheel scrolling. Isearch hover/link activation is eligible
+  only inside the presented candidate region; clipped candidate rows/columns
+  cannot create link hits outside the painted candidate region. The existing bounded native-picker wheel
+  fallback uses =FrameLayout::mouse_body= for the addressed Window target;
+  Frame prompt/echo misses cannot become body fallback through row coincidence.
+  Ordinary source and tree wheels retain their separate unbounded behavior.
+  Body/header/tree/preview/link geometry and paint-cache generation ownership
+  remain separate C305/C255/C256 work; this is not a data snapshot.
 - The mode's =RowProjection= capability chooses literal wrapping or clipping.
   Wrapped rows reserve the last body column for a backslash when continued;
   the final row uses the complete width. The shared =LiteralLine= projector

@@ -242,6 +242,172 @@ purpose thresholds rather than deriving all choices from one breakpoint.
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
 
+The native panel atom is assigned to the sole writer on branch
+=c305-responsive= in =/home/tavis/.cache/org-view/worktrees/c305-responsive=,
+at clean baseline =afa684225b375495672ba7925a63704ac58016b6=. Before edits,
+=RUSTUP_TOOLCHAIN=1.93.1 CARGO_BUILD_JOBS=6 scripts/retain-bin.sh --tests=
+retained clean release =org-view-afa684225b37= (SHA256
+=095a9e2f6a77200ea123d8b90f25d9a0c8cdddd056554a8e757b5d9d6b7eb5ca=)
+and tests =org-view-tests-afa684225b37= (SHA256
+=d715548720b553b980a8a4f4434caaefca390328ba15d07d1e7c15aa2a798fd8=).
+The completed retention log is =~/.cache/org-view/c305-native-control-retain.log=.
+
+This atom gives native document and source panels their supplied draw budget
+and last-presented mouse allocation. Explicit frame/window targets prevent
+panel clicks from reaching body links, headers or document preview interception,
+even if the current search has closed. Source Isearch candidate links remain
+supported inside the presented candidate allocation. Ordinary source/document,
+preview and tree wheel policies remain distinct; only the existing bounded
+source picker fallback consumes an addressed presented body rectangle.
+
+Allowed runtime paths are =src/tui.rs=, =src/tui/window.rs=,
+=src/tui/source_view.rs=, =src/tui/document_view/paint.rs= and
+=src/tui/mark_picker.rs=. =src/tui/visibility_dispatch.rs= only adapts synthetic
+key arguments; =src/tui/navigation.rs=, =src/tui/alloc_regression.rs=,
+=src/tui/source_view/scroll_harness.rs= and =src/tui/search_ui.rs= only adapt
+existing test or measurement callers where required. Routed contexts, this
+card, its inventory and the C299 migration status accompany the source.
+The gate requires independent source review, stale/closed/zero/shifted target
+and source candidate-link regressions, Imenu heights four through six,
+pinned full checks and retained paired runtime/UI evidence. All tasks stay
+open. Broader body/header/link geometry, C105 concrete xref, C255 data-snapshot
+ownership, semantic chrome and C306 domain ownership remain outside this atom.
+
+Production native input uses =SourceView::handle_in= and =App::mouse_in= with
+explicit presented geometry; the old convenience entries are test-only. Mark
+fallback uses the same target without letting external menu rows select hidden
+native matches. This is an intended eligibility correction in rare coexistence,
+not universal output parity or a new data owner. Active native misses remain
+bounded; when search closes, clicks stay protected but ordinary wheel scrolling
+continues. Tree and preview wheel policy remains unchanged.
+
+Focused regressions pass in =~/.cache/org-view/c305-native-targeted-test-v8.log=.
+Earlier logs retain a missed Mouse argument, test namespace/field mistakes and
+a private request-field mistake. The initial no-present allocation test measured
+pending syntax demand; its warm variant now waits for actual styled rows.
+A subsequent full-cache wait was invalid for this fixture's viewport worker and
+is preserved in =c305-native-targeted-test-v4.log=; no cache policy was changed.
+The cold ignored scroll harness starts with no presented snapshot and keeps its
+original timed cold step; no initial draw/present warms the candidate.
+Independent source/context review admits the bounded implementation. Pinned
+Rust 1.93.1 fmt, workspace tests and warnings-denied all-target clippy pass on
+the final test bytes; logs are =c305-native-frozen-workspace-test.log= and
+=c305-native-frozen-clippy.log= under =~/.cache/org-view/=. Earlier passing
+workspace/clippy iterations preceded the active tree-search regression extension
+and remain separate retained logs. The exact changed Rust identities are in
+=c305-native-frozen-source-hashes.json= in the same cache. Candidate retention
+completed before observations, as =org-view-afa684225b37-dirty-d5821975=
+(SHA256 =972b6417e4709816fa4c9e5f4db132e53a4f76b1463594a3a466381492946e17=)
+and =org-view-tests-afa684225b37-dirty-d5821975=
+(SHA256 =08fdfc0d618ed1ef7abad47ce0a5e0a15865e81d5de709e2591287d415ea8b33=).
+Both use Rust 1.93.1; =c305-native-candidate-retain.log= preserves the completed
+recipe and fourteen-path dirty manifest. Later evidence prose differs from that
+manifest deliberately; the seven frozen Rust hashes remain exact.
+
+The six-layout interleaved comparison receipt is
+=~/.cache/org-view/ab/c305-native-pretty-scroll/receipt.json= (SHA256
+=84cf1bdf6d00c8dc4e22e9978b64c322b0f3061098cc066924a011c4aee95992=).
+All fourteen print pairs and complete source-scroll outputs have parity;
+all 504 pretty result rows observed SGR, with PMU enabled 100%. Instruction
+intervals overlap. The source-heavy phone paired-layout median =0.99257= is
+below the control normalized band =0.99574–1.00172=; there is no speedup or
+all-medians-inside-band claim. Candidate picker p95 is 24.153177 ms desktop
+and 24.043552 ms phone; the receipt includes thirty-six measured picker rows
+and six warmup rows.
+
+Cold source miss rounds, in control/candidate/A/A order over six rounds,
+are desktop arrow 0/0/0, page 3/2/4 and wheel 5/6/5; phone arrow 0/1/1,
+page 4/1/5 and wheel 5/3/6. =standard-findings.json= under
+=~/.cache/org-view/c305-native-evidence/= preserves the medians and maximum
+frame times. These observations do not establish a no-miss budget. The prior
+external-menu slice's adverse phone-page frequency, candidate 4/6 versus
+control 0/6 and null 1/6, remains unresolved by this different sample.
+
+=frame-group-summary.json= records twenty-four representative document/source
+cases across both arms: twenty-three have zero findings and all have 0%
+unknown rows. The clean control's desktop Org stage frame 37 preserves a
+substantive captured end-state divergence: the burst shows the TODO directive
+on row one while the sequential comparator reports the remediation paragraph.
+[[id:org:01a10020-eca9-74bd-b26b-bc0a781380e4][The stamped C311 observation]] retains its original raw/frame/log identities,
+including firstfinding SHA256
+=41c0eda3c652d0d6db303d64284e1b1382bbeccc881be61cd58e998d81e3366e=.
+Only missing groups continued; the completed control document group was not
+replayed. The comparator's full sequential stream/key timestamps were not
+saved separately, and quiet/frame-end is not an internal completion barrier.
+The candidate's absence of the finding is not a fix, shared-cause proof or
+global frame pass. The earlier malformed command separator and its correction
+are retained separately from the substantive observation.
+
+Two unsuccessful native terminal observers remain evidence. The first saved
+no completed state captures: it required ordinary background =262626= where
+active document heading search uses =181818=. Saved text/SGR/events and its
+offline reconstruction remain intact. Reviewed v2 explicitly activates point
+with Down/Up before saving origins and distinguishes ordinary/Imenu =262626=
+from search preview =181818=, with exact =8b0000= query masks. This changes
+observer setup, not runtime source or the keys of the failed run.
+
+V2 saved twenty-four completed control normal captures, then incorrectly
+required an Imenu symbol breadcrumb at source height four while its declaration
+was already visible in the body. Saved failure and reconstruction remain.
+Reviewed v3 derives breadcrumb presence from the actual allocated body and
+retains explicit prompt, modeline, candidate and echo roles. It uses the same
+v2 fixture paths for both arms, preserving modeline/origin identity. It keeps
+all twenty-four completed control captures and observes only sixteen remaining
+control states plus all forty candidate states: fifty-six new captures, with
+no normal-control replay.
+
+=~/.cache/org-view/c305-native-ui-v3/receipt.json= records eighty captures and
+their explicit v2/v3 origins. All forty text pairs and forty effective-cell/
+attribute pairs match. =canonical-style.json= replays saved SGR, removing only
+the final transport LF before LF-to-CRLF conversion; no cell/style exclusions.
+Coverage includes four native families at desktop/phone widths, thirty-two
+candidate clicks, sixteen one-step wheel selections (eight pairs), sixteen
+tiny captures and four source candidate URL confirmation/No pairs. Across the retained v2 and missing-only v3 runs, twenty-eight exact
+saved-origin cancellation proofs and sixteen accepted-target proofs pass.
+Source targets use fixture-derived lines rather than presumed symbol headers.
+Tree-focused query/cancellation and source Imenu/Isearch heights four through
+six preserve distinct activity/prompt/capacity rules; document height-four
+warning suppression remains baseline. Point proof requires a visible target or
+query-restored body; no invisible-body point claim follows. Unit tests own the
+deterministic stale/closed/None/zero/translated allocation proof; terminal
+readiness is not an internal-stage barrier.
+
+Final updated-tree Rust 1.93.1 fmt, workspace tests and warnings-denied
+all-target clippy pass; =c305-native-admission-fmt.log=,
+=c305-native-admission-test.log= and =c305-native-admission-clippy.log= preserve
+the exact checks. Native card validation and diff checks pass; all seven frozen
+Rust identities and the coordinator's copied C311 file remain exact.
+The immutable =c305-native-evidence/final-provenance.json= records 666
+input/artifact identities, SHA256
+=e441170a83e90dafc56ad7af39804c2286015231dabc56396fb67e1f62677bdf=.
+All eighty original state images were inspected through twenty SHA-mapped
+original-resolution contact sheets, four images per sheet; this is not eighty
+individual tool opens. Both failed-observer reconstructions were separately
+opened. The coordinator also opened twenty-two representative original state
+files, including all twelve source tiny images, and both reconstructions.
+Private viewer/server processes are stopped. Independent review verifies the
+final manifest. All 120 owned scratch files were preserved byte-for-byte under
+=c305-native-evidence/preserved-scratch=; the migration maps the original
+artifact paths to their preserved destinations, SHA256
+=832baddb9490d2e6e983cda4c960af942e053923b276aa4e226edc42c917259c=.
+=scratch-cleanup-addendum.json= records verification before and after removing
+only the three owned native scratch directories, SHA256
+=89e9bda7489a17ff1e0a6dff0faa368edc828ca7370b8184e42134e76d6fdf5f=.
+The original final manifest remains immutable; historical scratch paths now
+resolve through the migration map. Independent final cleanup/evidence review admits this bounded native panel
+allocation/eligibility slice; primary integration remains pending. No task or
+card closes here. Broader body/header/tree/preview/link bounds, modeline hit width,
+semantic chrome/minimum-display/full-frame policy and C105 concrete xref remain
+open. C255 retains data/candidate generations, C256 link/menu geometry,
+C306 domain identity and C307 position contracts.
+
+A bounded unrelated documentation discovery is recorded without a source fix:
+[[file-rev:afa684225b375495672ba7925a63704ac58016b6:src/tui/current_line.rs][the current-line module comment]] says document/source search faces differ and
+C60 is open, while both options use =SEARCH_SELECTED_RESULT= and
+[[file:../C60/index.org][C60 is DONE]]. This is stale commentary, not a native runtime difference;
+=current_line.rs= remains outside this slice.
+
+
 The first policy/capacity slice is authored in =71b4a88=. Its
 [[file-rev:71b4a88:src/tui/window/responsive.rs][pure responsive resolver]] and
 [[file-rev:71b4a88:src/tui/window.rs][existing immutable frame layout]] retain

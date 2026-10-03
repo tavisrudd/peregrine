@@ -120,6 +120,14 @@ no-regression claim. The bounded slice is integrated in =d1bcd2c=. Source
 height-four prompt placement is an explicitly accepted correction, preserving
 zero-body source and one-body document requests. Native document/source hits,
 mark body-wheel fallback and C105 xref remain outside that slice.
+The current native-panel atom supplies document/source draw budgets and
+last-presented candidate hits, including explicit target eligibility and Mark
+fallback. Its source, representative frame and forty paired terminal-state
+gates and immutable provenance/cleanup have independent approval; primary
+integration remains pending. No whole-step completion follows.
+External menu rows no longer select underlying native matches on a miss.
+Ordinary and tree wheel policies remain; broader body/header/link geometry,
+C105 concrete xref, C255 data generations and semantic policy remain open.
 Inventory the current companion, panel capacity, chrome suppression, annotation,
 file-scope and tiny-height decisions. Preserve their separate named thresholds.
 Eliminate geometry reconstruction from input/draw consumers; local text wrapping,

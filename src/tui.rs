@@ -2558,7 +2558,96 @@ impl App {
         false
     }
 
+    #[cfg(test)]
     fn mouse(&mut self, mouse: MouseEvent) -> bool {
+        let layout = self.frame_layout();
+        let target = layout
+            .route_mouse(mouse)
+            .map_or(window::MouseTarget::Window(layout.window), |routed| {
+                routed.target
+            });
+        self.mouse_in(mouse, layout, target)
+    }
+
+    fn picker_wheel(
+        &mut self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+    ) {
+        // External menu rows do not grant selection of native candidate data.
+        if self.tree_only() {
+            self.tree_mouse(mouse);
+        } else if self.search().is_some() {
+            if matches!(target, window::MouseTarget::Window(_)) {
+                self.mouse_in(mouse, layout, target);
+            }
+        } else if let Some(amount) = wheel_direction(mouse.kind) {
+            self.recenter.reset();
+            self.echo_message = None;
+            self.hovered_link = None;
+            self.scroll(amount);
+        }
+    }
+
+    fn mouse_in(
+        &mut self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+    ) -> bool {
+        if layout.panel_input(target) {
+            if self.tree_only() {
+                if wheel_direction(mouse.kind).is_some() {
+                    return self.tree_mouse(mouse);
+                }
+                return true;
+            }
+            if mouse.kind != MouseEventKind::Moved {
+                self.recenter.reset();
+            }
+            if mouse.kind == MouseEventKind::Moved {
+                let changed = self.hovered_link.take().is_some();
+                if changed
+                    && self
+                        .echo_message
+                        .as_ref()
+                        .is_some_and(|echo| echo.kind() == EchoKind::Transient)
+                {
+                    self.echo_message = None;
+                }
+                return changed;
+            }
+            if wheel_direction(mouse.kind).is_some()
+                || mouse.kind == MouseEventKind::Down(MouseButton::Left) && self.search().is_some()
+            {
+                self.echo_message = None;
+                self.hovered_link = None;
+            }
+            if self.search().is_none() {
+                if let Some(amount) = wheel_direction(mouse.kind) {
+                    self.echo_message = None;
+                    self.hovered_link = None;
+                    self.scroll(amount);
+                }
+                return true;
+            }
+            let panel = layout.frame_panel();
+            if let Some(search) = self.search_mut() {
+                if search.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.candidates.y,
+                    panel.candidates.height,
+                ) {
+                    search.rebase_if_wrapped();
+                    let candidate = search.matches[search.selected];
+                    let mode = search.mode;
+                    self.preview_search_candidate(mode, candidate);
+                }
+            }
+            return true;
+        }
         if self.tree_only() {
             return self.tree_mouse(mouse);
         }
@@ -2568,8 +2657,6 @@ impl App {
         let body_start = HEADER_ROWS;
         let viewport = self.viewport_height();
         let body_end = body_start + viewport;
-        // Search results start where `draw` paints them, below the prompt.
-        let results_row = PanelRows::after_viewport(body_start, viewport, self.height).results;
         let y = mouse.row as usize;
         let link = self.link_at(mouse);
         match mouse.kind {
@@ -2578,20 +2665,7 @@ impl App {
                 self.echo_message = None;
                 self.hovered_link = None;
                 let amount = wheel_direction(mouse.kind).unwrap();
-                if y >= body_end && self.search().is_some() {
-                    let rows = self.search_rows();
-                    if self
-                        .search_mut()
-                        .unwrap()
-                        .mouse(mouse.kind, y, results_row, rows)
-                    {
-                        self.search_mut().unwrap().rebase_if_wrapped();
-                        let search = self.search().unwrap();
-                        let candidate = search.matches[search.selected];
-                        let mode = search.mode;
-                        self.preview_search_candidate(mode, candidate);
-                    }
-                } else {
+                if self.search().is_none() || y < body_end {
                     self.scroll(amount);
                 }
             }
@@ -2638,22 +2712,6 @@ impl App {
                             self.set_editor_column_from_click(row, mouse.column as usize);
                             self.push_mark_if_point_changed(before);
                         }
-                    }
-                } else if self.search().is_some()
-                    && y >= results_row
-                    && y < self.height.saturating_sub(1)
-                {
-                    let rows = self.search_rows();
-                    if self
-                        .search_mut()
-                        .unwrap()
-                        .mouse(mouse.kind, y, results_row, rows)
-                    {
-                        self.search_mut().unwrap().rebase_if_wrapped();
-                        let search = self.search().unwrap();
-                        let candidate = search.matches[search.selected];
-                        let mode = search.mode;
-                        self.preview_search_candidate(mode, candidate);
                     }
                 }
             }
@@ -7116,7 +7174,8 @@ fn run_core(
             }
             let (close, clicked) = {
                 let view = nav.source_view.as_mut().unwrap();
-                let close = view.handle(input);
+                let close =
+                    view.handle_in(input, mouse_target.map(|target| (mouse_layout, target)));
                 let clicked = view
                     .take_pending_link()
                     .map(|(link, external)| (view.link_path().to_owned(), link, external));
@@ -7312,7 +7371,7 @@ fn run_core(
             continue;
         }
         if let Some(picker) = overlay.take_mark_picker() {
-            match picker.handle(input, &mut nav, screen, mouse_layout) {
+            match picker.handle_in(input, &mut nav, screen, mouse_layout, mouse_target) {
                 MarkPickerAction::Keep(picker) => overlay = Overlay::MarkPicker(picker),
                 MarkPickerAction::Closed => {}
                 MarkPickerAction::Accepted(visit) => {
@@ -7460,7 +7519,11 @@ fn run_core(
                 }
             }
             Event::Mouse(mouse) => {
-                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                let target =
+                    mouse_target.expect("mouse input was routed against the presented frame");
+                let panel_input = mouse_layout.panel_input(target);
+                if !panel_input
+                    && mouse.kind == MouseEventKind::Down(MouseButton::Left)
                     && !nav.app.tree_only()
                     && nav.app.viewport_preview.is_none()
                 {
@@ -7487,17 +7550,23 @@ fn run_core(
                         continue;
                     }
                 }
-                let (handled, header_redraw) = nav.app.header_mouse(mouse);
+                let (handled, header_redraw) = if panel_input {
+                    (false, false)
+                } else {
+                    nav.app.header_mouse(mouse)
+                };
                 redraw = if handled {
                     header_redraw
+                } else if panel_input {
+                    nav.app.mouse_in(mouse, mouse_layout, target)
                 } else if nav.app.tree_only() {
                     let changed = nav.app.tree_mouse(mouse);
                     window::synchronize_companion(&mut nav.app);
                     changed || header_redraw
-                } else if nav.app.viewport_preview.is_some() {
+                } else if !panel_input && nav.app.viewport_preview.is_some() {
                     nav.app.preview_mouse(mouse) || header_redraw
                 } else {
-                    nav.app.mouse(mouse) || header_redraw
+                    nav.app.mouse_in(mouse, mouse_layout, target) || header_redraw
                 };
             }
             Event::Resize(width, height) => {
@@ -17772,6 +17841,316 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.view.source_lines.len(),
             app.link_hits().len(),
             started.elapsed()
+        );
+    }
+
+    #[test]
+    fn native_document_panel_uses_presented_rows_and_closed_state_guard() {
+        use super::window::{FrameId, MouseTarget, WindowId};
+        let source = (0..40)
+            .map(|i| format!("* Heading {i}\nneedle body {i}\n"))
+            .collect::<String>();
+        let event = |kind, row| MouseEvent {
+            kind,
+            row: row as u16,
+            column: 3,
+            modifiers: KeyModifiers::NONE,
+        };
+        for mode in [SearchMode::Headings, SearchMode::Lines] {
+            for (old, current) in [(12, 30), (30, 12)] {
+                let mut app = App::new(&source, Path::new("native-panel.org"), 100, old);
+                if mode == SearchMode::Headings {
+                    app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
+                } else {
+                    app.start_search(1);
+                    for ch in "needle".chars() {
+                        app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+                    }
+                }
+                app.search_mut().unwrap().selected = 20;
+                let layout = app.frame_layout();
+                let candidates = layout.frame_panel().candidates;
+                assert!(candidates.height > 0);
+                app.reflow(100, current);
+                for offset in [0, candidates.height - 1] {
+                    app.search_mut().unwrap().selected = 20;
+                    let first = first_visible_match(
+                        app.search().unwrap().matches.len(),
+                        20,
+                        candidates.height,
+                    );
+                    app.mouse_in(
+                        event(
+                            MouseEventKind::Down(MouseButton::Left),
+                            candidates.y + offset,
+                        ),
+                        layout,
+                        MouseTarget::Frame(layout.frame),
+                    );
+                    assert_eq!(
+                        app.search().unwrap().selected,
+                        first + offset,
+                        "{mode:?} {old}->{current}"
+                    );
+                }
+                for row in [
+                    layout.frame_panel().prompt.y,
+                    candidates.y + candidates.height,
+                    layout.echo.y,
+                ] {
+                    app.search_mut().unwrap().selected = 20;
+                    let before = (app.cursor, app.top);
+                    app.mouse_in(
+                        event(MouseEventKind::Down(MouseButton::Left), row),
+                        layout,
+                        MouseTarget::Frame(layout.frame),
+                    );
+                    assert_eq!(app.search().unwrap().selected, 20);
+                    assert_eq!((app.cursor, app.top), before);
+                }
+                app.search_mut().unwrap().selected = 20;
+                app.mouse_in(
+                    event(MouseEventKind::ScrollDown, candidates.y),
+                    layout,
+                    MouseTarget::Frame(layout.frame),
+                );
+                assert_eq!(app.search().unwrap().selected, 21);
+                app.search_mut().unwrap().selected = 20;
+                app.mouse_in(
+                    event(MouseEventKind::Down(MouseButton::Left), candidates.y),
+                    layout,
+                    MouseTarget::Window(layout.window),
+                );
+                assert_eq!(app.search().unwrap().selected, 20);
+                let mut canvas = Canvas::new(100, 30);
+                app.draw_in(&mut canvas, layout).unwrap();
+                let search = app.search().unwrap();
+                let first =
+                    first_visible_match(search.matches.len(), search.selected, candidates.height);
+                let item = search.matches[first];
+                let expected = if mode == SearchMode::Headings {
+                    app.outline[item].segments.last().unwrap().1.clone()
+                } else {
+                    app.view.plain_row(item).trim().to_owned()
+                };
+                assert!(canvas
+                    .row_text(layout.panel.candidates.y)
+                    .contains(&expected));
+                app.echo_message = None;
+                app.hovered_link = None;
+                assert!(
+                    !app.mouse_in(
+                        event(MouseEventKind::Moved, candidates.y),
+                        layout,
+                        MouseTarget::Frame(layout.frame)
+                    ),
+                    "unchanged panel hover does not request a frame"
+                );
+                app.hovered_link = Some((0, 1, 3));
+                app.echo_message = Some(super::Echo::transient("hover target".into()));
+                assert!(app.mouse_in(
+                    event(MouseEventKind::Moved, candidates.y),
+                    layout,
+                    MouseTarget::Frame(layout.frame)
+                ));
+                assert!(app.hovered_link.is_none());
+                assert!(app.echo_message.is_none());
+                app.echo_message = Some("persistent notice".to_owned().into());
+                assert!(!app.mouse_in(
+                    event(MouseEventKind::Moved, candidates.y),
+                    layout,
+                    MouseTarget::Frame(layout.frame)
+                ));
+                assert_eq!(app.echo_message.as_deref(), Some("persistent notice"));
+                app.set_search(None);
+                let before = (app.cursor, app.top, app.echo_message.clone());
+                app.mouse_in(
+                    event(MouseEventKind::Down(MouseButton::Left), candidates.y),
+                    layout,
+                    MouseTarget::Frame(layout.frame),
+                );
+                assert_eq!((app.cursor, app.top, app.echo_message.clone()), before);
+                app.top = 0;
+                app.mouse_in(
+                    event(MouseEventKind::ScrollDown, candidates.y),
+                    layout,
+                    MouseTarget::Frame(layout.frame),
+                );
+                assert_eq!(app.top, 1, "closed native state retains ordinary wheel");
+                // Identity mismatch never grants another frame's candidate allocation.
+                assert!(!layout.panel_input(MouseTarget::Frame(FrameId(99))));
+                assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
+            }
+        }
+        let mut app = App::new(&source, Path::new("native-wheel.org"), 100, 12);
+        let layout = app.frame_layout();
+        app.mouse_in(
+            event(MouseEventKind::ScrollDown, layout.echo.y),
+            layout,
+            MouseTarget::Frame(layout.frame),
+        );
+        assert_eq!(app.top, 1, "ordinary document wheel remains unbounded");
+    }
+
+    #[test]
+    fn native_document_zero_panel_never_selects_or_body_clicks() {
+        let source = (0..30)
+            .map(|i| format!("* Heading {i}\nneedle {i}\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("zero-native.org"), 100, 30);
+        app.start_search(1);
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let mut layout = app.frame_layout();
+        layout.panel.candidates.height = 0;
+        for empty in [false, true] {
+            if empty {
+                app.search_mut().unwrap().matches.clear();
+            }
+            for kind in [
+                MouseEventKind::Down(MouseButton::Left),
+                MouseEventKind::ScrollDown,
+            ] {
+                let before = (app.cursor, app.top, app.search().unwrap().selected);
+                app.mouse_in(
+                    MouseEvent {
+                        kind,
+                        row: layout.frame_panel().candidates.y as u16,
+                        column: 3,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                    layout,
+                    super::window::MouseTarget::Frame(layout.frame),
+                );
+                assert_eq!(
+                    (app.cursor, app.top, app.search().unwrap().selected),
+                    before
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn native_document_mark_fallback_keeps_native_selection_and_wheel_policy() {
+        use super::{
+            mark_picker::{Action, MarkPicker, Ring},
+            navigation::Navigation,
+            window::{BodyMinimum, LayoutRequest, MouseTarget, PanelSpace, ResponsivePolicy},
+            ScreenSize,
+        };
+        let source = (0..40)
+            .map(|i| format!("* Heading {i}\nneedle {i}\n"))
+            .collect::<String>();
+        let screen = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let mut app = App::new(&source, Path::new("native-marks.org"), 100, 30);
+        app.start_search(1);
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        app.search_mut().unwrap().selected = 20;
+        let mut nav = Navigation::new(app, None, false, Path::new("native-marks.org").to_owned());
+        let document = crate::document::OutlineDocument::org(&source);
+        let mut picker = Box::new(MarkPicker::new(&nav, &document, Ring::Buffer));
+        picker.matches.clear();
+        let layout = ResponsivePolicy::resolve(LayoutRequest::for_screen(
+            screen,
+            PanelSpace::exact(true, 12),
+            BodyMinimum(1),
+            false,
+        ));
+        for (row, target, scrolls) in [
+            (
+                layout.frame_panel().prompt.y,
+                MouseTarget::Frame(layout.frame),
+                false,
+            ),
+            (
+                layout.frame_panel().candidates.y,
+                MouseTarget::Frame(layout.frame),
+                false,
+            ),
+            (
+                layout
+                    .mouse_body(MouseTarget::Window(layout.window))
+                    .unwrap()
+                    .y,
+                MouseTarget::Window(layout.window),
+                true,
+            ),
+        ] {
+            nav.app.top = 0;
+            let input = crossterm::event::Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: row as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            });
+            picker = match picker.handle_in(input, &mut nav, screen, layout, Some(target)) {
+                Action::Keep(picker) => picker,
+                _ => panic!("wheel keeps picker"),
+            };
+            assert_eq!(nav.app.search().unwrap().selected, 20);
+            assert_eq!(nav.app.top, usize::from(scrolls));
+        }
+        nav.app.set_search(None);
+        nav.app.top = 0;
+        picker.handle_in(
+            crossterm::event::Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            }),
+            &mut nav,
+            screen,
+            layout,
+            Some(MouseTarget::Frame(layout.frame)),
+        );
+        assert_eq!(
+            nav.app.top, 1,
+            "ordinary Mark fallback wheel stays unbounded"
+        );
+        nav.app.enter_tree();
+        let before = nav.app.tree_cache.as_ref().unwrap().top;
+        nav.app.picker_wheel(
+            MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            },
+            layout,
+            MouseTarget::Frame(layout.frame),
+        );
+        assert_eq!(nav.app.tree_cache.as_ref().unwrap().top, before + 1);
+        nav.app
+            .key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        for ch in "Heading".chars() {
+            nav.app
+                .key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(nav.app.tree_search().is_some());
+        nav.app.tree_cache.as_mut().unwrap().top = 0;
+        let selected = nav.app.tree_search().unwrap().selected;
+        nav.app.mouse_in(
+            MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            },
+            layout,
+            MouseTarget::Frame(layout.frame),
+        );
+        assert_eq!(nav.app.tree_cache.as_ref().unwrap().top, 1);
+        assert_eq!(
+            nav.app.tree_search().unwrap().selected,
+            selected,
+            "document tree wheel retains its scroll policy"
         );
     }
 }

@@ -168,6 +168,45 @@ impl FrameLayout {
         }
     }
 
+    /// An already-routed frame event belongs to an allocated panel, even if
+    /// the current buffer has since closed its search.
+    pub(super) fn panel_input(self, target: MouseTarget) -> bool {
+        target == MouseTarget::Frame(self.frame)
+            && (self.panel.prompt.height != 0 || self.panel.candidates.height != 0)
+    }
+
+    pub(super) fn candidate_input(self, mouse: MouseEvent, target: MouseTarget) -> bool {
+        let candidates = self.frame_panel().candidates;
+        target == MouseTarget::Frame(self.frame)
+            && (mouse.row as usize)
+                .checked_sub(candidates.y)
+                .is_some_and(|row| row < candidates.height)
+            && (mouse.column as usize)
+                .checked_sub(candidates.x)
+                .is_some_and(|col| col < candidates.width)
+    }
+
+    /// Visible body bounds in the addressed window's input coordinates.
+    /// Only bounded native-picker fallback uses this; ordinary wheel policies
+    /// do not acquire a new body restriction.
+    pub(super) fn mouse_body(self, target: MouseTarget) -> Option<Rect> {
+        let rects = match target {
+            MouseTarget::Window(id) if id == self.window => self.rects,
+            MouseTarget::Window(WindowId(1)) => self.companion?,
+            _ => return None,
+        };
+        let x = rects.body.x.max(self.surface.x);
+        let y = rects.body.y.max(self.surface.y);
+        let right = (rects.body.x + rects.body.width).min(self.surface.x + self.surface.width);
+        let bottom = (rects.body.y + rects.body.height).min(self.surface.y + self.surface.height);
+        Some(Rect {
+            x: x.saturating_sub(rects.total.x),
+            y: y.saturating_sub(rects.total.y),
+            width: right.saturating_sub(x),
+            height: bottom.saturating_sub(y),
+        })
+    }
+
     /// Route against the presented layout, clipping synthetic minimum-body
     /// rows to the surface. The echo and panel belong to the frame even when
     /// they overlap a window's minimum geometry in a tiny terminal.
@@ -1001,5 +1040,74 @@ mod tests {
                 height.saturating_sub(3).max(1)
             );
         }
+    }
+
+    #[test]
+    fn native_fallback_body_is_addressed_clipped_and_allocation_free() {
+        let layout = ResponsivePolicy::resolve(LayoutRequest {
+            frame: FrameId(8),
+            window: WindowId(0),
+            surface: Rect {
+                x: 5,
+                y: 7,
+                width: 100,
+                height: 30,
+            },
+            panel: PanelSpace::exact(true, 6),
+            minimum_body: BodyMinimum(1),
+            companion: true,
+            focus_tree: None,
+        });
+        assert!(layout.panel_input(MouseTarget::Frame(FrameId(8))));
+        assert!(!layout.panel_input(MouseTarget::Frame(FrameId(9))));
+        assert!(!layout.panel_input(MouseTarget::Window(WindowId(0))));
+        for (id, rects) in [
+            (WindowId(0), layout.rects),
+            (WindowId(1), layout.companion.unwrap()),
+        ] {
+            let body = layout.mouse_body(MouseTarget::Window(id)).unwrap();
+            assert_eq!(body.x, rects.body.x - rects.total.x);
+            assert_eq!(body.y, rects.body.y - rects.total.y);
+            assert_eq!(
+                (body.width, body.height),
+                (rects.body.width, rects.body.height)
+            );
+        }
+        assert!(layout
+            .mouse_body(MouseTarget::Frame(layout.frame))
+            .is_none());
+        assert!(layout
+            .mouse_body(MouseTarget::Window(WindowId(99)))
+            .is_none());
+        for height in 0..=4 {
+            let tiny = ResponsivePolicy::resolve(LayoutRequest {
+                surface: Rect {
+                    height,
+                    ..layout.surface
+                },
+                companion: false,
+                ..LayoutRequest {
+                    frame: layout.frame,
+                    window: layout.window,
+                    surface: layout.surface,
+                    panel: PanelSpace::exact(true, 0),
+                    minimum_body: BodyMinimum(1),
+                    companion: false,
+                    focus_tree: None,
+                }
+            });
+            let body = tiny.mouse_body(MouseTarget::Window(tiny.window)).unwrap();
+            assert!(body.y + body.height <= height.max(body.y));
+            if height == 0 {
+                assert_eq!(body.height, 0);
+            }
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(layout.mouse_body(MouseTarget::Window(WindowId(0))));
+                std::hint::black_box(layout.panel_input(MouseTarget::Frame(layout.frame)));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

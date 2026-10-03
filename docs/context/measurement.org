@@ -266,7 +266,11 @@ deadline.
 :END:
 
 The ignored =source_scroll_harness= test drives arrows, Page Down, and mouse
-wheel events through =SourceView= and =ScreenPresenter=. It reports frame-time
+wheel events through =SourceView= and =ScreenPresenter=. Its presented-layout
+option starts empty: the first ordinary unbounded wheel requires no geometry,
+and native hit-tested actions require a real allocation. Each existing timed
+successful presentation advances that snapshot. No initial draw/present warms
+Canvas, projection or presenter before the cold first sample. It reports frame-time
 percentiles, emitted bytes, syntax-cache misses, full-cache warmup, and the
 time for the final viewport to receive colors, and splits the slowest frame
 into its handle, poll and draw parts (=worst_*= fields). Run

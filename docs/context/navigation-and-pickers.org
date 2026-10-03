@@ -63,8 +63,13 @@ buffer switching, the overlay, or how a file picks its mode.
   their hit rows before presentation. Key/resize capacities remain current,
   and query, selection and preview retain their existing owners. The legacy
   =PanelRows::for_frame= helper is test-only. Built-in searches paint into the
-  layout's prompt and candidate rectangles; their native hit adapters and mark
-  body-wheel fallback remain pending, while C105 owns the concrete xref seam. Menu matching and preview do not own placement;
+  layout's prompt and candidate rectangles, including their supplied candidate
+  budgets. Native hits use the last presented panel and explicit Frame target.
+  Mark fallback passes that target/allocation to the existing wheel policy:
+  external rows cannot select underlying native matches, native source fallback
+  remains body-bounded, and ordinary document/source/tree wheels retain their
+  prior unbounded behavior. This eligibility correction does not transfer
+  candidate-data ownership (C255/C306). C105 owns the concrete xref seam. Menu matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
 - =src/tui/document_view/search.rs=: the existing document search, reveal and

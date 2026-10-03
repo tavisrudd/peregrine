@@ -91,7 +91,7 @@ pub(super) fn run_visibility_command(
             // Execute the named action directly: RET now names org-enter.
             let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
             if let Some(view) = nav.source_view.as_mut() {
-                view.handle(Event::Key(key));
+                view.handle_in(Event::Key(key), None);
             } else if let Some(change) = nav.app.viewport_change(key) {
                 stage_view_change(nav, change);
             } else {
@@ -108,7 +108,7 @@ pub(super) fn run_visibility_command(
             }
             if let Some(event) = event {
                 if let Some(view) = nav.source_view.as_mut() {
-                    view.handle(event);
+                    view.handle_in(event, None);
                 } else if let Event::Key(key) = event {
                     if let Some(change) = nav.app.viewport_change(key) {
                         stage_view_change(nav, change);

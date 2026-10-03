@@ -17,12 +17,15 @@ use super::outline_tree::{
     Companion, SearchAction, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport,
     TreeWindow,
 };
+#[cfg(test)]
+use super::search_ui::PanelRows;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
     selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
-    PanelRows, SearchSelection,
+    SearchSelection,
 };
+use super::window::{FrameLayout, MouseTarget};
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
     initial_search_selection, load_buffer_text, next_word_end, previous_char_boundary,
@@ -1778,21 +1781,41 @@ impl SourceView {
         self.restore_mark(mark);
     }
 
-    fn scroll_content_from_mouse(&mut self, mouse: MouseEvent) {
-        if (1..=self.viewport()).contains(&(mouse.row as usize)) {
+    fn scroll_content_from_mouse(&mut self, mouse: MouseEvent, body: Option<canvas::Rect>) {
+        if body.is_some_and(|body| {
+            (mouse.row as usize)
+                .checked_sub(body.y)
+                .is_some_and(|row| row < body.height)
+                && (mouse.column as usize)
+                    .checked_sub(body.x)
+                    .is_some_and(|col| col < body.width)
+        }) {
             if let Some(direction) = wheel_direction(mouse.kind) {
                 self.scroll(direction);
             }
         }
     }
 
-    fn handle_picker_mouse(&mut self, mouse: MouseEvent) {
-        let rows = self.picker_rows();
-        let results_row = PanelRows::after_viewport(1, self.viewport(), self.height).results;
-        let changed = if let Some(picker) = &mut self.picker {
-            picker.mouse(mouse.kind, mouse.row as usize, results_row, rows)
-        } else if let Some(search) = self.search_mut() {
-            search.mouse(mouse.kind, mouse.row as usize, results_row, rows)
+    fn handle_picker_mouse(&mut self, mouse: MouseEvent, layout: FrameLayout, target: MouseTarget) {
+        let panel = layout.frame_panel();
+        let changed = if target == MouseTarget::Frame(layout.frame) {
+            if let Some(picker) = &mut self.picker {
+                picker.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.candidates.y,
+                    panel.candidates.height,
+                )
+            } else if let Some(search) = self.search_mut() {
+                search.mouse(
+                    mouse.kind,
+                    mouse.row as usize,
+                    panel.candidates.y,
+                    panel.candidates.height,
+                )
+            } else {
+                false
+            }
         } else {
             false
         };
@@ -1804,7 +1827,7 @@ impl SourceView {
                 self.preview_search();
             }
         } else {
-            self.scroll_content_from_mouse(mouse);
+            self.scroll_content_from_mouse(mouse, layout.mouse_body(target));
         }
     }
 
@@ -3032,9 +3055,40 @@ impl SourceView {
             || self.full_pending
     }
 
+    pub(super) fn picker_wheel(
+        &mut self,
+        mouse: MouseEvent,
+        layout: FrameLayout,
+        target: MouseTarget,
+    ) {
+        // External candidate data and native candidate data are separate.
+        if !self.tree_only() && (self.search().is_some() || self.picker.is_some()) {
+            self.scroll_content_from_mouse(mouse, layout.mouse_body(target));
+        } else {
+            // Ordinary and tree wheels retain their unbounded baseline.
+            self.handle_in(Event::Mouse(mouse), None);
+        }
+    }
+
     /// Return true when the viewer should close. Mouse events have already
     /// been routed to window-local or frame-panel coordinates by the loop.
+    #[cfg(test)]
     pub(super) fn handle(&mut self, input: Event) -> bool {
+        let layout = self.frame_layout();
+        let presented = match &input {
+            Event::Mouse(mouse) => layout
+                .route_mouse(*mouse)
+                .map(|routed| (layout, routed.target)),
+            _ => None,
+        };
+        self.handle_in(input, presented)
+    }
+
+    pub(super) fn handle_in(
+        &mut self,
+        input: Event,
+        presented_mouse: Option<(FrameLayout, MouseTarget)>,
+    ) -> bool {
         let was_tree = self.tree_only();
         if let Event::Key(key) = input {
             if self.search().is_none()
@@ -3045,7 +3099,7 @@ impl SourceView {
                 return false;
             }
         }
-        let close = self.handle_input(input);
+        let close = self.handle_input(input, presented_mouse);
         super::window::synchronize_companion(self);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
@@ -3055,9 +3109,77 @@ impl SourceView {
         close
     }
 
-    fn handle_input(&mut self, input: Event) -> bool {
+    fn handle_input(
+        &mut self,
+        input: Event,
+        presented_mouse: Option<(FrameLayout, MouseTarget)>,
+    ) -> bool {
+        // Before any presentation, only the ordinary unbounded wheel has
+        // enough information to act. Native and hit-tested actions need the
+        // actual presented allocation; None never synthesizes current geometry.
+        if let Event::Mouse(mouse) = input {
+            if presented_mouse.is_none()
+                && (wheel_direction(mouse.kind).is_none()
+                    || !self.tree_only() && (self.search().is_some() || self.picker.is_some()))
+            {
+                return false;
+            }
+            if presented_mouse.is_none() && !self.tree_only() {
+                self.clear_hover();
+            }
+        }
+        if let Event::Mouse(mouse) = input {
+            if let Some((layout, target)) = presented_mouse {
+                if self.tree_only()
+                    && layout.panel_input(target)
+                    && wheel_direction(mouse.kind).is_none()
+                {
+                    return false;
+                }
+                if !self.tree_only()
+                    && (layout.panel_input(target)
+                        || target == MouseTarget::Frame(layout.frame)
+                            && (self.search().is_some() || self.picker.is_some()))
+                {
+                    if self.search().is_none() && self.picker.is_none() {
+                        if let Some(direction) = wheel_direction(mouse.kind) {
+                            self.clear_hover();
+                            self.scroll(direction);
+                        }
+                        return false;
+                    }
+                    let candidate = layout.candidate_input(mouse, target);
+                    if !candidate || wheel_direction(mouse.kind).is_some() {
+                        self.clear_hover();
+                    }
+                    // Search links were painted in frame candidate coordinates.
+                    // Prompt/echo misses must never inspect window-body links.
+                    if self.search().is_some() && candidate {
+                        if matches!(
+                            mouse.kind,
+                            MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+                        ) {
+                            self.update_hover(mouse);
+                        } else if wheel_direction(mouse.kind).is_some() {
+                            self.clear_hover();
+                        }
+                        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+                            if let Some(hit) = self.link_hit_at(mouse) {
+                                self.pending_link = Some((
+                                    hit.target.clone(),
+                                    mouse.modifiers.contains(KeyModifiers::ALT),
+                                ));
+                                return false;
+                            }
+                        }
+                    }
+                    self.handle_picker_mouse(mouse, layout, target);
+                    return false;
+                }
+            }
+        }
         if let Event::Mouse(mouse) = &input {
-            if !self.tree_only() {
+            if !self.tree_only() && presented_mouse.is_some() {
                 if self.header_mouse(*mouse) {
                     return false;
                 }
@@ -3254,7 +3376,11 @@ impl SourceView {
                         }
                     }
                 }
-                Event::Mouse(mouse) => self.handle_picker_mouse(mouse),
+                Event::Mouse(mouse) => {
+                    if let Some((layout, target)) = presented_mouse {
+                        self.handle_picker_mouse(mouse, layout, target);
+                    }
+                }
                 Event::Resize(width, height) => self.resize(width as usize, height as usize),
                 _ => {}
             }
@@ -3317,7 +3443,9 @@ impl SourceView {
                     }
                 }
             } else if let Event::Mouse(mouse) = input {
-                self.handle_picker_mouse(mouse);
+                if let Some((layout, target)) = presented_mouse {
+                    self.handle_picker_mouse(mouse, layout, target);
+                }
             } else if let Event::Resize(width, height) = input {
                 self.resize(width as usize, height as usize);
             }
@@ -3894,7 +4022,7 @@ impl SourceView {
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
             let canvas = &mut candidates;
-            let list_rows = self.picker_rows();
+            let list_rows = layout.panel.candidates.height;
             let start = first_visible_match(picker.matches.len(), picker.selected, list_rows);
             let matcher = Orderless::new(&picker.query);
             let label_escape_bytes = faces::OUTLINE_KEYWORD
@@ -3954,15 +4082,23 @@ impl SourceView {
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
             let canvas = &mut candidates;
-            let rows = self.picker_rows();
+            let rows = layout.panel.candidates.height;
             let first = first_visible_match(count, search.selected, rows);
             let matcher = Orderless::new(&search.query);
-            for (row, &line) in search.matches[first..].iter().take(rows).enumerate() {
+            for (row, &line) in search.matches[first..]
+                .iter()
+                .take(rows.min(canvas.height()))
+                .enumerate()
+            {
                 // The line indicator and its separator fill the digits plus
                 // two cells; the result marker adds two more before them.
                 let origin = self.total.max(1).ilog10() as usize + 3;
                 let (text, hits) = self.list_source_line(line, origin, first_row + row, 2);
-                self.visible_links.extend(hits);
+                self.visible_links
+                    .extend(hits.into_iter().filter_map(|mut hit| {
+                        hit.end = hit.end.min(canvas.width());
+                        (hit.start < hit.end).then_some(hit)
+                    }));
                 let selected = first + row == search.selected;
                 let screen_row = row;
                 let indicator = line_indicator(
@@ -8684,6 +8820,487 @@ mod tests {
         view.restore_external_mark(mark);
         assert_eq!(view.visible_row(), part);
         assert_eq!(view.editor_column(), mark.column);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn native_source_panel_uses_presented_rows_and_targets() {
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}} // needle {i}\n"))
+            .collect::<String>();
+        let event = |kind, row| {
+            Event::Mouse(MouseEvent {
+                kind,
+                row: row as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        for imenu in [false, true] {
+            for (old, current) in [(12, 30), (30, 12)] {
+                let (mut view, path) =
+                    open_ready(&format!("native-target-{imenu}-{old}"), "rs", &source, None);
+                view.resize(100, old);
+                if imenu {
+                    key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+                } else {
+                    view.start_search(false);
+                    view.search_mut().unwrap().query = "needle".into();
+                    view.refresh_search();
+                }
+                let set_selected = |view: &mut SourceView, index| {
+                    if imenu {
+                        view.picker.as_mut().unwrap().selected = index;
+                    } else {
+                        view.search_mut().unwrap().selected = index;
+                    }
+                };
+                let selected = |view: &SourceView| {
+                    if imenu {
+                        view.picker.as_ref().unwrap().selected
+                    } else {
+                        view.search().unwrap().selected
+                    }
+                };
+                set_selected(&mut view, 20);
+                let layout = view.frame_layout();
+                let panel = layout.frame_panel();
+                view.resize(100, current);
+                for offset in [0, panel.candidates.height - 1] {
+                    set_selected(&mut view, 20);
+                    let first = first_visible_match(40, 20, panel.candidates.height);
+                    view.handle_in(
+                        event(
+                            MouseEventKind::Down(MouseButton::Left),
+                            panel.candidates.y + offset,
+                        ),
+                        Some((layout, MouseTarget::Frame(layout.frame))),
+                    );
+                    assert_eq!(
+                        selected(&view),
+                        first + offset,
+                        "imenu={imenu} {old}->{current}"
+                    );
+                }
+                for row in [
+                    panel.prompt.y,
+                    panel.candidates.y + panel.candidates.height,
+                    layout.echo.y,
+                ] {
+                    set_selected(&mut view, 20);
+                    let before = (view.point, view.top);
+                    view.handle_in(
+                        event(MouseEventKind::Down(MouseButton::Left), row),
+                        Some((layout, MouseTarget::Frame(layout.frame))),
+                    );
+                    assert_eq!(selected(&view), 20);
+                    assert_eq!((view.point, view.top), before);
+                    assert!(view.pending_link.is_none());
+                }
+                set_selected(&mut view, 20);
+                view.handle_in(
+                    event(MouseEventKind::ScrollDown, panel.candidates.y),
+                    Some((layout, MouseTarget::Frame(layout.frame))),
+                );
+                assert_eq!(selected(&view), 21);
+                set_selected(&mut view, 20);
+                view.handle_in(
+                    event(MouseEventKind::Down(MouseButton::Left), panel.candidates.y),
+                    Some((layout, MouseTarget::Window(layout.window))),
+                );
+                assert_eq!(selected(&view), 20);
+                // An external menu miss cannot use its row budget to select native matches.
+                if let Event::Mouse(mouse) = event(MouseEventKind::ScrollDown, panel.candidates.y) {
+                    view.picker_wheel(mouse, layout, MouseTarget::Frame(layout.frame));
+                }
+                assert_eq!(selected(&view), 20);
+                if imenu {
+                    let mut frame = Canvas::new(100, 30);
+                    view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
+                    let first = first_visible_match(40, 20, panel.candidates.height);
+                    let item = view.picker.as_ref().unwrap().matches[first];
+                    assert!(frame
+                        .row_text(layout.panel.candidates.y)
+                        .contains(&view.outline[item].label));
+                }
+                if imenu {
+                    view.picker = None;
+                } else {
+                    view.set_search(None);
+                }
+                let before = (view.point, view.top);
+                view.handle_in(
+                    event(MouseEventKind::Down(MouseButton::Left), panel.candidates.y),
+                    Some((layout, MouseTarget::Frame(layout.frame))),
+                );
+                assert_eq!(
+                    (view.point, view.top),
+                    before,
+                    "closed native state cannot body-click"
+                );
+                view.top = 0;
+                view.handle_in(
+                    event(MouseEventKind::ScrollDown, panel.candidates.y),
+                    Some((layout, MouseTarget::Frame(layout.frame))),
+                );
+                assert_eq!(view.top, 1, "closed native state retains ordinary wheel");
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn native_source_zero_rows_and_imenu_prompt_thresholds() {
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}} // needle {i}\n"))
+            .collect::<String>();
+        for imenu in [false, true] {
+            let (mut view, path) = open_ready(&format!("native-zero-{imenu}"), "rs", &source, None);
+            if imenu {
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
+            } else {
+                view.start_search(false);
+                view.search_mut().unwrap().query = "needle".into();
+                view.refresh_search();
+            }
+            for height in 4..=6 {
+                view.resize(54, height);
+                let layout = view.frame_layout();
+                assert_eq!(
+                    layout.panel.candidates.height,
+                    if imenu { usize::from(height >= 5) } else { 0 }
+                );
+                assert_eq!(
+                    layout.panel.prompt.height,
+                    usize::from(!imenu || height >= 5)
+                );
+            }
+            let mut layout = view.frame_layout();
+            layout.panel.candidates.height = 0;
+            view.resize(54, 30);
+            for empty in [false, true] {
+                if empty {
+                    if imenu {
+                        view.picker.as_mut().unwrap().matches.clear();
+                    } else {
+                        view.search_mut().unwrap().matches.clear();
+                    }
+                }
+                for kind in [
+                    MouseEventKind::Down(MouseButton::Left),
+                    MouseEventKind::ScrollDown,
+                ] {
+                    let before = (view.point, view.top);
+                    view.handle_in(
+                        Event::Mouse(MouseEvent {
+                            kind,
+                            column: 3,
+                            row: layout.frame_panel().candidates.y as u16,
+                            modifiers: KeyModifiers::NONE,
+                        }),
+                        Some((layout, MouseTarget::Frame(layout.frame))),
+                    );
+                    assert_eq!((view.point, view.top), before);
+                }
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn native_source_shifted_candidate_links_and_draw_budget() {
+        use super::super::window::{
+            BodyMinimum, FrameId, LayoutRequest, PanelSpace, ResponsivePolicy, WindowId,
+        };
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}} // needle https://example.test/{i}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("native-source-links", "rs", &source, None);
+        view.resize(100, 30);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".into();
+        view.refresh_search();
+        view.search_mut().unwrap().selected = 20;
+        let mut request = LayoutRequest::for_screen(
+            super::super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelSpace::exact(true, 2),
+            BodyMinimum(0),
+            true,
+        );
+        request.frame = FrameId(8);
+        request.window = WindowId(0);
+        request.surface.x = 5;
+        request.surface.y = 7;
+        let mut layout = ResponsivePolicy::resolve(request);
+        assert!(layout.rects.total.x > 5);
+        let mut frame = Canvas::new(110, 40);
+        view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
+        let first = first_visible_match(40, 20, 2);
+        let expected_line = view.search().unwrap().matches[first];
+        assert!(frame
+            .row_text(layout.panel.candidates.y)
+            .contains(&format!("item{}", expected_line - 1)));
+        let panel = layout.frame_panel();
+        let candidate_links: Vec<_> = view
+            .visible_links
+            .iter()
+            .filter(|hit| (panel.candidates.y..panel.candidates.y + 2).contains(&hit.row))
+            .cloned()
+            .collect();
+        assert_eq!(candidate_links.len(), 2);
+        let hit = &candidate_links[0];
+        for kind in [
+            MouseEventKind::Moved,
+            MouseEventKind::Down(MouseButton::Left),
+        ] {
+            view.handle_in(
+                Event::Mouse(MouseEvent {
+                    kind,
+                    column: hit.start as u16,
+                    row: hit.row as u16,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                Some((layout, MouseTarget::Frame(layout.frame))),
+            );
+        }
+        assert_eq!(view.take_pending_link().unwrap().0, hit.target);
+        assert!(view.hovered_link.is_some());
+        // A stale body-link cache numerically colliding with prompt/echo is ineligible.
+        for row in [panel.prompt.y, layout.echo.y - 7] {
+            view.visible_links.push(LinkHit {
+                row,
+                start: 1,
+                end: 8,
+                target: "https://wrong.test/body".into(),
+            });
+            view.handle_in(
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: 2,
+                    row: row as u16,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                Some((layout, MouseTarget::Frame(layout.frame))),
+            );
+            assert!(view.take_pending_link().is_none());
+        }
+        let mut clipped = Canvas::new(110, layout.panel.candidates.y + 1);
+        view.draw_leaf(&mut clipped, layout, Instant::now())
+            .unwrap();
+        assert_eq!(
+            view.visible_links
+                .iter()
+                .filter(|hit| hit.row >= panel.candidates.y)
+                .count(),
+            1,
+            "clipped second candidate produces no ghost link"
+        );
+        layout.panel.candidates.height = 0;
+        view.draw_leaf(&mut frame, layout, Instant::now()).unwrap();
+        assert!(!view
+            .visible_links
+            .iter()
+            .any(|hit| hit.row >= panel.candidates.y));
+        let point = view.point;
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                column: 2,
+                row: panel.prompt.y as u16,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, MouseTarget::Frame(layout.frame))),
+        );
+        assert_eq!(
+            view.point, point,
+            "frame prompt does not enter bounded source fallback"
+        );
+        view.set_search(None);
+        let layout = view.frame_layout();
+        let before = view.top;
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                column: 2,
+                row: layout.echo.y as u16,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, MouseTarget::Frame(layout.frame))),
+        );
+        assert!(view.top > before, "ordinary source wheel remains unbounded");
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn native_input_without_a_presented_frame_does_not_guess_geometry() {
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}} // needle {i}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("native-no-present", "rs", &source, None);
+        view.resize(100, 12);
+        view.wait_until("warm source rows", |view| {
+            view.row_styled(1) && view.row_styled(12)
+        });
+        let wheel = Event::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            row: 0,
+            column: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        let before = view.top;
+        view.handle_in(wheel.clone(), None);
+        assert_eq!(view.top, before + 1);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            view.handle_in(wheel.clone(), None);
+        });
+        assert_eq!(allocations, 0);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".into();
+        view.refresh_search();
+        let before = (view.point, view.top, view.search().unwrap().selected);
+        for kind in [
+            MouseEventKind::ScrollDown,
+            MouseEventKind::Down(MouseButton::Left),
+        ] {
+            view.handle_in(
+                Event::Mouse(MouseEvent {
+                    kind,
+                    row: 6,
+                    column: 3,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                None,
+            );
+            assert_eq!(
+                (view.point, view.top, view.search().unwrap().selected),
+                before
+            );
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn native_source_mark_fallback_keeps_native_selection_and_wheel_policy() {
+        use super::super::{
+            mark_picker::{Action, MarkPicker, Ring},
+            navigation::Navigation,
+            window::{BodyMinimum, LayoutRequest, PanelSpace, ResponsivePolicy},
+            App, ScreenSize,
+        };
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}} // needle {i}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("native-mark-fallback", "rs", &source, None);
+        view.resize(100, 30);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".into();
+        view.refresh_search();
+        view.search_mut().unwrap().selected = 20;
+        let app = App::new("* Placeholder\n", &path, 100, 30);
+        let mut nav = Navigation::new(app, None, false, path.clone());
+        nav.source_view = Some(view);
+        let document = crate::document::OutlineDocument::org("* Placeholder\n");
+        let mut picker = Box::new(MarkPicker::new(&nav, &document, Ring::Buffer));
+        picker.matches.clear();
+        let screen = ScreenSize {
+            width: 100,
+            height: 30,
+        };
+        let layout = ResponsivePolicy::resolve(LayoutRequest::for_screen(
+            screen,
+            PanelSpace::exact(true, 12),
+            BodyMinimum(0),
+            false,
+        ));
+        for (row, target, scrolls) in [
+            (
+                layout.frame_panel().prompt.y,
+                MouseTarget::Frame(layout.frame),
+                false,
+            ),
+            (
+                layout.frame_panel().candidates.y,
+                MouseTarget::Frame(layout.frame),
+                false,
+            ),
+            (
+                layout
+                    .mouse_body(MouseTarget::Window(layout.window))
+                    .unwrap()
+                    .y,
+                MouseTarget::Window(layout.window),
+                true,
+            ),
+        ] {
+            nav.source_view.as_mut().unwrap().top = 0;
+            picker = match picker.handle_in(
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::ScrollDown,
+                    row: row as u16,
+                    column: 3,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                &mut nav,
+                screen,
+                layout,
+                Some(target),
+            ) {
+                Action::Keep(picker) => picker,
+                _ => panic!("wheel keeps picker"),
+            };
+            let view = nav.source_view.as_ref().unwrap();
+            assert_eq!(view.search().unwrap().selected, 20);
+            assert_eq!(view.top, usize::from(scrolls));
+        }
+        let view = nav.source_view.as_mut().unwrap();
+        view.set_search(None);
+        view.top = 0;
+        picker.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            }),
+            &mut nav,
+            screen,
+            layout,
+            Some(MouseTarget::Frame(layout.frame)),
+        );
+        assert_eq!(nav.source_view.as_ref().unwrap().top, 1);
+        let view = nav.source_view.as_mut().unwrap();
+        view.set_tree_only(true);
+        let before = view.tree.top;
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, MouseTarget::Frame(layout.frame))),
+        );
+        assert_eq!(view.tree.top, before + 1);
+        view.start_tree_search(false);
+        view.tree_search_mut().unwrap().query = "item".into();
+        view.refresh_tree_search();
+        let selected = view.tree_search().unwrap().selected;
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::ScrollDown,
+                row: layout.frame_panel().prompt.y as u16,
+                column: 3,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, MouseTarget::Frame(layout.frame))),
+        );
+        assert_eq!(
+            view.tree_search().unwrap().selected,
+            selected + 1,
+            "source tree wheel retains search stepping"
+        );
         std::fs::remove_file(path).unwrap();
     }
 }

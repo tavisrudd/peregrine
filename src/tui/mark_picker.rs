@@ -10,7 +10,7 @@
 //! filter, and the same accept for both.
 
 use super::orderless::Candidate;
-use super::window::FrameLayout;
+use super::window::{FrameLayout, MouseTarget};
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
@@ -527,12 +527,28 @@ impl MarkPicker {
     /// by value: `Keep` hands it back, `Closed` has put the window it opened
     /// from back in `nav`, and `Accepted` has shown the chosen mark, leaving
     /// the visit for the caller to settle.
+    #[cfg(test)]
     pub(super) fn handle(
+        self: Box<Self>,
+        input: Event,
+        nav: &mut Navigation,
+        screen: ScreenSize,
+        layout: FrameLayout,
+    ) -> Action {
+        let target = match &input {
+            Event::Mouse(mouse) => layout.route_mouse(*mouse).map(|routed| routed.target),
+            _ => None,
+        };
+        self.handle_in(input, nav, screen, layout, target)
+    }
+
+    pub(super) fn handle_in(
         mut self: Box<Self>,
         input: Event,
         nav: &mut Navigation,
         screen: ScreenSize,
         presented_layout: FrameLayout,
+        mouse_target: Option<MouseTarget>,
     ) -> Action {
         let mut refresh_preview = false;
         match input {
@@ -599,10 +615,12 @@ impl MarkPicker {
                     panel.candidates.height,
                 );
                 if !refresh_preview && wheel_direction(mouse.kind).is_some() {
-                    if let Some(view) = &mut nav.source_view {
-                        view.handle(Event::Mouse(mouse));
-                    } else {
-                        nav.app.mouse(mouse);
+                    if let Some(target) = mouse_target {
+                        if let Some(view) = &mut nav.source_view {
+                            view.picker_wheel(mouse, presented_layout, target);
+                        } else {
+                            nav.app.picker_wheel(mouse, presented_layout, target);
+                        }
                     }
                 }
             }

@@ -206,7 +206,7 @@ impl App {
             let content_width = layout.panel.candidates.width.saturating_sub(1);
             let mut candidates = canvas.region(layout.panel.candidates);
             let canvas = &mut candidates;
-            let rows = self.search_rows();
+            let rows = layout.panel.candidates.height;
             let first = first_visible_match(search.matches.len(), search.selected, rows);
             let result_matcher = Orderless::new(&search.query);
             for (screen_row, index) in (first..search.matches.len()).take(rows).enumerate() {
