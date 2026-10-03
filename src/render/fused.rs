@@ -681,6 +681,7 @@ struct Ctx<'a> {
     hide_markers: bool,
     width: usize,
     fill_width: usize,
+    centered: bool,
     layout: ParagraphLayout,
     rules: &'a Rules,
 }
@@ -1224,6 +1225,7 @@ impl Fused {
                 && !layout.decorations.is_plain(),
             width: layout.columns(width),
             fill_width: layout.width(width),
+            centered: false,
             layout,
             rules: &Rules::ORG,
         };
@@ -1383,7 +1385,10 @@ impl Fused {
                 }
                 if let Ok((end_line, after)) = closed {
                     if name.eq_ignore_ascii_case("center") {
-                        return unsupported(offset, "center block");
+                        self.flush(fill_width);
+                        line_no = self.render_center(&ctx, next, end_line, after, line_no)?;
+                        offset = after;
+                        continue;
                     }
                     self.flush(fill_width);
                     self.blank_count = 0;
@@ -2326,6 +2331,90 @@ impl Fused {
         Ok(())
     }
 
+    /// Center blocks use the ordinary inline and table converters; only
+    /// their row placement changes. Nested element semantics remain unproved.
+    fn render_center(
+        &mut self,
+        ctx: &Ctx<'_>,
+        start: usize,
+        end: usize,
+        after: usize,
+        mut line_no: usize,
+    ) -> Result<usize> {
+        let centered = Ctx {
+            centered: true,
+            ..*ctx
+        };
+        self.last_visible_was_table = false;
+        self.blank_count = 0;
+        let mut offset = start;
+        while offset < end {
+            let (stop, next) = line_bounds(ctx.source, offset);
+            let line = ctx.source[offset..stop].trim_end_matches('\r');
+            let trimmed = line.trim_start();
+            line_no += 1;
+            if trimmed.starts_with("#+")
+                || trimmed.starts_with("\\begin{")
+                || drawer_begin(trimmed)
+                || trimmed.starts_with("[fn:")
+            {
+                return unsupported(offset, "nested center element");
+            }
+            if trimmed.starts_with('|') {
+                let (next_table, count) = self.render_table(&centered, offset, line_no, 0)?;
+                if next_table > end {
+                    return unsupported(offset, "center table boundary");
+                }
+                line_no += count - 1;
+                offset = next_table;
+                continue;
+            }
+            let mut link_at = 0;
+            while let Some(relative) = find_pair(&line[link_at..], *b"[[") {
+                let at = link_at + relative;
+                let Some(close) = link_close(&line[at + 2..]) else {
+                    return unsupported(offset + at, "unclosed center link");
+                };
+                link_at = at + 2 + close + 2;
+            }
+            self.spans.clear();
+            self.gaps.clear();
+            self.masked.clear();
+            let leading = line.len() - trimmed.len();
+            self.objects(ctx, offset + leading, stop, 0)?;
+            self.backtick_spans(ctx)?;
+            let mut text = std::mem::take(&mut self.line);
+            text.clear();
+            let rendered = self.inline(ctx, &mut text, offset + leading, stop);
+            if let Err(error) = rendered {
+                self.line = text;
+                return Err(error);
+            }
+            if text.trim().is_empty() {
+                self.text.push('\n');
+                self.push_rows(line_no, 1);
+            } else {
+                self.rows.wrap(&text, ctx.fill_width, false, None, false);
+                let count = self.rows.rows().count();
+                for row in self.rows.rows() {
+                    if !ctx.layout.decorations.is_plain() {
+                        push_spaces(
+                            &mut self.text,
+                            ctx.width.saturating_sub(visible_width(row)) / 2,
+                        );
+                    }
+                    self.text.push_str(row);
+                    self.text.push('\n');
+                }
+                self.push_rows(line_no, count);
+            }
+            self.line = text;
+            offset = next;
+        }
+        line_no += newlines(&ctx.source[end..after]);
+        Ok(line_no)
+    }
+
     /// A table group from its first line at `start`: the lines from there
     /// that start with `|`. Each cell is rendered once into the table arena
     /// and measured as it is written; once the column widths are fitted, the
@@ -2433,12 +2522,27 @@ impl Fused {
             line_no += 1;
             at = next;
         }
-        let indent = self.heading_level.map_or(2, |level| level + 2);
+        let indent = if ctx.centered && !ctx.layout.decorations.is_plain() {
+            2
+        } else {
+            self.heading_level.map_or(2, |level| level + 2)
+        };
+        let available = if ctx.centered && !ctx.layout.decorations.is_plain() {
+            ctx.width.saturating_mul(8) / 10
+        } else {
+            ctx.width
+        };
         super::table::fit_table_widths(
             &mut table.widths,
             &table.mins,
-            ctx.width.saturating_sub(indent),
+            available.saturating_sub(indent),
         );
+        if ctx.centered && !ctx.layout.decorations.is_plain() {
+            super::table::expand_centered_table(
+                &mut table.widths,
+                available.saturating_sub(indent),
+            );
+        }
         if self.last_visible_was_table && !self.text.ends_with("\n\n") {
             self.text.push('\n');
             self.first_lines.push(None);
@@ -2452,11 +2556,17 @@ impl Fused {
         } else {
             ""
         };
+        let row_width = 3 + table.widths.iter().map(|width| width + 3).sum::<usize>();
+        let placement = if ctx.centered {
+            ctx.width.saturating_sub(row_width) / 2
+        } else {
+            current_level
+        };
         for index in 0..table.lines.len() {
             let (_, number, first_cell, count, cells) = table.lines[index];
             if !cells {
                 if !plain {
-                    push_spaces(&mut self.text, current_level);
+                    push_spaces(&mut self.text, placement);
                     self.text.push_str("  ");
                 }
                 self.text.push_str(border);
@@ -2500,14 +2610,14 @@ impl Fused {
                 if plain {
                     // Table rows start at the margin.
                 } else if visual == 0 {
-                    push_spaces(&mut self.text, current_level);
+                    push_spaces(&mut self.text, placement);
                     self.text.push_str("  ");
                 } else if color {
-                    push_spaces(&mut self.text, current_level);
+                    push_spaces(&mut self.text, placement);
                     self.text.push_str(WRAP_SIGIL_COLOR.ansi);
                     self.text.push_str("↳\x1b[0m ");
                 } else {
-                    push_spaces(&mut self.text, current_level);
+                    push_spaces(&mut self.text, placement);
                     self.text.push_str("↳ ");
                 }
                 self.push_table_border(color, plain);
@@ -3275,6 +3385,72 @@ mod tests {
         assert_eq!(fused.code_blocks.len(), expected.code_blocks.len());
     }
 
+    #[test]
+    fn center_blocks_share_inline_and_table_layout() {
+        let source = "* Center\n#+begin_center\nUnicode 漢字 with *bold* x^{12}, [[https://example.org][linked text]] and [2026-10-03].\nSecond centered line with enough words to wrap at narrow widths.\n\n| Name | Route |\n|------+-------|\n| x_{2} | [[https://example.org/second][Second link]] |\n*bold* [[https://example.org][After table]] [2026-10-03].\n| Another | x^{2} |\nFinal centered line.\n#+end_center\nAfter center.\n";
+        let folds = Folds::default();
+        for width in [100, 54, 30] {
+            for color in [false, true] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+    }
+
+    #[test]
+    fn center_boundaries_and_fill_columns_match_reference() {
+        let folds = Folds::new();
+        for source in [
+            "#+BeGiN_CeNtEr\n\n漢字 *bold words* and [[https://example.org][link]].\n\n\n#+EnD_CeNtEr\nAfter.\n",
+            "#+begin_center\n*bold\nover two lines* with *nested*.\n#+end_center\n",
+            "* H\n#+begin_center\n| Short | Another |\nText after table.\n#+end_center\n\n#+begin_center\nSecond center.\n#+end_center\n",
+        ] {
+            for width in [100, 54, 30, 12] {
+                for color in [true, false] {
+                    let mut request = input(source, width, color, &folds);
+                    request.layout.fill_column = 23;
+                    assert_full_parity(request);
+                }
+                assert_full_parity(plain_input(source, width, &folds));
+            }
+        }
+        for source in [
+            "#+begin_center\n[[https://example.org][over\ntwo lines]]\n#+end_center\n",
+            "#+begin_center\n[[https://example.org][First]] then [[https://example.org][over\ntwo lines]]\n#+end_center\n",
+            "#+begin_center\nx^{over\ntwo lines}\n#+end_center\n",
+            "#+begin_center\n:NOTES:\nx\n:END:\n#+end_center\n",
+        ] {
+            let mut renderer = Renderer::default();
+            let mut output = RenderOutput::default();
+            renderer.render(&input(source, 54, true, &folds), &mut output);
+            assert!(output.fallback.is_some(), "{source:?}");
+            let expected = render_reference(&input(source, 54, true, &folds));
+            assert_eq!(
+                crate::tui::strip_ansi(&output.text),
+                crate::tui::strip_ansi(&expected.text)
+            );
+        }
+    }
+
+    #[test]
+    fn center_rerenders_allocate_nothing() {
+        let source = "* H\n#+begin_center\n*Bold* 漢字 x^{12} [[https://example.org][linked text]].\n| Key | Link |\n| x_{2} | [[https://example.org][Link]] |\nAfter *table*.\n#+end_center\n".repeat(30);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
     fn assert_full_parity(request: RenderInput<'_>) {
         let mut expected = render_reference(&request);
         let mut renderer = Renderer::default();
@@ -3713,7 +3889,7 @@ mod tests {
             "a [2026-09-30 invalid +x] note\n",
             "costs $x$ here\n",
             "an \\alpha entity\n",
-            "#+begin_center\nx\n#+end_center\n",
+            "#+begin_center\n#+begin_quote\nx\n#+end_quote\n#+end_center\n",
             "#+begin_src markdown\n```sh\necho x\n```\n#+end_src\n",
         ] {
             let mut fused = Fused::default();

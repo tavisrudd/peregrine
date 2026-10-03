@@ -243,13 +243,7 @@ pub(super) fn table_layouts(
         let available = if centered { center_width } else { render_width };
         fit_table_widths(widths, mins, available.saturating_sub(indent));
         if centered {
-            let budget = available
-                .saturating_sub(indent)
-                .saturating_sub(3 * widths.len() + 1);
-            let used = widths.iter().sum::<usize>();
-            if let Some(last) = widths.last_mut() {
-                *last += budget.saturating_sub(used);
-            }
+            expand_centered_table(widths, available.saturating_sub(indent));
         }
         let width_start = layouts.widths.len();
         let width_len = widths.len();
@@ -516,6 +510,15 @@ pub(super) fn render_table_row(
             out
         })
         .collect()
+}
+
+/// Centered tables fill the available row by extending their last column.
+pub(super) fn expand_centered_table(widths: &mut [usize], available: usize) {
+    let budget = available.saturating_sub(3 * widths.len() + 1);
+    let used = widths.iter().sum::<usize>();
+    if let Some(last) = widths.last_mut() {
+        *last += budget.saturating_sub(used);
+    }
 }
 
 #[cfg(test)]

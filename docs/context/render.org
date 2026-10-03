@@ -160,6 +160,15 @@ owners. This changes hit geometry, not projection or source-position identity.
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.
+  Center blocks reuse ordinary inline, wrap and table converters. Text is
+  wrapped per source line at the requested fill column and centered against
+  the frame columns; centered tables
+  use the shared last-column expansion at 80 percent of the frame columns.
+  Plain output keeps ordinary uncentered rows. Line scopes are rebuilt after
+  table cells so following text retains styles, links and source mappings.
+  Multiline/unclosed links and nested elements in center blocks remain fallback.
+  Full oracle tests cover Unicode, narrow/custom fill, repeated tables and
+  center boundaries; warm center rerenders allocate nothing.
   Single-line braced superscripts/subscripts share =latex::org_script_into=
   with the reference converter: wholly convertible content appends Unicode
   script glyphs into the reusable output; other content uses the script face

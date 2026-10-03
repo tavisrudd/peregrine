@@ -118,7 +118,7 @@ with a diary timestamp instead of a supported inactive calendar timestamp.
 
 Remaining coverage includes diary timestamps, entities, LaTeX, and unproved
 script boundaries,
-clock elements, results, center blocks, footnotes, item/block/drawer folds and shown drawers,
+clock elements, results, unproved center boundaries, footnotes, item/block/drawer folds and shown drawers,
 and the remaining visibility/display settings. This batch does not satisfy the
 whole-card gate. The retained affected-path comparison and desktop/phone terminal checks below
 admit the calendar and braced-script bundle; the whole-card gate remains open.
@@ -228,3 +228,27 @@ completion barrier. Byte-identical screenshot and stub copies are recorded in
 =~/.cache/org-view/c220-calendar/ui-preservation.json=; original receipt paths
 remain historical after separately recorded scratch cleanup. This endpoint
 admits the two syntax families while the explicit residual coverage remains open.
+
+
+The center-block batch reuses inline and wrap arenas and the existing table
+converter, adding explicit centered placement. The reference and fused paths
+share last-column table expansion, preserving the 80-percent column budget.
+Per-line scans restore object scope after table cells; multiline/unclosed links and nested center elements remain fallback. Full parity exercises
+post-table styles/links/dates, repeated tables, Unicode, mixed-case delimiters,
+custom fill and plain layouts. Warm rerenders have zero allocations. Initial
+oracle failures exposed missing reference table expansion and table-separation
+state; their logs remain in the existing cache. No intermediate benchmark or
+terminal suite was run for this family.
+
+
+Center final isolated workspace tests, formatting and Clippy with warnings denied
+pass. The logs are =~/.cache/org-view/c220-calendar/center-workspace-final.log=
+and =center-clippy-admission.log= in the same cache parent. Source tests cover
+completed-first then unclosed/multiline second links, multiline script fallback
+and the reference's multiline emphasis behavior; all candidate line scopes reset
+shared scanner arenas before rebuilding. The shared table helper was moved
+before its test module to satisfy Clippy without changing semantics. The
+coordinator independently admitted the scoped scanners, shared placement,
+full semantic oracle, conservative boundaries and allocation proof. Endpoint
+comparison and terminal evidence will be combined with the next useful joint
+renderer/ownership admission; no intermediate center performance claim is made.
