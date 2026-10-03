@@ -7,7 +7,7 @@ use super::orderless::Candidate;
 use super::search_ui::SearchSelection;
 use super::{
     canvas::Canvas,
-    fixed_panel_rows, search_prompt,
+    search_prompt,
     search_ui::{draw_prompt, draw_result},
     selection_counter, App, Orderless, PanelRows, ScreenSize, SourceView, ViewCommand,
     SEARCH_PROMPT_STYLE,
@@ -103,7 +103,10 @@ impl CommandPalette {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        fixed_panel_rows(height, 12)
+        super::window::ResponsivePolicy::candidate_rows(
+            height,
+            super::window::CandidateCapacity::Maximum(12),
+        )
     }
 
     pub(super) fn selected_command(&self) -> Option<ViewCommand> {

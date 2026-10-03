@@ -19,8 +19,8 @@ use super::{
     preview::{Landing, Preview, PreviewOptions, Target},
     promote_mark, search_prompt,
     search_ui::{
-        self, draw_prompt, draw_result, first_visible_match, fixed_panel_rows, selection_counter,
-        PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, draw_prompt, draw_result, first_visible_match, selection_counter, PanelRows,
+        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
     FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
@@ -774,7 +774,10 @@ impl MarkPicker {
     }
 
     fn rows_for_height(height: usize) -> usize {
-        fixed_panel_rows(height, height / 2)
+        super::window::ResponsivePolicy::candidate_rows(
+            height,
+            super::window::CandidateCapacity::HalfFrame,
+        )
     }
 
     /// Where the picker sits in a frame `height` rows tall.

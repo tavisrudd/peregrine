@@ -309,23 +309,27 @@ impl App {
 
     pub(in crate::tui) fn layout_for_size(&self, size: ScreenSize) -> window::FrameLayout {
         let external_menu = self.picker_rows.is_some();
-        window::FrameLayout::with_tree(
-            size,
-            window::PanelRequest {
-                active: self.search().is_some() || self.tree_search().is_some() || external_menu,
-                rows: self
-                    .picker_rows
-                    .unwrap_or_else(|| self.search_rows_for_height(size.height)),
-            },
-            1,
-            !(external_menu && self.picker_contents_only)
-                && (self.companion_preview
-                    || self
-                        .tree_cache
-                        .as_ref()
-                        .is_some_and(|tree| tree.state.shown)),
+        window::ResponsivePolicy::resolve(
+            window::LayoutRequest::for_screen(
+                size,
+                window::PanelSpace {
+                    active: self.search().is_some()
+                        || self.tree_search().is_some()
+                        || external_menu,
+                    capacity: self
+                        .picker_rows
+                        .map_or_else(|| self.search_capacity(), window::CandidateCapacity::Exact),
+                },
+                window::BodyMinimum(1),
+                !(external_menu && self.picker_contents_only)
+                    && (self.companion_preview
+                        || self
+                            .tree_cache
+                            .as_ref()
+                            .is_some_and(|tree| tree.state.shown)),
+            )
+            .focused(self.tree_only()),
         )
-        .focused(self.tree_only())
     }
 
     pub(in crate::tui) fn viewport_height(&self) -> usize {
@@ -337,12 +341,16 @@ impl App {
     }
 
     pub(in crate::tui) fn search_rows_for_height(&self, height: usize) -> usize {
+        window::ResponsivePolicy::candidate_rows(height, self.search_capacity())
+    }
+
+    fn search_capacity(&self) -> window::CandidateCapacity {
         match self.search() {
             Some(search) if search.mode == SearchMode::Headings => {
-                fixed_panel_rows(height, height / 2)
+                window::CandidateCapacity::HalfFrame
             }
-            Some(_) => line_search_result_rows(height),
-            None => 0,
+            Some(_) => window::CandidateCapacity::LineMatches,
+            None => window::CandidateCapacity::Exact(0),
         }
     }
 

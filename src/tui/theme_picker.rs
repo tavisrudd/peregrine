@@ -16,9 +16,8 @@ use super::keymap::NameDisplay;
 use super::orderless::Candidate;
 use super::search_ui::{self, draw_blank_results, draw_prompt, draw_result, SearchSelection};
 use super::{
-    canvas::Canvas, first_visible_match, fixed_panel_rows, search_prompt, selection_counter,
-    source_view, App, Orderless, PanelRows, ScreenSize, SourceView, ViewCommand,
-    SEARCH_PROMPT_STYLE,
+    canvas::Canvas, first_visible_match, search_prompt, selection_counter, source_view, App,
+    Orderless, PanelRows, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
@@ -207,7 +206,10 @@ impl ThemePicker {
     }
 
     pub(super) fn rows(&self, height: usize) -> usize {
-        fixed_panel_rows(height, 12)
+        super::window::ResponsivePolicy::candidate_rows(
+            height,
+            super::window::CandidateCapacity::Maximum(12),
+        )
     }
 
     /// The stack choosing the selected entry gives; the opening stack when

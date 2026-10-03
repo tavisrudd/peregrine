@@ -52,10 +52,14 @@ any change under =src/render*=, =src/document.rs=, =src/org_node.rs=, =src/org_s
   bounded viewport previews and relayout the existing App. The renderer, literal
   ranges, source bases, full-view caches and highlight-cache movement retain their
   previous owners and order. Construction lives in =src/tui/document_view.rs=;
-  shared title-row helpers remain in =src/tui.rs=.
+  shared title-row helpers remain in =src/tui.rs=. Geometry requests resolve
+  through frame-owned =ResponsivePolicy= to the existing =FrameLayout=; renderer
+  wrapping and its minimum render width remain local to the allocated body.
   =adoption.rs= holds staged adoption and =search.rs= holds full-view reveal and
   search methods. Their source bases, fold/cache retention and relayout calls
-  are unchanged; preparation/publication helpers remain in the parent.
+  are unchanged. Request construction and worker launch live in
+  =src/tui/preparation.rs=; result collection, adoption and publication order
+  remain in run_core and existing parent state.
 - =src/document.rs=: =OutlineDocument=, text a mode has prepared with its literal spans
   (=Literals=: Markdown code spans and escaped characters, and a generated buffer's
   free text, which the renderer and link hits show as typed), and the Org and Markdown document capabilities (the Markdown to

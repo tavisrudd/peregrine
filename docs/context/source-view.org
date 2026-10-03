@@ -23,6 +23,11 @@ or to source highlighting. The scroll harness that measures it is in
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- Source layout requests use the frame's =ResponsivePolicy=, with an explicit
+  zero-body minimum for contents and one for tree focus. Native outline capacity
+  retains =(height-3)/2= with saturating subtraction; line matches use their
+  separate eight-result policy. External exact rows and companion suppression
+  remain unchanged.
 - A source window draws its header, body and modeline into =WindowRects=
   from the frame layout. Syntax painting, current-line highlighting and the
   tree use =RowCanvas=, so effects are clipped with the text. The viewport
