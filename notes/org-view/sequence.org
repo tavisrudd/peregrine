@@ -256,7 +256,6 @@ and reconcile the current rendering contracts as each increment lands.
 - [[file:../C255/index.org][C255]] — Completion and selection multitool design.
 - [[file:../C218/index.org][C218]] — Outline from the fused Org renderer (after C216).
 - [[file:../C219/index.org][C219]] — Cache parsed facts by source revision (after C218).
-- [[file:../C220/index.org][C220]] — Complete fused Org renderer coverage (after C216).
 - [[file:../C221/index.org][C221]] — Fused Markdown rendering and reference retirement (after C220).
 - [[file:../C59/index.org][C59]] — Typed style runs from the renderer (after C217).
 - [[file:../C222/index.org][C222]] — Stream words into renderer reflow (after C216).
