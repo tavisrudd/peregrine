@@ -158,7 +158,7 @@ impl window::CompanionView for App {
         changed
     }
     fn can_summon(&mut self) -> bool {
-        if self.buffer.outline.is_empty() {
+        if self.outline.is_empty() {
             self.echo_message = Some("No outline for this file".to_owned().into());
             false
         } else {
@@ -187,22 +187,16 @@ impl window::CompanionView for App {
         let projection = &self.tree_cache.as_ref()?.projection;
         self.contents_outline_index()
             .map(|node| projection.entry(node))
-            .or_else(|| {
-                self.buffer
-                    .outline
-                    .first()
-                    .filter(|item| item.preamble)
-                    .map(|_| 0)
-            })
+            .or_else(|| self.outline.first().filter(|item| item.preamble).map(|_| 0))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
         let projection = &self.tree_cache.as_ref()?.projection;
         let entry = projection.node(entry)?;
-        if self.buffer.outline.get(entry)?.preamble {
+        if self.outline.get(entry)?.preamble {
             self.widen_content();
             return (self.view.row_count() > 0).then_some(0);
         }
-        let offset = self.buffer.outline.get(entry)?.offset;
+        let offset = self.outline.get(entry)?.offset;
         let row = self
             .view
             .headings
@@ -221,34 +215,31 @@ impl window::CompanionView for App {
         if row.is_some() {
             return row;
         }
-        let mut parent = self.buffer.outline[entry].parent;
+        let mut parent = self.outline[entry].parent;
         let mut hidden = false;
         while let Some(index) = parent {
-            hidden |= self
-                .buffer
-                .folded
-                .contains(&self.buffer.outline[index].offset);
-            parent = self.buffer.outline[index].parent;
+            hidden |= self.folded.contains(&self.outline[index].offset);
+            parent = self.outline[index].parent;
         }
         if !hidden
             || self.stage_start.as_ref().is_some_and(|(_, _, line)| {
-                *line == Some(heading_source_line(self, offset) - self.buffer.source_line_base)
+                *line == Some(heading_source_line(self, offset) - self.source_line_base)
             })
         {
             return None;
         }
-        let mut folded = self.buffer.folded.clone();
-        let mut parent = self.buffer.outline[entry].parent;
+        let mut folded = self.folded.clone();
+        let mut parent = self.outline[entry].parent;
         let mut changed = false;
         while let Some(index) = parent {
-            changed |= folded.reveal(self.buffer.outline[index].offset, false);
-            parent = self.buffer.outline[index].parent;
+            changed |= folded.reveal(self.outline[index].offset, false);
+            parent = self.outline[index].parent;
         }
         if changed {
             self.stage_start = Some((
-                self.buffer.show_drawers,
+                self.show_drawers,
                 folded,
-                Some(heading_source_line(self, offset) - self.buffer.source_line_base),
+                Some(heading_source_line(self, offset) - self.source_line_base),
             ));
             return None;
         }
@@ -549,19 +540,19 @@ impl App {
 impl App {
     pub(super) fn build_tree(&self) -> TreeOutline {
         let mut projection = outline_tree::TreeProjection::default();
-        projection.rebuild(&self.buffer.outline, |node| {
+        projection.rebuild(&self.outline, |node| {
             matches!(
-                self.buffer.folded.get(self.buffer.outline[node].offset),
+                self.folded.get(self.outline[node].offset),
                 Some(crate::folds::Fold::Subtree | crate::folds::Fold::Children)
             )
         });
-        let count = projection.count(self.buffer.outline.len());
+        let count = projection.count(self.outline.len());
         let mut offsets = Vec::with_capacity(count);
         let mut levels = Vec::with_capacity(count);
         for entry in 0..count {
             let node = projection.node(entry).unwrap();
-            offsets.push(self.buffer.outline[node].offset);
-            levels.push(self.buffer.outline[node].level);
+            offsets.push(self.outline[node].offset);
+            levels.push(self.outline[node].level);
         }
         TreeOutline {
             projection,
@@ -569,8 +560,8 @@ impl App {
             offsets,
             levels,
             state: Companion::new(count),
-            generation: self.buffer.outline_generation,
-            folded: self.buffer.folded.clone(),
+            generation: self.outline_generation,
+            folded: self.folded.clone(),
         }
     }
 }
@@ -585,8 +576,8 @@ impl App {
             return;
         };
         tree.lines.configure(
-            tree.projection.count(self.buffer.outline.len()),
-            self.buffer.outline_generation,
+            tree.projection.count(self.outline.len()),
+            self.outline_generation,
             width,
             faces::generation(),
             Some(self.paragraph_layout.headings()),
@@ -595,14 +586,14 @@ impl App {
         let projection = &tree.projection;
         tree.lines.prepare(range, |row, text| {
             let node = projection.node(row).unwrap();
-            if self.buffer.outline[node].preamble {
-                outline_tree::write_preamble(&self.buffer.outline[node].path, text);
+            if self.outline[node].preamble {
+                outline_tree::write_preamble(&self.outline[node].path, text);
                 return;
             }
             let rendered = build_tree_outline(
-                &self.buffer.source,
-                self.buffer.literals.view(0..self.buffer.source.len()),
-                &self.buffer.outline[node..node + 1],
+                &self.source,
+                self.literals.view(0..self.source.len()),
+                &self.outline[node..node + 1],
                 width,
                 self.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,
@@ -610,7 +601,7 @@ impl App {
             );
             if let Some(line) = rendered.lines.first() {
                 text.push_str(line);
-                if let Some(fold) = tree.folded.get(self.buffer.outline[node].offset) {
+                if let Some(fold) = tree.folded.get(self.outline[node].offset) {
                     text.push_str(faces::FOLD_MARKER.ansi);
                     text.push_str(fold.mark());
                     text.push_str("\x1b[0m");
@@ -645,9 +636,7 @@ impl App {
         }
         // Rebuild the projection only for changed outline data or contents folds.
         if let Some(tree) = &mut self.tree_cache {
-            if tree.generation == self.buffer.outline_generation
-                && tree.folded == self.buffer.folded
-            {
+            if tree.generation == self.outline_generation && tree.folded == self.folded {
                 return;
             }
         } else {
@@ -697,13 +686,13 @@ impl App {
                 .as_ref()
                 .and_then(|tree| tree.source_anchor(tree.cursor))
             {
-                if self.buffer.folded.contains(&offset) {
-                    let mut folded = self.buffer.folded.clone();
+                if self.folded.contains(&offset) {
+                    let mut folded = self.folded.clone();
                     folded.reveal(offset, false);
                     self.stage_start = Some((
-                        self.buffer.show_drawers,
+                        self.show_drawers,
                         folded,
-                        Some(heading_source_line(self, offset) - self.buffer.source_line_base),
+                        Some(heading_source_line(self, offset) - self.source_line_base),
                     ));
                 }
             }
@@ -734,10 +723,10 @@ impl App {
         let mut search = search;
         let entries = DocumentTreeLabels {
             tree,
-            source: &self.buffer.source,
-            literals: self.buffer.literals.view(0..self.buffer.source.len()),
+            source: &self.source,
+            literals: self.literals.view(0..self.source.len()),
             width,
-            outline: &self.buffer.outline,
+            outline: &self.outline,
             show_ids: self.paragraph_layout.headings().tree_ids,
             keyword_markers: self.paragraph_layout.headings().keyword_markers,
         };

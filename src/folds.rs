@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher};
 use std::ops::Range;
+use std::sync::Arc;
 
 /// What a fold on a heading hides. A heading with no entry is open. A
 /// plain list item folds only its subtree.
@@ -155,25 +156,42 @@ impl Fold {
 
 /// The fold of each folded element. Fixed hash keys, so instruction counts
 /// repeat from run to run (see `StableHashMap` in the renderer).
-#[derive(Clone, Default, Debug, PartialEq, Eq)]
-pub(crate) struct Folds(HashMap<usize, Fold, BuildHasherDefault<DefaultHasher>>);
+type FoldMap = HashMap<usize, Fold, BuildHasherDefault<DefaultHasher>>;
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Folds(Option<Arc<FoldMap>>);
+
+impl PartialEq for Folds {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right) || left == right,
+            _ => self.is_empty() && other.is_empty(),
+        }
+    }
+}
+impl Eq for Folds {}
 
 impl Folds {
+    fn from_map(map: FoldMap) -> Self {
+        Self((!map.is_empty()).then(|| Arc::new(map)))
+    }
+    fn map_mut(&mut self) -> &mut FoldMap {
+        Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(FoldMap::default())))
+    }
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
     pub(crate) fn get(&self, offset: usize) -> Option<Fold> {
-        self.0.get(&offset).copied()
+        self.0.as_ref()?.get(&offset).copied()
     }
 
     /// Whether the heading at `offset` has a fold of any kind.
     pub(crate) fn contains(&self, offset: &usize) -> bool {
-        self.0.contains_key(offset)
+        self.0.as_ref().is_some_and(|map| map.contains_key(offset))
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.0.as_ref().is_none_or(|map| map.is_empty())
     }
 
     /// Fold the heading's whole subtree; whether that changed anything.
@@ -183,7 +201,10 @@ impl Folds {
 
     /// Open the heading, whatever its fold; whether it had one.
     pub(crate) fn remove(&mut self, offset: &usize) -> bool {
-        self.0.remove(offset).is_some()
+        if !self.contains(offset) {
+            return false;
+        }
+        self.map_mut().remove(offset).is_some()
     }
 
     /// Open every element whose first line starts in `range` and whose
@@ -193,10 +214,13 @@ impl Folds {
         range: Range<usize>,
         opens: impl Fn(Fold) -> bool,
     ) -> bool {
-        let before = self.0.len();
-        self.0
+        let before = self.0.as_ref().map_or(0, |map| map.len());
+        if before == 0 {
+            return false;
+        }
+        self.map_mut()
             .retain(|offset, fold| !(range.contains(offset) && opens(*fold)));
-        self.0.len() != before
+        self.0.as_ref().map_or(0, |map| map.len()) != before
     }
 
     /// Open every drawer: what `d` does to each drawer's own fold, as it
@@ -207,9 +231,12 @@ impl Folds {
 
     /// Set the heading's fold, `None` to open it; whether that changed it.
     pub(crate) fn set(&mut self, offset: usize, fold: Option<Fold>) -> bool {
+        if self.get(offset) == fold {
+            return false;
+        }
         let old = match fold {
-            Some(fold) => self.0.insert(offset, fold),
-            None => self.0.remove(&offset),
+            Some(fold) => self.map_mut().insert(offset, fold),
+            None => self.map_mut().remove(&offset),
         };
         old != fold
     }
@@ -228,7 +255,7 @@ impl Folds {
         while let Some((offset, level)) = headings.next() {
             let children = headings.peek().is_some_and(|(_, next)| *next > level);
             if let Some(fold) = Fold::at_depth(level, shown, text, children) {
-                folds.0.insert(offset, fold);
+                folds.map_mut().insert(offset, fold);
             }
         }
         folds
@@ -399,15 +426,17 @@ impl Folds {
 
     /// The folded headings' offsets and folds, in no particular order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (usize, Fold)> + '_ {
-        self.0.iter().map(|(offset, fold)| (*offset, *fold))
+        self.0
+            .iter()
+            .flat_map(|map| map.iter())
+            .map(|(offset, fold)| (*offset, *fold))
     }
 
     /// The folds with each offset moved by `map`; a `None` drops the fold.
     pub(crate) fn rebased(&self, mut map: impl FnMut(usize) -> Option<usize>) -> Self {
-        Self(
-            self.0
-                .iter()
-                .filter_map(|(offset, fold)| map(*offset).map(|offset| (offset, *fold)))
+        Self::from_map(
+            self.iter()
+                .filter_map(|(offset, fold)| map(offset).map(|offset| (offset, fold)))
                 .collect(),
         )
     }
@@ -416,13 +445,19 @@ impl Folds {
     /// start: the folds of a slice of the text.
     pub(crate) fn window(&self, range: Range<usize>) -> Self {
         let start = range.start;
+        if start == 0 && self.iter().all(|(offset, _)| range.contains(&offset)) {
+            return self.clone();
+        }
         self.rebased(|offset| range.contains(&offset).then(|| offset - start))
     }
 
     /// Add `other`'s folds of the headings `keep` accepts.
     pub(crate) fn merge(&mut self, other: &Self, mut keep: impl FnMut(usize) -> bool) {
-        self.0
-            .extend(other.iter().filter(|(offset, _)| keep(*offset)));
+        let mut changes = other.iter().filter(|(offset, _)| keep(*offset));
+        let Some(first) = changes.next() else {
+            return;
+        };
+        self.map_mut().extend(std::iter::once(first).chain(changes));
     }
 
     /// A heading whose fold `self` closes compared with `before` (it was
@@ -445,7 +480,7 @@ impl Folds {
 /// Subtree folds of the headings at these offsets.
 impl FromIterator<usize> for Folds {
     fn from_iter<I: IntoIterator<Item = usize>>(offsets: I) -> Self {
-        Self(
+        Self::from_map(
             offsets
                 .into_iter()
                 .map(|offset| (offset, Fold::Subtree))
@@ -463,14 +498,41 @@ impl<const N: usize> From<[usize; N]> for Folds {
 /// Fold the subtrees of the headings at these offsets.
 impl Extend<usize> for Folds {
     fn extend<I: IntoIterator<Item = usize>>(&mut self, offsets: I) {
-        self.0
-            .extend(offsets.into_iter().map(|offset| (offset, Fold::Subtree)));
+        let mut offsets = offsets.into_iter();
+        let Some(first) = offsets.next() else {
+            return;
+        };
+        self.map_mut().extend(
+            std::iter::once(first)
+                .chain(offsets)
+                .map(|offset| (offset, Fold::Subtree)),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Cycle, CycleEntry, DepthText, Fold, Folds, GlobalCycle};
+    #[test]
+    fn shared_snapshots_are_cheap_and_mutations_stay_independent() {
+        let original = super::Folds::from([3, 19]);
+        let (mut snapshot, allocations) =
+            crate::alloc_count::count_allocations(|| original.clone());
+        assert_eq!(allocations, 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            snapshot.merge(&super::Folds::new(), |_| true);
+            snapshot.extend(std::iter::empty());
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(snapshot, original);
+        snapshot.remove(&3);
+        assert!(original.contains(&3));
+        assert!(!snapshot.contains(&3));
+        assert!(snapshot.contains(&19));
+        let (_, allocations) = crate::alloc_count::count_allocations(super::Folds::new);
+        assert_eq!(allocations, 0);
+        assert_eq!(super::Folds::new(), super::Folds::default());
+    }
 
     #[test]
     fn toggle_treats_a_body_fold_as_folded() {

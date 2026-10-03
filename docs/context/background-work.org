@@ -10,7 +10,10 @@ Source-mode preparation copies a resource/stamp snapshot on UI, then validates
 its mtime and loads changed bytes inside the existing WorkerJob. It does not
 read files or revisions before returning Pending. Document render stages share
 raw ResourceData and immutable prepared DocumentFacts while retaining their
-existing worker and publication sequence. Window source demand and thread-affine
+existing worker and publication sequence. Their canonical prepared document
+remains whole while source bases and section maps stay window-local. Adoption
+merges shared-fold deltas before relayout; worker return additionally checks raw
+snapshot applicability before installation. Window source demand and thread-affine
 syntax/checkpoints remain unique; they are not cloned to simulate another window.
 
 * Modules

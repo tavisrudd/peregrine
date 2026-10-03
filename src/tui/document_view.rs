@@ -8,6 +8,7 @@ mod interpretation;
 mod paint;
 mod projection;
 mod search;
+mod shared;
 use interpretation::DocumentInterpretation;
 
 impl std::ops::Deref for App {
@@ -24,6 +25,23 @@ impl std::ops::DerefMut for App {
 
 pub(super) struct App {
     pub(super) buffer: DocumentInterpretation,
+    pub(super) window_id: window::WindowId,
+    // Projection text and maps describe this window, including partial loads.
+    pub(super) source: crate::resource::SharedText,
+    pub(super) literals: crate::document::Literals,
+    pub(super) source_byte_base: usize,
+    pub(super) facts: Arc<crate::document::DocumentFacts>,
+    pub(super) outline: Vec<OutlineItem>,
+    pub(super) source_line_base: usize,
+    pub(super) total_source_lines: usize,
+    pub(super) outline_generation: u64,
+    // Fold snapshots are render inputs; canonical whole-document state is shared.
+    pub(super) folded: Folds,
+    pub(super) show_drawers: bool,
+    fold_snapshot: Folds,
+    drawer_snapshot: bool,
+    fold_generation: u64,
+    fold_range: std::ops::Range<usize>,
     /// The window's renderer, whose arenas every relayout reuses.
     pub(super) renderer: crate::render::Renderer,
     pub(super) view: RenderOutput,
@@ -102,7 +120,7 @@ impl App {
         height: usize,
     ) -> Self {
         let startup = source.mode().startup_visibility(source);
-        Self::with_literals(
+        let mut app = Self::with_literals(
             source.text_view(),
             Arc::clone(source.resource()),
             source.facts(),
@@ -113,7 +131,12 @@ impl App {
             height,
             startup.show_drawers,
             startup.folds,
-        )
+        );
+        app.buffer.document = source.whole();
+        let canonical = source.mode().startup_visibility(&app.buffer.document);
+        app.buffer.shared =
+            shared::SharedDocumentState::new(canonical.folds, canonical.show_drawers);
+        app
     }
 
     pub(super) fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
@@ -173,12 +196,15 @@ impl App {
         let outline = buffer_outline_items(&source, show_drawers, major_mode, true);
         let modified = resource.modified;
         let mut app = Self {
+            window_id: window::WindowId(0),
             buffer: DocumentInterpretation {
+                document: OutlineDocument::from_prepared(
+                    major_mode,
+                    resource.clone(),
+                    source.clone(),
+                    literals.clone(),
+                ),
                 resource,
-                source: source.clone(),
-                literals,
-                source_byte_base: 0,
-                facts,
                 major_mode,
                 path: path.to_owned(),
                 path_label: buffer_label(major_mode, path, None),
@@ -187,14 +213,23 @@ impl App {
                     format_modified_label(local, Local::now())
                 }),
                 title: document_title(&source),
-                folded,
-                outline,
+                shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
                 marks: Vec::new(),
-                source_line_base: 0,
-                total_source_lines: source.lines().count(),
-                show_drawers,
-                outline_generation: 0,
             },
+            folded: folded.clone(),
+            show_drawers,
+            fold_snapshot: folded,
+            drawer_snapshot: show_drawers,
+            fold_generation: 0,
+            fold_range: 0..source.len(),
+            source: source.clone(),
+            literals,
+            source_byte_base: 0,
+            facts,
+            outline,
+            source_line_base: 0,
+            total_source_lines: source.lines().count(),
+            outline_generation: 0,
             renderer: crate::render::Renderer::default(),
             view: RenderOutput::default(),
             fallback_unreported: false,

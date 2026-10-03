@@ -41,6 +41,29 @@ use std::{
     time::SystemTime,
 };
 
+/// Scoped fixtures exercise attached views without cloning a provider lease or
+/// introducing UI split commands. The physical provider cannot be moved/dropped
+/// while these borrowed windows are alive.
+#[cfg(test)]
+struct BorrowedDocumentWindow<'a> {
+    view: App,
+    runtime: super::buffer_store::RuntimeId,
+    _provider: std::marker::PhantomData<&'a Navigation>,
+}
+#[cfg(test)]
+impl std::ops::Deref for BorrowedDocumentWindow<'_> {
+    type Target = App;
+    fn deref(&self) -> &App {
+        &self.view
+    }
+}
+#[cfg(test)]
+impl std::ops::DerefMut for BorrowedDocumentWindow<'_> {
+    fn deref_mut(&mut self) -> &mut App {
+        &mut self.view
+    }
+}
+
 /// A file and revision; one buffer exists per key.
 pub(super) type BufferKey = (PathBuf, Option<String>);
 
@@ -162,6 +185,13 @@ impl Buffer {
         match self {
             Buffer::Document(document) => document.app.major_mode,
             Buffer::Source(view) => view.major_mode,
+        }
+    }
+
+    fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
+        match self {
+            Self::Document(document) => document.app.buffer.resource.clone(),
+            Self::Source(view) => view.buffer.resource.clone(),
         }
     }
 
@@ -800,6 +830,12 @@ impl Navigation {
                     app.major_mode,
                 )
                 .expect("empty registry has identity capacity");
+            store
+                .admit_resource(initial.lease.runtime(), app.buffer.resource.clone())
+                .expect("initial resource admission");
+            store
+                .activate(initial.lease.runtime())
+                .expect("initial active interpretation");
             let id = initial.lease.runtime().buffer;
             store
                 .set_canonical(id)
@@ -1109,7 +1145,7 @@ impl Navigation {
     }
 
     pub(super) fn admit_provider(&mut self, provider: OwnedBuffer) -> OwnedBuffer {
-        match provider {
+        let admitted = match provider {
             Provider::Returned(_) => panic!("worker results require installation before return"),
             Provider::Provisional(provisional) => {
                 let mode = provisional.payload.major_mode();
@@ -1131,7 +1167,12 @@ impl Navigation {
                 );
                 Provider::Registered(provider)
             }
-        }
+        };
+        let runtime = admitted.runtime().expect("admitted runtime");
+        self.store
+            .admit_resource(runtime, admitted.resource_data())
+            .expect("UI resource admission");
+        admitted
     }
 
     /// Put `buffer` on screen as the file `key`.
@@ -1185,6 +1226,22 @@ impl Navigation {
                 .commit_return(&lease)
                 .expect("installed runtime remains checked out");
             self.displayed_identity = Some(ProviderIdentity::Registered(lease));
+        }
+        if let Some(runtime) = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+        {
+            let resource = self.source_view.as_ref().map_or_else(
+                || self.app.buffer.resource.clone(),
+                |view| view.buffer.resource.clone(),
+            );
+            self.store
+                .admit_resource(runtime, resource)
+                .expect("installed UI resource admission");
+            self.store
+                .activate(runtime)
+                .expect("installed active interpretation");
         }
         self.selected_id = id;
         if let Some(id) = id {
@@ -1248,7 +1305,12 @@ impl Navigation {
         }
         let key = self.key();
         if let Some(mut next) = self.mode_views.take(&key) {
-            if next.major_mode() == mode {
+            if next.major_mode() == mode
+                && next.runtime().is_some_and(|runtime| {
+                    self.store.validate(runtime) == Ok(super::buffer_store::Availability::Ui)
+                        && self.store.resource_applicable(runtime)
+                })
+            {
                 let saved = self.location();
                 let view = next.view_mut();
                 view.fit(width, height);
@@ -1261,7 +1323,7 @@ impl Navigation {
     }
 
     fn mode_provider(&mut self, next: OwnedBuffer) -> OwnedBuffer {
-        match next {
+        let admitted = match next {
             Provider::Provisional(provisional) => {
                 let mode = provisional.payload.major_mode();
                 match self.selected_id {
@@ -1274,7 +1336,12 @@ impl Navigation {
                 }
             }
             other => other,
-        }
+        };
+        let runtime = admitted.runtime().expect("mode runtime");
+        self.store
+            .admit_resource(runtime, admitted.resource_data())
+            .expect("mode resource admission");
+        admitted
     }
 
     fn exchange_mode(&mut self, next: impl IntoOwnedBuffer) {
@@ -1287,6 +1354,32 @@ impl Navigation {
     }
 
     /// A copied immutable resource snapshot; the loader validates it on its worker.
+    #[cfg(test)]
+    fn document_window(
+        &self,
+        window: super::window::WindowId,
+        width: usize,
+        height: usize,
+        range: Option<std::ops::Range<usize>>,
+    ) -> Result<BorrowedDocumentWindow<'_>, super::buffer_store::IdentityError> {
+        let runtime = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+            .ok_or(super::buffer_store::IdentityError::InvalidRuntime)?;
+        if self.source_view.is_some() || !self.store.is_active(runtime) {
+            return Err(super::buffer_store::IdentityError::Unavailable);
+        }
+        let mut view = self.app.attached_view(width, height, range);
+        view.window_id = window;
+        view.reflow(width, height);
+        Ok(BorrowedDocumentWindow {
+            view,
+            runtime,
+            _provider: std::marker::PhantomData,
+        })
+    }
+
     fn resource_snapshot(
         &self,
     ) -> Option<(
@@ -1297,16 +1390,12 @@ impl Navigation {
             .displayed_identity
             .as_ref()
             .and_then(ProviderIdentity::runtime)?;
-        if Some(displayed.buffer) != self.selected_id {
+        if Some(displayed.buffer) != self.selected_id || !self.store.is_active(displayed) {
             return None;
         }
-        Some(match &self.source_view {
-            Some(view) => (view.buffer.resource.clone(), view.modified()),
-            None => (
-                self.app.buffer.resource.clone(),
-                self.app.buffer.resource.modified,
-            ),
-        })
+        let resource = self.store.resource_data(displayed.buffer)?;
+        let modified = resource.modified;
+        Some((resource, modified))
     }
 
     /// Document mode preparation already runs synchronously at this existing boundary.
@@ -2203,7 +2292,12 @@ impl Navigation {
                     let Buffer::Source(view) = p.payload else {
                         unreachable!()
                     };
-                    if self.major_mode() == view.major_mode {
+                    if self.major_mode() == view.major_mode
+                        && std::sync::Arc::ptr_eq(
+                            &self.source_view.as_ref().unwrap().buffer.resource,
+                            &view.buffer.resource,
+                        )
+                    {
                         self.source_view = Some(*view);
                     } else {
                         let next = self.mode_provider(Buffer::Source(view).into_owned(&key));
@@ -2763,10 +2857,169 @@ mod tests {
     }
 
     #[test]
+    fn attached_document_windows_share_canonical_folds_but_keep_projection_and_search() {
+        use crate::tui::window::WindowId;
+        let files = Files::new("attached-folds");
+        let nav = navigation_at(&files.a);
+        let mut wide = nav.document_window(WindowId(2), 100, 30, None).unwrap();
+        let mut phone = nav.document_window(WindowId(3), 54, 12, None).unwrap();
+        assert_eq!(wide.runtime, phone.runtime);
+        assert_eq!(wide.frame_layout().window, WindowId(2));
+        assert_eq!(phone.frame_layout().window, WindowId(3));
+        let beta = nav.app.source.find("* Beta").unwrap();
+        wide.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Beta".into())))
+            .unwrap();
+        wide.key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Left,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        assert!(wide.folded.contains(&beta));
+        phone.reflow(54, 12);
+        assert!(phone.folded.contains(&beta));
+        let phone_point = phone.current_mark().unwrap();
+        wide.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Alpha".into())))
+            .unwrap();
+        wide.zoom_content().unwrap();
+        assert!(wide.narrow_range.is_some());
+        assert!(phone.narrow_range.is_none());
+        phone.start_search(1);
+        phone.edit_search(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('g'),
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        assert!(wide.search().is_none());
+        assert_eq!(phone.search().unwrap().query, "g");
+        phone.cancel_search();
+        assert!(wide.narrow_range.is_some());
+        assert!(phone.narrow_range.is_none());
+        assert_eq!(
+            phone.current_mark().unwrap().source_line,
+            phone_point.source_line
+        );
+        assert_ne!(wide.width, phone.width);
+        // The real asynchronous view-update/adoption retains the same authority.
+        let next = super::super::spawn_view_update(&wide)
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        wide.adopt_stage(next);
+        phone.reflow(54, 12);
+        assert!(wide.folded.contains(&beta));
+        assert!(phone.folded.contains(&beta));
+        assert!(wide.narrow_range.is_some());
+        assert!(phone.narrow_range.is_none());
+        assert!(std::sync::Arc::ptr_eq(
+            &wide.buffer.resource,
+            &phone.buffer.resource
+        ));
+    }
+
+    #[test]
+    fn stale_attached_window_merges_only_its_own_fold_and_drawer_edits() {
+        let files = Files::new("attached-stale-edits");
+        let nav = navigation_at(&files.a);
+        let mut first = nav
+            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .unwrap();
+        let mut stale = nav
+            .document_window(super::super::window::WindowId(3), 54, 12, None)
+            .unwrap();
+        let beta = nav.app.source.find("* Beta").unwrap();
+        first.folded.insert(0);
+        first.show_drawers = !first.show_drawers;
+        first.reflow(100, 30);
+        stale.folded.insert(beta);
+        stale.reflow(54, 12);
+        first.reflow(100, 30);
+        assert!(first.folded.contains(&0));
+        assert!(first.folded.contains(&beta));
+        assert!(stale.folded.contains(&0));
+        assert!(stale.folded.contains(&beta));
+        assert_eq!(first.show_drawers, stale.show_drawers);
+        assert_ne!(first.show_drawers, nav.app.show_drawers);
+    }
+
+    #[test]
+    fn attached_partial_stage_keeps_other_windows_canonical_fold_offsets() {
+        let files = Files::new("attached-partial");
+        let nav = navigation_at(&files.a);
+        let beta = nav.app.source.find("* Beta").unwrap();
+        let mut whole = nav
+            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .unwrap();
+        let mut partial = nav
+            .document_window(
+                super::super::window::WindowId(3),
+                54,
+                12,
+                Some(beta..nav.app.source.len()),
+            )
+            .unwrap();
+        whole.folded.insert(0);
+        whole.reflow(100, 30);
+        partial.folded.insert(0);
+        partial.reflow(54, 12);
+        whole.reflow(100, 30);
+        assert!(whole.folded.contains(&0));
+        assert!(whole.folded.contains(&beta));
+        assert_eq!(partial.source_byte_base, beta);
+        let next = spawn_full_mark_view(nav.app.buffer.document.clone(), files.a.clone(), 54, 12)
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        partial.adopt_stage(next);
+        assert_eq!(partial.source_byte_base, 0);
+        assert!(partial.folded.contains(&0));
+        assert!(partial.folded.contains(&beta));
+        assert!(!partial
+            .view
+            .view
+            .plain_rows()
+            .any(|row| row.contains("alpha body")));
+        whole.reflow(100, 30);
+        assert!(whole.folded.contains(&0));
+        assert!(whole.folded.contains(&beta));
+    }
+
+    #[test]
+    fn partial_stage_does_not_restore_another_windows_opened_startup_fold() {
+        let files = Files::new("attached-startup-open");
+        fs::write(
+            &files.a,
+            "#+STARTUP: overview\n* Alpha\nalpha body\n* Beta\nbeta body\n",
+        )
+        .unwrap();
+        let nav = navigation_at(&files.a);
+        let beta = nav.app.source.find("* Beta").unwrap();
+        let mut whole = nav
+            .document_window(super::super::window::WindowId(2), 100, 30, None)
+            .unwrap();
+        let mut partial = nav
+            .document_window(super::super::window::WindowId(3), 54, 12, Some(0..beta))
+            .unwrap();
+        assert!(whole.folded.contains(&beta));
+        whole.folded.remove(&beta);
+        whole.reflow(100, 30);
+        assert!(!whole.folded.contains(&beta));
+        let next = spawn_full_mark_view(nav.app.buffer.document.clone(), files.a.clone(), 54, 12)
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        assert!(next.folded.contains(&beta));
+        partial.adopt_stage(next);
+        assert!(!partial.folded.contains(&beta));
+        assert!(partial
+            .view
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body")));
+        whole.reflow(100, 30);
+        assert!(!whole.folded.contains(&beta));
+    }
+
+    #[test]
     fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
         let files = Files::new("resource-mode-reload");
         let mut nav = navigation_at(&files.a);
         let original = nav.app.buffer.resource.clone();
+        let original_runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
         let replacement = "* Changed\nnew raw bytes\n";
         fs::write(&files.a, replacement).unwrap();
         let changed = original.modified.unwrap() + Duration::from_secs(2);
@@ -2788,6 +3041,19 @@ mod tests {
         assert_eq!(fresh.modified, Some(changed));
         assert_ne!(original.modified, fresh.modified);
         assert!(original.text().unwrap().contains("Alpha"));
+        assert_eq!(
+            nav.store.availability(original_runtime),
+            Ok(super::super::buffer_store::Availability::Ui)
+        );
+        assert!(!nav.store.resource_applicable(original_runtime));
+        assert!(!nav.store.is_active(original_runtime));
+        let canonical = nav.store.resource_data(nav.selected_id.unwrap()).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&canonical, fresh));
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        assert_eq!(&*nav.app.buffer.document, replacement);
+        assert!(std::sync::Arc::ptr_eq(&nav.app.buffer.resource, &canonical));
+        assert!(!std::sync::Arc::ptr_eq(&nav.app.buffer.resource, &original));
     }
 
     #[test]
@@ -2814,15 +3080,12 @@ mod tests {
             &second.buffer.resource
         ));
         assert!(first.source.shares_backing(&second.source));
-        assert!(std::sync::Arc::ptr_eq(
-            &first.buffer.facts,
-            &second.buffer.facts
-        ));
+        assert!(std::sync::Arc::ptr_eq(&first.facts, &second.facts));
         let original = (first.cursor, first.top, first.narrowed_to);
         second.cursor = heading_row(&second, "Beta");
         second.top = second.cursor.saturating_sub(3);
         second.narrowed_to = Some(second.outline[1].offset);
-        second.buffer.folded.insert(second.outline[0].offset);
+        second.folded.insert(second.outline[0].offset);
         second.start_search(1);
         assert_eq!((first.cursor, first.top, first.narrowed_to), original);
         assert!(first.search().is_none());

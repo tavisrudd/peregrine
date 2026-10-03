@@ -5,8 +5,9 @@ use super::*;
 
 pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source = app.source.clone();
+    let document = app.buffer.document.clone();
     let resource = Arc::clone(&app.buffer.resource);
-    let facts = Arc::clone(&app.buffer.facts);
+    let facts = Arc::clone(&app.facts);
     let literals = app.literals.clone();
     let major_mode = app.major_mode;
     let path = app.path.clone();
@@ -36,6 +37,7 @@ pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
             show_drawers,
             folded,
         );
+        prepared.buffer.document = document;
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
         prepared.source_byte_base = source_byte_base;
@@ -84,6 +86,7 @@ pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Opti
     nav.app.viewport_preview = preview;
     nav.app.stage_show_drawers(show_drawers);
     nav.app.folded = folded;
+    nav.app.synchronize_buffer_state();
     nav.app.search_stage = searching.then_some(SearchStage { landing: anchor });
     nav.stage_rx = Some(spawn_view_update(&nav.app));
 }
@@ -129,6 +132,7 @@ pub(super) fn fit_active_view(
         view.resize(screen.width, screen.height);
         return true;
     }
+    app.refresh_buffer_state();
     // After a theme swap the shown document renders again in the new
     // theme; other buffers do when they are fitted to a window.
     window::CompanionView::pointer_window(app, None);

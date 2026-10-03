@@ -296,7 +296,9 @@ impl FrameLayout {
     pub(super) fn focused(mut self, tree: bool) -> Self {
         if self.companion.is_none() {
             self.tree = tree;
-            self.window = WindowId(usize::from(tree));
+            if tree {
+                self.window = WindowId(1);
+            }
         }
         self
     }

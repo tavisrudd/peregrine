@@ -42,6 +42,7 @@ pub(super) enum IdentityError {
     Exhausted,
     InvalidBuffer,
     InvalidRuntime,
+    StaleResource,
     Unavailable,
 }
 
@@ -266,10 +267,14 @@ struct Membership {
     nonce: u64,
     interpretation: &'static crate::mode::MajorMode,
     cell: Arc<RuntimeCell>,
+    resource_epoch: Option<u64>,
 }
 struct BufferRecord {
     key: ResourceKey,
     runtimes: Vec<Membership>,
+    resource: Option<Arc<crate::resource::ResourceData>>,
+    resource_epoch: u64,
+    active_nonce: Option<u64>,
 }
 struct Slot {
     generation: u64,
@@ -380,10 +385,14 @@ impl BufferStore {
             .push(id);
         self.slots[slot as usize].record = Some(BufferRecord {
             key: provisional.key,
+            resource: None,
+            resource_epoch: 0,
+            active_nonce: None,
             runtimes: vec![Membership {
                 nonce,
                 interpretation,
                 cell: cell.clone(),
+                resource_epoch: None,
             }],
         });
         Ok(Registered {
@@ -414,6 +423,7 @@ impl BufferStore {
                 nonce,
                 interpretation,
                 cell: cell.clone(),
+                resource_epoch: None,
             });
         Ok(Registered {
             lease: ProviderLease {
@@ -425,6 +435,9 @@ impl BufferStore {
     }
     pub(super) fn validate(&mut self, runtime: RuntimeId) -> Result<Availability, IdentityError> {
         self.reconcile(runtime.buffer)?;
+        self.availability(runtime)
+    }
+    pub(super) fn availability(&self, runtime: RuntimeId) -> Result<Availability, IdentityError> {
         let membership = self
             .record(runtime.buffer)?
             .runtimes
@@ -437,6 +450,85 @@ impl BufferStore {
             _ => Err(IdentityError::InvalidRuntime),
         }
     }
+    /// Admit an actual loaded snapshot after its provider reaches the UI.
+    /// Older interpretations remain physically retained but cannot be displayed
+    /// against a different canonical resource snapshot.
+    pub(super) fn admit_resource(
+        &mut self,
+        runtime: RuntimeId,
+        resource: Arc<crate::resource::ResourceData>,
+    ) -> Result<(), IdentityError> {
+        if self.validate(runtime)? != Availability::Ui {
+            return Err(IdentityError::Unavailable);
+        }
+        if !self.resource_applicable(runtime) {
+            return Err(IdentityError::StaleResource);
+        }
+        let record = self.slots[runtime.buffer.slot as usize]
+            .record
+            .as_mut()
+            .unwrap();
+        // A worker may validate/reuse the canonical Arc. UI admission never
+        // compares or hashes whole loaded files to infer snapshot equivalence.
+        let unchanged = record
+            .resource
+            .as_ref()
+            .is_some_and(|previous| Arc::ptr_eq(previous, &resource));
+        if !unchanged {
+            record.resource_epoch = record
+                .resource_epoch
+                .checked_add(1)
+                .ok_or(IdentityError::Exhausted)?;
+            record.resource = Some(resource);
+        }
+        let member = record
+            .runtimes
+            .iter_mut()
+            .find(|member| member.nonce == runtime.nonce)
+            .ok_or(IdentityError::InvalidRuntime)?;
+        member.resource_epoch = Some(record.resource_epoch);
+        Ok(())
+    }
+
+    pub(super) fn activate(&mut self, runtime: RuntimeId) -> Result<(), IdentityError> {
+        if !self.resource_applicable(runtime) {
+            return Err(IdentityError::StaleResource);
+        }
+        if self.validate(runtime)? != Availability::Ui {
+            return Err(IdentityError::Unavailable);
+        }
+        self.slots[runtime.buffer.slot as usize]
+            .record
+            .as_mut()
+            .unwrap()
+            .active_nonce = Some(runtime.nonce);
+        Ok(())
+    }
+    pub(super) fn resource_applicable(&self, runtime: RuntimeId) -> bool {
+        self.record(runtime.buffer).is_ok_and(|record| {
+            record
+                .runtimes
+                .iter()
+                .find(|member| member.nonce == runtime.nonce)
+                .is_some_and(|member| {
+                    member
+                        .resource_epoch
+                        .is_none_or(|epoch| epoch == record.resource_epoch)
+                })
+        })
+    }
+    pub(super) fn is_active(&self, runtime: RuntimeId) -> bool {
+        self.resource_applicable(runtime)
+            && self.availability(runtime) == Ok(Availability::Ui)
+            && self
+                .record(runtime.buffer)
+                .is_ok_and(|record| record.active_nonce == Some(runtime.nonce))
+    }
+
+    pub(super) fn resource_data(&self, id: BufferId) -> Option<Arc<crate::resource::ResourceData>> {
+        self.record(id).ok()?.resource.clone()
+    }
+
     pub(super) fn with_registered<T, R>(
         &mut self,
         provider: &Registered<T>,
@@ -482,12 +574,18 @@ impl BufferStore {
         &mut self,
         provider: &CheckedOut<T>,
     ) -> Result<(), IdentityError> {
+        if !self.resource_applicable(provider.runtime()) {
+            return Err(IdentityError::StaleResource);
+        }
         if self.validate(provider.runtime())? != Availability::CheckedOut {
             return Err(IdentityError::Unavailable);
         }
         Ok(())
     }
     pub(super) fn commit_return(&mut self, lease: &ProviderLease) -> Result<(), IdentityError> {
+        if !self.resource_applicable(lease.runtime()) {
+            return Err(IdentityError::StaleResource);
+        }
         if self.validate(lease.runtime())? != Availability::CheckedOut {
             return Err(IdentityError::Unavailable);
         }

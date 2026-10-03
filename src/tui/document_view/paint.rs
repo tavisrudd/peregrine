@@ -106,20 +106,17 @@ impl App {
                             preview.top + screen_row as isize == preview.cursor as isize
                         });
                     let pulse = pulse.as_ref().filter(|pulse| {
-                        row_source_line.map(|line| line + self.buffer.source_line_base)
-                            == Some(pulse.line)
+                        row_source_line.map(|line| line + self.source_line_base) == Some(pulse.line)
                     });
                     let matches = if let Some(preview) = self.viewport_preview.as_mut() {
                         let index = preview.top + screen_row as isize;
                         if let Ok(index) = usize::try_from(index) {
-                            let text = if preview
-                                .highlighted_code_line(&self.buffer.source, index)
-                                .is_some()
-                            {
-                                preview.highlighted_code_line(&self.buffer.source, index)
-                            } else {
-                                preview.lines.get(index).map(String::as_str)
-                            };
+                            let text =
+                                if preview.highlighted_code_line(&self.source, index).is_some() {
+                                    preview.highlighted_code_line(&self.source, index)
+                                } else {
+                                    preview.lines.get(index).map(String::as_str)
+                                };
                             let write = if pulse.is_some() {
                                 canvas::CanvasRegion::text_mapped
                             } else {
@@ -194,11 +191,7 @@ impl App {
             let name = if search.mode == SearchMode::Headings {
                 format!(
                     "{}  Go to heading",
-                    selection_counter(
-                        search.selected,
-                        search.matches.len(),
-                        self.buffer.outline.len()
-                    )
+                    selection_counter(search.selected, search.matches.len(), self.outline.len())
                 )
             } else {
                 format!(
@@ -228,7 +221,7 @@ impl App {
                 let candidate = search.matches[index];
                 let current = index == search.selected;
                 if search.mode == SearchMode::Headings {
-                    let item = &self.buffer.outline[candidate];
+                    let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
                     let available = content_width.saturating_sub(search_ui::RESULT_INDENT);
                     let path_width = available.saturating_sub(badge.len() + 2);
@@ -254,10 +247,10 @@ impl App {
                     .get(candidate)
                     .copied()
                     .flatten()
-                    .map_or(0, |line| line + self.buffer.source_line_base);
+                    .map_or(0, |line| line + self.source_line_base);
                 let indicator = line_indicator(
                     line,
-                    self.buffer.total_source_lines,
+                    self.total_source_lines,
                     if search.direction < 0 {
                         candidate > search.line_anchor
                     } else {

@@ -62,8 +62,10 @@ owners. This changes hit geometry, not projection or source-position identity.
 - =src/tui/document_view/projection.rs=: the document-view methods that prepare
   bounded viewport previews and relayout the existing App. The renderer, literal
   ranges, source bases, full-view caches and highlight-cache movement retain their
-  existing order. Buffer source/folds/marks live in =DocumentInterpretation=;
-  window projections and caches remain on App. Construction lives in =src/tui/document_view.rs=;
+  existing order. The buffer retains its full prepared document and shared fold
+  authority; section text/facts/literals and source bases remain window-local.
+  Copy-on-write fold snapshots project canonical offsets without changing fold
+  kinds or rendering semantics. Adoption merges actual deltas before rendering. Construction lives in =src/tui/document_view.rs=;
   shared title-row helpers remain in =src/tui.rs=. Geometry requests resolve
   through frame-owned =ResponsivePolicy= to the existing =FrameLayout=; renderer
   wrapping and its minimum render width remain local to the allocated body.

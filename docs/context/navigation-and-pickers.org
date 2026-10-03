@@ -33,7 +33,10 @@ geometry alone does not establish old painted candidate or buffer identity.
   until physical UI installation commits their return. A per-runtime atomic
   disposition witness lets worker/result Drop report disposal without a callback
   or result poll. Reconciliation releases the identity after its final live runtime.
-  This registry has metadata, not a second App or SourceView payload owner.
+  The registry owns canonical immutable resource snapshots and applicability
+  epochs, not a second App or SourceView payload. Physical Ui availability,
+  snapshot applicability and active interpretation are separate checks; a parked
+  runtime can remain alive without being eligible for activation.
 - Navigation keeps selected identity separate from the displayed provider lease.
   A picker moves the origin's lease with its App/source/stage parts and displays
   the candidate lease without changing selected identity. Preview split/join checks
@@ -45,8 +48,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   Real load/preview/section/stage and mode routes carry shared ResourceData;
   unchanged alternate modes reuse it, while changed files load a new snapshot.
   DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
-  window point/search/zoom/projections remain in their view facades. Attaching
-  multiple windows to one shared mutable interpretation is still
+  window point/search/zoom/projections remain in their view facades. Canonical document fold authority is shared through window-local projections.
+  Scoped borrowed fixtures exercise real registered-provider attachments; managed
+  multiwindow lifecycle and cross-mode rebinding are still
   [[file:../../notes/C306/index.org][C306]] work.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and

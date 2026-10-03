@@ -225,8 +225,15 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 /// Text that has passed its major mode's projection and is safe for the
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
+struct PreparedDocument {
+    facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
+    text: crate::resource::SharedText,
+    literals: Literals,
+}
+
 #[derive(Clone)]
 pub(crate) struct OutlineDocument {
+    prepared: Arc<PreparedDocument>,
     resource: Arc<crate::resource::ResourceData>,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
@@ -272,13 +279,7 @@ impl OutlineDocument {
             crate::input_safety::sanitize_text(text),
             resource.clone(),
         );
-        Ok(Self {
-            resource,
-            facts: Arc::new(std::sync::OnceLock::new()),
-            text,
-            mode,
-            literals,
-        })
+        Ok(Self::from_prepared(mode, resource, text, literals))
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
@@ -304,12 +305,40 @@ impl OutlineDocument {
             )),
             resource.clone(),
         );
+        Self::from_prepared(mode, resource, text, literals)
+    }
+
+    pub(crate) fn from_prepared(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        text: crate::resource::SharedText,
+        literals: Literals,
+    ) -> Self {
+        let facts = Arc::new(std::sync::OnceLock::new());
+        let prepared = Arc::new(PreparedDocument {
+            facts: facts.clone(),
+            text: text.clone(),
+            literals: literals.clone(),
+        });
         Self {
+            prepared,
             resource,
-            facts: Arc::new(std::sync::OnceLock::new()),
+            facts,
             text,
             mode,
             literals,
+        }
+    }
+
+    /// Canonical prepared text stays independent of a window section.
+    pub(crate) fn whole(&self) -> Self {
+        Self {
+            prepared: self.prepared.clone(),
+            resource: self.resource.clone(),
+            facts: self.prepared.facts.clone(),
+            text: self.prepared.text.clone(),
+            literals: self.prepared.literals.clone(),
+            mode: self.mode,
         }
     }
 
@@ -332,6 +361,7 @@ impl OutlineDocument {
 
     pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument {
         OutlineDocument {
+            prepared: Arc::clone(&self.prepared),
             resource: Arc::clone(&self.resource),
             facts: Arc::new(std::sync::OnceLock::new()),
             literals: self.literals.section(range.clone()),

@@ -130,9 +130,11 @@ metadata, shared lazy prepared facts, cheap section views, and explicit
 document/source interpretation field groups through actual load and worker
 paths. Independent indirect interpretations share those resources while their
 view state remains separate. Independent source review and pinned combined
-workspace, fmt and clippy checks admit this resource group. Same-buffer shared
-folds, independent window attachments and
-frame-state separation remain pending; these partial groups are not whole-step
+workspace, fmt and clippy checks admit this resource group. The next partial group adds canonical raw snapshot epochs and active-mode
+applicability, whole-prepared document fold authority, copy-on-write window fold
+projections and actual stale-edit/section-stage fixtures. Managed window
+attachments, shared source service, cross-mode rebinding and frame-state
+separation remain pending; these partial groups are not whole-step
 completion.
 
 The bounded-slice records below are historical evidence, superseded for current

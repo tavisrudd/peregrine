@@ -27,14 +27,21 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Current route: source and interpretation field separation after the integrated
-=7c982f8= identity/transfer foundation. The renderer tree also contains the
-separately admitted [[file:../C317/index.org][empty-property correction]] and
-[[file:../C220/index.org][timestamp/script endpoint]]. This batch groups live buffer
-interpretation fields and shares loaded resource/prepared facts through real
-constructors, preview sections, stages and mode routes. Same-buffer shared
-mutable folds/window attachment and source demand/checkpoint ownership remain
-next; no early whole-card completion.
+Current route: canonical document folds and window-local projection state after
+integrated =7c982f8= identity transfers and =f42b84b= immutable resource sharing.
+The shared-fold implementation is a partial boundary: actual registered-provider
+fixtures attach independent WindowIds, but production managed attachment,
+cross-mode rebinding and shared source services remain the next batch. The
+renderer also contains the separately admitted [[file:../C317/index.org][property correction]]
+and [[file:../C220/index.org][syntax coverage]].
+
+Finish in coherent groups. First, establish canonical resource/interpretation
+applicability and shared document folds with independent width, zoom, search and
+section/stage maps. Next, implement session-managed attachments and active-mode
+rebinding, shared source facts/checkpoint service with independent window demand,
+and explicit window history/frame echo/minibuffer owners. Finally, audit every
+transfer/field boundary and run one affected-path runtime comparison and terminal
+sweep. No UI split commands or intermediate benchmark/deployment cycles are needed.
 
 The approved protocol uses one UI-owned store, generational BufferId and a
 separate runtime nonce. Each physical provider carries one noncloneable lease
@@ -58,8 +65,8 @@ presented FrameLayout/MouseTarget arguments remain geometry, not buffer identity
 Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
 pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
 from ownership costs; the final comparison must freeze inputs that avoid those
-new syntax cases. No new control build or intermediate measurement is required. Run meaningful actual lifecycle tests, full code checks and independent
-review per coherent batch, then one final affected-path comparison. Extra
+new syntax cases. No new control build or intermediate measurement is required. Run meaningful
+actual lifecycle tests, full code checks and independent review per coherent batch, then one final affected-path comparison. Extra
 benchmarks require a concrete new hypothesis or failure. The
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
 
@@ -254,6 +261,48 @@ source/field boundary: same-BufferId shared folds across attached WindowIds,
 window-local history, frame echo/minibuffer ownership and shared syntax-service
 versus per-window demand still require actual APIs and fixtures. Existing
 C255/C256/C296/C307 gates remain separate.
+
+The next coherent group keeps a full prepared OutlineDocument on the buffer
+interpretation and moves section text, literal maps, facts, source bases and
+outline projections to the window. Canonical fold offsets remain whole-prepared
+coordinates. Startup defaults apply only beyond previously known canonical text,
+not to existing text newly exposed by a partial window. SharedDocumentState owns folds and drawer visibility; each window
+keeps a copy-on-write snapshot. Layout transitions merge only edits relative to
+that snapshot, preserving another stale window's unrelated folds and drawer
+choice. No per-row lock or fold-map copy is introduced. Stage adoption projects
+canonical folds before rendering, including partial-to-whole rebuilds.
+
+BufferStore now holds the canonical immutable resource Arc and a snapshot epoch;
+its active runtime nonce is distinct from physical lease availability. A parked
+old snapshot may remain physically UI-owned while no longer eligible for
+activation or worker return. Fresh resource admission compares Arc identity,
+never scans bytes on UI. Actual changed-file mode preparation and toggle-back
+use the new snapshot rather than reviving the parked old bytes.
+
+Scoped borrowed-document fixtures validate a real registered provider before
+constructing independent WindowIds. They exercise width/search/zoom, stale edits
+before refresh and actual partial/whole stage adoption with rendered fold output.
+They do not implement production managed attachments or cross-mode two-window
+rebinding. That next gate must refresh canonical state before generic visibility
+command planning and viewport-change queries, not only App::key: a stale global
+open can otherwise plan a no-op that later fold-delta merging cannot recover.
+Physical lease liveness alone also cannot authorize a parked inactive major mode.
+
+Targeted receipts are =c306-window-shared-targeted-v6.log=,
+=c306-window-cow-folds-targeted-final.log= and
+=c306-canonical-mode-resource-targeted-v2.log= under =~/.cache/org-view/=. The
+canonical-mode fixture explicitly distinguishes old physical Ui membership from
+snapshot applicability. The first combined workspace attempt exposed discarded
+startup folds for genuinely added text; its failure remains in
+=c306-window-workspace-final.log=. Adoption now publishes those additions while
+respecting another window's opened fold outside a partial projection. An actual
+full-stage fixture checks that opened Beta remains painted after adoption.
+The final merged =709dd73= workspace passes in
+=c306-window-workspace-final-v3.log=, including the renderer's drawer/footnote
+allocation oracle. Pinned formatting and warning-free all-target workspace clippy pass
+(=c306-window-clippy-final.log=). Independent source/prose review admits this
+partial group; card validation passes in =c306-window-card-check.log=. The final C306 runtime gate remains
+deferred.
 
 * TODO Lifecycle and shared-view evidence
 :PROPERTIES:
