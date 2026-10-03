@@ -153,9 +153,9 @@ five-row reserve permit them.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-[[file-rev:6084a33:src/tui/command_palette.rs][Command palette]] omits annotation detail below frame width56; binding and name
-remain. [[file-rev:6084a33:src/tui/file_picker.rs][File scope]] switches project root basename below frame width64 versus a
-compacted path budget width/3 at/above64. Buffer scope remains Buffers. Their
+[[file-rev:6084a33:src/tui/command_palette.rs][Command palette]] omits annotation detail below frame width 56; binding and name
+remain. [[file-rev:6084a33:src/tui/file_picker.rs][File scope]] switches project root basename below frame width 64 versus a
+compacted path budget width/3 at or above 64. Buffer scope remains Buffers. Their
 row formatting, label sanitization, matching, Unicode clipping and ellipsis stay
 local; the decision to offer detail/scope style belongs to frame policy.
 
@@ -179,15 +179,15 @@ with separator/ellipsis space; its current full-frame width input differs from
 the echo usable width-1. Preserve these inputs/choices when centralizing them;
 paint-derived hit columns remain local and authoritative.
 
-[[file-rev:6084a33:src/tui/file_info/view.rs][FileInfo]] independently reserves a header at row0, modeline at height-2 when
+[[file-rev:6084a33:src/tui/file_info/view.rs][FileInfo]] independently reserves a header at row 0, modeline at height-2 when
 height>=2, echo at the frame's final row, and content width=frame width-1. Facts
 consume rows first; up to five Git records plus their heading fit only in the
-remaining body. Status paints row2 before canvas clipping. Git dates show at
-content width>=56, hence at frame width>=57; this is distinct from palette56.
+remaining body. Status paints row 2 before canvas clipping. Git dates show at
+content width>=56, hence at frame width>=57; this is distinct from palette at 56 columns.
 Policy needs measured field-row count and available Git count, not record text.
 Wrapped fields, SHA/date/subject painting and cached canvas bytes remain local.
 At height 0 painting is inert; height 1 omits modeline, height 2 places modeline at
-row0 over the title before the compositor paints echo. Preserve these overlaps
+row 0 over the title before the compositor paints echo. Preserve these overlaps
 and clipping priorities in the full-frame policy, not a generic body minimum.
 
 [[file-rev:6084a33:src/tui/confirm.rs][Confirmation]] centers above echo. At width>24 its outer width is min(width-4,76),
@@ -277,11 +277,11 @@ No runtime or performance gain is claimed by this inventory.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-Pure tests cover widths99/100/101 and body rows7/8/9, both focus targets, hidden/
+Pure tests cover widths 99/100/101 and body rows 7/8/9, both focus targets, hidden/
 summoned/restored intent, tree clamp edges, active prompt with zero candidates,
-minimum-body0/1, zero width/height and all capacity formulas across height
-boundaries. Later detail slices exercise palette55/56/57, file scope63/64/65,
-FileInfo allocated55/56/57 (frame56/57/58), width24/25 confirmation sizing,
+minimum body 0/1, zero width/height and all capacity formulas across height
+boundaries. Later detail slices exercise palette 55/56/57, file scope 63/64/65,
+FileInfo allocated 55/56/57 (frame 56/57/58), width 24/25 confirmation sizing,
 content-dependent icon/mode-fit boundaries and height-only transitions.
 
 Integration uses repeated desktop/phone/tiny transitions, selection/query/preview

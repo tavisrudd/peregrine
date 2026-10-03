@@ -102,3 +102,9 @@ its logs remain alongside the successful pinned receipts. Independent review
 admits the source, regression and context update. This identity assignment
 correction adds no loops or allocations and does not justify repeating the
 completed hourly benchmark.
+
+Deployment of main =887d742= completed successfully. The installed Nix binary
+passed all four phone tree-return/hide wheel sequences, advancing contents to
+source line 4 rather than heading line 47. Its screenshot was opened and
+inspected. The deployment log and installed terminal evidence remain in the
+receipt directory above.

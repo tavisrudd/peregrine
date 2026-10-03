@@ -200,6 +200,8 @@ before implementation, and repair bounded stale assumptions then. Update docs,
 module maps, examples, desired-state glossary/diagrams and dependent card
 contracts with each accepted boundary change. Preserve historical receipts and
 review logs, linking superseding evidence. Record unrelated drift on its owner.
+Write Org prose with normal spaces between words and numbers, such as “all 40”
+and “width 56”. Check this before committing reports.
 
 At every handoff and wave boundary, check actual lifecycle state, predecessor
 gates, stranded started work, duplicate scopes and branch/integration status.
