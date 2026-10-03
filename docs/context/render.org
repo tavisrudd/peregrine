@@ -115,6 +115,11 @@ owners. This changes hit geometry, not projection or source-position identity.
   still hide their contents. =entry_shows_text= uses the same visibility flag
   so keyword-only entries cycle consistently. The fused renderer retains its
   existing hidden-metadata path and refuses when drawers are shown.
+- Shown property drawers select their key/value faces from the declared
+  =:PROPERTIES:= opener, case-insensitively, even when an empty value without
+  trailing whitespace makes orgize classify the drawer as generic. Neighboring
+  links and dates retain their own faces and source/link offsets. Other named
+  drawers retain generic rendering; parser metadata extraction is unchanged.
 - Paragraph and heading reflow reads each line once: one word scan
   (=Words= in =src/render.rs=) measures every word, notes its escapes and
   counts the line's columns, and =WrapRows= writes the rows straight into

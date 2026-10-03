@@ -1306,14 +1306,16 @@ fn scan_org(
             let range = node.text_range();
             let start = range.start().into();
             let end = range.end().into();
+            let opener = source[start..end].lines().next().unwrap_or("").trim();
             drawers.push(DrawerRange {
                 start,
                 end,
-                properties: PropertyDrawer::can_cast(node.kind()),
-                logbook: source[start..]
-                    .lines()
-                    .next()
-                    .is_some_and(|line| line.trim().eq_ignore_ascii_case(":LOGBOOK:")),
+                // Orgize requires whitespace after each property key. A key
+                // with an empty value can make the whole PROPERTIES drawer a
+                // generic Drawer; its declared name still owns its display face.
+                properties: PropertyDrawer::can_cast(node.kind())
+                    || opener.eq_ignore_ascii_case(":PROPERTIES:"),
+                logbook: opener.eq_ignore_ascii_case(":LOGBOOK:"),
             });
             if !show_drawers {
                 excluded.push((start, end));
@@ -6400,6 +6402,146 @@ mod tests {
         assert!(shown.contains("\x1b[38;2;177;180;183mCLOCK:\x1b[0m"));
         let plain = render_view(source, 80, false, &Folds::new(), true).text;
         assert!(!plain.contains("\x1b["));
+    }
+
+    /// Decode the emitted drawer face selections per visible character, so
+    /// assertions concern styled text rather than a particular SGR placement.
+    fn drawer_style(face: faces::FaceId) -> faces::FaceStyle {
+        faces::FaceStyle {
+            fg: face.fg,
+            bg: face.bg,
+            attrs: face.attrs,
+        }
+    }
+
+    fn drawer_face_chars(row: &str) -> Vec<(char, Option<faces::FaceStyle>)> {
+        let mut rest = row;
+        let mut face = None;
+        let mut chars = Vec::new();
+        while !rest.is_empty() {
+            if rest.starts_with("\x1b[") {
+                let end = rest.find('m').expect("complete SGR") + 1;
+                let sgr = &rest[..end];
+                face = if sgr == "\x1b[0m" {
+                    None
+                } else {
+                    Some(drawer_style(
+                        faces::FaceId::all()
+                            .find(|face| face.ansi == sgr)
+                            .expect("named drawer face"),
+                    ))
+                };
+                rest = &rest[end..];
+            } else {
+                let ch = rest.chars().next().unwrap();
+                chars.push((ch, face));
+                rest = &rest[ch.len_utf8()..];
+            }
+        }
+        chars
+    }
+
+    #[test]
+    fn empty_properties_keep_faces_and_neighbor_source_mappings() {
+        for opener in [":PROPERTIES:", ":properties:"] {
+            let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker [2026-10-03 Sat].\n");
+            for width in [100, 54] {
+                let mut shown = render_view(&source, width, true, &Folds::new(), true);
+                shown.index_rows();
+                for line in 2..=8 {
+                    let row = shown.row_for_line(line).expect("drawer line retained");
+                    assert_eq!(shown.source_first_lines[row], Some(line));
+                    assert_eq!(shown.source_lines[row], Some(line));
+                    let plain = shown.plain_row(row);
+                    let styled = drawer_face_chars(shown.row(row));
+                    assert_eq!(styled.iter().map(|(ch, _)| ch).collect::<String>(), plain);
+                    let trimmed = plain.trim_start();
+                    let leading = plain.len() - trimmed.len();
+                    if line == 2 || line == 8 {
+                        assert!(
+                            styled[leading..]
+                                .iter()
+                                .all(|(_, face)| *face == Some(drawer_style(faces::ORG_DRAWER))),
+                            "line {line}: {plain:?} {styled:?}"
+                        );
+                    } else {
+                        let key_end = trimmed[1..].find(':').unwrap() + 2;
+                        assert!(
+                            styled[leading..leading + key_end]
+                                .iter()
+                                .all(|(_, face)| *face
+                                    == Some(drawer_style(faces::ORG_SPECIAL_KEYWORD))),
+                            "{opener} line {line}: {plain}"
+                        );
+                        if line == 4 || line == 5 {
+                            assert!(styled[leading + key_end..]
+                                .iter()
+                                .all(|(_, face)| *face
+                                    == Some(drawer_style(faces::ORG_PROPERTY_VALUE))));
+                        }
+                        if line == 6 || line == 7 {
+                            let token = if line == 6 {
+                                "Neighbor link"
+                            } else {
+                                "[2026-10-03 Sat]"
+                            };
+                            let start = plain.find(token).unwrap();
+                            let face = if line == 6 {
+                                faces::LINK
+                            } else {
+                                faces::ORG_DATE
+                            };
+                            assert!(styled[start..start + token.len()]
+                                .iter()
+                                .all(|(_, actual)| *actual == Some(drawer_style(face))));
+                            let tail = plain.find(" tail").unwrap();
+                            assert!(styled[tail..]
+                                .iter()
+                                .all(|(_, face)| *face
+                                    == Some(drawer_style(faces::ORG_PROPERTY_VALUE))));
+                        }
+                    }
+                }
+                assert_eq!(shown.links().len(), 1);
+                let hit = &shown.links()[0];
+                assert_eq!(
+                    &source[hit.drawn.target.0..hit.drawn.target.1],
+                    "https://example.invalid/c317"
+                );
+                assert_eq!(shown.source_first_lines[hit.row], Some(6));
+                assert_eq!(
+                    &shown.plain_row(hit.row)[hit.start..hit.end],
+                    "Neighbor link"
+                );
+                let hidden = render_view(&source, width, true, &Folds::new(), false);
+                assert_eq!(hidden.fallback.unwrap().what, "inactive timestamp");
+                assert!(
+                    !hidden.text.contains("original-file")
+                        && !hidden.text.contains("Neighbor link")
+                );
+                let plain = render_view(&source, width, false, &Folds::new(), true);
+                assert!(plain.text.contains(":original-file:"));
+                assert!(!plain.text.contains('\x1b'));
+            }
+        }
+    }
+
+    #[test]
+    fn a_generic_drawer_does_not_take_property_faces() {
+        let source = "* Card\n:NOTES:\n:original-file:\n:TEXT: retained value\n:END:\n";
+        let mut shown = render_view(source, 54, true, &Folds::new(), true);
+        shown.index_rows();
+        for line in [3, 4] {
+            let row = shown.row_for_line(line).unwrap();
+            assert!(
+                drawer_face_chars(shown.row(row))
+                    .iter()
+                    .all(|(_, face)| face.is_none()),
+                "{:?} {:?}",
+                shown.plain_row(row),
+                drawer_face_chars(shown.row(row))
+            );
+        }
     }
 
     #[test]

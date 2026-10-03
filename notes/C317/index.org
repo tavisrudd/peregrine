@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C317
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Uncarded legacy feature request: empty property names and values should retain the drawer property face
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 00:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 01:01]
+  Note: Shared property opener classification; regression and desktop/phone evidence pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -53,15 +59,27 @@ properties retain the intended face and source mapping. Verify adjacent link/dat
 values, desktop/phone terminal output and renderer regression/performance
 requirements. Run required code/document/card checks before committing.
 
-* TODO Empty property face
+* DONE Empty property face
 :PROPERTIES:
 :ID: org:01a0ff8b-0c39-70e8-a05a-0a8581431538
 :ADDED: [2026-10-02 Fri 19:14]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 00:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 01:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 The second implementation stream uses branch =c317-property-face= in
 =~/.cache/org-view/worktrees/c317-property-face=, based on committed main
-=5e29d10=. Its first gate is a current-main reproduction and classification.
+=dc22238=. Its first gate is a current-main reproduction and classification.
 The writer owns shared renderer property formatting and its existing tests,
 renderer context and this card. It must leave =src/tui/=, mode loading,
 identity/navigation transfers, common architecture documents and lane files
@@ -77,3 +95,63 @@ sweep or unrelated CLI replay. Results belong under this task.
 Create a small drawer with empty, linked and dated properties. Classify current
 styles, preserve a meaningful regression if a defect exists, and correct shared
 rendering. No implementation or current reproduction is claimed by card creation.
+
+The current parser requires whitespace after a property's closing colon.
+A =:original-file:= line makes the enclosing drawer a generic AST drawer;
+the previous renderer then used body text for its keys and values. The
+shared scanner now recognizes the case-insensitive declared property opener
+for face selection. It retains the same AST, ranges, hidden-drawer handling
+and metadata semantics. No new allocation or per-row loop is introduced:
+one bounded opener scan replaces the existing logbook opener scan. The
+Fermi estimate is one extra short name comparison per generic drawer, with
+no predicted material speed change.
+
+The corrected regression fails against the original classification on the
+empty key at source line three, then passes with the fix. Initial test-only
+failures used zero-based source-line assumptions and compared face IDs that
+can share resolved colors; those logs remain in the evidence cache and do
+not establish a runtime failure. Assertions now decode named face selections
+into resolved character styles and check ANSI-stripped rows, one-based
+source maps, the adjacent link's exact target/label, date and trailing value
+styles at 100 and 54 columns. A generic =:NOTES:= drawer remains unstyled.
+The coordinator independently reviewed the production boundary, focused
+regressions and context update. Rust 1.93.1 =cargo fmt --check=, guarded
+workspace tests and clippy with warnings denied pass; logs are in
+=~/.cache/org-view/c317-property-face/workspace-final.log= and
+=clippy-final.log=. The corrected original-code failure is retained in
+=baseline-corrected-regression.log=; candidate regression and full-suite
+results establish the fix. Card and whitespace checks pass.
+
+One bounded comparison uses =scripts/bench_ab.py= on a 20,290-byte fixture
+with one hundred property drawers and inactive timestamps in their bodies.
+The regression proves inactive-timestamp fallback, so the comparison enters
+the reference parser/classifier. Decorated print keeps drawers hidden; these
+counts do not measure shown-drawer throughput. Six interleaved rounds with
+six input-path layouts, an A/A null, widths 100 and 54, CPU 18 and ASLR off
+compare the clean retained =0f49a1162688= release with the retained
+=dc22238fd36f-dirty-a5505763= candidate, both Rust 1.93.1 release. Baseline
+=dc22238= has identical Rust/Cargo/build inputs to the control. Candidate
+retention contains only this card, renderer context and renderer source.
+The command and fixture hashes are recorded in
+=~/.cache/org-view/c317-property-face/comparison-command.json=; the receipt
+is =comparison/receipt.json= beneath that directory.
+
+Output parity passes at both widths, with actual SGR and counters enabled
+100 percent. Per-round, two-point instruction ratio medians are 1.00101 at
+100 columns (range 1.00070–1.00151) and 1.00106 at 54 (1.00105–1.00126).
+The A/A ratios are exactly one; the small increment also exceeds the tight
+normalized control layout bands. This approximately 0.10 percent bounded
+cost is accepted for the extra drawer-name classification and corrected
+empty-property display, without a speed-gain or profiled attribution claim.
+Cycle ranges are wider and do not decide acceptance. No source/picker sweep
+or repeated comparison was run.
+
+The retained candidate opens a real private terminal, toggles drawers and
+renders the fixture at 100×30 and 54×30. Decoded terminal cells confirm empty
+and nonempty keys, ordinary values, link and date colors. Both original
+screenshots were individually opened; the coordinator reviews them before
+integration. The terminal receipt and text/styles are in
+=~/.cache/org-view/c317-property-face/ui-results/=. The private server and
+viewer are stopped. Screenshot copies remain in the cache after the exact
+owned scratch directory is cleaned. No TUI workaround, metadata parser
+redesign or new allocation loop is part of this fix.
