@@ -51,8 +51,7 @@ latency budget has been resolved.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-The original inspection used =6084a33= on branch =c305-responsive= in
-=/home/tavis/.cache/org-view/worktrees/c305-responsive=. It recorded existing
+The original inspection used committed baseline =6084a33=. It recorded existing
 behavior and an implementation plan. No builds, performance counters or terminal
 sessions were run during that inspection. The detailed sections below preserve
 that baseline; the card records the later implementation and checks.
@@ -300,7 +299,7 @@ Integration uses repeated desktop/phone/tiny transitions, selection/query/previe
 preservation and accepted/cancelled origins separately. Resize during pending
 content must preserve complete frames and route hits through the last presented
 geometry, with no overlap or moved echo. Existing warm allocation ceilings,
-interleaved decorated/cold-scroll/picker receipts and complete-frame probes remain
+interleaved decorated-print, cold-scroll and picker comparisons and complete-frame probes remain
 gates. Preserve original [[file:../C309/index.org][title]], [[file:../C310/index.org][mapping]] and
 [[file:../C311/index.org][stage]] observations without claiming that absence repairs them. The observer's
 quiet-output heuristic remains weaker than a stage/held-input completion barrier.

@@ -60,7 +60,7 @@ absence. Keep the canvas's SGR 53 parsing so styled text still round-trips.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:15] \\
-  draw_prompt no longer fills the result background, so echo and minibuffer rows sit on the default background; picker rows keep theirs and the echo pulse still paints its own background. MODELINE_BAR drops SGR 53 (the overline macro arm is gone; canvas still parses 53). Tests: minibuffer_prompt_has_no_background_and_results_keep_theirs, echo_row_has_no_background_but_the_landing_pulse_shows, idle_echo_area_remains_below_modeline, modeline_is_full_width_and_distinguishes_path_faces (asserts no 53m). tmux check at 100 and 54 columns: idle echo, message with pulse, M-x, x f, isearch.
+  draw_prompt no longer fills the result background, so echo and minibuffer rows sit on the default background; picker rows keep theirs and the echo pulse still paints its own background. MODELINE_BAR drops SGR 53 (the overline macro arm is gone; canvas still parses 53). Regression coverage: minibuffer prompt has no background and results keep theirs, echo row has no background but the landing pulse shows, idle echo area remains below modeline, modeline is full width and distinguishes path faces (asserts no 53m). tmux check at 100 and 54 columns: idle echo, message with pulse, M-x, x f, isearch.
   Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:

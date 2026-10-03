@@ -112,7 +112,6 @@ name the faces file lost is dropped and reported in =*log*=.
 :ID:       org:01a0f034-9b2a-7154-b80e-c9beab476553
 :ADDED:    [2026-09-29 Tue 19:46]
 :END:
-Receipt =~/.cache/org-view/ab/20260929T194500-c157-themes/receipt.json=:
 control 3e1a14c against the candidate tree, release, CPU 22, six rounds
 with an A/A null. =--print= output is identical on every document and width.
 Instructions per copy, candidate over control, median: 0.9936 to 1.0021,

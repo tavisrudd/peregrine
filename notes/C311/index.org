@@ -20,24 +20,17 @@
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real point/order divergence
-on the clean retained =c37174eafcdd= control, independent of the extraction.
-On the same frozen large Markdown input and final 54×30 geometry, the burst
-ends on blank visual row 2 with echo =10/639=; sequential keys end on heading
-row 1 with echo =9/639=. Body text and foreground are identical, but the
-current-line background moves between those rows. This is not a fade effect.
+A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real
+point/order divergence on the clean retained =c37174eafcdd= control, independent of the
+extraction. On the same frozen large Markdown input and final 54×30 geometry, the burst ends on
+blank visual row 2 with echo =10/639=; sequential keys end on heading row 1 with echo =9/639=.
+Body text and foreground are identical, but the current-line background moves between those
+rows. This is not a fade effect.
 
-Both complete streams and final frame state are preserved at
-=~/.cache/org-view/c302-stage-diagnostic/control-{fast,slow}.{raw,json}=;
-=control-summary.json= records requested/observed geometry and differences.
-The replay wrapper is =diagnose_stage.py= in that directory. The input is
-=~/.cache/org-view/c302-frame-fixtures/unique.md=; use its exact path from
-the diagnostic summary if that fixture name differs. Its SHA-256 is
-=03e52506ee2ae180e1a4c48437d4fbada0fef8db4bf89d7592cbabd806b17a85=.
-
-[[file:../C309/index.org][The original title-row discrepancy]] and [[file:../C310/index.org][Markdown mixed-offset findings]] remain
-separate until tracing proves a shared cause. The corrected
-[[file:../C308/index.org][frame observer]] makes this evidence useful; it does not repair runtime state.
+[[file:../C309/index.org][The original title-row discrepancy]] and
+[[file:../C310/index.org][Markdown mixed-offset findings]] remain separate until tracing proves
+a shared cause. The corrected [[file:../C308/index.org][frame observer]] makes this evidence
+useful; it does not repair runtime state.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,22 +38,20 @@ separate until tracing proves a shared cause. The corrected
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-Allowed paths: the current staged document adoption, source/visual point
-restoration and input replay paths under src/tui.rs or their extracted child
-modules; focused regression tests; diagnostic observer support only when
-needed to preserve both comparator streams; routed drawing/render/background/
-navigation/measurement contexts and this card. Read the then-current module
-map because C303/C304 may move these paths. No ownership/domain redesign or
-unrelated movement feature. Preserve the shared behavior/interface rules.
+Allowed paths: the current staged document adoption, source/visual point restoration and input
+replay paths under src/tui.rs or their extracted child modules; focused regression tests;
+diagnostic observer support only when needed to preserve both comparator streams; routed
+drawing/render/background/ navigation/measurement contexts and this card. Read the then-current
+module map because C303/C304 may move these paths. No ownership/domain redesign or unrelated
+movement feature. Preserve the shared behavior/interface rules.
 
-Gate: resize/fold/narrow/depth bursts produce the same source point, visible
-current line and final state as their sequential equivalents, with each
-consumed key applied once. A deterministic regression isolates the failing
-state transfer/order, and paired desktop/phone staged replay plus real terminal
-screenshots demonstrate the fix. Include title and untitled inputs, source
-row/visual row mapping and valid complete-frame publication. Run required
-checks, allocation evidence and retained comparisons before landing.
-Do not call candidate-only absence of the timing-sensitive failure a fix.
+Gate: resize/fold/narrow/depth bursts produce the same source point, visible current line and
+final state as their sequential equivalents, with each consumed key applied once. A
+deterministic regression isolates the failing state transfer/order, and paired desktop/phone
+staged replay plus real terminal screenshots demonstrate the fix. Include title and untitled
+inputs, source row/visual row mapping and valid complete-frame publication. Run required
+checks, allocation evidence and retained comparisons before landing. Do not call candidate-only
+absence of the timing-sensitive failure a fix.
 
 * TODO Staged point regression
 :PROPERTIES:
@@ -68,46 +59,78 @@ Do not call candidate-only absence of the timing-sensitive failure a fix.
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-Replay the preserved control streams and reduce the burst sequence with
-explicit stage-completion barriers. Trace source point, visual cursor, top,
-stage generation and consumed/deferred input at every transfer. Identify
-whether a move repeats or restoration chooses a different source anchor;
-add a deterministic failing regression before changing the shared path.
-Preserve [[file:../C177/index.org][staged command replay]] and [[file:../C186/index.org][preview/final point consistency]] rather than
-introducing a second restoration mechanism.
+The reproduction helper =scripts/reproduce_stage_point.py= generates the original
+link-free Markdown fixture and compares burst versus sequential input through
+[[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default historical recipe freezes the pre-C313
+sequence from =72a549b=, including RET writes that do not fold this fixture.
+Keeping that sequence explicit prevents a later observer command correction
+from changing the unresolved point-ordering case while it is reduced.
+Use =--recipe genuine-fold= to replace those writes with Left; that is a different
+workload, not an exact reproduction of the original observation.
 
-Coordinate with the core extraction stream before editing its shared files.
-This defect does not require completion of the entire architecture migration.
+Build the historical application from Git revision =c37174e= when comparing the
+original behavior, or supply an existing executable from the revision being
+investigated. Set =OV_REPLAY_BINARY= to that executable and =OV_REPLAY_OUTPUT=
+to a new directory. The script does not build the application or overwrite an
+existing run.
 
-Read-only chronology analysis preserves both arms reaching point 10 after
-the single Down input. The sequential arm returns to point 9 after its final
-=f 0= depth command; the burst arm ends at point 10 after the final width,
-=d= and =f 0= tuple. Observed geometry agrees between arms. Reduce that final
-stage-wait/restoration segment with explicit completion barriers before
+#+begin_src sh
+# Generate the original fixture without launching a viewer or requiring pyte.
+python3 scripts/reproduce_stage_point.py --generate unique.md
+# Run the historical burst and sequential recipes with the supplied executable.
+choom -n 1000 -- nix shell --impure --expr \
+  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
+  --command python3 scripts/reproduce_stage_point.py \
+  --binary "$OV_REPLAY_BINARY" --out "$OV_REPLAY_OUTPUT"
+#+end_src
+
+The helper captures both terminal streams, action/read times, requested and observed
+geometry, and final text, colors, current rows and echo. Exit 1 means the last
+captured non-echo rows differ; it does not establish a cause. Matching captures
+do not prove a repair. The inherited quiet/deadline heuristic has no internal
+stage-completion barrier and does not identify which drain condition ended a run.
+Generated output is disposable; useful conclusions belong on this card.
+
+One bounded integration replay on the historical =c37174e= executable completed
+both recipes with matching captured current rows and echo =9/639=. This validates
+the helper integration, not reproduction or repair of the intermittent failure.
+
+Reconstruct the recorded burst sequence with the committed frame observer and reduce it using
+explicit stage-completion barriers. Trace source point, visual cursor, top, stage generation
+and consumed/deferred input at every transfer. Identify whether a move repeats or restoration
+chooses a different source anchor; add a deterministic failing regression before changing the
+shared path. Preserve [[file:../C177/index.org][staged command replay]] and
+[[file:../C186/index.org][preview/final point consistency]] rather than introducing a second
+restoration mechanism.
+
+Coordinate with the core extraction stream before editing its shared files. This defect does
+not require completion of the entire architecture migration.
+
+Read-only chronology analysis preserves both arms reaching point 10 after the single Down
+input. The sequential arm returns to point 9 after its final =f 0= depth command; the burst arm
+ends at point 10 after the final width, =d= and =f 0= tuple. Observed geometry agrees between
+arms. Reduce that final stage-wait/restoration segment with explicit completion barriers before
 attributing the difference to a repeated movement key.
 
-The replay action named =fold= sends RET, which resolves to =core/org-enter=.
-=run_org_enter= returns without a fold when there is no link, and run_core
-continues without a ToggleFold fallback. Those writes are no-ops on the
-preserved link-free Markdown fixture. [[file:../C313/index.org][Replay command coverage]] owns correcting
-the observer's names/recipes; retain the original C311 failing sequence as
-historical evidence. This trace identifies a reduction target, not a proven
-root cause or a fix.
+The replay action named =fold= sends RET, which resolves to =core/org-enter=. =run_org_enter=
+returns without a fold when there is no link, and run_core continues without a ToggleFold
+fallback. Those writes are no-ops on the preserved link-free Markdown fixture.
+[[file:../C313/index.org][Replay command coverage]] owns correcting the observer's
+names/recipes; retain the original C311 failing sequence as historical evidence. This trace
+identifies a reduction target, not a proven root cause or a fix.
 
-The inspected final depth path requests =FoldLanding::Heading=. Even when
-folds match, =apply_folds= selects the enclosing heading; changed folds stage
-with its source anchor. On the preserved fixture that heading is source line
-9. The unresolved alternatives are missing/deferred depth dispatch or later
-stage adoption overriding that landing with a source-line-10 mark. Inspect
-waiting-command processing, fit/reflow, completion/typeahead ordering and
-=adopt_stage='s mark precedence together. These are inspected suspects.
+The inspected final depth path requests =FoldLanding::Heading=. Even when folds match,
+=apply_folds= selects the enclosing heading; changed folds stage with its source anchor. On the
+preserved fixture that heading is source line 9. The unresolved alternatives are
+missing/deferred depth dispatch or later stage adoption overriding that landing with a
+source-line-10 mark. Inspect waiting-command processing, fit/reflow, completion/typeahead
+ordering and =adopt_stage='s mark precedence together. These are inspected suspects.
 
-A deterministic regression should begin at source line 10, inject resize,
-drawers and depth-zero commands under settled versus burst schedules, and
-control stage completion explicitly. Assert command execution counts,
-pending queue/wait state, source mark, cursor row, folds and final geometry
-after each adoption. The existing =land_stage= test helper is a starting point.
-Preserve the full failing sequence before reducing it.
+A deterministic regression should begin at source line 10, inject resize, drawers and
+depth-zero commands under settled versus burst schedules, and control stage completion
+explicitly. Assert command execution counts, pending queue/wait state, source mark, cursor row,
+folds and final geometry after each adoption. The existing =land_stage= test helper is a
+starting point. Preserve the full failing sequence before reducing it.
 
 ** Real-fold captured divergence
 :PROPERTIES:
@@ -115,39 +138,25 @@ Preserve the full failing sequence before reducing it.
 :ADDED: [2026-10-02 Fri 16:45]
 :END:
 
-The second document-view extraction comparison uses a different workload from
-the original RET-based Markdown case. The repaired observer sends Left for a
-real entry fold. At 54×30 on the frozen untitled Org input, the first-slice
-retained control's last burst frame shows OVERVIEW, current Summary on row 4
-and a raw TODO directive on row 1; its sequential comparator shows the
-remediation paragraph on row 1. This is a captured view/fold/point discrepancy
-before the second extraction, with no proof of a shared cause with the original
-Markdown case.
+The second document-view extraction comparison uses a different workload from the original
+RET-based Markdown case. The repaired observer sends Left for a real entry fold. At 54×30 on
+the frozen untitled Org input, the first-slice retained control's last burst frame shows
+OVERVIEW, current Summary on row 4 and a raw TODO directive on row 1; its sequential comparator
+shows the remediation paragraph on row 1. This is a captured view/fold/point discrepancy before
+the second extraction, with no proof of a shared cause with the original Markdown case.
 
-The immutable first failure is recorded in
-=~/.cache/org-view/c303-task2-frame-control.log= and
-=~/.cache/org-view/c303-task2-frames-control/org@54-stage.raw= with replayed
-frames in that directory. The retained control is
-=org-view-c73797083db5-dirty-e3bdc717=, SHA-256
-=c93f22c36d22d99952f3fe883d9558378d9354dfa5b3beb84e8ee00760ce267d=;
-its runtime source equals [[file-rev:fa4587c:src/tui/document_view/projection.rs][the first extraction]]. The input is
-=~/.cache/org-view/c303-fixtures/untitled.org=, SHA-256
-=1fd0244ac5898f04463bc5044103bf59f685f48d05e8a93dfd1b2f55a6ae8780=.
+The inspected runtime source is [[file-rev:fa4587c:src/tui/document_view/projection.rs][the
+first document-view extraction]].
 
-One additional bounded control pair preserves both complete raw streams,
-reads, keys and observed resize geometry at
-=~/.cache/org-view/c303-task2-stage-diagnostic/control-{fast,slow}.{raw,json}=;
-=control-summary.json= records binary/input/private-faces hashes. That pair
-has identical captured body, background and current row; its transient echo
-text differs. It does not reproduce the first finding, erase its evidence or
-prove a repair. No repeat-until-pass procedure was used.
+An additional control pair had identical captured body, background and current row, with
+different transient echo text. It did not reproduce or explain the original finding and does
+not prove a repair.
 
-The observer stops after 0.4 seconds of screen quiet with a frame end, or a
-10-second group deadline. It has no stage-completion barrier and does not
-instrument which stopping condition ended a group. Treat these as last
-captured frames until deterministic barriers establish settled runtime state.
-Trace command dispatch, pending stage/input queues and later adoption before
-assigning a cause. The candidate's absence of this failure is not a fix.
+The observer stops after 0.4 seconds of screen quiet with a frame end, or a 10-second group
+deadline. It has no stage-completion barrier and does not instrument which stopping condition
+ended a group. Treat these as last captured frames until deterministic barriers establish
+settled runtime state. Trace command dispatch, pending stage/input queues and later adoption
+before assigning a cause. The candidate's absence of this failure is not a fix.
 
 ** Responsive control captured divergence
 :PROPERTIES:
@@ -156,30 +165,22 @@ assigning a cause. The candidate's absence of this failure is not a fix.
 :END:
 
 The native-panel comparison for [[file:../C305/index.org][responsive policy]] preserves a new
-100×30 desktop observation on the unchanged retained =afa684225b37= control.
-Its last captured frame, frame 37 of 38, has Build and test state current on
-row 5, echo =72/2243= and nested findings visible. Body row 1 contains the raw
-TODO directive; the observer's sequential comparator reports the remediation
-paragraph there. The other document cases have no reported finding or unknown
-row. This is a substantive presented-state discrepancy within this card's
-staged-burst scope. Its cause and relationship to earlier phone observations
-remain unproved.
+100×30 desktop observation on the unchanged retained =afa684225b37= control. Its last captured
+frame, frame 37 of 38, has Build and test state current on row 5, echo =72/2243= and nested
+findings visible. Body row 1 contains the raw TODO directive; the observer's sequential
+comparator reports the remediation paragraph there. The other document cases have no reported
+finding or unknown row. This is a substantive presented-state discrepancy within this card's
+staged-burst scope. Its cause and relationship to earlier phone observations remain unproved.
 
-The immutable summary is
-=~/.cache/org-view/c305-native-evidence/first-control-frame-finding.json=,
-SHA-256 =41c0eda3c652d0d6db303d64284e1b1382bbeccc881be61cd58e998d81e3366e=.
-It records the original control log, exit receipt, burst raw stream and frame
-dump with their hashes. The executable is =org-view-afa684225b37=, SHA-256
-=095a9e2f6a77200ea123d8b90f25d9a0c8cdddd056554a8e757b5d9d6b7eb5ca=.
-Independent review verified the artifacts and classified the observation
-before allowing only the remaining comparison cases to proceed. The completed
-control document group was not replayed or replaced.
+It records the original control log, exit receipt, burst raw stream and frame dump with their
+hashes. Independent review verified the artifacts and classified the observation before
+allowing only the remaining comparison cases to proceed. The completed control document group
+was not replayed or replaced.
 
-The observer preserves the burst stream and comparator's first differing row,
-but not the complete sequential stream or key/read timestamps. Its quiet or
-deadline drain does not establish internal stage completion or record the
-actual stopping condition. These are last captured frames, not proof of final
-domain state, a candidate regression or a repaired runtime.
+The observer preserves the burst stream and comparator's first differing row, but not the
+complete sequential stream or key/read timestamps. Its quiet or deadline drain does not
+establish internal stage completion or record the actual stopping condition. These are last
+captured frames, not proof of final domain state, a candidate regression or a repaired runtime.
 
 ** Input extraction captured divergence
 :PROPERTIES:
@@ -188,34 +189,23 @@ domain state, a candidate regression or a repaired runtime.
 :END:
 
 The first [[file:../C304/index.org][input extraction]] comparison adds a distinct genuine-fold
-Org burst observation at the requested 54×30 geometry. Candidate frame 38
-shows Build/test current on row 5, an echo of 72/2243 and nested findings;
-row 1 contains the raw TODO directive. The observer's sequential comparator
-reports the remediation paragraph on row 1. This shares the earlier finding's
-row-text discrepancy, but differs from its Summary/OVERVIEW point and fold
-state. A shared cause has not been established.
+Org burst observation at the requested 54×30 geometry. Candidate frame 38 shows Build/test
+current on row 5, an echo of 72/2243 and nested findings; row 1 contains the raw TODO
+directive. The observer's sequential comparator reports the remediation paragraph on row 1.
+This shares the earlier finding's row-text discrepancy, but differs from its Summary/OVERVIEW
+point and fold state. A shared cause has not been established.
 
-The preserved failure is
-=~/.cache/org-view/c304-task1-frames-candidate-document.log= and
-=~/.cache/org-view/c304-task1-frames-candidate-document/org@54-stage.raw=
-with replayed frames alongside it. Commands and return codes are in
-=~/.cache/org-view/c304-task1-frames-results.json=. The candidate is
-=org-view-e8958bf95387-dirty-ce0be8d1=, release SHA-256
-=fa74f6ad21ab53c943a063e16f539d9a90b0d9040598a9148ea0f46b25beecd3=,
-using rustc 1.93.1. It uses the same frozen untitled Org input recorded above.
-The current clean control's document runs have no finding in this sample;
-that does not erase the earlier retained control failure. Exact moved-source
-comparison and an unchanged run_core establish mechanical equivalence, not
-a repair or an attribution of this timing-sensitive finding to the extraction.
+The current control’s document sample had no finding. That does not erase the earlier control
+failure. Exact moved-source comparison and unchanged event-loop behavior establish mechanical
+equivalence, not a repair or causal attribution of the timing-sensitive observation.
 
-The original dump preserves burst bytes, frame timestamps and current rows.
-It does not save the sequential comparator's full stream or final screen,
-input/read timestamps, observed resize geometry or the drain exit condition.
-Its source preserves the configured key and resize recipe; the log preserves
-the first differing sequential row. The same quiet/deadline observer limits
-apply, with no stage-completion barrier. Preserve this original observation
-and instrument both sides before assigning a cause; no repeat-until-pass
-procedure or full frame-pass claim follows from this comparison.
+The original dump preserves burst bytes, frame timestamps and current rows. It does not save
+the sequential comparator's full stream or final screen, input/read timestamps, observed resize
+geometry or the drain exit condition. Its source preserves the configured key and resize
+recipe; the log preserves the first differing sequential row. The same quiet/deadline observer
+limits apply, with no stage-completion barrier. Preserve this original observation and
+instrument both sides before assigning a cause; no repeat-until-pass procedure or full
+frame-pass claim follows from this comparison.
 
 ** Preparation extraction captured divergence
 :PROPERTIES:
@@ -224,28 +214,19 @@ procedure or full frame-pass claim follows from this comparison.
 :END:
 
 The second [[file:../C304/index.org][orchestration extraction]] comparison preserves a separate
-Org 54-stage finding in candidate frame 34. Its current row 4 is Summary,
-the six top headings are folded and the echo is OVERVIEW. Row 1 contains
-the raw TODO directive; the sequential comparator reports the remediation
-paragraph. This differs from the first input extraction's Build/test point,
-expanded nested findings and numeric echo. A matching row-text diagnostic
+Org 54-stage finding in candidate frame 34. Its current row 4 is Summary, the six top headings
+are folded and the echo is OVERVIEW. Row 1 contains the raw TODO directive; the sequential
+comparator reports the remediation paragraph. This differs from the first input extraction's
+Build/test point, expanded nested findings and numeric echo. A matching row-text diagnostic
 does not establish identical state, shared cause or a new regression.
 
-The original failure is retained in
-=~/.cache/org-view/c304-task2-frames-candidate-document.log= and
-=~/.cache/org-view/c304-task2-frames-candidate-document/org@54-stage.raw=,
-with replayed frames alongside it. The release candidate is
-=org-view-16dd218ad190-dirty-75a51d9b=, SHA-256
-=1b0ba581e1a87ffaf965d1e650c3725358dd5c6d1400fae3c1d511578092b9b3=,
-using rustc 1.93.1 and the same frozen Org input recorded above. The control
-is the first extraction's retained candidate; its document group has no
-finding in this sample. That absence leaves the prior failure intact.
+The control was the first extraction’s candidate and had no finding in this sample. Its absence
+does not explain the earlier failure.
 
-The observer retains burst bytes, frame timestamps and current rows, but
-not the sequential comparator's full stream/final screen, observed geometry,
-key/read timestamps or drain exit reason. It uses the same quiet/deadline
-heuristic without a stage-completion barrier. These are last captured frames,
-not proven settled runtime states. Both new helper groups and the entire
-run_core/test tail were independently compared against the control source;
-their unchanged bodies establish a mechanical move, not a defect repair.
-No retry of this substantive failure was made.
+The observer retains burst bytes, frame timestamps and current rows, but not the sequential
+comparator's full stream/final screen, observed geometry, key/read timestamps or drain exit
+reason. It uses the same quiet/deadline heuristic without a stage-completion barrier. These are
+last captured frames, not proven settled runtime states. Both new helper groups and the entire
+run_core/test tail were independently compared against the control source; their unchanged
+bodies establish a mechanical move, not a defect repair. No retry of this substantive failure
+was made.

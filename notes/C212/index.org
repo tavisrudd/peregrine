@@ -68,8 +68,8 @@ the same inputs ([[id:org:01a0f337-d290-7ad2-bb33-3491079e1022][Broken Org]] in 
 :END:
 Bound each opener's look-ahead to its paragraph with forward cursors and a
 miss cache per marker, and index a line's spans once instead of per span, as
-the fused pass does. Reproduce first with the spike's broken-input
-generators (in =~/.cache/org-view/c210/receipts/=).
+the fused pass does. Use the broken-input patterns described in the spike report to reproduce
+the complexity issue; its diagnostic generator was not committed.
 
 User decision 2026-09-30: pre-mask unclosed markers before orgize parses;
 do not patch orgize.
@@ -128,7 +128,7 @@ Only backticks changed, as the profile predicts; the rest are orgize's.
 Parity: =--print --width 100= output hashes equal between control and
 candidate for =README.md=, =AGENTS.md=, =performance.org=, =docs/*.org=, the
 C1 review report and every generated input at 5000 and 10000 bytes.
-=bench_ab.py= receipt =~/.cache/org-view/ab/20260930T102856-c212-spans/=
+Comparison:
 (control d8d030b, candidate dirty tree, cpu 5, six rounds): instruction
 ratio candidate over control 0.9995 to 1.0040 medians on every corpus
 document at 100 and 54 columns, inside the control's own layout spread;
@@ -185,8 +185,7 @@ node kinds and ranges),
 =org_line_of_unclosed_markers_renders_in_linear_time=,
 =org_paragraph_of_italics_hiding_markup_renders_in_linear_time=.
 
-Cost on normal documents (=bench_ab.py=, control d8d030b, receipt
-=~/.cache/org-view/ab/*-c212-premask3/=, cpu 5, six rounds, A/A null 1.0000,
+Cost on normal documents (=bench_ab.py=, control d8d030b, CPU 5, six rounds, A/A null 1.0000,
 output parity ok): instructions candidate over control 1.023 to 1.040 on the
 Org documents (about 10 instructions per byte for the one backward pass),
 1.001 to 1.005 on README.md, AGENTS.md (Markdown) and the source-heavy

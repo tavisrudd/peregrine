@@ -36,14 +36,13 @@ Existing constraints: [[file:../../performance.org][performance rules]] and the
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
 
-Current routing: branch =c252-frontend-spike= at =7d1d717= contains the
-protocol review at =92a16b3= and approval recorded with the implemented V1 slice
-at =7d1d717=. It lives in =/home/tavis/.cache/org-view/worktrees/c252-spike=.
-Inspect the complete branch card and receipts, not only this older main contract.
-Approved V1 choices are not reopened solely because the main card was stale.
-The isolated runtime is not integrated into current main. This card owns its
-adaptation/integration gate and the still-open c-controller and later extension
-work. Preserve branch records without copying DONE into unproved main integration.
+Current routing: branch =c252-frontend-spike= at =7d1d717= contains the protocol review at
+=92a16b3= and approval recorded with the implemented V1 slice at =7d1d717=. Inspect the
+complete branch card and receipts, not only this older main contract. Approved V1 choices are
+not reopened solely because the main card was stale. The isolated runtime is not integrated
+into current main. This card owns its adaptation/integration gate and the still-open
+c-controller and later extension work. Preserve branch records without copying DONE into
+unproved main integration.
 
 Predecessors: [[file:../C306/index.org][buffer/window owners]] and
 [[file:../C296/index.org][generic mode preparation/publication]]. Consume their shared identity,

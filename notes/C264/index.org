@@ -82,12 +82,6 @@ hide and accept; movement previews and cancel restores. Screenshots were opened.
 The frame checker reports no findings for scroll, folds and jumps at both widths.
 Warm allocation regressions pass.
 
-Retained comparison receipt:
-=file:/home/tavis/.cache/org-view/c25/ab/20261001T103927-c264-companion-focus/receipt.json=.
-Control =93ffe1444d0d= (binary SHA256
-=b6fc2bb3233660e66baffb6c1eb746ef8b2ccabfeb44763d30b7db948ffb150c=);
-candidate =81420cf68890-dirty-4a1e716c= (binary SHA256
-=d3f955a86b84fc72b2769392700aecfb1757eacd775285b79ae41448d321a0e4=).
-Six interleaved rounds, six layouts and six scroll rounds include an A/A null.
-Output and scroll parity pass, counters are fully enabled, and instruction
-ratios stay within the observed layout spread. Scroll has no candidate misses.
+Six interleaved rounds, six layouts and six scroll rounds include an A/A null. Output and
+scroll parity pass, counters are fully enabled, and instruction ratios stay within the observed
+layout spread. Scroll has no candidate misses.

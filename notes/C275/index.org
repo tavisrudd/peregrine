@@ -93,23 +93,16 @@ anchor landing, enclosing repositories, mapped paths, deleted files and
 failed fallback. The old implementation failed the current-bytes regression.
 Formatting, workspace tests, clippy and the card check pass.
 
-Private terminal checks pass in Org, Markdown and source views at 100 and
-54 columns: current documents and source files, unknown revisions, absolute
-paths, anchor and line targets, historical fallback, failure and backtracking.
-A logging Git wrapper observes no subprocess calls for current-file links;
-historical links use the existing existence probe and historical read.
-Opened screenshots confirm current files have no revision suffix and
-historical files retain it. Jump frame checks report no findings at either
-width (=~/.cache/org-view/c25/c275-frames.log=).
+Private terminal checks pass in Org, Markdown and source views at 100 and 54 columns: current
+documents and source files, unknown revisions, absolute paths, anchor and line targets,
+historical fallback, failure and backtracking. A logging Git wrapper observes no subprocess
+calls for current-file links; historical links use the existing existence probe and historical
+read. Opened screenshots confirm current files have no revision suffix and historical files
+retain it.
 
-Retained comparison: =~/.cache/org-view/c25/ab/c275-current-file-first/receipt.json=.
-Control is 691b3d53b51e (SHA256 =2cf128c410a843d42845f94fa56555794bde053742fc36e5ff4d41cf5227a464=);
-candidate is 691b3d53b51e-dirty-b8d4349e
-(SHA256 =f30a827b8284e5a60df7e7ffce91d73ef04f911255221bb8427ab1e65ac40de2=).
-Both use rustc 1.93.1, release builds and the same retained target directory.
-Six interleaved rounds on CPU 19 rotate six path layouts, use an A/A null,
-disable ASLR and have fully enabled counters. Printed and source-scroll
-output match at both widths. Instruction medians 0.99992 and 1.00003 remain
-within layout spread, with a 1.00000 null. Source-scroll frame percentiles
-remain similar; no material regression is observed or improvement claimed.
-The receipt includes corpus hashes, full commands and retained test binaries.
+Both use rustc 1.93.1, release builds and the same retained target directory. Six interleaved
+rounds on CPU 19 rotate six path layouts, use an A/A null, disable ASLR and have fully enabled
+counters. Printed and source-scroll output match at both widths. Instruction medians 0.99992
+and 1.00003 remain within layout spread, with a 1.00000 null. Source-scroll frame percentiles
+remain similar; no material regression is observed or improvement claimed. The receipt includes
+corpus hashes, full commands and retained test binaries.

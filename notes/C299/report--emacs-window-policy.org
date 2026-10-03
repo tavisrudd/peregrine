@@ -9,12 +9,9 @@
 
 The user requested this study and supplied
 [[file-rev:c921009:/home/tavis/.emacs.d/lisp/dss-buffer-and-window-handling.el][dss-buffer-and-window-handling.el]].
-The reviewed .emacs.d revision is =c9210092763ef4ff2683252e612f78b94b6c8919=;
-the file is clean at that revision, with SHA-256
-=a0f8c628c1a73072655e1dcfff456895a78606791b8d57ef54b9c3683f5dd2ea=.
-This is external reference code, not part of the org-view runtime. This report
-records relevant observations so a fresh session can understand the reasoning
-without requiring the user's configuration to remain available.
+This is external reference code, not part of the org-view runtime. This report records relevant
+observations so a fresh session can understand the reasoning without requiring the user's
+configuration to remain available.
 
 Also inspected installed Emacs 31.1 window.el source, located beside the library
 reported by a clean batch Emacs. The GNU manual is the canonical reference for

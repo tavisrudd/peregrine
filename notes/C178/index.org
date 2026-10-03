@@ -85,8 +85,8 @@ subtrees. =#+STARTUP: showNlevels= keeps headings only through the
 =DepthText= option of the one =Folds::to_depth=. =RET= opens a children
 fold like the other kinds; search opens it for a match below it.
 
-Measurement: =bench_ab.py= receipt
-=~/.cache/org-view/ab/20260929T215108-c178/receipt.json=, control
+Measurement: =bench_ab.py= comparison:
+Control
 =073303e= against the working tree: output parity on every document; per-copy
 instruction ratios 0.997 to 1.001 against an A/A null of 0.9999 to 1.0000,
 a wash (folds apply only interactively, so =--print= does not reach the new

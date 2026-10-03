@@ -71,4 +71,4 @@ It distinguishes diagnostic evidence from unmeasured candidates, gives
 reproduction and remediation guidance, and cross-references existing cards.
 Application code is unchanged. Formatting, workspace tests, clippy and the
 card check pass; terminal reproductions were inspected at desktop and phone
-widths. Receipts are retained under =~/.cache/org-view/review-c211/=.
+widths.

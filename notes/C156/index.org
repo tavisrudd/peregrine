@@ -115,7 +115,6 @@ directly.
 :ID:       org:01a0f01d-09f0-775b-917b-32f5fd270f96
 :ADDED:    [2026-09-29 Tue 19:20]
 :END:
-Receipt =~/.cache/org-view/ab/20260929T191639-c156-faces/receipt.json=:
 control 41479c2 against candidate 060bd61, release, CPU 21, six rounds
 with an A/A null. =--print= output is identical on every document and
 width (README, AGENTS, performance.org, the C1 report, the plan, the ADR,

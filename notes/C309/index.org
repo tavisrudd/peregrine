@@ -20,18 +20,14 @@
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control =c37174eafcdd=
-reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and
-54×30: body row 1 contained its =Title:= row after the burst, but was blank
-after sequential keys. The candidate probe did not reproduce it. This is not
-evidence that moving chrome fixed the problem; timing, observer setup and
-runtime state transfer are all unproved causes.
+During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control
+=c37174eafcdd= reported a final burst/sequential difference on the [[file:../C1/index.org][C1
+report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
+blank after sequential keys. The candidate probe did not reproduce it. This is not evidence
+that moving chrome fixed the problem; timing, observer setup and runtime state transfer are all
+unproved causes.
 
-[[file:../C308/index.org][The reference-policy repair]] is separate. Original logs are
-=~/.cache/org-view/c302-frame-control.log= and
-=~/.cache/org-view/c302-frame-candidate.log=, with synchronized raw streams
-and replays under =~/.cache/org-view/c302-frames-{control,candidate}/=.
-Use those exact receipts and their retained binaries before reproducing.
+[[file:../C308/index.org][The reference-policy repair]] is separate from this runtime finding.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,18 +35,16 @@ Use those exact receipts and their retained binaries before reproducing.
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-First investigate in scripts/frame_check.py and focused replay tests, plus
-the current staged title-row/adoption path and its routed drawing/render/
-background/measurement contexts. Runtime edits are limited to the confirmed
-staging/title-row defect after classification; no chrome/owner redesign.
-Read the current module map because safe extractions may move the path.
+First investigate in scripts/frame_check.py and focused replay tests, plus the current staged
+title-row/adoption path and its routed drawing/render/ background/measurement contexts. Runtime
+edits are limited to the confirmed staging/title-row defect after classification; no
+chrome/owner redesign. Read the current module map because safe extractions may move the path.
 
-Gate: classify the divergence with repeatable captured evidence. If it is an
-observer setup defect, correct the observer with a regression. If it is a
-viewer defect, preserve title-row/source mapping and staged key order with
-a regression, retained comparison and desktop/phone terminal/frame proof.
-Keep unreproduced uncertainty explicit; a candidate-only clean run is not
-a fix. No declared dependency on finishing the whole architecture migration.
+Gate: classify the divergence with repeatable captured evidence. If it is an observer setup
+defect, correct the observer with a regression. If it is a viewer defect, preserve
+title-row/source mapping and staged key order with a regression, retained comparison and
+desktop/phone terminal/frame proof. Keep unreproduced uncertainty explicit; a candidate-only
+clean run is not a fix. No declared dependency on finishing the whole architecture migration.
 
 * TODO Divergence classification
 :PROPERTIES:
@@ -58,12 +52,11 @@ a fix. No declared dependency on finishing the whole architecture migration.
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-Replay the same initial state, final geometry and key sequence from both
-original receipts, using the corrected reference observer. Compare title
-visibility, point/top/source mapping and asynchronous settling, with and
-without the document title. Stop with a classified owner and concrete
-regression case, or a recorded reproducibility limit and continuation.
+Reconstruct the recorded initial state, final geometry and key sequence using the committed
+frame observer. Compare title visibility, source point, viewport top and asynchronous settling
+with and without a title. Stop with a classified owner and deterministic regression, or a
+concrete reproducibility limit.
 
-[[file:../C2/index.org][The original title-row mapping work]] and [[file:../C177/index.org][staged command replay]] provide prior
-requirements; preserve their gates rather than assuming either card fixes this
-new observation.
+[[file:../C2/index.org][The original title-row mapping work]] and
+[[file:../C177/index.org][staged command replay]] provide prior requirements; preserve their
+gates rather than assuming either card fixes this new observation.

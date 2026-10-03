@@ -131,10 +131,8 @@ arrives (about a second on =src/tui.rs= in a debug build); that frame is
 consistent, since the outline is not yet known.
 
 Performance: release control =1f39cec= against the candidate, six
-interleaved rounds with an A/A null (receipt
-=~/.cache/org-view/perf/c71-header-hold/summary.txt=). =--print=
+interleaved rounds with an A/A null. =--print=
 instruction ratios stay inside the control's own layout spread with output
 parity; the source scroll harness medians are 8.5 to 14 microseconds per
 frame on both arms, the candidate within the harness's one-microsecond
 rounding, with the same frames over 8 ms.
-

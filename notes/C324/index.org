@@ -77,34 +77,15 @@ desktop/phone real-terminal screenshots before closeout and deployment.
   Effort: medium
 :END:
 
-Reproduce with the installed binary, correct the shared layout/routing owner,
-and verify the same terminal sequence on the candidate. Reuse the retained
-installed artifact and the current hourly comparison receipt; this bounded
-identity correction adds no loops, allocations or new performance mechanism.
+The shared resolver kept the tree's window identity after contents regained
+focus at narrow widths. The fix preserves the requested contents identity until
+the final focus decision, so wheel input reaches the correct movement command.
+It adds no loops or allocations. Regression coverage includes default tree
+focus, explicit accept/cancel focus, hidden companions and wide routing.
 
-The shared resolver retained the whole-tree identity after contents regained
-focus at narrow widths. It now preserves the requested contents identity until
-applying the final focus decision. The wheel regression covers default tree
-focus, explicit accept/cancel focus, hidden companions, nonzero contents IDs
-and wide companion routing. Existing allocation checks still pass.
-
-Actual installed =003c7e0a= phone accept/cancel sequences moved from source line
-1 to heading line 47 after one wheel event. The candidate moves to line 4 after
-=t=, Enter, Escape and =q=. Focused tree wheel still selects the next heading;
-accept lands at line 47. Desktop accept/cancel contents-wheel checks also move
-to line 4. Phone and desktop screenshots were opened and inspected. Evidence
-is under =~/.cache/org-view/c324-wheel/=; private tmux servers were stopped.
-
-Pinned Rust 1.93.1 formatting, workspace tests and warning-free all-target
-workspace clippy pass in the isolated =target-c324= correctness cache. The
-initial Rust 1.99 run passed tests but exposed unrelated new clippy diagnostics;
-its logs remain alongside the successful pinned receipts. Independent review
-admits the source, regression and context update. This identity assignment
-correction adds no loops or allocations and does not justify repeating the
-completed hourly benchmark.
-
-Deployment of main =887d742= completed successfully. The installed Nix binary
-passed all four phone tree-return/hide wheel sequences, advancing contents to
-source line 4 rather than heading line 47. Its screenshot was opened and
-inspected. The deployment log and installed terminal evidence remain in the
-receipt directory above.
+The fix is deployed in main =887d742=. After opening and closing the tree with
+=t=, Enter, Escape or =q= on a phone, one wheel event advances contents from
+source line 1 to line 4 rather than jumping to heading line 47. Focused tree
+wheel input still selects the next heading. Desktop contents scrolling retains
+the same line movement. Formatting, workspace tests and warning-free Clippy
+pass with Rust 1.93.1; terminal checks and independent review confirm the fix.

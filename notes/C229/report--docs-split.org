@@ -116,7 +116,7 @@ bullets" are module-map bullets, named by their first words.
 |                                       | complete metadata".                                                                           |                                                                                             |
 | docs/context/measurement.org          | performance.org sections Retained controls, Comparison harness, Allocation regressions,       | Any change that needs a control/candidate comparison (anything under drawing, render,       |
 |                                       | Source scroll harness; debt bullets "The release profile", "Documents with highlighted code", | caches, input or workers), or a change to =scripts/bench*=, =retain-bin.sh=. AGENTS.md      |
-|                                       | "With address randomization off", "=~/.cache/org-view/bin/control-86ffdd8=", "Prior          | bullets: =scripts/retain-bin.sh=, =bench_ab.py=, =frame_check.py=, =alloc_count.rs=,        |
+|                                       | "With address randomization off", "Prior          | bullets: =scripts/retain-bin.sh=, =bench_ab.py=, =frame_check.py=, =alloc_count.rs=,        |
 |                                       | measurements and corpora", "The Elisp scroll".                                                | =test_fixtures.rs=.                                                                         |
 | docs/context/ui-testing.org           | AGENTS.md 3. "Checking interactive behaviour" in full, with the click and wait_for helpers,   | Any UI-visible change, before calling it done; any bug report about what the screen shows.  |
 |                                       | logging stubs, raw mouse bytes, screenshots; bullet =scripts/pane-shot=.                      |                                                                                             |
@@ -146,27 +146,15 @@ pointers (line 243) stay in AGENTS.md inside the routing table as a last row.
 :END:
 
 #+begin_example
-## Context docs
-
-Read the doc for your area before you change it, in addition to this file.
-A change that spans areas reads each one. Update the doc when the change makes
-a line in it untrue.
-
-| Area you change                                   | Read                                      |
-|---------------------------------------------------+-------------------------------------------|
-| Renderer, documents, folds, Org scan, projections | docs/context/render.org                   |
-| Canvas, presenter, event loop, pacing, faces,     | docs/context/drawing-and-input.org        |
-| header, modeline, movement, narrowing, keymap     |                                           |
-| Threads, child processes, worker holds, stages    | docs/context/background-work.org          |
-| Source views, tree-sitter outlines, highlighting  | docs/context/source-view.org              |
-| Pickers, preview, history, marks, overlays, modes | docs/context/navigation-and-pickers.org   |
-| File information, editor handoff, CLI output      | docs/context/file-info-and-external.org   |
-| A performance claim or comparison, bench scripts  | docs/context/measurement.org              |
-| Any UI-visible change (before done)               | docs/context/ui-testing.org               |
-| Cards, findings, lane files                       | docs/context/cards.org                    |
-| Writing or editing Org in notes/ or docs/         | docs/context/org-links.org                |
-| Design intent and user decisions                  | docs/window-and-position-plan-2026-09-28.org, |
-|                                                   | docs/adr-0001-render-system.org           |
+- =AGENTS.md= and =performance.org=: rules that apply to every task, and the
+  routing tables. A paragraph belongs in one of them only if an agent working
+  in an unrelated area would break it by not knowing it. Everything else is
+  task-specific.
+- =docs/context/<area>.org=: how an area works now, its module map entries,
+  its implementation notes, figures and recorded debt. A change that moves a
+  module, adds one, or changes an area's current behaviour or debt updates the
+  area doc (and the routing table if a new area appears). Put a new
+  per-feature note in the area's doc, never in AGENTS.md or performance.org.
 #+end_example
 
 ** End of performance.org

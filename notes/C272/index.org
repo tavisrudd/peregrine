@@ -82,12 +82,9 @@ Workspace tests, clippy and formatting pass. Private terminal checks pass for
 Org, Markdown, Rust and large staged Org at 100 and 54 columns. Frame checks
 for scrolling, folding and jumps report no findings at either width.
 
-Retained comparison: =~/.cache/org-view/c25/ab/20261001T141132-c272-shared-folds/receipt.json=.
-Control is 34a5f671cfac; candidate is cf57b707b9ce-dirty-be61498d. Six rounds
-and six path layouts on CPU 19 use an A/A null, identical printed output and
-source-scroll parity. Instruction ratios 1.00004 and 1.00002 are within the
-layout spread; no material regression is observed. Phone cold-wheel frame
-misses are the same on all three arms.
+Six rounds and six path layouts on CPU 19 use an A/A null, identical printed output and
+source-scroll parity. Instruction ratios 1.00004 and 1.00002 are within the layout spread; no
+material regression is observed. Phone cold-wheel frame misses are the same on all three arms.
 
 * DONE Companion focus keys
 :PROPERTIES:
@@ -138,19 +135,13 @@ Rapid fold-and-accept bursts pass for t, Enter, q and - at both widths.
 Opened screenshots confirm first-open contents focus and selected-node
 landing after hiding.
 
-Retained comparison: =~/.cache/org-view/c25/ab/c272-focus-keys-accepted/receipt.json=.
-Control is 7680e52124e9 (SHA256 =3eb19448340ba5815579a618e5c0bc01f82a2df408b8910dab8a54d788f0cfd6=);
-candidate is b160d9113dac-dirty-69d01918
-(SHA256 =51ccf69cc9b441a37ff410d006d268f9df4b8f5983064057060299043a552d4c=).
-Both use rustc 1.93.1. Six interleaved rounds and six path layouts on CPU 19
-use an A/A null, ASLR off and fully enabled counters. The receipt records
-commands and retained test binaries. Printed output and source-scroll output
-match at 100 and 54 columns. Instruction medians 0.99992 and 1.00003 remain
-within layout spread, with the null at 1.00000; no improvement is claimed.
-The phone cold-wheel candidate has an isolated frame-budget miss; other
-source-scroll cases have none, with similar frame percentiles across arms.
-No material regression is observed.
+Both use rustc 1.93.1. Six interleaved rounds and six path layouts on CPU 19 use an A/A null,
+ASLR off and fully enabled counters. The receipt records commands and retained test binaries.
+Printed output and source-scroll output match at 100 and 54 columns. Instruction medians
+0.99992 and 1.00003 remain within layout spread, with the null at 1.00000; no improvement is
+claimed. The phone cold-wheel candidate has an isolated frame-budget miss; other source-scroll
+cases have none, with similar frame percentiles across arms. No material regression is
+observed.
 
-Frame consistency checks for Rust, Org and Markdown scrolling, folds and
-jumps report no findings at either width. Log:
-=~/.cache/org-view/c25/c272-keys-frames-accepted.log=.
+Frame consistency checks for Rust, Org and Markdown scrolling, folds and jumps report no
+findings at either width.

@@ -20,15 +20,12 @@
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
 
-On a folded document, typing an isearch query one key at a time leaves
-headings unfolded that the final query does not match. Repro: prepend
-=#+STARTUP: overview= to the 4.5 MB synthetic file from C43
-(=~/.cache/org-view/c43/big-overview.org=, whose headings read "Heading N"
-with a body "Some text for heading N …"), start =/= and type
-=heading 2999=: headings 2996, 2997 and 2998 show their bodies around the
-match; after RET they stay open. The deployed build before C43's staged
-relayout does the same, so it predates C43. Isearch is meant to restore the
-origin folds and reveal only what the current query matches, as Emacs does.
+On a folded document, typing an isearch query one key at a time leaves headings unfolded that
+the final query does not match. A large synthetic Org document used =#+STARTUP: overview= with
+headings named Heading N and bodies containing Some text for heading N. Typing =heading 2999=
+revealed nearby headings 2996–2998, which stayed open after Enter. The behavior also occurred
+before C43’s staged relayout. Search should restore origin folds and reveal only matches of the
+current query; acceptance should retain only the landing match’s ancestors.
 
 * Scope and gate
 :PROPERTIES:

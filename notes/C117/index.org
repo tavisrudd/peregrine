@@ -58,10 +58,8 @@ Duplicates to merge, found while building the hold:
   ramps, resize coalescing and the header ask it with their own thresholds
   as options.
 
-A draft of the hold alone (a new =ScrollPace= type used only by the source
-view, the fifth pace check) is kept outside the repository at
-=~/.cache/org-view/c117-draft.patch=, relative to =54386a4=; it was not
-landed because it added a duplicate.
+A source-only ScrollPace draft relative to =54386a4= was rejected because
+it added a fifth, duplicate pace check.
 
 * Scope and gate
 :PROPERTIES:
@@ -110,7 +108,7 @@ answer needs the buffer's cached outline, point and viewport. Documents
 breadcrumb, hold, layout, drawing and hit test are written once in
 =src/tui/header_line.rs=.
 
-Receipt: =~/.cache/org-view/ab/20260929T153610-c117/receipt.json=, control
+Comparison: control
 =856f216= against the candidate tree, rustc 1.93.1, core 11, six rounds,
 load 5 to 9. =--print= per-copy instruction ratios 0.9986 to 1.0004, inside
 the control's own layout spread (nulls within 0.0003); output parity on

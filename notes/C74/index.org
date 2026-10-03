@@ -56,7 +56,7 @@ links there.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 10:42] \\
-  Only explicit Markdown link targets of dots ([a](.), [b](..), [c](...), ./, ../, < .. >) became links; prose dots never did, and backticked dots only would if a file of that name existed. The Markdown projection now keeps the label as plain text for a dot-only target, and the backtick file lookup skips dot-only text. Tests: markdown_dot_only_link_targets_stay_plain_text, markdown_dot_only_prose_and_backticks_are_not_links. Checked in tmux at 100 and 54 columns. Org [[.]] and [[file:..]] links are unchanged, as in Emacs.
+  Only explicit Markdown link targets of dots ([a](.), [b](..), [c](...), ./, ../, < .. >) became links; prose dots never did, and backticked dots only would if a file of that name existed. The Markdown projection now keeps the label as plain text for a dot-only target, and the backtick file lookup skips dot-only text. Regression coverage: markdown dot only link targets stay plain text, markdown dot only prose and backticks are not links. Checked in tmux at 100 and 54 columns. Org [[.]] and [[file:..]] links are unchanged, as in Emacs.
   Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:

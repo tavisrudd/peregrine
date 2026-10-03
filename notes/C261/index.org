@@ -78,43 +78,21 @@ stays deferred when its window parts are joined. Outline work uses WorkerJob and
 checks cancellation around parsing and preparation; an already running parse still
 runs to its next outer check. This does not claim cancellation inside grammar pieces.
 
-Regression evidence: existing document and source companions retain selection,
-display start and visibility at 100 and 54 columns with zero tree-row builds during
-preview drawing. The source partial-cache regression checks that a fresh preview
-and its kept-cache join start no outline worker, then acceptance starts one and
-installs its symbols. File, buffer and mark picker checks in a private tmux server
-exercise query typing, selection bursts, cancel, accept and fresh-source tree opening
-for Org, Markdown and Rust at both widths. Screenshots were opened; the server was
-stopped. Logs: ~/.cache/org-view/c25/c261-ui.log, c261-tests.log and c261-clippy.log.
-Formatting, workspace tests and clippy with zero warnings pass.
+Regression evidence: existing document and source companions retain selection, display start
+and visibility at 100 and 54 columns with zero tree-row builds during preview drawing. The
+source partial-cache regression checks that a fresh preview and its kept-cache join start no
+outline worker, then acceptance starts one and installs its symbols. File, buffer and mark
+picker checks in a private tmux server exercise query typing, selection bursts, cancel, accept
+and fresh-source tree opening for Org, Markdown and Rust at both widths. Screenshots were
+opened; the server was stopped. Formatting, workspace tests and clippy with zero warnings pass.
 
-Release comparison: control 1dce5d16ca01 (clean, SHA256
-011cf17d60c8477341dd4e459e1e6a46f0e3284ac3f221b9247ea80052352e9c), candidate
-1dce5d16ca01-dirty-5bb44795 (SHA256
-60f6b871e7771ebf232f87e2955c4cc75aeec8e3eded50345037f4c285c02cc8), rustc
-1.93.1, release profile, retained through retain-bin.sh --tests and --tree --tests
-in the same cache and target. Foreign manifest paths: c-test.org, notes/C253/,
-notes/C255/, and their next-lane links; these remain unstaged.
-
-Receipt: ~/.cache/org-view/c25/ab/20261001T100849-c261-preview-companions/receipt.json.
-Six interleaved rounds, six input path layouts, CPU 19, address randomization off,
-A/A null and output parity pass. At widths 100 and 54, instruction medians are
-1.00011 for the performance corpus and 1.00004 for the synthetic corpus, inside
-the control layout bands. All warm source-scroll cases have zero 8 ms misses;
-54-column cold wheel has one miss in both control and candidate. Ordinary drawing
-shows no material regression. This harness does not measure picker load speed;
-the removed outline and tree-row work is established by the regression counters.
-
-#+begin_src sh
-# Replay the retained comparison; receipts and bulk output stay in the cache.
-OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
-  ~/.cache/org-view/c25/bin/org-view-1dce5d16ca01 \
-  ~/.cache/org-view/c25/bin/org-view-1dce5d16ca01-dirty-5bb44795 \
-  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-1dce5d16ca01 \
-  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-1dce5d16ca01-dirty-5bb44795 \
-  --doc tests/corpus/performance.org --synthetic-blocks 20 --rounds 6 \
-  --layouts 6 --scroll-rounds 6 --cpu 19 --label c261-preview-companions
-#+end_src
+Six interleaved rounds, six input path layouts, CPU 19, address randomization off, A/A null and
+output parity pass. At widths 100 and 54, instruction medians are 1.00011 for the performance
+corpus and 1.00004 for the synthetic corpus, inside the control layout bands. All warm
+source-scroll cases have zero 8 ms misses; 54-column cold wheel has one miss in both control
+and candidate. Ordinary drawing shows no material regression. This harness does not measure
+picker load speed; the removed outline and tree-row work is established by the regression
+counters.
 
 Corpus hashes: performance.org
 31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6; synthetic
@@ -123,5 +101,5 @@ Counters were 100 percent enabled; host load ranged from 2.14 to 2.36.
 The old C25 picker-layout validation is superseded by this contents-only UX;
 its historical note remains unchanged.
 
-The full frame checker passes scroll, folds, jumps, narrowing and stages at
-100 and 54 columns with no findings; log: ~/.cache/org-view/c25/c261-frames.log.
+The complete-frame checker reported no finding for scroll, folds, jumps, narrowing and staged
+commands at 100 and 54 columns.

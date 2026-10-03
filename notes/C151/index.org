@@ -103,8 +103,8 @@ folded, so =RET= opens it, and =RET= on an open heading folds the subtree;
 it never cycles into a body fold. Search and mark reveal open a body fold
 only for the heading whose body holds the target.
 
-Performance: =bench_ab.py= receipt
-=~/.cache/org-view/ab/20260929T194854-c151/receipt.json=: output parity on
+Performance: =bench_ab.py= comparison:
+output parity on
 README, AGENTS.md, the C1 report and the synthetic Org file at 100 and 54
 columns; instruction ratios 0.994 to 1.003, inside the control's own spread
 over layouts; the scroll harness percentiles match the control and the

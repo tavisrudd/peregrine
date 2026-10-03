@@ -81,7 +81,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:31] \\
-  Source view arrows, j/k, PageUp/PageDown and Space move point and scroll only at the edges; the wheel scrolls and keeps point on screen. Tests: arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges, source_page_keys_move_point_and_wheel_keeps_it_on_screen.
+  Source view arrows, j/k, PageUp/PageDown and Space move point and scroll only at the edges; the wheel scrolls and keeps point on screen. Regression coverage: arrow keys move point within the viewport and scroll at the edges, source page keys move point and wheel keeps it on screen.
   Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:
@@ -115,8 +115,8 @@ Searches, mark jumps, =g s= / =g e=, link landing and folds keep their own
 rules (centre on the target, or keep point's screen row); they already
 worked with point anywhere in the viewport.
 
-Tests: =arrow_keys_move_point_within_the_viewport_and_scroll_at_the_edges=,
-=source_page_keys_move_point_and_wheel_keeps_it_on_screen=.
+Regression coverage verifies arrow movement inside the viewport and scrolling
+at its edges, page movement, and wheel movement keeping point on screen.
 
 tmux, =src/tui/keymap.rs= at 100x30, Down pressed six times from the top:
 the highlight is on body row 7 (line 7) and the first body row is still
@@ -151,9 +151,7 @@ with Left then Down, 30x10, and =G= Up Down (end-of-file padding).
 Performance: =move_point= adds a few comparisons per key and no per-row or
 per-frame work, so the estimate is no measurable change. =bench_ab.py=,
 control 35f97f7 clean, candidate 35f97f7 with this diff, rustc 1.93.1, core
-13 (scroll on 13,14), six rounds, load 2.9 to 8.7, receipt
-=~/.cache/org-view/ab/20260929T112007-c16-point/receipt.json=:
-
+13 (scroll on 13,14), six rounds, load 2.9 to 8.7:
 - =--print= parity ok on every document; per-copy instruction ratios
   0.997 to 1.001, inside the control's own spread over paths: a wash, as
   expected, since =--print= does not reach this code.

@@ -78,9 +78,6 @@ the gap-position question. Files without an outline keep the existing no-outline
 behavior. A preamble exists whenever text positions precede the first node,
 including blank lines.
 
-Control: retained C265 candidate =d53859b41235-dirty-86a9f68b=, prepared with
-tests before this change.
-
 Regression coverage includes Org/Markdown preambles without changing their
 contents outline, inherited mode labels, source preambles, top-level and nested
 source gaps, folding indices, and tree-only search. Workspace tests, formatting
@@ -88,10 +85,6 @@ and clippy pass. Private terminal checks and opened screenshots at 100 and
 54 columns cover Org, Markdown and Rust navigation, preambles, source gaps,
 search and same-buffer panel retention.
 
-Comparison receipt: =~/.cache/org-view/c25/ab/20261001T111501-c263-front-matter/receipt.json=.
-Candidate =5197e37d0c0c-dirty-41845c4c=, executable SHA-256
-=0fcfc2ceb0dadb8d69eab815bd81565620440f0f64812ca7a29f8fa4e258b8b1=;
-test executable =7a92aa40cb5ee17b999984c28781ca421d80ffc2dec81f2e2676b7e7ed3ec1d6=.
-Six interleaved rounds include A/A null, instruction counters, print parity and
-source scroll harness at both widths. Counters and scroll output retain parity;
-no candidate scroll failures occur. Warm redraw allocation regressions pass.
+Six interleaved rounds include A/A null, instruction counters, print parity and source scroll
+harness at both widths. Counters and scroll output retain parity; no candidate scroll failures
+occur. Warm redraw allocation regressions pass.

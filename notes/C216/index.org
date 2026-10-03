@@ -74,7 +74,7 @@ Receipt, plain =--print=, instructions per copy against 033edd9:
 synthetic 3.46 MB 0.334 (cycles 0.23), window plan 0.52, =performance.org=
 0.61, README 1.00, the C1 report (refused a tenth of the way in) 1.006;
 coloured =--print= 1.001 to 1.007 before the up-front block refusal;
-scroll harness a wash (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=
+scroll harness a wash.
 and =20260930T110541-c216-task1-color/=).
 
 * DONE Fitting table cells taken whole
@@ -98,7 +98,7 @@ of searching every earlier style. Parity:
 against the previous task's commit, plain =--print=, instructions per copy:
 synthetic 0.985 at 100 columns and 0.996 at 54 (its cells mostly wrap at
 54), the spike report 0.943 and 0.991, window plan and =performance.org=
-0.995 to 1.002 (=~/.cache/org-view/ab/20260930T112301-c216-task2-tables/=). Measuring
+0.995 to 1.002. Measuring
 and rendering the cells, not wrapping them, is most of what tables still
 cost.
 
@@ -122,7 +122,7 @@ the ignored =corpus_renders_as_the_reference_does= does the same for
 =OV_PARITY_DIR=. Both byte-identical. Refused in the repository: the C1
 review report and C4 (entities), the C211 report (a link in a block), the
 archive log (inactive timestamps). Refused in the synthetic corpus
-(=~/.cache/org-view/c216/corpus/=: the 3.46 MB, 346 KB and table-free
+(the 3.46 MB, 346 KB and table-free
 files and the twelve broken-Org cases): only the deep-headings case,
 emphasis nested past the cap; before that refusal it differed from the
 reference there.

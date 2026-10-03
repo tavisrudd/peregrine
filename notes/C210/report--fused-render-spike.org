@@ -49,13 +49,12 @@ to it on Org it does not cover, and takes over one consumer at a time.
 :ADDED:    [2026-09-30 Wed 08:58]
 :END:
 
-- Binary: =org-view-31226740b909= retained by =scripts/retain-bin.sh= at
-  the branch's commit 3122674 (clean, release profile, rustc 1.93.1). The
+- Build: commit =3122674=, release profile, Rust 1.93.1. The
   control and the candidate are harness modes of this one binary
   (=--c210 MODE --c210-reps N=, hidden), so both arms share one compiler,
   one target directory and one heap layout per input path.
 - Profiles: a release build with =CARGO_PROFILE_RELEASE_DEBUG=line-tables-only=
-  in =~/.cache/org-view/c210/target=, under =valgrind --tool=callgrind=, read
+  under =valgrind --tool=callgrind=, read
   with =callgrind_annotate --inclusive=yes= (the recipe of
   [[file-rev:4afba85:notes/C34/index.org][C34]]).
 - Pass costs: two runs of one mode at different repetition counts; the
@@ -66,9 +65,6 @@ to it on Org it does not cover, and takes over one consumer at a time.
   one discarded warm-up, pinned to core 20 with =setarch -R=, counting
   =instructions,cycles,branches,branch-misses,page-faults,minor-faults=
   (user mode only on this host).
-- Receipts and scripts: =~/.cache/org-view/c210/receipts/= (the runner, the
-  generator, =rows.json= and =summary.txt= per run); corpus copies in
-  =~/.cache/org-view/c210/corpus/=.
 
 The synthetic document, 600 sections of about 5.8 KB: a heading with a
 TODO keyword, priority and tags; a property drawer and a logbook; two or
@@ -78,12 +74,6 @@ checkbox and numbered items with continuation lines; a source block of 8
 to 30 lines; an example block; and a table of three to five columns whose
 cells wrap below about 60 columns. =TABLES=0= leaves the tables out.
 
-#+begin_src sh
-# ~/.cache/org-view/c210/receipts/gen_org.py; seeded, so the output repeats
-python3 gen_org.py 600 synth.org          # 3,455,597 bytes, sha256 6413e406…
-python3 gen_org.py 60 synth-small.org     # 346,325 bytes, sha256 94b3594e…
-TABLES=0 python3 gen_org.py 600 nt.org    # 2,951,458 bytes, no tables
-#+end_src
 
 * Today's passes
 :PROPERTIES:
@@ -624,8 +614,7 @@ viewer is wrong (see "Card sequence").
 :ADDED:    [2026-09-30 Wed 08:58]
 :END:
 
-Receipt: =~/.cache/org-view/c210/receipts/20260930T085050-c210-final/= (binary
-=org-view-31226740b909=, load average 1.19 to 1.44). Per repetition, candidate
+Comparison at =3122674=, with load average 1.19 to 1.44. Per repetition, candidate
 over control, median of six rounds with the range; the A/A null is the
 control against itself. "open" is a document window opening (outline,
 tree, render, rows, link hits) against the pass with its index and
@@ -652,11 +641,10 @@ pass with its index; "render" is the render alone.
 
 The control's open includes building the tree's rows (28 M on the
 synthetic file, under 1 per cent), which the candidate does not do. The
-54-column rows of the two smaller documents are in the receipt and follow
-the same pattern.
+54-column rows of the two smaller documents follow the same pattern.
 
 The instruction ratios repeat exactly from round to round and every null
-is 1.000. The receipt measures commit 3122674; the look-ahead cursors of
+is 1.000. The comparison measures commit 3122674; the look-ahead cursors of
 "Broken Org" (c5addb1) later cut the fused render of the synthetic file by
 another 4 per cent (690 M to 660 M instructions per render), so these
 ratios are slightly conservative. The fused render is 200 instructions and 65 cycles per byte of
@@ -774,8 +762,7 @@ drawer look-ahead is remembered up to the heading it stopped at, so the
 openers after it do not look again. The span writer recurses into a span's
 own nested slice rather than the line's whole span list.
 
-Instructions per byte (=--c210 fused=, generator
-=~/.cache/org-view/c210/receipts/gen_broken.py=, 100 columns); a flat or
+Instructions per byte (=--c210 fused=, 100 columns); a flat or
 falling row is linear, a doubling one quadratic:
 
 | Input                            | Reference, 10 KB | Reference, 20 KB | Fused, 50 KB | Fused, 100 KB | Fused, 200 KB |

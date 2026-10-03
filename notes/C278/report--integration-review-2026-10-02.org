@@ -49,9 +49,6 @@ origin". No asynchronous race or changed content was needed to reproduce it.
 The same prepare method is used by live refresh. The temporary source edit
 was removed; production sources match the reviewed revision.
 
-Evidence: =~/.cache/org-view/c278-review-companion-origin.log= and
-=~/.cache/org-view/c278-review-companion-origin.patch=.
-
 Before merge, use one shared state-preservation contract for document
 replacement and reflow. Add a lasting regression through refresh publication,
 covering preview cancellation, acceptance, tree narrowing and window zoom.
@@ -99,11 +96,10 @@ the producer implementation in agentic-workflow. Preserve the main allocation
 high-water mark and existing reservations; do not resolve the ledger by taking
 the older branch version. Do not silently claim the main C280 covers Rayon.
 
-The merge-tree dry run reports conflicts in drawing-and-input context,
-C278/C279/C280 cards, the allocation ledger, the archive, src/tui.rs and
-src/tui/navigation.rs. C278's card conflict is the routing copy added on main;
-retain that integration note when reconciling the branch's evidence.
-Receipt: =~/.cache/org-view/c278-review-merge.txt=.
+The merge-tree dry run reports conflicts in drawing-and-input context, C278/C279/C280 cards,
+the allocation ledger, the archive, src/tui.rs and src/tui/navigation.rs. C278's card conflict
+is the routing copy added on main; retain that integration note when reconciling the branch's
+evidence.
 
 * Maintenance and architectural clarity
 :PROPERTIES:
@@ -261,10 +257,6 @@ No integrated build was attempted: merge-tree produced unresolved conflicts.
 No production fix, merge, push, allocation or unrelated task transition was
 performed during this review.
 
-
-Review-note validation against main =27c95fc=: formatting, guarded workspace
-tests and guarded workspace clippy with warnings denied pass. Logs are
-=~/.cache/org-view/c278-review-main-fmt.log=,
-=~/.cache/org-view/c278-review-main-test.log= and
-=~/.cache/org-view/c278-review-main-clippy.log=. Card validation and whitespace
-checks pass. These verify the review-note commit, not a merged query candidate.
+ Review-note validation against main =27c95fc=: formatting, guarded workspace tests and guarded
+workspace clippy with warnings denied pass. Card validation and whitespace checks pass. These
+verify the review-note commit, not a merged query candidate.

@@ -33,6 +33,12 @@
 :ADDED: [2026-10-03 Sat 09:11]
 :END:
 
+- Result: compressed agent-written drafts entered reports on October 2, beginning
+  with the inspected 17:28 PDT evidence summary. No formatter or model-switch
+  cause was found; the writer's motive remains unproved.
+- Delivered: clearer prose and link lists in affected reports, plus durable
+  writing rules in both repositories. Existing commit messages remain unchanged.
+
 The user requires reports to be readable by a person arriving without the
 session context. They identified missing spaces between words and numbers,
 using “all40” versus “all 40” as an example from another repository. The wider
@@ -41,8 +47,7 @@ They asked Luna to trace the onset backwards, suspecting October 2, and paused
 other work until the cause is investigated and the writing is cleaned up.
 
 The responsive inventory already contained examples such as “width56” and
-“row0”; the first spacing correction is committed at =a56d474=. Luna is now
-reading Git and relevant local session history. Application work, deployment
+“row0”; the first spacing correction is committed at =a56d474=. Luna examined Git and relevant local session history. Application work, deployment
 and timed comparisons are paused; committed endpoints and evidence are kept.
 
 * Scope and gate
@@ -156,9 +161,8 @@ requires discussion with the user first.
 :ADDED: [2026-10-03 Sat 09:38]
 :END:
 
-The read-only Luna results and session traces are under
-=~/.cache/org-view/report-readability/=. Application refactors and timed
-comparisons remain paused during this investigation and cleanup.
+The findings above record the relevant timestamps, wording and Git revisions.
+Application refactors and timed comparisons remain paused.
 
 Pinned Rust 1.93.1 formatting, workspace tests and warning-free all-target
 Clippy pass. Card and link validation pass in both repositories, and the workflow

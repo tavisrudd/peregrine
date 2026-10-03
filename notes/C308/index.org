@@ -79,38 +79,14 @@ The coordinator owns this bounded harness repair and its admission evidence.
 
 Implementation commit: =72a549b=.
 
-The observer now requests =--print --pretty= and removes SGR before indexing.
-Focused tests cover executed flags and jump/zoom arguments, Unicode/indentation/
-row positions, inherited SGR, and the unchanged clipped source reference path.
-Independent review and the Nix Python tests pass; formatting, guarded workspace
-checks and clippy with warnings denied pass. Check logs are
-=~/.cache/org-view/c308-workspace-test.log= and
-=~/.cache/org-view/c308-clippy.log=.
+The observer now requests =--print --pretty= and removes SGR before indexing. Focused tests
+cover executed flags and jump/zoom arguments, Unicode/indentation/ row positions, inherited
+SGR, and the unchanged clipped source reference path. Independent review and the Nix Python
+tests pass; formatting, guarded workspace checks and clippy with warnings denied pass.
 
-Actual paired replay uses the clean retained =c37174eafcdd= control and its
-C302 candidate =c37174eafcdd-dirty-4d001c11=, private default faces, 100×30 and
-54×30. The same frozen untitled Org input is 182,828 bytes with SHA-256
-=1fd0244ac5898f04463bc5044103bf59f685f48d05e8a93dfd1b2f55a6ae8780=.
-Repaired logs are =~/.cache/org-view/c302-fixed-frame-{control,candidate}.log=,
-with raw streams and frame replays in the matching =c302-fixed-frames-= directories.
-Org scroll/stage coverage has no unknown rows and no findings on either arm.
-The README reference now matches all desktop rows and all but approximately
-one percent at phone width. Both arms report the same desktop mixed-offset
-findings, preserved on [[file:../C310/index.org][their diagnostic card]]. The original title-stage discrepancy
-is preserved on [[file:../C309/index.org][its own diagnostic card]]. Neither is claimed fixed here.
-
-#+begin_src sh
-# Run the focused observer regressions with its terminal-emulation dependency.
-nix shell --impure --expr \
-  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
-  --command python3 -m unittest scripts.frame_check.ReferenceRowsTests
-# Replay both fixed document probes against the retained control.
-OV_FACES=~/.cache/org-view/ab/c302-chrome/faces.toml \
-  choom -n 1000 -- nix shell --impure --expr \
-  'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
-  --command python3 scripts/frame_check.py \
-  --binary ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  --org ~/.cache/org-view/c302-frame-fixtures/untitled.org \
-  --markdown ~/.cache/org-view/worktrees/c302-chrome/README.md \
-  --runs scroll,stage --only org,markdown --widths 100,54
-#+end_src
+Org scroll/stage coverage has no unknown rows and no findings on either arm. The README
+reference now matches all desktop rows and all but approximately one percent at phone width.
+Both arms report the same desktop mixed-offset findings, preserved on
+[[file:../C310/index.org][their diagnostic card]]. The original title-stage discrepancy is
+preserved on [[file:../C309/index.org][its own diagnostic card]]. Neither is claimed fixed
+here.

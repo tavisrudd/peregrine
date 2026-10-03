@@ -128,26 +128,10 @@ The release comparison is a wash: print and scroll output parity pass,
 instruction medians are 1.00024 for the renderer ADR and 0.99959 for the
 source-heavy fixture, within layout variation. The A/A null is effectively
 1.00000. Warm source frame medians differ by one microsecond; no measured
-frame exceeds 8 ms. The receipt is
-=/home/tavis/.cache/org-view/ab/20261001T223219-c24-mode-toggle/receipt.json=.
-Control is =0fa5c8e42c9c=, retained before editing with
-=scripts/retain-bin.sh --tests=. Candidate is the working tree retained with
-=scripts/retain-bin.sh --tree --tests=, suffix =dirty-5c8e9bf1=. Both use
-rustc 1.93.1 and release; manifest rows record hashes and the dirty paths,
-including the untouched C253, C255, C278 and scratch card files.
+frame exceeds 8 ms.
+The comparison used control =0fa5c8e42c9c= and the candidate working tree,
+both built with Rust 1.93.1 in release mode.
 
-#+begin_src sh
-# Replay the interleaved comparison at one fixed geometry.
-B="$HOME/.cache/org-view/bin"
-choom -n 1000 -- scripts/bench_ab.py "$B/org-view-0fa5c8e42c9c" \
-  "$B/org-view-0fa5c8e42c9c-dirty-5c8e9bf1" \
-  --doc docs/adr-0001-render-system.org --synthetic-blocks 4 \
-  --widths 80 --rounds 6 --layouts 6 \
-  --control-tests "$B/org-view-tests-0fa5c8e42c9c" \
-  --candidate-tests "$B/org-view-tests-0fa5c8e42c9c-dirty-5c8e9bf1" \
-  --scroll-file src/tui/outline_tree.rs --scroll-sizes 80x24 \
-  --scroll-rounds 3 --label c24-mode-toggle
-#+end_src
 
 * DONE Modeline view indicator
 :PROPERTIES:

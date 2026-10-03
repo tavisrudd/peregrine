@@ -87,14 +87,8 @@ allocation regression permits only the clipped text and styled string.
 Workspace tests, formatting and warning-free clippy pass. Terminal width
 checks are left to the user as requested.
 
-The release control is =9576b5c4628f=, SHA-256
-=5f260aa18e485cd4e92693f4ba5d953ca2cefb0861913d2f45fd32712f0dd2b3=.
-The candidate is =9576b5c4628f-dirty-d47ba1b1=, SHA-256
-=33c086495c5943167f5382bb7ee411c65c7432a88a75ae45a3663e98b06e148e=.
-The six-round interleaved comparison and A/A null used one 80-column benchmark
-geometry, without a terminal width sweep. Receipt:
-=~/.cache/org-view/ab/20261001T195828-c277-menu-face/receipt.json=.
-Output parity passes; median instruction ratios range from 0.99992 to 1.00076,
-with an exact 1.00000 A/A null. Source scroll parity passes at 80×30;
-no measured frame exceeds 8 ms. The menu-specific cell and allocation tests
-cover the changed presentation; the scroll harness covers the shared draw path.
+The six-round interleaved comparison and A/A null used one 80-column benchmark geometry,
+without a terminal width sweep. Output parity passes; median instruction ratios range from
+0.99992 to 1.00076, with an exact 1.00000 A/A null. Source scroll parity passes at 80×30; no
+measured frame exceeds 8 ms. The menu-specific cell and allocation tests cover the changed
+presentation; the scroll harness covers the shared draw path.

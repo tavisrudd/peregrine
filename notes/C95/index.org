@@ -158,7 +158,6 @@ buffers). After a fast =x f= run stops, the preview changes once, to the
 landed file, at 100 and 54 columns; the control at 54 columns showed six
 previews in turn after the stop.
 
-Benchmark receipt =~/.cache/org-view/ab/20260929T121932-c95-preview/=
 (control =381e242=, candidate its working tree, six rounds, core 21):
 =--print= output identical, instruction ratios within the control's own
 layout band on every document (medians 0.9989 to 1.0032), and the

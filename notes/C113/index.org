@@ -113,8 +113,7 @@ and Markdown, at 100 and 54 columns. A tmux check of =d d= and =RET= on the
 C1 report at both widths shows the line in place.
 
 Performance: release control =ffcd81a= against the candidate, six
-interleaved rounds with an A/A null (receipt
-=~/.cache/org-view/perf/c113-current-line/summary.txt=): =--print=
+interleaved rounds with an A/A null: =--print=
 instruction ratios inside the control's layout spread with output parity;
 source scroll harness medians equal to the control within its
 half-microsecond rounding, with the same frames over 8 ms.

@@ -96,39 +96,10 @@ Home and End are ignored by the source tree's handler, while document
 trees handle them. The old handler has the same gap. This remains outside
 this card's behavior-preserving scope.
 
-The frame consistency sweep passed for Org, Markdown and Rust at both
-widths, covering scrolling, folds, jumps, narrowing and staged input.
-Its log is =~/.cache/org-view/c246-frame-check.log= and its raw frames are
-under =~/.cache/org-view/c246-frames/=. Org and Markdown scroll/jump runs
-have many rows outside the print reference; those row-continuity checks
-are therefore partial, while the reported frame invariants found no errors.
-
-Release comparison on 2026-09-30: control =5e6edcf4e973=, candidate
-=5e6edcf4e973-dirty-a351b0d1=, rustc 1.93.1, release with thin LTO.
-The candidate manifest records the working changes and the pre-existing
-untracked =c-test.org=; that file was left untouched. The receipt and
-corpus hashes are in
-=~/.cache/org-view/ab/20260930T162838-c246-tree-final/receipt.json=.
-The replay adapter =~/.cache/org-view/c246-bench-tree.py= imports
-=bench_ab.py= and substitutes =--tree --pretty= for =--print=, preserving
-its interleaved A/A, N/2N, path layouts and counters. Plain and decorated
-output hashes also match for Org, Markdown and Rust at both widths;
-the hash receipt is =~/.cache/org-view/c246-tree-hashes.json=.
-
-#+begin_src sh
-# Retain the control before editing, and the candidate from the working tree.
-scripts/retain-bin.sh --tests
-scripts/retain-bin.sh --tree --tests
-# Replay the tree comparison and the source draw-path comparison on core 18.
-choom -n 1000 -- python3 ~/.cache/org-view/c246-bench-tree.py \
-  ~/.cache/org-view/bin/org-view-5e6edcf4e973 \
-  ~/.cache/org-view/bin/org-view-5e6edcf4e973-dirty-a351b0d1 \
-  --doc README.md --doc tests/corpus/performance.org --doc src/source_outline.rs \
-  --synthetic-blocks 0 \
-  --control-tests ~/.cache/org-view/bin/org-view-tests-5e6edcf4e973 \
-  --candidate-tests ~/.cache/org-view/bin/org-view-tests-5e6edcf4e973-dirty-a351b0d1 \
-  --scroll-file src/source_outline.rs --label c246-tree-final
-#+end_src
+The frame consistency sweep passed for Org, Markdown and Rust at both widths, covering
+scrolling, folds, jumps, narrowing and staged input. Org and Markdown scroll/jump runs have
+many rows outside the print reference; those row-continuity checks are therefore partial, while
+the reported frame invariants found no errors.
 
 All measured tree outputs and scroll cases have parity. Counters were
 100 percent enabled, pinned to core 18 with ASLR off; six interleaved

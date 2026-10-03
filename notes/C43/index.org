@@ -119,11 +119,11 @@ failure that keeps its =io::Error= (so =report_link_failure= and the
   after the job read the file's text, and with a =--zoom= partial document
   the whole file renders on the UI thread; =M-x= switches to an Org or
   Markdown mode still read and render on the UI thread.
-- Tests: =a_document_link_leaves_the_window_alone_until_its_job_lands=,
-  =a_buried_document_is_reused_without_reading_its_file= (file made
-  unreadable after burying), =a_failed_link_gives_the_buried_buffer_back=,
-  =an_org_id_lookup_runs_in_a_job_and_reports_a_missing_id=.
-- Bench (=scripts/bench_ab.py=, control =org-view-8332195bd3b5=, candidate
+- Regression coverage: a document link leaves the window alone until its job lands,
+  a buried document is reused without reading its file (file made
+  unreadable after burying), a failed link gives the buried buffer back,
+  an org id lookup runs in a job and reports a missing id.
+- Bench (=scripts/bench_ab.py=, control =8332195bd3b5=, candidate
   the dirty tree, =--print= of README, the C1 report and the 400-block
   source-heavy file at 100 and 54 columns, pinned to core 21): output
   parity ok; A/A null 1.0000 to 1.0000; candidate/control instruction
@@ -213,14 +213,14 @@ scans only the rows the last one matched (=search_ui::MatchedRows=).
   plus the reflow), 40 ms after. The two keys that reveal about 17000 and 1900
   headings stay above the 8 ms budget by 2 to 3 ms (the reveal scan and
   the reveal of that many headings); the rest are under it.
-- Tests: =a_narrowing_isearch_key_on_a_folded_document_does_not_reflow=
-  (relayout counter), =a_newer_isearch_key_drops_the_pending_stage=,
-  =esc_during_a_pending_isearch_stage_restores_the_folds_and_point=,
-  =a_landed_isearch_stage_puts_point_on_the_selected_match=,
-  =enter_during_a_pending_isearch_stage_lands_the_layout_once_and_keeps_the_match=,
-  =stepping_to_the_next_match_during_a_pending_stage_lands_it_first=,
-  =a_query_that_leaves_the_layout_unchanged_drops_the_stage_and_stages_nothing=,
-  =a_longer_query_scans_the_earlier_matches_and_finds_what_a_full_scan_does=,
+- Regression coverage: a narrowing isearch key on a folded document does not reflow
+  (relayout counter), a newer isearch key drops the pending stage,
+  esc during a pending isearch stage restores the folds and point,
+  a landed isearch stage puts point on the selected match,
+  enter during a pending isearch stage lands the layout once and keeps the match,
+  stepping to the next match during a pending stage lands it first,
+  a query that leaves the layout unchanged drops the stage and stages nothing,
+  a longer query scans the earlier matches and finds what a full scan does,
   and the matcher subset check in =search_ui=.
 - Bench (=scripts/bench_ab.py=, six rounds with A/A null, =--print= corpus at
   100 and 54 columns): parity ok on every input; candidate/control

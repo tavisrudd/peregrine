@@ -66,9 +66,7 @@ Regression: exercise nested input in a subprocess using the actual worker
 stack, asserting that the viewer survives and produces a usable outline or
 an explicit bounded fallback. Cover objects as well as arrays.
 
-Evidence: =deep-tui.json=, =deep-phone.json=, =deep-tui.png=,
-=deep-phone.png= in the receipt directory below. New crash finding;
-related design debt is C44, not a duplicate of its existing Rust RSS finding.
+This is a new crash finding; related design debt is C44, not a duplicate of its existing Rust RSS finding.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-7675-a99c-39614ca1fb88][current evidence and ownership]];
 remaining work owned by [[file:notes/C282/index.org][C282]].
@@ -103,8 +101,7 @@ Keep file-type inclusion rules in the mode loader. Test the actual constructed
 command against root and nested excluded directories, including ignored and
 non-ignored files; avoid a test that only compares a vector of arguments.
 
-Evidence: =xref-rg.json=, =xref-globs.json=, =xref-tui.json=,
-=xref-wide.png=, =xref-phone.png=. No matching open remediation found.
+No matching open remediation found.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-74d8-8970-b070a4ca0dcc][current evidence and ownership]];
 remaining work owned by [[file:notes/C283/index.org][C283]].
@@ -137,7 +134,7 @@ display text. Use the existing shared resolver rather than mode-specific
 navigation behavior. Tests: long identifiers, prefix collisions, parent
 paths, escaped JSON keys and long array-entry aliases.
 
-Evidence: =cli-repros.json= and =extra-cli-repros.json=. New correctness
+New correctness
 finding; R9 is related representation work, not a prerequisite for this fix.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bb-791f-bf39-1c442eeadbda][current evidence and ownership]];
@@ -184,7 +181,7 @@ CLI and TUI. Require containment for a line target, print the declaration's
 inclusive source extent, and limit tree entries to the selected subtree.
 Test gaps, EOF, nested declarations and both print/tree flag combinations.
 
-Evidence: =cli-repros.json= and =extra-cli-repros.json=. No matching open
+No matching open
 remediation found. This also identifies duplicated narrowing behavior that
 should be merged rather than repaired with another bespoke implementation.
 
@@ -214,7 +211,7 @@ Remedy: decode either line representation, convert bytes through the shared
 safe text/display rules, and retain the candidate. Add tests combining
 byte-encoded paths and snippets as well as ordinary =text= fields.
 
-Evidence: =xref-rg.json= and =xref-tui.json=. No matching open remediation
+No matching open remediation
 found. This is distinct from the file-type binary filtering rule.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23ba-7588-a4e9-3482767a9a63][current evidence and ownership]];
@@ -254,7 +251,7 @@ Regression: malformed openers, mixed block kinds, heading boundaries and a
 bounded-work large-input diagnostic; compare release control/candidate before
 landing. Ordinary single blocks still need a linear scan.
 
-Evidence: =probe.rs= and =scaling.json=. C209/C210 cover whole-document pass
+C209/C210 cover whole-document pass
 fusion; this is an additional quadratic behavior inside an existing pass.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b9-7d97-8722-1f22ea6e5915][current evidence and ownership]];
@@ -302,7 +299,7 @@ matches, long lines at 54/100 columns and allocation counting on warm range
 output. Future acceptance needs the source-scroll/picker harness and release
 comparison, not these standalone timings.
 
-Evidence: =probe.rs= and =scaling.json=. Extends C172 with a separate
+Extends C172 with a separate
 algorithmic issue.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b8-72c9-b7a8-88e7f240541e][current evidence and ownership]];
@@ -341,7 +338,7 @@ Preserve TOML array-table ownership: an earlier sibling with the same path
 is not a parent. Test many flat tables, skipped parent tables, interleaved
 array entries and descendant extent updates.
 
-Evidence: =probe.rs= and =scaling.json=. New algorithmic finding.
+New algorithmic finding.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23b8-7f60-951a-8a65e8dca3c0][current evidence and ownership]];
 remaining work owned by [[file:notes/C289/index.org][C289]].
@@ -381,7 +378,7 @@ Keep buffer outline capabilities small so header, imenu, links and trees
 use the same representation. Measure startup, imenu filtering and memory;
 do not trade quadratic storage for quadratic path assembly on every redraw.
 
-Evidence: =probe.rs= and =scaling.json=. This extends C44's existing Rust
+This extends C44's existing Rust
 outline memory finding with an exact JSON mechanism and shared Org debt;
 route representation remediation through C44 rather than treating it as an
 unrelated optimization. R1's recursion fix alone does not remove this cost.
@@ -536,10 +533,6 @@ The freshly built debug binary matches the reviewed source. Checks passed:
 =scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings=.
 No production regression tests were added in this review-only task.
 
-Bulk evidence is in =/home/tavis/.cache/org-view/review-c211/=. That directory
-contains =provenance.json= (revision, debug binary hash, compiler and source
-hashes), =fixtures/=, the CLI/ripgrep/terminal receipts named above, four
-inspected screenshots, and =probe.rs=, =compile.json= and =scaling.json=.
 Private tmux server =ov-review-c211= was stopped after each check;
 no browser/editor was opened.
 
@@ -549,7 +542,7 @@ mirror the used production types. An unused TODO-keyword helper deliberately
 panics if called. Probe compilation uses =rustc -O= with existing
 debug-profile dependency rlibs, so these are isolated algorithm diagnostics,
 not retained release-binary acceptance measurements. CPU 18 was used through
-=taskset= under =choom -n 1000=. Load recorded with the scaling receipt:
+=taskset= under =choom -n 1000=. Load recorded during the scaling diagnostic:
 1.50 / 1.07 / 0.90. Each timed scanner/matcher/TOML case has one discarded
 warm-up and seven calls; JSON field totals use one call, not seven.
 
@@ -560,35 +553,12 @@ required for accepting future changes under
 loop counts and retained field lengths establish the design problems; wall
 times only help size the diagnostic inputs.
 
-Replay from this checkout/revision with the retained receipt directory:
 
-#+begin_src sh
-CARGO_BUILD_JOBS=6 scripts/guarded-cargo build
-choom -n 1000 -- python3 - <<'PY'
-import json, pathlib, subprocess
-receipt = pathlib.Path.home() / '.cache/org-view/review-c211'
-subprocess.run(json.loads((receipt / 'compile.json').read_text()), check=True)
-for kind, sizes in [('scanner', [1000, 2000, 4000]),
-                    ('regex', [4000, 8000, 16000]),
-                    ('toml', [2000, 4000, 8000]),
-                    ('json', [500, 1000, 2000])]:
-    for size in sizes:
-        subprocess.run(['choom', '-n', '1000', '--', 'taskset', '-c', '18',
-                        str(receipt / 'probe'), kind, str(size), '7'], check=True)
-for filename in ['cli-repros.json', 'extra-cli-repros.json']:
-    for case in json.loads((receipt / filename).read_text()):
-        run = subprocess.run(['target/debug/org-view',
-                              str(receipt / 'fixtures' / case['file']),
-                              *case['args']], capture_output=True)
-        print(case['file'], case['args'], run.returncode,
-              run.stdout[:200], run.stderr[:200])
-PY
-#+end_src
 
 The fixture definitions in the findings also allow independent reproduction
-if cached artifacts have been removed. For R2/R5 use the exact argument order
+without the original diagnostic files. For R2/R5 use the exact argument order
 in =xref::search= against =a.rs=, =target/generated.rs= and the byte-line file,
 then reverse the include/exclude order to isolate the exclusion bug. For R1
-open =fixtures/deep-4000.json= with =--tui= in a private tmux server at 100×30
+create the nested JSON input described in R1 and open it with =--tui= in a private tmux server at 100×30
 and 54×30, disable core dumps and retain the dead pane to inspect signal 6.
 Do not run the crash fixture inside the test runner process.

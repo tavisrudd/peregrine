@@ -91,16 +91,15 @@ Fix: =adopt_stage= carries =picker_rows=; =Canvas::clear_row= blanks a row
 =search_ui::begin_result= clear their row first, so every picker's prompt,
 result and blank row (=draw_result=, =draw_line_result=,
 =draw_blank_results=, the file picker's own rows) owns the frame's width.
-Tests: =panel_rows_show_nothing_of_the_window_drawn_beneath=,
-=a_picker_keeps_its_panel_when_the_loading_buffer_renders_again=; the warm
-canvas allocation test covers =clear_row=.
+Regression coverage verifies that panels hide underlying window text and remain
+intact when a loading buffer redraws. Warm row clearing is allocation-checked.
 
 Checked in tmux at 90x26, 100x30 and 54x30: =x f= opened at once and after
 loading, =x b=, =r=, =g m=, =M-x=, =M-.= and isearch over =README.md=, and
 =x f=, isearch and =M-.= in a Rust file; no text from beneath.
 
 Performance: =bench_ab.py= 078e0e0 against the working tree with the scroll
-harness (receipt =~/.cache/org-view/bench-c203/receipt.json=, cpu 5, 6
+harness (CPU 5, 6
 rounds): =--print= instruction ratios 0.997–1.003, inside the control's
 own spread over layouts; A/A null 1.0000; parity ok; scroll harness p50 and
 p95 equal at 100x30 and 54x30.

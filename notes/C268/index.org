@@ -71,9 +71,8 @@ The shared companion controller resolves row hits to the existing named
 accept-selection and toggle-tree commands. Modes only supply cached row widths.
 Contents jumps may wait for fold projection without taking tree focus.
 
-Control: retained C267 candidate =f3496c68ca57-dirty-4e886d6b= with tests,
-prepared before implementation. No per-frame loop is added; click hit testing
-measures one cached label and performs one existing selection or focus action.
+No per-frame loop is added; click hit testing measures one cached label and performs one
+existing selection or focus action.
 
 The controller resolves cached row geometry before frame window focus changes.
 Text hits execute the existing accept-selection command without selecting the
@@ -90,14 +89,8 @@ Phone whole-window trees retain active selection behavior. Additional Org and
 Markdown terminal checks reveal folded children without giving tree focus.
 Frame checks report no findings for scroll, folds and jumps at either width.
 
-Comparison receipt: =/home/tavis/.cache/org-view/c25/ab/20261001T114946-c268-inactive-companion-clicks/receipt.json=.
-Control =f3496c68ca57-dirty-4e886d6b=; candidate
-=fe4fcdc0cd90-dirty-4f275362=, executable SHA-256
-=b547908b43f0c63500c6340d44dd27e4412159078737e2cce6d4d301624c3abb=;
-test executable =a21e0b0a8d9bbd763aaa151ceac7380cf8f12981b57bdc5b985c17d747dc39b8=.
-Six interleaved rounds include A/A null, instruction counters, output parity
-and source scroll checks. Instruction ratios and null medians are 1.00000,
-output parity passes and scroll failures are zero. The 54-column cold wheel
-case has a median 0.5 candidate frames above 8 ms; other candidate case medians
-are zero. Warm tree allocation regressions pass. No per-frame loop was added;
-only a click measures its cached label before an existing jump/focus operation.
+Six interleaved rounds include A/A null, instruction counters, output parity and source scroll
+checks. Instruction ratios and null medians are 1.00000, output parity passes and scroll
+failures are zero. The 54-column cold wheel case has a median 0.5 candidate frames above 8 ms;
+other candidate case medians are zero. Warm tree allocation regressions pass. No per-frame loop
+was added; only a click measures its cached label before an existing jump/focus operation.

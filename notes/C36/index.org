@@ -106,7 +106,7 @@ type =build=. Look at the keyword column of the matches. QA screenshot:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 22:07] \\
-  bench_ab receipt ~/.cache/org-view/ab/20260929T220325-c36: instructions 0.9987-1.0020, parity ok, scroll harness equal.
+  bench_ab: instructions 0.9987-1.0020, parity ok, scroll harness equal.
   Agent: sonnet-5.5-medium
   Session-ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :END:

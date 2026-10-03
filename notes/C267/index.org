@@ -68,9 +68,6 @@ Remove the obsolete extra header-row adjustment after frame mouse routing.
 The companion now has its own header, so routed rows already include it.
 Remove underline from the focused selection face.
 
-Control: retained C266 candidate =62e997609a87-dirty-f1654948= with tests,
-prepared before this change.
-
 The retained deployed control reproduces the desktop failure: a click on Front
 Matter leaves the next node selected. Removing the extra routed-row adjustment
 fixes every tree row, while companion header clicks stay inert. Contents
@@ -83,11 +80,6 @@ terminal checks and opened screenshots cover Org, Markdown and Rust preambles,
 neighboring nodes and tree search at both widths. The frame checker has no
 findings for scroll, folds and jumps at either width.
 
-Comparison receipt: =/home/tavis/.cache/org-view/c25/ab/20261001T113915-c267-companion-clicks/receipt.json=.
-Candidate =f3496c68ca57-dirty-4e886d6b=, executable SHA-256
-=ff013cab69b39ed75d5921b54efd2dde1d9be66493b92178fe2b8d69efd7e3f5=;
-test executable =ba6e0a37eb4ab6ec283e44ccc792191f84190cca3709a3a5da0fecbc61f977a2=.
-Six interleaved rounds include A/A null, instruction counters, output parity
-and source scroll checks. Parity passes and candidate scroll failures are zero.
-This input fix removes a row adjustment; it adds no per-frame work. Existing
-warm tree allocation regressions pass.
+Six interleaved rounds include A/A null, instruction counters, output parity and source scroll
+checks. Parity passes and candidate scroll failures are zero. This input fix removes a row
+adjustment; it adds no per-frame work. Existing warm tree allocation regressions pass.

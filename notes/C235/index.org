@@ -98,11 +98,7 @@ Notes, [2026-09-30]:
 | =README.md=                                   |  83600 | 72217 |
 | =notes/C1/report--code-review-2026-09-28.org= |  88100 | 91787 |
 
-- Coloured =--print= hashes over every repository Org and Markdown file at
-  width 100 (=CLICOLOR_FORCE=1=) are identical before and after. Receipt of
-  =scripts/bench_ab.py= (control =bba6ff6=, release):
-  =~/.cache/org-view/ab/20260930T131739-c235/receipt.json=: output parity ok on
-  all documents; instruction ratios 0.993 to 1.004, inside the control's own
-  spread over path layouts; a wash.
-- Open: plain list bullets still show as =–= (three bytes); Markdown's inline
-  code =`-`= at the start of a line also becomes =–=.
+Coloured print output matched every repository Org and Markdown document at width 100 against
+revision =bba6ff6=. Instruction ratios were 0.993 to 1.004, inside the control’s path-layout
+spread. Plain list bullets still appear as =–=, and Markdown inline code containing =`-`= at
+the start of a line also becomes =–=; those remain open issues.

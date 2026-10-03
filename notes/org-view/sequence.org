@@ -198,8 +198,8 @@ owning card rather than running comparisons until a favorable sample appears.
 Start early: check each selected card against current code and linked context
 before implementation, and repair bounded stale assumptions then. Update docs,
 module maps, examples, desired-state glossary/diagrams and dependent card
-contracts with each accepted boundary change. Preserve historical receipts and
-review logs, linking superseding evidence. Record unrelated drift on its owner.
+contracts with each accepted boundary change. Preserve useful committed findings and review conclusions, linking superseding
+results. Record unrelated drift on its owner.
 Cards and reports must be readable by a person arriving without session context.
 Use complete sentences, explain technical terms, and keep normal spaces between
 words and numbers, such as “all 40” and “width 56”. Avoid shorthand meant only
@@ -207,6 +207,31 @@ for agents, slash-packed labels and unexplained abbreviations. Use one or two
 links per line; when listing four or more linked items, use an Org list. Check
 readability and scanning before committing. Code comments and commit messages
 need the same clear prose; do not rewrite existing commit history for style.
+
+Write as a careful human would for another person continuing the work. Preserve
+useful context, tradeoffs, design decisions, desired and delivered outcomes,
+bugs found, open issues and practical notes. A benchmark run is validation,
+not a delivered outcome; include measurements only when they explain a
+meaningful performance result or affect a decision.
+Put the most important information first: current state, delivered outcome,
+and the remaining blocker or decision. Supporting context follows below. Use
+Org outlines, TODO headings, tables and lists to make the work easy for a
+technical program manager to scan; explain terms that depend on session context.
+
+Describe the state of the work and the reasoning behind it. Do not narrate the
+process step by step, including command histories, retries or agent activity.
+
+Cards and reports contain useful findings, decisions and committed changes.
+Do not catalog disposable logs, retained binaries, screenshots or cache paths.
+Disposable working notes belong explicitly in =scratch.org= inside the card
+folder. They contain nothing useful to the user or future agents and are never
+required context. Useful continuation context belongs in the card or report. Keep benchmark reproduction
+instructions only when the comparison is useful, and make them reproducible
+from committed Git revisions and scripts without preexisting local artifacts.
+Intermediate validation runs need only their meaningful conclusions and limits.
+Do not repeat trivial details already available in Git, such as inventories of
+test function names. Describe meaningful coverage and any unresolved risks.
+
 
 At every handoff and wave boundary, check actual lifecycle state, predecessor
 gates, stranded started work, duplicate scopes and branch/integration status.

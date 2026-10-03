@@ -81,7 +81,6 @@ Add =hide-emphasis-markers= to theme settings, default on, and the overlay theme
 
 Generated buffers' free text became literal spans first (=*help*= showed
 =*log*= as a bold =log= once markers hid). =bench_ab.py= against ba03fe6
-(=~/.cache/org-view/ab/20260930T015350-c205-single-span/receipt.json=):
 Org documents 3 to 7 per cent fewer instructions (fewer markers written),
 the source-heavy file and the scroll harness unchanged; Markdown README
 +4 to +6 per cent and AGENTS.md +3 per cent, which is the new code face

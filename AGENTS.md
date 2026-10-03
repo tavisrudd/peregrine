@@ -138,8 +138,8 @@ cache ownership, and how to measure. Repo mechanics it does not cover:
   `scripts/retain-bin.sh --tests` before editing, compare with
   `scripts/bench_ab.py` (interleaved rounds with an A/A null, instruction
   counts, output parity, the `source_scroll_harness` for draw-path changes),
-  and cite the receipt in the commit's finding note. New per-row or per-frame
-  loops get an allocation regression (`count_allocations`).
+  and record meaningful results and limitations in the commit's finding note.
+  New per-row or per-frame loops get an allocation regression (`count_allocations`).
   The recipe is in `docs/context/measurement.org`.
 
 ## Workflow rules
@@ -208,7 +208,27 @@ evidence; neither supplies another execution queue or overrides live card gates.
 - Keep everything for a task in its `index.org`: notes, results and evidence go
   under the task heading they belong to. Create a separate
   `notes/C<ID>/report--<slug>.org` only when the output would bury the card,
-  such as a multi-section review or a measurement write-up. No other Org files.
+  such as a multi-section review or a measurement write-up. Disposable working
+  notes may live in `notes/C<ID>/scratch.org`. They contain nothing useful to the
+  user or future agents and are never required context; useful continuation
+  context belongs in the card or report. No other Org files.
+- Write cards and reports as a careful human would for another person continuing
+  the work: useful context, tradeoffs, design decisions, desired and delivered
+  outcomes, bugs found, open issues and practical notes. A benchmark run is
+  validation, not a delivered outcome. Include measurements only when they
+  explain meaningful performance behavior or affect a decision. Describe the
+  state of the work and its reasoning; omit step-by-step process narratives,
+  command histories, retries and agent activity. Put current state, delivered
+  outcome and remaining blockers or decisions first. Use Org outlines, TODOs,
+  tables and lists so a technical program manager can scan the important points
+  without session context.
+- Cards and reports must stand on committed Git content. Do not catalog
+  disposable cache paths, logs, retained binaries or screenshots. Keep benchmark
+  reproduction instructions only for useful comparisons, using committed
+  revisions and scripts without requiring preexisting local artifacts. Record
+  meaningful validation conclusions and limits rather than intermediate runs.
+  Do not repeat trivial details already in Git, such as test-function inventories;
+  describe meaningful coverage and unresolved risks instead.
 - Create cards with `c new TITLE --origin ...`,
   or reserve IDs with `c allocate`. Never pick an ID by hand or reuse one.
 - Change card state only with `c set`; `c set -h` lists its accepted states. Change

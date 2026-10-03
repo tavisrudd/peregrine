@@ -67,11 +67,6 @@ a concrete reproducibility limit and next probe.
 [[file:../C309/index.org][The staged title-row investigation]] is a separate finding and must not be
 assumed to share this cause.
 
-
-Repaired paired logs are =~/.cache/org-view/c302-fixed-frame-control.log= and
-=~/.cache/org-view/c302-fixed-frame-candidate.log=, with raw/replayed streams
-under the corresponding =c302-fixed-frames-= directories. Both arms report
-identical desktop findings at frames 164–167 and 180–182 with the same
-single-place offset votes. The retained candidate is
-=c37174eafcdd-dirty-4d001c11=. Original raw/plain-probe logs cannot validate
-these offsets because they fail to recognize most decorated rows.
+Both arms report identical desktop findings at frames 164–167 and 180–182 with the same
+single-place offset votes. Original raw/plain-probe logs cannot validate these offsets because
+they fail to recognize most decorated rows.

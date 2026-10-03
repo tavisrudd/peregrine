@@ -277,5 +277,4 @@ A wash: the ratios sit inside the control's own spread over path lengths
 show at most 0.1 per cent, the size of a layout shift. The scroll harness
 (=src/tui.rs=) matches: 100x30 arrow p50 10.5 / 11 / 11 us (control /
 candidate / null), page 13 / 14 / 13, wheel 11 / 11 / 11; 54x30 all equal
-within 1 us; row parity ok. Receipt:
-=~/.cache/org-view/bench-c98/receipt.json=.
+within 1 us; row parity ok.

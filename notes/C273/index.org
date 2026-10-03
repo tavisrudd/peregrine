@@ -80,16 +80,11 @@ visibility, preserved heading folds, a large staged document, toggle round
 trips with a companion and literal code in Org and Markdown. Screenshots
 were inspected.
 
-Retained comparison: =~/.cache/org-view/c25/ab/c273-metadata/receipt.json=.
-Control is cf57b707b9ce-dirty-4e626e38, with the synchronized-fold changes;
-candidate is dce6b2829c7c-dirty-97b2552e. Both use rustc 1.93.1 and release
-builds. Six rounds and six path layouts on CPU 19 use an A/A null and
-fully enabled instruction counters. Printed output and source-scroll output
-match; print instruction ratios are 1.00000 at 100 and 54 columns. No
-material regression is observed. The only post-retention source edit
-clarifies the scanner documentation without changing behavior.
+The control includes the synchronized-fold changes at =cf57b707b9ce=. Both use rustc 1.93.1 and release builds. Six rounds and six path
+layouts on CPU 19 use an A/A null and fully enabled instruction counters. Printed output and
+source-scroll output match; print instruction ratios are 1.00000 at 100 and 54 columns. No
+material regression is observed. The only post-retention source edit clarifies the scanner
+documentation without changing behavior.
 
-Frame consistency checks for scrolling, folds and jumps report no findings
-for Org, Markdown and Rust at both widths. Receipt and check logs are under
-=~/.cache/org-view/c25/= (=c273-ab.log=, =c273-ui.log=, =c273-frames.log=,
-=c273-tests.log= and =c273-clippy.log=).
+Frame consistency checks for scrolling, folds and jumps report no findings for Org, Markdown
+and Rust at both widths.

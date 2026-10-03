@@ -93,6 +93,19 @@ scripts/retain-bin.sh --tests          # control at HEAD, before editing
 scripts/retain-bin.sh --tests          # candidate at the new HEAD
 #+end_src
 
+Cards and reports record meaningful results and limitations rather than local
+artifact inventories. Cache output is disposable and must not be referenced as
+lasting evidence. For a useful comparison, record committed source revisions
+and a recipe using committed scripts that rebuilds its inputs from Git. Do not
+preserve every intermediate validation run. Disposable working notes may go in
+the card's =scratch.org=; future readers must not need that file.
+
+=scripts/reproduce_stage_point.py= generates the Markdown fixture and replays
+the historical staged action sequence for the unresolved point comparison.
+Its genuine-fold option is a separate experiment; it does not silently replace
+the historical recipe. Capture differences are observations, not proof of a
+runtime cause or a stage-completion barrier.
+
 ** Comparison harness
 :PROPERTIES:
 :ID: org:2de26559-8d9e-4d1f-8ca8-c05e01802d33

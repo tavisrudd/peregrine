@@ -154,7 +154,6 @@ The cap roughly halves what a desktop-size run writes to the terminal and
 costs up to one 30 fps frame on the landed preview (about 15 ms at
 200x60); phone width already ran at 30 frames a second.
 
-Benchmark receipt =~/.cache/org-view/ab/20260929T234956-c193-preview/=
 (control =3a76e2f=, candidate both changes, six rounds, core 13):
 =--print= output identical; instruction ratios within the control's own
 layout band on every document (medians 0.9990 to 1.0075, null within

@@ -1,0 +1,92 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C326
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User requires Git-committed findings and useful Git-based reproduction only; cache paths and uninteresting intermediate benchmark catalogs must be removed.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a102b4-39b8-7a31-be45-df6fd31f4670
+:ADDED: [2026-10-03 Sat 09:58]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C326 — Remove disposable artifact references from cards and reports
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a102b4-39b7-766d-8ec5-59029085dbcd
+:ADDED: [2026-10-03 Sat 09:58]
+:END:
+
+- Delivered: cards and reports retain useful context, decisions, outcomes and
+  open issues without disposable artifact catalogs or test-name inventories.
+- Durable rules put important information first and separate disposable working
+  notes from useful continuation context.
+- Cache audit: unfinished work is committed on repository branches. The useful
+  escaped-label input and staged-frame reproduction are preserved for continued
+  investigation. No cache files were deleted.
+
+Cards and reports must stand on useful committed Git content. Disposable
+artifact catalogs and uninteresting intermediate benchmark records obscure the
+work. The user permits temporary working notes explicitly in card-local
+=scratch.org= files containing nothing useful to the user or future agents.
+Useful continuation context belongs in the card or report. Reports should not
+repeat trivial details already in Git, including test-function inventories.
+They should carry useful context, tradeoffs, design decisions, intended and
+delivered outcomes, bugs and unresolved issues. A benchmark run is validation,
+not a delivered outcome.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a102b4-39b7-7a6c-8a08-c8bf07961c34
+:ADDED: [2026-10-03 Sat 09:58]
+:END:
+
+Allowed paths: affected cards and reports, this card, lane files and writing
+guidance in both repositories, plus the minimal committed reproduction for an
+unresolved frame finding. Audit disposable storage for useful material absent
+from Git. Preserve application source code, lifecycle history and
+unrelated edits. Remove artifact inventories rather than renaming them.
+
+Gate: no disposable cache references in cards or reports, useful conclusions
+and committed references preserved, and card/link checks pass.
+
+* DONE Artifact cleanup
+:PROPERTIES:
+:ID: org:01a102b4-39b5-7e6c-89d9-894b34b2f7ad
+:ADDED: [2026-10-03 Sat 09:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 10:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Remove disposable artifact catalogs throughout the cards and reports. Keep
+meaningful findings, limitations and useful Git-based reproduction. Record the
+scratch-note distinction in durable writing guidance.
+
+The cache audit checks unfinished worktrees, patches and useful reproduction
+inputs. Required material is preserved in Git or in useful card context; old
+raw output, rejected drafts and redundant backups are not lasting evidence.
+
+Results: C147 contains the exact escaped-label case needed for its open defect.
+C311 has a committed-script reproduction for its original fixture and action
+sequence, distinct from the genuine-fold experiment. One verification did not
+reproduce the intermittent difference; that bug remains open. Other inspected
+cache drafts, duplicate backups and one-off wrappers add no required context.
+
+Formatting, workspace tests and warning-free Clippy pass with Rust 1.93.1.
+Card/link and whitespace checks pass; existing heading anchors are preserved.
+Application source and existing commit messages are unchanged.

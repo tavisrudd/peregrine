@@ -84,7 +84,7 @@ Evidence:
   control 2b383d2 has 26 findings at 54 columns (keys refused, burst ends
   elsewhere than the keys one at a time); the candidate has none at 100 and
   54, and the other runs are unchanged.
-- bench_ab receipt =~/.cache/org-view/ab/20260929T232731-c177/receipt.json=:
+- bench_ab:
   output parity on every document; instruction ratios 0.9988 to 1.0022
   (medians, inside the layout spread), scroll harness p50 and p95 equal
   within a microsecond at 100x30 and 54x30. A wash, as expected: the change

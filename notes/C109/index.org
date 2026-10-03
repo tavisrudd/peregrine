@@ -83,26 +83,17 @@ ignored-release and bounded-drain regressions still pass.
 =resize_replay_guard_and_ready_drain_do_not_allocate= measures zero allocations.
 
 Formatting, guarded workspace tests and guarded Clippy pass with no warnings.
-Logs: =~/.cache/org-view/c109-test.log= and =~/.cache/org-view/c109-clippy.log=.
 Card and whitespace checks pass. The context doc records slot ownership.
 
 Retained control =5c07cd8012d8= and candidate =5c07cd8012d8-dirty-7e56ebe4=
 use rustc 1.93.1 and the release profile. Six interleaved rounds at 100 and
 54 columns, rotating six corpus layouts on CPU 18 with ASLR disabled,
-have full counter coverage and output parity. Receipt:
-=~/.cache/org-view/ab/20261002T095704-c109/receipt.json=.
+have full counter coverage and output parity.
 The comparison explicitly uses =--uncolored= to measure the current plain CLI
 policy. The A/A instruction null is 1.00000. The README instruction ratio
 is 1.00236 within the control's layout spread; the synthetic ratio is 0.99993.
-No performance improvement is claimed. Replay:
+No performance improvement is claimed.
 
-#+begin_src sh
-# Compare the retained executables, preserving the plain-output measurement policy.
-choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-5c07cd8012d8 \
-  ~/.cache/org-view/bin/org-view-5c07cd8012d8-dirty-7e56ebe4 \
-  --rounds 6 --uncolored --label c109
-#+end_src
 
 Private tmux checks at 100×30 and 54×30 retain every character of
 =token-1234567890= while alternating terminal widths during Isearch input.
@@ -111,8 +102,7 @@ and inspected. Cancellation, movement, folding and companion navigation
 work after the burst. The private server is stopped and scratch is cleaned.
 
 [[file-rev:5c07cd8:scripts/frame_check.py][The frame checker]] reports no findings in source and Org scroll, fold, jump,
-narrowing and staging runs at both widths. Log and raw frames:
-=~/.cache/org-view/c109-frame-check.log= and =~/.cache/org-view/c109-frames/=.
+narrowing and staging runs at both widths.
 Its Org scroll/jump row-parity check is incomplete: the legacy
 =--print --plain= reference returns source text with the current CLI, leaving
 89–92 percent of displayed rows unmatched. Source row parity and staged-key

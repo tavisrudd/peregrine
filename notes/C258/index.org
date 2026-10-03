@@ -33,12 +33,11 @@
 :ADDED: [2026-09-30 Wed 19:47]
 :END:
 
-Enter should activate the first link on the current line, using the same
-command behavior as clicking that link. Existing folding keys remain available.
-Link activation is the first part of a broader Org-mode Enter command, like
-org-enter. Extend that named mode command as more context-sensitive actions
-are added. When source positions support a real cursor, select the link at
-the cursor.
+Enter should activate the first link on the current line, using the same command behavior as
+clicking that link. Existing folding keys remain available. Link activation is the first part
+of a broader Org-mode Enter command, like org-enter. Extend that named mode command as more
+context-sensitive actions are added. When source positions support a real cursor, select the
+link at the cursor.
 
 * Scope and gate
 :PROPERTIES:
@@ -46,18 +45,18 @@ the cursor.
 :ADDED: [2026-09-30 Wed 19:47]
 :END:
 
-Allowed paths cover shared link activation, keymaps, tests and affected usage
-and context documentation. The gate is Enter following the first link on the
-line with the same destination, history and landing behavior as a click,
-verified in a private terminal at desktop and phone widths. A line without
-a link must not fold on Enter.
+Allowed paths cover shared link activation, keymaps, tests and affected usage and context
+documentation. The gate is Enter following the first link on the line with the same
+destination, history and landing behavior as a click, verified in a private terminal at desktop
+and phone widths. A line without a link must not fold on Enter.
 
 Read [[file-rev:829d995:docs/context/navigation-and-pickers.org][navigation-and-pickers]],
 [[file-rev:99dd895:docs/context/drawing-and-input.org][drawing-and-input]],
 [[file-rev:829d995:docs/context/source-view.org][source-view]],
 [[file-rev:829d995:docs/context/measurement.org][measurement]],
-[[file-rev:2af431d:docs/context/ui-testing.org][ui-testing]] before implementation. Retain a control and compare the
-input-path change according to [[file-rev:2af431d:performance.org][performance requirements]].
+[[file-rev:2af431d:docs/context/ui-testing.org][ui-testing]] before implementation. Retain a
+control and compare the input-path change according to
+[[file-rev:2af431d:performance.org][performance requirements]].
 
 * DONE Shared Enter link activation
 :PROPERTIES:
@@ -72,65 +71,42 @@ input-path change according to [[file-rev:2af431d:performance.org][performance r
   Effort: medium
 :END:
 
-Trace the named commands used by a click and by Enter. Bind Enter to shared
-link activation that chooses the first link on the current line. Avoid
-per-view input handling and preserve existing fold bindings. Update help
-and README, then exercise linked and unlinked lines and multiple links.
+Trace the named commands used by a click and by Enter. Bind Enter to shared link activation
+that chooses the first link on the current line. Avoid per-view input handling and preserve
+existing fold bindings. Update help and README, then exercise linked and unlinked lines and
+multiple links.
 
-The cost model is one existing row-link lookup and one target copy per Enter
-activation, followed by the same resolution and navigation as a click. The
-command adds no per-row or per-frame scan. The retained control is
-=org-view-d25bd880dcca= with its matching test binary (release, rustc 1.93.1),
-built before source edits with =scripts/retain-bin.sh --tests=.
+The cost model is one existing row-link lookup and one target copy per Enter activation,
+followed by the same resolution and navigation as a click. The command adds no per-row or
+per-frame scan.
 
-=core/org-enter= selects through =buffer::LineLinks= and shares
-=activate_document_link= with document clicks. The first displayed-row link
-wins, including when several links share a row. Unlinked lines leave point
-and folds unchanged. The tree and menus retain their own accept commands.
-=core/toggle-fold= remains an independent named action and is available from
-=M-x=. Usage, generated help and the recorded Enter decision describe this
-behavior.
+=core/org-enter= selects through =buffer::LineLinks= and shares =activate_document_link= with
+document clicks. The first displayed-row link wins, including when several links share a row.
+Unlinked lines leave point and folds unchanged. The tree and menus retain their own accept
+commands. =core/toggle-fold= remains an independent named action and is available from =M-x=.
+Usage, generated help and the recorded Enter decision describe this behavior.
 
-Regressions compare Enter and click destinations, both marks and landing
-pulses at desktop and phone widths; they also cover first-link selection,
-unlinked headings and bodies, tree key precedence, and independent palette
-commands. Private-terminal checks at 100x30 and 54x30 followed local Org and
-Markdown links, selected the first of two local links, returned with =q=,
-followed an internal target and returned with =b=. Enter on an unlinked
-heading preserved its fold, while =M-x toggle-fold= and =Right= still changed
-it. =M-x org-enter= followed the link directly; =*help*= displayed its binding
-and doc string. The focused tree retained Enter acceptance. The first web
-link opened the existing confirmation and cancellation kept the buffer.
-Screen captures and opened screenshots verified both layouts; the private
-servers and their viewers were stopped.
+Regressions compare Enter and click destinations, both marks and landing pulses at desktop and
+phone widths; they also cover first-link selection, unlinked headings and bodies, tree key
+precedence, and independent palette commands. Private-terminal checks at 100x30 and 54x30
+followed local Org and Markdown links, selected the first of two local links, returned with
+=q=, followed an internal target and returned with =b=. Enter on an unlinked heading preserved
+its fold, while =M-x toggle-fold= and =Right= still changed it. =M-x org-enter= followed the
+link directly; =*help*= displayed its binding and doc string. The focused tree retained Enter
+acceptance. The first web link opened the existing confirmation and cancellation kept the
+buffer. Screen captures and opened screenshots verified both layouts; the private servers and
+their viewers were stopped.
 
-Recorded debt: the pre-existing source comment-click dispatcher and the
-document activation dispatcher still resolve links separately. Merge them
-through shared activation options for origin and source search semantics;
-this task adds no second Enter implementation.
+Recorded debt: the pre-existing source comment-click dispatcher and the document activation
+dispatcher still resolve links separately. Merge them through shared activation options for
+origin and source search semantics; this task adds no second Enter implementation.
 
-The final retained release candidate is
-=org-view-d25bd880dcca-dirty-015cf6ae=, with its matching test binary, built
-using =scripts/retain-bin.sh --tree --tests=. Its binary SHA-256 is
-=76d6f97bb61d37a45e77d7d3ef89e1324fdf987aa312f2a08b53a17d18ab365b=.
-Both arms use rustc 1.93.1. The manifest records the card changes and the
-pre-existing untracked C253, C255 and c-test files, which were preserved.
+Both arms use rustc 1.93.1.
 
-The [[file:/home/tavis/.cache/org-view/ab/20261001T172556-c258-enter/receipt.json][retained comparison receipt]] uses CPU 18,
-six interleaved rounds, six corpus layout rotations, an A/A null and
-instruction counts. CLI output hashes match for the ADR, the local-link
-fixture and synthetic source blocks at widths 100 and 54. Median instruction
-ratios are 0.99956–1.00003, within the controls' own layout spread; the null
-is approximately 1.00000. Source scrolling parity matches throughout, and
-warm frame medians are 13–20 microseconds, within one microsecond of control.
-Warm frames remain under 8 ms. Cold outliers occur in the candidate wheel
-case and the null paging case; they do not establish an input-path regression.
-No performance improvement is claimed, and the harness measures scrolling
-rather than the full terminal link-opening interaction.
-
-The receipt retains the corpus hashes, cached layouts and replay command.
-Reproduce with the retained arms and their test binaries using
-=scripts/bench_ab.py --rounds 6 --scroll-rounds 6 --synthetic-blocks 20=,
-with the ADR and cached local-link fixture supplied as =--doc= arguments.
-Formatting, workspace tests, clippy with warnings denied, the documentation
-search and =c check= passed on the final source.
+The comparison used six interleaved rounds, six path-layout rotations, an A/A null and
+instruction counts. CLI output matched the ADR, local-link fixture and synthetic source blocks
+at 100 and 54 columns. Median instruction ratios of 0.99956–1.00003 were within the control’s
+layout spread. Source-scroll parity matched, with warm medians of 13–20 microseconds, within
+one microsecond of control and below 8 ms. Cold outliers in candidate wheel and null paging
+cases do not establish an input-path regression. The harness measures scrolling, not the full
+link-opening interaction; no speed improvement is claimed.

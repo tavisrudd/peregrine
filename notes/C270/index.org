@@ -75,22 +75,15 @@ in help with its M-x invocation. A successful kill drops the current buffer
 and its parked worker, removes older return/window entries, and keeps file
 marks for lazy reopening. x b lists open buffers independently of those marks.
 
-Regression coverage checks retained and released source workers, killed
-history entries, last-buffer cleanup and executable palette entries.
-Workspace tests, fmt, clippy and card checks pass. Real terminal tests at
-100x30 and 54x30 cover M-x kill/bury, q, previous-buffer, x b removal,
-parked worker counts, single-buffer bury and final-buffer exit in source,
-Org and Markdown. Screenshots opened; private servers stopped. Logs:
-/home/tavis/.cache/org-view/c25/c270-ui.log and c270-frames.log.
+Regression coverage checks retained and released source workers, killed history entries,
+last-buffer cleanup and executable palette entries. Workspace tests, fmt, clippy and card
+checks pass. Real terminal tests at 100x30 and 54x30 cover M-x kill/bury, q, previous-buffer, x
+b removal, parked worker counts, single-buffer bury and final-buffer exit in source, Org and
+Markdown. Screenshots opened; private servers stopped.
 
-Control: 34b4dd01bd4f-dirty-1c3d200a; candidate:
-a45415e0f325-dirty-d81c6b35, retained with --tree --tests, release,
-rustc 1.93.1. Receipt:
-/home/tavis/.cache/org-view/c25/ab/20261001T124916-c270-buffer-lifecycle/receipt.json.
-Six interleaved rounds, six layouts, CPU 19, A/A null and colored output
-parity pass. Candidate and null instruction medians are 1.00000.
-Source-scroll parity and all cases pass; candidate cases have no frames
-over 8 ms (one null cold-wheel case has a 0.5-frame median).
+Six interleaved rounds, six layouts, CPU 19, A/A null and colored output parity pass. Candidate
+and null instruction medians are 1.00000. Source-scroll parity and all cases pass; candidate
+cases have no frames over 8 ms (one null cold-wheel case has a 0.5-frame median).
 
 Frame checks: scroll, folds and jumps in Rust, Org and Markdown at 100x30
 and 54x30 report zero findings.

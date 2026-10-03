@@ -20,16 +20,8 @@
 :ADDED: [2026-10-02 Fri 23:10]
 :END:
 
-[[file:../C305/index.org][The responsive-policy work]] recorded an adverse retained
-picker comparison while correcting two modeline mouse-click width arguments.
-The original receipt is
-=~/.cache/org-view/ab/c305-modeline-pretty-scroll/receipt.json=, SHA256
-=d82fa735fba05e269847989cba32bcc6dbd512becef71903ea069a2e56093479=.
-Its =raw-picker.jsonl= and =picker-100x30-4-candidate.ansi= /
-=picker-54x30-4-candidate.ansi= retain the measured observations with the raw =round= field equal to =4=.
-The pre-observation identities and commands are frozen in
-=~/.cache/org-view/c305-modeline-evidence/resolved-run-manifest.json=,
-SHA256 =24a26c7a29fd412876cb4607252dafdc4c86cac0564143dd7fe8d2e8c34319eb=.
+[[file:../C305/index.org][The responsive-policy work]] recorded an adverse retained picker
+comparison while correcting two modeline mouse-click width arguments.
 
 The candidate measured maximum is 47.974599 ms at desktop width and
 104.967179 ms at phone width, versus null maxima 27.955874 and 27.737458 ms.
@@ -53,13 +45,13 @@ on C305.
 :ADDED: [2026-10-02 Fri 23:10]
 :END:
 
-Classify the preserved observations before changing behavior. Allowed paths for
-bounded diagnostic instrumentation are [[file-rev:0c35fcf:scripts/bench_ab.py][the comparison harness]],
-[[file-rev:0c35fcf:scripts/bench_tui.py][the terminal benchmark]], their relevant tests, the measurement context and this
-card. Read the measurement, drawing/input and background-work contexts and
-performance rules before instrumentation. Preserve the original receipt, raw
-samples, commands and binary identities. Any production correction requires a
-new explicit scope and causal acceptance gate on this card or its follow-up.
+Classify the preserved observations before changing behavior. Allowed paths for bounded
+diagnostic instrumentation are [[file-rev:0c35fcf:scripts/bench_ab.py][the comparison
+harness]], [[file-rev:0c35fcf:scripts/bench_tui.py][the terminal benchmark]], their relevant
+tests, the measurement context and this card. Read the measurement, drawing/input and
+background-work contexts and performance rules before instrumentation. Any production
+correction requires a new explicit scope and causal acceptance gate on this card or its
+follow-up.
 
 Gate: explain what the observer measures, distinguish warmup/round/sample
 aggregation, test a concrete cause with controlled evidence, and decide whether
@@ -73,8 +65,8 @@ Do not repeat benchmarks merely to obtain a passing result.
 :ADDED: [2026-10-02 Fri 23:10]
 :END:
 
-Verify the original raw observations and identities, map frame-arrival latency
-to input, coalescing and preview publication, and identify the smallest missing
-instrumentation. Compare candidate/control/null round distributions and host
-observations without inferring causation from maxima. Stop this task with a
-source-backed classification and a concrete next experiment or remediation gate.
+Use the measurements recorded above to map frame-arrival latency to input, coalescing and
+preview publication, and identify the smallest missing instrumentation. Compare
+candidate/control/null round distributions and host observations without inferring causation
+from maxima. Stop this task with a source-backed classification and a concrete next experiment
+or remediation gate.

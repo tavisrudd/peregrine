@@ -33,19 +33,21 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
-[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
-performance and the routed area contexts before editing. This card implements
-only its named step. Update documentation/context maps, plan status and related
-card evidence in the same commit as each change. Preserve all existing bug and
-feature gates; record unrelated discoveries on their own cards.
+Read [[file:../C299/index.org][the global review]], its
+[[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS, performance
+and the routed area contexts before editing. This card implements only its named step. Update
+documentation/context maps, plan status and related card evidence in the same commit as each
+change. Preserve all existing bug and feature gates; record unrelated discoveries on their own
+cards.
 
-First implementation step after C299 closes. Move cohesive window chrome and
-label helpers out of tui.rs, retaining App and SourceView owners, signatures,
-call sites, thresholds, data representations and execution order. Start with
-ModelineCache/PositionNotice and their cohesive formatting helpers; inspect the
-actual then-current code before choosing exact module boundaries. No new generic
-interface, BufferId, WindowState or behavior change belongs in this card.
+First implementation step after C299 closes. Move cohesive window chrome and label helpers out
+of tui.rs, retaining App and SourceView owners, signatures, call sites, thresholds, data
+representations and execution order. Start with ModelineCache/PositionNotice and their cohesive
+formatting helpers; inspect the actual then-current code before choosing exact module
+boundaries. No new generic interface, BufferId, WindowState or behavior change belongs in this
+card.
 
 * Scope and gate
 :PROPERTIES:
@@ -53,22 +55,21 @@ interface, BufferId, WindowState or behavior change belongs in this card.
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Allowed paths: src/tui.rs, new chrome/label modules under src/tui/, directly
-affected imports in source_view/navigation/header modules, existing affected
-tests, drawing/source/navigation context maps, C299 migration status and this card.
-Gate: helpers are in cohesive modules with unchanged runtime contracts; wide,
-phone and tiny header/modeline/position output is equivalent; current owners and
-Unicode width remain unchanged; documentation and required comparison/checks pass.
+Allowed paths: src/tui.rs, new chrome/label modules under src/tui/, directly affected imports
+in source_view/navigation/header modules, existing affected tests, drawing/source/navigation
+context maps, C299 migration status and this card. Gate: helpers are in cohesive modules with
+unchanged runtime contracts; wide, phone and tiny header/modeline/position output is
+equivalent; current owners and Unicode width remain unchanged; documentation and required
+comparison/checks pass.
 
-Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
-with warnings denied before every commit; c validation passes for card/lane changes.
-Retain a release control before input/draw/render/cache/worker edits and follow
-the measurement context's interleaved comparison, A/A null, output parity,
-allocation and source-scroll/picker receipts as applicable. UI-visible changes
-need real-terminal screen and opened screenshot checks at desktop/phone widths;
-responsive changes also exercise tiny geometry. Keep complete-frame replay and
-input-order evidence. Existing harness limitations are recorded prerequisites,
-not passing checks. No speedup follows from a module move alone.
+Run cargo fmt --check, guarded workspace tests and guarded workspace clippy with warnings
+denied before every commit; c validation passes for card/lane changes. Retain a release control
+before input/draw/render/cache/worker edits and follow the measurement context's interleaved
+comparison, A/A null, output parity, allocation and source-scroll/picker receipts as
+applicable. UI-visible changes need real-terminal screen and opened screenshot checks at
+desktop/phone widths; responsive changes also exercise tiny geometry. Keep complete-frame
+replay and input-order evidence. Existing harness limitations are recorded prerequisites, not
+passing checks. No speedup follows from a module move alone.
 
 * DONE Chrome and label extraction
 :PROPERTIES:
@@ -83,155 +84,102 @@ not passing checks. No speedup follows from a module move alone.
   Effort: medium
 :END:
 
-Move one cohesive helper group per commit. Keep header/modeline ownership,
-formatting caches, faces and caller order intact. Record moved symbols and
-old/new paths, dependency direction, exact equivalence evidence and remaining
-owner coupling. Do not fix unrelated label or geometry defects during the move.
+Move one cohesive helper group per commit. Keep header/modeline ownership, formatting caches,
+faces and caller order intact. Record moved symbols and old/new paths, dependency direction,
+exact equivalence evidence and remaining owner coupling. Do not fix unrelated label or geometry
+defects during the move.
 
-Implementation assignment: registered worktree
-=/home/tavis/.cache/org-view/worktrees/c302-chrome= on
-=c302-chrome-extraction=, starting at =c37174e=. The coordinator owns shared
-lane integration and the build/measurement schedule.
+The coordinator owns shared lane integration and the build/measurement schedule.
 
-The extraction uses two sibling modules. =modeline.rs= contains the
-modeline cache, buffer/path label formatting, its existing data trait and mouse
-hit predicate. =position_notice.rs= contains the position data trait, notice
-visibility predicate and notice fade clocks. App trait implementations stay in
-=tui.rs=; App and SourceView retain the same caches and state. Shared label-fit
-helpers remain in their existing parent module. Parent imports preserve callers
-and the existing tests. The coordinator retained clean release control binaries and tests for
-=c37174eafcdd= before runtime edits, using =retain-bin.sh --tests=; the
-retain log is =~/.cache/org-view/wave1-control-retain.log=.
+The extraction uses two sibling modules. =modeline.rs= contains the modeline cache, buffer/path
+label formatting, its existing data trait and mouse hit predicate. =position_notice.rs=
+contains the position data trait, notice visibility predicate and notice fade clocks. App trait
+implementations stay in =tui.rs=; App and SourceView retain the same caches and state. Shared
+label-fit helpers remain in their existing parent module. Parent imports preserve callers and
+the existing tests.
 
-Fermi estimate: no events, iterations, allocations or terminal writes are
-removed. The expected runtime cost is unchanged; a module move has no predicted
-speedup. Existing warm-modeline allocation and notice-timing regressions remain
-applicable.
+Fermi estimate: no events, iterations, allocations or terminal writes are removed. The expected
+runtime cost is unchanged; a module move has no predicted speedup. Existing warm-modeline
+allocation and notice-timing regressions remain applicable.
 
-Moved symbols: =buffer_label=, =modeline_file_label=, =card_id_token=,
-=compact_current_year_prefix=, =ModelineData=, =modeline_parts=, the test-only
-=modeline=, =write_modeline=, =ModelineCache= and =modeline_filename_hit=
-move from =src/tui.rs= to =src/tui/modeline.rs=. =PositionData=,
-=should_show_position_notice=, =PositionNotice= and =NoticeFade= move from
-=src/tui.rs= to =src/tui/position_notice.rs=. Existing trait implementations
-and all callers stay in their original files.
+Modeline labeling, caching, drawing and filename-hit calculation now live in the modeline
+module. Position-notice formatting and fading live in the position-notice module. Existing
+callers and trait implementations remain in the parent; the extraction changes organization
+without changing behavior.
 
-Dependency direction: views and the event loop use the chrome helpers through
-parent imports. Modeline formatting reads the shared mode descriptor, faces,
-path formatter and parent label-fitting helpers. Position notices read faces
-and position capability data. Neither module receives or owns App, SourceView,
-Navigation, worker channels or terminal output. Parent label helpers remain an
-explicit coupling for the later document-view move; state ownership remains
+Dependency direction: views and the event loop use the chrome helpers through parent imports.
+Modeline formatting reads the shared mode descriptor, faces, path formatter and parent
+label-fitting helpers. Position notices read faces and position capability data. Neither module
+receives or owns App, SourceView, Navigation, worker channels or terminal output. Parent label
+helpers remain an explicit coupling for the later document-view move; state ownership remains
 unchanged for the later owner migration.
 
-Independent reviewer =wave1_review= mechanically compared the removed blocks
-against =c37174e= and found identical bodies after removing visibility and
-whitespace changes. Both App trait implementations remain exactly unchanged.
-Existing tests retain their original parent imports; method/type visibility is
-limited to the immediate parent and its descendants, except =buffer_label=:
-its existing =tui::buffer_label= crate-visible path is preserved through the
-parent re-export. The child function has crate visibility to permit that
-existing boundary; its containing module remains private.
+Independent reviewer =wave1_review= mechanically compared the removed blocks against =c37174e=
+and found identical bodies after removing visibility and whitespace changes. Both App trait
+implementations remain exactly unchanged. Existing tests retain their original parent imports;
+method/type visibility is limited to the immediate parent and its descendants, except
+=buffer_label=: its existing =tui::buffer_label= crate-visible path is preserved through the
+parent re-export. The child function has crate visibility to permit that existing boundary; its
+containing module remains private.
 
-Retained comparison: control =org-view-c37174eafcdd= and candidate
-=org-view-c37174eafcdd-dirty-4d001c11=, with matching retained test binaries,
-use release profile and rustc 1.93.1. The candidate manifest names only this
-card's owned source/context/card/migration files. Receipts are in
-=~/.cache/org-view/ab/c302-chrome/=; =receipt.json= contains binary hashes,
-corpus hashes, faces, commands and raw-count provenance, and =summary.txt=
-contains the comparison. The corrected [[file:../C294/index.org][C294 harness]] measured pretty
-print output, with private built-in faces, six rotating rounds and six corpus
-path lengths on core 18, ASLR disabled and PMU counters fully enabled.
+The corrected [[file:../C294/index.org][C294 harness]] measured pretty print output, with
+private built-in faces, six rotating rounds and six corpus path lengths on core 18, ASLR
+disabled and PMU counters fully enabled.
 
-All print and source-scroll output hashes match. Median per-copy instruction
-ratios range from 0.99760 to 1.00267, interpreted against the near-one A/A null
-and the retained control's path-layout bands. This is equivalent-cost evidence,
-with no speedup claimed. Source scrolling at 100 by 30 and 54 by 30 preserves
-output and has median p95 frame times of 7 to 14 microseconds. Frames over
-eight milliseconds have zero medians; individual rounds contain occasional
-one-frame spikes on control, candidate or null. The scroll fixture is the
-unchanged =src/tui.rs= content from =c37174e=, not either edited checkout.
+All print and source-scroll output hashes match. Median per-copy instruction ratios range from
+0.99760 to 1.00267, interpreted against the near-one A/A null and the retained control's
+path-layout bands. This is equivalent-cost evidence, with no speedup claimed. Source scrolling
+at 100 by 30 and 54 by 30 preserves output and has median p95 frame times of 7 to 14
+microseconds. Frames over eight milliseconds have zero medians; individual rounds contain
+occasional one-frame spikes on control, candidate or null. The scroll fixture is the unchanged
+=src/tui.rs= content from =c37174e=, not either edited checkout.
 
-Workspace tests and clippy with warnings denied pass; logs are
-=~/.cache/org-view/c302-workspace-test.log= and
-=~/.cache/org-view/c302-clippy.log=. Formatting, scoped whitespace checks and
-card validation pass. Existing modeline warm-cache allocation, filename hit,
-notice timing and drawing regressions are retained unchanged. No new hot loop
-requires another allocation regression.
+Formatting, workspace tests and warnings-denied Clippy passed. Existing modeline allocation,
+filename-hit, notice-timing and drawing regressions remained unchanged; the extraction adds no
+hot loop.
 
-Real-terminal checks used separate private tmux sockets for control and
-candidate with Org, Markdown and Rust fixtures containing Unicode text and
-long labels. At 100 by 30, 54 by 30 and 12 by 4, screen text matches exactly;
-transient position/mtime notices also match at desktop and phone widths.
-The checked path includes point motion, companion opening/focus/hiding,
-recentering and resizing. Screenshots were opened for all candidate modes and
-sizes and representative control desktop/phone cases: colors, clipping,
-modeline names and echo positions match. The existing tiny document
-terminal-too-small presentation remains unchanged. All private servers and
-their viewers stopped after capture. Screen hashes are retained in
-=~/.cache/org-view/c302-ui-parity.json=.
+Real-terminal control/candidate checks covered Org, Markdown and Rust at 100×30, 54×30 and
+12×4. Screen text, colors, clipping, modeline names and transient notices matched for point
+motion, companion focus/hiding, recentering and resize. Opened screenshots confirmed the
+unchanged tiny-document warning.
 
-The original =frame_check.py= probe is incomplete: its plain-print reference
-leaves 83 to 95 percent of document scroll rows unknown. The retained control
-also reports a title-only burst-versus-sequential final-header difference on
-the titled C1 report at both widths; the candidate probe did not repeat those
-two findings. These observations are not a passing full-frame check or a
-claimed extraction fix. Original logs are
-=~/.cache/org-view/c302-frame-control.log= and
-=~/.cache/org-view/c302-frame-candidate.log=. The coordinator allocated
-[[file:../C308/index.org][the reference observer repair]] before the final admission run.
-Source-only control probes do not use that document reference and pass
-scroll/jump checks at both widths with no unknown rows; their log is
-=~/.cache/org-view/c302-frame-source-control.log=.
+The original complete-frame probe was incomplete: 83–95 percent of document scroll rows were
+unknown because its reference used plain output. The control also showed a title-only
+burst/sequential final-header difference on the titled C1 report at both widths, absent in the
+candidate sample. Neither observation is a passing complete-frame check or an extraction fix.
+[[file:../C308/index.org][The observer repair]] addresses reference coverage; source-only
+scroll/jump checks passed at both widths without unknown rows.
 
-The repaired observer has useful reference coverage. Untitled Org scroll/stage
-and source scroll/jump probes pass for both retained arms at desktop and phone
-widths with no unknown rows. README Markdown stage passes both widths; phone
-scroll passes with one percent unknown rows. Desktop README scroll reproduces
-the same seven mixed-offset findings on both arms; those remain on
-[[file:../C310/index.org][the baseline Markdown investigation]]. Titled Org stage uncertainty belongs
-to [[file:../C309/index.org][the separate staging investigation]]. None of these results is a global
+The repaired observer has useful reference coverage. Untitled Org scroll/stage and source
+scroll/jump probes pass for both retained arms at desktop and phone widths with no unknown
+rows. README Markdown stage passes both widths; phone scroll passes with one percent unknown
+rows. Desktop README scroll reproduces the same seven mixed-offset findings on both arms; those
+remain on [[file:../C310/index.org][the baseline Markdown investigation]]. Titled Org stage
+uncertainty belongs to [[file:../C309/index.org][the separate staging investigation]]. None of
+these results is a global frame-check pass.
+
+An additional 118,879-byte unique Markdown fixture has full reference coverage at both widths.
+Control scroll/stage probes pass; candidate desktop scroll/stage and phone scroll pass.
+Candidate phone stage reports an identical-text row background difference between burst and
+sequential execution. The original observer retains only the burst raw stream. A bounded
+clean-control diagnostic preserved both streams and proved this is an existing point/staging
+divergence: burst execution ends on blank row 2 with echo 10/639, while sequential execution
+ends on heading row 1 with echo 9/639. Their text rows match; current-line backgrounds differ
+across 53 columns on those two rows. Both observed final PTY geometries are 54 by 30. This is
+not a fade-only difference and is not fixed by the extraction. The retained control reproduces
+the candidate's fast state; no blind rerun or runtime edit was used to erase the finding. The
+separate [[file:../C309/index.org][staging investigation]] owns it.
+
+Final frame evidence uses the repaired [[file:../C308/index.org][observer]] with unchanged
+assertions and private default faces. Their replayed/raw frames use the corresponding
+=c302-fixed-frames-*= and =c302-unique-frames-*= cache folders. Known-row coverage is complete
+for these representative fixtures and source; README phone coverage is 99 percent. Passing
+representative cases and exact baseline residuals support the move-only contract. The
+unresolved staging and README observations remain explicitly open on their own cards.
+
+Independent reviewer =wave1_review= approved final admission after reading the clean-control
+diagnostic JSON. The unchanged source bodies, preserved owner implementations/callers,
+repository checks, retained cost/output receipts, terminal parity and representative frame
+evidence satisfy the extraction gate. The reviewer confirmed the point/staging divergence
+exists on clean control and remains open; this card claims neither a fix for it nor a global
 frame-check pass.
-
-An additional 118,879-byte unique Markdown fixture has full reference coverage
-at both widths. Control scroll/stage probes pass; candidate desktop scroll/stage
-and phone scroll pass. Candidate phone stage reports an identical-text row
-background difference between burst and sequential execution. The original
-observer retains only the burst raw stream. A bounded clean-control diagnostic
-preserved both streams and proved this is an existing point/staging divergence:
-burst execution ends on blank row 2 with echo 10/639, while sequential execution
-ends on heading row 1 with echo 9/639. Their text rows match; current-line
-backgrounds differ across 53 columns on those two rows. Both observed final PTY
-geometries are 54 by 30. This is not a fade-only difference and is not fixed by
-the extraction. The retained control reproduces the candidate's fast state;
-no blind rerun or runtime edit was used to erase the finding. The separate
-[[file:../C309/index.org][staging investigation]] owns it. Diagnostic raw streams, geometry,
-backgrounds, current rows and echo are retained in
-=~/.cache/org-view/c302-stage-diagnostic/=, including =control-summary.json=,
-=control-fast.raw=, =control-slow.raw= and the corresponding JSON snapshots.
-
-Final frame evidence uses the repaired [[file:../C308/index.org][observer]] with unchanged assertions and
-private default faces. Paired untitled Org probes are in
-=~/.cache/org-view/c302-fixed-frame-control.log= and
-=~/.cache/org-view/c302-fixed-frame-candidate.log=; source probes are in
-=~/.cache/org-view/c302-fixed-frame-source-control.log= and
-=~/.cache/org-view/c302-fixed-frame-source-candidate.log=. Unique Markdown probes
-are in =~/.cache/org-view/c302-unique-frame-control.log= and
-=~/.cache/org-view/c302-unique-frame-candidate.log=. Their replayed/raw frames use
-the corresponding =c302-fixed-frames-*= and =c302-unique-frames-*= cache
-folders. The untitled fixture SHA-256 is
-=1fd0244ac5898f04463bc5044103bf59f685f48d05e8a93dfd1b2f55a6ae8780=;
-the unique Markdown fixture SHA-256 is
-=03e52506ee2ae180e1a4c48437d4fbada0fef8db4bf89d7592cbabd806b17a85=.
-Both are retained in =~/.cache/org-view/c302-frame-fixtures/=. Known-row coverage
-is complete for these representative fixtures and source; README phone coverage
-is 99 percent. Passing representative cases and exact baseline residuals support
-the move-only contract. The unresolved staging and README observations remain
-explicitly open on their own cards.
-
-Independent reviewer =wave1_review= approved final admission after reading the
-clean-control diagnostic JSON. The unchanged source bodies, preserved owner
-implementations/callers, repository checks, retained cost/output receipts,
-terminal parity and representative frame evidence satisfy the extraction gate.
-The reviewer confirmed the point/staging divergence exists on clean control and
-remains open; this card claims neither a fix for it nor a global frame-check pass.

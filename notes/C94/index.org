@@ -74,8 +74,8 @@ Evidence: the frame checker's new jumps run (a search typed and stepped,
 =g e=, =g s=, pages) on =src/tui.rs= at 100 and 54 columns. Control
 ec0e801: 34 plain-then-coloured rows per width (search landing, =g e=).
 Candidate: none; the scroll and folds runs stay clean for Rust, Org and
-Markdown. =bench_ab.py= (cpu 21, receipt
-=~/.cache/org-view/ab/20260929T213032-c94/=): =--print= instruction ratios
+Markdown. =bench_ab.py= (cpu 21:
+=--print= instruction ratios
 within the null and layout band, output parity ok; =source_scroll_harness=
 a wash at 100x30 and 54x30 (the harness draws without the event loop, so it
 does not see the hold).

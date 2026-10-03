@@ -105,99 +105,64 @@ native path handling. Avoid global current-directory/environment mutation in
 parallel tests. Add meaningful parser/destination and ID-root regressions, then
 record terminal/output evidence here.
 
-The bounded CLI stream is assigned branch =c315-peek= in registered worktree
-=/home/tavis/.cache/org-view/worktrees/c315-peek=, based on =569a315=.
-Allowed implementation paths are =src/cli.rs=, README CLI/jump documentation,
-affected CLI/navigation context and this card. C305 keeps its own source worktree
-and frozen evidence inputs; no TUI, renderer or domain-owner edits belong here.
-The clean retained =6084a33= control predates these edits and has the same runtime
-source as this documentation-only baseline. Its release SHA-256 is
-=a174c27ea2be02a6155da7427d5db03aa633e586df308ad190f55991ebe3f80d=;
-retained test SHA-256 is
-=7a2095b896171c6300b5ddbfd2683ac63f4d20435b37147bc8ca550c68546561=.
-Implementation may proceed while C305 observes frozen binaries, but builds,
-tests and terminal runs wait for the coordinator's resource handoff. The
-primary README has independently owned drafts; integrate only this stream's
-authored documentation changes, preserving those drafts.
+Allowed implementation paths are =src/cli.rs=, README CLI/jump documentation, affected
+CLI/navigation context and this card. C305 keeps its own source worktree and frozen evidence
+inputs; no TUI, renderer or domain-owner edits belong here. The clean retained =6084a33=
+control predates these edits and has the same runtime source as this documentation-only
+baseline. Implementation may proceed while C305 observes frozen binaries, but builds, tests and
+terminal runs wait for the coordinator's resource handoff. The primary README has independently
+owned drafts; integrate only this stream's authored documentation changes, preserving those
+drafts.
 
-The first implementation changes only CLI normalization/input selection and
-help, delegating target parsing, narrowing, lookup and output to their existing
-paths. =parse_invocation= reserves only the first =peek= token, injects
-=--jump= before ordinary Clap parsing and enables zoom afterward; explicit
-=--zoom= remains harmless. Native path/option arguments are preserved.
-=peek_input= validates the single input after ordinary stdin normalization and
-uses the nearest current-directory Git ancestor only for file-free IDs.
-Focused regressions cover existing-flag destination equivalence, invalid and
-literal invocations (including empty targets through existing jump validation),
-native paths, root/subdirectory lookup and absent IDs. The existing stdin
-normalization is factored into a small shared method: regressions exercise
-=peek TARGET --stdin=, =peek TARGET -= and the combined explicit forms, plus
-rejection of =--stdin= with a named file. Tests use the runtime method rather
-than repeating its branches.
-Formatting, guarded workspace tests and all-target clippy with warnings denied
-pass; =c315-workspace-test.log= and =c315-clippy.log= retain the results under
-=~/.cache/org-view/=. The guarded debug build is recorded in =c315-build.log=.
-Actual CLI checks in =c315-evidence-v2/receipt.json= pass 23 cases, including
-ten exact stdout/stderr/status comparisons with retained control and equivalent
-existing flags. Coverage includes plain/pretty/print/autodestination, explicit
-stdin forms, source-symbol zoom, file-free ID lookup from a Git subdirectory and
-an isolated worktree-style =.git= file, absent IDs, duplicate tracked-ID warning
-selection, invalid/missing/extra arguments, literal paths and help.
+The first implementation changes only CLI normalization/input selection and help, delegating
+target parsing, narrowing, lookup and output to their existing paths. =parse_invocation=
+reserves only the first =peek= token, injects =--jump= before ordinary Clap parsing and enables
+zoom afterward; explicit =--zoom= remains harmless. Native path/option arguments are preserved.
+=peek_input= validates the single input after ordinary stdin normalization and uses the nearest
+current-directory Git ancestor only for file-free IDs. Focused regressions cover existing-flag
+destination equivalence, invalid and literal invocations (including empty targets through
+existing jump validation), native paths, root/subdirectory lookup and absent IDs. The existing
+stdin normalization is factored into a small shared method: regressions exercise =peek TARGET
+--stdin=, =peek TARGET -= and the combined explicit forms, plus rejection of =--stdin= with a
+named file. Tests use the runtime method rather than repeating its branches. Formatting,
+guarded workspace tests and all-target clippy with warnings denied pass.
+Actual CLI checks cover ten exact
+stdout/stderr/status comparisons with retained control and equivalent existing flags. Coverage
+includes plain/pretty/print/autodestination, explicit stdin forms, source-symbol zoom,
+file-free ID lookup from a Git subdirectory and an isolated worktree-style =.git= file, absent
+IDs, duplicate tracked-ID warning selection, invalid/missing/extra arguments, literal paths and
+help.
 
-The original =c315-cli-check.log= and =c315-evidence/= retain an observer failure:
-the check expected the echo summary phrase Duplicate ID on stderr; the existing
-CLI emits Org ID … is in 2 files instead. Control and candidate output already
-matched. The corrected v2 cue changes no runtime source.
+An initial CLI observer expected the phrase Duplicate ID on stderr; the actual CLI emits Org ID
+… is in 2 files. Control and candidate already matched. Correcting that observer expectation
+changed no runtime behavior.
 
-=c315-ui-scratch/receipt.json= records seven private-terminal cases: ID/file/stdin
-at 100×30 and 54×30, plus explicit =--print= on terminal stdout exiting 0 without
-a viewer. Captures show only Wanted and Child with their target bodies, excluding
-outside/after siblings; the ID invocation retains the existing duplicate warning.
-All seven screenshots were opened. The private server is killed and no owned
-viewers remain. =c315-evidence-v2/final-provenance.json= freezes source, inputs,
-receipts, captures and screenshots; the exact debug executable is archived there
-as =org-view-candidate-debug= because the shared target path may later be rebuilt.
+Captures show only Wanted and Child with their target bodies, excluding outside/after siblings;
+the ID invocation retains the existing duplicate warning. All seven screenshots were opened.
+The private server is killed and no owned viewers remain.
 
 Independent review admits the CLI invocation and terminal evidence; native
 task/card closeout follows.
 The coordinator integrates this CLI-only slice with current main and deploys
 the committed result; no branch-local deployment is claimed.
 
-The primary integration initially failed the outside-Git fallback assertion in
-=file_free_peek_uses_git_root_and_existing_id_resolution=: the observed root was
-/tmp rather than the fixture directory. The two existing header-prefix failures
-recorded on [[file:../C314/index.org][the intermittent header investigation]] also recurred.
-No resolver defect or common cause is established. The exact initial test
-executable is retained as =~/.cache/org-view/c315-integration-initial-test-binary=,
-SHA-256 =438b13cb33e37952d0e186d3bd5b7cbab17429294ce0f8df525adef142627450=;
-=c315-integration-test.log= retains the original failure.
+Primary integration initially failed the outside-Git lookup fallback: it observed /tmp rather
+than the fixture directory. The two header-prefix failures on [[file:../C314/index.org][the
+intermittent test investigation]] also recurred. No resolver defect or common cause is
+established.
 
-One bounded diagnostic workspace run traced filesystem marker operations and
-passed, without source changes. =c315-integration-instrumented-test.log= and
-=c315-integration-filesystem.trace= retain that run. The trace observed no Git
-marker at /tmp or / during the relevant fallback lookup; this does not explain
-the preceding failure. The outside-Git test assumes those shared ancestors
-contain no marker. Actual isolated project/subdirectory/worktree CLI receipts
-remain successful. The unresolved test-environment observation stays on C314;
-this passing diagnostic run is not evidence that the intermittency is fixed.
-The coordinator opened the desktop and phone ID screenshots during integration.
+One bounded diagnostic workspace run traced filesystem marker operations and passed, without
+source changes. The trace observed no Git marker at /tmp or / during the relevant fallback
+lookup; this does not explain the preceding failure. The outside-Git test assumes those shared
+ancestors contain no marker. Actual isolated project/subdirectory/worktree CLI receipts remain
+successful. The unresolved test-environment observation stays on C314; this passing diagnostic
+run is not evidence that the intermittency is fixed. The coordinator opened the desktop and
+phone ID screenshots during integration.
 
-Primary formatting, the diagnostic guarded workspace run and all-target
-clippy with warnings denied pass. The clippy receipt is
-=~/.cache/org-view/c315-integration-clippy.log=. Independent integration review
-admits this scoped result with the C314 uncertainty explicitly retained.
+Primary formatting, the diagnostic guarded workspace run and all-target clippy with warnings
+denied pass. Independent integration review admits this scoped result with the C314 uncertainty
+explicitly retained.
 
-The committed main revision =96710074e11b6ad32e8a97f1ec993d30120074f8= is deployed.
-=c315-deploy-receipt.json= under =~/.cache/org-view/= records the exact profile,
-store and binary identity, with other profile entries unchanged. The Nix release
-build records =OV_BUILD_REV=9671007= and =OV_BUILD_DIRTY=0=; it uses rustc 1.98.1,
-so no cross-compiler performance equivalence is claimed. The installed binary
-SHA-256 is =fb00adb2ac3daa807467e9be3ee50e4d6928181c60d6b1b28ad29cb34992f0e6=.
-
-=c315-installed-smoke/receipt.json= verifies ID-only lookup from an isolated Git
-subdirectory, redirected default/explicit-print output, and fresh 100×30/54×30
-viewers. Both screenshots were opened by the observer and coordinator. All four
-substantive cases pass. The original driver exited during cleanup because a
-process disappeared between checking and reading /proc; the receipt explicitly
-reconstructs saved observations, preserves that exception, and records independent
-socket/process absence checks. No substantive case was rerun.
+The committed main revision =96710074e11b6ad32e8a97f1ec993d30120074f8= is deployed. The Nix
+release build records =OV_BUILD_REV=9671007= and =OV_BUILD_DIRTY=0=; it uses rustc 1.98.1, so
+no cross-compiler performance equivalence is claimed.

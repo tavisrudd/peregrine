@@ -86,7 +86,7 @@ emacs -Q --batch -l ~/.emacs.d/lisp/dss-org-agent.el --eval \
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:32] \\
-  Fixed: known_junk now judges the path relative to the picker root (initial candidates, marked buffers and the scan), so a root inside a junk-named directory such as target/proj lists its files. Test: root_inside_a_junk_named_directory_still_lists_its_files. Checked in tmux at 100 and 54 columns.
+  Fixed: known_junk now judges the path relative to the picker root (initial candidates, marked buffers and the scan), so a root inside a junk-named directory such as target/proj lists its files. Regression coverage: root inside a junk named directory still lists its files. Checked in tmux at 100 and 54 columns.
   Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
@@ -100,7 +100,7 @@ Finding: [[id:org:01a0eb90-b1a1-7f77-93da-f6090884419e][Junk-named ancestors]]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:37] \\
-  Fixed: WorkerJob now owns a cancellation token and a deadline and runs on a named ov- thread; dropping the job cancels it. run_command (async_open.rs) starts each child in its own process group, drains its pipes on named threads, and kills and reaps it at cancellation, at its deadline or on drop, so GNU timeout is no longer used (removed from the Nix runtime path and README). The picker scan, x i git log, git show, delta and the xref search all run through it; xref is now a WorkerJob with a deadline, and the scan has one deadline for both rg runs. Tests: dropping_a_job_kills_and_reaps_its_child, deadlines_are_enforced_in_process_and_keep_partial_output, stopping_a_stream_kills_the_child_and_input_is_fed_concurrently, a_missing_program_is_a_spawn_error, worker_threads_are_named. tmux: C-l to / then ESC; the full-filesystem rg child was gone within about 100 ms. Fermi: no per-frame or per-row work added; workers poll children every 5 ms off the UI thread.
+  Fixed: WorkerJob now owns a cancellation token and a deadline and runs on a named ov- thread; dropping the job cancels it. run_command (async_open.rs) starts each child in its own process group, drains its pipes on named threads, and kills and reaps it at cancellation, at its deadline or on drop, so GNU timeout is no longer used (removed from the Nix runtime path and README). The picker scan, x i git log, git show, delta and the xref search all run through it; xref is now a WorkerJob with a deadline, and the scan has one deadline for both rg runs. Regression coverage: dropping a job kills and reaps its child, deadlines are enforced in process and keep partial output, stopping a stream kills the child and input is fed concurrently, a missing program is a spawn error, worker threads are named. tmux: C-l to / then ESC; the full-filesystem rg child was gone within about 100 ms. Fermi: no per-frame or per-row work added; workers poll children every 5 ms off the UI thread.
   Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
@@ -125,7 +125,7 @@ Items routed to this card with the finding:
 
 Performance receipt for the whole card, control =eb3e452= against candidate
 =f527f1d= (release, rustc 1.93.1, core 15, six rotating rounds with an A/A
-null, =~/.cache/org-view/ab/20260929T015939-c6-cancellable-jobs/=): =--print=
+null): =--print=
 output parity held on every document; per-copy instruction ratios stayed
 within 0.996 to 1.001, and the documents that moved (the window plan at 0.998,
 the synthetic Org file at 1.001 and 0.996) have exact nulls, so these are
@@ -135,7 +135,7 @@ the control within a microsecond, with no frames over 8 ms beyond one in the
 control and its null. The picker keystroke receipt is under the preview task.
 
 After the port onto main (control =6229172=, candidate =0406e03=, same
-method, =~/.cache/org-view/ab/20260929T051518-c6-port/=): =--print= parity
+method): =--print= parity
 held everywhere and the scroll harness matched the control. Per-copy
 instruction ratios were 0.999 to 1.002, except the synthetic Org file at
 1.0022 (100 columns) and 1.0088 (54 columns) against exact nulls. The
@@ -145,7 +145,7 @@ layout shift; it is recorded, not explained. Superseded by C45: the shift is
 heap layout set by the input path length, within the band =bench_ab.py= now
 measures. Picker keystroke latency on the
 50,000-file listing: control median 17.6 ms (p95 19.4), null 17.8 (20.2),
-candidate 8.1 (11.1), =~/.cache/org-view/ab/20260929T051820-c6-port-keylat/=.
+candidate 8.1 (11.1).
 
 * DONE [#B] Timeout drops results
 :PROPERTIES:
@@ -154,7 +154,7 @@ candidate 8.1 (11.1), =~/.cache/org-view/ab/20260929T051820-c6-port-keylat/=.
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:41] \\
-  Fixed: rg_files keeps the output of a run killed at its deadline, dropping only an unterminated last entry (listed_paths), and scan_project returns the listing with a notice instead of an error; an include-scan failure or timeout keeps the main listing and reports why in the echo area. Tests: a_cut_short_listing_drops_only_its_unterminated_last_entry, a_timed_out_scan_is_a_partial_listing_not_an_error, a_failed_include_scan_keeps_the_main_listing. tmux: launcher mode in a root whose include directory is unreadable listed src/main.rs and showed 'Include scan failed: rg: locked: Permission denied'.
+  Fixed: rg_files keeps the output of a run killed at its deadline, dropping only an unterminated last entry (listed_paths), and scan_project returns the listing with a notice instead of an error; an include-scan failure or timeout keeps the main listing and reports why in the echo area. Regression coverage: a cut short listing drops only its unterminated last entry, a timed out scan is a partial listing not an error, a failed include scan keeps the main listing. tmux: launcher mode in a root whose include directory is unreadable listed src/main.rs and showed 'Include scan failed: rg: locked: Permission denied'.
   Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
@@ -168,7 +168,7 @@ Finding: [[id:org:01a0eb90-b1a2-7bfc-b5c5-7a16f586beb6][Timeout drops results]]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:49] \\
-  Fixed: the picker previews through one LatestWorker (async_open.rs, named ov-file-preview): each request cancels the previous one, the worker waits 30 ms for the selection to settle and skips superseded requests, results carry a generation and stale ones are dropped, and load_preview checks cancellation between read, prepare and render. The rendered preview stays capped at 64 KiB (PREVIEW_BYTES); the whole file is still read because accepting keeps it, recorded as the remaining limit. Candidate labels are cached per candidate and recomputed only when the root changes. Tests: latest_worker_runs_only_the_request_that_settles, a_superseded_result_is_never_delivered, rapid_selection_moves_preview_only_the_final_file. tmux on a 50,000-file synthetic listing: 20 fast C-n presses left one ov-file-preview thread and previewed the final selection; typing, Backspace, C-u, Esc and C-g behaved and the cursor stayed on its file. Keystroke-to-prompt latency on that listing (release, core 15, 6 rotating rounds with an A/A null): control median 15.9 ms p95 18.2, null 15.8/18.3, candidate 7.0/10.3; receipt ~/.cache/org-view/ab/20260929T014853-c6-picker-keylat/.
+  Fixed: the picker previews through one LatestWorker (async_open.rs, named ov-file-preview): each request cancels the previous one, the worker waits 30 ms for the selection to settle and skips superseded requests, results carry a generation and stale ones are dropped, and load_preview checks cancellation between read, prepare and render. The rendered preview stays capped at 64 KiB (PREVIEW_BYTES); the whole file is still read because accepting keeps it, recorded as the remaining limit. Candidate labels are cached per candidate and recomputed only when the root changes. Regression coverage: latest worker runs only the request that settles, a superseded result is never delivered, rapid selection moves preview only the final file. tmux on a 50,000-file synthetic listing: 20 fast C-n presses left one ov-file-preview thread and previewed the final selection; typing, Backspace, C-u, Esc and C-g behaved and the cursor stayed on its file. Keystroke-to-prompt latency on that listing (release, core 15, 6 rotating rounds with an A/A null): control median 15.9 ms p95 18.2, null 15.8/18.3, candidate 7.0/10.3.
   Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:
@@ -183,7 +183,7 @@ Finding: [[id:org:01a0eb90-b1a3-78fa-b230-6c16c836b54b][Preview thread per move]
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 01:51] \\
-  Fixed: refresh is split. refresh (query edits) resets the status and a deferred Enter and filters from the top; refilter (a landing scan, a root change) keeps the selected file, the pending Enter and the status. Scan notices moved to their own scan_notice field shown by FilePicker::echo, so a preview no longer hides them. run_core previews the selection after a scan lands, so launcher mode (plain ov) previews the first file. Test: a_landing_scan_keeps_a_pending_enter_the_selection_and_the_status. tmux: plain ov in a directory previewed .fzfxinclude as soon as the listing arrived, kept the include-scan notice, and RET opened it.
+  Fixed: refresh is split. refresh (query edits) resets the status and a deferred Enter and filters from the top; refilter (a landing scan, a root change) keeps the selected file, the pending Enter and the status. Scan notices moved to their own scan_notice field shown by FilePicker::echo, so a preview no longer hides them. run_core previews the selection after a scan lands, so launcher mode (plain ov) previews the first file. Regression coverage: a landing scan keeps a pending enter the selection and the status. tmux: plain ov in a directory previewed .fzfxinclude as soon as the listing arrived, kept the include-scan notice, and RET opened it.
   Agent: opus-5.5-medium
   Session-ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :END:

@@ -31,16 +31,11 @@
 :ADDED:    [2026-09-30 Wed 12:35]
 :END:
 
-Tests that wait for a background result fail under load. The =nix profile
-upgrade= build of main on 2026-09-30 failed once with
-=movement_primitives_do_not_allocate= and
-=warm_source_scroll_does_not_allocate= (=src/tui/alloc_regression.rs=:
-"full source cache did not arrive" after their 30 second deadline), and
-passed on the retry with nothing changed. Earlier the same day, with the
-load average near 30, =make test= failed the same way in
-=src/tui/source_view.rs= (=rust_installs_full_syntax_cache_after_cold_jump=,
-=typed_syntax_chunk_reaches_visible_cell_row= and others) and in the
-C212 linear-time tests, which have wall-clock budgets.
+Tests waiting for background syntax results sometimes exceed their deadlines under load. A
+deployment build failed after its 30-second cache wait, then passed with unchanged source.
+Earlier, when load average was near 30, source-cache and linear-time checks also exceeded
+wall-clock budgets. These observations motivate deterministic completion checks and clearer
+timeout diagnostics; a later pass does not explain the failure.
 
 * Scope and gate
 :PROPERTIES:
@@ -67,13 +62,11 @@ C212 linear-time tests, which have wall-clock budgets.
 :END:
 Find why a 30 second wait can miss (starved worker, shared permits) and replace deadlines with deterministic waits.
 
-Cause: each source view's highlight worker loads bat's syntax assets and
-parses, so a test binary that runs many views in parallel on a loaded
-machine starves them for longer than the tests' 2 to 60 second deadlines
-(reproduced with 60 CPU hogs and =--test-threads=64=: four source view
-tests failed on deadlines). Nothing in production lost a result. Tests now
-block on the worker's channel (=SourceView::wait_until=), linear-time tests
-compare thread CPU time at N and 2N (=alloc_count::assert_linear_time=), and
-the alloc regression fixture stages under a unique name per call: two tests
-of one process raced on =fixture.rs.<pid>= and one renamed the other's
-half-written file (NotFound in the Nix build).
+Cause: each source view's highlight worker loads bat's syntax assets and parses, so a test
+binary that runs many views in parallel on a loaded machine starves them for longer than the
+tests' 2 to 60 second deadlines (reproduced with 60 CPU hogs and =--test-threads=64=: four
+source view tests failed on deadlines). Nothing in production lost a result. Tests now block on
+the worker's channel (=SourceView::wait_until=), linear-time tests compare thread CPU time at N
+and 2N (=alloc_count::assert_linear_time=), and the alloc regression fixture stages under a
+unique name per call: two tests of one process raced on =fixture.rs.<pid>= and one renamed the
+other's half-written file (NotFound in the Nix build).

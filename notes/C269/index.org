@@ -77,22 +77,17 @@ distant preview and a theme change; only nearby chunks are parsed. Worker
 lifetime tests cover the retained-buffer cap and eviction. Existing warm
 preview allocation checks, workspace tests, fmt and clippy pass.
 
-Control: fe4fcdc0cd90-dirty-4f275362 (C268 code); candidate:
-34b4dd01bd4f-dirty-1c3d200a. Both retained with --tree --tests, release,
-rustc 1.93.1. Receipt:
-/home/tavis/.cache/org-view/c25/ab/20261001T123259-c269-checkpoints/receipt.json.
-Six interleaved rounds, six layouts, CPU 19, A/A null, colored output parity
-and source-scroll sweep pass. Candidate and null instruction medians are
-1.00000; source-scroll cases have zero failures and no frames over 8 ms.
+Both retained with --tree --tests, release, rustc 1.93.1. Six interleaved rounds, six layouts,
+CPU 19, A/A null, colored output parity and source-scroll sweep pass. Candidate and null
+instruction medians are 1.00000; source-scroll cases have zero failures and no frames over 8
+ms.
 
-Real terminal check: src/tui.rs (818538 bytes), distant EOF viewport, x b
-and x f, 100x30 and 54x30, control then candidate on CPU 20. First preview
-frames were 0.815–0.910 s control and 0.068–0.099 s candidate. Sampled
-process CPU was 0.73–0.79 s control and 0.00–0.01 s candidate (10 ms tick
-resolution). These are single runs per case, not latency distributions.
-All candidates retain syntax colors and suppress companion drawing;
-cancellation restores the original buffer. Wide and phone screenshots opened.
-Logs: /home/tavis/.cache/org-view/c25/c269-ui.log and c269-frames.log.
+Real terminal check: src/tui.rs (818538 bytes), distant EOF viewport, x b and x f, 100x30 and
+54x30, control then candidate on CPU 20. First preview frames were 0.815–0.910 s control and
+0.068–0.099 s candidate. Sampled process CPU was 0.73–0.79 s control and 0.00–0.01 s candidate
+(10 ms tick resolution). These are single runs per case, not latency distributions. All
+candidates retain syntax colors and suppress companion drawing; cancellation restores the
+original buffer. Wide and phone screenshots opened.
 
 Frame checks: scroll, folds and jumps in Rust, Org and Markdown at 100x30
 and 54x30 report zero findings.

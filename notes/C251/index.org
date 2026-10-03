@@ -85,41 +85,5 @@ allocations.
 
 Validation on 2026-09-30:
 
-- Format, workspace tests, clippy with warnings denied and =c check= pass.
-  Both focus regressions pass; the transition allocation count is zero.
-- Private tmux checks cover Org, Markdown and Rust at 100x30 and 54x30:
-  a pending =x= prefix survives a click in the same window and =f= then
-  opens Find file; hover, web confirmation/cancel, stubbed Alt-click, body
-  clicks, wheel directions, tree clicks, search wheel/result clicks,
-  modeline filename clicks, picker cancellation and help/back also pass.
-  Screenshots were opened for all three buffer kinds at both widths.
-  Screen captures, fixtures and replay script:
-  =~/.cache/org-view/ab/c251-terminal/=. The comparison omits the transient
-  final echo row. Initial differences came from a log file created during
-  the control run and the absent README in its removed build checkout;
-  the final control uses the same directory entries and an installed README.
-- Retained control: =903421dd9098=; candidate:
-  =8f6caf87723b-dirty-5480ef2c=. Both use rustc 1.93.1, the release profile
-  and the shared retained build directory. The revisions differ only in a
-  card-ID reservation; the candidate's source changes are this task. The
-  manifest names concurrent README/card-context changes and C253/C255/C259
-  artifacts, which were left alone.
-- Receipt: =~/.cache/org-view/ab/20260930T205210-c251-focus/receipt.json=.
-  Six interleaved rounds over six input paths, CPU 19, ASLR off, counters
-  fully enabled. Print and source-scroll output parity pass. Instruction
-  ratios are 0.99954 for the frozen Markdown guide and 1.00008 for the
-  synthetic source-heavy Org file at both widths; the null is 1.00000.
-  These small layout-dependent shifts are accepted as a wash, with no
-  speedup claimed. Warm scroll p95 medians in microseconds
-  (control/candidate/null) are arrow 18/18/19, page 24/23/24 and wheel
-  19/18.5/19 at 100x30; arrow 15/14.5/15, page 20.5/20/21 and wheel
-  15/15/15 at 54x30. Warm frames over 8 ms are zero. A cold phone wheel
-  case has the same over-budget median, 0.5, on all three arms. The scroll
-  harness measures the shared source view and presenter, not =run_core='s
-  focus dispatch; that dispatch is checked by the terminal script and
-  the direct focus regressions.
-
-#+begin_src sh
-# Repeat the retained print and source-scroll comparison, including the A/A null.
-choom -n 1000 -- scripts/bench_ab.py ~/.cache/org-view/bin/org-view-903421dd9098 ~/.cache/org-view/bin/org-view-8f6caf87723b-dirty-5480ef2c --control-tests ~/.cache/org-view/bin/org-view-tests-903421dd9098 --candidate-tests ~/.cache/org-view/bin/org-view-tests-8f6caf87723b-dirty-5480ef2c --scroll-file src/tui/source_view.rs --doc tests/corpus/agents-guide.md --synthetic-blocks 40 --rounds 6 --layouts 6 --cpu 19 --label c251-replay
-#+end_src
+- Format, workspace tests, clippy with warnings denied and =c check= pass. Both focus regressions pass; the transition allocation count is zero.
+- Private tmux checks cover Org, Markdown and Rust at 100x30 and 54x30: a pending =x= prefix survives a click in the same window and =f= then opens Find file; hover, web confirmation/cancel, stubbed Alt-click, body clicks, wheel directions, tree clicks, search wheel/result clicks, modeline filename clicks, picker cancellation and help/back also pass. Screenshots were opened for all three buffer kinds at both widths. The comparison omits the transient final echo row. Both use rustc 1.93.1, the release profile and the shared retained build directory. The revisions differ only in a card-ID reservation; the candidate's source changes are this task. Six interleaved rounds over six input paths, CPU 19, ASLR off, counters fully enabled. Print and source-scroll output parity pass. Instruction ratios are 0.99954 for the frozen Markdown guide and 1.00008 for the synthetic source-heavy Org file at both widths; the null is 1.00000. These small layout-dependent shifts are accepted as a wash, with no speedup claimed. Warm scroll p95 medians in microseconds (control/candidate/null) are arrow 18/18/19, page 24/23/24 and wheel 19/18.5/19 at 100x30; arrow 15/14.5/15, page 20.5/20/21 and wheel 15/15/15 at 54x30. Warm frames over 8 ms are zero. A cold phone wheel case has the same over-budget median, 0.5, on all three arms. The scroll harness measures the shared source view and presenter, not =run_core='s focus dispatch; that dispatch is checked by the terminal script and the direct focus regressions.

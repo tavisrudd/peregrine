@@ -33,11 +33,12 @@
 :ADDED:    [2026-09-30 Wed 15:23]
 :END:
 
-Step 3 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]] for C25 (the tree summoned beside the contents). Suggested model: Sonnet.
+Step 3 of the [[file-rev:3e79f12:notes/C25/report--side-by-side-plan.org][side-by-side plan]]
+for C25 (the tree summoned beside the contents). Suggested model: Sonnet.
 
-=Canvas::region(rect)= returns a view that offsets every write by the
-rectangle's origin and clips to its width and height (text, mapped text,
-patches, fills, pulses, row reads). Nothing uses it yet.
+=Canvas::region(rect)= returns a view that offsets every write by the rectangle's origin and
+clips to its width and height (text, mapped text, patches, fills, pulses, row reads). Nothing
+uses it yet.
 
 * Scope and gate
 :PROPERTIES:
@@ -63,48 +64,28 @@ patches, fills, pulses, row reads). Nothing uses it yet.
 :END:
 Do the step as the context describes; meet the gate.
 
+ Implementation: =CanvasRegion= borrows a clipped =Rect=, translates local coordinates and
+reuses the canvas decoder, palette, cluster arena, elision, row clearing and character
+patching. It supplies text, mapped and styled text, row reads, local character/byte/pulse
+columns and clipped row effects. Wide-glyph cleanup cannot write across the region boundary.
+Regions are not connected to frame layout yet.
 
-Implementation: =CanvasRegion= borrows a clipped =Rect=, translates local
-coordinates and reuses the canvas decoder, palette, cluster arena, elision,
-row clearing and character patching. It supplies text, mapped and styled
-text, row reads, local character/byte/pulse columns and clipped row effects.
-Wide-glyph cleanup cannot write across the region boundary. Regions are
-not connected to frame layout yet.
+Regression coverage includes non-zero origins, every edge, out-of-frame and empty rectangles,
+overflow-sized coordinates, CJK and emoji clipping, local Unicode maps, tab stops, elision,
+effects and partial row clearing. The warm text and effects regression runs through a region
+and remains at zero allocations. Formatting, workspace tests, clippy with warnings denied, card
+validation and frame checks at 100 by 30 and 54 by 30 pass.
 
-Regression coverage includes non-zero origins, every edge, out-of-frame
-and empty rectangles, overflow-sized coordinates, CJK and emoji clipping,
-local Unicode maps, tab stops, elision, effects and partial row clearing.
-The warm text and effects regression runs through a region and remains at
-zero allocations. Formatting, workspace tests, clippy with warnings denied,
-card validation and frame checks at 100 by 30 and 54 by 30 pass.
+Fermi estimate: clipping adds a few bounds checks per text call, with no new branch per written
+cell. At roughly 30 visible rows this should cost well below a millisecond; no speed gain is
+predicted for an unused API.
 
-Fermi estimate: clipping adds a few bounds checks per text call, with no
-new branch per written cell. At roughly 30 visible rows this should cost
-well below a millisecond; no speed gain is predicted for an unused API.
+README and a generated source-heavy Org fixture with twenty blocks matched at 100 and 54
+columns. Instruction ratios were 1.00127 and 0.99988, within control layout variation. Warm
+source-scroll p50 and p95 matched the control/null band, with no candidate warm frame over 8
+ms.
 
-Release comparison, 2026-09-30: control =a194e60a5376= (clean), candidate
-=520f52f22782-dirty-fa0b2f9b=, both rustc 1.93.1 and the release profile.
-Both were retained with =scripts/retain-bin.sh --tests=; candidate used
-=--tree=. Its dirty manifest lists the canvas and task/doc changes plus
-foreign =c-test.org= and the C253 card, screenshot and lane link; no foreign
-production source changes. Receipts keep the full manifest and SHA256s.
-
-Receipt =~/.cache/org-view/ab/20260930T171850-c248-regions/receipt.json=:
-six rotating interleaved rounds with an A/A null on core 18, ASLR off,
-all counters fully enabled. Corpus digest =de89cafe5e4b96c3= covers the
-README and generated source-heavy Org file with 20 blocks, each at 100
-and 54 columns. Output parity passes. Instruction ratios are 1.00127
-for the README and 0.99988 for the synthetic file, within the control's
-layout spread; this is a wash. Warm source scroll p50 and p95 match the
-control/null band, with zero candidate warm frames over 8 ms.
-
-Supplemental redraw receipt =~/.cache/org-view/c248/warm-doc.json= runs
-=warm_document_redraw_does_not_allocate= on both retained test executables,
-including both widths. After a discarded warm-up, six rotating rounds on
-core 18 count instructions, cycles, branches, branch misses and faults,
-with ASLR off. Candidate median instructions ratio 0.99947, range
-0.99867 to 1.00173; null median 0.99999, range 0.99783 to 1.00239.
-No instruction regression is resolved outside the null band. Replay with
-=python3 ~/.cache/org-view/c248/warm_compare.py CONTROL_TESTS CANDIDATE_TESTS=.
-The frame-check receipt is =~/.cache/org-view/c248/frame-check.log=; every
-Org, Markdown and Rust scenario reports zero findings at both widths.
+After a discarded warm-up, six rotating rounds on core 18 count instructions, cycles, branches,
+branch misses and faults, with ASLR off. Candidate median instructions ratio 0.99947, range
+0.99867 to 1.00173; null median 0.99999, range 0.99783 to 1.00239. No instruction regression is
+resolved outside the null band.

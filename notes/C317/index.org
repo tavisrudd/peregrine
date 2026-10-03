@@ -77,13 +77,10 @@ requirements. Run required code/document/card checks before committing.
   Effort: medium
 :END:
 
-The second implementation stream uses branch =c317-property-face= in
-=~/.cache/org-view/worktrees/c317-property-face=, based on committed main
-=dc22238=. Its first gate is a current-main reproduction and classification.
-The writer owns shared renderer property formatting and its existing tests,
-renderer context and this card. It must leave =src/tui/=, mode loading,
-identity/navigation transfers, common architecture documents and lane files
-to the [[file:../C306/index.org][ownership stream]] and coordinator. Ask the
+Its first gate is a current-main reproduction and classification. The writer owns shared
+renderer property formatting and its existing tests, renderer context and this card. It must
+leave =src/tui/=, mode loading, identity/navigation transfers, common architecture documents
+and lane files to the [[file:../C306/index.org][ownership stream]] and coordinator. Ask the
 coordinator to adjudicate any needed shared-file change before editing it.
 
 Reuse the clean retained =0f49a1162688= release and test binaries as the
@@ -106,35 +103,18 @@ one bounded opener scan replaces the existing logbook opener scan. The
 Fermi estimate is one extra short name comparison per generic drawer, with
 no predicted material speed change.
 
-The corrected regression fails against the original classification on the
-empty key at source line three, then passes with the fix. Initial test-only
-failures used zero-based source-line assumptions and compared face IDs that
-can share resolved colors; those logs remain in the evidence cache and do
-not establish a runtime failure. Assertions now decode named face selections
-into resolved character styles and check ANSI-stripped rows, one-based
-source maps, the adjacent link's exact target/label, date and trailing value
-styles at 100 and 54 columns. A generic =:NOTES:= drawer remains unstyled.
-The coordinator independently reviewed the production boundary, focused
-regressions and context update. Rust 1.93.1 =cargo fmt --check=, guarded
-workspace tests and clippy with warnings denied pass; logs are in
-=~/.cache/org-view/c317-property-face/workspace-final.log= and
-=clippy-final.log=. The corrected original-code failure is retained in
-=baseline-corrected-regression.log=; candidate regression and full-suite
-results establish the fix. Card and whitespace checks pass.
+The corrected regression failed on the original empty key at source line three and passed with
+the fix. It checks resolved character styles, ANSI-stripped content, one-based source maps,
+link target/label, date and value-tail styles at 100 and 54 columns. A generic =:NOTES:= drawer
+remains unstyled, and mixed-case property openers retain supported behavior. Independent source
+review, formatting, workspace tests and warnings-denied Clippy passed with Rust 1.93.1.
 
-One bounded comparison uses =scripts/bench_ab.py= on a 20,290-byte fixture
-with one hundred property drawers and inactive timestamps in their bodies.
-The regression proves inactive-timestamp fallback, so the comparison enters
-the reference parser/classifier. Decorated print keeps drawers hidden; these
-counts do not measure shown-drawer throughput. Six interleaved rounds with
-six input-path layouts, an A/A null, widths 100 and 54, CPU 18 and ASLR off
-compare the clean retained =0f49a1162688= release with the retained
-=dc22238fd36f-dirty-a5505763= candidate, both Rust 1.93.1 release. Baseline
-=dc22238= has identical Rust/Cargo/build inputs to the control. Candidate
-retention contains only this card, renderer context and renderer source.
-The command and fixture hashes are recorded in
-=~/.cache/org-view/c317-property-face/comparison-command.json=; the receipt
-is =comparison/receipt.json= beneath that directory.
+One bounded comparison uses =scripts/bench_ab.py= on a 20,290-byte fixture with one hundred
+property drawers and inactive timestamps in their bodies. The regression proves
+inactive-timestamp fallback, so the comparison enters the reference parser/classifier.
+Decorated print keeps drawers hidden; these counts do not measure shown-drawer throughput.
+Baseline =dc22238= has identical Rust/Cargo/build inputs to the control. Candidate retention
+contains only this card, renderer context and renderer source.
 
 Output parity passes at both widths, with actual SGR and counters enabled
 100 percent. Per-round, two-point instruction ratio medians are 1.00101 at
@@ -146,24 +126,10 @@ empty-property display, without a speed-gain or profiled attribution claim.
 Cycle ranges are wider and do not decide acceptance. No source/picker sweep
 or repeated comparison was run.
 
-The retained candidate opens a real private terminal, toggles drawers and
-renders the fixture at 100×30 and 54×30. Decoded terminal cells confirm empty
-and nonempty keys, ordinary values, link and date colors. Both original
-screenshots were individually opened by the author and coordinator before
-integration. The terminal receipt and text/styles are in
-=~/.cache/org-view/c317-property-face/ui-results/=. The private server and
-viewer are stopped. Screenshot copies remain in the cache after the exact
-owned scratch directory is cleaned. No TUI workaround, metadata parser
-redesign or new allocation loop is part of this fix.
+Real-terminal checks showed drawers at 100×30 and 54×30. Decoded cells and individually opened
+screenshots confirmed empty and nonempty keys, ordinary values, links and dates. No TUI
+workaround, metadata-parser redesign or allocation loop is part of the fix.
 
-Integrated source =8f7f4f1= is deployed from committed main =f8c4f952=.
-=make deploy= exits successfully; the installed profile names that exact Git
-revision and resolves =ov= to
-=/nix/store/drq90syn5m2jk8pgddr2axch58qvz04c-org-view-0.1.0/bin/org-view=.
-The executable SHA-256 is
-=8fd5d6228593b8e5842aade2da7a635ca45ea21dcc67c027c069f337d81d0305=.
-Deployment log, profile and receipt are retained under
-=~/.cache/org-view/c317-property-face/= as =deploy.log=,
-=deploy-profile.json= and =deploy-receipt.json=. The existing candidate terminal
-checks admit the source behavior; no repeat benchmark or unrelated CLI replay
-was added for deployment.
+Source =8f7f4f1= was integrated and deployed from committed main =f8c4f952=. The candidate
+terminal checks establish the changed property styling; deployment added no further benchmark
+or unrelated CLI claim.

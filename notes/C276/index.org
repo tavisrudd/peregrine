@@ -115,13 +115,9 @@ cancellation, adjacent headings, folds and resizing to 20×8 and back.
 The frame consistency sweep reports zero findings for source, Org and Markdown
 scrolling, folds, jumps, narrowing and staged input at both widths.
 
-Measurement, 2026-10-01: control =ef7d588b48b3= is clean, retained with
-=scripts/retain-bin.sh --tests=. Candidate =ef7d588b48b3-dirty-a43c9b3b= is a
-dirty working-tree retain with =--tree --tests=. Both use release and
-=rustc 1.93.1 (01f6ddf75 2026-02-11)=. The complete dirty-file list, executable
-hashes and corpus hashes are in the receipt:
-=~/.cache/org-view/ab/20261001T192951-c276-preamble/receipt.json=.
-The corpus directory digest is =7707abf1dd3a7ac6=.
+Measurement, 2026-10-01: control =ef7d588b48b3= is clean, retained with =scripts/retain-bin.sh
+--tests=. Both use release and =rustc 1.93.1 (01f6ddf75 2026-02-11)=. The corpus directory
+digest is =7707abf1dd3a7ac6=.
 
 Six interleaved rounds include A/A null and instruction counters with 100 percent
 enabled, ASLR off, CPU 18, and six path layouts. Print output and source scroll
@@ -133,13 +129,3 @@ median p95 is 14–23 microseconds, with no candidate warm frames over 8 ms or
 scroll failures. Cold page frames over budget remain comparable with control.
 
 Replay the retained comparison with [[file-rev:ef7d588:scripts/bench_ab.py][the comparison harness]]:
-
-#+begin_src sh
-# Compare the retained release binaries and their scroll test executables.
-OV_C276_BINS="$HOME/.cache/org-view/bin"
-choom -n 1000 -- scripts/bench_ab.py "$OV_C276_BINS/org-view-ef7d588b48b3" \
-  "$OV_C276_BINS/org-view-ef7d588b48b3-dirty-a43c9b3b" \
-  --control-tests "$OV_C276_BINS/org-view-tests-ef7d588b48b3" \
-  --candidate-tests "$OV_C276_BINS/org-view-tests-ef7d588b48b3-dirty-a43c9b3b" \
-  --label c276-preamble-replay
-#+end_src

@@ -36,10 +36,9 @@
 Found by the C190 agent. =--print= of the bench corpus's synthetic
 =source-heavy-400.org= sometimes gives different output from the same
 binary: in one =bench_ab.py= receipt the control and control-null arms
-differed at layout 4 at 54 columns
-(=~/.cache/org-view/ab/20260929T235339-c190=), and in a rerun the
+differed at layout 4 at 54 columns, and in a rerun the
 candidate differed once at layout 3 at 100 columns
-(=20260929T235734-c190-rerun=; document 6 in =raw-print.jsonl=).
+(document 6).
 =--print= must be deterministic: parity is how every performance review
 checks that a change leaves output alone. Suspects: a background
 highlight or render racing a deadline (a time-bounded fallback that
@@ -92,8 +91,7 @@ its 2N hash is =6ad58617687552f12e456295e061441eadbcfc9ebd5ef3462021b453794e92e4
 The rerun's different N hash is =63dfb14b072eaf3d1f234616c808063bd05b8a6eb3c78b1f00918c8453add605=.
 The rerun’s different 2N hash is =62dcde3df308a415b6d81bd178be208622231faef0fb82bbb8b26b0f955969fe=.
 The first case has equal ANSI-stripped text; block backgrounds change from
-RGB 26,29,36 to 28,28,28. Probe outputs and hash receipts are retained in
-=~/.cache/org-view/c198/theme-probe/=.
+RGB 26,29,36 to 28,28,28.
 
 [[file-rev:b570465:scripts/bench_ab.py][The comparison harness]] now creates private built-in default face and state
 files, passes that environment to print and picker children, and records both
@@ -107,16 +105,15 @@ Verification:
 - Current retained binary =2fc58a07e3e9=: 200 plain runs at each of widths 54 and
   100, plus 20 decorated runs at each width, each with one hash. These run while
   another process measures the historical binary and a thread rewrites a separate
-  live-theme fixture. Results: =~/.cache/org-view/c198/repeated/results.json=.
+  live-theme fixture.
 - Six-round interleaved historical A/A comparison, N and 2N at both widths:
-  =~/.cache/org-view/ab/20261002T083937-c198-isolated-aa/receipt.json=.
   Every arm has output parity and full counter coverage. Instruction ratios are
   1.00000; this validates harness isolation and makes no speed claim.
 - Three-round picker A/A at 100×30 and 54×30 completes every warm-up and measured
-  run: =~/.cache/org-view/ab/20261002T084103-c198-picker-isolated/receipt.json=.
+  run.
 - =python3 -m unittest scripts.bench_ab= passes. Formatting, guarded workspace
   tests and guarded Clippy pass in an isolated checkout of =2bb8f9f= with this
-  change; logs are =~/.cache/org-view/c198/isolated-*.log=. Unrelated in-progress
+  change. Unrelated in-progress
   source edits in the shared checkout fail formatting and compilation.
 
 The current harness's decorated-output flag discrepancy is recorded separately

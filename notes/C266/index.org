@@ -87,19 +87,12 @@ Private terminal checks and opened screenshots at 100 and 54 columns cover Org,
 Markdown and Rust focus changes, tree search and same-buffer panels. The frame
 checker reports no findings for scrolling, folding or jumping at either width.
 
-Comparison receipt: =~/.cache/org-view/c25/ab/20261001T112451-c266-companion-focus-text/receipt.json=.
-Control =5197e37d0c0c-dirty-41845c4c=; candidate
-=62e997609a87-dirty-f1654948=, executable SHA-256
-=d974c5b8534676d253b84549f2ad712d075b506ecb1fb42d60917df1c5a2a533=;
-test executable =4fdf4bcd8782eb46275835383003811c229ef5dbd0a139d88c47fe01139a2cf8=.
-Six interleaved rounds include A/A null, instruction counters, print parity and
-source scroll harness at both widths. Counter and output parity pass, with no
-candidate scroll failures or frames above budget.
+Six interleaved rounds include A/A null, instruction counters, print parity and source scroll
+harness at both widths. Counter and output parity pass, with no candidate scroll failures or
+frames above budget.
 
 The companion-specific retained warm document redraw test has six interleaved
-control/candidate/null instruction measurements on CPU 19. Candidate/control
-median is 1.00326; null/control is 0.999995. The extra attributes cost about
-0.33 percent in that active-tree redraw case. Receipt:
-=~/.cache/org-view/c25/c266-tree-perf.json=. This covers active tree movement
-and presentation; inactive focus toggles have the separate zero-allocation
-regression, rather than a wall-clock performance claim.
+control/candidate/null instruction measurements on CPU 19. Candidate/control median is 1.00326;
+null/control is 0.999995. The extra attributes cost about 0.33 percent in that active-tree
+redraw case. This covers active tree movement and presentation; inactive focus toggles have the
+separate zero-allocation regression, rather than a wall-clock performance claim.

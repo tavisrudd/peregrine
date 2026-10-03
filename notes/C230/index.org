@@ -99,10 +99,7 @@ Bytes of =--plain --width 100=, control 041c7cf then this change:
 | README.md                                    |  83269 | 72152 |
 | notes/C1/report--code-review-2026-09-28.org  |  89619 | 87843 |
 
-Coloured =--print= parity: =scripts/bench_ab.py= receipt
-=~/.cache/org-view/ab/20260930T124123-c230= (control 041c7cf, candidate the
-dirty tree): output hashes agree on every case and width; instruction ratios
-0.991 to 1.003 against a null of 1.000, inside the layout spread of the control.
+Coloured print output matched every case and width against revision =041c7cf=. Instruction ratios were 0.991 to 1.003 against an A/A null of 1.000, inside the control’s layout spread.
 
 Left as typed in plain rows, for the user to decide: prose still wraps at
 =--width=; body text keeps its heading-depth indent; =#+begin_center= text

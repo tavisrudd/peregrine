@@ -108,9 +108,8 @@ No channel, cache, =Arc= or long-lived buffer keeps any of it.
 :ADDED:    [2026-09-29 Tue 13:08]
 :END:
 
-Repro: a synthetic tree of 400,000 empty files under
-=~/.cache/org-view/c111-tree= (a git repository, so it is the picker
-root), a =notes.org= at its top, the binary in a private tmux server under
+The diagnostic used a synthetic Git repository with 400,000 empty files
+(the picker root), a =notes.org= at its top, the binary in a private tmux server under
 =choom=, RSS read from =/proc/PID/status=. An =LD_PRELOAD= shim started a
 thread that, on request, logged =mallinfo2()= and called =malloc_trim(0)=
 (ptrace is blocked on this host, so gdb could not attach). The script and

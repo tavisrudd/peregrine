@@ -89,14 +89,14 @@ paths) and cut it.
   =--tui=, first frame, release: 487 MB before (486 588 kB), 107 MB after
   (107 304 kB); 42 MB with no outline. =--print --tree=: 462 MB to 78 MB,
   output hash identical.
-- Receipts: =~/.cache/org-view/ab/20260930T121153-c44-print=
+- Measurements:
   (=source_outline.rs=, =README.md=, source-heavy Org: instruction ratios
   0.9999 to 1.002, null 1.0000; =source_scroll_harness= medians equal at
   100x30 and 54x30). =--print --tree= of the large file, five interleaved
   rounds pinned to one core: instructions 20.058 G control against 20.466 G
   candidate (+2.0 per cent, the piece parses), task-clock medians 1.83 s
   against 1.82 s.
-- Tests: =a_large_source_is_parsed_in_pieces_so_its_tree_stays_small=
+- Regression coverage: a large source is parsed in pieces so its tree stays small
   (peak of an 8 MB source in a child process: 495 MB whole, 86 MB in
   pieces, bound 160 MB), and two tests that the outline in pieces equals
   the whole-file outline for every repository Rust source at piece sizes

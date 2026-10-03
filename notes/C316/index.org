@@ -84,16 +84,8 @@ card]]. Historical feature records, including original note IDs and completed
 mark-preview, key-binding and rendering results, remain in this card's migration
 report. Their historical heading states do not form another live queue.
 
-Live routing, authoring rules and old feature-card contexts now use cards.
-The historical source record is retained before the old file is removed.
-Independent review confirms original note IDs, historical bodies and logbooks
-are preserved, and the retired filename has no remaining reference. The old
-source-cell work log is historical evidence under its owning card, with its
-existing renderer fixtures updated to the new location. The initial compile
-failure from those two stale fixture paths is retained at
-=~/.cache/org-view/c305-first-integration-test-initial-compile-fail.log=;
-the corrected combined workspace tests, fmt and warnings-denied clippy pass.
-Logs are =c305-first-integration-test.log= and
-=c305-first-integration-clippy.log= in the same cache directory. Card validation
-passes. Only authored AGENTS changes are staged; unrelated tool-guide and README
-drafts remain independently owned.
+Live routing and feature-card contexts now use cards. The historical source record preserves
+its IDs, bodies and logbooks; the retired filename has no remaining reference. Moving the
+source-cell report required updating two renderer fixture paths. The initial compile failure
+identified those stale paths; corrected formatting, workspace tests and warnings-denied Clippy
+passed. No feature behavior changed.

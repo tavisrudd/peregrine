@@ -7,13 +7,10 @@
 :ADDED: [2026-10-02 Fri 07:37]
 :END:
 
-Revalidated the
-[[file-rev:5e1128d:notes/C211/report--performance-and-bugs-2026-09-30.org][C211 review]]
-against source revision =aaa95a4617c3861c0852d2ebf514b4e14ce779d0=.
-The runtime source was clean; unrelated card and lane edits were present and
-were left outside this task's commit. Allocator commits change only the ID
-ledger. The freshly built debug viewer's hash and compiler are recorded in
-=/home/tavis/.cache/org-view/reconcile-c281/provenance.json=.
+Revalidated the [[file-rev:5e1128d:notes/C211/report--performance-and-bugs-2026-09-30.org][C211
+review]] against source revision =aaa95a4617c3861c0852d2ebf514b4e14ce779d0=. The runtime source
+was clean; unrelated card and lane edits were present and were left outside this task's commit.
+Allocator commits change only the ID ledger.
 
 The JSON crash was checked first. Read every original finding through =c peek=,
 then inspected its current source and related queued and completed contracts.
@@ -39,8 +36,7 @@ at 100×30 and 54×30. Both screens and screenshots were inspected. The 8,002-by
 JSON. The retained WorkerJob from [[file:notes/C261/index.org][C261]] still uses the default worker
 stack; recursive json_children remains.
 
-Source: [[file-rev:aaa95a4:src/source_outline/data.rs][json_children]]. Receipt: =r1.json;
-deep-100.txt; deep-54.txt=.
+Source: [[file-rev:aaa95a4:src/source_outline/data.rs][json_children]].
 
 Limits and overlap: No release crash depth or object-chain crash was measured. Subprocess regression
 must cover both arrays and objects.
@@ -59,7 +55,7 @@ all excluded-directory definitions and a byte-line definition. Applying **/ excl
 returned only the ordinary and byte-line files with both absolute and relative roots. Reversing only
 the current globs left nested matches for a relative root and all matches for an absolute root.
 
-Source: [[file-rev:aaa95a4:src/tui/xref.rs][search]]. Receipt: =xref.json=.
+Source: [[file-rev:aaa95a4:src/tui/xref.rs][search]].
 
 Limits and overlap: The fixture contains .gitignore, but is outside a Git repository; these runs do
 not prove ignored-file semantics. The future actual-command regression must explicitly cover ignored
@@ -78,8 +74,7 @@ Current evidence: A 73-character JSON key and TOML key both failed full-name --p
 with exit 2; the 72-character label plus ellipsis resolved with exit 0. Entry::named still receives
 compact text; named array aliases are shortened too.
 
-Source: [[file-rev:aaa95a4:src/source_outline/data.rs][compact / Entry::named]]. Receipt:
-=cli.json=.
+Source: [[file-rev:aaa95a4:src/source_outline/data.rs][compact / Entry::named]].
 
 Limits and overlap: Prefix-collision and escaped-key examples were inspected in source, not rerun.
 The empty JSON printed output after shortened-name resolution is also covered by the independent R4
@@ -97,7 +92,7 @@ Current evidence: --plain --zoom --jump 1 prints the outside comment after first
 also selects first(). Jumping to inner prints the rest of outer. --tree --zoom --jump 1 prints both
 first and second. CLI still selects the previous start and ends at the next same-or-shallower entry.
 
-Source: [[file-rev:aaa95a4:src/cli.rs][source print/tree branch]]. Receipt: =cli.json=.
+Source: [[file-rev:aaa95a4:src/cli.rs][source print/tree branch]].
 
 Limits and overlap: [[file:notes/C263/index.org][C263]] changed source companion gap selection to
 the following node; it did not touch this CLI branch. Preserve that explicit companion policy while
@@ -116,7 +111,7 @@ Current evidence: The replayed rg command emits lines.bytes for fn needle() { /*
 */ }. candidate_from_json handles path.bytes but unconditionally requires lines.text, so this valid
 path/line match is discarded.
 
-Source: [[file-rev:aaa95a4:src/tui/xref.rs][candidate_from_json]]. Receipt: =xref.json=.
+Source: [[file-rev:aaa95a4:src/tui/xref.rs][candidate_from_json]].
 
 Limits and overlap: The actual current decoder was read; no duplicate decoder was substituted. A new
 definition-panel UI run was not performed. [[file:notes/C207/index.org][C207]] binary listing policy
@@ -135,8 +130,7 @@ Current evidence: OrgLines::next still calls block_closes for every opener, whic
 until an end, heading or EOF. Repeated unclosed begin_src lines therefore inspect N(N−1)/2 later
 lines. Current isolated scanner medians at 1,000/2,000/4,000 lines were 8.280/32.919/132.972 ms.
 
-Source: [[file-rev:aaa95a4:src/org_scan.rs][OrgLines::block_closes]]. Receipt: =scaling.json;
-probe.rs; compile.json=.
+Source: [[file-rev:aaa95a4:src/org_scan.rs][OrgLines::block_closes]].
 
 Limits and overlap: These are diagnostic timings, not release frames.
 [[file:notes/C210/index.org][C210]] is completed; [[file:notes/C209/index.org][C209]] pass-removal
@@ -155,8 +149,7 @@ Current evidence: Regex range output still counts characters over two prefixes f
 allocates a capture-group Vec per match. draw_line_result computes ranges before clipping. Current
 isolated dot-regex medians over 4,000/8,000/16,000 multibyte characters were 5.389/13.134/36.476 ms.
 
-Source: [[file-rev:aaa95a4:src/tui/orderless.rs][Style::Regex search]]. Receipt: =scaling.json;
-probe.rs; compile.json=.
+Source: [[file-rev:aaa95a4:src/tui/orderless.rs][Style::Regex search]].
 
 Limits and overlap: The source establishes O(matches × line length); diagnostic timings include
 debug regex dependencies. [[file:notes/C172/index.org][C172]] owns compiled-query caching and
@@ -174,8 +167,7 @@ Current evidence: toml still calls tables.iter().rposition for every table. Inde
 paths force T(T−1)/2 comparisons. Current isolated walks at 2,000/4,000/8,000 flat tables measured
 5.889/14.218/32.554 ms, excluding tree-sitter parsing.
 
-Source: [[file-rev:aaa95a4:src/source_outline/data.rs][toml]]. Receipt: =scaling.json; probe.rs;
-compile.json=.
+Source: [[file-rev:aaa95a4:src/source_outline/data.rs][toml]].
 
 Limits and overlap: The comparison totals follow from the current loop; no instrumented runtime
 comparison counter or frame latency was collected. Completed [[file:notes/C9/index.org][C9]]
@@ -193,8 +185,7 @@ Current evidence: The current JSON data walk retains 750,000/3,000,000/12,000,00
 depths 500/1,000/2,000: exactly 3D². Declaration symbols still join ancestors, and document
 OutlineItem retains cloned ancestor segments and a joined path in its moved module.
 
-Source: [[file-rev:aaa95a4:src/tui/document_outline.rs][outline_items / OutlineItem]]. Receipt:
-=scaling.json; probe.rs; compile.json=.
+Source: [[file-rev:aaa95a4:src/tui/document_outline.rs][outline_items / OutlineItem]].
 
 Limits and overlap: These are field-length totals, not RSS. [[file:notes/C44/index.org][C44]] is
 completed. [[file:notes/C232/index.org][C232]] explicitly owns declaration/commit symbol storage in
@@ -270,13 +261,11 @@ owner starts with sparse-worker/many-block measurement before prioritizing an im
 :ADDED: [2026-10-02 Fri 07:37]
 :END:
 
-Bulk receipts are in =/home/tavis/.cache/org-view/reconcile-c281/=. The probe
-imports current scanner, matcher and data-outline modules; its small support
-Symbol gained the current preamble and label-span fields. It was rebuilt with
-rustc -O against existing debug dependency rlibs, on CPU 18 under choom.
-Scanner, regex and TOML cases use one discarded warm-up and seven calls;
-JSON field-length totals use one call. These isolated diagnostics confirm
-current mechanisms; they are not release acceptance comparisons.
+The probe imports current scanner, matcher and data-outline modules; its small support Symbol
+gained the current preamble and label-span fields. It was rebuilt with rustc -O against
+existing debug dependency rlibs, on CPU 18 under choom. Scanner, regex and TOML cases use one
+discarded warm-up and seven calls; JSON field-length totals use one call. These isolated
+diagnostics confirm current mechanisms; they are not release acceptance comparisons.
 
 The correctness fixtures are small: nested JSON is 4,000 opening brackets,
 then {}, then 4,000 closing brackets; long keys are 73 K characters. The Rust
@@ -289,29 +278,6 @@ and rg JSON events are in the receipts. Scratch fixtures and screenshots
 were removed after inspection; persistent screen captures retain the crash.
 The private tmux server ov-c281 was stopped after each case; both viewers
 aborted and no surviving viewer was left behind.
-
-#+begin_src sh
-# Rebuild through the host-wide guarded build lock.
-scripts/guarded-cargo build
-# Inspect provenance and executable correctness receipts.
-cat ~/.cache/org-view/reconcile-c281/provenance.json
-cat ~/.cache/org-view/reconcile-c281/r1.json
-cat ~/.cache/org-view/reconcile-c281/cli.json
-cat ~/.cache/org-view/reconcile-c281/xref.json
-# Recompile the probe with the command array saved in compile.json.
-choom -n 1000 -- python3 - <<'REPLAY'
-import json, pathlib, subprocess
-receipt = pathlib.Path.home() / '.cache/org-view/reconcile-c281'
-subprocess.run(json.loads((receipt / 'compile.json').read_text())['command'], check=True)
-for kind, sizes in [('scanner', [1000, 2000, 4000]),
-                    ('regex', [4000, 8000, 16000]),
-                    ('toml', [2000, 4000, 8000]),
-                    ('json', [500, 1000, 2000])]:
-    for size in sizes:
-        subprocess.run(['choom', '-n', '1000', '--', 'taskset', '-c', '18',
-                        str(receipt / 'probe'), kind, str(size), '7'], check=True)
-REPLAY
-#+end_src
 
 Ownership is complete. Eleven residual findings remain open with focused
 owners; the row-lookup finding is closed with current source and regression

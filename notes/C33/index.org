@@ -152,8 +152,8 @@ page frames at 100×30 and 54×30.
 
 Measurement: control d798a5d against candidate efafb0f plus this task's
 test and docs change (the code of all three fixes), =scripts/bench_ab.py=
-on core 11, six rounds, receipt
-=~/.cache/org-view/ab/20260929T225551-c33-warm-alloc/=. Output parity held
+on core 11, six rounds:
+Output parity held
 everywhere. The =--print= instruction ratios lie inside the control's own
 layout band on every document (these changes touch no =--print= code). In
 the =source_scroll_harness=, the candidate's frame medians are about 1 µs

@@ -112,8 +112,7 @@ a non-ASCII source row now has the same background as on ASCII rows, and
 "Terminal too small" is clipped instead of wrapping. The mtime echo fade
 differs only by capture timing.
 
-Performance: receipt
-=~/.cache/org-view/ab/20260929T095212-c46-final/receipt.json= (six
+Performance comparison (six
 rounds, A/A null equal to control). Scroll harness p50 in µs, control /
 candidate:
 

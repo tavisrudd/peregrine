@@ -83,15 +83,9 @@ regressions. Private terminal checks cover Org, Markdown and Rust at 100 and
 companion; another file's preview hides it and cancel restores it. Screenshots
 were opened. The frame checker finds no scroll, fold or jump inconsistencies.
 
-Retained comparison receipt:
-=file:/home/tavis/.cache/org-view/c25/ab/20261001T105314-c265-panel-companions/receipt.json=.
-Control is the retained C264 candidate =81420cf68890-dirty-4a1e716c= (SHA256
-=d3f955a86b84fc72b2769392700aecfb1757eacd775285b79ae41448d321a0e4=);
-candidate =d53859b41235-dirty-86a9f68b= (SHA256
-=4c2441db3fc3e601288527c75050070b6e8871809e64c4ddb57e224a7f14f26a=).
-Six interleaved rounds, six layouts and six scroll rounds include an A/A null.
-Output and scroll parity pass, counters are fully enabled, and instruction
-ratios are 1.00000 at the reported precision. No candidate frame misses occur.
+Six interleaved rounds, six layouts and six scroll rounds include an A/A null. Output and
+scroll parity pass, counters are fully enabled, and instruction ratios are 1.00000 at the
+reported precision. No candidate frame misses occur.
 
 User decision: visibility follows the point restoration model. The buffer
 remembers its last active value; windows retain independent values and their

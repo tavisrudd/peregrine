@@ -187,11 +187,10 @@ original primary issue has already landed.
 | C192 | Far mark preview load validation           | Existing wait_until versus missing repeated-load evidence                 |
 | C209 | Remaining render scans and copies          | Fused versus reference fallback ownership                                 |
 
-C218–C223 must also be self-contained: replace the pass and numbered spike steps
-with the fused Org renderer in src/render/fused.rs, the reference renderer in
-src/render.rs, the current consumer and a concrete before/after outcome. Titles
-name the operation, not an ambiguous process artifact. C59 and C237 must name
-the same interfaces explicitly; source receipts and links supplement the contract.
+C218–C223 must also be self-contained: replace the pass and numbered spike steps with the fused
+Org renderer in src/render/fused.rs, the reference renderer in src/render.rs, the current
+consumer and a concrete before/after outcome. C59 and C237 must name the same interfaces
+explicitly; source receipts and links supplement the contract.
 
 Remove obsolete completed-predecessor language only where it presents a false
 current blocker. Preserve meaningful prerequisite history in context. Replace

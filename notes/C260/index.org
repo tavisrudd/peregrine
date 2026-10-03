@@ -104,32 +104,15 @@ in Org, Markdown and Rust at 100x30 and 54x30. Screen captures and opened
 screenshots show the divider removed and contents filling the frame after a
 hide, and the tree restored after a show. The private server is stopped.
 
-Performance comparison 2026-10-01: control =e4974df00112=, candidate
-=e4974df00112-dirty-54ff3e6e=, rustc 1.93.1, release. Both arms were retained
-through the same target directory. The dirty manifest names the changed files
-and unrelated untracked cards; those unrelated files remain unstaged.
-Receipt: =~/.cache/org-view/c25/ab/20261001T091758-c260-toggle/receipt.json=.
-It records full executable and corpus hashes, foreign paths and raw rows.
-The performance corpus hash is =31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=;
-the synthetic source hash is =943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=.
-Six interleaved rounds cover all arm orders and six path layouts on CPU 19,
-with ASLR disabled and counters 100 percent enabled. Output and source-scroll
-parity pass at 100 and 54 columns. Per-copy instruction medians are 1.00011
-and 1.00004, within their controls' layout bands; the A/A null is 1.00000.
-Warm source p50 and p95 remain within the null spread, with no frames above
-8 ms. This is no measured performance gain or regression. No redraw loop or
-allocation is added.
-
-#+begin_src sh
-# Replay the retained control/candidate comparison, including the A/A null.
-OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
-  ~/.cache/org-view/c25/bin/org-view-e4974df00112 \
-  ~/.cache/org-view/c25/bin/org-view-e4974df00112-dirty-54ff3e6e \
-  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-e4974df00112 \
-  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-e4974df00112-dirty-54ff3e6e \
-  --doc tests/corpus/performance.org --synthetic-blocks 20 \
-  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c260-toggle
-#+end_src
+Both arms were retained through the same target directory. It records full executable and
+corpus hashes, foreign paths and raw rows. The performance corpus hash is
+=31daa470e4bae12f90710e19d5dedb103be181cfe1ac83f9bdc365726aa4c6c6=; the synthetic source hash
+is =943671a3b4226c93ba5577c7be31f476a9b5defab3cf077b4fe01651f4781e05=. Six interleaved rounds
+cover all arm orders and six path layouts on CPU 19, with ASLR disabled and counters 100
+percent enabled. Output and source-scroll parity pass at 100 and 54 columns. Per-copy
+instruction medians are 1.00011 and 1.00004, within their controls' layout bands; the A/A null
+is 1.00000. Warm source p50 and p95 remain within the null spread, with no frames above 8 ms.
+This is no measured performance gain or regression. No redraw loop or allocation is added.
 
 The earlier terminal and performance recording above is superseded by the
 branch validation below, following the user's focus-sensitive =t= refinement
@@ -179,30 +162,12 @@ allocation regressions remain at zero. Isearch cost follows the tree entry
 count: an uncached source row uses a temporary string per query, while
 warm drawing keeps the existing row cache. No redraw loop is added.
 
-Final retained comparison 2026-10-01: control =e23182fc83db= (clean),
-candidate =e23182fc83db-dirty-9c8e099a=, rustc 1.93.1, release, 100x30 and
-54x30. Executable hashes are
-=64292db550032e0ab2056f3cd354e560a9f138b4949ae94995a643dda196f63f=
-and =9101d2ff7f320f5466384eb0a4eb3b3436cc8834b998cc500f91814b21356d72=.
-The receipt records the full dirty file list, corpus hashes and tool recipes:
-=~/.cache/org-view/c25/ab/20261001T095429-c260-branch-focus-search/receipt.json=.
-The corpus is the same frozen performance and synthetic source fixture as
-the earlier comparison. Six interleaved rounds and six path layouts ran
-on CPU 19 with ASLR disabled and counters 100 percent enabled. Output and
-source-scroll parity pass. Instruction medians 1.00011 and 1.00004 sit
-within the control layout bands; the null remains at 1.00000. Warm source
-frame percentiles stay within about one microsecond of the control/null,
-with no warm frame above 8 ms. Cold misses occur on the control, candidate
-and null. This comparison shows no material redraw regression; it does not
-measure large-query search latency.
-
-#+begin_src sh
-# Replay the final prototype comparison, including the A/A null.
-OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
-  ~/.cache/org-view/c25/bin/org-view-e23182fc83db \
-  ~/.cache/org-view/c25/bin/org-view-e23182fc83db-dirty-9c8e099a \
-  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-e23182fc83db \
-  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-e23182fc83db-dirty-9c8e099a \
-  --doc tests/corpus/performance.org --synthetic-blocks 20 \
-  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c260-branch-focus-search
-#+end_src
+Executable hashes are =64292db550032e0ab2056f3cd354e560a9f138b4949ae94995a643dda196f63f= and
+=9101d2ff7f320f5466384eb0a4eb3b3436cc8834b998cc500f91814b21356d72=. The corpus is the same
+frozen performance and synthetic source fixture as the earlier comparison. Six interleaved
+rounds and six path layouts ran on CPU 19 with ASLR disabled and counters 100 percent enabled.
+Output and source-scroll parity pass. Instruction medians 1.00011 and 1.00004 sit within the
+control layout bands; the null remains at 1.00000. Warm source frame percentiles stay within
+about one microsecond of the control/null, with no warm frame above 8 ms. Cold misses occur on
+the control, candidate and null. This comparison shows no material redraw regression; it does
+not measure large-query search latency.

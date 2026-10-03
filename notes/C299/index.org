@@ -441,10 +441,7 @@ follow separately; [[file:../C296/index.org][mode publication]] depends on C306 
 integration were performed by this review. Existing open implementation cards
 retain their own gates and original task evidence.
 
-Validation: c lane/card checks and live open-card disposition coverage pass.
-Review/new-card file links and pinned revisions resolve. Formatting, guarded
-workspace tests and guarded all-targets clippy pass with warnings denied; logs
-are =/home/tavis/.cache/org-view/c299-publication-test.log= and
-=/home/tavis/.cache/org-view/c299-publication-clippy.log=. Runtime sources are
-unchanged, so this review claims no runtime performance improvement or newly
-verified implementation/UI behavior. Implementation cards retain those gates.
+Card validation, open-card disposition review and pinned link resolution passed. Formatting,
+workspace tests and warnings-denied Clippy passed. No runtime source changed, so this
+architectural review does not establish new runtime performance or UI behavior; implementation
+cards retain those gates.

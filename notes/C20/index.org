@@ -142,8 +142,6 @@ at one 80-column benchmark geometry, including the A/A null and source scroll
 harness at 80×30, pass output and scroll parity. Median instruction ratios range from 0.99896 to 1.00076; the A/A null is
 exactly 1.00000. Warm frame p95 values are unchanged. This is near-parity,
 not a claimed speed improvement.
-Receipt and replay data: =/home/tavis/.cache/org-view/ab/20261001T214758-c20-extraction/receipt.json=.
-
 * Future ownership split
 :PROPERTIES:
 :ID: org:01a0faee-7937-769f-a94b-65bc89eb6941
@@ -203,18 +201,9 @@ Unicode name byte ranges, ordinary modes, tree and menu cells, and zero
 allocations for warm retained label formatting. Workspace tests, formatting,
 and warning-free clippy pass. Performance evidence follows below.
 
-The syntax face comparison uses the retained extraction candidate
-=01af724075ea-dirty-6f4d5422= as control and
-=daf63f8a1df7-dirty-73759458= as candidate (SHA-256
-=8d5c73edb3bf1c7ff3a7df6fdef6fcc6902829283a3fb83d2fc2b8519d9ea973=).
-Both are release builds with rustc 1.93.1. The retained manifest and receipt
-record dirty inputs, including unrelated =c-test.org= and C253, C255 and C278
-card files and their lane links. Recipe: retain with =--tree --tests=, then
-run =bench_ab.py= with both test executables, =--widths 80= and
+The syntax-face comparison used release builds with Rust 1.93.1. The comparison used =bench_ab.py= with =--widths 80= and
 =--scroll-sizes 80x30=. Six interleaved rounds rotate corpus paths and include
 the A/A null, with counters fully enabled on CPU 18 and ASLR off.
-Receipt: =/home/tavis/.cache/org-view/ab/20261001T220104-c20-syntax-faces/receipt.json=.
-
 Output and scroll parity pass. Median per-copy instruction ratios range
 from 0.99960 to 1.00025, with an exact 1.00000 null. Warm scroll p50 rises by
 about 1 µs; warm p95 rises from 16 to 17 µs for arrows/wheel and from 22 to

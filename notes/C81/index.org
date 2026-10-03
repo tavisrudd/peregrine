@@ -59,7 +59,7 @@ Two source view link issues, from the broken-link QA pass:
 :END:
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-09-29 Tue 11:20] \\
-  A source line: target past the end now fails like Org ("line N is outside the file") for fresh, shown and buried views. The event loop clears the shown buffer echo on any key press except C-l, wheel and click (clears_buffer_echo); take_shown clears a buried buffer message. Kept: the browser prompt (answered by the next key), timed notices (own expiry), *log*. Tests: a_new_link_never_shows_an_earlier_links_message, a_source_line_past_the_end_is_outside_the_file, commands_clear_the_buffer_echo_but_motion_and_releases_keep_it. tmux 100 and 54 cols on examples/link-test Broken links. Perf: one match per input event; no bench.
+  A source line: target past the end now fails like Org ("line N is outside the file") for fresh, shown and buried views. The event loop clears the shown buffer echo on any key press except C-l, wheel and click (clears_buffer_echo); take_shown clears a buried buffer message. Kept: the browser prompt (answered by the next key), timed notices (own expiry), *log*. Regression coverage: a new link never shows an earlier links message, a source line past the end is outside the file, commands clear the buffer echo but motion and releases keep it. tmux 100 and 54 cols on examples/link-test Broken links. Perf: one match per input event; no bench.
   Agent: opus-5.5-medium
   Session-ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :END:

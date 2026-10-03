@@ -64,10 +64,8 @@ Choose and test the command line for decorated print runs. Update stale colour
 claims in the harness and measurement rules. Link the evidence to
 [[file:../C198/index.org][the theme isolation investigation]].
 
-Assignment baseline: =c37174e= on branch =c294-pretty-policy= in the registered
-worktree =~/.cache/org-view/worktrees/c294-policy=. This stream owns the comparison
-harness, measurement policy documentation and this card. The coordinator owns
-lane integration and grants serialized build and measurement slots.
+This stream owns the comparison harness, measurement policy documentation and this card. The
+coordinator owns lane integration and grants serialized build and measurement slots.
 
 The harness now selects =--print --pretty= and =CLICOLOR_FORCE=1= for decorated
 print, with plain =--print= and removal of inherited force for =--uncolored=.
@@ -75,42 +73,19 @@ The receipt records the common output policy. Raw rows record exact commands,
 output byte counts and observed SGR presence. Unsupported older binaries fail
 without retrying another policy, and picker-only receipts make no print claim.
 
-The actual-binary smoke at =~/.cache/org-view/c294-policy-smoke/smoke.json= used
-clean retained revision =c37174eafcdd=, release, =rustc 1.93.1=, binary SHA-256
-=887b62054f29abfd9ff98ad07daa96dcedba6ce5be12d3e289f2a26051b32fe6=.
-With inherited =CLICOLOR_FORCE=0= and =NO_COLOR=1=, pretty output transformed the
-Org heading and bold markup and emitted SGR. Plain output preserved the source
-heading and markup and emitted no SGR. Private default faces isolated both runs.
+With inherited =CLICOLOR_FORCE=0= and =NO_COLOR=1=, pretty output transformed the Org heading
+and bold markup and emitted SGR. Plain output preserved the source heading and markup and
+emitted no SGR. Private default faces isolated both runs.
 
-A/A receipts are =~/.cache/org-view/ab/c294-pretty-policy/receipt.json= and
-=~/.cache/org-view/ab/c294-plain-policy/receipt.json=. Both used the same retained
-binary for control, candidate and null, six interleaved rounds, six corpus path
-layouts, widths 100 and 54, CPU 18 and disabled ASLR. Every output hash agreed
-between arms and counters were fully enabled. Every pretty raw row recorded
-=--pretty= and observed SGR; every plain row omitted the flag and observed none.
-These receipts validate the corrected workload, not a runtime speed change. The
-small smoke corpus has noisy two-point cycle differences, including negative
-values, which support no cycle-cost conclusion.
+Both used the same retained binary for control, candidate and null, six interleaved rounds, six
+corpus path layouts, widths 100 and 54, CPU 18 and disabled ASLR. Every output hash agreed
+between arms and counters were fully enabled. Every pretty raw row recorded =--pretty= and
+observed SGR; every plain row omitted the flag and observed none. These receipts validate the
+corrected workload, not a runtime speed change. The small smoke corpus has noisy two-point
+cycle differences, including negative values, which support no cycle-cost conclusion.
 
-#+begin_src sh
-# Replay decorated A/A policy verification against the retained clean binary.
-choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  --doc ~/.cache/org-view/c294-policy-smoke/fixture.org --synthetic-blocks 0 \
-  --rounds 6 --layouts 6 --widths 100,54 --label c294-pretty-policy
-# Replay plain A/A policy verification with the same corpus and binary.
-choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  --doc ~/.cache/org-view/c294-policy-smoke/fixture.org --synthetic-blocks 0 \
-  --rounds 6 --layouts 6 --widths 100,54 --uncolored --label c294-plain-policy
-#+end_src
-
-Validation: the Python harness regression suite, =cargo fmt --check=,
-=scripts/guarded-cargo test --workspace= and
-=scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings= passed.
-Builds used =CARGO_BUILD_JOBS=6= and the guarded shared cache target. Logs are
-=~/.cache/org-view/c294-workspace-test.log= and =~/.cache/org-view/c294-clippy.log=.
-The independent reviewer checked the diff, actual smoke and both receipt/raw
-sets and approved the gate. Final card validation and whitespace checks passed.
+Validation: the Python harness regression suite, =cargo fmt --check=, =scripts/guarded-cargo
+test --workspace= and =scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings=
+passed. Builds used =CARGO_BUILD_JOBS=6= and the guarded shared cache target. The independent
+reviewer checked the diff, actual smoke and the corrected print policies and approved the gate. Final
+card validation and whitespace checks passed.

@@ -17,7 +17,7 @@
   Model: gpt-6.1-sol
   Effort: medium
 - Card state STARTED → WAITING [2026-09-30 Wed 16:43]
-  Note: Validation needs writable ~/.cache/org-view and Git metadata, plus private tmux socket access.
+  Note: Validation needs writable build output and Git metadata, plus private tmux socket access.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0f4a7-b6af-7023-9073-a1476e3d66db
   Model: gpt-6.1-sol
@@ -110,62 +110,23 @@ by returning to a hidden-tree buffer. Desktop, phone and search
 screenshots were opened and inspected; 12×6 source-tree drawing was also
 checked. The private server was stopped.
 
-Control retained before editing: =f9d3daa91446=, rustc 1.93.1, release with
-thin LTO, through =scripts/retain-bin.sh --tests=. The foreign untracked
-=c-test.org= was left untouched. The candidate was retained through
-=scripts/retain-bin.sh --tree --tests=; its manifest names all dirty files.
-The final cache-key and text-parity test edits change no production code.
+The comparison baseline was =f9d3daa=, built with Rust 1.93.1 and release thin LTO.
 
-The release tree and source-scroll receipt is
-=~/.cache/org-view/ab/20260930T164845-c247-tree/receipt.json=, comparing the
-control with =f9d3daa91446-dirty-17151eb0=. The replay adapter
-=~/.cache/org-view/c246-bench-tree.py= imports the repository's
-[[file-rev:f9d3daa:scripts/bench_ab.py][comparison harness]] and substitutes
-=--tree --pretty= for =--print=. Six interleaved rounds cover six input
-path lengths at both widths, with ASLR off and core 18 pinned. Counters
-are 100 percent enabled; load averages are 1.94–2.11. Every measured
-output and scroll case has parity. Document tree instruction medians are
-0.99991–1.00024 of control, inside its layout band. The source tree ratio
-is 1.02107, matching the control's own 1.02104 layout spread; this is a
-wash. Warm source-frame p95 medians are 14.5–22.5 microseconds for the
-three arms, with no warm frames over 8 ms. Cycle ratios vary with load
-and decide nothing alone.
+Six interleaved rounds cover six input path lengths at both widths, with ASLR off and core 18
+pinned. Counters are 100 percent enabled; load averages are 1.94–2.11. Every measured output
+and scroll case has parity. Document tree instruction medians are 0.99991–1.00024 of control,
+inside its layout band. The source tree ratio is 1.02107, matching the control's own 1.02104
+layout spread; this is a wash. Warm source-frame p95 medians are 14.5–22.5 microseconds for the
+three arms, with no warm frames over 8 ms. Cycle ratios vary with load and decide nothing
+alone.
 
-#+begin_src sh
-# Replay the tree-output and source draw-path comparison with retained arms.
-choom -n 1000 -- python3 ~/.cache/org-view/c246-bench-tree.py \
-  ~/.cache/org-view/bin/org-view-f9d3daa91446 \
-  ~/.cache/org-view/bin/org-view-f9d3daa91446-dirty-17151eb0 \
-  --doc README.md --doc tests/corpus/performance.org --doc src/source_outline.rs \
-  --synthetic-blocks 0 \
-  --control-tests ~/.cache/org-view/bin/org-view-tests-f9d3daa91446 \
-  --candidate-tests ~/.cache/org-view/bin/org-view-tests-f9d3daa91446-dirty-17151eb0 \
-  --scroll-file src/source_outline.rs --label c247-tree
-#+end_src
+A targeted first-tree measurement excluded startup and the initial contents render. It timed
+the =t= command through the first complete tree frame and counted row preparation and drawing.
+Frame-pacing wait contributes to latency, so this is not launch-to-first-paint time.
 
-The final retained candidate, =f9d3daa91446-dirty-d6cdda43=, has the same
-production executable SHA-256 as the measured candidate above:
-=c8b56fa189c782c2295c43e4dbf7e5aa17f1a4b9b77b77274cc392fe731259f5=.
-Its test executable includes the final cache-key and text-parity tests.
-
-First-tree-frame evidence is in
-=~/.cache/org-view/c247-first-tree/receipt.json=, with the replay driver
-=~/.cache/org-view/c247-first-tree.py=. It opens a pseudo-terminal, waits
-for the initial contents frame to settle, enables perf counters through
-an acknowledged control pipe, sends =t= and disables the counters after
-the first complete tree frame. Startup and the initial contents render
-are excluded by the counter gate. Latency includes input and frame pacing;
-user-mode instructions count the tree command, row preparation and draw.
-The driver keeps perf's diagnostics away from the terminal stream and
-compares the tree screen without its transient echo timestamp.
-
-The corpus is =source_heavy_fixture(..., 800)= from
-[[file-rev:f9d3daa:bench.py][the benchmark generator]], 4,744,586 bytes
-(4.52 MiB), SHA-256
-=ef775ec00eef5e710536f607f79ca58b8b3c4485275d7fe7a96f3615481507e5=.
-Six interleaved control/candidate/A/A rounds follow one discarded warm-up
-per arm at each width; ASLR is off, core 18 is pinned, and counters are
-100 percent enabled. Tree screen hashes agree within each width.
+Six interleaved control/candidate/A/A rounds follow one discarded warm-up per arm at each
+width; ASLR is off, core 18 is pinned, and counters are 100 percent enabled. Tree screen hashes
+agree within each width.
 
 | Size   | Control instructions | Candidate instructions | Candidate/control | Control latency | Candidate latency |
 |--------+----------------------+------------------------+-------------------+-----------------+-------------------|
@@ -177,42 +138,12 @@ instruction result supports the predicted reduction in offscreen heading
 work; the frame-pacing wait makes latency a different metric from render
 cost. It does not measure launch-to-first-paint time.
 
-#+begin_src sh
-# Replay the gated first-tree-frame measurement; the driver names retained arms.
-choom -n 1000 -- /nix/store/415daig0bsvs0c8pf7f9l861khl3q3cg-python3-3.13.15-env/bin/python3 \
-  ~/.cache/org-view/c247-first-tree.py
-#+end_src
+Complete-frame checks covered Org, Markdown and Rust at both widths. One debug-only
+staged-input sample ended with a different Org fold marker under burst versus paced input.
+Targeted release checks on both arms had no finding. Document scroll/jump coverage was partial
+because styled rows did not always match the plain reference.
 
-The complete frame sweep is recorded in
-=~/.cache/org-view/c247-frame-check.log= and
-=~/.cache/org-view/c247-frames/=. It covers Org, Markdown and Rust at both
-widths, scrolling, folds, jumps, narrowing and staged input. It found one
-debug-only staged-input final-screen difference: an Org heading's fold
-marker differed between burst and paced input. The retained release
-control and candidate both pass the targeted staged-input replay at both
-widths, recorded in =~/.cache/org-view/c247-control-stage.log= and
-=~/.cache/org-view/c247-candidate-stage.log=. Other frame checks have no
-findings. Org and Markdown scroll/jump row-continuity checks are partial
-because many styled rows do not match the plain print reference.
-
-The targeted debug staged-input retry also passes, recorded in
-=~/.cache/org-view/c247-debug-stage-retry.log=. The original mismatch is
-retained as a single timing-sensitive observation, not silently discarded.
-The final retained test executable's interleaved source draw comparison
-is in =~/.cache/org-view/ab/20260930T165959-c247-final-draw/receipt.json=:
-all source-tree output and scroll cases have parity and no arm fails.
-Warm frames remain inside 8 ms. Some cold candidate page and wheel runs
-have frames over 8 ms; these include the syntax worker sharing the pinned
-core, and the receipt retains their counts. They are not a warm draw-path
-latency improvement claim.
-
-#+begin_src sh
-# Replay the final test-executable comparison, including source scroll frames.
-choom -n 1000 -- python3 ~/.cache/org-view/c246-bench-tree.py \
-  ~/.cache/org-view/bin/org-view-f9d3daa91446 \
-  ~/.cache/org-view/bin/org-view-f9d3daa91446-dirty-d6cdda43 \
-  --doc src/source_outline.rs --synthetic-blocks 0 \
-  --control-tests ~/.cache/org-view/bin/org-view-tests-f9d3daa91446 \
-  --candidate-tests ~/.cache/org-view/bin/org-view-tests-f9d3daa91446-dirty-d6cdda43 \
-  --scroll-file src/source_outline.rs --label c247-final-draw
-#+end_src
+A later targeted debug sample passed without explaining the original timing-sensitive mismatch.
+The final source-draw comparison had matching output and no failed runs. Warm frames stayed
+below 8 ms, but some cold candidate page and wheel frames exceeded it while sharing a core with
+syntax work. This is not proof of improved cold-frame latency.

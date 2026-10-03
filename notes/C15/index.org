@@ -79,42 +79,10 @@ worktree, copies it to a cache outside the repository, hashes it, and appends
 revision, dirty flag, rustc version and profile to a manifest. Controls are
 retained executables, never rebuilds.
 
-=scripts/retain-bin.sh= builds =org-view= at a revision (default =HEAD=) in a
-detached worktree under =~/.cache/org-view/worktrees/=, with the shared target
-directory =~/.cache/org-view/target=, then copies it to
-=~/.cache/org-view/bin/org-view-<rev>= and appends a row to
-=~/.cache/org-view/bin/MANIFEST.tsv= (time, name, revision, dirty flag with the
-foreign files, =rustc -V=, profile, sha256, recipe). =--tree= retains the
-working tree as it stands, marked dirty with its foreign files and a diff hash
-in the name; =--tests= also retains the test executable, so the ignored
-=source_scroll_harness= runs from the control. A name already retained is not
-rebuilt unless =--force= is given. Cargo runs under =choom -n 1000= with
-=CARGO_BUILD_JOBS= defaulting to 6.
-
-End-to-end run at =HEAD= (build lines elided):
-
-#+begin_example
-$ scripts/retain-bin.sh --tests
-   Compiling org-view v0.1.0 (/home/tavis/.cache/org-view/worktrees/retain-41726091ac88)
-    Finished `release` profile [optimized] target(s) in 36.93s
-    Finished `release` profile [optimized] target(s) in 11.09s
-retained: /home/tavis/.cache/org-view/bin/org-view-41726091ac88
-  rev=41726091ac88 clean profile=release sha256=9ac42e3d38dbb658c06aa53f112d97b80c4dc5645b1f4cf59add0afe101225fa
-  rustc 1.93.1 (01f6ddf75 2026-02-11)
-retained: /home/tavis/.cache/org-view/bin/org-view-tests-41726091ac88
-  rev=41726091ac88 clean profile=release sha256=1f9b9d7dacd031a4a06c29da5b5a6085186cd5372ceb3edd554198c27ab0f085
-  rustc 1.93.1 (01f6ddf75 2026-02-11)
-$ scripts/retain-bin.sh --tests
-already retained: /home/tavis/.cache/org-view/bin/org-view-41726091ac88
-already retained: /home/tavis/.cache/org-view/bin/org-view-tests-41726091ac88
-$ cut -f2-6 ~/.cache/org-view/bin/MANIFEST.tsv
-name                         rev           dirty  rustc                                profile
-org-view-41726091ac88        41726091ac88  clean  rustc 1.93.1 (01f6ddf75 2026-02-11)  release
-org-view-tests-41726091ac88  41726091ac88  clean  rustc 1.93.1 (01f6ddf75 2026-02-11)  release
-#+end_example
-
-The detached worktree is removed after the copy (=git worktree list= no longer
-shows it).
+=scripts/retain-bin.sh= builds a specified Git revision in a detached worktree.
+The =--tests= option also builds its test executable; =--tree= instead captures
+the working tree. The script uses the guarded build path and removes its
+detached worktree afterward.
 
 * DONE Interleaved comparison harness
 :PROPERTIES:
@@ -155,8 +123,7 @@ from =retain-bin.sh --tests=) it also rotates the ignored
 =source_scroll_harness= in sweep mode at 100×30 and 54×30 and reports p50, p95
 and frames over 8 ms, checking that every arm visits the same lines and, for
 warm cases, emits the same bytes. Documents are keyed by index and source
-path. Receipts, raw rows and the corpus copies live in one directory per
-receipt under =~/.cache/org-view/ab/=.
+path.
 
 Supporting changes: the scroll harness gained =OV_SCROLL_BUDGET=report=,
 which counts frames over budget (=over_8ms==) instead of failing, so a
@@ -177,50 +144,8 @@ worker preempts the UI thread: cold sweeps show one to three frames over
 End-to-end A/A run, the retained control of commit =7418d42= (the commit
 that added the harness) against itself, with the harness as revised after
 review (rotating arm order, warm-ups, index keys, failing on missing arms).
-It supersedes the first A/A run, receipt
-=~/.cache/org-view/ab/20260928T230512-aa-7418d42/=.
+It supersedes the first A/A run.
 
-#+begin_example
-$ scripts/retain-bin.sh --tests
-$ B=~/.cache/org-view/bin/org-view-7418d42e9e27 T=~/.cache/org-view/bin/org-view-tests-7418d42e9e27
-$ choom -n 1000 -- scripts/bench_ab.py $B $B --control-tests $T --candidate-tests $T --label aa2-7418d42
-receipt: /home/tavis/.cache/org-view/ab/20260928T232527-aa2-7418d42/receipt.json
-control:   7418d42e9e27 clean sha256=9ac42e3d38dbb658
-candidate: 7418d42e9e27 clean sha256=9ac42e3d38dbb658
-rustc: rustc 1.93.1 (01f6ddf75 2026-02-11) / rustc 1.93.1 (01f6ddf75 2026-02-11)
-cpu=18 rounds=6 perf_event_paranoid=2 aslr=off enabled_min=100.0% load1 per round=9.26 9.14 14.39 11.40 10.06 12.97
-per-copy (2N - N) ratios, median [min, max] over rounds:
-document@width                                       parity instr cand/ctl                 instr null                     cycles cand/ctl                Minstr/copy
-0:README.md@100                                      ok     1.00147 [0.99639, 1.00349]     1.00323 [0.99981, 1.00361]     1.02691 [0.98344, 2.35095]            8.98
-0:README.md@54                                       ok     0.99809 [0.99563, 1.00410]     1.00014 [0.99634, 1.00352]     1.01310 [0.77100, 1.11542]            8.90
-1:AGENTS.md@100                                      ok     1.00034 [0.99877, 1.00191]     0.99902 [0.99794, 0.99967]     0.98698 [0.32809, 1.00727]           16.83
-1:AGENTS.md@54                                       ok     1.00005 [0.99869, 1.00061]     1.00004 [0.99798, 1.00174]     0.99657 [0.84626, 1.01957]           16.98
-2:performance.org@100                                ok     0.99975 [0.99947, 1.00103]     0.99973 [0.99945, 1.00016]     0.99538 [0.75770, 1.05424]            8.36
-2:performance.org@54                                 ok     0.99989 [0.99973, 1.00027]     0.99994 [0.99953, 1.00048]     0.98447 [0.90782, 1.01419]           10.78
-3:report--code-review-2026-09-28.org@100             ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     0.99831 [0.89668, 1.01538]          122.18
-3:report--code-review-2026-09-28.org@54              ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     1.00032 [0.98943, 1.71215]          128.96
-4:window-and-position-plan-2026-09-28.org@100        ok     0.99994 [0.99978, 1.00008]     0.99992 [0.99983, 1.00015]     0.99747 [0.97688, 1.14209]           30.88
-4:window-and-position-plan-2026-09-28.org@54         ok     1.00001 [0.99992, 1.00003]     1.00000 [0.99981, 1.00010]     0.98486 [0.51973, 0.99539]           35.25
-5:adr-0001-render-system.org@100                     ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     1.01226 [0.99211, 1.56368]            8.83
-5:adr-0001-render-system.org@54                      ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     0.99898 [0.96538, 1.05944]           10.09
-6:source-heavy-400.org@100                           ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     1.01501 [0.80385, 1.53129]        12098.18
-6:source-heavy-400.org@54                            ok     1.00000 [1.00000, 1.00000]     1.00000 [1.00000, 1.00000]     0.96764 [0.87677, 1.00852]        12329.62
-source_scroll_harness frame_us medians over rounds, control / candidate / null:
-100x30 arrow cold        p50 16 / 16 / 16  p95 18 / 18 / 18  over_8ms 2 / 2.5 / 3.5  parity ok
-100x30 arrow warm        p50 34 / 34 / 34  p95 42 / 42 / 42  over_8ms 0 / 0 / 0  parity ok
-100x30 page cold         p50 15 / 15 / 15  p95 18.5 / 18.5 / 18.5  over_8ms 0.5 / 0.5 / 1.5  parity ok
-100x30 page warm         p50 35 / 34.5 / 34.5  p95 42 / 42 / 42  over_8ms 0 / 0 / 0  parity ok
-100x30 wheel cold        p50 17 / 17 / 17  p95 19 / 19 / 19  over_8ms 3 / 3 / 3  parity ok
-100x30 wheel warm        p50 35 / 35 / 35  p95 43 / 43 / 43  over_8ms 0 / 0 / 0  parity ok
-100x30 failures: {'control': 0, 'candidate': 0, 'control-null': 0}
-54x30 arrow cold         p50 15 / 15 / 15  p95 16 / 16 / 16  over_8ms 3 / 3 / 3  parity ok
-54x30 arrow warm         p50 29.5 / 28.5 / 28  p95 33 / 32.5 / 31.5  over_8ms 0 / 0 / 0  parity ok
-54x30 page cold          p50 14.5 / 14 / 14  p95 16.5 / 16 / 16  over_8ms 1 / 1 / 2  parity ok
-54x30 page warm          p50 31.5 / 31.5 / 30.5  p95 36.5 / 37 / 36  over_8ms 0 / 0 / 0  parity ok
-54x30 wheel cold         p50 15 / 15 / 15  p95 16.5 / 16.5 / 16  over_8ms 2 / 2 / 2.5  parity ok
-54x30 wheel warm         p50 29 / 28 / 28  p95 32.5 / 32 / 31  over_8ms 0 / 0 / 0  parity ok
-54x30 failures: {'control': 0, 'candidate': 0, 'control-null': 0}
-#+end_example
 
 The script exited 0: output parity held on every document and scroll case,
 and no scroll run failed. Every candidate and null instruction ratio sits
@@ -275,13 +200,6 @@ dominates both views, followed by =paint_background_line=, the modeline
 helpers, =breadcrumb_layout= and, in the source view,
 =SourceView::request_visible= and =header_breadcrumb_segments=.
 
-#+begin_example
-$ cargo test alloc
-test alloc_count::counts_only_the_current_thread ... ok
-test tui::alloc_regression::warm_presenter_repaint_does_not_allocate ... ok
-test tui::alloc_regression::warm_document_redraw_allocation_ceiling ... ok
-test tui::alloc_regression::warm_source_scroll_allocation_ceiling ... ok
-#+end_example
 
 * DONE Method rules in performance.org
 :PROPERTIES:

@@ -89,7 +89,7 @@ Notes in [[file-rev:e233c0e:docs/context/render.org][docs/context/render.org]].
   on the scan's hits): the question C224 asks is settled here.
 - Relayout, =relayout_harness=, control 77fe6ae against 9f0c999, six
   interleaved rounds, exact A/A nulls
-  (=~/.cache/org-view/ab/20260930T153042-c217-relayout/=):
+
 
 | Document            | Width | Control, M instr | Candidate, M instr | Instructions | Cycles |
 |---------------------+-------+------------------+--------------------+--------------+--------|
@@ -101,7 +101,7 @@ Notes in [[file-rev:e233c0e:docs/context/render.org][docs/context/render.org]].
 
   Against the spike's control (before C216, 3,513.7 M on the synthetic
   file at 100) the relayout is 0.254 of the instructions.
-- =--print= (bench_ab, =~/.cache/org-view/ab/20260930T154144-c217-print/=):
+- =--print= (bench_ab):
   output identical; 1.0002 to 1.0044 of the control's instructions, the
   source-heavy file highest; e233c0e skips cells without links, which
   brings that file to 1.0009.

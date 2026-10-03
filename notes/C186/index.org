@@ -81,7 +81,7 @@ When the landing heading lies above the preview's window (as in the repro),
 point to it in the old layout until the background render lands: point
 moves once, but the old layout shows for one frame.
 
-Receipt: =~/.cache/org-view/ab/20260929T224522-c186/receipt.json=, control
+Comparison: control
 3f1b410 against the candidate tree: output parity on every document,
 instruction ratios within the layout spread (medians 0.995 to 1.004, null
 1.000), scroll harness medians unchanged at 100x30 and 54x30.

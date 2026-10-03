@@ -72,12 +72,9 @@ path. Account for wide and combining characters, tabs, narrow widths and
 source-to-display mappings. Verify the continuation marker at desktop and
 phone widths, including resizing and search on a wrapped source line.
 
-The initial cost model is one linear scan of literal text when width changes,
-with cached row slices thereafter. A warm frame adds one projected-row lookup
-and one marker write per continued row; it should allocate nothing. Syntax
-rows remain cached independently of width. The retained control is
-=~/.cache/org-view/bin/org-view-34f1c9f7a31a= (release, rustc 1.93.1),
-built with =scripts/retain-bin.sh --tests= before source edits.
+The initial cost model is one linear scan of literal text when width changes, with cached row
+slices thereafter. A warm frame adds one projected-row lookup and one marker write per
+continued row; it should allocate nothing. Syntax rows remain cached independently of width.
 
 The mode capability supplies wrapping to the shared literal-row projector.
 Source marks retain character columns, and movement, search, click targets
@@ -93,30 +90,18 @@ continuation markers. A 2x6 terminal remained usable. The surrounding Rust,
 Org and Markdown frame checks reported no findings. Formatting, workspace
 tests, clippy with warnings denied, and the card check passed.
 
-The final retained release candidate is
-=org-view-34f1c9f7a31a-dirty-5cf65776=, with its matching retained test binary.
-Its binary SHA-256 is
-=441895f5dd616695ecdc64bcf871d5d8035bedb9071026f97e6c3413ac6ec741=.
-Both builds use rustc 1.93.1. The manifest records the source changes and
-pre-existing untracked C253, C255 and c-test files; those files were preserved.
+Both builds use rustc 1.93.1.
 
-Final receipts are
-[[file:/home/tavis/.cache/org-view/ab/20261001T170122-c274-final-rust/receipt.json][Rust and CLI comparison]] and
-[[file:/home/tavis/.cache/org-view/ab/20261001T170440-c274-final-literal/receipt.json][wrapped literal comparison]].
-Both use CPU 18, six interleaved rounds with six layout rotations, an A/A
-null and instruction counts. CLI hashes match for the ADR, synthetic source
-blocks and long text; median instruction ratios are 0.99992–1.00003 with
-null ratios of 1.00000. Rust warm frame medians remain 13–20 microseconds.
-The long literal fixture adds roughly 4–8 microseconds per frame, with no
-frames over 8 ms. Arrow and wheel source-range parity differs as intended
-because movement now advances display rows; paging parity matches. No
-performance improvement is claimed.
+Both use CPU 18, six interleaved rounds with six layout rotations, an A/A null and instruction
+counts. CLI hashes match for the ADR, synthetic source blocks and long text; median instruction
+ratios are 0.99992–1.00003 with null ratios of 1.00000. Rust warm frame medians remain 13–20
+microseconds. The long literal fixture adds roughly 4–8 microseconds per frame, with no frames
+over 8 ms. Arrow and wheel source-range parity differs as intended because movement now
+advances display rows; paging parity matches. No performance improvement is claimed.
 
-The long fixture repeats =0123456789 abcdefghij = ten times per line, for
-400 lines. Its SHA-256 is
-=3999a63745948840576cdad36e730ead488e582282b429ff7f9befc20686cb29=.
-The receipts retain corpus paths, hashes and full replay arguments. Reproduce
-with the retained control and candidate and their test binaries, using
-=scripts/bench_ab.py --rounds 6 --scroll-rounds 6=: the Rust receipt adds the
-ADR, long text and =--synthetic-blocks 20=; the literal receipt uses long text
-for =--doc= and =--scroll-file=, =--synthetic-blocks 0= and =--allow-diff=.
+The long fixture repeats =0123456789 abcdefghij = ten times per line, for 400 lines. The
+receipts retain corpus paths, hashes and full replay arguments. Reproduce with the retained
+control and candidate and their test binaries, using =scripts/bench_ab.py --rounds 6
+--scroll-rounds 6=: the Rust receipt adds the ADR, long text and =--synthetic-blocks 20=; the
+literal receipt uses long text for =--doc= and =--scroll-file=, =--synthetic-blocks 0= and
+=--allow-diff=.

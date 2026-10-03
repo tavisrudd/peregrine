@@ -33,6 +33,13 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
+- State: paused while the documentation cleanup is completed.
+- Delivered on main: registered buffer identities, shared immutable resources
+  and canonical fold state, with window projections kept separate.
+- Remaining: the broader ownership changes on branch =c306-owners= need final
+  runtime review and performance acceptance before integration. Mode publication
+  remains the separate [[file:../C296/index.org][mode-preparation task]].
+
 Current route: canonical document folds and window-local projection state after
 integrated =7c982f8= identity transfers and =f42b84b= immutable resource sharing.
 The shared-fold implementation is a partial boundary: actual registered-provider
@@ -75,10 +82,10 @@ worker behavior, startup ordering, retention limits, reusable previews and exit
 on killing the final buffer remain required. Frame-layout and mouse-target values
 identify screen geometry; they do not identify a buffer.
 
-Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
+Use committed revision =0f49a1162688= with Rust 1.93.1 as the
 pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
 from ownership costs; the final comparison must freeze inputs that avoid those
-new syntax cases. Reuse the control instead of rebuilding it. Run meaningful
+new syntax cases. Reuse the control during an active comparison. Run meaningful
 actual lifecycle tests, full code checks and independent review per coherent
 batch. Measure major or performance-risky steps and at least hourly during
 continuous multi-refactor work; additional runs within a step require a concrete
@@ -149,24 +156,9 @@ Write a field-by-field current-to-target ledger and transfer invariants from
 C299 evidence. Introduce generational handles/store without losing current path
 lookup/history semantics; stale close/reopen handles never alias new buffers.
 
-Assignment: sole writer on =c306-owners= in the registered worktree
-=/home/tavis/.cache/org-view/worktrees/c306-owners=, initially =5e29d10=,
-ordinarily fast-forwarded to primary =32e5b04= before combined checks and
-=6994788= for the fixture-isolation documentation. Owned
-source is buffer_store and its worker tests, navigation, preview, async_open,
-PickerOrigin and minimum TUI/source test/caller adapters. Routed navigation,
-background, drawing/source contexts and C299 migration status accompany them.
-No renderer or mode-loading rules change in this batch.
-
-The pre-edit baseline is the clean retained =org-view-0f49a1162688= and
-=org-view-tests-0f49a1162688=, Rust 1.93.1, release SHA256
-=d09a164e5be621047abfd066034abcb912c85b2330773945a41aa2f9b114980a= and test SHA256
-=d4eaa38e9140c015f4e50d4424f6e34e84f038a9a2134904c45333a054eba009=.
-The retain log is =~/.cache/org-view/c305-remaining-candidate-retain.log=.
-Its runtime equals the initial assigned tree; the later main merge additionally
-contains the separately reviewed C317 empty-property renderer correction.
-One final affected-path comparison covers the coherent C306 batches; no
-intermediate benchmark, terminal sweep or deployment is claimed.
+The ownership work is assigned to branch =c306-owners=. Its committed release
+baseline is =0f49a1162688=, built with Rust 1.93.1. One final comparison will
+cover the coherent ownership changes; intermediate comparisons are unnecessary.
 
 | Current field/group                   | Foundation owner and transfer                                      | Later target                                         |
 |---------------------------------------+--------------------------------------------------------------------+------------------------------------------------------|
@@ -196,39 +188,17 @@ Focused actual Navigation/OpenJob tests exercise worker return phase/nonce,
 revoked late return rejection, partial rebuild identity, preview origin/display
 and canonical separation, provisional split mismatch recovery, mode admission,
 retention eviction with alternate survival and source placeholder admission.
-The targeted receipt is =~/.cache/org-view/c306-identity-targeted-final.log=;
-the initial mode test mistakenly required synchronous fundamental preparation
-and was corrected to complete the existing pending visit route. Initial compile
-caller-adaptation errors are preserved in =c306-first-compile.log=; the clean
-compile is =c306-third-compile.log=. Supplementary real WorkerJob transport tests
-cover delivery/disposal independently; they do not substitute for real OpenJob
-and navigation coverage. The final isolated workspace check passes in
-=~/.cache/org-view/c306-foundation-final-test.log=. It includes the actual
-borrowed OpenJob disposal route and shown-document result rejection after a
-same-resource mode replacement. The shown result carries a copied display
-identity; it does not acquire another physical provider lease. Independent
-source and lifecycle review admits this partial foundation. Pinned Rust 1.93.1
-formatting and all-target workspace clippy pass with zero warnings; the lint
-receipt is =~/.cache/org-view/c306-foundation-final-clippy.log=. Card validation
-passes in =c306-foundation-final-card-check.log=. These checks admit the
-foundation code; the final affected-path runtime comparison remains deferred
-until the remaining ownership batches are complete.
+Supplementary WorkerJob transport tests cover delivery and disposal; real
+OpenJob and navigation tests cover provider ownership. The shown result carries
+a copied display identity without another physical provider lease. Isolated
+workspace tests, pinned formatting and warning-free Clippy pass. Independent
+review admits this partial foundation; the final runtime comparison remains
+pending until the ownership changes are complete.
 
-The initial combined workspace run passed the behavioral tests but failed the
-source-routing guard: its embedded SOURCES inventory identified the parallel
-renderer checkout instead of this worktree. The original log is
-=~/.cache/org-view/c306-foundation-workspace-test.log=; captured build output and
-post-run artifact identity limits are preserved in
-=~/.cache/org-view/c306-first-workspace-artifact/manifest.json=.
-Final checks use an isolated cache target; this is a build-input provenance
-finding, not a provider runtime repair. [[file:../C323/index.org][Fixture isolation]]
-tracks the shared-target failure. The captured executable was copied after the
-run, so it is not asserted to be an exact archive of the failing executable.
-Intermediate isolated attempts exposed a test-only source-guard wrapper/import
-error; those original logs remain preserved. The final lint correction boxes
-only a rejected preview join's recoverable ownership parts; successful joins
-retain their existing allocation behavior. Full buffer/window field separation
-and the final C306 runtime comparison remain pending.
+An initial shared-target build used a parallel checkout's source inventory.
+[[file:../C323/index.org][Fixture isolation]] tracks that build-provenance failure. Final checks use
+an isolated target. The lint correction boxes only a rejected preview join's
+recoverable ownership parts; successful joins keep their allocation behavior.
 
 * TODO Buffer and window state separation
 :PROPERTIES:
@@ -273,17 +243,9 @@ search and narrowing state. Source fixtures use the real resource constructor
 and separate highlight workers; they do not pretend worker-channel clones are
 independent windows.
 
-Targeted resource tests pass in
-=~/.cache/org-view/c306-state-resource-targeted-final.log=; the actual alternate
-mode/lease route passes in =c306-state-mode-targeted.log=. Intermediate compile
-and fixture API mismatches are preserved in the state check/targeted logs. Full
-combined checks pass against integrated renderer main =2860a5a=: pinned Rust
-1.93.1 fmt, workspace tests (=c306-resource-workspace-final.log=) and
-warning-free all-target clippy (=c306-resource-clippy-final.log=). Independent
-source and scoped prose review admits this group. The initial clippy log
-preserves a test-only adapter warning and a needless borrow, corrected before
-the final checks. This is a partial
-source/field boundary: same-BufferId shared folds across attached WindowIds,
+Resource and alternate-mode lease tests pass. Full checks against integrated
+renderer main =2860a5a= pass with Rust 1.93.1. Independent review admits this
+partial source/field boundary: same-BufferId shared folds across attached WindowIds,
 window-local history, frame echo/minibuffer ownership and shared syntax-service
 versus per-window demand still require actual APIs and fixtures. Existing
 C255/C256/C296/C307 gates remain separate.
@@ -314,21 +276,13 @@ command planning and viewport-change queries, not only App::key: a stale global
 open can otherwise plan a no-op that later fold-delta merging cannot recover.
 Physical lease liveness alone also cannot authorize a parked inactive major mode.
 
-Targeted receipts are =c306-window-shared-targeted-v6.log=,
-=c306-window-cow-folds-targeted-final.log= and
-=c306-canonical-mode-resource-targeted-v2.log= under =~/.cache/org-view/=. The
-canonical-mode fixture explicitly distinguishes old physical Ui membership from
-snapshot applicability. The first combined workspace attempt exposed discarded
-startup folds for genuinely added text; its failure remains in
-=c306-window-workspace-final.log=. Adoption now publishes those additions while
-respecting another window's opened fold outside a partial projection. An actual
-full-stage fixture checks that opened Beta remains painted after adoption.
-The final merged =709dd73= workspace passes in
-=c306-window-workspace-final-v3.log=, including the renderer's drawer/footnote
-allocation oracle. Pinned formatting and warning-free all-target workspace clippy pass
-(=c306-window-clippy-final.log=). Independent source/prose review admits this
-partial group; card validation passes in =c306-window-card-check.log=. The final C306 runtime gate remains
-deferred.
+The canonical-mode fixture distinguishes physical ownership from snapshot
+applicability. Adoption publishes startup folds for genuinely added text while
+preserving another window's opened fold outside the partial projection. A full
+stage fixture checks that the opened Beta heading remains painted. Workspace
+tests, pinned formatting and warning-free Clippy pass at =709dd73=, including
+the drawer and footnote allocation regression. Independent review admits this
+partial group. The final runtime gate remains pending.
 
 * TODO Lifecycle and shared-view evidence
 :PROPERTIES:
@@ -341,23 +295,12 @@ preview accept/cancel, alternate interpretation reuse, stale activation rejectio
 and disposal of both interpretations on kill/eviction. Fixtures for multiple
 windows and indirect buffers exercise identities without new UI commands.
 
-The user requested a comparison of installed main =003c7e0a= against a retained
-build from before October 2 at 18:00 America/Los_Angeles. The chosen control is
-=org-view-16dd218ad190-dirty-75a51d9b=, retained at 17:45:06 PDT; its manifest
-records the dirty orchestration-extraction snapshot. Candidate is the actual
-installed Nix executable, built with Rust 1.98.1, versus control Rust 1.93.1.
-This comparison includes toolchain and packaging differences and cannot isolate
-source-code gains. No control is rebuilt and no candidate is substituted.
-
-Question: how do decorated print work and real picker latency compare across
-the overnight changes? Reuse the standard frozen-doc/synthetic corpus, 100/54
-columns, six interleaved rounds, six layouts, A/A null and both picker sizes.
-Expected work: fused syntax avoids reference parsing, while shared immutable
-resources reduce copies; magnitude is unproved and refactoring can lose.
-Stop after one complete receipt, retaining adverse results and parity failures.
-Installed packaging has no retained test executable, so this run does not claim
-source-scroll-harness coverage. Inputs and receipt are under
-=~/.cache/org-view/ab/installed-main-vs-pre6pm-20261003/=.
+A historical package comparison tested installed main =003c7e0a= against an
+uncommitted October 2 orchestration snapshot. The candidate used Rust 1.98.1
+and the control Rust 1.93.1. Compiler and packaging differences prevent
+attribution to source changes. The comparison covered decorated printing and
+picker latency at desktop and phone widths, with interleaved rounds and an A/A
+null. It did not cover the source-scroll draw harness.
 
 The requested installed comparison completed October 3 at 08:35 PDT. Every
 print case matched; PMU coverage was 100 percent and instruction A/A nulls
@@ -369,10 +312,7 @@ percent. These are package/toolchain comparisons, not isolated source effects.
 Picker runs completed at both sizes. Aggregate p95 arrival latency was
 19.41 → 19.72 ms at 100 columns and 19.02 → 21.34 ms at 54 columns. Paired
 phone p95 median ratio was 1.084 against null 1.071; ranges overlapped. Phone
-final-preview median was 53.01 → 55.39 ms. Retain the adverse instruction and
-phone-tail results; there is no blanket performance pass or claimed speedup.
-The immutable receipt SHA256 is
-=82e6706028e6bbf13b8d1181dbfd657606eaaf169dd17c0989d6f6b50f5c58bb=.
-=command.json= records exact binary hashes, compiler identities and frozen
-inputs; =comparison/summary.txt= and =comparison/receipt.json= preserve raw
-rounds under the directory above. No repeat was run.
+final-preview median was 53.01 → 55.39 ms. The adverse instruction and
+phone-tail results mean there is no blanket performance pass or claimed speedup.
+The uncommitted historical control prevents a source comparison reproducible
+from Git; future acceptance must use committed endpoints.

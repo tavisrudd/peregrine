@@ -33,17 +33,24 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
+- Delivered: calendar/planning timestamps, braced scripts, center text/tables,
+  metadata and literal lines, item/block folds, raw and inline Babel objects,
+  footnotes, drawers and heading-display settings now have reference parity.
+- Paused: application work is waiting for report cleanup. The diary/CLOCK bundle
+  is committed as =b57cb1a= on =c220-fused-org= but is not yet integrated into main.
+- Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed
+  facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
+  gate remain open. Current correctness does not complete the final runtime gate.
+
 This card extends the fused renderer's Org syntax coverage. The fused renderer
 reads supported constructs directly; unsupported syntax still uses the reference
 renderer. Removing that fallback requires equivalent text, colors, styles and
 mappings from displayed cells to source positions and clickable targets.
 
-The renderer work is on branch =c220-fused-org= in
-=~/.cache/org-view/worktrees/c220-fused-org=, initially assigned at =1144774=.
-Its interfaces with modes and buffers remain unchanged. The
-[[file:../C306/index.org][ownership work]] is a separate stream. This card owns syntax scanning,
-rendering tests, renderer documentation and its own results. It does not change
-App, navigation, mode loading, buffer identities or publication. The coordinator
+The renderer work began at committed revision =1144774=. Its interfaces with modes and buffers
+remain unchanged. The [[file:../C306/index.org][ownership work]] is a separate stream. This
+card owns syntax scanning, rendering tests, renderer documentation and its own results. It does
+not change App, navigation, mode loading, buffer identities or publication. The coordinator
 owns lane files and integration.
 
 Compare each supported construct with the reference renderer, including styles
@@ -52,18 +59,11 @@ or unproved constructs on fallback until their behavior is verified. Reuse the
 shared conversion and formatting implementation. Caching facts by source
 revision remains separate work.
 
-Reuse the retained C317 candidate
-=org-view-dc22238fd36f-dirty-a5505763= as the pre-edit release control;
-its runtime source matched the pre-edit renderer baseline, not current main after
-the intervening C306 ownership/resource work. The admitted calendar/script
-endpoint uses candidate =62c09a9= and preserves that baseline distinction. Run focused correctness and
-independent review per batch and full required checks before commits. Compare
-major or performance-risky steps and at least hourly during continuous
-multi-refactor work; additional runs within a step need a concrete unresolved
-hypothesis or failure under the
-[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]]. Keep whole-card status active until every
-listed coverage requirement is actually met; a useful syntax batch alone does
-not complete this card.
+The calendar/script comparison uses source revision =62c09a9= against the pre-edit renderer
+baseline from [[file:../C317/index.org][the property-face fix]]. Intervening ownership changes
+are part of that candidate, so the comparison cannot isolate their cost. Group related syntax
+into coherent changes and keep the whole-card gate open until every required construct is
+supported.
 
 Current checked coverage includes calendar timestamps and planning, braced
 scripts through the shared converter, center text/tables, RESULTS metadata,
@@ -133,307 +133,49 @@ reference parity and source mapping regressions. Retain the planned LaTeX fragme
 the source revision, coordinating with [[file:../C219/index.org][C219]]. Keep fallback until every
 required case is supported and measured.
 
-The calendar batch covers active and inactive timestamps, Unicode day names,
-optional times, time and date ranges, repeaters and delays, complete planning
-lines. It preserves source text and uses the shared
-inline date face. The scanner grammar follows the pinned orgize timestamp,
-and planning parsers. Malformed candidates and diary forms retain fallback.
-Reference parity exercises headings, wrapped paragraphs, emphasis, code/verbatim,
-links, lists, tables and literal blocks at 100, 54 and 30 columns, colored,
-uncolored and plain. Warm rerenders include planning and check zero
-allocations. The C317 shown-property regression now forces reference fallback
-with a diary timestamp instead of a supported inactive calendar timestamp.
+Calendar timestamps and planning preserve source text while applying the shared date face.
+Coverage includes Unicode day names, optional times, ranges, repeaters and delays. Braced
+scripts reuse the reference converter, including Unicode conversion, styled unconvertible
+content and nested inline objects. Malformed or ambiguous scopes fall back before producing
+output.
 
-The calendar checkpoint's residual list is superseded by the current coverage
-summary at the front of this card. Its remaining coverage included diary
-timestamps, entities, LaTeX, and unproved script boundaries,
-clock elements, unproved center boundaries, footnotes, nested/drawer folds and shown drawers,
-and the remaining visibility/display settings. This batch does not satisfy the
-whole-card gate. The retained affected-path comparison and desktop/phone terminal checks below
-admit the calendar and braced-script bundle; the whole-card gate remains open.
+Center blocks reuse the shared text wrapping and table expansion rules. Text wraps at the
+requested fill column and centers against the frame width. Scanner scope is rebuilt for text
+after tables; incomplete or multiline objects retain fallback. RESULTS metadata, indented
+fixed-width text and terminal hard breaks use the existing shared formatting behavior.
 
-Clock elements remain unproved: the reference first masks unclosed emphasis
-markers, which can prevent a raw clock duration from being classified as a Clock.
-The exact counterexample =CLOCK:[2026-10-03] =>123:456= remains a fallback
-regression. The attempted extension caught this with oracle parity and was
-removed; clocks retain fallback rather than hiding reference-visible text.
+Item and block folds preserve marker placement, source accounting and hidden hit metadata. The
+shared list-item scanner visits disjoint hidden subtrees; contiguous sibling and nested-list
+cases cover that boundary. Raw macros, export snippets and single-line inline Babel objects
+retain their opaque text and reference precedence. Unsupported multiline or malformed forms
+fall back.
 
-The coordinator approved one test-only partition exception: the existing fallback
-log test in [[file-rev:1144774:src/tui/message_log.rs][message_log.rs]] now uses a
-diary timestamp instead of a supported calendar timestamp. Its log-once behavior
-and every production TUI path remain unchanged.
+Footnotes, shown and folded drawers, metadata visibility, COMMENT headings and heading-display
+options share the reference formatting and date/link ordering. Nested drawer folds remain on
+fallback when their context is not proved. Reference comparisons cover text, resolved character
+styles, source rows, headings, clickable targets and block extents at 100, 54 and 30 columns,
+colored and plain. Warm rerenders allocate nothing on supported fixtures.
 
-Earlier checks using the shared Cargo target directory are provisional because
-another worktree exposed generated fixture identity contamination. Final checks
-use =~/.cache/org-view/target-c220= with Rust 1.93.1 and the shared host build
-lock. Logs remain under =~/.cache/org-view/c220-calendar/=; no intermediate
-comparison or terminal replay was run for this syntax batch.
+The calendar/script endpoint at =62c09a9= used the committed
+[[file-rev:62c09a9:scripts/bench_ab.py][comparison harness]] for six interleaved rounds, six
+path layouts and an A/A null at 100 and 54 columns. All fixture outputs matched, and PMU
+enabled time was 100 percent. Calendar paired instruction-ratio medians were 0.24349 and
+0.24587; script medians were 0.26888 and 0.27718. Forced-reference medians were 1.00017 and
+1.00041. Calendar and script cycles improved in this sample, while forced-reference cycles
+worsened; these are parser/rendering measurements, not interactive latency or frame-budget
+proof. Fresh desktop and phone terminal checks confirmed date faces, converted and styled
+scripts, surrounding links, tables and reflow.
 
-Calendar batch checks pass: formatting, isolated workspace tests, Clippy with
-warnings denied, card validation and diff whitespace. Final logs are
-=~/.cache/org-view/c220-calendar/workspace-final.log= and
-=~/.cache/org-view/c220-calendar/clippy-final.log=. Reference corpus parity and
-warm allocation regressions pass on the isolated generated fixture set. The
-coordinator independently admitted the calendar source, semantic assertions and
-scoped fallback fixture changes. The combined endpoint evidence below includes
-this calendar path. Correctness targets are isolated; release retention uses the
-standard performance target and its clean rebuild sequence against the existing
-C317 control, without rebuilding that baseline.
+Each integrated syntax bundle passed formatting, isolated workspace tests and warnings-denied
+Clippy, with independent semantic review. Earlier checks using a shared correctness target were
+provisional because generated fixture identity could cross checkout boundaries; final checks
+used checkout-specific targets. The narrow fallback fixture change in
+[[file-rev:89134e2:src/tui/message_log.rs][the message-log regression]] preserves its log-once
+behavior without changing production TUI code.
 
-The braced-script batch shares a reusable append converter with the reference
-wrapper in [[file-rev:89134e2:src/latex.rs][latex.rs]]. The coordinator approved
-this bounded shared-helper path exception: no fragment parser, cache, entity
-table or source-fact ownership changes. Unicode-convertible content appends
-without allocation; other content retains script styling and nested inline
-rendering. Reference parity and source/hit/block maps cover single-line braced
-subscripts and superscripts, nested scripts, emphasis, links, headings, lists,
-tables and literal code at 100, 54 and 30 columns, colored and plain.
-
-Unclosed or multiline scripts, ambiguous emphasis boundaries and nested
-unsupported entity/LaTeX objects remain on reference fallback. Bare scripts stay
-as typed under the existing brace-only Org policy. Warm arena and converter
-prefix/atomic-rejection regressions cover the new scan and append paths.
-
-The append converter makes one mapping traversal, truncating back to its original
-UTF-8 boundary on failure; it does not add a validation traversal for existing
-reference callers. Final affected-path evidence will include a forced-fallback
-script fixture so shared reference conversion cost is represented alongside
-newly fused coverage. No intermediate benchmark was run.
-
-Braced-script final isolated formatting, workspace tests, Clippy with warnings
-denied, card and diff checks pass. The source-exact logs are
-=~/.cache/org-view/c220-calendar/scripts-workspace-admission.log= and
-=~/.cache/org-view/c220-calendar/scripts-clippy-admission.log=. The new brace scan
-is linear per admitted object with bounded recursive nesting; malformed scopes
-refuse before repeated searches. Warm rerenders allocate nothing. Reference
-conversion retains its existing allocation while sharing the single mapping
-traversal; fallback still pays the fused prefix plus the reference parse.
-
-The coordinator independently admitted the braced-script grammar, recursive
-bounds, shared one-pass converter rollback, semantic full-output parity and
-allocation regressions. Calendar plus braced scripts form the current admission
-endpoint; the card remains active for its explicit residual coverage. The final
-comparison and terminal evidence below includes both syntax families and forced
-reference script conversion, without source/picker sweeps or a new baseline.
-
-
-Combined source at =62c09a909d9d= passes isolated workspace tests, Clippy with
-warnings denied and formatting; logs are
-=~/.cache/org-view/c220-calendar/combined-workspace.log= and
-=~/.cache/org-view/c220-calendar/combined-clippy.log=. It includes the integrated
-C306 foundation. The retained release uses the standard clean rebuild sequence,
-Rust 1.93.1, and SHA256
-=528b4034a21be14893f590c47fc8ef9f7e47460e7dd835f512f8279edd675304=.
-The existing C317 control SHA256 is
-=afc0901f8a9c238fb2847befcfee7dc1ed075643a1e0ecd9623458ecb0f39a08=;
-no additional control build or release test executable was needed.
-
-The single bounded existing-harness comparison is recorded in
-=~/.cache/org-view/c220-calendar/comparison/receipt.json=, with resolved argv and
-input identities in =endpoint-command.json= in the same cache parent. Six
-interleaved rounds rotate six path layouts at 100 and 54 columns with an A/A
-null. All six fixture-width outputs match; decorated print uses =--pretty= and
-PMU enabled time is 100 percent. Calendar per-copy instruction ratio medians are
-0.24349 and 0.24587; script medians are 0.26888 and 0.27718. Forced-reference
-medians are 1.00017 and 1.00041. These are paired per-copy ratios, not application
-latency or frame-budget evidence.
-
-The forced-reference desktop cycle ratio median is 1.06078 with observed round
-range [1.00472, 1.31851]; its phone median is 1.00316 with range
-[0.99180, 1.05572]. The adverse desktop tail remains part of the receipt.
-The newly fused fixtures show less work, but this bounded print comparison does
-not establish a global speed gain, a frame budget or a causal ownership effect.
-The intervening C306 foundation and binary-layout differences remain explicit.
-No source or picker sweep was run.
-
-Fresh candidate terminal starts at 100 by 30 and 54 by 30 pass the bounded
-calendar/script body, heading, link and table checks. Both original screenshots
-were opened individually: date faces, converted Unicode scripts, styled
-unconvertible content, nested scripts and surrounding reflow are coherent.
-The exact UI receipt is =~/.cache/org-view/c220-calendar/ui-results/receipt.json=.
-Private viewer processes and the private tmux server ended; no external tool was
-launched. Saved output and frames establish presentation, not an internal
-completion barrier. Byte-identical screenshot and stub copies are recorded in
-=~/.cache/org-view/c220-calendar/ui-preservation.json=; original receipt paths
-remain historical after separately recorded scratch cleanup. This endpoint
-admits the two syntax families while the explicit residual coverage remains open.
-
-
-The center-block batch reuses inline and wrap arenas and the existing table
-converter, adding explicit centered placement. The reference and fused paths
-share last-column table expansion, preserving the 80-percent column budget.
-Per-line scans restore object scope after table cells; multiline/unclosed links and nested center elements remain fallback. Full parity exercises
-post-table styles/links/dates, repeated tables, Unicode, mixed-case delimiters,
-custom fill and plain layouts. Warm rerenders have zero allocations. Initial
-oracle failures exposed missing reference table expansion and table-separation
-state; their logs remain in the existing cache. No intermediate benchmark or
-terminal suite was run for this family.
-
-
-Center final isolated workspace tests, formatting and Clippy with warnings denied
-pass. The logs are =~/.cache/org-view/c220-calendar/center-workspace-final.log=
-and =center-clippy-admission.log= in the same cache parent. Source tests cover
-completed-first then unclosed/multiline second links, multiline script fallback
-and the reference's multiline emphasis behavior; all candidate line scopes reset
-shared scanner arenas before rebuilding. The shared table helper was moved
-before its test module to satisfy Clippy without changing semantics. The
-coordinator independently admitted the scoped scanners, shared placement,
-full semantic oracle, conservative boundaries and allocation proof. Endpoint
-comparison and terminal evidence will be combined with the next useful joint
-renderer/ownership admission; no intermediate center performance claim is made.
-
-
-The metadata/literal batch preserves visible RESULTS lines as raw source text
-under the shared metadata face; embedded links and backticks remain typed.
-Indented fixed-width lines use the existing text layout without the
-column-zero code face. Terminal double-backslash paragraph breaks use the
-existing hard-break flush. Other backslash forms remain fallback. Full reference
-parity covers list continuations, blocks, tables, tabs, empty lines and mixed-case
-metadata at 100, 54 and 30 columns, colored/uncolored/plain, including all source,
-hit and block maps. Warm combined rerenders check zero allocations. The initial
-oracle caught improper inline conversion inside RESULTS metadata; its original
-failure log remains in the cache. No intermediate runtime comparison was run.
-
-
-Metadata/literal final isolated workspace tests, Clippy with warnings denied,
-formatting, card and diff checks pass. Logs are
-=~/.cache/org-view/c220-calendar/metadata-workspace.log= and
-=metadata-clippy.log= in the same cache parent. The coordinator independently
-admitted the raw RESULTS/style branch, shared hard-break flush and indented
-literal layout, full semantic/source/hit oracle and allocation proofs. The
-terminal backslash admission is conservative: trailing whitespace, CRLF and
-other backslash object forms retain fallback. Final runtime evidence remains
-reserved for a useful combined endpoint rather than a per-family sweep.
-
-
-The item/block fold batch uses a shared reusable =ListItemArena= in
-[[file-rev:2860a5a:src/org_scan.rs][org_scan.rs]], a coordinator-approved scanner
-partition extension. Existing =list_items= callers retain their interface and
-semantics; renderer scratch does not become revision facts or a cache owner.
-Visible folded items scan their extent once, render the first line and existing
-marker, and bypass hidden inline content. Block folds reuse the header converter,
-reserve marker width and suppress hidden code-span metadata. Plain output keeps
-the typed opener and marker. Sorted scratch fold offsets bound nested-context
-guards. At this item/block-fold checkpoint, nested folds inside open
-blocks/centers and drawer folds remained fallback; current coverage is at
-the front of this card.
-
-Full reference parity covers nested/empty items, nearby folds, Unicode and links,
-hidden unsupported syntax and source/hit/block maps at 100, 54, 30 and selected
-12-column layouts, colored/uncolored/plain. Warm folded rerenders check zero
-allocations. The existing fallback regression now uses an unproved drawer fold
-instead of newly covered item/block folds. No intermediate runtime sweep was run.
-
-
-The coordinator independently admitted the item-extent extraction, disjoint
-visible folded-subtree scans, marker/header placement, hidden source/hit metadata
-and sorted nested guards. The contiguous sibling/nested workload passes full
-oracle parity and warm zero-allocation rerenders. Final isolated workspace and
-Clippy checks pass against integrated C306 resource code at =f42b84b=; logs are
-=~/.cache/org-view/c220-calendar/folds-combined-workspace.log= and
-=folds-combined-clippy.log= in that parent. The subsequent =1e648d1= merge changes
-migration-plan prose only, preserving the checked Rust inputs. Formatting, card
-and diff checks pass on the merged tree. Final runtime evidence remains deferred
-to the joint useful endpoint; the broad residual gate remains open.
-
-
-The raw-object batch follows orgize 0.10.0-alpha.10's =syntax/macros.rs= and
-=syntax/snippet.rs=: ASCII macro names begin with a letter, optional arguments
-end at the first =)}}}=, and snippet names contain ASCII alphanumerics/hyphens
-before their colon and first closing =@@=. Only bounded single-line forms are
-admitted. Their opaque contents remain typed; they do not create nested emphasis,
-entity or script spans. The reference's TEXT-token-only backtick scan excludes
-these interiors; existing link post-processing still sees embedded links.
-Initial oracle failures are retained in the cache, including the provisional
-backtick-gap assumption corrected against the reference scanner.
-
-The exact precedence counterexample =*outside {{{name(*inside*)}}} bold*=
-retains fallback, alongside malformed names/delimiters, multiline forms and
-raw objects containing dollar math. Reference parity covers full styles and
-source/hit/block maps at 100, 54 and 30 columns colored/uncolored/plain,
-headings/lists/tables, braced scripts, link labels, Unicode, tabs, empty content,
-trailing delimiters and deep lexical argument nesting. Warm rerenders allocate
-nothing. The helper shares existing converters and arenas, with no entity table,
-fragment cache, resource or window changes. No intermediate runtime sweep was run.
-
-
-The coordinator independently admitted the bounded grammar, opaque TEXT-token
-gaps, shared link processing and conservative precedence boundaries. Final
-isolated workspace and warnings-denied Clippy checks pass; logs are
-=~/.cache/org-view/c220-calendar/raw-object-workspace.log= and
-=raw-object-clippy.log= in that parent. Formatting, card and diff checks pass.
-The broad residual gate remains open; no intermediate runtime sweep was run.
-
-
-The inline Babel batch follows pinned orgize 0.10.0-alpha.10
-=syntax/inline_src.rs= and =syntax/inline_call.rs=. Source language tokens
-exclude ASCII whitespace and opening bracket/brace; optional headers and
-bodies stop at the first closing delimiter. Call names permit spaces and
-empty names, with optional headers before and after arguments. Bounded
-single-line objects remain typed opaque scopes using the existing backtick-gap
-and link processing. No code executes and no mode/resource interface changes.
-
-Full semantic text/style/source/hit/block parity at 100, 54 and 30 columns
-colored/uncolored/plain covers headings, lists, tables, links, Unicode/tabs,
-empty bodies/names, optional headers and first-close behavior. Malformed and
-multiline objects, dollar math and the enclosing-emphasis counterexample
-=*outside src_C{*inside*} bold*= remain fallback. Warm rerenders allocate
-nothing. Initial focused logs preserve the accidentally valid unclosed test
-and the first-close fixture whose backslash had actually fallen outside its
-source body; corrected fixtures follow the pinned parser rather than balanced
-Babel delimiters. No intermediate runtime sweep was run.
-
-
-The coordinator independently admitted the pinned Babel grammar, UTF-8-safe
-extents, opaque scopes and conservative boundaries. Final isolated workspace
-and warnings-denied Clippy checks pass; logs are
-=~/.cache/org-view/c220-calendar/inline-babel-workspace.log= and
-=inline-babel-clippy.log= in that parent. Formatting, card and diff checks pass.
-The front coverage summary and renderer module map reflect the supported fold
-and syntax families; historical endpoint receipts remain unchanged.
-
-
-The footnote/visibility bundle follows pinned orgize =syntax/fn_ref.rs= and
-=syntax/fn_def.rs=. Named references and bounded balanced inline definitions
-reuse existing object scanning without adding a face for brackets or labels.
-Definition lines start in column zero and keep raw TEXT; the indented-line
-oracle caught and corrected a provisional overbroad classification. Nested,
-empty and malformed labels, links, Unicode/tabs, emphasis and literal scopes
-have full reference parity; multiline definitions retain fallback.
-
-Shown and folded drawers share the existing field/face decisions through
-=render_drawer_line_into= and the existing date/link ordering through
-=render_drawer_value_into=. The reference wrappers retain their converters;
-the fused path supplies reusable output and its existing link converter.
-Mixed-case PROPERTIES, empty keys, generic NOTES and LOGBOOK drawers, links,
-date/value tails, indentation, narrow wrapping and source/fold/hit metadata
-match reference behavior. Metadata keywords and COMMENT/meta subtrees are
-shown with the same faces when drawers are shown. Heading level numbers and
-all keyword-marker choices are checked with custom TODO states. Whole
-semantic/source/hit/block parity covers 100, 54 and 30 columns colored,
-uncolored and plain, plus 12-column drawer boundaries. Warm footnote and
-shown/folded drawer rerenders allocate nothing. Previously deliberate refusal
-fixtures now omit these proved constructs while keeping real unsupported cases.
-
-Entities and LaTeX remain an explicit shared-facts dependency on
-[[file:../C219/index.org][source-revision preprocessing]], after
-[[file:../C218/index.org][renderer-owned outline data]]. The reference resolves
-=Entity::utf8()= from orgize's private table into glyphs and translates fragments;
-the fused layout needs immutable resolved glyph/fragment facts through the same
-resource boundary. It must not duplicate the table, parse entities on every
-layout, or invent a separate cache owner. Diary/clock masking and unproved
-nested fold contexts remain independent residual semantics. No intermediate
-benchmark/UI cycle was run for this bundle; the broad gate remains open.
-
-
-The coordinator independently admitted the footnote grammar, shared drawer
-field/date/link conversions, source accounting, fold marks and COMMENT heading
-style. A final consistency review added the sorted nested-drawer fold guard
-and its reference-fallback regression; that concern justified a renewed full
-check. Final isolated workspace and warnings-denied Clippy checks pass;
-the validation logs are =~/.cache/org-view/c220-calendar/residual-bundle-final-workspace.log=
-and =residual-bundle-final-clippy.log= in that parent. Warm allocation and
-semantic oracle checks pass. The =ea0327d= merge only changes C296/C218/C219
-prose; Rust inputs are unchanged, and the workspace corpus snapshot preceded
-those prose changes. Formatting, card and diff checks pass on the merged tree.
-No runtime measurement was run; final joint admission remains deferred.
+The broad gate remains open. Entities and LaTeX depend on [[file:../C219/index.org][shared
+parsed facts]]; do not duplicate orgize's private entity table or parse an AST during every
+render. Unproved nested and malformed boundaries still need reference parity. The temporal
+bundle's committed source and integration status must be checked before treating diary and
+CLOCK support as current main behavior. Later families have correctness and allocation proof;
+the final combined runtime gate remains separate from the admitted calendar/script endpoint.

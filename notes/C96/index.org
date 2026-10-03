@@ -85,8 +85,8 @@ C60 is still open. Its decision is one line: the =search_face= of
 =CurrentLineOptions::SOURCE= (or of =DOCUMENT=) in =src/tui/current_line.rs=;
 setting one to the other's face unifies every window.
 
-Performance: control 77f1c5a against the candidate tree, receipt
-=~/.cache/org-view/ab/20260929T173806-c96/=: every =--print= document at 100
+Performance: control 77f1c5a against the candidate tree:
+every =--print= document at 100
 and 54 columns has output parity and a median instruction ratio within 0.9992
 to 1.0016, inside the control's own band; the source scroll harness at 100×30
 and 54×30 has scroll parity and frame medians within one microsecond of the
@@ -95,4 +95,3 @@ release builds (Org, Markdown, Rust, =*help*=, =*log*=, =/=, =C-s=, =M-t=,
 =x f=, =x b=, =r=, =g m=, at 100 and 54 columns) are identical apart from the
 echo-area clock fade and log timestamps. =scripts/frame_check.py= found
 nothing.
-

@@ -29,24 +29,14 @@ card contracts remain synchronized throughout both phases.
 :END:
 
 #+begin_example
-Session
-  + BufferStore: BufferId -> Buffer
-  |    + ResourceRef -> ResourceSnapshot(s), source revision(s)
-  |    + MajorMode descriptor -> per-buffer ModeRuntime
-  |    + folds, local marks, remembered active position/companion preference
-  |    + immutable prepared content + revision-keyed facts
-  + shared registries: modes, commands, keymaps, variables, faces, providers
-  + global source marks, project context, typed MessageLog
-  + Frames: FrameId -> Frame
-       + display surface -> one presenter + output cadence
-       + selected content WindowRef; keyboard focus may be minibuffer
-       + ResponsivePolicy -> committed LayoutSnapshot
-       + minibuffer/completion session + echo
-       + Windows: WindowId -> Window
-            + BufferId assignment + per-buffer WindowHistory
-            + source point, goal column, viewport, zoom, search, overlays
-            + geometry/style projection cache and retained surface
-            + companion relation -> companion window/buffer/mode
+size/capabilities + window tree + focus + panel/companion requests
+        -> Frame ResponsivePolicy.resolve
+        -> LayoutSnapshot
+           { window/chrome/panel/echo rects, hit targets, presentation choices }
+                +-> fit/project using body width and height
+                +-> paint using clipped regions and allowed details
+                +-> route mouse using last presented snapshot
+resize/placement change -> resolve once -> invalidate affected windows only
 #+end_example
 
 Containment shows mutation authority, not mandatory nested allocations. Use dense

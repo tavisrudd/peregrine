@@ -120,8 +120,8 @@ question is a new variant, not a new prompt.
 
 Performance: the countdown adds one deadline to the loop's wake list and a
 redraw once a second while the window is open; the warm redraw of the
-window allocates nothing (=a_warm_redraw_allocates_nothing=). Receipts
-=~/.cache/org-view/ab/20260929T220531-c47-confirm= (control a1a046d,
+window allocates nothing (=a_warm_redraw_allocates_nothing=). Comparison
+(control a1a046d,
 candidate the working tree over fe53be6): =--print= instruction ratios
 0.997 to 1.002 with nulls within 0.0001, output parity on every document;
 scroll harness p50 within 1 µs of control. The harness code is unchanged
@@ -154,4 +154,3 @@ view's own link click inside =App= (used where the window loop does not
 take the click) still records only its echo message, and hovering a link
 logs its target as an =INFO= notice through the echo area, which predates
 this card.
-

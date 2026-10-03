@@ -33,6 +33,14 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
+- Complete: input classification and pacing helpers, view preparation and
+  visibility dispatch now live in private modules. Both extractions are integrated.
+- Preserved: the event-loop phases, queues, resize replay, worker ownership and
+  existing state. No speedup is claimed for this module move.
+- Open issue: [[file:../C311/index.org][staged-burst discrepancies]] remain unresolved. Quiet output
+  does not prove input or stage completion; [[file:../C309/index.org][title staging]] and
+  [[file:../C310/index.org][Markdown mapping]] retain their separate gates.
+
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
 [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
 performance and the routed area contexts before editing. This card implements
@@ -67,7 +75,7 @@ Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
 Retain a release control before input/draw/render/cache/worker edits and follow
 the measurement context's interleaved comparison, A/A null, output parity,
-allocation and source-scroll/picker receipts as applicable. UI-visible changes
+allocation and source-scroll/picker comparisons as applicable. UI-visible changes
 need real-terminal screen and opened screenshot checks at desktop/phone widths;
 responsive changes also exercise tiny geometry. Keep complete-frame replay and
 input-order evidence. Existing harness limitations are recorded prerequisites,
@@ -90,200 +98,47 @@ Move existing burst/typeahead/replay helpers without changing deferred-event
 ownership, latest resize semantics, visibility wait queues or consumed events.
 Exercise C109 event-order regressions and warm allocation checks.
 
-The coordinator assigns the first task to the sole source writer on branch
-=c304-orchestration= in the registered worktree
-=/home/tavis/.cache/org-view/worktrees/c304-orchestration=, source baseline
-=e8958bf=. Owned paths are =src/tui.rs=, the new input-orchestration child,
-the drawing context map, the C299 migration status and this task's notes.
-The retained clean control must
-finish before source edits; no build, counter or terminal work starts before the
-coordinator allocates the host slot. Independent source comparison and complete
-acceptance evidence precede task state changes or commits. Preparation/dispatch
-extraction remains the second task after the first is admitted.
+The input-ordering extraction is committed in
+[[file-rev:0114f0a:src/tui/input_orchestration.rs][the input-orchestration module]]
+and integrated in =5e52c1c=. Its baseline was =e8958bf=.
 
-The reviewed first-task boundary groups ScrollBurst, PageRamp, WheelRamp and
-cohesive burst/tail helpers; TypeaheadInput, its cap and event predicates; and
-active-mode/focus helpers. Parent aliases retain every existing caller and test
-path. Moved types, functions and methods use parent-only visibility. Deferred
-slots, live queues, pacing/resize policy, worker polling and every run_core block
-remain in the parent. The predicted removed events and per-event savings are
-zero; module movement claims no speedup.
+The module groups input classification, typeahead, scroll bursts, pacing ramps
+and active-mode/focus helpers. Parent aliases
+preserve every existing caller and test path. Moved items use =pub(super)=;
+ramp fields and timing constants remain private. Deferred slots, live queues,
+resize replay, pacing, echo mutation, worker polling and the entire run_core
+loop remain in the parent.
 
-The clean pre-edit release control is =org-view-e8958bf95387=, SHA-256
-=9bc39180c0d3b5e5900604a3a0b17b139dcfff109fc98fba865aa06d105af746=.
-Its retained tests have SHA-256
-=5ff46fbe5d49a7590c0cbc3103677f3971d2aa9ee76b1abf1e4e4a15a7d87702=.
-Both use =rustc 1.93.1= and the shared release cache. The coordinator's
-=scripts/retain-bin.sh e8958bf --tests= completed before source edits; its log
-is =~/.cache/org-view/c304-control-retain.log=.
+Independent comparison verified every moved body, comment, literal, cfg gate,
+field and timing constant. The run_core loop, inline tests and resize implementation
+remain unchanged. Formatting, workspace tests and clippy with warnings denied
+passed, including event-order, focus cancellation, typeahead, burst and warm
+allocation regressions.
 
-The dirty first-task release candidate is
-=org-view-e8958bf95387-dirty-ce0be8d1=, SHA-256
-=fa74f6ad21ab53c943a063e16f539d9a90b0d9040598a9148ea0f46b25beecd3=.
-Its retained tests have SHA-256
-=167edb2815d916ec22f163b4e5509bcbdc2e6248167907e1dc87a0e73a09f6dd=.
-=scripts/retain-bin.sh --tree --tests= retained the five owned dirty paths with
-=rustc 1.93.1=; the log is =~/.cache/org-view/c304-first-candidate-retain.log=.
-The source remains identical to the retained candidate; comparison and terminal
-processes have ended and the host slot is released.
+Interleaved comparisons preserved decorated print output and cold source-scroll
+results. Instruction medians ranged from 0.99959 to 1.00640. The ADR desktop
+median exceeded the control layout band by 0.008 percentage points; review
+accepted that small difference alongside unchanged code and overlapping layout
+ranges, without a speedup claim. Page and wheel frame misses remained across
+arms, including a phone-wheel candidate maximum of two misses versus one in
+control and null. Warm allocation checks are separate from cold-scroll results.
 
-The extracted signatures are unchanged: ScrollBurst's =from_event=, =amount=,
-=wheel_direction= and =motion=; PageRamp's =push=; WheelRamp's =push=,
-=tail_due= and =take_due=; =window_motion=, =apply_wheel_delta=,
-=poll_before_scroll_tail= and =collect_scroll_burst=; =window_minor_mode=,
-=active_minor_modes= and =select_input_window=; =typeahead_input=,
-=ignored_input=, =override_quits=, =cancels_pending_open=, =clears_echo=,
-=clears_buffer_echo= and =refreshes_screen=. Types, methods, free functions
-and MAX_TYPEAHEAD have =pub(super)= visibility in the child. Ramp fields and
-private wheel/page timing constants stay private there. Private named parent
-aliases retain all sibling/test paths. RESIZE_BURST_GAP, frame timing, echo
-mutation, resize implementation and the entire loop remain in their prior scope.
+Terminal checks covered search, focus cancellation, resize queries, folds,
+narrowing and arrow/page/wheel bursts. Search readiness requires the full
+minibuffer query, not target text already present in the body. Resize readiness
+requires a fresh painted frame at the requested geometry. Document and source
+checks matched text and effective cells; timed echo fades are not static style
+parity. These observations do not prove command counts or an empty input queue.
 
-Independent mechanical review approves exact relocation, including comments,
-cfg gates, literals, fields and timing constants. The entire run_core and
-inline-test source tail remains byte-identical to =e8958bf=; resize_events has
-the same source hash. Formatting, guarded workspace tests and guarded workspace
-clippy with warnings denied pass. Their logs are
-=~/.cache/org-view/c304-first-workspace-test.log= and
-=~/.cache/org-view/c304-first-clippy.log=. Existing event-order, focus cancellation,
-typeahead, page/wheel/sequential bursts and warm allocation checks retain their
-original behavior and allocation ceilings. The following reviewed evidence
-completes the first-task comparison; final card admission precedes its commit.
-
-The immutable comparison receipt is
-=~/.cache/org-view/ab/c304-task1-pretty-scroll/receipt.json=. Six interleaved
-rounds use six corpus path layouts, an A/A null, widths 100/54, CPU 18, disabled
-ASLR, private built-in faces and 100% PMU coverage. All fourteen decorated print
-cases have output parity; all 504 raw observations emitted SGR. Instruction
-medians range 0.99959–1.00640. ADR at width 100 has median 1.00020 versus control
-band maximum 1.00012, an exception of 0.008 percentage points. The source/token
-comparison and overlapping intervals support no material regression; this
-move claims no gain and does not claim every median falls inside its band.
-
-All six cold source-scroll cases visit identical lines without process failures.
-The frozen source exceeds the warm-cache cap; unchanged warm allocation tests
-provide the separate warm gate. Arrow cases have no frames above 8 ms. Desktop
-page median misses are 1/1/1 and wheel medians 0.5/1/1; phone page medians are
-0.5/0/0 and wheel medians 1/1/1, for control/candidate/null. Page maxima are 1;
-wheel maxima are desktop 1/1/1 and phone 1/2/1. These misses remain visible.
-
-Real run_core captures exercise same-write arrow/page bursts, reversal, wheel
-then an unmatched opposite key, prefix/which-key cancellation on mouse focus
-change, and alternating resize/full-query preservation. These captures compare
-behavior, without proving executed-command counts or an empty held queue.
-Existing C109, ramp, focus and allocation regressions remain invariant gates.
-
-Original UI observations are retained in =~/.cache/org-view/c304-task1-ui=.
-Its exit1 has 35/36 matching text pairs and includes premature search snapshots: readiness accepted target text
-already in the body, producing candidate empty query 0/0 versus control full
-BETA_TARGET 1/1. Canonical pyte cells match raw SGR/fill variation; six tiny
-Markdown echo characters differ only in timed gray fade. Original raw streams
-lack key timestamps. The separate corrected observer waits for a full positive
-minibuffer query and records key/readiness/capture timestamps, not per-read raw
-byte timestamps, in =~/.cache/org-view/c304-task1-ui-v2/events.jsonl=.
-
-Corrected UI v2 retains exit1 and 34/36 matching text/effective-cell pairs.
-All 32 Org/Markdown states match, including full search, focus cancellation,
-resize query, desktop/phone reflow, fold/unfold/narrow, bursts and tiny views.
-Phone readiness checks exact wrapped rows at actual 54×30 geometry. The source
-restored/tiny predicate could accept cropped old-width frames. The separate
-=~/.cache/org-view/c304-task1-source-geometry-v2= long-line supplement proves
-identical initial/phone/restored text and cells, while preserving its tiny
-cropped-frame mismatch and its predecessor's header/body timeout.
-
-The separate =~/.cache/org-view/c304-task1-tiny-v2/receipt.json= proves a fresh
-synchronized FRAME_END count 3→4 after resize at actual 12×4, absent long body
-marker, visible fnalpha header and ellipsized modeline. Text/effective cells
-match. Its predecessor's preflight typo expected 2/8 rather than observed 2/7,
-timing out before resize; that failed observation remains retained. No
-substantive runtime failure was retried to obtain these supplements. All captured
-screenshots across original/corrected/supplemental runs were opened; cleanup
-is recorded in =~/.cache/org-view/c304-task1-cleanup.json=.
-Observer/config/fixture hashes and retained generated inputs are recorded in
-=~/.cache/org-view/c304-task1-final-provenance.json= and =c304-task1-inputs/=.
-
-Complete-frame logs at =~/.cache/org-view/c304-task1-frames-{arm}-{group}.log=
-and exact command recipes in =c304-task1-frames-results.json=
-record control document/source findings 0/0 and candidate document/source 1/0;
-all runs have zero unknown rows. Large frozen Org/Markdown use the admitted
-C313 genuine fold/unfold commands; source scroll/jumps are separate. Candidate
-In the staged Org run at 54 columns, final frame 38 shows literal =#+TODO= on
-row 1 where the settled comparison shows a remediation paragraph. The current
-line is “Build/test” on row 5, the line indicator reads =72/2243=, and nested
-findings are visible.
-This differs from the earlier C303 control Summary/OVERVIEW/folded capture.
-[[file:../C311/index.org][C311]] records this distinct observation with unproved cause, without
-claiming exact reproduction, newly proved regression or repair. The historical
-RET/no-op 10-versus-9 evidence remains intact; C309/C310 stay separate.
-There is no blanket complete-frame pass. Quiet output is not an instrumented
-stage/typeahead completion barrier. Dumps serialize burst raw and frame times/
-current rows, but not key/read timestamps, drain exit reasons or settled raw/
-full final state; the failure log retains only the first differing settled row.
-
-The safe API-only supplement =~/.cache/org-view/c304-task1-bursts-api/= leaves
-fixture hashes unchanged. Both arms produce 2 synchronized frames/2 clears per
-20-resize burst, 4 frames/0 clears/18250 bytes for 50 wheel ticks, and 16 frames/
-0 clears for 100 paced ticks (about 330 ms). These are whole-capture diagnostics
-under the host lock/CPU18/private faces with a 100 ms quiet heuristic, without
-queue/stage completion proof. The bench_bursts.py CLI was not invoked because
-it overwrites --document. All viewers, private servers and heavy jobs ended;
-resource ownership returned to the coordinator. Independent review admits the
-unchanged helper relocation while the C311 diagnostic remains unresolved;
-this scoped admission claims no blanket frame pass or repair.
-
-Replay uses the frozen measured corpus and observer, with a new output directory
-so original receipts remain unchanged. Verify hashes against the provenance
-manifest before replay; retained arms and fixtures stay under the cache.
-
-#+begin_src sh
-c304_replay="$HOME/.cache/org-view/ab/c304-task1-replay-$(date +%s)"
-# Serialize counters against all guarded builds; retain-bin takes its own lock.
-flock "$HOME/.cache/org-view/build.lock" choom -n 1000 python3 \
-  /home/tavis/.cache/org-view/c304-task1-observers/bench_ab.py \
-  /home/tavis/.cache/org-view/bin/org-view-e8958bf95387 \
-  /home/tavis/.cache/org-view/bin/org-view-e8958bf95387-dirty-ce0be8d1 \
-  --control-tests /home/tavis/.cache/org-view/bin/org-view-tests-e8958bf95387 \
-  --candidate-tests /home/tavis/.cache/org-view/bin/org-view-tests-e8958bf95387-dirty-ce0be8d1 \
-  --scroll-file /home/tavis/.cache/org-view/c303-fixtures/baseline.rs \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/0/README.md \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/1/agents-guide.md \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/2/performance.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/3/report--code-review-2026-09-28.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/4/window-and-position-plan-2026-09-28.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/5/adr-0001-render-system.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/6/source-heavy-40.org \
-  --rounds 6 \
-  --layouts 6 \
-  --synthetic-blocks 0 \
-  --out "$c304_replay"
-#+end_src
-
-The implementation follows the bounded helper inventory first inspected at
-=b296ac5= and reconfirmed at =e8958bf=. The input-orchestration child holds
-typeahead/filter/refresh predicates, page/wheel ramps, burst collection/tails
-and active-mode/focus helpers. The existing resize replay guard and ready drain
-remain in [[file-rev:e8958bf:src/tui/resize_events.rs][resize_events]], with original deferred-slot ownership.
-No loop block or live queue moves into the child.
-
-Preserve the loop's exact sequence: waiting command, eligible held FIFO pop,
-active-view fitting, input-prioritized stage completion/adoption, existing
-startup/open/preview collection and frame holds, then input acquisition.
-Ignored releases and quit handling precede the size check; a synthesized
-resize keeps its replay input, updates screen geometry and then reaches held
-input classification. Keep the FIFO cap, latest-resize behavior and occupied
-deferred-slot coalescer guard. Do not move live queues or wrap/reorder loop
-blocks.
-
-Inspect the existing [[file-rev:b296ac5:src/tui/resize_events.rs][resize/replay order and zero-allocation regressions]],
-[[file-rev:e8958bf:src/tui.rs][inline frame_focus focus/keymap regressions]],
-[[file-rev:b296ac5:src/tui/alloc_regression.rs][movement/draw/timing allocation regressions]] and
-[[file-rev:b296ac5:src/tui.rs][typeahead, page/wheel and sequential-burst tests]].
-
-The accepted source slice is [[file-rev:0114f0a:src/tui/input_orchestration.rs][the input-orchestration module]].
-The coordinator's integration also preserves the lane's active state, removes
-its empty next-work group and records the distinct captured diagnostic on
-[[file:../C311/index.org][its existing owner]]. The historical [[file:../C97/index.org][movement inventory]] gains a
-superseding location reference without changing its recorded findings.
+The candidate Org 54-column stage probe exposed a distinct
+[[file:../C311/index.org][staged-burst observation]]: frame 38 showed literal =#+TODO= on row 1 instead
+of the comparator's remediation paragraph, with “Build/test” on row 5 and
+=72/2243= in the line indicator. Other document and source cases passed, with no
+unknown reference rows. This differs from the earlier C303 Summary/OVERVIEW
+capture. Matching symptoms do not establish cause, regression or repair.
+The quiet-output observer has no stage/typeahead completion barrier and does
+not establish settled internal state. C309 and C310 remain separate findings.
+Independent review approved the mechanical extraction with this limitation open.
 
 * DONE Preparation and dispatch extraction
 :PROPERTIES:
@@ -298,181 +153,47 @@ superseding location reference without changing its recorded findings.
   Effort: medium
 :END:
 
-The second task is assigned to the same registered =c304-orchestration= branch
-and worktree, merged baseline =16dd218ad190=. Before source edits, reuse the
-retained first-task candidate =org-view-e8958bf95387-dirty-ce0be8d1= and matching
-tests as control. Their release/test SHA-256 values are recorded above; both
-use =rustc 1.93.1=. Runtime source is identical across authored =0114f0a=,
-integrated =5e52c1c= and merged =16dd218ad190=. This equivalence permits reuse of
-the binaries retained before these edits; their original revision/dirty manifest
-remain unchanged, rather than claiming a clean 16dd218 build. The first-task
-Org54-stage distinct captured residual remains an unresolved C311 observation.
+The preparation and visibility extraction is committed in:
 
-Owned paths are =src/tui.rs=, new =preparation.rs= and =visibility_dispatch.rs=
-children, the drawing/background/navigation context maps, C299 migration status
-and these second-task notes. Independent mechanical review, repository checks,
-retained candidate comparisons and terminal evidence precede task state or commit.
+- [[file-rev:87f6bde:src/tui/preparation.rs][Preparation]].
+- [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][Visibility dispatch]].
 
-Move coherent loading/staging and session dispatch helper groups separately.
-Keep detached threads/channels and permit context as today; worker cancellation
-improvements remain C106/C291 and generic publication remains C296. Preserve
-Preview follow-run, pending acceptance, mode toggle and cleanup behavior.
+Its baseline =16dd218= contained the first extraction without further runtime
+changes. Preparation groups worker launch, staged search and view fitting;
+visibility dispatch groups folds, queued commands and palette translation.
+Parent-scoped visibility and aliases preserve existing callers and tests.
 
-The second-task candidate is =org-view-16dd218ad190-dirty-75a51d9b=, release
-SHA-256 =1b0ba581e1a87ffaf965d1e650c3725358dd5c6d1400fae3c1d511578092b9b3=.
-Its matching tests have SHA-256
-=89aa2d43154d0ea66d09371e59718de4107992f712aaeaa6c892bbdfb3e059fe=.
-=scripts/retain-bin.sh --tree --tests= retained exactly the eight owned paths
-with =rustc 1.93.1=; log =~/.cache/org-view/c304-second-candidate-retain.log=.
-The runtime source remains identical to the retained candidate. Evidence
-processes have ended and the host slot is released. Final note updates do not
-alter these retained runtime inputs.
+Independent review verified moved bodies, comments, literals, cfg gates and
+worker/snapshot order against
+[[file-rev:e8958bf:src/tui.rs][the original free-helper implementations]].
+The event loop, inline tests and resize implementation remain unchanged.
+Narrowing stays in the parent. Channels, worker ownership, follow-run preview,
+pending acceptance, mode toggle and cleanup behavior are preserved.
+Cancellation improvements remain C106/C291; generic publication remains C296.
 
-The reviewed extraction groups unchanged functions in a =preparation.rs= child:
-=spawn_view_update=, =stage_view_change=, =run_search_stage=,
-=fit_shown_document= and =fit_active_view=. The =visibility_dispatch.rs= child
-groups =run_fold_depth=, =run_org_cycle=, =run_visibility_command=,
-=run_waiting_command= and =palette_event=. Moved functions expose only
-=pub(super)=; private parent aliases retain sibling/test import paths.
-=run_org_cycle= has a test-only parent alias; =run_fold_depth= needs none, since
-all callers moved with it. The
-expected removed events and per-event savings remain zero; this move makes no
-speedup claim. Independent source comparison confirms all ten relocated units
-including outer/inner comments, literals, cfg and worker/snapshot order; only
-parent-scoped visibility and formatting differ. Entire run_core and inline tests
-are byte-identical to =16dd218ad190=; resize_events retains its source hash.
-Guarded workspace tests pass at
-=~/.cache/org-view/c304-second-workspace-test.log=. Formatting and guarded
-workspace clippy with warnings denied pass; its log is
-=~/.cache/org-view/c304-second-clippy.log=. Existing stage, fold/search,
-preview, focus, event ordering and allocation ceilings stay unchanged.
-[[file-rev:e8958bf:src/tui.rs][The existing free-helper implementations]] are the original =e8958bf= baseline, with unchanged bodies reconfirmed through
-=16dd218ad190= after C303 and first-task integration. Keep narrowing's general helper in
-the parent when that avoids a larger move. C303 has no free-helper overlap
-with this proposal.
+Formatting, workspace tests and clippy with warnings denied passed. Existing
+stage, search, preview, focus, event-order and allocation regressions passed.
+Interleaved comparisons preserved print output and source-scroll results;
+instruction medians of 0.999980–1.000078 overlapped layout ranges. Cold page and
+wheel misses remained, including a desktop-wheel candidate maximum of two
+versus one in control and null. No gain or zero-miss budget is claimed.
 
-The approved immutable standard receipt is
-=~/.cache/org-view/ab/c304-task2-pretty-scroll/receipt.json=, with summary
-=c304-task2-standard-summary.json=. Six interleaved rounds/six layouts use
-CPU18, disabled ASLR, A/A null and 100% counter coverage. All fourteen decorated
-print cases have output parity; every one of 504 raw observations emitted SGR.
-Paired-layout instruction-ratio medians range 0.999980–1.000078 with overlapping
-layout bands; this
-move claims no gain. The print/source harnesses do not exercise run_core input
-collection; real terminal probes are the separate gate.
+The candidate Org 54-column stage probe again differed from its one-at-a-time
+comparison: frame 34 showed “Summary”, “OVERVIEW”, folded top-level headings
+and literal =#+TODO= where the comparison showed a remediation paragraph.
+Its visible appearance resembled the earlier C303 control capture, but differed
+from this card's first-stage “Build/test” capture. It is recorded separately on
+[[file:../C311/index.org][C311]], without proof of identical internal state or shared cause.
+Other frame cases passed with no unknown rows. Quiet output still does not
+prove stage or queue completion; no blanket frame pass or repair is claimed.
 
-The frozen baseline.rs exceeds 512 KiB, so all six source-scroll cases are
-cold-only. Visited-line parity is complete and process failures are zero;
-unchanged warm allocation tests remain separate evidence. Desktop page miss
-medians/maxima are 1/1 across all arms. Desktop wheel medians are 0/1/1 and
-maxima 1/2/1; phone page medians 0/0/0 and maxima 0/1/1; phone wheel medians
-1/0.5/1 and maxima 1/1/1, for control/candidate/null. Desktop arrow medians are
-zero with maxima 0/0/1; phone arrow has zero misses. These >8 ms misses remain
-reported, rather than a zero-miss claim.
+Terminal comparisons matched document and source text and effective cells at
+desktop, phone, restored and tiny sizes. Document checks covered search,
+acceptance, focus, resize queries, folds, narrowing, bursts and named ToggleFold.
+Source resize checks required fresh painted frames and actual geometry.
+Named-command coverage uses =core/toggle-fold=. FoldEntry is KEYED and excluded
+from EXECUTABLE; ToggleFold coverage does not exercise palette_event's Left/Right
+mappings. Opened screenshots supported the comparisons.
 
-The exact frame CLI recipes and outcomes are recorded in
-=~/.cache/org-view/c304-task2-frames-results.json=, with original per-arm/group
-logs and raw/frame dumps preserved. Control document/source findings are 0/0;
-candidate document/source findings are 1/0; every probe has zero unknown rows.
-In the staged Org run at 54 columns using genuine fold commands, candidate
-frame 34 has “Summary” selected on row 4, “OVERVIEW” in the echo area and folded
-top-level headings. Row 1 contains literal =#+TODO= where the single-key
-comparison shows a remediation paragraph. Its visible rows/current marker
-match the earlier C303 control dump, while differing from the first C304
-candidate frame 38, which showed “Build/test”, the =72/2243= line indicator
-and nested findings. Matching
-captured appearance does not establish identical internal state, exact replay
-or shared cause. The coordinator
-records this capture separately under [[file:../C311/index.org][C311]], preserving original evidence
-and unproved cause. No blanket frame pass, newly proved regression or repair is
-claimed; C309/C310 and historical C311 workloads remain distinct. The observer's
-quiet-output heuristic does not establish stage/typeahead completion. Dumps
-retain burst raw/frame timing/current rows without serialized settled raw,
-key/read timestamps, observed geometry or drain exit reasons. Configured keys/
-geometry are frozen; screen quiet after FRAME_END for 0.4 seconds or a 10-second
-deadline does not prove stage or queue completion.
-
-The source terminal supplement at =~/.cache/org-view/c304-task2-source= records
-four matching text/effective-cell pairs: initial100×30, phone54×30,
-restored100×30 and tiny12×4. Each resize waits for fresh FRAME_END advancement
-and actual geometry, using a long-line body marker and observed line-two
-denominator; tiny readiness requires the source header and ellipsized modeline.
-The parity and canonical-style JSON retain the full captures and fixture hash.
-
-The final document aggregate at =~/.cache/org-view/c304-task2-documents-v3=
-exits0 with all forty text/effective-cell pairs matching. It includes twenty
-retained control Org captures from v2, with exact old-copy hashes and provenance,
-and sixty new v3 captures; these are not eighty fresh v3 captures.
-=retained-control-org.json= identifies the old copies explicitly; canonical cell
-comparison normalizes capture-pane LF to CRLF before pyte replay. States cover
-initial/tree, focus cancellation, complete search/accept, resize query, fold/
-unfold/narrow, phone wrapping/desktop restoration, arrow/page/wheel bursts,
-tiny views and named ToggleFold hide/restore at desktop/phone in Org/Markdown.
-Keep =~/.cache/org-view/c304-task2-documents= and =c304-task2-documents-v2= failures:
-the first palette preflight expected a matching core/outline-hide-entry command
-but captured 0/0 for that full query; it incorrectly assumed palette availability.
-FoldEntry/UnfoldEntry are KEYED and excluded from EXECUTABLE, so no command
-dispatched before that timeout. V2's broad Mark predicate also matched Markdown
-in the modeline; its captured screen has no marks picker. V3 checks the actual
-Marks: prompt and empty-ring notices while keeping prefix/Consult guards.
-These are observer readiness failures, not passing runtime probes. Eight added named-command pairs execute core/toggle-fold twice at desktop/phone
-in Org/Markdown. Readiness requires a positive 1/1 full qualified query, a
-separate selected command row, fresh FRAME_END after Enter and body hide/restore.
-Named ToggleFold exercises direct command dispatch and its synthetic Enter; it does
-not exercise palette_event's Left/Right mappings. All captured screenshots were opened and valid; representative desktop fold,
-phone unfold, resize-query and tiny screenshots were independently reviewed.
-Private servers, viewers and measurement processes have ended. Source fixture
-copies survive under =c304-task2-inputs/=. Final binary, source, observer, corpus,
-config, input and screenshot hashes are recorded in
-=~/.cache/org-view/c304-task2-final-provenance.json=; all measured inputs remain
-unchanged. Independent review admits the bounded unchanged helper relocation
-with C311 diagnostics unresolved, without a blanket frame pass or repair claim.
-
-Observer/fixture/config hashes and original retained provenance are frozen in
-=~/.cache/org-view/c304-task2-observers/manifest.json=. Replay the measured
-explicit corpus with the frozen observer and a new output directory:
-
-#+begin_src sh
-c304_replay="$HOME/.cache/org-view/ab/c304-task2-replay-$(date +%s)"
-# Counter processes hold the host lock; guarded builds must not overlap them.
-flock "$HOME/.cache/org-view/build.lock" choom -n 1000 python3 \
-  /home/tavis/.cache/org-view/c304-task2-observers/bench_ab.py \
-  /home/tavis/.cache/org-view/bin/org-view-e8958bf95387-dirty-ce0be8d1 \
-  /home/tavis/.cache/org-view/bin/org-view-16dd218ad190-dirty-75a51d9b \
-  --control-tests /home/tavis/.cache/org-view/bin/org-view-tests-e8958bf95387-dirty-ce0be8d1 \
-  --candidate-tests /home/tavis/.cache/org-view/bin/org-view-tests-16dd218ad190-dirty-75a51d9b \
-  --scroll-file /home/tavis/.cache/org-view/c303-fixtures/baseline.rs \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/0/README.md \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/1/agents-guide.md \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/2/performance.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/3/report--code-review-2026-09-28.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/4/window-and-position-plan-2026-09-28.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/5/adr-0001-render-system.org \
-  --doc /home/tavis/.cache/org-view/ab-corpus/f15bbe2547e1464a/l/x1/6/source-heavy-40.org \
-  --rounds 6 \
-  --layouts 6 \
-  --synthetic-blocks 0 \
-  --out "$c304_replay"
-#+end_src
-
-Keep ScreenSize, FoldLanding and CycleAt in their present parent scope when
-needed. Preserve worker names, signatures, errors, mpsc receiver payloads,
-Navigation stage fields, preview/fold fields, frame holds and cancellation.
-No WorkerJob replacement, new protocol or broader visibility belongs here.
-
-Leave file/link I/O, startup/run_interactive and fatal cleanup, inline pending
-visit/source/preview collection, mode toggles, worker publication/cancellation,
-screen policy and owner changes to their existing modules and later cards.
-The bounded move retains all owners and protocols. Both extraction groups pass
-repository checks, independent source comparison and scoped measurement/UI
-admission. The coordinator performs native task/card closeout and integrates
-related-card route repairs; worker, responsive and domain-model changes remain
-on their existing later cards.
-
-The accepted preparation and visibility helpers are
-[[file-rev:87f6bde:src/tui/preparation.rs][preparation]] and
-[[file-rev:87f6bde:src/tui/visibility_dispatch.rs][visibility dispatch]]. Combined-tree formatting,
-guarded workspace tests and warnings-denied clippy pass; logs are
-=~/.cache/org-view/c304-second-admission-test.log= and
-=~/.cache/org-view/c304-second-admission-clippy.log=. Related open cards receive
-current module routes without changes to their bug or feature gates.
+Independent review approved the combined extraction and related source routes.
+Existing state owners, card gates and unresolved frame diagnostics remain intact.

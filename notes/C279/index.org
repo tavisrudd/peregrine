@@ -102,26 +102,8 @@ screenshots were inspected. The installed Rust buffer also passed =M-r=
 round trips. The user retains general width checks; no terminal width sweep
 was run. Source frame replay found no scroll or jump inconsistencies.
 
-The release comparison is a wash. Print and scroll output parity pass;
-instruction medians are 1.00024 for the renderer ADR and 0.99959 for the
-source-heavy fixture, within layout variation, with exact A/A instruction
-nulls. Warm frame medians are unchanged; no measured frame exceeds 8 ms.
-Receipt: =/home/tavis/.cache/org-view/ab/20261001T225434-c279-tree-focus/receipt.json=.
-Control =3ff05dd56f77= was retained before editing with
-=scripts/retain-bin.sh --tests=. The candidate uses
-=scripts/retain-bin.sh --tree --tests=, suffix =dirty-09035091=. Both use
-rustc 1.93.1 and release. Manifest rows record hashes and dirty paths,
-including untouched C253, C255, C278 and =c-test.org= files.
-
-#+begin_src sh
-# Replay the comparison at one fixed phone geometry.
-B="$HOME/.cache/org-view/bin"
-choom -n 1000 -- scripts/bench_ab.py "$B/org-view-3ff05dd56f77" \
-  "$B/org-view-3ff05dd56f77-dirty-09035091" \
-  --doc docs/adr-0001-render-system.org --synthetic-blocks 4 \
-  --widths 54 --rounds 6 --layouts 6 \
-  --control-tests "$B/org-view-tests-3ff05dd56f77" \
-  --candidate-tests "$B/org-view-tests-3ff05dd56f77-dirty-09035091" \
-  --scroll-file src/tui/outline_tree.rs --scroll-sizes 54x24 \
-  --scroll-rounds 3 --label c279-tree-focus
-#+end_src
+The release comparison is a wash. Print and scroll output parity pass; instruction medians are
+1.00024 for the renderer ADR and 0.99959 for the source-heavy fixture, within layout variation,
+with exact A/A instruction nulls. Warm frame medians are unchanged; no measured frame exceeds 8
+ms. Control =3ff05dd56f77= was retained before editing with =scripts/retain-bin.sh --tests=.
+Both use rustc 1.93.1 and release.

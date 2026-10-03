@@ -98,10 +98,9 @@ result list.
 
 Performance (=bench_ab.py=, control 3958b8c, candidate the working tree,
 CPU 11, six rounds): =--print= instruction ratios 0.999 to 1.003 with the
-null at 1.0000, a wash (receipt =~/.cache/org-view/ab/20260929T213439-c66-tui=).
+null at 1.0000, a wash.
 =source_scroll_harness= on =src/tui.rs= at 100x30 and 54x30 and on a
 synthetic file with links on three of every four rows: frame p50 and p95
-within one microsecond of the control, no frames over 8 ms (receipt
-=~/.cache/org-view/ab/20260929T213819-c66-linked=); warm output parity differs there
+within one microsecond of the control, no frames over 8 ms; warm output parity differs there
 because hidden targets are no longer written. Allocation regression:
 =linked_rows_redraw_with_a_fixed_allocation_count=.

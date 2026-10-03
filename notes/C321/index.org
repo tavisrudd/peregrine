@@ -20,13 +20,12 @@
 :ADDED: [2026-10-02 Fri 20:12]
 :END:
 
-The [[file:../C305/index.org][menu-layout slice]] initially used the host's default rustc/cargo 1.99.0.
-Its workspace tests passed, but warnings-denied clippy reported existing
-constructs outside that slice. =~/.cache/org-view/c305-next-clippy.log= preserves
-the diagnostic. The retained control uses Rust 1.93.1; C305's final checks and
-candidate retention explicitly set =RUSTUP_TOOLCHAIN=1.93.1= instead of changing
-unrelated code. The installed Peek Nix package was built with Rust 1.98.1.
-These are distinct compiler environments, not interchangeable performance arms.
+The [[file:../C305/index.org][menu-layout slice]] initially used the host's default rustc/cargo
+1.99.0. Its workspace tests passed, but warnings-denied clippy reported existing constructs
+outside that slice. The retained control uses Rust 1.93.1; C305's final checks and candidate
+retention explicitly set =RUSTUP_TOOLCHAIN=1.93.1= instead of changing unrelated code. The
+installed Peek Nix package was built with Rust 1.98.1. These are distinct compiler
+environments, not interchangeable performance arms.
 
 There is no tracked rust-toolchain file. Determine the intended reproducible
 check/build contract rather than relying on whichever stable toolchain the host

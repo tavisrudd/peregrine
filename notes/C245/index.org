@@ -70,11 +70,9 @@ performance evidence for changed rendering. C147 owns literal titles/labels.
 :END:
 Project an escaped pipe so the Org table does not split on it.
 
-Assignment baseline: =8885fc8= on branch =c245-escaped-pipe= in the registered
-worktree =~/.cache/org-view/worktrees/c245-pipe=. The retained clean runtime
-control is =c37174eafcdd=, kept before runtime edits. The assignment baseline
-adds only the C294 measurement harness, policy documentation and lane integration;
-it has the same Rust source and examples as that retained control.
+The retained clean runtime control is =c37174eafcdd=, kept before runtime edits. The assignment
+baseline adds only the C294 measurement harness, policy documentation and lane integration; it
+has the same Rust source and examples as that retained control.
 
 Fermi estimate: the splitter adds a forward scan over cell delimiters and the
 current row's literal spans without allocation. Removing a spurious column
@@ -84,16 +82,13 @@ regression fixtures as intentional output changes. No improvement is predicted.
 
 Escaped pipes inside Markdown links remain outside this prose/code-cell fix.
 [[file:../C147/index.org][Literal titles and labels]] owns the label case:
-=[a\|b](https://example.invalid/label)= rebuilds the label without its escape span
-and loses the typed backslash. The destination case
-=[jump](https://example.invalid/a\|b)= puts a bare pipe inside the projected link
-target; that is a target/object-boundary issue distinct from label ownership.
-Both cases still split into a third column under plain and pretty print. Exact
-fixtures, commands and outputs are at =~/.cache/org-view/c245-gate/residual-links.json=.
-[[file:../C312/index.org][The link-target boundary card]] owns the destination
-case. This fix covers pipes
-in prose and code cells and preserves surrounding links and wrapped link ownership;
-it does not claim literal-label or link-target normalization.
+=[a\|b](https://example.invalid/label)= rebuilds the label without its escape span and loses
+the typed backslash. The destination case =[jump](https://example.invalid/a\|b)= puts a bare
+pipe inside the projected link target; that is a target/object-boundary issue distinct from
+label ownership. Both cases still split into a third column under plain and pretty print.
+[[file:../C312/index.org][The link-target boundary card]] owns the destination case. This fix
+covers pipes in prose and code cells and preserves surrounding links and wrapped link
+ownership; it does not claim literal-label or link-target normalization.
 
 The shared table splitter reads only the current row's inline spans and ignores
 pipes marked literal by the projection. It allocates nothing. Markdown now
@@ -110,36 +105,17 @@ exact displayed-label/target ownership, with all expected indexed targets presen
 The splitter allocation regression observes zero, and its bounded-span regression
 excludes unrelated later markup from the row scan.
 
-The retained release candidate is
-=~/.cache/org-view/bin/org-view-8885fc8b7e7f-dirty-af809423=, SHA-256
-=b2c1dcd39919e89845a7ef660cb3c40690a8f705f796d552fe741e7ed390c13f=.
-Its test executable is =org-view-tests-8885fc8b7e7f-dirty-af809423=. Both arms used
-=rustc 1.93.1= and the shared retain target. The candidate's dirty paths are this
-card, the render context, the Markdown example, the projection and the table
-renderer; none are foreign edits. The retain log is =~/.cache/org-view/c245-retain.log=.
+The comparison used six interleaved rounds, an A/A null, six path layouts and widths 100 and 54
+with Rust 1.93.1. Output matched on unchanged fixtures and counters were fully enabled.
+Decorated per-copy instruction medians ranged from 0.99977 to 1.00418 of control, overlapping
+path-layout variation; no speed improvement is claimed. Source-scroll parity passed at both
+widths. Cold phone page and wheel cases occasionally missed 8 ms by one frame in control,
+candidate and null; most case medians had zero misses.
 
-The unchanged-corpus receipts are
-=~/.cache/org-view/ab/c245-pretty-and-scroll/receipt.json= and
-=~/.cache/org-view/ab/c245-plain/receipt.json=. They compare the retained control
-and candidate with six interleaved rounds, an A/A null, six corpus path layouts,
-widths 100 and 54, CPU 18 and ASLR disabled. Every counter is fully enabled and
-all output hashes agree between arms. The corpus uses frozen Org and Markdown
-context, the pre-change Markdown literals example, a table-heavy Org fixture and
-source-heavy generated Org. Decorated per-copy instruction medians range from
-0.99977 to 1.00418 of control and overlap the measured layout spread. This is a
-correctness fix with no speed improvement claim. Retained source-scroll arrow,
-page and wheel cases, cold and warm, pass at 100×30 and 54×30 with no failed runs,
-matching visited lines and matching warm output volume. Cold phone page and wheel
-cases occasionally miss 8 ms by one frame on control, candidate and null; most
-case medians are zero misses. These cold misses occur across the arms and are not
-claimed absent.
-
-The deliberate output change is isolated at
-=~/.cache/org-view/c245-gate/regression-output.json=: both plain and pretty print
-keep the escaped code/prose pipes in two cells with the headers aligned. Plain
-retains =\|= as typed; pretty shows the single pipe. The prior control splits
-those cells, so this fixture is intentionally excluded from unchanged-output
-parity. Its plain and pretty outputs were checked at widths 100 and 54.
+The deliberate output change keeps escaped code and prose pipes in two cells with aligned
+headers. Plain output retains =\|= as typed; pretty output shows a single pipe. The old
+renderer split those cells, so this fixture is excluded from unchanged-output parity. Both
+policies were checked at widths 100 and 54.
 
 The private =ov-c245-pipe= tmux server checked desktop 100×30 and phone 54×30.
 Screen text and opened screenshots show aligned table borders, distinct code and
@@ -151,44 +127,16 @@ editor/browser stubs are first on PATH; no external program was opened. The
 private server and all its viewers were stopped. Screenshots and small fixtures
 were reviewed in session scratch and are removed after review.
 
-#+begin_src sh
-# Replay decorated parity, counters and the retained source-scroll sweep.
-flock -x ~/.cache/org-view/build.lock choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  ~/.cache/org-view/bin/org-view-8885fc8b7e7f-dirty-af809423 \
-  --doc tests/corpus/agents-guide.md --doc tests/corpus/performance.org \
-  --doc ~/.cache/org-view/c245-gate/tables.org \
-  --doc ~/.cache/org-view/c245-gate/literals-control.md --synthetic-blocks 40 \
-  --rounds 6 --layouts 6 --widths 100,54 \
-  --control-tests ~/.cache/org-view/bin/org-view-tests-c37174eafcdd \
-  --candidate-tests ~/.cache/org-view/bin/org-view-tests-8885fc8b7e7f-dirty-af809423 \
-  --scroll-file src/tui/source_view.rs --scroll-rounds 6 --label c245-pretty-and-scroll
-# Replay plain parity and counters with the same frozen corpus and binaries.
-flock -x ~/.cache/org-view/build.lock choom -n 1000 -- python3 scripts/bench_ab.py \
-  ~/.cache/org-view/bin/org-view-c37174eafcdd \
-  ~/.cache/org-view/bin/org-view-8885fc8b7e7f-dirty-af809423 \
-  --doc tests/corpus/agents-guide.md --doc tests/corpus/performance.org \
-  --doc ~/.cache/org-view/c245-gate/tables.org \
-  --doc ~/.cache/org-view/c245-gate/literals-control.md --synthetic-blocks 40 \
-  --rounds 6 --layouts 6 --widths 100,54 --uncolored --label c245-plain
-#+end_src
-
 Validation: =cargo fmt --check=, the focused projection/table regressions,
-=scripts/guarded-cargo test --workspace= and
-=scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings= passed.
-Builds used =CARGO_BUILD_JOBS=6= and the shared guarded cache target; counter runs
-held the host-wide build lock. Logs are =~/.cache/org-view/c245-focused.log=,
-=~/.cache/org-view/c245-table-focused.log=, =~/.cache/org-view/c245-workspace-test.log=
-and =~/.cache/org-view/c245-clippy.log=. The independent reviewer inspected source,
-regressions, receipt/raw rows, intentional outputs and both opened screenshots,
-and approved admission after the cold phone frame-miss statement was corrected.
+=scripts/guarded-cargo test --workspace= and =scripts/guarded-cargo clippy --workspace
+--all-targets -- -D warnings= passed. Builds used =CARGO_BUILD_JOBS=6= and the shared guarded
+cache target; counter runs held the host-wide build lock. The independent reviewer inspected
+source, regressions, intentional outputs and desktop/phone screenshots, and
+approved admission after the cold phone frame-miss statement was corrected.
 
-Integration on main is =24ad828=, with the destination handoff in =d648a6a=.
-The actual [[file:../C173/index.org][code-span alias]] closes with the restored example and these gates.
-The combined chrome-extraction and escaped-pipe tree passes formatting,
-workspace tests and workspace clippy with warnings denied. The combined logs
-are =~/.cache/org-view/wave1-combined-workspace-test.log= and
-=~/.cache/org-view/wave1-combined-clippy.log=. A clean release control and test
-executable for the next extraction were retained from =c73797083db5= before
-further runtime edits; this records integration validation, not another
-performance comparison or a speed claim.
+Integration on main is =24ad828=, with the destination handoff in =d648a6a=. The actual
+[[file:../C173/index.org][code-span alias]] closes with the restored example and these gates.
+The combined chrome-extraction and escaped-pipe tree passes formatting, workspace tests and
+workspace clippy with warnings denied. A clean release control and test executable for the next
+extraction were retained from =c73797083db5= before further runtime edits; this records
+integration validation, not another performance comparison or a speed claim.

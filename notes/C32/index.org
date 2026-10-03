@@ -79,7 +79,7 @@ that is the Markdown inline code face card, which can now style the
 =LiteralKind::Code= spans in one place.
 
 Measurement: =scripts/bench_ab.py=, control 595267e (clean) against the
-working tree, receipt =~/.cache/org-view/ab/20260929T172737-c32-typed-final/=.
+working tree.
 Per-copy instructions, candidate over control: =README.md= 1.021 at 100
 columns and 1.019 at 54, =AGENTS.md= 1.010 and 1.010, a 2 MB synthetic
 Markdown file with many code spans 0.900 and 0.905, the C1 review report

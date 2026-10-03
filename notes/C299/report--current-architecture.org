@@ -90,13 +90,11 @@ projects Org and Markdown to the shared outline representation; source modes
 use source bytes, syntax workers and symbol outlines.
 
 #+begin_example
-main -> CLI -> mode loader -> document projection -> renderer -> print
-           \-> TUI run_core
-                |-> Navigation -> App / SourceView
-                |-> Overlay -> picker -> Preview -> Navigation
-                |-> Keymap -> Command -> view/session dispatch
-                |-> Canvas -> ScreenPresenter -> terminal
-                \-> workers -> result channels -> UI-owned adoption
+picker selection -> Preview request -> LatestWorker load
+  -> pending candidate -> fitted/styled/paced -> replace shown window
+  -> cancel: stop jobs + restore exact origin + release candidates
+  -> accept: stop jobs + restore origin + return chosen buffer to Navigation
+  -> current failure: error + cancel pending acceptance + allow retry
 #+end_example
 
 [[file-rev:ed9cda1:src/mode.rs][MajorMode]] is already a static descriptor, with
@@ -254,10 +252,8 @@ is part of that representation. A target generic publication service should
 reuse this controller and preserve origin/retention behavior, while replacing
 its concrete payload adapter later. It must not duplicate preview lifecycle.
 
-Inspected preservation tests include
-[[file-rev:ed9cda1:src/tui/navigation.rs][cancelling_the_mark_picker_restores_the_origin_window]],
-[[file-rev:ed9cda1:src/tui/navigation.rs][same_buffer_mark_preview_retains_companion_and_cancel_restores_position]]
-and [[file-rev:ed9cda1:src/tui/source_view.rs][cancelled_previews_restore_folds_and_zoom]].
+Existing regressions cover cancellation restoring the origin window, companion, folds, zoom
+and source position, including a preview of another mark in the same buffer.
 
 * Buffer and mode lifecycle
 :PROPERTIES:

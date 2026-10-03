@@ -35,7 +35,7 @@ cent instructions. Related: [[file-rev:5f60fe3:notes/C17/index.org][C17]]
 (Markdown inline code face, which C205 delivered) and
 [[file-rev:5f60fe3:notes/C34/index.org][C34]] (large print cost).
 
-Measured on README.md repeated 20 times (=~/.cache/org-view/c208/big.md=),
+Measured on README.md repeated 20 times,
 coloured =--print= at 100 columns, HEAD against HEAD with only the code
 face removed: +45 M instructions (5.8 per cent), about 2,700 per code span,
 +18 branch misses per span, cycles within 1 per cent. The face itself is
@@ -82,8 +82,7 @@ of a short line) already compile to vector loops.
 
 Output is byte-identical to the control (README, AGENTS.md,
 =performance.org=, the C1 report; widths 100, 54, 12, 5, 2 and 1; coloured
-and plain). =bench_ab.py= against 8913775
-(=~/.cache/org-view/ab/20260930T074106-c208-fused-reflow/receipt.json=),
+and plain). =bench_ab.py= against 8913775:
 per-copy instructions candidate over control: Markdown 0.90 to 0.91, Org
 0.79 to 0.87, the source-heavy file and the scroll harness unchanged;
 cycles 0.75 to 0.88. On README repeated 20 times the candidate runs 8.5

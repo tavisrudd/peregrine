@@ -184,7 +184,7 @@ connected. Captured screens:
 
 
 
- ~/.cache/org-view/scratch/01a0f5ea-c25/layout.org                                          (Org)
+ layout.org                                          (Org)
 1/3                                                                                     09-30 22:31
 #+end_example
 
@@ -219,13 +219,12 @@ connected. Captured screens:
 
 
 
- ~/.cache/org-view/scratch/01a0f5ea-c25/layout.org
+ layout.org
 1/3                                       09-30 22:31
 #+end_example
 
 The frame checker passes all scroll, fold, jump, narrowing and staged-input
 runs for Org, Markdown and Rust at both widths, with zero findings. Its
-receipt is =~/.cache/org-view/c25/frame-check.log=.
 
 Release comparison: retained control =81acc29b978b= and working-tree
 candidate =81acc29b978b-dirty-51e84828=, rustc 1.93.1, release profile.
@@ -234,24 +233,8 @@ null, address randomization disabled and 100 percent enabled counters.
 Output and scroll parity pass. Per-copy instruction ratios are within the
 layout and null noise; the source scroll sweep at 100×30 and 54×30 has
 comparable warm p50 and p95 on the candidate and control. No performance
-improvement is claimed. The receipt, corpus hashes, arm metadata and raw
-measurements are in
-=~/.cache/org-view/c25/ab/20260930T223553-c25-policy/receipt.json=;
-the summary is beside it.
+improvement is claimed.
 
-#+begin_src sh
-# Retain both arms in one isolated cache; the control precedes source edits.
-OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh 81acc29 --tests
-OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh --tree --tests
-# Replay with the retained candidate, independent of subsequent tree edits.
-OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
-  ~/.cache/org-view/c25/bin/org-view-81acc29b978b \
-  ~/.cache/org-view/c25/bin/org-view-81acc29b978b-dirty-51e84828 \
-  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-81acc29b978b \
-  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-81acc29b978b-dirty-51e84828 \
-  --doc tests/corpus/performance.org --synthetic-blocks 20 \
-  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c25-policy
-#+end_src
 
 * DONE Synchronized tree and contents
 :PROPERTIES:
@@ -299,19 +282,16 @@ selections. A 4,365,055-byte Org fixture also accepts a folded child followed
 by queued contents movement, cancels, and returns from a tiny terminal.
 The retained release candidate processes eighty warmed Up/Down pairs on
 that fixture with no new =PERF= record; the evidence is
-=~/.cache/org-view/c25/live-companion.json=.
 
 Release comparison: retained control =6ec4df86e180= and candidate
 =6ec4df86e180-dirty-ce587b4e=, rustc 1.93.1, release profile. Six
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -343,7 +323,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 *● Child 78                   │
 ● Heading 79                  │
 *● Child 79                   │
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+ exercise.org                                        (Org)
 159/159                                                                                 09-30 23:10
 #+end_example
 
@@ -378,27 +358,13 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 *● Child 78
 ● Heading 79
 *● Child 79
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+ exercise.org
 159/159                                   09-30 23:10
 #+end_example
 
 
 Replay of the retained arms:
 
-#+begin_src sh
-# The control was retained before companion source edits.
-OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh 6ec4df8 --tests
-# The candidate was retained from the completed source tree before note edits.
-OV_PERF_CACHE=~/.cache/org-view/c25 scripts/retain-bin.sh --tree --tests
-# Replay six interleaved orders, path layouts, a null and the source draw sweep.
-OV_PERF_CACHE=~/.cache/org-view/c25 choom -n 1000 -- scripts/bench_ab.py \
-  ~/.cache/org-view/c25/bin/org-view-6ec4df86e180 \
-  ~/.cache/org-view/c25/bin/org-view-6ec4df86e180-dirty-ce587b4e \
-  --control-tests ~/.cache/org-view/c25/bin/org-view-tests-6ec4df86e180 \
-  --candidate-tests ~/.cache/org-view/c25/bin/org-view-tests-6ec4df86e180-dirty-ce587b4e \
-  --doc tests/corpus/performance.org --synthetic-blocks 20 \
-  --rounds 6 --layouts 6 --scroll-rounds 6 --cpu 19 --label c25-companion-final
-#+end_src
 
 * DONE Companion window on screen
 :PROPERTIES:
@@ -430,12 +396,10 @@ Release comparison: retained control =6ec4df86e180= and candidate
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -467,7 +431,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
   310  fn item_77             │
   314  fn item_78             │
   318  fn item_79             │
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.rs                                        (Rust)
+ exercise.rs                                        (Rust)
 80/80                                                                                   09-30 23:10
 #+end_example
 
@@ -502,7 +466,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
   310  fn item_77
   314  fn item_78
   318  fn item_79
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.rs
+ exercise.rs
 80/80                                     09-30 23:10
 #+end_example
 
@@ -537,12 +501,10 @@ Release comparison: retained control =6ec4df86e180= and candidate
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -574,7 +536,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
                               │
                               │
                               │
- ~/.cache/org-view/c25/fixtures/staged.org                                                  (Org)
+ staged.org                                                  (Org)
 45003/45005
 #+end_example
 
@@ -609,7 +571,7 @@ Root
 
 
 
- ~/.cache/org-view/c25/fixtures/staged.org    (Org)
+ staged.org    (Org)
 45002/45005
 #+end_example
 
@@ -646,12 +608,10 @@ Release comparison: retained control =6ec4df86e180= and candidate
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -683,7 +643,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 ● Heading 13                  │  Body 06. The contents should follow the selected heading.
 *● Child 13                   │*● Child 06
 ● Heading 14                  │   Nested body 06.
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+ exercise.org                                        (Org)
 #+end_example
 
 54 columns:
@@ -717,7 +677,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
   Body 07. The contents should follow the selected
   heading.
 *● Child 07
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+ exercise.org
 20/319                                    09-30 23:10
 #+end_example
 
@@ -747,9 +707,8 @@ boundary.
 rows before adoption, new width after adoption, retained selection and no
 worker-side companion rebuild. Terminal checks cross 100, 54 and tiny
 sizes. The standard frame checker passes all Org, Markdown and Rust runs
-at both widths; its log is =~/.cache/org-view/c25/frame-companion.log=.
+at both widths.
 The final Org/Markdown staged-input sweep also has zero findings in
-=~/.cache/org-view/c25/frame-companion-final.log=.
 
 Measurement debt: geometry and fold waits use the frame timer's existing
 =code hold= phase and =code highlighting= reason. In the large debug fixture
@@ -763,12 +722,10 @@ Release comparison: retained control =6ec4df86e180= and candidate
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -800,7 +757,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 *● Child 78                   │
 ● Heading 79                  │
 *● Child 79                   │
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+ exercise.org                                        (Org)
 159/159                                                                                 09-30 23:10
 #+end_example
 
@@ -835,7 +792,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 *● Child 78
 ● Heading 79
 *● Child 79
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+ exercise.org
 159/159                                   09-30 23:10
 #+end_example
 
@@ -883,12 +840,10 @@ Release comparison: retained control =6ec4df86e180= and candidate
 interleaved rounds on CPU 19, six corpus path layouts and an A/A null pass
 output and scroll parity. Print instruction medians are 1.00004 and
 1.00009 times control, inside the control's layout spread. Warm source
-scroll p50 and p95 rise by about one microsecond in this receipt; the
+scroll p50 and p95 rise by about one microsecond in this comparison; the
 shared composition and geometry add fixed work. This cost is accepted for
 the companion feature; no speedup is claimed. Warm companion composition
-at 100, 160 and 54 columns allocates nothing. Receipt:
-=~/.cache/org-view/c25/ab/20260930T234735-c25-companion-final/receipt.json=.
-
+at 100, 160 and 54 columns allocates nothing.
 100 columns:
 
 #+begin_example
@@ -920,7 +875,7 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
 *● Child 13                   │  Body 06. The contents should follow the selected heading.
 ● Heading 14                  │*● Child 06
 *● Child 14                   │   Nested body 06.
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org                                        (Org)
+ exercise.org                                        (Org)
                                                                                         09-30 23:10
 #+end_example
 
@@ -955,5 +910,5 @@ at 100, 160 and 54 columns allocates nothing. Receipt:
    Nested body 05.
 ● Heading 06
   Body 06. The contents should follow the selected
- ~/.cache/org-view/scratch/01a0f5ea-c25/exercise.org
+ exercise.org
 #+end_example

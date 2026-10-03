@@ -112,9 +112,8 @@ settings, so a change of syntax theme is a new theme generation:
   checks names.
 
 Measurements (control =12a8b3592104=, rustc 1.93.1, release, core 13):
-=bench_ab.py= with no syntax theme set, receipt
-=~/.cache/org-view/ab/20260930T002732-c196-lazy/receipt.json=: output
-parity on every document; per-copy instruction ratios within the control's
+=bench_ab.py= with no syntax theme set:
+output parity on every document; per-copy instruction ratios within the control's
 own layout spread (0.998 to 1.002 medians, nulls 1.0000); the
 =source_scroll_harness= on =src/tui.rs= matched the control at 100x30 and
 54x30 (p50 and p95 within half a microsecond, same frames over 8 ms).

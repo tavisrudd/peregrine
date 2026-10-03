@@ -104,8 +104,6 @@ design, ordered against orderless). =scripts/bench_ab.py= (6 rounds, A/A null
 1.000): every =--print= document at 100 and 54 columns has a candidate/control
 instruction ratio within the control's own layout spread, output hashes
 agree, and the =source_scroll_harness= frame times and parity are unchanged.
-Receipt: =~/.cache/org-view/ab/20260929T202802-c167/receipt.json=.
-
 Known gaps: =&= matches are not highlighted in the annotation column; a term
 that is only an affix, or an =&= term in a search with no annotation, is ignored
 as in orderless; =^= skips leading blanks so it works on document rows that
