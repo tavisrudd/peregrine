@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C298
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Deployment verification: make deploy uses an unqualified local Git URL, includes dirty tracked files, and contradicts its committed-main contract. Specify ref=main and verify clean build provenance.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fe00-df61-7a70-8ff8-4b7689c34b67
+:ID: org:01a0fe2f-e7bf-7df6-b44d-395b7692b357
+:ADDED: [2026-10-02 Fri 12:55]
+:END:
+#+title: C298 — Deploy committed main explicitly
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0fe2f-e7bd-7516-aecf-c571e0816066
+:ADDED: [2026-10-02 Fri 12:55]
+:END:
+
+- State: open deployment hardening task. The installed profile already tracks
+  committed =main= without a fixed revision pin.
+- Remaining issue: [[file-rev:7872295:../../Makefile][make deploy]] upgrades the existing profile entry and trusts its source URL.
+  It does not enforce committed =main= if that profile entry is misconfigured.
+- Desired outcome: deployment selects committed =main= explicitly, ignores
+  uncommitted edits and advances when =main= advances.
+
+The original failure used an unqualified local Git source, which included dirty
+tracked files. The profile source is now corrected, but the deployment recipe
+still depends on that external configuration.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0fe2f-e7bb-73ad-a837-c09c6a90de6e
+:ADDED: [2026-10-02 Fri 12:55]
+:END:
+
+Allowed paths: the deployment recipe, its documentation, and this card. The gate is a
+deployment from committed main with clean build provenance while tracked working-tree edits
+remain untouched. Repeated deployment must advance the installed revision when main advances.
+
+* TODO Committed deployment
+:PROPERTIES:
+:ID: org:01a0fe2f-e7b8-7dce-8b63-3bffa8b329b7
+:ADDED: [2026-10-02 Fri 12:55]
+:END:
+
+Make deployment explicitly select committed main and correct the installed profile reference.
+
+The installed profile's original source is now the local repository with
+=ref=main=. Its installed revision is =887d742=; that resolved revision describes
+the installed build and does not pin future upgrades. The old temporary pin to
+=7872295= has been removed.
+
+Make the recipe enforce its source rather than relying on the profile having
+been repaired manually. Verify clean build provenance with unrelated tracked
+edits present, and verify that a later committed =main= revision is selected by
+the next deployment. Preserve those unrelated edits.
