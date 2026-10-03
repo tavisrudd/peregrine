@@ -134,8 +134,9 @@ Update the field ownership ledger and relevant diagrams when a boundary changes.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Land small complete card tasks continuously on the coordinator's integration
-branch. Before admission, independently review substantial changes, resolve
+Land coherent, reviewable batches continuously on the coordinator's integration
+branch. Each active card needs a concrete finish plan with a bounded number of
+batches; group related policy changes instead of admitting one scalar at a time. Before admission, independently review substantial changes, resolve
 findings, validate the combined tree against current main, and refresh affected
 downstream contracts. Preserve reviewed branch evidence; do not transfer DONE
 states into unproved integration. Commit only owned paths, with the card's
@@ -145,9 +146,14 @@ repository's existing authorization rules for merges and history operations.
 All builds use the host-wide guarded cargo lock, across worktrees. Reserve a
 single measurement slot and pinned core; do not overlap hardware-counter runs
 with another measurement or a heavy build. Review and small read-only work can
-continue while builds queue. Retain controls before edits and reuse retained
-executables; every runtime increment passes the existing checks and applicable
-allocation, terminal, frame and interleaved control/candidate gates. C294 must
+continue while builds queue. Retain one clean control before a coherent card
+refactor and reuse it across its implementation batches. Run meaningful
+correctness checks and independent review for each batch, then one final
+control/candidate comparison of the paths actually affected. Add an intermediate
+benchmark only for a concrete hypothesis, changed hot path, new failure or
+unresolved allocation/cost concern; record the reason on the card first.
+Do not repeat retention, full terminal sweeps, deployment or benchmarks for
+each scalar decision. C294 must
 prove the harness actually exercises decorated rendering before its receipts
 are used to admit renderer changes. Declare intended output differences.
 
@@ -157,6 +163,15 @@ to a contested contract until its owner resolves the overlap. At each wave
 boundary, audit accumulated integration rather than relying only on isolated
 branch passes. Do not claim a speedup from module movement or spend tokens on
 repeated checks without new changes or unresolved concerns.
+
+The user wants maximum completed high-quality work from the available tokens.
+Use extra capacity for implementation, architectural reasoning, independent
+review and preparation of disjoint work. Validation must answer a useful
+question, not consume the budget. Reuse admitted evidence for unchanged paths;
+completed simple CLI additions do not need repeated manual probes. This batching
+and measurement direction supersedes older per-increment benchmark guidance
+where it conflicts. Preserve adverse observations and original receipts; later
+results do not erase them.
 
 ** Documentation and card upkeep
 :PROPERTIES:

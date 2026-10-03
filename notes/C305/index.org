@@ -27,16 +27,30 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Current increment: native panel geometry is integrated and deployed. The
-modeline filename-click correction has independent source/runtime/evidence
-admission and awaits primary integration/deployment. Resume the
+Native panel geometry and the modeline filename-click correction are integrated
+and deployed. The correction is on primary =main= in =777d94d=; exact-revision
+installed validation passes. Resume the
 [[id:org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb][resolved policy task]] and its
-[[file-rev:0c35fcf:notes/C305/report--responsive-inventory.org][responsive inventory]]; the next proposed small scope is the document minimum-display
-policy, preserving stored height five and allocated body width twelve.
-Remaining semantic/full-frame and broader hit consumers stay open, with
-[[file:../C105/index.org][xref]], [[file:../C311/index.org][staged captures]], [[file:../C322/index.org][measured tails]] and data/identity gates preserved.
-This summary routes the current task evidence; the card's native state remains
-authoritative and all three tasks remain TODO.
+[[file-rev:777d94d:notes/C305/report--responsive-inventory.org][responsive inventory]] through three coherent remaining batches:
+
+1. Presentation choices: document minimum display, palette annotations, file
+   scope/icons, modeline details, mark location/context and right-side notices.
+2. Fitting and full-frame policy: header/which-key retention, FileInfo
+   reservations/date detail and confirmation geometry.
+3. Presented header/body/tree/preview/link bounds, followed by the complete
+   consumer audit and card closeout.
+
+Retain one clean baseline before these batches and make one final performance
+comparison on affected paths. Each batch gets meaningful correctness checks
+and independent review. Extra measurements require a concrete hypothesis,
+changed hot path, new failure or allocation/cost concern. Reuse admitted evidence
+for unchanged paths; do not repeat manual checks of completed simple commands.
+This follows the standing throughput direction in the
+[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence integration rules]].
+Preserve current thresholds, local measurement/formatting and state owners.
+[[file:../C105/index.org][Xref]], [[file:../C311/index.org][staged captures]],
+[[file:../C322/index.org][measured tails]] and data/identity gates remain distinct.
+The card's native state is authoritative; all three tasks remain TODO.
 
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
 [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
@@ -104,7 +118,7 @@ not passing checks. No speedup follows from a module move alone.
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-The sole source writer is assigned branch =c305-responsive= in the registered
+The initial source assignment used branch =c305-responsive= in the registered
 worktree =/home/tavis/.cache/org-view/worktrees/c305-responsive= at =6084a33=.
 The source inventory and approved first arrangement/reservation/capacity slice
 are independently admitted. This task remains open: semantic and full-frame
@@ -786,7 +800,29 @@ the original manifest is unchanged. The corrected evidence draft v3 preserves
 aggregate/per-round metric definitions; earlier drafts remain history.
 
 Independent source, comparison, focused terminal and provenance/cleanup review
-admits the bounded correction. Primary integration/deployment remain pending.
+admits the bounded correction. The correction is integrated on primary =main=
+in =777d94d= with the same runtime source hash. Primary Rust 1.93.1 formatting,
+guarded workspace tests and warnings-denied all-target clippy pass; logs are
+=~/.cache/org-view/c305-modeline-integration-fmt.log=,
+=c305-modeline-integration-test.log= and =c305-modeline-integration-clippy.log=.
+Foreign drafts, card files and lane link remain unchanged.
+The exact revision is installed at
+=/nix/store/xwrz14j7rpxs4al91m8blg31scgx37xa-org-view-0.1.0=, with executable
+SHA256 =2df23e5c563e86e7e2d58e5669ce08281bb0750de482f911f75c62a00088fea5=.
+=~/.cache/org-view/c305-modeline-deploy-receipt.json= verifies revision, clean
+derivation identity and unchanged other profile elements. Nix uses Rust 1.98.1;
+retained comparisons use Rust 1.93.1. Installed desktop/phone document/source
+filename clicks and saved-origin cancellations pass. The installed receipt is
+=~/.cache/org-view/c305-modeline-installed/receipt.json= (SHA256
+=564b071bf04006a6a21422940875e7acb28a1976b988114b715ac20f513d8123=).
+The independently verified installed provenance manifest is
+=~/.cache/org-view/c305-modeline-evidence/installed-final-provenance.json=
+(SHA256 =81ef7edf4c6ede80d5584dc2e3f6ff7adeb27bc8a8d6cb0c612ca00ca562239d=).
+No cross-compiler performance equivalence is claimed.
+Installed scratch copies were reverified before exact-directory cleanup;
+=installed-cleanup-addendum.json= in the evidence directory records removal
+(SHA256 =c8b3d2b9de92188a14553b12c137be8c99b03b750e27a31dbe77df9ac74b56af=).
+Original receipts and provenance remain immutable.
 C255 data generations, C256 link/menu geometry, C306 identity, C307 positions,
 C105 concrete xref and remaining semantic/full-frame consumers stay open.
 All tasks remain TODO and C305 stays active.

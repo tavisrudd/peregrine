@@ -33,7 +33,8 @@ semantic chrome/full-panel policy are not included in that claim.
 The bounded correction supplies the presented shared modeline width to
 both filename-hit callers, matching the existing footer painters. Its actual
 paint/router regressions and source/runtime/provenance review pass; primary
-integration/deployment remain pending.
+integration is complete in =777d94d=, with passing combined-tree checks.
+Exact-revision deployment and installed desktop/phone validation pass.
 This does not snapshot the previously painted path/mode or change formatter
 semantics; C255 generations and C306 buffer identity remain distinct.
 
