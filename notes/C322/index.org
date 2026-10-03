@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C322
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C305 modeline retained comparison measured candidate round-four tails at desktop and phone width
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10062-d853-7efd-bd65-ae70e36116e3
+:ADDED: [2026-10-02 Fri 23:10]
+:END:
+#+title: C322 — Classify adverse picker frame-arrival tails
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10062-d852-731b-9a9b-a4805d343b17
+:ADDED: [2026-10-02 Fri 23:10]
+:END:
+
+[[file:../C305/index.org][The responsive-policy work]] recorded an adverse retained
+picker comparison while correcting two modeline mouse-click width arguments.
+The original receipt is
+=~/.cache/org-view/ab/c305-modeline-pretty-scroll/receipt.json=, SHA256
+=d82fa735fba05e269847989cba32bcc6dbd512becef71903ea069a2e56093479=.
+Its =raw-picker.jsonl= and =picker-100x30-4-candidate.ansi= /
+=picker-54x30-4-candidate.ansi= retain the measured observations with the raw =round= field equal to =4=.
+The pre-observation identities and commands are frozen in
+=~/.cache/org-view/c305-modeline-evidence/resolved-run-manifest.json=,
+SHA256 =24a26c7a29fd412876cb4607252dafdc4c86cac0564143dd7fe8d2e8c34319eb=.
+
+The candidate measured maximum is 47.974599 ms at desktop width and
+104.967179 ms at phone width, versus null maxima 27.955874 and 27.737458 ms.
+The candidate observations are measured samples, not discarded warmups.
+Desktop raw round =4= observes ten selections and coalesces twenty; phone observes
+nine and coalesces twenty-one. Aggregate candidate p95 remains 27.171264 /
+27.214072 ms, so a maximum and p95 describe different parts of this sample.
+
+The harness sends thirty Down keys at twelve-millisecond intervals and measures
+PTY frame arrival. It supplies no internal input/publication timestamps and
+never enters the changed left-mouse modeline branch. This does not establish a
+causal regression, environmental cause or harmless noise. Read
+[[file:../C73/index.org][the picker-measurement contract]] and
+[[file:../C193/index.org][the prior preview-lag fix]] without reopening their
+completed gates. Existing source-scroll cold tails remain separately recorded
+on C305.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10062-d851-7ab5-bcc8-b24a9dbf4b8b
+:ADDED: [2026-10-02 Fri 23:10]
+:END:
+
+Classify the preserved observations before changing behavior. Allowed paths for
+bounded diagnostic instrumentation are =scripts/bench_ab.py=,
+=scripts/bench_tui.py=, their relevant tests, the measurement context and this
+card. Read the measurement, drawing/input and background-work contexts and
+performance rules before instrumentation. Preserve the original receipt, raw
+samples, commands and binary identities. Any production correction requires a
+new explicit scope and causal acceptance gate on this card or its follow-up.
+
+Gate: explain what the observer measures, distinguish warmup/round/sample
+aggregation, test a concrete cause with controlled evidence, and decide whether
+production or observer remediation is required. A later quiet sample or a
+successful harness exit does not erase the adverse sample or prove the budget.
+Do not repeat benchmarks merely to obtain a passing result.
+
+* TODO Observation classification
+:PROPERTIES:
+:ID: org:01a10062-d850-7f6c-b449-1a1a496d1e83
+:ADDED: [2026-10-02 Fri 23:10]
+:END:
+
+Verify the original raw observations and identities, map frame-arrival latency
+to input, coalescing and preview publication, and identify the smallest missing
+instrumentation. Compare candidate/control/null round distributions and host
+observations without inferring causation from maxima. Stop this task with a
+source-backed classification and a concrete next experiment or remediation gate.
