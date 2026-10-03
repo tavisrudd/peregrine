@@ -139,7 +139,7 @@ owners. This changes hit geometry, not projection or source-position identity.
   (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
   pass does not cover (Markdown, literal spans, drawers shown, item, block
   and drawer folds, blocks highlighted as they render, which is coloured
-  =--print=, and diary timestamps, entities, LaTeX, scripts, footnotes and
+  =--print=, and diary timestamps, entities, LaTeX, unproved script boundaries, footnotes and
   the other objects =Unsupported= names) goes to the reference renderer; the
   refusal is kept in =RenderOutput::fallback= and a document window's
   refusal at a construct (not of the whole render) is logged to =*log*=
@@ -160,6 +160,15 @@ owners. This changes hit geometry, not projection or source-position identity.
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.
+  Single-line braced superscripts/subscripts share =latex::org_script_into=
+  with the reference converter: wholly convertible content appends Unicode
+  script glyphs into the reusable output; other content uses the script face
+  and the same nested inline writer. The previous source character rules and
+  bounded nesting are preserved. Unclosed/multiline script scopes, ambiguous
+  emphasis boundaries and unsupported nested objects keep fallback. The full
+  parity and allocation tests include styled/nested scripts, headings, links,
+  wrapped lists and tables, and literal source blocks.
+
 
 - A window's rows, the rows search matches and the link hits come from the
   render, not from the source again. Both renderers record each link and

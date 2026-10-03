@@ -116,7 +116,8 @@ uncolored and plain. Warm rerenders include planning and check zero
 allocations. The C317 shown-property regression now forces reference fallback
 with a diary timestamp instead of a supported inactive calendar timestamp.
 
-Remaining coverage includes diary timestamps, entities, LaTeX and scripts,
+Remaining coverage includes diary timestamps, entities, LaTeX, and unproved
+script boundaries,
 clock elements, results, center blocks, footnotes, item/block/drawer folds and shown drawers,
 and the remaining visibility/display settings. This batch does not satisfy the
 whole-card gate. The final retained affected-path comparison and desktop/phone
@@ -150,3 +151,39 @@ terminal checks remain pending for final admission, while other syntax families
 continue. Correctness targets are isolated; release retention will use the
 standard performance target and its clean rebuild sequence against the existing
 C317 control, without rebuilding that baseline.
+
+The braced-script batch shares a reusable append converter with the reference
+wrapper in [[file-rev:89134e2:src/latex.rs][latex.rs]]. The coordinator approved
+this bounded shared-helper path exception: no fragment parser, cache, entity
+table or source-fact ownership changes. Unicode-convertible content appends
+without allocation; other content retains script styling and nested inline
+rendering. Reference parity and source/hit/block maps cover single-line braced
+subscripts and superscripts, nested scripts, emphasis, links, headings, lists,
+tables and literal code at 100, 54 and 30 columns, colored and plain.
+
+Unclosed or multiline scripts, ambiguous emphasis boundaries and nested
+unsupported entity/LaTeX objects remain on reference fallback. Bare scripts stay
+as typed under the existing brace-only Org policy. Warm arena and converter
+prefix/atomic-rejection regressions cover the new scan and append paths.
+
+The append converter makes one mapping traversal, truncating back to its original
+UTF-8 boundary on failure; it does not add a validation traversal for existing
+reference callers. Final affected-path evidence will include a forced-fallback
+script fixture so shared reference conversion cost is represented alongside
+newly fused coverage. No intermediate benchmark was run.
+
+Braced-script final isolated formatting, workspace tests, Clippy with warnings
+denied, card and diff checks pass. The source-exact logs are
+=~/.cache/org-view/c220-calendar/scripts-workspace-admission.log= and
+=~/.cache/org-view/c220-calendar/scripts-clippy-admission.log=. The new brace scan
+is linear per admitted object with bounded recursive nesting; malformed scopes
+refuse before repeated searches. Warm rerenders allocate nothing. Reference
+conversion retains its existing allocation while sharing the single mapping
+traversal; fallback still pays the fused prefix plus the reference parse.
+
+The coordinator independently admitted the braced-script grammar, recursive
+bounds, shared one-pass converter rollback, semantic full-output parity and
+allocation regressions. Calendar plus braced scripts form the current admission
+endpoint; the card remains active for its explicit residual coverage. Final
+comparison and terminal evidence will include both syntax families and forced
+reference script conversion, without source/picker sweeps or a new baseline.

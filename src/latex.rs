@@ -499,19 +499,32 @@ const SUBSCRIPT_TO: &str = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑ�
 /// or `None` when some character has no script form. Math keeps `script`,
 /// whose smaller table falls back to parentheses.
 pub fn org_script(value: &str, upper: bool) -> Option<String> {
+    let mut output = String::new();
+    org_script_into(value, upper, &mut output).then_some(output)
+}
+
+/// Append Unicode script characters using the same table as the reference
+/// renderer. An unconvertible value leaves the caller's reused buffer intact.
+pub(crate) fn org_script_into(value: &str, upper: bool, output: &mut String) -> bool {
     let (from, to) = if upper {
         (SUPERSCRIPT_FROM, SUPERSCRIPT_TO)
     } else {
         (SUBSCRIPT_FROM, SUBSCRIPT_TO)
     };
-    value
-        .chars()
-        .map(|ch| {
-            from.chars()
-                .position(|candidate| candidate == ch)
-                .and_then(|index| to.chars().nth(index))
-        })
-        .collect()
+    let translated = |ch| {
+        from.chars()
+            .position(|candidate| candidate == ch)
+            .and_then(|index| to.chars().nth(index))
+    };
+    let start = output.len();
+    for ch in value.chars() {
+        let Some(scripted) = translated(ch) else {
+            output.truncate(start);
+            return false;
+        };
+        output.push(scripted);
+    }
+    true
 }
 
 fn accent(value: &str, mark: char) -> String {
@@ -622,6 +635,21 @@ fn symbol(name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn org_script_append_preserves_prefix_and_rejects_partial_conversion() {
+        let mut output = String::with_capacity(128);
+        output.push_str("prefix:");
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            assert!(org_script_into("12-i", true, &mut output));
+            assert!(!org_script_into("12Q", true, &mut output));
+            assert!(org_script_into("12+x", false, &mut output));
+        });
+        assert_eq!(output, "prefix:¹²⁻ⁱ₁₂₊ₓ");
+        assert_eq!(allocations, 0);
+        assert_eq!(org_script("12-i", true).as_deref(), Some("¹²⁻ⁱ"));
+        assert_eq!(org_script("12Q", true), None);
+    }
 
     #[test]
     fn common_equations_render_as_text() {

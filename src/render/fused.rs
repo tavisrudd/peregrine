@@ -918,6 +918,29 @@ fn render_range(
                 out.push_str("\x1b[0m");
                 push_all(out, styles);
             }
+        } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
+            let inner = (start + 2, end - 1);
+            let upper = kind == SyntaxKind::SUPERSCRIPT;
+            if !nested.is_empty()
+                || !crate::latex::org_script_into(&source[inner.0..inner.1], upper, out)
+            {
+                let style = if upper {
+                    super::ORG_SUPERSCRIPT_COLOR
+                } else {
+                    super::ORG_SUBSCRIPT_COLOR
+                }
+                .ansi;
+                if color {
+                    out.push_str(style);
+                }
+                styles.push(style);
+                render_range(out, ctx, nested, styles, drawn, inner)?;
+                styles.pop();
+                if color {
+                    out.push_str("\x1b[0m");
+                    push_all(out, styles);
+                }
+            }
         } else if matches!(
             kind,
             SyntaxKind::CODE
@@ -1616,7 +1639,44 @@ impl Fused {
             }
             b'$' => unsupported(p, "latex fragment"),
             b'\\' => unsupported(p, "entity, latex or line break"),
-            b'^' | b'_' if next == b'{' => unsupported(p, "script"),
+            b'^' | b'_' if next == b'{' => {
+                if head.last().is_none_or(|byte| matches!(byte, b' ' | b'\t')) {
+                    return Ok(None);
+                }
+                let mut braces = 1usize;
+                let mut stop = None;
+                for (relative, byte) in src[p + 2..end].iter().enumerate() {
+                    match byte {
+                        b'{' => braces += 1,
+                        b'}' => {
+                            braces -= 1;
+                            if braces == 0 {
+                                stop = Some(p + 3 + relative);
+                                break;
+                            }
+                        }
+                        b'\n' => return unsupported(p, "multiline script"),
+                        _ => {}
+                    }
+                }
+                let Some(stop) = stop else {
+                    return unsupported(p, "unclosed script");
+                };
+                if depth >= MAX_NESTING {
+                    return unsupported(p, "script nested too deep");
+                }
+                self.spans.push((
+                    p,
+                    stop,
+                    if src[p] == b'^' {
+                        SyntaxKind::SUPERSCRIPT
+                    } else {
+                        SyntaxKind::SUBSCRIPT
+                    },
+                ));
+                self.objects(ctx, p + 2, stop - 1, depth + 1)?;
+                Ok(Some(stop))
+            }
             _ => Ok(None),
         }
     }
@@ -3215,6 +3275,56 @@ mod tests {
         assert_eq!(fused.code_blocks.len(), expected.code_blocks.len());
     }
 
+    fn assert_full_parity(request: RenderInput<'_>) {
+        let mut expected = render_reference(&request);
+        let mut renderer = Renderer::default();
+        let mut actual = RenderOutput::default();
+        renderer.render(&request, &mut actual);
+        assert!(
+            actual.fallback.is_none(),
+            "{:?} source {:?}",
+            actual.fallback,
+            request.source
+        );
+        assert_eq!(
+            crate::tui::strip_ansi(&actual.text),
+            crate::tui::strip_ansi(&expected.text),
+            "source {:?}",
+            request.source
+        );
+        let styles = |text: &str| {
+            text.lines()
+                .map(crate::render::tests::drawer_face_chars)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            styles(&actual.text),
+            styles(&expected.text),
+            "source {:?}",
+            request.source
+        );
+        assert_eq!(actual.source_first_lines, expected.source_first_lines);
+        assert_eq!(actual.source_lines, expected.source_lines);
+        assert_eq!(actual.drawn, expected.drawn);
+        actual.index_rows();
+        expected.index_rows();
+        assert_eq!(actual.links(), expected.links());
+        assert_eq!(actual.headings.len(), expected.headings.len());
+        for (a, b) in actual.headings.iter().zip(&expected.headings) {
+            assert_eq!(
+                (a.row, a.offset, a.level, &a.title),
+                (b.row, b.offset, b.level, &b.title)
+            );
+        }
+        assert_eq!(actual.code_blocks.len(), expected.code_blocks.len());
+        for (a, b) in actual.code_blocks.iter().zip(&expected.code_blocks) {
+            assert_eq!(
+                (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
+                (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
+            );
+        }
+    }
+
     #[test]
     fn calendar_timestamps_keep_reference_styles_rows_and_hits() {
         let dates = [
@@ -3247,46 +3357,7 @@ mod tests {
                     } else {
                         input(&source, width, color, &folds)
                     };
-                    let mut expected = render_reference(&request);
-                    let mut renderer = Renderer::default();
-                    let mut actual = RenderOutput::default();
-                    renderer.render(&request, &mut actual);
-                    assert!(actual.fallback.is_none(), "{date}: {:?}", actual.fallback);
-                    assert_eq!(
-                        crate::tui::strip_ansi(&actual.text),
-                        crate::tui::strip_ansi(&expected.text),
-                        "{date} width {width} color {color} plain {plain}"
-                    );
-                    let styles = |text: &str| {
-                        text.lines()
-                            .map(crate::render::tests::drawer_face_chars)
-                            .collect::<Vec<_>>()
-                    };
-                    assert_eq!(
-                        styles(&actual.text),
-                        styles(&expected.text),
-                        "{date} width {width} color {color} plain {plain}"
-                    );
-                    assert_eq!(actual.source_first_lines, expected.source_first_lines);
-                    assert_eq!(actual.source_lines, expected.source_lines);
-                    assert_eq!(actual.drawn, expected.drawn);
-                    actual.index_rows();
-                    expected.index_rows();
-                    assert_eq!(actual.links(), expected.links());
-                    assert_eq!(actual.headings.len(), expected.headings.len());
-                    for (a, b) in actual.headings.iter().zip(&expected.headings) {
-                        assert_eq!(
-                            (a.row, a.offset, a.level, &a.title),
-                            (b.row, b.offset, b.level, &b.title)
-                        );
-                    }
-                    assert_eq!(actual.code_blocks.len(), expected.code_blocks.len());
-                    for (a, b) in actual.code_blocks.iter().zip(&expected.code_blocks) {
-                        assert_eq!(
-                            (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
-                            (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
-                        );
-                    }
+                    assert_full_parity(request);
                 }
             }
         }
@@ -3356,6 +3427,102 @@ mod tests {
             assert!(actual.fallback.is_some(), "{date}");
             assert_eq!(actual.text, render_reference(&request).text);
         }
+    }
+
+    #[test]
+    fn braced_scripts_keep_reference_styles_rows_and_hits() {
+        for script in [
+            "x_{12}",
+            "y^{2}",
+            "e^{-i}",
+            "z^{Q}",
+            "v_{漢}",
+            "x^{*bold*}",
+            "x_{[[https://example.org/script][a link]]}",
+            "x^{y_{2}}",
+            "x_{{nested}}",
+            "x^{}",
+            "x_{<2026-10-03>}",
+            "x_1 and bare^{2}",
+            "*bold*^{2}",
+            "^{} and _{start}",
+        ] {
+            let styled = if script.contains('*') {
+                format!("outer {script} tail")
+            } else {
+                format!("*outer {script} tail*")
+            };
+            let label = if script.contains("[[") {
+                "x_{Q}"
+            } else {
+                script
+            };
+            let source = format!("* Heading {script} tail\nA {styled} and [[https://example.org][{label} label]] plus ~{script} code~.\n\n- Item {script} wrapping words at narrow widths\n\n| Script | Link |\n|--------+------|\n| {script} | [[https://example.org/cell][wrapping cell link]] |\n\n#+begin_src rust\n// x_{{12}} literal\n#+end_src\n");
+            for width in [100, 54, 30] {
+                for (color, plain) in [(true, false), (false, false), (false, true)] {
+                    let folds = Folds::new();
+                    let request = if plain {
+                        RenderInput {
+                            highlight_source_blocks: false,
+                            ..plain_input(&source, width, &folds)
+                        }
+                    } else {
+                        input(&source, width, color, &folds)
+                    };
+                    assert_full_parity(request);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unproved_script_boundaries_keep_reference_fallback() {
+        for source in [
+            "* H\nx_{unclosed\n",
+            "* H\nx_{one\ntwo}\n",
+            "* H\nA *outer x^{*bold*} tail*\n",
+            "* H\nx_{\\alpha}\n",
+        ] {
+            let folds = Folds::new();
+            let request = input(source, 54, true, &folds);
+            let mut renderer = Renderer::default();
+            let mut actual = RenderOutput::default();
+            renderer.render(&request, &mut actual);
+            assert!(actual.fallback.is_some(), "{source}");
+            assert_eq!(
+                crate::tui::strip_ansi(&actual.text),
+                crate::tui::strip_ansi(&render_reference(&request).text)
+            );
+        }
+        let source = format!("x{}2{}", "^{".repeat(100), "}".repeat(100));
+        let folds = Folds::new();
+        let mut fused = Fused::default();
+        assert_eq!(
+            fused
+                .render(&input(&source, 54, true, &folds))
+                .unwrap_err()
+                .what,
+            "script nested too deep"
+        );
+    }
+
+    #[test]
+    fn braced_script_rerenders_allocate_nothing() {
+        let source = "* H_{2}O with x^{Q}\nA *bold x^{2}* and x_{[[https://example.org][linked words]]} and x^{y_{2}}.\n\n| x_{12} | y^{漢} |\n".repeat(40);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
     }
 
     #[test]
