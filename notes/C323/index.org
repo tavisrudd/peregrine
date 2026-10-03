@@ -36,7 +36,10 @@ Do not confuse it with [[file:../C321/index.org][the compiler-version gap]].
 
 The current workaround uses task-specific cache targets =target-c306= and
 =target-c220= beneath =~/.cache/org-view/=. The one host-wide build lock remains
-mandatory. Both streams rerun their final checks against isolated generated
+mandatory. Standard retention already cleans application crates before rebuilding;
+its common performance target layout is preserved with exclusive sequence
+coordination. The direct correctness-build workaround is recorded in current
+measurement context. Both streams rerun their final checks against isolated generated
 fixtures; neither launches a benchmark programme to investigate this failure.
 
 Read current measurement and background-work contexts, the build-script fixture
