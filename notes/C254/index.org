@@ -131,8 +131,7 @@ multiline state against bat output.
 Context-progress regressions also check that crossing a chunk after a partial viewport
 continues from its last parsed line, and returning to a later chunk after a backward request
 uses the nearer saved checkpoint rather than reparsing from the older cursor. The per-worker
-asset reload is present in [[file-rev:7a0dd508:src/tui/source_view/highlight.rs][the September
-29 source worker]], before the later picker queue fix.
+asset reload is present in [[file-rev:7a0dd508:src/tui/source_view/highlight.rs][the September 29 source worker]], before the later picker queue fix.
 
 The comparison baseline includes the completed canvas-region change and the earlier picker
 queue fix.

@@ -148,8 +148,7 @@ OVERVIEW, current Summary on row 4 and a raw TODO directive on row 1; its sequen
 shows the remediation paragraph on row 1. This is a captured view/fold/point discrepancy before
 the second extraction, with no proof of a shared cause with the original Markdown case.
 
-The inspected runtime source is [[file-rev:fa4587c:src/tui/document_view/projection.rs][the
-first document-view extraction]].
+The inspected runtime source is [[file-rev:fa4587c:src/tui/document_view/projection.rs][the first document-view extraction]].
 
 An additional control pair had identical captured body, background and current row, with
 different transient echo text. It did not reproduce or explain the original finding and does

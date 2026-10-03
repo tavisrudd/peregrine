@@ -25,15 +25,11 @@ Restore the retained in-memory copy when it is sufficient, or handle the failure
 clearly and preserve the current usable view. Reproduce current behavior first;
 no specific failure path or cause has been established yet.
 
-Read [[file-rev:6084a33:docs/context/navigation-and-pickers.org][navigation and
-retention context]], [[file-rev:6084a33:docs/context/source-view.org][source
-retention/restart context]], [[file-rev:6084a33:docs/context/background-work.org][worker
-lifecycle context]] and the required performance/measurement and UI-testing
+Read [[file-rev:6084a33:docs/context/navigation-and-pickers.org][navigation and retention context]], [[file-rev:6084a33:docs/context/source-view.org][source retention/restart context]], [[file-rev:6084a33:docs/context/background-work.org][worker lifecycle context]] and the required performance/measurement and UI-testing
 guidance. Inspect [[file-rev:6084a33:src/tui/navigation.rs][buffer reuse/history]]
 and the retained source/document adapters before changing them.
 
-Coordinate shared lifetime rules with [[file:../C306/index.org][buffer/window
-ownership]]. Keep this deleted-file case distinct from
+Coordinate shared lifetime rules with [[file:../C306/index.org][buffer/window ownership]]. Keep this deleted-file case distinct from
 [[file:../C63/index.org][cancelled reload fold loss]] and
 [[file:../C80/index.org][silent link failures]]; reuse shared error/restore
 behavior rather than adding another navigation system.

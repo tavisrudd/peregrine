@@ -329,8 +329,7 @@ Zoom is per window, including when two windows display the same buffer.
   C25 implements the policy, shared composition, synchronized preview and
   focus commands through =CompanionView= and =WindowPaint= in =window.rs=.
 - <<decision-org-link-preview-companion>> The user requests an Org-mode link
-  preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its
-  implementation card]]. It previews the hovered link or the first link on
+  preview companion (2026-10-02), tracked in [[file:../notes/C319/index.org][its implementation card]]. It previews the hovered link or the first link on
   the selected line, sits on the right when space permits and below otherwise.
   The bottom preview hides while the minibuffer or menus are active. This is
   a requested link-preview display rule; the tree/contents no-stacking decision

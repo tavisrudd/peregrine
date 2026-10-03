@@ -79,8 +79,7 @@ owning card, not another live plan.
 :END:
 
 Existing feature requests already have their own cards. The empty-property
-request was uncarded and now belongs to [[file:../C317/index.org][the property-face
-card]]. Historical feature records, including original note IDs and completed
+request was uncarded and now belongs to [[file:../C317/index.org][the property-face card]]. Historical feature records, including original note IDs and completed
 mark-preview, key-binding and rendering results, remain in this card's migration
 report. Their historical heading states do not form another live queue.
 

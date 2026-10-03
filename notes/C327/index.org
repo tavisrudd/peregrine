@@ -24,6 +24,9 @@
   single-line link description. That exposed an existing renderer limitation.
 - Current behavior: both renderers discard multiline link spans, so paragraph
   wrapping receives literal Org brackets instead of a rendered link label.
+- Documentation mitigation: split descriptions are joined onto single source
+  lines, restoring rendered links on the installed viewer. The renderer fix
+  remains open.
 - Desired behavior: render the complete link where it starts, then wrap the
   paragraph while preserving its clickable target and source positions.
 

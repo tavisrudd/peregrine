@@ -7,8 +7,7 @@
 :ADDED: [2026-10-02 Fri 07:37]
 :END:
 
-Revalidated the [[file-rev:5e1128d:notes/C211/report--performance-and-bugs-2026-09-30.org][C211
-review]] against source revision =aaa95a4617c3861c0852d2ebf514b4e14ce779d0=. The runtime source
+Revalidated the [[file-rev:5e1128d:notes/C211/report--performance-and-bugs-2026-09-30.org][C211 review]] against source revision =aaa95a4617c3861c0852d2ebf514b4e14ce779d0=. The runtime source
 was clean; unrelated card and lane edits were present and were left outside this task's commit.
 Allocator commits change only the ID ledger.
 

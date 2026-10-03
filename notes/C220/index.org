@@ -38,8 +38,7 @@
   footnotes, drawers and heading-display settings now have reference parity.
 - Paused: application work is waiting for report cleanup. The diary/CLOCK bundle
   is committed as =b57cb1a= on =c220-fused-org= but is not yet integrated into main.
-- Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed
-  facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
+- Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
   gate remain open. Current correctness does not complete the final runtime gate.
 
 This card extends the fused renderer's Org syntax coverage. The fused renderer
@@ -173,8 +172,7 @@ used checkout-specific targets. The narrow fallback fixture change in
 [[file-rev:89134e2:src/tui/message_log.rs][the message-log regression]] preserves its log-once
 behavior without changing production TUI code.
 
-The broad gate remains open. Entities and LaTeX depend on [[file:../C219/index.org][shared
-parsed facts]]; do not duplicate orgize's private entity table or parse an AST during every
+The broad gate remains open. Entities and LaTeX depend on [[file:../C219/index.org][shared parsed facts]]; do not duplicate orgize's private entity table or parse an AST during every
 render. Unproved nested and malformed boundaries still need reference parity. The temporal
 bundle's committed source and integration status must be checked before treating diary and
 CLOCK support as current main behavior. Later families have correctness and allocation proof;

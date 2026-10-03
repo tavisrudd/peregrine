@@ -160,8 +160,7 @@ Org files and c-generated stdin packets, including missing source context.
 Map the design onto shared mode/projection capabilities instead of a
 card-specific renderer. Record the table/list/include implementation order.
 
-Spike result: [[id:org:01a0faf3-ffdf-749d-a841-a8d9dcdb8341][native query contract and
-feasibility report]]. The proposal specifies scope, predicates, file/heading records, metadata
+Spike result: [[id:org:01a0faf3-ffdf-749d-a841-a8d9dcdb8341][native query contract and feasibility report]]. The proposal specifies scope, predicates, file/heading records, metadata
 isolation, ordering, columns, limits, errors and stdin source context. The test-only scanner
 probe checks exact membership and typed links shared by tables and lists. Runtime
 implementation, source-map integration and the card's full gate remain open. Formatting and the

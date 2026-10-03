@@ -21,8 +21,7 @@
 :END:
 
 During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control
-=c37174eafcdd= reported a final burst/sequential difference on the [[file:../C1/index.org][C1
-report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
+=c37174eafcdd= reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
 blank after sequential keys. The candidate probe did not reproduce it. This is not evidence
 that moving chrome fixed the problem; timing, observer setup and runtime state transfer are all
 unproved causes.

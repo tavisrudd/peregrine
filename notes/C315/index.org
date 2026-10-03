@@ -147,8 +147,7 @@ The coordinator integrates this CLI-only slice with current main and deploys
 the committed result; no branch-local deployment is claimed.
 
 Primary integration initially failed the outside-Git lookup fallback: it observed /tmp rather
-than the fixture directory. The two header-prefix failures on [[file:../C314/index.org][the
-intermittent test investigation]] also recurred. No resolver defect or common cause is
+than the fixture directory. The two header-prefix failures on [[file:../C314/index.org][the intermittent test investigation]] also recurred. No resolver defect or common cause is
 established.
 
 One bounded diagnostic workspace run traced filesystem marker operations and passed, without
