@@ -118,7 +118,7 @@ with a diary timestamp instead of a supported inactive calendar timestamp.
 
 Remaining coverage includes diary timestamps, entities, LaTeX, and unproved
 script boundaries,
-clock elements, results, unproved center boundaries, footnotes, item/block/drawer folds and shown drawers,
+clock elements, unproved center boundaries, footnotes, item/block/drawer folds and shown drawers,
 and the remaining visibility/display settings. This batch does not satisfy the
 whole-card gate. The retained affected-path comparison and desktop/phone terminal checks below
 admit the calendar and braced-script bundle; the whole-card gate remains open.
@@ -252,3 +252,26 @@ coordinator independently admitted the scoped scanners, shared placement,
 full semantic oracle, conservative boundaries and allocation proof. Endpoint
 comparison and terminal evidence will be combined with the next useful joint
 renderer/ownership admission; no intermediate center performance claim is made.
+
+
+The metadata/literal batch preserves visible RESULTS lines as raw source text
+under the shared metadata face; embedded links and backticks remain typed.
+Indented fixed-width lines use the existing text layout without the
+column-zero code face. Terminal double-backslash paragraph breaks use the
+existing hard-break flush. Other backslash forms remain fallback. Full reference
+parity covers list continuations, blocks, tables, tabs, empty lines and mixed-case
+metadata at 100, 54 and 30 columns, colored/uncolored/plain, including all source,
+hit and block maps. Warm combined rerenders check zero allocations. The initial
+oracle caught improper inline conversion inside RESULTS metadata; its original
+failure log remains in the cache. No intermediate runtime comparison was run.
+
+
+Metadata/literal final isolated workspace tests, Clippy with warnings denied,
+formatting, card and diff checks pass. Logs are
+=~/.cache/org-view/c220-calendar/metadata-workspace.log= and
+=metadata-clippy.log= in the same cache parent. The coordinator independently
+admitted the raw RESULTS/style branch, shared hard-break flush and indented
+literal layout, full semantic/source/hit oracle and allocation proofs. The
+terminal backslash admission is conservative: trailing whitespace, CRLF and
+other backslash object forms retain fallback. Final runtime evidence remains
+reserved for a useful combined endpoint rather than a per-family sweep.

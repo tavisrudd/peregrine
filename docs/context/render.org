@@ -160,6 +160,13 @@ owners. This changes hit geometry, not projection or source-position identity.
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.
+  Results metadata stays visible and typed, including embedded links/backticks,
+  in the shared metadata face and row layout. Indented fixed-width lines retain
+  literal content and source indentation; only column-zero fixed lines inherit
+  the code face. Terminal double-backslash paragraph breaks use the existing
+  hard-break flush behavior. Other backslash objects remain fallback. Full
+  reference parity covers list continuations, blocks/tables, mixed-case results,
+  empty/tabs and colored/plain layouts; warm rerenders allocate nothing.
   Center blocks reuse ordinary inline, wrap and table converters. Text is
   wrapped per source line at the requested fill column and centered against
   the frame columns; centered tables

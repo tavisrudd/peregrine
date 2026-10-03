@@ -1359,7 +1359,12 @@ impl Fused {
             }
             if let Some(key) = keyword_key(line) {
                 if key.eq_ignore_ascii_case("results") {
-                    return unsupported(offset, "#+results");
+                    self.spans.clear();
+                    self.gaps.clear();
+                    self.masked.clear();
+                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    offset = next;
+                    continue;
                 }
                 self.flush(fill_width);
                 let skip_to = skip_blank_lines(source, next);
@@ -1419,12 +1424,6 @@ impl Fused {
             }
             if trimmed.starts_with("[fn:") {
                 return unsupported(offset, "footnote definition");
-            }
-            if trimmed.starts_with(':')
-                && (trimmed == ":" || trimmed.starts_with(": "))
-                && !line.starts_with(": ")
-            {
-                return unsupported(offset, "fixed width line");
             }
             // The line's objects: a paragraph line (or a list item's) takes
             // them from its paragraph, scanned once when the paragraph
@@ -1643,6 +1642,9 @@ impl Fused {
                 unsupported(p, "inline source")
             }
             b'$' => unsupported(p, "latex fragment"),
+            b'\\' if next == b'\\' && (p + 2 == end || src.get(p + 2) == Some(&b'\n')) => {
+                Ok(Some(p + 2))
+            }
             b'\\' => unsupported(p, "entity, latex or line break"),
             b'^' | b'_' if next == b'{' => {
                 if head.last().is_none_or(|byte| matches!(byte, b' ' | b'\t')) {
@@ -2217,7 +2219,9 @@ impl Fused {
         let fill_width = ctx.fill_width;
         let trimmed = line.trim_start();
         let break_marker = explicit_paragraph_break(line, false);
-        let style = if trimmed.starts_with("# ") || line.trim() == "#" {
+        let style = if starts_ascii_ci(trimmed, "#+results:") {
+            faces::ORG_META_LINE.ansi
+        } else if trimmed.starts_with("# ") || line.trim() == "#" {
             ORG_COMMENT_COLOR.ansi
         } else if line.starts_with(": ") {
             faces::ORG_CODE.ansi
@@ -2227,7 +2231,12 @@ impl Fused {
         let mut text = std::mem::take(&mut self.line);
         text.clear();
         self.styles.clear();
-        let rendered = self.inline(ctx, &mut text, offset, offset + line.len() - break_marker);
+        let rendered = if starts_ascii_ci(trimmed, "#+results:") {
+            text.push_str(line);
+            Ok(())
+        } else {
+            self.inline(ctx, &mut text, offset, offset + line.len() - break_marker)
+        };
         if let Err(error) = rendered {
             self.line = text;
             return Err(error);
@@ -3435,6 +3444,53 @@ mod tests {
     #[test]
     fn center_rerenders_allocate_nothing() {
         let source = "* H\n#+begin_center\n*Bold* 漢字 x^{12} [[https://example.org][linked text]].\n| Key | Link |\n| x_{2} | [[https://example.org][Link]] |\nAfter *table*.\n#+end_center\n".repeat(30);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn results_and_indented_literal_lines_keep_reference_layout() {
+        let source = "* Results\n#+name: hidden\n#+RESULTS: computation\n: fixed *literal* `code` [[https://example.org][Link]]\n  : indented *literal* `code` and x^{12}\n\n- first part\\\\\n  second part\n  : literal *line*\n  :\n  #+results: result [[https://example.org][label]] `tick`\n  continuation after result\n#+begin_example\ntext\n#+end_example\n#+results: table\n| Name | Value |\n|------+-------|\n| x_{2} | 12 |\nAfter.\n";
+        let folds = Folds::new();
+        for width in [100, 54, 30] {
+            for color in [true, false] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+    }
+
+    #[test]
+    fn metadata_literal_and_hard_break_boundaries_match_reference() {
+        let folds = Folds::new();
+        for source in [
+            "#+ReSuLtS: [[https://example.org][typed]] *bold* x^{2} `code`\n\n: literal\n\t: tabbed `literal`\nAfter.\n",
+            "* H\n#+results:\n  : indented\n: fixed\n\n- first *bold* part\\\\\n  next part\n\nParagraph *bold*\\\\\nNext line.\n",
+        ] {
+            for width in [100, 54, 30] {
+                for color in [true, false] {
+                    assert_full_parity(input(source, width, color, &folds));
+                }
+                assert_full_parity(plain_input(source, width, &folds));
+            }
+        }
+    }
+
+    #[test]
+    fn metadata_and_literal_rerenders_allocate_nothing() {
+        let source = "* H\n#+RESULTS: [[https://example.org][typed label]] `typed`\n: fixed *typed*\n  : indented `typed`\n\nParagraph with *bold*\\\\\nSecond line.\n".repeat(40);
         let folds = Folds::new();
         let mut renderer = Renderer::default();
         let mut output = RenderOutput::default();
