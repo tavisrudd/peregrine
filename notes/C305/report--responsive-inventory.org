@@ -6,13 +6,13 @@ file scope/icons, modeline glyph/name, mark location/context and right notices
 through the existing frame policy's private scalar presentation child. The
 thresholds inventoried below are preserved; text measurement, formatting and
 cache ownership remain local. Measured header/which-key retention and FileInfo/confirmation requests now
-delegate to that same policy. The final batch now migrates remaining presented header/body/tree/preview/link
+delegate to that same policy. The final batch routes presented header/body/tree/preview/link
 bounds, inactive companion acceptance and wheel-burst eligibility through
-shared allocation queries. Final consumer audit and affected-path evidence
-remain pending. Current data-row, header-hit and painted-link identity remain
+shared allocation queries. The consumer audit and source admission are complete;
+affected-path comparison, terminal sweep and installed smoke pass. Current data-row, header-hit and painted-link identity remain
 separate from geometry. One clean baseline covers the
-three remaining batches; final affected-path runtime comparison follows their
-completion rather than repeating benchmarks between batches.
+three implementation batches; one final affected-path comparison and terminal
+sweep completed after their implementation.
 
 Current consumer audit:
 
@@ -34,7 +34,7 @@ are not an old-painted-data snapshot merely because eligibility uses the
 presented rectangle. Ordinary source/document/tree/preview wheel remains
 unbounded; document active-search wheel preserves its upper-row-only check,
 and source native fallback preserves its full body bound. Final runtime and
-terminal admission is still pending; this table records implementation scope,
+terminal admission pass within the declared scope; this table records implementation,
 not a blanket budget, frame consistency or bug-repair claim.
 
 * Baseline and boundaries

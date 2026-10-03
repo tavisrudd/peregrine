@@ -107,18 +107,21 @@ standing measurement rules.
 :ADDED: [2026-10-02 Fri 14:08]
 :END:
 
-The presentation batch centralizes document minimum display, palette detail,
-file scope/icons, modeline detail, measured mark location/context budgets and
-right-side notices in the same frame policy. It preserves local measurement,
-formatting, cache keys and state owners. Independent source and correctness checks admit the batch;
-measured fitting/full-frame requests now also delegate to the same owner,
-while the final batch now migrates remaining presented bounds. Allocation
-queries preserve original content origin separately from visible eligibility;
-geometry does not introduce old painted row/buffer/position identity. Final
-audit and affected-path comparison/sweep are pending. One
-clean retained baseline covers all three remaining batches, with one final
-comparison and terminal sweep on affected paths. No intermediate gain or
-completion claim follows from centralizing these scalar decisions.
+[[file:../C305/index.org][Responsive consolidation]] is complete and deployed in =0f49a11=.
+Presentation choices, measured header/which-key retention, FileInfo/confirmation
+requests and presented input bounds share the existing frame policy and layout.
+Shared allocation queries preserve original content origin separately from
+visible eligibility; formatting, measurement, caches and state owners remain
+local. One clean baseline and one final affected-path comparison covered the
+three coherent implementation batches. Code checks, independent review,
+terminal sweep and installed smoke pass. Observed cold tails and host contention
+remain qualified; no general budget or isolated speedup is claimed.
+Concrete xref stays under [[file:../C105/index.org][C105]], and data generation/identity/positions under
+[[file:../C255/index.org][C255]], [[file:../C256/index.org][C256]], [[file:../C306/index.org][C306]] and [[file:../C307/index.org][C307]]. Geometry does not create an old-painted-data snapshot.
+The next architectural implementation is buffer/window ownership under C306.
+
+The bounded-slice records below are historical evidence, superseded for current
+responsive implementation status by the closeout on C305.
 
 The first consolidation slice routes arrangement, reservations and candidate
 capacity through Frame-owned ResponsivePolicy; existing FrameLayout remains the

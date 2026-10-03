@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C305
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-02 Fri 18:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 00:35]
+  Note: Integrated 1cb2b0d, 9a5c0f9 and 0f49a11; reviewed comparison, terminal and installed smoke pass
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -27,32 +33,23 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Native panel geometry and the modeline filename-click correction are integrated
-and deployed. The correction is on primary =main= in =777d94d=; exact-revision
-installed validation passes. Resume the
-[[id:org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb][resolved policy task]] and its
-[[file-rev:777d94d:notes/C305/report--responsive-inventory.org][responsive inventory]]. Presentation policy is integrated in =1cb2b0d= and fitting/full-frame
-requests in =9a5c0f9=. The presented-bounds batch is now in progress; its final
-comparison, terminal sweep and deployment remain pending. The coherent plan is:
+Responsive consolidation is implemented, reviewed and deployed at =0f49a11=.
+Presentation choices (=1cb2b0d=), fitting/full-frame requests (=9a5c0f9=) and
+presented input bounds (=0f49a11=) share the existing frame policy and layout.
+The final consumer audit is in the
+[[file-rev:0f49a11:notes/C305/report--responsive-inventory.org][responsive inventory]].
+One retained baseline and one final affected-path comparison covered all three
+batches. Code checks, independent source/evidence review, the combined terminal
+sweep and the installed-package smoke pass. Final results are under the
+[[id:org:01a0fe76-6d41-74ac-8461-3bb25d2bd73d][integration evidence task]].
+[[file:../C306/index.org][Buffer/window ownership]] is the next architectural route.
 
-1. Presentation choices: document minimum display, palette annotations, file
-   scope/icons, modeline details, mark location/context and right-side notices.
-2. Fitting and full-frame policy: header/which-key retention, FileInfo
-   reservations/date detail and confirmation geometry.
-3. Presented header/body/tree/preview/link bounds, followed by the complete
-   consumer audit and card closeout.
-
-Retain one clean baseline before these batches and make one final performance
-comparison on affected paths. Each batch gets meaningful correctness checks
-and independent review. Extra measurements require a concrete hypothesis,
-changed hot path, new failure or allocation/cost concern. Reuse admitted evidence
-for unchanged paths; do not repeat manual checks of completed simple commands.
-This follows the standing throughput direction in the
-[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence integration rules]].
-Preserve current thresholds, local measurement/formatting and state owners.
-[[file:../C105/index.org][Xref]], [[file:../C311/index.org][staged captures]],
-[[file:../C322/index.org][measured tails]] and data/identity gates remain distinct.
-The card's native state is authoritative; all three tasks remain TODO.
+Geometry does not supply old painted data identity. Preserve the separate
+[[file:../C105/index.org][concrete xref]], [[file:../C255/index.org][candidate generation]],
+[[file:../C256/index.org][link/menu data]], [[file:../C307/index.org][position]],
+[[file:../C311/index.org][staged-input]] and [[file:../C322/index.org][latency diagnostic]] gates.
+The batching and measurement direction remains the standing rule in the
+[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence integration plan]].
 
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
 [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
@@ -114,10 +111,17 @@ measurements require a concrete cost concern. One final real-terminal sweep
 covers desktop, phone, tiny and affected complete-frame observations; unchanged
 paths reuse admitted evidence. Existing harness limitations remain recorded.
 
-* TODO Responsive decision inventory
+* DONE Responsive decision inventory
 :PROPERTIES:
 :ID: org:01a0fe74-7eeb-7fc8-b669-9950277ee9c2
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 00:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 The initial source assignment used branch =c305-responsive= in the registered
@@ -263,10 +267,17 @@ at one cell below, at the threshold and one cell above; include height-only,
 zero/tiny-body and repeated wide/phone/tiny transitions. Preserve distinct
 purpose thresholds rather than deriving all choices from one breakpoint.
 
-* TODO Resolved frame policy
+* DONE Resolved frame policy
 :PROPERTIES:
 :ID: org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb
 :ADDED: [2026-10-02 Fri 14:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 00:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Batch 1 is assigned to the sole writer in the registered =c305-responsive=
@@ -909,10 +920,17 @@ cat ~/.cache/org-view/c305-modeline-evidence/final-provenance.json
 cat ~/.cache/org-view/c305-modeline-evidence/scratch-migration.json
 #+end_src
 
-* TODO Responsive integration evidence
+* DONE Responsive integration evidence
 :PROPERTIES:
 :ID: org:01a0fe76-6d41-74ac-8461-3bb25d2bd73d
 :ADDED: [2026-10-02 Fri 14:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 00:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Verify hidden/visible companion, both focus targets, picker families, searches,
@@ -923,3 +941,67 @@ hit rectangles, restored hidden state, allocation and retained frame/picker cost
 Check accepted and cancelled picker origins separately. While a new layout or
 preview is pending, hit routing must use the last presented geometry, and
 query, selection, preview and hidden companion intent must survive the transition.
+
+
+The three remaining implementation batches are integrated on primary =main=
+in =1cb2b0d=, =9a5c0f9= and =0f49a11=. Their pinned Rust 1.93.1 formatting,
+workspace tests and warnings-denied all-target clippy pass, with independent
+source/caller/ownership review. Primary fast-forward integration preserves the
+checked runtime tree and foreign drafts; no redundant combined build was run.
+
+The single final comparison uses clean control =c5bb9df019ff= and candidate
+=0f49a1162688=, retained before and after the coherent source work respectively.
+Candidate release SHA256 is
+=d09a164e5be621047abfd066034abcb912c85b2330773945a41aa2f9b114980a=;
+test executable SHA256 is
+=d4eaa38e9140c015f4e50d4424f6e34e84f038a9a2134904c45333a054eba009=.
+The immutable source fixture has SHA256
+=2f04b538c6190b118559d6d849e733aed2598b750580283eea49383b70efd2c5=.
+=~/.cache/org-view/c305-final-interactive-results/receipt.json= (SHA256
+=ee5eff3a3e04d64c058307e0e8d27110aaf8d40b461e89211e73fc2b06c11275=)
+records complete six-round control/candidate/A/A runs and parity for every cold
+and warm arrow/page/wheel case at desktop and phone sizes. Picker observations
+contain 36 measured runs and six discarded warmups, with no failures.
+No print-performance sweep or intermediate benchmark was run.
+
+Candidate aggregate picker key-arrival p95 is 27.714 ms desktop and 17.431 ms
+phone. Paired per-round p95 ratio medians are 1.0010 and 0.9380; observed paired
+ranges overlap their A/A ranges. Those ranges are not confidence intervals.
+Cold phone page exceeds 8 ms in two candidate rounds versus one control and
+one null round, with candidate maximum 8.477 ms. Phone cold wheel exceeds it
+in three control rounds and no candidate/null rounds. An unrelated Ergodis
+release build overlapped this run; these are interleaved observations, not an
+isolated speedup, general budget or causal regression claim. Earlier C322 tails
+remain unresolved. Existing warm allocation regressions and the new shared
+input-query zero-allocation regression pass.
+
+The candidate-only terminal sweep passes twelve affected presentation/routing
+states, with four exact saved-origin text/style cancellations, the real source
+Beta body click and compact-confirmation No outcome. All original screenshots
+were individually opened; the coordinator also opened desktop Imenu and phone
+which-key originals. The receipt is
+=~/.cache/org-view/c305-final-ui-results/receipt.json= (SHA256
+=ccd1a4f5fcb4d89cfb91946128c6d98c235209ee8f179ad82816e47eb6010e24=).
+A compact-confirmation observer expectation was corrected before launch; its
+original prepared draft is preserved. No observation failed or required replay.
+This is scoped terminal smoke, not a new staged-completion barrier or exhaustive
+threshold proof. Deterministic real painter/handler tests cover those boundaries.
+
+The committed revision is installed at
+=/nix/store/s33cxm4aj0fyasnk1rzjqjxgsqmha8hb-org-view-0.1.0=; executable SHA256
+is =20ec00bf177b2744c044801e73f40365ef76d7eb9bdd58d7729090d24e1fb962=.
+=~/.cache/org-view/c305-final-deploy-receipt.json= verifies exact revision,
+clean derivation and unchanged other profile elements. Nix uses Rust 1.98.1;
+comparisons use Rust 1.93.1, with no cross-compiler performance claim.
+The four-state installed smoke passes document desktop tree, source phone
+Imenu/query/cancel and source tiny layout; cancellation restores exact text/style.
+All four original shots were individually opened, including the coordinator's
+phone Imenu opening. Its receipt is
+=~/.cache/org-view/c305-final-installed-results/receipt.json=.
+Private viewers/servers are closed. Candidate and installed scratch were removed
+only after byte-identical preservation; migration/cleanup addenda in
+=~/.cache/org-view/c305-final-ui/= retain the mappings and original receipts.
+
+Independent source, comparison and terminal review admits the declared scope.
+The consumer audit separates centralized policy and presented bounds from local
+text constraints and the explicit xref/data/identity/position exceptions.
