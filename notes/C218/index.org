@@ -32,9 +32,16 @@ The fused Org renderer is the source-to-row scanner in
 [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]]. The reference renderer in
 [[file-rev:4259954:src/render.rs][src/render.rs]] handles constructs the fused renderer refuses.
 Define how outline data is supplied for both paths while fallback remains.
-[[file:notes/C216/index.org][C216]] integrated that renderer and [[file:notes/C217/index.org][C217]]
-integrated its rows/link hits; both are complete. [[file:notes/C210/index.org][C210]]'s
+[[file:../C216/index.org][C216]] integrated that renderer and [[file:../C217/index.org][C217]]
+integrated its rows/link hits; both are complete. [[file:../C210/index.org][C210]]'s
 measurements are historical evidence, not a current acceptance ratio.
+
+[[file:../C306/index.org][Buffer/window owner separation]] is active and owns the document
+interpretation and window attachment paths named below. Do not edit those paths
+concurrently without an explicit partition. Outline facts belong to the full
+prepared interpretation; narrowing and width-specific rows are window projections.
+Coordinate the retained facts interface with [[file:../C219/index.org][revision caching]] so
+several windows consume one outline rather than installing a cache per window.
 
 * Scope and gate
 :PROPERTIES:
@@ -51,7 +58,7 @@ focused tests and affected context docs.
 
 Gate: tree, header, M-t, heading/ID/CUSTOM_ID jumps and --tree consume the same outline facts
 without another orgize parse on a supported fused render. Reference-fallback documents still work;
-preserve the corrected heading and anchor behavior from [[file:notes/C214/index.org][C214]]. Test
+preserve the corrected heading and anchor behavior from [[file:../C214/index.org][C214]]. Test
 Front Matter, hidden/revealed metadata, custom TODO states, nested headings and narrowed subtrees.
 Compare source anchors and labels over the repository/synthetic corpus at desktop, phone and
 30-column widths. Record retained control/candidate open instruction counts, output parity,
