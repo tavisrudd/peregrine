@@ -224,6 +224,7 @@ Fix bounded navigation defects without waiting for the whole architecture migrat
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
 - [[file:../C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:../C80/index.org][C80]] — Silent link failures.
+- [[file:../C318/index.org][C318]] — Back navigation to deleted-file buffers; retained memory or a clear failure.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
 - [[file:../C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
