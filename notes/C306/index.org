@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C306
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fe74-800f-75f8-87f3-85fb0a3dd707
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 00:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C306 — Separate buffer and window state owners
 #+date: 2026-10-02
@@ -19,6 +26,41 @@
 :ID: org:01a0fe74-800f-73c7-b4f5-3192eb1883a3
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
+
+Current route: the identity and transfer foundation, after the deployed
+[[file:../C305/index.org][responsive consolidation]]. Current runtime source is =0f49a11=;
+subsequent primary commits only close cards and synchronize documentation.
+The first coherent source batch covers real active/retained/displayed providers,
+preview origins and split/join, alternate interpretations, borrowed-provider
+workers and startup admission. A detached identity arena alone does not satisfy
+this batch. Buffer/window field separation and shared-source/indirect-buffer
+fixtures follow as later coherent batches; no early whole-card completion.
+
+The approved protocol uses one UI-owned store, generational BufferId and a
+separate runtime nonce. Each physical provider carries one noncloneable lease
+with a per-runtime atomic disposition witness: UI-owned, checked out to a
+worker, revoked or disposed. Worker send/poll does not return ownership;
+validated UI placement commits the return. Drop reports disposal without a
+callback, lock or result-poll requirement. Reconciliation retires an identity
+only after its final live runtime disappears; stale and checked-out access are
+distinct. Resource lookup, canonical ordinary selection and noncanonical
+preview/indirect associations belong to that store. Fresh provisional preview
+registration must not change the ordinary canonical association.
+
+Selection and displayed preview are distinct identities. Split/join moves the
+same lease with the displayed parts and validates its nonce. Partial-to-whole
+rebuilds of the same resource/mode retain the existing runtime lease. Mode
+replacement attaches the new runtime to the live BufferId before the old final
+lease is dropped. Preserve existing worker/publication mechanisms, startup and
+retention limits, reusable preview results and final-buffer kill exit. Existing
+presented FrameLayout/MouseTarget arguments remain geometry, not buffer identity.
+
+Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
+pre-edit runtime baseline; the intervening metadata changes do not alter runtime
+source. Run meaningful actual lifecycle tests, full code checks and independent
+review per coherent batch, then one final affected-path comparison. Extra
+benchmarks require a concrete new hypothesis or failure. The
+[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
 
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
 [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
@@ -55,8 +97,8 @@ owner; this card supplies identities, live state APIs and preservation contracts
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
-Retain a release control before input/draw/render/cache/worker edits and follow
-the measurement context's interleaved comparison, A/A null, output parity,
+Use the shared clean pre-edit runtime baseline across the coherent batches and
+one final affected-path interleaved comparison, A/A null and output parity;
 allocation and source-scroll/picker receipts as applicable. UI-visible changes
 need real-terminal screen and opened screenshot checks at desktop/phone widths;
 responsive changes also exercise tiny geometry. Keep complete-frame replay and
