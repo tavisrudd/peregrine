@@ -1,0 +1,78 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C323
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C306 workspace context-route failure: serialized shared-target builds reused C220 sources.rs with C306 providers
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a100da-69c8-79d0-a640-b5b50c084c60
+:ADDED: [2026-10-03 Sat 01:21]
+:END:
+#+title: C323 — Keep generated Cargo fixtures tied to their worktree
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a100da-69c7-76d5-9d16-323fa6ae9332
+:ADDED: [2026-10-03 Sat 01:21]
+:END:
+
+Serialized builds for [[file:../C306/index.org][the ownership migration]] and
+[[file:../C220/index.org][fused rendering]] shared one Cargo target directory.
+The ownership workspace's provider code compiled, but its generated =sources.rs=
+was from the renderer worktree. The route guard then reported that the new
+buffer-store file matched no source. The successful tests from that mixed build
+are partial observations, not final checkout-specific validation.
+
+The observed test depfile points to a generated build output under
+=target/debug/build/org-view-0a7.../out/sources.rs= whose include paths identify
+=c220-fused-org= at =1144774=. A separate earlier ownership output contains the
+correct new files. Preserve the failed output and exact binary on the ownership
+card; this is a generated-fixture provenance defect despite the host-wide lock.
+Do not confuse it with [[file:../C321/index.org][the compiler-version gap]].
+
+The current workaround uses task-specific cache targets =target-c306= and
+=target-c220= beneath =~/.cache/org-view/=. The one host-wide build lock remains
+mandatory. Standard retention already cleans application crates before rebuilding;
+its common performance target layout is preserved with exclusive sequence
+coordination. The direct correctness-build workaround is recorded in current
+measurement context. Both streams rerun their final checks against isolated generated
+fixtures; neither launches a benchmark programme to investigate this failure.
+
+Read current measurement and background-work contexts, the build-script fixture
+implementation and guarded-cargo instructions before fixing the shared tooling.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a100da-69c7-7044-8188-32d45fea940c
+:ADDED: [2026-10-03 Sat 01:21]
+:END:
+
+Allowed paths: build-script fixture generation, guarded Cargo/retention tooling,
+focused tooling tests, applicable build/measurement rules and this card. Preserve
+host-wide serialization, memory safeguards, cache placement, Rust toolchain
+selection and fixture embedding. No runtime/domain/renderer fix belongs here.
+
+Gate: a deterministic two-worktree regression with different source and Org
+fixture sets proves each produced test executable consumes its own checkout's
+fixtures after alternating builds. Inspect generated include paths and validate
+route/corpus guards. Choose and document a target-directory or fingerprint
+strategy that prevents reuse across incompatible roots while preserving useful
+build reuse within one checkout. Reproduce the original failure before selecting
+the fix. Do not infer correctness merely because a mixed build's ordinary tests
+pass.
+
+* TODO Worktree fixture isolation
+:PROPERTIES:
+:ID: org:01a100da-69c6-759d-beb8-272f8f2aebec
+:ADDED: [2026-10-03 Sat 01:21]
+:END:
+
+Reproduce alternating generated-fixture reuse with a bounded deterministic
+fixture. Identify whether target selection, Cargo fingerprinting or build-script
+root tracking caused it, then implement one shared fix and its regression.
+Preserve the original ownership evidence. Keep unrelated compiler/performance
+questions on their existing cards.

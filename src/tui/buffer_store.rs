@@ -1,0 +1,530 @@
+//! Live buffer identity and physical-provider disposition.
+//! The UI owns the registry; payloads retain their single existing owners.
+
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicU8, Ordering},
+        Arc,
+    },
+};
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub(super) struct ResourceKey(pub PathBuf, pub Option<String>);
+
+impl From<(PathBuf, Option<String>)> for ResourceKey {
+    fn from((path, revision): (PathBuf, Option<String>)) -> Self {
+        Self(path, revision)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(super) struct BufferId {
+    slot: u32,
+    generation: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(super) struct RuntimeId {
+    pub buffer: BufferId,
+    nonce: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Availability {
+    Ui,
+    CheckedOut,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum IdentityError {
+    Exhausted,
+    InvalidBuffer,
+    InvalidRuntime,
+    Unavailable,
+}
+
+#[repr(u8)]
+enum Phase {
+    Ui,
+    Worker,
+    Revoked,
+    Disposed,
+}
+
+struct RuntimeCell {
+    phase: AtomicU8,
+}
+
+pub(super) struct ProviderLease {
+    runtime: RuntimeId,
+    cell: Arc<RuntimeCell>,
+}
+
+impl ProviderLease {
+    pub(super) fn runtime(&self) -> RuntimeId {
+        self.runtime
+    }
+    fn begin_work(&self) -> Result<(), IdentityError> {
+        self.cell
+            .phase
+            .compare_exchange(
+                Phase::Ui as u8,
+                Phase::Worker as u8,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ())
+            .map_err(|_| IdentityError::Unavailable)
+    }
+}
+
+impl Drop for ProviderLease {
+    fn drop(&mut self) {
+        self.cell
+            .phase
+            .store(Phase::Disposed as u8, Ordering::Release);
+    }
+}
+
+pub(super) struct Provisional<T> {
+    pub key: ResourceKey,
+    pub payload: T,
+}
+pub(super) struct Registered<T> {
+    pub lease: ProviderLease,
+    pub payload: T,
+}
+pub(super) struct CheckedOut<T> {
+    lease: ProviderLease,
+    payload: T,
+}
+
+pub(super) enum Provider<T> {
+    Returned(CheckedOut<T>),
+    Registered(Registered<T>),
+    Provisional(Provisional<T>),
+}
+pub(super) enum ProviderIdentity {
+    Registered(ProviderLease),
+    Provisional(ResourceKey, Arc<()>),
+    Returned(ProviderLease),
+}
+
+impl ProviderIdentity {
+    pub(super) fn provisional(key: ResourceKey) -> Self {
+        Self::Provisional(key, Arc::new(()))
+    }
+    pub(super) fn witness(&self) -> IdentityWitness {
+        match self {
+            Self::Registered(lease) | Self::Returned(lease) => {
+                IdentityWitness::Registered(lease.runtime())
+            }
+            Self::Provisional(key, token) => {
+                IdentityWitness::Provisional(key.clone(), token.clone())
+            }
+        }
+    }
+    pub(super) fn runtime(&self) -> Option<RuntimeId> {
+        match self {
+            Self::Registered(lease) | Self::Returned(lease) => Some(lease.runtime()),
+            Self::Provisional(..) => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum IdentityWitness {
+    Registered(RuntimeId),
+    Provisional(ResourceKey, Arc<()>),
+}
+impl IdentityWitness {
+    pub(super) fn matches(&self, identity: &ProviderIdentity) -> bool {
+        match (self, identity) {
+            (
+                Self::Registered(a),
+                ProviderIdentity::Registered(b) | ProviderIdentity::Returned(b),
+            ) => *a == b.runtime(),
+            (Self::Provisional(a, x), ProviderIdentity::Provisional(b, y)) => {
+                a == b && Arc::ptr_eq(x, y)
+            }
+            _ => false,
+        }
+    }
+}
+
+impl<T> Provider<T> {
+    pub(super) fn provisional(key: ResourceKey, payload: T) -> Self {
+        Self::Provisional(Provisional { key, payload })
+    }
+    pub(super) fn split(self) -> (ProviderIdentity, T) {
+        match self {
+            Self::Returned(returned) => {
+                let (lease, payload) = returned.into_install_parts();
+                (ProviderIdentity::Returned(lease), payload)
+            }
+            Self::Registered(Registered { lease, payload }) => {
+                (ProviderIdentity::Registered(lease), payload)
+            }
+            Self::Provisional(Provisional { key, payload }) => {
+                (ProviderIdentity::provisional(key), payload)
+            }
+        }
+    }
+    pub(super) fn join(identity: ProviderIdentity, payload: T) -> Self {
+        match identity {
+            ProviderIdentity::Registered(lease) => Self::Registered(Registered { lease, payload }),
+            ProviderIdentity::Provisional(key, _) => Self::provisional(key, payload),
+            ProviderIdentity::Returned(lease) => Self::Returned(CheckedOut { lease, payload }),
+        }
+    }
+    pub(super) fn payload(&self) -> &T {
+        match self {
+            Self::Registered(p) => &p.payload,
+            Self::Returned(p) => &p.payload,
+            Self::Provisional(p) => &p.payload,
+        }
+    }
+    pub(super) fn payload_mut(&mut self) -> &mut T {
+        match self {
+            Self::Registered(p) => &mut p.payload,
+            Self::Returned(p) => &mut p.payload,
+            Self::Provisional(p) => &mut p.payload,
+        }
+    }
+    pub(super) fn runtime(&self) -> Option<RuntimeId> {
+        match self {
+            Self::Registered(p) => Some(p.lease.runtime()),
+            Self::Returned(p) => Some(p.lease.runtime()),
+            Self::Provisional(_) => None,
+        }
+    }
+    pub(super) fn returned_to_ui(self) -> Self {
+        match self {
+            Self::Returned(p) => {
+                assert_eq!(p.lease.cell.phase.load(Ordering::Acquire), Phase::Ui as u8);
+                Self::Registered(Registered {
+                    lease: p.lease,
+                    payload: p.payload,
+                })
+            }
+            other => other,
+        }
+    }
+    pub(super) fn begin_work(self) -> Result<Self, (IdentityError, Self)> {
+        match self {
+            Self::Registered(p) => p
+                .begin_work()
+                .map(Self::Returned)
+                .map_err(|(e, p)| (e, Self::Registered(p))),
+            other => Ok(other),
+        }
+    }
+    pub(super) fn map<U>(self, f: impl FnOnce(T) -> U) -> Provider<U> {
+        match self {
+            Self::Returned(p) => Provider::Returned(p.map(f)),
+            other => {
+                let (identity, payload) = other.split();
+                Provider::join(identity, f(payload))
+            }
+        }
+    }
+}
+
+impl<T> Registered<T> {
+    pub(super) fn begin_work(self) -> Result<CheckedOut<T>, (IdentityError, Self)> {
+        if let Err(error) = self.lease.begin_work() {
+            return Err((error, self));
+        }
+        Ok(CheckedOut {
+            lease: self.lease,
+            payload: self.payload,
+        })
+    }
+}
+
+impl<T> CheckedOut<T> {
+    pub(super) fn lease(&self) -> &ProviderLease {
+        &self.lease
+    }
+    pub(super) fn runtime(&self) -> RuntimeId {
+        self.lease.runtime()
+    }
+    pub(super) fn map<U>(self, f: impl FnOnce(T) -> U) -> CheckedOut<U> {
+        CheckedOut {
+            lease: self.lease,
+            payload: f(self.payload),
+        }
+    }
+    pub(super) fn into_install_parts(self) -> (ProviderLease, T) {
+        (self.lease, self.payload)
+    }
+}
+
+struct Membership {
+    nonce: u64,
+    interpretation: &'static crate::mode::MajorMode,
+    cell: Arc<RuntimeCell>,
+}
+struct BufferRecord {
+    key: ResourceKey,
+    runtimes: Vec<Membership>,
+}
+struct Slot {
+    generation: u64,
+    record: Option<BufferRecord>,
+}
+
+#[derive(Default)]
+pub(super) struct BufferStore {
+    slots: Vec<Slot>,
+    free: Vec<u32>,
+    canonical: HashMap<ResourceKey, BufferId>,
+    associations: HashMap<ResourceKey, Vec<BufferId>>,
+    next_nonce: u64,
+}
+
+impl BufferStore {
+    fn nonce(&mut self) -> Result<u64, IdentityError> {
+        self.next_nonce = self
+            .next_nonce
+            .checked_add(1)
+            .ok_or(IdentityError::Exhausted)?;
+        Ok(self.next_nonce)
+    }
+    fn record(&self, id: BufferId) -> Result<&BufferRecord, IdentityError> {
+        let slot = self
+            .slots
+            .get(id.slot as usize)
+            .ok_or(IdentityError::InvalidBuffer)?;
+        if slot.generation != id.generation {
+            return Err(IdentityError::InvalidBuffer);
+        }
+        slot.record.as_ref().ok_or(IdentityError::InvalidBuffer)
+    }
+    fn retire(&mut self, id: BufferId) -> Result<(), IdentityError> {
+        let key = self.record(id)?.key.clone();
+        if self.canonical.get(&key) == Some(&id) {
+            self.canonical.remove(&key);
+        }
+        if let Some(ids) = self.associations.get_mut(&key) {
+            ids.retain(|candidate| *candidate != id);
+        }
+        if self.associations.get(&key).is_some_and(Vec::is_empty) {
+            self.associations.remove(&key);
+        }
+        let slot = &mut self.slots[id.slot as usize];
+        slot.record = None;
+        slot.generation = slot
+            .generation
+            .checked_add(1)
+            .ok_or(IdentityError::Exhausted)?;
+        self.free.push(id.slot);
+        Ok(())
+    }
+    fn reconcile(&mut self, id: BufferId) -> Result<(), IdentityError> {
+        self.record(id)?;
+        let record = self.slots[id.slot as usize].record.as_mut().unwrap();
+        record.runtimes.retain(|runtime| {
+            let phase = runtime.cell.phase.load(Ordering::Acquire);
+            phase == Phase::Ui as u8 || phase == Phase::Worker as u8
+        });
+        if record.runtimes.is_empty() {
+            self.retire(id)?;
+            return Err(IdentityError::InvalidBuffer);
+        }
+        Ok(())
+    }
+    pub(super) fn register<T>(
+        &mut self,
+        provisional: Provisional<T>,
+        interpretation: &'static crate::mode::MajorMode,
+    ) -> Result<Registered<T>, IdentityError> {
+        // Dispose witnesses are reconciled without a worker callback or poll.
+        let live: Vec<_> = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| {
+                slot.record.as_ref().map(|_| BufferId {
+                    slot: index as u32,
+                    generation: slot.generation,
+                })
+            })
+            .collect();
+        for id in live {
+            let _ = self.reconcile(id);
+        }
+        let nonce = self.nonce()?;
+        let slot = if let Some(index) = self.free.pop() {
+            index
+        } else {
+            let index = u32::try_from(self.slots.len()).map_err(|_| IdentityError::Exhausted)?;
+            self.slots.push(Slot {
+                generation: 1,
+                record: None,
+            });
+            index
+        };
+        let id = BufferId {
+            slot,
+            generation: self.slots[slot as usize].generation,
+        };
+        let cell = Arc::new(RuntimeCell {
+            phase: AtomicU8::new(Phase::Ui as u8),
+        });
+        self.associations
+            .entry(provisional.key.clone())
+            .or_default()
+            .push(id);
+        self.slots[slot as usize].record = Some(BufferRecord {
+            key: provisional.key,
+            runtimes: vec![Membership {
+                nonce,
+                interpretation,
+                cell: cell.clone(),
+            }],
+        });
+        Ok(Registered {
+            lease: ProviderLease {
+                runtime: RuntimeId { buffer: id, nonce },
+                cell,
+            },
+            payload: provisional.payload,
+        })
+    }
+    pub(super) fn add_interpretation<T>(
+        &mut self,
+        id: BufferId,
+        payload: T,
+        interpretation: &'static crate::mode::MajorMode,
+    ) -> Result<Registered<T>, IdentityError> {
+        self.reconcile(id)?;
+        let nonce = self.nonce()?;
+        let cell = Arc::new(RuntimeCell {
+            phase: AtomicU8::new(Phase::Ui as u8),
+        });
+        self.slots[id.slot as usize]
+            .record
+            .as_mut()
+            .unwrap()
+            .runtimes
+            .push(Membership {
+                nonce,
+                interpretation,
+                cell: cell.clone(),
+            });
+        Ok(Registered {
+            lease: ProviderLease {
+                runtime: RuntimeId { buffer: id, nonce },
+                cell,
+            },
+            payload,
+        })
+    }
+    pub(super) fn validate(&mut self, runtime: RuntimeId) -> Result<Availability, IdentityError> {
+        self.reconcile(runtime.buffer)?;
+        let membership = self
+            .record(runtime.buffer)?
+            .runtimes
+            .iter()
+            .find(|member| member.nonce == runtime.nonce)
+            .ok_or(IdentityError::InvalidRuntime)?;
+        match membership.cell.phase.load(Ordering::Acquire) {
+            phase if phase == Phase::Ui as u8 => Ok(Availability::Ui),
+            phase if phase == Phase::Worker as u8 => Ok(Availability::CheckedOut),
+            _ => Err(IdentityError::InvalidRuntime),
+        }
+    }
+    pub(super) fn with_registered<T, R>(
+        &mut self,
+        provider: &Registered<T>,
+        f: impl FnOnce(&T) -> R,
+    ) -> Result<R, IdentityError> {
+        if self.validate(provider.lease.runtime())? != Availability::Ui {
+            return Err(IdentityError::Unavailable);
+        }
+        Ok(f(&provider.payload))
+    }
+    pub(super) fn interpretation(
+        &mut self,
+        runtime: RuntimeId,
+    ) -> Result<&'static crate::mode::MajorMode, IdentityError> {
+        self.validate(runtime)?;
+        Ok(self
+            .record(runtime.buffer)?
+            .runtimes
+            .iter()
+            .find(|m| m.nonce == runtime.nonce)
+            .ok_or(IdentityError::InvalidRuntime)?
+            .interpretation)
+    }
+    pub(super) fn resource_snapshot(&self, id: BufferId) -> Option<&ResourceKey> {
+        self.record(id).ok().map(|record| &record.key)
+    }
+    pub(super) fn resource(&mut self, id: BufferId) -> Result<&ResourceKey, IdentityError> {
+        self.reconcile(id)?;
+        Ok(&self.record(id)?.key)
+    }
+    pub(super) fn canonical(&mut self, key: &ResourceKey) -> Option<BufferId> {
+        let id = *self.canonical.get(key)?;
+        self.reconcile(id).ok()?;
+        Some(id)
+    }
+    pub(super) fn set_canonical(&mut self, id: BufferId) -> Result<(), IdentityError> {
+        self.reconcile(id)?;
+        let key = self.record(id)?.key.clone();
+        self.canonical.insert(key, id);
+        Ok(())
+    }
+    pub(super) fn validate_return<T>(
+        &mut self,
+        provider: &CheckedOut<T>,
+    ) -> Result<(), IdentityError> {
+        if self.validate(provider.runtime())? != Availability::CheckedOut {
+            return Err(IdentityError::Unavailable);
+        }
+        Ok(())
+    }
+    pub(super) fn commit_return(&mut self, lease: &ProviderLease) -> Result<(), IdentityError> {
+        if self.validate(lease.runtime())? != Availability::CheckedOut {
+            return Err(IdentityError::Unavailable);
+        }
+        lease
+            .cell
+            .phase
+            .compare_exchange(
+                Phase::Worker as u8,
+                Phase::Ui as u8,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ())
+            .map_err(|_| IdentityError::Unavailable)
+    }
+    pub(super) fn kill(&mut self, id: BufferId) -> Result<(), IdentityError> {
+        for runtime in &self.record(id)?.runtimes {
+            runtime
+                .cell
+                .phase
+                .store(Phase::Revoked as u8, Ordering::Release);
+        }
+        self.retire(id)
+    }
+}
+
+impl<T> std::ops::Deref for Provider<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        self.payload()
+    }
+}
+impl<T> std::ops::DerefMut for Provider<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.payload_mut()
+    }
+}
+
+#[cfg(test)]
+mod worker_tests;

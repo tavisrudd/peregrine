@@ -33,6 +33,7 @@ use unicode_width::UnicodeWidthChar;
 mod alloc_regression;
 mod async_open;
 mod buffer;
+mod buffer_store;
 mod canvas;
 mod command_palette;
 mod confirm;
@@ -5563,7 +5564,13 @@ fn run_core(
     let mut root_path = start_path.clone();
     // What the window shows, its history and mark ring, and the buffers it
     // has left. Every file switch goes through `Navigation::switch_buffer`.
-    let mut nav = Navigation::new(app, stage_rx, zoom, start_path.clone());
+    let mut nav = Navigation::new_initial(
+        app,
+        stage_rx,
+        zoom,
+        start_path.clone(),
+        initial_source_job.is_some(),
+    );
     let mut mouse_layout = nav.app.frame_layout();
     let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
     let mut pending_initial_source = initial_source_job;
@@ -6187,7 +6194,7 @@ fn run_core(
                                     None,
                                 ));
                             } else {
-                                nav.source_view = Some(view);
+                                nav.install_initial_source(view);
                                 messages.push_opened(&nav.current_path);
                             }
                             redraw = true;
@@ -6239,14 +6246,14 @@ fn run_core(
                                     saved,
                                     route,
                                     job: prepare_resized_visit(
-                                        *view,
+                                        view,
                                         mark,
                                         screen.width,
                                         screen.height,
                                     ),
                                 });
                             } else {
-                                nav.finish_visit(route, *view);
+                                nav.finish_visit(route, view);
                             }
                         }
                         Ok(Opened::Document(opened)) => {
@@ -10115,7 +10122,7 @@ mod tests {
             false,
             path.clone(),
         );
-        nav.source_view = Some(super::SourceView::open(&link, 80, 24).unwrap());
+        nav.install_initial_source(super::SourceView::open(&link, 80, 24).unwrap());
         let overlay = Overlay::None;
         let mut since = None;
         // Asks at `at` until the rows are coloured, so a slow debug build
@@ -12114,7 +12121,7 @@ mod tests {
                     fold_return: None,
                 })),
             );
-            let Buffer::Document(buffer) = buffers.take(&key).unwrap() else {
+            let Buffer::Document(buffer) = buffers.take(&key).unwrap().split().1 else {
                 panic!("document buffer");
             };
             let app = buffer.app;

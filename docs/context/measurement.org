@@ -26,6 +26,15 @@ support code.
   parity test.
   =src/tui/alloc_regression.rs=: warm redraw allocation regressions.
 - =scripts/guarded-cargo=: runs cargo under the host-wide build lock, =choom= and a job cap.
+  Parallel worktrees use distinct cache targets for correctness builds, such as
+  =CARGO_TARGET_DIR=$HOME/.cache/org-view/target-C306=. Serialization alone does
+  not prevent Cargo from reusing another checkout's generated source/Org fixture
+  lists. [[file:../../notes/C323/index.org][The fixture-isolation card]] records the
+  observed failure and shared-tooling fix gate. Retention keeps its standard
+  performance cache/target and cleans the application's crates before rebuilding;
+  reserve its complete clean/build/test sequence so another shared-target build
+  cannot interleave. Do not change performance target layout merely to repair
+  correctness fixture provenance.
 - =scripts/retain-bin.sh=, =scripts/bench_ab.py=: retained control executables and the
   interleaved control/candidate comparison; =bench*.py= at the root measure other stages.
 - =scripts/frame_check.py=: the frame consistency checker. It scrolls the viewer, jumps

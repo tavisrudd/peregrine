@@ -30,6 +30,13 @@ mapping. Header/body/tree/preview/link adapters, inactive companion activation
 and wheel-burst eligibility consume those queries. Geometry commits still occur
 only after successful presentation; no new row/data/cache snapshot is created.
 
+Navigation's selected resource and displayed preview provider now have separate
+buffer identities. The live registry and noncloneable provider leases are
+owned through the UI session gateway described in
+[[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]]. Frame routing and successful-presentation geometry
+are unchanged; buffer identity does not establish old painted row/candidate
+or source-position identity. App and SourceView state separation remains C306.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf

@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
+#+routes: src/tui/navigation.rs src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -25,6 +25,26 @@ geometry alone does not establish old painted candidate or buffer identity.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =src/tui/buffer_store.rs=: the single UI-owned buffer identity registry,
+  currently reached through Navigation as the one-session gateway. ResourceKey,
+  generational BufferId and interpretation RuntimeId are distinct. Ordinary
+  canonical lookup is separate from noncanonical preview associations. Registered
+  providers carry one noncloneable lease; checked-out providers remain unavailable
+  until physical UI installation commits their return. A per-runtime atomic
+  disposition witness lets worker/result Drop report disposal without a callback
+  or result poll. Reconciliation releases the identity after its final live runtime.
+  This registry has metadata, not a second App or SourceView payload owner.
+- Navigation keeps selected identity separate from the displayed provider lease.
+  A picker moves the origin's lease with its App/source/stage parts and displays
+  the candidate lease without changing selected identity. Preview split/join checks
+  registered nonce or provisional token; acceptance restores the origin before
+  ordinary switching. First visible provisional previews register a noncanonical
+  association. Existing ordinary/alternate/preview retention bounds are unchanged.
+  Partial-to-whole document rebuilds retain the same lease; mode replacement
+  admits a new interpretation on the live BufferId before disposing the old one.
+  App/SourceView source, folds, marks and window fields retain their existing
+  payload owners in this foundation; buffer/window field separation remains
+  [[file:../../notes/C306/index.org][C306]] work.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and
   =mode_for=, the mode loader: the file type rules, the only code that names file types; also =is_binary=, the one rule every file listing uses to hide binary files.

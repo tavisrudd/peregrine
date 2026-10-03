@@ -5687,7 +5687,7 @@ mod tests {
             let mut buffers = BufferList::default();
             let key = (path.clone(), None);
             buffers.bury(key.clone(), Buffer::Source(Box::new(view)));
-            let Buffer::Source(mut view) = buffers.take(&key).unwrap() else {
+            let Buffer::Source(mut view) = buffers.take(&key).unwrap().split().1 else {
                 panic!("source buffer");
             };
             assert!(!view.tree_only());
@@ -5882,12 +5882,17 @@ mod tests {
         });
         assert_eq!(allocations, 0, "warm preview redraw allocated");
         // Moving past this preview joins it for the kept-candidate cache.
-        let (rest, app, source, stage) = super::super::navigation::PreviewedBuffer::split(
+        let (rest, parts) = super::super::navigation::PreviewedBuffer::split(
             (path.clone(), None),
-            super::super::navigation::Buffer::Source(Box::new(view)),
+            super::super::buffer_store::Provider::provisional(
+                (path.clone(), None).into(),
+                super::super::navigation::Buffer::Source(Box::new(view)),
+            ),
         );
-        let (_, candidate) = rest.join(app, source, stage);
-        let super::super::navigation::Buffer::Source(candidate) = candidate else {
+        let (_, candidate) = rest
+            .join(parts)
+            .unwrap_or_else(|_| panic!("matching preview parts"));
+        let super::super::navigation::Buffer::Source(candidate) = candidate.split().1 else {
             panic!("source preview changed provider");
         };
         view = *candidate;

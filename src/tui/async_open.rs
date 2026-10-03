@@ -730,14 +730,14 @@ impl OpenJob {
                 let mut view =
                     SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
                 view.wait_for_first_viewport(permit)?;
-                Ok(Opened::Source(Box::new(view)))
+                Ok(Opened::source(view))
             },
         )
     }
 
     /// Show a buried source view again, already moved to the link's target,
     /// once [`resume_buried_source`] has highlighted the rows on screen.
-    pub(super) fn resume(view: SourceView) -> Self {
+    pub(super) fn resume(view: super::buffer_store::Provider<Box<SourceView>>) -> Self {
         Self {
             target: display_home_path(&view.mark_key().0),
             inner: resume_buried_source(view),
@@ -775,7 +775,7 @@ pub(super) fn prepared_source(
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
-        Ok(Opened::Source(Box::new(view)))
+        Ok(Opened::source(view))
     })
 }
 
@@ -784,7 +784,12 @@ pub(super) fn prepared_source(
 /// is never plain text: the previous screen stays until then. A worker that
 /// could not start or misses the deadline still hands the view back, to show
 /// as plain text rather than lose its state; only cancelling drops it.
-pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<Opened> {
+pub(super) fn resume_buried_source(
+    view: super::buffer_store::Provider<Box<SourceView>>,
+) -> WorkerJob<Opened> {
+    let mut view = view
+        .begin_work()
+        .unwrap_or_else(|_| panic!("buried runtime is UI-owned"));
     WorkerJob::spawn("Source preview", move |permit| {
         if view.resume_highlighting() {
             if let Err(error) = view.wait_for_first_viewport(permit) {
@@ -793,7 +798,7 @@ pub(super) fn resume_buried_source(mut view: SourceView) -> WorkerJob<Opened> {
                 }
             }
         }
-        Ok(Opened::Source(Box::new(view)))
+        Ok(Opened::Source(view))
     })
 }
 
@@ -824,14 +829,19 @@ pub(super) fn prepare_existing_source(
 /// [`prepare_existing_source`] for a pending visit, which hands back an
 /// [`Opened`] like every other job of the navigation.
 pub(super) fn prepare_resized_visit(
-    view: SourceView,
+    view: super::buffer_store::Provider<Box<SourceView>>,
     mark: SourceMark,
     width: usize,
     height: usize,
 ) -> WorkerJob<Opened> {
     WorkerJob::spawn("Source preview", move |permit| {
-        resized_source(view, mark, width, height, None, permit)
-            .map(|view| Opened::Source(Box::new(view)))
+        let (identity, payload) = view.split();
+        resized_source(*payload, mark, width, height, None, permit).map(|view| {
+            Opened::Source(super::buffer_store::Provider::join(
+                identity,
+                Box::new(view),
+            ))
+        })
     })
 }
 
@@ -1491,5 +1501,43 @@ mod tests {
         worker.request(7);
         assert_eq!(next_latest(&mut worker), Latest::Current(Ok(7)));
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+    #[test]
+    fn queued_unpolled_borrowed_result_disposes_after_actual_send() {
+        use crate::tui::buffer_store::{
+            Availability, BufferStore, IdentityError, Provisional, ResourceKey,
+        };
+        struct DropProbe(mpsc::Sender<()>);
+        impl Drop for DropProbe {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let (signal, dropped) = mpsc::channel();
+        let mut store = BufferStore::default();
+        let registered = store
+            .register(
+                Provisional {
+                    key: ResourceKey(PathBuf::from("queued.org"), None),
+                    payload: DropProbe(signal),
+                },
+                &crate::mode::ORG_MODE,
+            )
+            .unwrap();
+        let runtime = registered.lease.runtime();
+        let borrowed = registered.begin_work().ok().unwrap();
+        let job = WorkerJob::spawn("Queued lease disposal", move |_| Ok(borrowed));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Arc::strong_count(&job.control) != 1 {
+            assert!(
+                Instant::now() < deadline,
+                "worker must finish its real send"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(store.validate(runtime), Ok(Availability::CheckedOut));
+        drop(job);
+        dropped.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(store.validate(runtime), Err(IdentityError::InvalidBuffer));
     }
 }

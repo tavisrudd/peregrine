@@ -13,6 +13,9 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+use super::buffer_store::{
+    BufferId, BufferStore, Provider, ProviderIdentity, Provisional, ResourceKey,
+};
 use super::keymap::{Command, NameDisplay};
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
@@ -104,9 +107,30 @@ pub(super) enum Buffer {
     Source(Box<SourceView>),
 }
 
+pub(super) type OwnedBuffer = Provider<Buffer>;
+
+pub(super) trait IntoOwnedBuffer {
+    fn into_owned(self, key: &BufferKey) -> OwnedBuffer;
+}
+impl IntoOwnedBuffer for Buffer {
+    fn into_owned(self, key: &BufferKey) -> OwnedBuffer {
+        Provider::provisional(key.clone().into(), self)
+    }
+}
+impl IntoOwnedBuffer for OwnedBuffer {
+    fn into_owned(self, _key: &BufferKey) -> OwnedBuffer {
+        self
+    }
+}
+impl Provider<Buffer> {
+    pub(super) fn completed(self, path: &Path, width: usize, height: usize) -> Self {
+        self.map(|buffer| buffer.completed(path, width, height))
+    }
+}
+
 struct Buried {
     key: BufferKey,
-    buffer: Buffer,
+    buffer: OwnedBuffer,
     modified: Option<SystemTime>,
 }
 
@@ -185,10 +209,13 @@ impl Buffer {
 }
 
 impl BufferList {
-    pub(super) fn bury(&mut self, key: BufferKey, mut buffer: Buffer) {
+    pub(super) fn bury(&mut self, key: BufferKey, buffer: impl IntoOwnedBuffer) {
+        let mut buffer = buffer.into_owned(&key);
         // A buried buffer keeps its view state and source syntax checkpoints.
         // Highlighting stops and rendered rows go; returning reuses the parse.
-        buffer.view_mut().pause_highlighting();
+        if !matches!(buffer, Provider::Returned(_)) {
+            buffer.view_mut().pause_highlighting();
+        }
         self.buried.retain(|entry| entry.key != key);
         if self.buried.len() >= MAX_BURIED {
             self.buried.remove(0);
@@ -208,7 +235,7 @@ impl BufferList {
     /// The buffer buried for `key`, unless its file changed on disk after
     /// the buffer read it; a changed file is dropped so the caller reads it
     /// again.
-    pub(super) fn take(&mut self, key: &BufferKey) -> Option<Buffer> {
+    pub(super) fn take(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
         let entry = self.buried.remove(index);
         (entry.modified == modified_now(key)).then_some(entry.buffer)
@@ -333,10 +360,25 @@ pub(super) enum Follow {
     Open(OpenJob),
 }
 
+pub(super) trait IntoSourceProvider {
+    fn into_source_provider(self) -> Provider<Box<SourceView>>;
+}
+impl IntoSourceProvider for SourceView {
+    fn into_source_provider(self) -> Provider<Box<SourceView>> {
+        let key = self.mark_key();
+        Provider::provisional(key.into(), Box::new(self))
+    }
+}
+impl IntoSourceProvider for Provider<Box<SourceView>> {
+    fn into_source_provider(self) -> Self {
+        self
+    }
+}
+
 /// What an [`OpenJob`] or a pending visit prepared off the UI thread.
 pub(super) enum Opened {
     /// A source view with the rows on screen highlighted.
-    Source(Box<SourceView>),
+    Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
     Document(Box<OpenedDocument>),
     /// The text of the file on screen, for a link that lands in it.
@@ -348,10 +390,14 @@ pub(super) enum Opened {
 }
 
 impl Opened {
+    pub(super) fn source(view: SourceView) -> Self {
+        let key = view.mark_key();
+        Self::Source(Provider::provisional(key.into(), Box::new(view)))
+    }
     #[cfg(test)]
     pub(super) fn into_source(self) -> SourceView {
         match self {
-            Opened::Source(view) => *view,
+            Opened::Source(view) => *view.split().1,
             _ => panic!("the job opened no source view"),
         }
     }
@@ -359,13 +405,14 @@ impl Opened {
 
 pub(super) struct OpenedDocument {
     key: BufferKey,
-    buffer: DocumentBuffer,
+    buffer: Provider<DocumentBuffer>,
     /// The other files that hold the ID, for an `id:` link.
     duplicate: Option<DuplicateId>,
 }
 
 /// A followed link's file text and where the link lands in it.
 pub(super) struct LinkText {
+    expected: super::buffer_store::IdentityWitness,
     path: PathBuf,
     contents: OutlineDocument<'static>,
     target: Option<InitialTarget>,
@@ -381,7 +428,7 @@ pub(super) struct FoundId {
 /// like a synchronous one; a buried buffer taken for the job comes back.
 pub(super) struct LinkFailure {
     error: io::Error,
-    buried: Option<(BufferKey, Box<DocumentBuffer>)>,
+    buried: Option<(BufferKey, Provider<Box<DocumentBuffer>>)>,
 }
 
 /// What finishing an open leads to.
@@ -401,14 +448,24 @@ struct IdGoal {
 /// Where a followed document link finds its buffer.
 enum DocumentFrom {
     /// The file on screen: only its text is read.
-    Shown,
+    Shown(super::buffer_store::IdentityWitness),
     /// A buffer of the file left earlier, taken from the buried list.
-    Buried(Box<DocumentBuffer>),
+    Buried(Provider<Box<DocumentBuffer>>),
     Disk,
 }
 
 /// The navigation state of the one window of the one frame.
+pub(super) struct DisplayedParts {
+    pub(super) identity: ProviderIdentity,
+    pub(super) app: App,
+    pub(super) source_view: Option<SourceView>,
+    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+}
+
 pub(super) struct Navigation {
+    pub(super) store: BufferStore,
+    pub(super) selected_id: Option<BufferId>,
+    pub(super) displayed_identity: Option<ProviderIdentity>,
     /// The document on screen, or an empty placeholder while a source file
     /// is on screen.
     pub(super) app: App,
@@ -688,17 +745,73 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
 }
 
 impl Navigation {
+    #[cfg(test)]
     pub(super) fn new(
         app: App,
         stage_rx: Option<mpsc::Receiver<App>>,
         partial_zoom: bool,
         current_path: PathBuf,
     ) -> Self {
+        Self::new_initial(app, stage_rx, partial_zoom, current_path, false)
+    }
+
+    pub(super) fn new_initial(
+        app: App,
+        stage_rx: Option<mpsc::Receiver<App>>,
+        partial_zoom: bool,
+        current_path: PathBuf,
+        source_pending: bool,
+    ) -> Self {
+        Self::new_resource(
+            app,
+            stage_rx,
+            partial_zoom,
+            (current_path, None),
+            source_pending,
+        )
+    }
+
+    pub(super) fn new_resource(
+        app: App,
+        stage_rx: Option<mpsc::Receiver<App>>,
+        partial_zoom: bool,
+        key: BufferKey,
+        source_pending: bool,
+    ) -> Self {
+        let (current_path, current_revision) = key;
+        let mut store = BufferStore::default();
+        let (selected_id, displayed_identity) = if source_pending {
+            (
+                None,
+                ProviderIdentity::provisional(ResourceKey(
+                    current_path.clone(),
+                    current_revision.clone(),
+                )),
+            )
+        } else {
+            let initial = store
+                .register(
+                    Provisional {
+                        key: ResourceKey(current_path.clone(), current_revision.clone()),
+                        payload: (),
+                    },
+                    app.major_mode,
+                )
+                .expect("empty registry has identity capacity");
+            let id = initial.lease.runtime().buffer;
+            store
+                .set_canonical(id)
+                .expect("initial registration is live");
+            (Some(id), ProviderIdentity::Registered(initial.lease))
+        };
         let mut nav = Self {
+            store,
+            selected_id,
+            displayed_identity: Some(displayed_identity),
             app,
             source_view: None,
             current_path,
-            current_revision: None,
+            current_revision,
             switched_source: None,
             stage_rx,
             stage_wait: None,
@@ -718,6 +831,12 @@ impl Navigation {
             nav.window_buffers.push(shown);
         }
         nav
+    }
+
+    pub(super) fn install_initial_source(&mut self, view: SourceView) {
+        let key = view.mark_key();
+        let provider = self.admit_provider(Buffer::Source(Box::new(view)).into_owned(&key));
+        self.show(key, provider);
     }
 
     fn reserve_background(&mut self, path: &Path) {
@@ -748,7 +867,11 @@ impl Navigation {
             && !self.shows(&key)
             && !self.buffers.contains(&key)
         {
-            self.buffers.bury(key, buffer);
+            let provider = self.admit_provider(buffer.into_owned(&key));
+            self.store
+                .set_canonical(provider.runtime().unwrap().buffer)
+                .expect("background provider is live");
+            self.buffers.bury(key, provider);
         }
     }
 
@@ -817,7 +940,13 @@ impl Navigation {
     }
 
     pub(super) fn key(&self) -> BufferKey {
-        (self.current_path.clone(), self.current_revision.clone())
+        match self
+            .selected_id
+            .and_then(|id| self.store.resource_snapshot(id))
+        {
+            Some(key) => (key.0.clone(), key.1.clone()),
+            None => (self.current_path.clone(), self.current_revision.clone()),
+        }
     }
 
     /// The view on screen: the source view, or else the document.
@@ -838,21 +967,42 @@ impl Navigation {
 
     /// Put another view on screen for a preview, leaving the file on screen
     /// as it is, and return the view it replaces.
+    pub(super) fn replace_display(&mut self, parts: DisplayedParts) -> DisplayedParts {
+        DisplayedParts {
+            identity: self
+                .displayed_identity
+                .replace(parts.identity)
+                .unwrap_or_else(|| ProviderIdentity::provisional(self.key().into())),
+            app: std::mem::replace(&mut self.app, parts.app),
+            source_view: std::mem::replace(&mut self.source_view, parts.source_view),
+            stage_rx: std::mem::replace(&mut self.stage_rx, parts.stage_rx),
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn replace_window(
         &mut self,
         app: App,
         source_view: Option<SourceView>,
         stage_rx: Option<mpsc::Receiver<App>>,
     ) -> (App, Option<SourceView>, Option<mpsc::Receiver<App>>) {
-        (
-            std::mem::replace(&mut self.app, app),
-            std::mem::replace(&mut self.source_view, source_view),
-            std::mem::replace(&mut self.stage_rx, stage_rx),
-        )
+        let parts = self.replace_display(DisplayedParts {
+            identity: ProviderIdentity::provisional(self.key().into()),
+            app,
+            source_view,
+            stage_rx,
+        });
+        (parts.app, parts.source_view, parts.stage_rx)
     }
 
     pub(super) fn shows(&self, key: &BufferKey) -> bool {
-        self.current_path == key.0 && self.current_revision == key.1
+        match self
+            .selected_id
+            .and_then(|id| self.store.resource_snapshot(id))
+        {
+            Some(selected) => selected.0 == key.0 && selected.1 == key.1,
+            None => self.current_path == key.0 && self.current_revision == key.1,
+        }
     }
 
     /// The file, revision and point on screen.
@@ -925,7 +1075,7 @@ impl Navigation {
     /// window the two are the same; when windows land, zoom moves to each
     /// window's history of the buffers it showed (see the migration
     /// sequence in the window and position plan).
-    fn take_shown(&mut self) -> Option<(BufferKey, Buffer)> {
+    fn take_shown(&mut self) -> Option<(BufferKey, OwnedBuffer)> {
         let key = self.key();
         let transient = self.shows_transient();
         let placeholder = App::new("", &self.current_path, self.app.width, self.app.height);
@@ -951,27 +1101,74 @@ impl Navigation {
                 fold_return,
             }))
         };
+        let identity = self
+            .displayed_identity
+            .take()
+            .unwrap_or_else(|| ProviderIdentity::provisional(key.clone().into()));
+        let buffer = Provider::join(identity, buffer);
         (!transient).then_some((key, buffer))
     }
 
+    pub(super) fn admit_provider(&mut self, provider: OwnedBuffer) -> OwnedBuffer {
+        match provider {
+            Provider::Returned(_) => panic!("worker results require installation before return"),
+            Provider::Provisional(provisional) => {
+                let mode = provisional.payload.major_mode();
+                Provider::Registered(
+                    self.store
+                        .register(provisional, mode)
+                        .expect("buffer identity capacity"),
+                )
+            }
+            Provider::Registered(provider) => {
+                let mode = self
+                    .store
+                    .with_registered(&provider, Buffer::major_mode)
+                    .expect("only UI providers may be admitted");
+                assert_eq!(
+                    self.store.interpretation(provider.lease.runtime()),
+                    Ok(mode),
+                    "registered interpretation matches its payload"
+                );
+                Provider::Registered(provider)
+            }
+        }
+    }
+
     /// Put `buffer` on screen as the file `key`.
-    fn show(&mut self, key: BufferKey, buffer: Buffer) {
-        let buffer = buffer.completed(&key.0, self.app.width, self.app.height);
-        match buffer {
+    fn show(&mut self, key: BufferKey, buffer: impl IntoOwnedBuffer) {
+        let buffer = buffer.into_owned(&key);
+        let buffer = match buffer {
+            Provider::Returned(returned) => {
+                self.store
+                    .validate_return(&returned)
+                    .expect("returned runtime remains live");
+                Provider::Returned(returned)
+            }
+            other => self.admit_provider(other),
+        };
+        let (identity, payload) = buffer.split();
+        let id = identity.runtime().map(|runtime| runtime.buffer);
+        if let Some(id) = id {
+            assert_eq!(
+                self.store.resource(id),
+                Ok(&ResourceKey(key.0.clone(), key.1.clone())),
+                "installed resource matches its registered identity"
+            );
+        }
+        let placeholder = matches!(payload, Buffer::Source(_))
+            .then(|| App::new("", &key.0, self.app.width, self.app.height));
+        match payload {
             Buffer::Document(document) => {
                 self.app = document.app;
-                self.app.set_revision(key.1.as_deref());
-                self.app.picker_rows = None;
                 self.switched_source = document.source;
                 self.stage_rx = document.stage_rx;
                 self.partial_zoom = document.partial_zoom;
                 self.fold_return = document.fold_return;
                 self.source_view = None;
             }
-            Buffer::Source(mut view) => {
-                view.set_external_picker_rows(None);
-                view.resume_highlighting();
-                self.app = App::new("", &key.0, self.app.width, self.app.height);
+            Buffer::Source(view) => {
+                self.app = placeholder.expect("source placeholder prepared before installation");
                 self.switched_source = None;
                 self.stage_rx = None;
                 self.partial_zoom = false;
@@ -980,6 +1177,51 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        self.displayed_identity = Some(identity);
+        if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
+            let ProviderIdentity::Returned(lease) = self.displayed_identity.take().unwrap() else {
+                unreachable!()
+            };
+            self.store
+                .commit_return(&lease)
+                .expect("installed runtime remains checked out");
+            self.displayed_identity = Some(ProviderIdentity::Registered(lease));
+        }
+        self.selected_id = id;
+        if let Some(id) = id {
+            self.store
+                .set_canonical(id)
+                .expect("installed provider is live");
+        }
+        if let Some(view) = &mut self.source_view {
+            view.set_external_picker_rows(None);
+        } else {
+            self.app.set_revision(self.current_revision.as_deref());
+            self.app.picker_rows = None;
+        }
+        if let Some(view) = &mut self.source_view {
+            view.resume_highlighting();
+        } else if !self.partial_zoom && self.stage_rx.is_none() {
+            if let Some(source) = self
+                .switched_source
+                .as_ref()
+                .filter(|source| holds_part(&self.app, source))
+            {
+                let loaded = if self.app.source_byte_base == 0 {
+                    self.app.source.len()
+                } else {
+                    0
+                };
+                self.app.loading = Some((loaded, source.len()));
+                self.stage_rx = Some(spawn_full_mark_view(
+                    source.clone(),
+                    self.current_path.clone(),
+                    self.app.width,
+                    self.app.height,
+                ));
+                self.fold_return = None;
+            }
+        }
     }
 
     /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
@@ -1019,8 +1261,26 @@ impl Navigation {
         self.prepare_major_mode(mode, width, height, Return::ModeToggle)
     }
 
-    fn exchange_mode(&mut self, next: Buffer) {
+    fn mode_provider(&mut self, next: OwnedBuffer) -> OwnedBuffer {
+        match next {
+            Provider::Provisional(provisional) => {
+                let mode = provisional.payload.major_mode();
+                match self.selected_id {
+                    Some(id) => Provider::Registered(
+                        self.store
+                            .add_interpretation(id, provisional.payload, mode)
+                            .expect("selected runtime remains live during mode admission"),
+                    ),
+                    None => self.admit_provider(Provider::Provisional(provisional)),
+                }
+            }
+            other => other,
+        }
+    }
+
+    fn exchange_mode(&mut self, next: impl IntoOwnedBuffer) {
         let key = self.key();
+        let next = self.mode_provider(next.into_owned(&key));
         if let Some((old_key, previous)) = self.take_shown() {
             self.mode_views.bury(old_key, previous);
         }
@@ -1075,16 +1335,70 @@ impl Navigation {
     /// Put `next` on screen in place of the buffer shown, as the same file:
     /// the buffer shown is dropped, not buried, and the history and buffer
     /// order stay as they are. Its marks move to the global ring.
-    fn replace_shown(&mut self, next: Buffer) {
+    fn replace_shown(&mut self, next: impl IntoOwnedBuffer) {
         let key = self.key();
+        let next = self.mode_provider(next.into_owned(&key));
         self.leave_marks(false);
         drop(self.take_shown());
         self.show(key, next);
     }
 
+    fn bury_returned(&mut self, key: BufferKey, provider: OwnedBuffer) {
+        if !self.installable(&provider) {
+            return;
+        }
+        let returned = matches!(provider, Provider::Returned(_));
+        let runtime = provider.runtime();
+        self.buffers.bury(key, provider);
+        if returned {
+            if let Some(entry) = self
+                .buffers
+                .buried
+                .iter_mut()
+                .find(|entry| entry.buffer.runtime() == runtime)
+            {
+                if let Provider::Returned(returned) = &entry.buffer {
+                    self.store
+                        .commit_return(returned.lease())
+                        .expect("retained runtime remains checked out");
+                }
+                let index = self
+                    .buffers
+                    .buried
+                    .iter()
+                    .position(|entry| entry.buffer.runtime() == runtime)
+                    .unwrap();
+                let mut entry = self.buffers.buried.remove(index);
+                entry.buffer = entry.buffer.returned_to_ui();
+                entry.buffer.view_mut().pause_highlighting();
+                self.buffers.buried.insert(index, entry);
+            }
+        }
+    }
+
+    fn installable(&mut self, provider: &OwnedBuffer) -> bool {
+        match provider {
+            Provider::Returned(p) => self.store.validate_return(p).is_ok(),
+            Provider::Registered(p) => {
+                self.store.validate(p.lease.runtime()) == Ok(super::buffer_store::Availability::Ui)
+            }
+            Provider::Provisional(_) => true,
+        }
+    }
+
     /// The one way the window changes buffer: record the location left as
     /// `leave` says, bury that buffer as it is, and show `next` as `key`.
-    pub(super) fn switch_buffer(&mut self, key: BufferKey, next: Buffer, leave: Leave) {
+    pub(super) fn switch_buffer(
+        &mut self,
+        key: BufferKey,
+        next: impl IntoOwnedBuffer,
+        leave: Leave,
+    ) {
+        let next = next.into_owned(&key);
+        if !self.installable(&next) {
+            self.echo("Prepared buffer is no longer live".to_owned());
+            return;
+        }
         let left = (!leave.kill && !self.shows_transient()).then(|| self.location());
         if leave.history {
             if let Some(location) = &left {
@@ -1269,8 +1583,23 @@ impl Navigation {
     }
 
     /// The buffer buried for `key`, exactly as it was left.
-    pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<Buffer> {
-        self.buffers.take(key)
+    pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
+        let provider = self.buffers.take(key)?;
+        let provider = self.admit_provider(provider);
+        let id = provider.runtime().unwrap().buffer;
+        match self.store.canonical(&key.clone().into()) {
+            Some(canonical) if canonical != id => {
+                self.buffers.bury(key.clone(), provider);
+                None
+            }
+            None => {
+                self.store
+                    .set_canonical(id)
+                    .expect("retained admission is live");
+                Some(provider)
+            }
+            Some(_) => Some(provider),
+        }
     }
 
     /// Return to `saved` from the history (`q`) or the mark ring (`b`). A
@@ -1292,7 +1621,7 @@ impl Navigation {
         &mut self,
         saved: FileMark,
         route: Return,
-        fresh: Option<Buffer>,
+        fresh: Option<OwnedBuffer>,
         width: usize,
         height: usize,
     ) -> Visit {
@@ -1311,28 +1640,36 @@ impl Navigation {
                 Visit::Failed(saved, "Could not restore mark in file".to_owned())
             };
         }
-        match self.reuse(&key) {
-            Some(Buffer::Source(mut view)) => {
-                // Shown by `finish_visit` once its rows are highlighted, so
-                // the first frame is never plain text.
-                if to_mark {
-                    view.restore_external_mark(saved.source_mark());
-                }
-                let job = resume_buried_source(*view);
-                return Visit::Pending(PendingVisit { saved, route, job });
-            }
-            Some(Buffer::Document(mut document)) => {
-                if !to_mark || land_on_mark(&mut document.app, saved.mark) {
+        let mut rebuild_identity = None;
+        if let Some(provider) = self.reuse(&key) {
+            let (identity, payload) = provider.split();
+            match payload {
+                Buffer::Source(mut view) => {
+                    // Shown by `finish_visit` once its rows are highlighted, so
+                    // the first frame is never plain text.
                     if to_mark {
-                        document.app.pulse_current_line();
+                        view.restore_external_mark(saved.source_mark());
                     }
-                    self.switch_buffer(key, Buffer::Document(document), route.leave());
-                    return Visit::Shown;
+                    let job = resume_buried_source(Provider::join(identity, view));
+                    return Visit::Pending(PendingVisit { saved, route, job });
                 }
-                // The mark lies outside the part of the file this buffer
-                // holds; read the whole file below.
+                Buffer::Document(mut document) => {
+                    if !to_mark || land_on_mark(&mut document.app, saved.mark) {
+                        if to_mark {
+                            document.app.pulse_current_line();
+                        }
+                        self.switch_buffer(
+                            key,
+                            Provider::join(identity, Buffer::Document(document)),
+                            route.leave(),
+                        );
+                        return Visit::Shown;
+                    }
+                    // The mark lies outside the part of the file this buffer
+                    // holds; read the whole file below.
+                    rebuild_identity = Some(identity);
+                }
             }
-            None => {}
         }
         if let Some(fresh) = fresh {
             self.switch_buffer(key, fresh, route.leave());
@@ -1352,6 +1689,13 @@ impl Navigation {
         // Read, parsed and rendered off the UI thread; `finish_visit_document`
         // shows it.
         let mark = saved.clone();
+        let rebuild_identity = rebuild_identity.map(|identity| {
+            Provider::join(identity, ())
+                .begin_work()
+                .unwrap_or_else(|_| panic!("partial document is UI owned"))
+                .split()
+                .0
+        });
         let job = WorkerJob::spawn("Document open", move |permit| {
             let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
             permit.check()?;
@@ -1364,8 +1708,14 @@ impl Navigation {
                 app.pulse_current_line();
             }
             Ok(Opened::Document(Box::new(OpenedDocument {
-                key: (mark.path, mark.revision),
-                buffer: DocumentBuffer::new(app, contents),
+                key: (mark.path.clone(), mark.revision.clone()),
+                buffer: match rebuild_identity {
+                    Some(identity) => Provider::join(identity, DocumentBuffer::new(app, contents)),
+                    None => Provider::provisional(
+                        (mark.path, mark.revision).into(),
+                        DocumentBuffer::new(app, contents),
+                    ),
+                },
                 duplicate: None,
             })))
         });
@@ -1389,6 +1739,9 @@ impl Navigation {
     }
 
     fn forget_killed_buffer(&mut self, key: &BufferKey) {
+        if let Some(id) = self.store.canonical(&key.clone().into()) {
+            let _ = self.store.kill(id);
+        }
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
         self.file_history.retain(|entry| !marks_key(entry, key));
@@ -1423,24 +1776,39 @@ impl Navigation {
     /// Show the document a pending visit prepared.
     pub(super) fn finish_visit_document(&mut self, route: Return, opened: OpenedDocument) {
         let OpenedDocument { key, buffer, .. } = opened;
-        self.switch_buffer(key, Buffer::Document(Box::new(buffer)), route.leave());
+        self.switch_buffer(
+            key,
+            buffer.map(|doc| Buffer::Document(Box::new(doc))),
+            route.leave(),
+        );
     }
 
     /// Show the source view a pending visit prepared.
-    pub(super) fn finish_visit(&mut self, route: Return, mut view: SourceView) {
+    pub(super) fn finish_visit(&mut self, route: Return, view: impl IntoSourceProvider) {
+        let view = view.into_source_provider();
+        let mut provider = view.map(Buffer::Source);
+        if !self.installable(&provider) {
+            self.echo("Prepared buffer is no longer live".to_owned());
+            return;
+        }
         if route == Return::ModeToggle {
-            self.exchange_mode(Buffer::Source(Box::new(view)));
+            self.exchange_mode(provider);
             return;
         }
         if route == Return::ModeSwitch {
-            self.replace_shown(Buffer::Source(Box::new(view)));
+            self.replace_shown(provider);
             return;
         }
         if route == Return::MarkRing {
-            view.pulse_current_line();
+            if let Buffer::Source(view) = provider.payload_mut() {
+                view.pulse_current_line();
+            }
         }
-        let key = view.mark_key();
-        self.switch_buffer(key, Buffer::Source(Box::new(view)), route.leave());
+        let key = match provider.payload() {
+            Buffer::Source(view) => view.mark_key(),
+            _ => unreachable!(),
+        };
+        self.switch_buffer(key, provider, route.leave());
     }
 
     /// Act on the outcome of [`Self::visit`]: keep a pending job, or settle
@@ -1564,13 +1932,27 @@ impl Navigation {
     ) -> OpenJob {
         let key = (link.path.clone(), link.revision.clone());
         let from = if self.source_view.is_none() && self.shows(&key) {
-            DocumentFrom::Shown
+            DocumentFrom::Shown(
+                self.displayed_identity
+                    .as_ref()
+                    .expect("displayed provider exists")
+                    .witness(),
+            )
         } else {
             match self.reuse(&key) {
-                Some(Buffer::Document(document)) => DocumentFrom::Buried(document),
-                Some(other) => {
-                    self.buffers.bury(key, other);
-                    DocumentFrom::Disk
+                Some(provider) => {
+                    let (identity, payload) = provider.split();
+                    match payload {
+                        Buffer::Document(document) => DocumentFrom::Buried(
+                            Provider::join(identity, document)
+                                .begin_work()
+                                .unwrap_or_else(|_| panic!("buried document is UI owned")),
+                        ),
+                        other => {
+                            self.buffers.bury(key, Provider::join(identity, other));
+                            DocumentFrom::Disk
+                        }
+                    }
                 }
                 None => DocumentFrom::Disk,
             }
@@ -1591,19 +1973,24 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
-            Opened::Source(mut view) => {
-                view.resize(width, height);
-                self.finish_source_open(*view);
+            Opened::Source(view) => {
+                self.finish_source_open_at(view, width, height)?;
                 Ok(Finished::Done(None))
             }
             Opened::Document(opened) => {
                 let OpenedDocument {
                     key,
-                    mut buffer,
+                    buffer,
                     duplicate,
                 } = *opened;
-                buffer.app.record_link_landing();
-                self.switch_buffer(key, Buffer::Document(Box::new(buffer)), Leave::FORWARD);
+                let mut buffer = buffer.map(|doc| Buffer::Document(Box::new(doc)));
+                if !self.installable(&buffer) {
+                    return Err(io::Error::other("Prepared buffer is no longer live"));
+                }
+                if let Buffer::Document(doc) = buffer.payload_mut() {
+                    doc.app.record_link_landing();
+                }
+                self.switch_buffer(key, buffer, Leave::FORWARD);
                 Ok(Finished::Done(duplicate))
             }
             Opened::Text(text) => {
@@ -1619,7 +2006,7 @@ impl Navigation {
             Opened::Failed(failure) => {
                 let LinkFailure { error, buried } = *failure;
                 if let Some((key, buffer)) = buried {
-                    self.buffers.bury(key, Buffer::Document(buffer));
+                    self.bury_returned(key, buffer.map(Buffer::Document));
                 }
                 Err(error)
             }
@@ -1631,11 +2018,28 @@ impl Navigation {
     /// lies outside it, the whole file shows instead.
     fn land_in_shown(&mut self, text: LinkText, width: usize, height: usize) -> io::Result<()> {
         let LinkText {
+            expected,
             path,
             contents,
             target,
             pulse,
         } = text;
+        let valid = self
+            .displayed_identity
+            .as_ref()
+            .is_some_and(|identity| expected.matches(identity));
+        let ui = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+            .is_none_or(|runtime| {
+                self.store.validate(runtime) == Ok(super::buffer_store::Availability::Ui)
+            });
+        if !valid || !ui {
+            return Err(io::Error::other(
+                "Prepared document belongs to an earlier displayed runtime",
+            ));
+        }
         let before = self.app.current_mark();
         let whole = !holds_part(&self.app, &contents);
         if land_on_link(&mut self.app, target.as_ref().map(|t| (t, whole)), &pulse)? {
@@ -1684,8 +2088,9 @@ impl Navigation {
                 }
             }
         } else if let Some(buffer) = self.reuse(&key) {
-            let Buffer::Source(mut view) = buffer else {
-                self.buffers.bury(key, buffer);
+            let (identity, payload) = buffer.split();
+            let Buffer::Source(mut view) = payload else {
+                self.buffers.bury(key, Provider::join(identity, payload));
                 return Ok(Follow::Open(OpenJob::start(link, width, height)));
             };
             view.poll();
@@ -1701,10 +2106,13 @@ impl Navigation {
                     // Restart the worker off the UI thread instead, and let
                     // `finish_source_open` land and show it like a new open.
                     view.aim_at_link(line, link.search.as_deref());
-                    return Ok(Follow::Open(OpenJob::resume(*view)));
+                    return Ok(Follow::Open(OpenJob::resume(Provider::join(
+                        identity, view,
+                    ))));
                 }
                 Some(Err(error)) => {
-                    self.buffers.bury(key, Buffer::Source(view));
+                    self.buffers
+                        .bury(key, Provider::join(identity, Buffer::Source(view)));
                     return Err(error);
                 }
                 // The outline a structural target needs is still loading in
@@ -1716,19 +2124,51 @@ impl Navigation {
     }
 
     /// Show a source file an [`OpenJob`] opened for a followed link.
-    pub(super) fn finish_source_open(&mut self, mut next: SourceView) {
-        let key = next.mark_key();
-        next.record_link_landing();
-        if self.source_view.is_some() && self.shows(&key) {
-            // The same file opened again because its outline was not ready.
-            self.leave_marks(true);
-            self.source_view = Some(next);
-        } else {
-            self.switch_buffer(key, Buffer::Source(Box::new(next)), Leave::FORWARD);
+    #[cfg(test)]
+    pub(super) fn finish_source_open(&mut self, next: impl IntoSourceProvider) {
+        let next = next.into_source_provider();
+        let (width, height, _, _) = next.panel_geometry();
+        if let Err(error) = self.finish_source_open_at(next, width, height) {
+            self.echo(error.to_string());
         }
-        if let Some(view) = &self.source_view {
+    }
+
+    fn finish_source_open_at(
+        &mut self,
+        next: Provider<Box<SourceView>>,
+        width: usize,
+        height: usize,
+    ) -> io::Result<()> {
+        let key = next.mark_key();
+        let next = next.map(Buffer::Source);
+        if !self.installable(&next) {
+            return Err(io::Error::other("Prepared buffer is no longer live"));
+        }
+        if self.source_view.is_some() && self.shows(&key) {
+            self.leave_marks(true);
+            match next {
+                Provider::Provisional(p) => {
+                    let Buffer::Source(view) = p.payload else {
+                        unreachable!()
+                    };
+                    if self.major_mode() == view.major_mode {
+                        self.source_view = Some(*view);
+                    } else {
+                        let next = self.mode_provider(Buffer::Source(view).into_owned(&key));
+                        self.show(key, next);
+                    }
+                }
+                other => self.show(key, other),
+            }
+        } else {
+            self.switch_buffer(key, next, Leave::FORWARD);
+        }
+        if let Some(view) = &mut self.source_view {
+            view.resize(width, height);
+            view.record_link_landing();
             self.global_marks.source_landing(view);
         }
+        Ok(())
     }
 }
 
@@ -1739,55 +2179,68 @@ pub(super) struct PreviewedBuffer {
     pub(super) source: Option<OutlineDocument<'static>>,
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
+    expected_identity: super::buffer_store::IdentityWitness,
+}
+
+pub(super) struct JoinError {
+    pub(super) rest: PreviewedBuffer,
+    pub(super) parts: DisplayedParts,
 }
 
 impl PreviewedBuffer {
-    /// Split a buried buffer into what the window shows and what the picker
-    /// keeps.
-    pub(super) fn split(
-        key: BufferKey,
-        buffer: Buffer,
-    ) -> (Self, App, Option<SourceView>, Option<mpsc::Receiver<App>>) {
-        let mut previewed = Self {
+    pub(super) fn split(key: BufferKey, buffer: OwnedBuffer) -> (Self, DisplayedParts) {
+        let (identity, buffer) = buffer.split();
+        let mut rest = Self {
             key,
             source: None,
             partial_zoom: false,
             fold_return: None,
+            expected_identity: identity.witness(),
         };
-        match buffer {
+        let parts = match buffer {
             Buffer::Document(document) => {
-                previewed.source = document.source;
-                previewed.partial_zoom = document.partial_zoom;
-                previewed.fold_return = document.fold_return;
-                (previewed, document.app, None, document.stage_rx)
+                rest.source = document.source;
+                rest.partial_zoom = document.partial_zoom;
+                rest.fold_return = document.fold_return;
+                DisplayedParts {
+                    identity,
+                    app: document.app,
+                    source_view: None,
+                    stage_rx: document.stage_rx,
+                }
             }
             Buffer::Source(view) => {
-                let app = App::new("", &previewed.key.0, view.panel_geometry().0, view.height);
-                (previewed, app, Some(*view), None)
+                let app = App::new("", &rest.key.0, view.panel_geometry().0, view.height);
+                DisplayedParts {
+                    identity,
+                    app,
+                    source_view: Some(*view),
+                    stage_rx: None,
+                }
             }
-        }
+        };
+        (rest, parts)
     }
 
-    /// Join the preview's parts without restoring normal demand. Candidates
-    /// kept while selection moves must not start background outline work.
     pub(super) fn join(
         self,
-        app: App,
-        source_view: Option<SourceView>,
-        stage_rx: Option<mpsc::Receiver<App>>,
-    ) -> (BufferKey, Buffer) {
-        let buffer = if let Some(view) = source_view {
+        parts: DisplayedParts,
+    ) -> Result<(BufferKey, OwnedBuffer), Box<JoinError>> {
+        if !self.expected_identity.matches(&parts.identity) {
+            return Err(Box::new(JoinError { rest: self, parts }));
+        }
+        let buffer = if let Some(view) = parts.source_view {
             Buffer::Source(Box::new(view))
         } else {
             Buffer::Document(Box::new(DocumentBuffer {
-                app,
+                app: parts.app,
                 source: self.source,
-                stage_rx,
+                stage_rx: parts.stage_rx,
                 partial_zoom: self.partial_zoom,
                 fold_return: self.fold_return,
             }))
         };
-        (self.key, buffer)
+        Ok((self.key, Provider::join(parts.identity, buffer)))
     }
 }
 
@@ -1800,7 +2253,7 @@ impl Navigation {
         &mut self,
         selected: FileMark,
         ring: Vec<FileMark>,
-        fresh: Option<Buffer>,
+        fresh: Option<OwnedBuffer>,
         width: usize,
         height: usize,
     ) -> Visit {
@@ -1817,7 +2270,7 @@ impl Navigation {
 
     /// Accept a buffer from the file picker, which has put back what the
     /// window showed when it opened: show `next` as `key`.
-    pub(super) fn accept_picked(&mut self, key: BufferKey, next: Buffer) {
+    pub(super) fn accept_picked(&mut self, key: BufferKey, next: impl IntoOwnedBuffer) {
         let landing = !self.is_virtual() && !is_generated(&key.0);
         self.switch_buffer(key, next, Leave::FORWARD);
         if landing {
@@ -1973,7 +2426,7 @@ fn prepare_document(
     height: usize,
 ) -> Result<Opened, String> {
     let key = (link.path.clone(), link.revision.clone());
-    let failed = |error: io::Error, buried: Option<Box<DocumentBuffer>>| {
+    let failed = |error: io::Error, buried: Option<Provider<Box<DocumentBuffer>>>| {
         Opened::Failed(Box::new(LinkFailure {
             error,
             buried: buried.map(|document| (key.clone(), document)),
@@ -1986,11 +2439,12 @@ fn prepare_document(
     let wanted = id.as_ref().map(|goal| goal.id.as_str());
     let duplicate = id.as_ref().and_then(|goal| goal.duplicate.clone());
     let buried = match from {
-        DocumentFrom::Shown => {
+        DocumentFrom::Shown(expected) => {
             let loaded = load_document_goal(&link, wanted);
             permit.check()?;
             return Ok(match loaded {
                 Ok((contents, target)) => Opened::Text(Box::new(LinkText {
+                    expected,
                     path: link.path,
                     contents,
                     target,
@@ -2002,12 +2456,13 @@ fn prepare_document(
         DocumentFrom::Buried(document) => Some(document),
         DocumentFrom::Disk => None,
     };
+    let mut rebuild_identity = None;
     if let Some(mut document) = buried {
         match land_buried(&mut document, &link, wanted, &pulse) {
             Ok(true) => {
                 return Ok(Opened::Document(Box::new(OpenedDocument {
                     key,
-                    buffer: *document,
+                    buffer: document.map(|document| *document),
                     duplicate,
                 })));
             }
@@ -2017,6 +2472,7 @@ fn prepare_document(
             Err(error) => return Ok(failed(error, Some(document))),
         }
         permit.check()?;
+        rebuild_identity = Some(document.split().0);
     }
     let (contents, target) = match load_document_goal(&link, wanted) {
         Ok(loaded) => loaded,
@@ -2029,8 +2485,11 @@ fn prepare_document(
         return Ok(failed(error, None));
     }
     Ok(Opened::Document(Box::new(OpenedDocument {
+        buffer: match rebuild_identity {
+            Some(identity) => Provider::join(identity, DocumentBuffer::new(app, contents)),
+            None => Provider::provisional(key.clone().into(), DocumentBuffer::new(app, contents)),
+        },
         key,
-        buffer: DocumentBuffer::new(app, contents),
         duplicate,
     })))
 }
@@ -2592,7 +3051,7 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(1));
                 };
                 match opened {
-                    Opened::Source(view) => nav.finish_visit(pending.route, *view),
+                    Opened::Source(view) => nav.finish_visit(pending.route, view),
                     Opened::Document(document) => {
                         nav.finish_visit_document(pending.route, *document)
                     }
@@ -3023,6 +3482,7 @@ mod tests {
             preview,
             preview_document.source.unwrap(),
         )));
+        let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.a);
@@ -3061,6 +3521,7 @@ mod tests {
             preview,
             preview_document.source.unwrap(),
         )));
+        let fresh = fresh.into_owned(&(selected.path.clone(), selected.revision.clone()));
         let visit = nav.accept_mark(selected, ring, Some(fresh), WIDTH, HEIGHT);
         assert!(matches!(visit, Visit::Shown));
         assert_eq!(nav.current_path, files.b);
@@ -3587,7 +4048,7 @@ mod tests {
         picker.preview.restore(&mut nav);
         assert_eq!(nav.app.path, files.b);
         assert!(nav.source_view.is_none());
-        let Some(Buffer::Source(view)) = nav.buffers.take(&rust) else {
+        let Some(Buffer::Source(view)) = nav.buffers.take(&rust).map(|p| p.split().1) else {
             panic!("the previewed buffer goes back to the list");
         };
         assert_eq!(view.mark().line, 40);
@@ -3806,9 +4267,16 @@ mod tests {
     #[test]
     fn returns_keep_the_revision_of_a_historical_file() {
         let files = Files::new("revision");
-        let mut nav = navigation_at(&files.a);
+        let document = open_document(&files.a);
         // A file-rev view of a file that also exists in the working tree.
-        nav.current_revision = Some("0123abcd".to_owned());
+        let mut nav = Navigation::new_resource(
+            document.app,
+            None,
+            false,
+            (files.a.clone(), Some("0123abcd".to_owned())),
+            false,
+        );
+        nav.switched_source = document.source;
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         assert!(nav
             .buffers
@@ -4403,7 +4871,7 @@ mod tests {
 
         // Showing a buried view wakes the same worker and colors its rows.
         let key = (files.root.join(format!("f{}.rs", count - 1)), None);
-        let Some(Buffer::Source(view)) = buffers.take(&key) else {
+        let Some(Buffer::Source(view)) = buffers.take(&key).map(|p| p.split().1) else {
             panic!("the newest buffer stays buried");
         };
         let mut nav = navigation_at(&files.a);
@@ -4715,5 +5183,362 @@ mod tests {
         assert!(nav
             .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
             .is_none());
+    }
+    fn shown_runtime(nav: &Navigation) -> super::super::buffer_store::RuntimeId {
+        nav.displayed_identity.as_ref().unwrap().runtime().unwrap()
+    }
+
+    #[test]
+    fn identity_borrowed_source_open_returns_same_runtime_only_after_install() {
+        use super::super::buffer_store::Availability;
+        let files = Files::new("identity-source-return");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        let runtime = shown_runtime(&nav);
+        nav.switch_buffer(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(open_document(&files.b))),
+            Leave::FORWARD,
+        );
+        let Follow::Open(job) = nav
+            .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+            .unwrap()
+        else {
+            panic!("buried source must prepare on worker")
+        };
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+        let result = wait_for_opened(&job);
+        assert_eq!(
+            nav.store.validate(runtime),
+            Ok(Availability::CheckedOut),
+            "polling is not installation"
+        );
+        nav.finish_open(result, WIDTH, HEIGHT).unwrap();
+        assert_eq!(shown_runtime(&nav), runtime);
+        assert_eq!(nav.selected_id, Some(runtime.buffer));
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::Ui));
+        assert!(nav.source_view.is_some());
+    }
+
+    #[test]
+    fn identity_revoked_source_return_preserves_current_owner_and_launch_slots() {
+        let files = Files::new("identity-source-revoked");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        let old = shown_runtime(&nav);
+        nav.switch_buffer(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(open_document(&files.b))),
+            Leave::FORWARD,
+        );
+        let current = shown_runtime(&nav);
+        let Follow::Open(job) = nav
+            .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+            .unwrap()
+        else {
+            panic!("worker expected")
+        };
+        let result = wait_for_opened(&job);
+        nav.store.kill(old.buffer).unwrap();
+        let reopened = nav.admit_provider(
+            Buffer::Source(Box::new(open_source(&files.rust)))
+                .into_owned(&(files.rust.clone(), None)),
+        );
+        assert_ne!(reopened.runtime().unwrap().buffer, old.buffer);
+        assert!(nav.finish_open(result, WIDTH, HEIGHT).is_err());
+        assert_eq!(shown_runtime(&nav), current);
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.source_view.is_none());
+        assert!(nav.stage_rx.is_none());
+        assert!(nav.store.validate(old).is_err());
+        drop(reopened);
+    }
+
+    #[test]
+    fn identity_partial_document_worker_rebuild_retains_nonce() {
+        use super::super::buffer_store::Availability;
+        let files = Files::new("identity-partial-rebuild");
+        let mut nav = navigation_at(&files.a);
+        let runtime = shown_runtime(&nav);
+        let (key, provider) = nav.take_shown().unwrap();
+        let provider = provider.map(|buffer| {
+            let Buffer::Document(mut document) = buffer else {
+                unreachable!()
+            };
+            document.app = App::new("* Alpha\nalpha body\n", &files.a, WIDTH, HEIGHT);
+            document.partial_zoom = true;
+            Buffer::Document(document)
+        });
+        nav.buffers.bury(key, provider);
+        nav.show(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(open_document(&files.b))),
+        );
+        let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+        let result = wait_for_opened(&job);
+        let Opened::Document(doc) = &result else {
+            panic!("document result expected")
+        };
+        assert_eq!(doc.buffer.runtime(), Some(runtime));
+        assert!(doc.buffer.app.source.contains("Gamma"));
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+        nav.finish_open(result, WIDTH, HEIGHT).unwrap();
+        assert_eq!(shown_runtime(&nav), runtime);
+        assert_eq!(nav.store.validate(runtime), Ok(Availability::Ui));
+    }
+
+    #[test]
+    fn identity_preview_selection_display_and_canonical_are_distinct() {
+        let files = Files::new("identity-preview-origin");
+        let mut nav = navigation_at(&files.a);
+        let origin = shown_runtime(&nav);
+        let mut picker =
+            FilePicker::marked_buffers(&files.a, std::slice::from_ref(&files.b), nav.key());
+        picker.show_selection(&mut nav, &no_session(), HEIGHT);
+        picker.preview.settle(&mut nav);
+        let preview = shown_runtime(&nav);
+        assert_ne!(preview.buffer, origin.buffer);
+        assert_eq!(nav.selected_id, Some(origin.buffer));
+        assert_eq!(nav.current_path, files.a);
+        assert_eq!(
+            nav.store.resource(preview.buffer).unwrap(),
+            &ResourceKey(files.b.clone(), None)
+        );
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.b.clone(), None)),
+            None,
+            "first visible preview is an association, not ordinary canonical selection"
+        );
+        picker.preview.restore(&mut nav);
+        assert_eq!(shown_runtime(&nav), origin);
+        assert!(
+            nav.store.resource(preview.buffer).is_err(),
+            "closing the fresh preview disposes its sole runtime"
+        );
+        picker.show_selection(&mut nav, &no_session(), HEIGHT);
+        picker.preview.settle(&mut nav);
+        let accepted = shown_runtime(&nav);
+        let (key, provider) = picker.preview.accept(&mut nav).unwrap();
+        assert_eq!(
+            shown_runtime(&nav),
+            origin,
+            "accept first restores the real origin"
+        );
+        nav.accept_picked(key, provider);
+        assert_eq!(shown_runtime(&nav), accepted);
+        assert_eq!(nav.selected_id, Some(accepted.buffer));
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.b.clone(), None)),
+            Some(accepted.buffer)
+        );
+    }
+
+    #[test]
+    fn identity_split_join_rejects_distinct_provisional_parts_without_losing_them() {
+        let files = Files::new("identity-provisional-join");
+        let key = (files.a.clone(), None);
+        let (first, first_parts) = PreviewedBuffer::split(
+            key.clone(),
+            Buffer::Document(Box::new(open_document(&files.a))).into_owned(&key),
+        );
+        let (second, second_parts) = PreviewedBuffer::split(
+            key.clone(),
+            Buffer::Document(Box::new(open_document(&files.a))).into_owned(&key),
+        );
+        let error = match first.join(second_parts) {
+            Err(error) => error,
+            Ok(_) => panic!("distinct provisional payloads must not join"),
+        };
+        assert!(error.rest.join(first_parts).is_ok());
+        assert!(second.join(error.parts).is_ok());
+    }
+
+    #[test]
+    fn identity_mode_replacement_keeps_buffer_and_admits_nonce_before_old_disposal() {
+        let files = Files::new("identity-mode-membership");
+        let mut nav = navigation_at(&files.a);
+        let initial = shown_runtime(&nav);
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let alternate = shown_runtime(&nav);
+        assert_eq!(alternate.buffer, initial.buffer);
+        assert_ne!(alternate, initial);
+        assert!(nav.store.validate(initial).is_ok());
+        let Visit::Shown = nav.toggle_fundamental_mode(WIDTH, HEIGHT) else {
+            panic!("retained interpretation is ready")
+        };
+        assert_eq!(shown_runtime(&nav), initial);
+        let visit = nav.set_major_mode(&crate::mode::TEXT_MODE, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let replaced = shown_runtime(&nav);
+        assert_eq!(replaced.buffer, initial.buffer);
+        assert_ne!(replaced, initial);
+        assert!(nav.store.validate(initial).is_err());
+        assert!(nav.store.validate(alternate).is_err());
+        assert!(nav.store.validate(replaced).is_ok());
+    }
+
+    #[test]
+    fn identity_same_resource_source_mode_change_admits_new_interpretation() {
+        let files = Files::new("identity-source-mode-change");
+        let mut nav = navigation_at(&files.a);
+        let source = SourceView::open_in_mode(
+            &files.link(&files.rust, None),
+            &crate::mode::FUNDAMENTAL_MODE,
+            WIDTH,
+            HEIGHT,
+        )
+        .unwrap();
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(source)),
+            Leave::FORWARD,
+        );
+        let previous = shown_runtime(&nav);
+        nav.finish_source_open(open_source(&files.rust));
+        let next = shown_runtime(&nav);
+        assert_eq!(previous.buffer, next.buffer);
+        assert_ne!(previous, next);
+        assert!(nav.store.validate(previous).is_err());
+        assert_eq!(nav.store.interpretation(next), Ok(nav.major_mode()));
+    }
+    #[test]
+    fn identity_retention_eviction_releases_runtime_not_surviving_alternate_buffer() {
+        let files = Files::new("identity-retention");
+        let mut nav = navigation_at(&files.a);
+        let original = shown_runtime(&nav);
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let ordinary = shown_runtime(&nav);
+        for index in 0..=MAX_BURIED {
+            let key = (files.root.join(format!("retained-{index}.org")), None);
+            let app = App::new("* Retained\n", &key.0, WIDTH, HEIGHT);
+            nav.switch_buffer(
+                key,
+                Buffer::Document(Box::new(DocumentBuffer {
+                    app,
+                    source: None,
+                    stage_rx: None,
+                    partial_zoom: false,
+                    fold_return: None,
+                })),
+                Leave::FORWARD,
+            );
+        }
+        assert_eq!(nav.buffers.buried.len(), MAX_BURIED);
+        assert!(nav.store.validate(ordinary).is_err());
+        assert!(nav.store.validate(original).is_ok());
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.a.clone(), None)),
+            Some(original.buffer)
+        );
+        nav.forget_killed_buffer(&(files.a.clone(), None));
+        assert!(nav.store.validate(original).is_err());
+        let provider = nav.admit_provider(
+            Buffer::Document(Box::new(open_document(&files.a)))
+                .into_owned(&(files.a.clone(), None)),
+        );
+        assert_ne!(provider.runtime().unwrap().buffer, original.buffer);
+    }
+
+    #[test]
+    fn identity_initial_source_placeholder_is_not_a_registered_buffer() {
+        let files = Files::new("identity-source-placeholder");
+        let mut nav = Navigation::new_initial(
+            App::new("", &files.rust, WIDTH, HEIGHT),
+            None,
+            false,
+            files.rust.clone(),
+            true,
+        );
+        assert_eq!(nav.selected_id, None);
+        assert_eq!(nav.displayed_identity.as_ref().unwrap().runtime(), None);
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.rust.clone(), None)),
+            None
+        );
+        nav.install_initial_source(open_source(&files.rust));
+        let runtime = shown_runtime(&nav);
+        assert_eq!(nav.selected_id, Some(runtime.buffer));
+        assert_eq!(nav.store.interpretation(runtime), Ok(nav.major_mode()));
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.rust.clone(), None)),
+            Some(runtime.buffer)
+        );
+    }
+    #[test]
+    fn identity_actual_borrowed_open_disposal_without_poll_retires_association() {
+        let files = Files::new("identity-open-disposal");
+        let mut nav = navigation_at(&files.a);
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+            Leave::FORWARD,
+        );
+        let borrowed = shown_runtime(&nav);
+        nav.switch_buffer(
+            (files.b.clone(), None),
+            Buffer::Document(Box::new(open_document(&files.b))),
+            Leave::FORWARD,
+        );
+        let origin = shown_runtime(&nav);
+        let Follow::Open(job) = nav
+            .follow_source_link(files.link(&files.rust, None), WIDTH, HEIGHT)
+            .unwrap()
+        else {
+            panic!("actual borrowed OpenJob expected")
+        };
+        assert_eq!(
+            nav.store.validate(borrowed),
+            Ok(super::super::buffer_store::Availability::CheckedOut)
+        );
+        drop(job);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while nav.store.validate(borrowed).is_ok() {
+            assert!(
+                Instant::now() < deadline,
+                "cancelled/unpolled OpenJob must dispose its physical provider"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            nav.store.canonical(&ResourceKey(files.rust.clone(), None)),
+            None
+        );
+        assert!(!nav.buffers.contains(&(files.rust.clone(), None)));
+        assert_eq!(shown_runtime(&nav), origin);
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.source_view.is_none());
+    }
+    #[test]
+    fn identity_shown_link_derivative_rejects_same_resource_changed_runtime() {
+        let files = Files::new("identity-shown-derivative");
+        let mut nav = navigation_at(&files.a);
+        let original = shown_runtime(&nav);
+        let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
+        let result = wait_for_opened(&job);
+        assert!(matches!(result, Opened::Text(_)));
+        let Visit::Shown = nav.set_major_mode(&crate::mode::MARKDOWN_MODE, WIDTH, HEIGHT) else {
+            panic!("document mode switch is ready")
+        };
+        let current = shown_runtime(&nav);
+        assert_eq!(current.buffer, original.buffer);
+        assert_ne!(current, original);
+        let before = nav.location();
+        let text = nav.app.source.to_string();
+        assert!(nav.finish_open(result, WIDTH, HEIGHT).is_err());
+        assert_eq!(shown_runtime(&nav), current);
+        assert_eq!(nav.location(), before);
+        assert_eq!(nav.app.source.as_ref(), text);
+        assert!(nav.stage_rx.is_none());
     }
 }
