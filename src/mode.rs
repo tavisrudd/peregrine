@@ -242,7 +242,7 @@ impl MajorMode {
     /// the body, in this mode's paragraph layout.
     pub(crate) fn render_preview(
         &'static self,
-        source: &crate::document::OutlineDocument<'_>,
+        source: &crate::document::OutlineDocument,
         path: &Path,
         width: usize,
         color: bool,

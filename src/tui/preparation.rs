@@ -1,10 +1,12 @@
 //! Existing whole-App preparation, staging and view-fitting helpers.
-//! Snapshot order, worker payloads and state ownership remain unchanged.
+//! Immutable resource/prepared facts are shared; snapshot and publication order are unchanged.
 
 use super::*;
 
 pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let source = app.source.clone();
+    let resource = Arc::clone(&app.buffer.resource);
+    let facts = Arc::clone(&app.buffer.facts);
     let literals = app.literals.clone();
     let major_mode = app.major_mode;
     let path = app.path.clone();
@@ -23,7 +25,9 @@ pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_literals(
-            &source,
+            source,
+            resource,
+            facts,
             literals,
             major_mode,
             &path,

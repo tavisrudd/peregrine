@@ -191,7 +191,7 @@ impl MarkLabel {
     }
 }
 
-pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'static>> {
+pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument> {
     let link = FileLink {
         path: mark.path.clone(),
         revision: mark.revision.clone(),
@@ -200,7 +200,16 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument<'s
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    Ok(OutlineDocument::from_source(mode_for(&mark.path), &source, &mark.path).into_owned())
+    OutlineDocument::from_resource(
+        mode_for(&mark.path),
+        crate::resource::ResourceData::from_file(
+            source.into_bytes(),
+            mark.revision.clone(),
+            &mark.path,
+        ),
+        &mark.path,
+    )
+    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 fn mark_source_line<'a>(source: &'a str, offsets: &[usize], line: usize) -> Option<&'a str> {
@@ -464,7 +473,7 @@ pub(super) fn mark_picker_row_label(
 
 pub(super) fn preview_mark(
     saved: &FileMark,
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     width: usize,
     height: usize,
     rows: usize,
@@ -519,7 +528,7 @@ fn preview_end(source: &str, section_end: usize, mut line: usize, fill_line: usi
 }
 
 pub(super) fn spawn_full_mark_view(
-    source: OutlineDocument<'static>,
+    source: OutlineDocument,
     path: PathBuf,
     width: usize,
     height: usize,
@@ -684,7 +693,7 @@ impl MarkPicker {
     /// The picker over `ring`: the global ring and the marks of the buffer
     /// on screen in `nav`, whose document is `document`, or only
     /// that buffer's marks.
-    pub(super) fn new(nav: &Navigation, document: &OutlineDocument<'_>, ring: Ring) -> Self {
+    pub(super) fn new(nav: &Navigation, document: &OutlineDocument, ring: Ring) -> Self {
         let current_source: &str = document;
         let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();
@@ -978,7 +987,7 @@ fn drop_repeated_marks(candidates: &mut Vec<FileMark>) {
 /// ready. The message for the echo area when the ring is empty.
 pub(super) fn open_mark_picker(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     height: usize,
     ring: Ring,
 ) -> Result<MarkPicker, String> {
@@ -1018,7 +1027,7 @@ mod tests {
         let source = "* Heading\nbody\n";
         let path = PathBuf::from("context.org");
         let mut app = App::new(source, &path, 54, 30);
-        app.marks.push(app.mark_for_line(2, 0, 0).unwrap());
+        app.buffer.marks.push(app.mark_for_line(2, 0, 0).unwrap());
         let nav = Navigation::new(app, None, false, path);
         let document = crate::document::OutlineDocument::org(source);
         let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
@@ -1079,7 +1088,9 @@ mod tests {
         let path = PathBuf::from("panel.org");
         let mut app = App::new(&source, &path, 54, 30);
         for line in (1..64).step_by(2) {
-            app.marks.push(app.mark_for_line(line, 0, 0).unwrap());
+            app.buffer
+                .marks
+                .push(app.mark_for_line(line, 0, 0).unwrap());
         }
         let mut nav = Navigation::new(app, None, false, path);
         let document = OutlineDocument::org(&source);

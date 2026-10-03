@@ -198,18 +198,44 @@ impl Projection<'static> {
     }
 }
 
+/// Immutable coordinates in mode-prepared text, shared by its window views.
+pub(crate) struct DocumentFacts {
+    pub(crate) source_line_offsets: Vec<usize>,
+    pub(crate) source_blocks: Vec<(usize, usize)>,
+}
+impl DocumentFacts {
+    pub(crate) fn new(text: &str) -> Arc<Self> {
+        Arc::new(Self {
+            source_line_offsets: source_line_offsets(text),
+            source_blocks: crate::org_scan::block_ranges(text),
+        })
+    }
+}
+
+pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
+    let mut offsets = vec![0];
+    for (index, byte) in source.bytes().enumerate() {
+        if byte == b'\n' && index + 1 < source.len() {
+            offsets.push(index + 1);
+        }
+    }
+    offsets
+}
+
 /// Text that has passed its major mode's projection and is safe for the
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 #[derive(Clone)]
-pub(crate) struct OutlineDocument<'a> {
-    text: Cow<'a, str>,
+pub(crate) struct OutlineDocument {
+    resource: Arc<crate::resource::ResourceData>,
+    facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
+    text: crate::resource::SharedText,
     mode: &'static MajorMode,
     literals: Literals,
 }
 
-impl<'a> OutlineDocument<'a> {
-    pub(crate) fn from_source(mode: &'static MajorMode, source: &'a str, path: &Path) -> Self {
+impl OutlineDocument {
+    pub(crate) fn from_source(mode: &'static MajorMode, source: &str, path: &Path) -> Self {
         Self::from_source_with(mode, source, path, Escapes::Dropped)
     }
 
@@ -217,25 +243,71 @@ impl<'a> OutlineDocument<'a> {
     /// backslash escape leaves in the text.
     pub(crate) fn from_source_with(
         mode: &'static MajorMode,
-        source: &'a str,
+        source: &str,
         path: &Path,
         escapes: Escapes,
     ) -> Self {
-        let Projection { text, literals } = mode.prepare_with(source, Some(path), escapes);
-        // Sanitizing replaces bytes in place, so the spans still fit.
-        Self {
-            text: crate::input_safety::sanitize_text(text),
+        let resource =
+            crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path);
+        Self::from_resource_with(mode, resource, path, escapes).expect("source is valid UTF-8")
+    }
+
+    pub(crate) fn from_resource(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+    ) -> Result<Self, std::str::Utf8Error> {
+        Self::from_resource_with(mode, resource, path, Escapes::Dropped)
+    }
+
+    pub(crate) fn from_resource_with(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+        escapes: Escapes,
+    ) -> Result<Self, std::str::Utf8Error> {
+        let Projection { text, literals } =
+            mode.prepare_with(resource.text()?, Some(path), escapes);
+        let text = crate::resource::SharedText::prepared(
+            crate::input_safety::sanitize_text(text),
+            resource.clone(),
+        );
+        Ok(Self {
+            resource,
+            facts: Arc::new(std::sync::OnceLock::new()),
+            text,
             mode,
             literals,
-        }
+        })
+    }
+
+    pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
+        &self.resource
+    }
+
+    pub(crate) fn facts(&self) -> Arc<DocumentFacts> {
+        Arc::clone(self.facts.get_or_init(|| DocumentFacts::new(self)))
+    }
+
+    pub(crate) fn text_view(&self) -> crate::resource::SharedText {
+        self.text.clone()
     }
 
     /// Text that is already `mode`'s projection, such as a generated
     /// buffer's, with its literal spans.
-    pub(crate) fn from_projection(mode: &'static MajorMode, projection: Projection<'a>) -> Self {
+    pub(crate) fn from_projection(mode: &'static MajorMode, projection: Projection<'_>) -> Self {
         let Projection { text, literals } = projection;
+        let resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
+        let text = crate::resource::SharedText::prepared(
+            crate::input_safety::sanitize_text(Cow::Borrowed(
+                resource.text().expect("projection is UTF-8"),
+            )),
+            resource.clone(),
+        );
         Self {
-            text: crate::input_safety::sanitize_text(text),
+            resource,
+            facts: Arc::new(std::sync::OnceLock::new()),
+            text,
             mode,
             literals,
         }
@@ -243,7 +315,7 @@ impl<'a> OutlineDocument<'a> {
 
     /// Org `text`, for tests.
     #[cfg(test)]
-    pub(crate) fn org(text: &'a str) -> Self {
+    pub(crate) fn org(text: &str) -> Self {
         let path = Path::new("test.org");
         Self::from_source(crate::mode::mode_for(path), text, path)
     }
@@ -258,24 +330,18 @@ impl<'a> OutlineDocument<'a> {
         &self.literals
     }
 
-    pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument<'_> {
+    pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument {
         OutlineDocument {
+            resource: Arc::clone(&self.resource),
+            facts: Arc::new(std::sync::OnceLock::new()),
             literals: self.literals.section(range.clone()),
-            text: Cow::Borrowed(&self.text[range]),
+            text: self.text.section(range),
             mode: self.mode,
-        }
-    }
-
-    pub(crate) fn into_owned(self) -> OutlineDocument<'static> {
-        OutlineDocument {
-            text: Cow::Owned(self.text.into_owned()),
-            mode: self.mode,
-            literals: self.literals,
         }
     }
 }
 
-impl Deref for OutlineDocument<'_> {
+impl Deref for OutlineDocument {
     type Target = str;
 
     fn deref(&self) -> &Self::Target {
@@ -1292,6 +1358,79 @@ mod tests {
     use crate::render::StableHashMap;
     use pulldown_cmark::{Event, Parser};
     use std::path::Path;
+
+    #[test]
+    fn resource_borrowed_projection_and_owned_text_preserve_loaded_storage() {
+        let bytes = b"* Heading\nbody\n".to_vec();
+        let original = bytes.as_ptr();
+        let resource = crate::resource::ResourceData::new(bytes, None);
+        assert_eq!(resource.bytes.as_ptr(), original);
+        let document = OutlineDocument::from_resource(
+            &crate::mode::ORG_MODE,
+            resource.clone(),
+            Path::new("note.org"),
+        )
+        .unwrap();
+        assert_eq!(
+            document.as_ptr(),
+            original,
+            "Org projection borrows the validated resource"
+        );
+        let owned = String::from("already prepared text");
+        let original = owned.as_ptr();
+        let text = crate::resource::SharedText::prepared(std::borrow::Cow::Owned(owned), resource);
+        assert_eq!(
+            text.as_ptr(),
+            original,
+            "owned prepared text moves without a second copy"
+        );
+    }
+
+    #[test]
+    fn resource_sections_share_backing_and_keep_raw_coordinates() {
+        let raw = "# Heading\nA `literal` and **bold**.\n## Child\nchild body\n";
+        let resource = crate::resource::ResourceData::new(
+            raw.as_bytes().to_vec(),
+            Some("saved-revision".to_owned()),
+        );
+        let document =
+            OutlineDocument::from_resource(&MARKDOWN_MODE, resource.clone(), Path::new("note.md"))
+                .unwrap();
+        assert_ne!(&*document, raw, "prepared Markdown is not the raw resource");
+        assert_eq!(document.resource().bytes.as_slice(), raw.as_bytes());
+        assert_eq!(
+            document.resource().revision.as_deref(),
+            Some("saved-revision")
+        );
+        let text_view = document.text_view();
+        let (_, slice_allocations) =
+            crate::alloc_count::count_allocations(|| text_view.section(1..text_view.len()));
+        assert_eq!(slice_allocations, 0);
+        let first_end = document.find('\n').unwrap() + 1;
+        let (section, allocations) =
+            crate::alloc_count::count_allocations(|| document.section(first_end..document.len()));
+        assert_eq!(
+            allocations, 1,
+            "only the section's shared lazy-facts cell allocates"
+        );
+        assert_eq!(section.as_ptr(), document[first_end..].as_ptr());
+        assert!(section.text_view().shares_backing(&document.text_view()));
+        assert!(std::sync::Arc::ptr_eq(
+            section.resource(),
+            document.resource()
+        ));
+        let owned = section;
+        assert_eq!(&*owned, &document[first_end..]);
+        assert!(std::sync::Arc::ptr_eq(
+            owned.resource(),
+            document.resource()
+        ));
+        let literal = owned.find("literal").unwrap();
+        assert!(owned
+            .literals()
+            .view(0..owned.len())
+            .overlaps(literal, literal + "literal".len()));
+    }
 
     #[test]
     fn markdown_print_is_deterministic() {

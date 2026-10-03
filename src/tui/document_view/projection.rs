@@ -16,7 +16,7 @@ impl App {
         folded: &Folds,
         anchor_source_line: Option<usize>,
     ) -> Option<ViewportPreview> {
-        let offsets = &self.source_line_offsets;
+        let offsets = &self.buffer.source_line_offsets;
         let leading = leading_unmapped_rows(&self.view.source_lines);
         let cursor_leading_row = if anchor_source_line.is_some() {
             None
@@ -63,7 +63,7 @@ impl App {
         let earliest = top_line.saturating_sub(160).max(1);
         let heading_line = (earliest..=top_line).rev().find(|line| {
             let start = offsets[line - 1];
-            let raw = &self.source[start..];
+            let raw = &self.buffer.source[start..];
             let stars = raw.bytes().take_while(|byte| *byte == b'*').count();
             stars > 0 && raw.as_bytes().get(stars) == Some(&b' ')
         });
@@ -72,17 +72,18 @@ impl App {
             .source_blocks
             .partition_point(|(start, _)| *start <= top_byte)
             .checked_sub(1)
-            .and_then(|index| self.source_blocks.get(index))
+            .and_then(|index| self.buffer.source_blocks.get(index))
             .filter(|(_, end)| top_byte < *end)
             .map(|(start, _)| *start);
         let block_line =
             block_start.map(|start| offsets.partition_point(|offset| *offset <= start));
         let block_heading_line = block_start
             .and_then(|start| {
-                self.outline
+                self.buffer
+                    .outline
                     .partition_point(|heading| heading.offset <= start)
                     .checked_sub(1)
-                    .and_then(|index| self.outline.get(index))
+                    .and_then(|index| self.buffer.outline.get(index))
             })
             .map(|heading| offsets.partition_point(|offset| *offset <= heading.offset))
             .filter(|line| block_line.is_some_and(|block_line| block_line - line <= 64));
@@ -106,22 +107,22 @@ impl App {
         let last_byte = offsets
             .get(last_line)
             .copied()
-            .unwrap_or(self.source.len())
+            .unwrap_or(self.buffer.source.len())
             .min(narrowing.end);
         let local_folds = folded.window(first_byte..last_byte);
         let mut rendered = render_view_with_source_highlighting(
-            &self.source[first_byte..last_byte],
+            &self.buffer.source[first_byte..last_byte],
             self.rendered_width.saturating_sub(1).max(20),
             true,
             &local_folds,
             show_drawers,
             false,
             self.paragraph_layout,
-            self.literals.view(first_byte..last_byte),
+            self.buffer.literals.view(first_byte..last_byte),
         );
         if let Some(row) = org_title_row(
             self,
-            self.source_byte_base == 0 && first_byte == 0,
+            self.buffer.source_byte_base == 0 && first_byte == 0,
             self.rendered_width.saturating_sub(1).max(20),
         ) {
             prepend_org_title_row(&mut rendered, &row);
@@ -170,9 +171,9 @@ impl App {
         folded: Folds,
         landing: FoldLanding,
     ) -> Option<(bool, Folds, Option<usize>)> {
-        if self.source.len() <= STAGED_FOLD_BYTES
+        if self.buffer.source.len() <= STAGED_FOLD_BYTES
             || self.search().is_some()
-            || folded == self.folded
+            || folded == self.buffer.folded
         {
             return None;
         }
@@ -180,7 +181,7 @@ impl App {
             FoldLanding::Heading => {
                 let row = self
                     .landing_heading(&folded)
-                    .and_then(|index| self.shown_heading(self.outline[index].offset))
+                    .and_then(|index| self.shown_heading(self.buffer.outline[index].offset))
                     .map_or(self.cursor, |heading| heading.row);
                 self.view.source_lines.get(row)
             }
@@ -189,14 +190,14 @@ impl App {
         }
         .copied()
         .flatten();
-        Some((self.show_drawers, folded, source_line))
+        Some((self.buffer.show_drawers, folded, source_line))
     }
 
     pub(in crate::tui) fn viewport_change(
         &self,
         key: KeyEvent,
     ) -> Option<(bool, Folds, Option<usize>)> {
-        if self.source.len() <= STAGED_FOLD_BYTES
+        if self.buffer.source.len() <= STAGED_FOLD_BYTES
             || self.search().is_some()
             || key.kind == KeyEventKind::Release
         {
@@ -215,7 +216,7 @@ impl App {
         if !key.modifiers.is_empty() {
             return None;
         }
-        let mut folded = self.folded.clone();
+        let mut folded = self.buffer.folded.clone();
         match key.code {
             KeyCode::Char('d') => {
                 let (show, folded) = self.toggled_drawers();
@@ -226,7 +227,7 @@ impl App {
                 let offset = heading.offset;
                 let source_line = self.view.source_lines.get(heading.row).copied().flatten();
                 folded.toggle(offset, fold_key(key.code)).then_some((
-                    self.show_drawers,
+                    self.buffer.show_drawers,
                     folded,
                     source_line,
                 ))
@@ -421,14 +422,14 @@ impl App {
         self.theme_generation = faces::generation();
         self.renderer.render(
             &crate::render::RenderInput {
-                source: &self.source,
+                source: &self.buffer.source,
                 width: render_width,
                 color: true,
-                folded: &self.folded,
-                show_drawers: self.show_drawers,
+                folded: &self.buffer.folded,
+                show_drawers: self.buffer.show_drawers,
                 highlight_source_blocks: false,
                 layout: self.paragraph_layout,
-                literals: self.literals.view(0..self.source.len()),
+                literals: self.buffer.literals.view(0..self.buffer.source.len()),
             },
             &mut self.view,
         );
@@ -436,7 +437,7 @@ impl App {
             .view
             .fallback
             .is_some_and(|refused| refused.offset.is_some());
-        if let Some(row) = org_title_row(self, self.source_byte_base == 0, render_width) {
+        if let Some(row) = org_title_row(self, self.buffer.source_byte_base == 0, render_width) {
             prepend_org_title_row(&mut self.view, &row);
         }
         // A block highlighted before keeps its rows when only its place
@@ -489,7 +490,7 @@ impl App {
                 search.wrap_start = wrap_start;
                 search.line_anchor = origin;
             } else if let Some(item) = self.search().and_then(|s| s.matches.get(s.selected)) {
-                let offset = self.outline[*item].offset;
+                let offset = self.buffer.outline[*item].offset;
                 if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
                     self.cursor = heading.row;
                 }

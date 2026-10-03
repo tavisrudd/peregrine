@@ -632,7 +632,7 @@ pub(crate) fn run() {
         return;
     }
     let raw_source = input_safety::read_text_bytes(&file)
-        .and_then(|bytes| String::from_utf8(bytes).map_err(io::Error::other))
+        .map(|bytes| crate::resource::ResourceData::from_file(bytes, None, &file))
         .unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
@@ -643,7 +643,11 @@ pub(crate) fn run() {
     } else {
         document::Escapes::Dropped
     };
-    let source = document::OutlineDocument::from_source_with(mode, &raw_source, &file, escapes);
+    let source = document::OutlineDocument::from_resource_with(mode, raw_source, &file, escapes)
+        .unwrap_or_else(|error| {
+            eprintln!("{}: {error}", display_home_path(&file));
+            process::exit(1);
+        });
     if print_view {
         // The tree is plain unless `--pretty` asks for the decorated one.
         let tree_decorations = if args.pretty {

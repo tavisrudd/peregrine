@@ -67,7 +67,7 @@ pub(super) fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
 /// ([`palette_event`]: `RET`, `d`, `M-<right>` and the like).
 pub(super) fn run_visibility_command(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     command: ViewCommand,
     screen: ScreenSize,
@@ -132,7 +132,7 @@ pub(super) fn run_visibility_command(
 /// handle for it, if any.
 pub(super) fn run_waiting_command(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     screen: ScreenSize,
 ) -> (bool, Option<Event>) {

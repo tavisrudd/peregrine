@@ -703,8 +703,9 @@ impl App {
     fn render_fallback(&self) -> Option<(&'static str, Option<usize>)> {
         let refused = self.view.fallback?;
         let offset = refused.offset?;
-        let line = (self.source_byte_base == 0).then(|| {
-            self.source_line_offsets
+        let line = (self.buffer.source_byte_base == 0).then(|| {
+            self.buffer
+                .source_line_offsets
                 .partition_point(|start| *start <= offset)
                 .max(1)
         });
@@ -915,12 +916,12 @@ impl buffer::LandOnMark for App {
     }
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
         let focused = self.tree_visible;
-        self.marks.push(mark.mark);
+        self.buffer.marks.push(mark.mark);
         let restored = self.pop_mark();
         self.tree_visible = focused;
         if !restored {
             // `pop_mark` keeps a mark it could not reach.
-            self.marks.pop();
+            self.buffer.marks.pop();
         }
         restored
     }
@@ -928,11 +929,11 @@ impl buffer::LandOnMark for App {
 
 impl buffer::BufferMarks for App {
     fn own_marks(&self) -> Vec<Mark> {
-        self.marks.clone()
+        self.buffer.marks.clone()
     }
 
     fn clear_marks(&mut self) {
-        self.marks.clear();
+        self.buffer.marks.clear();
     }
 }
 
@@ -943,13 +944,7 @@ impl buffer::Highlighting for App {
 }
 
 fn source_line_offsets(source: &str) -> Vec<usize> {
-    let mut offsets = vec![0];
-    for (index, byte) in source.bytes().enumerate() {
-        if byte == b'\n' && index + 1 < source.len() {
-            offsets.push(index + 1);
-        }
-    }
-    offsets
+    crate::document::source_line_offsets(source)
 }
 
 fn format_modified_label(modified: DateTime<Local>, now: DateTime<Local>) -> String {
@@ -992,7 +987,8 @@ impl App {
                 .tree_cache
                 .as_ref()?
                 .source_anchor(self.tree_cache.as_ref()?.cursor)?;
-            self.outline
+            self.buffer
+                .outline
                 .binary_search_by_key(&offset, |item| item.offset)
                 .ok()
         } else {
@@ -1004,10 +1000,11 @@ impl App {
         let selected_offset = if let Some(preview) = &self.viewport_preview {
             preview
                 .source_line()
-                .and_then(|line| self.source_line_offsets.get(line - 1))
+                .and_then(|line| self.buffer.source_line_offsets.get(line - 1))
                 .and_then(|offset| {
-                    self.outline.get(
-                        self.outline
+                    self.buffer.outline.get(
+                        self.buffer
+                            .outline
                             .partition_point(|item| item.offset <= *offset)
                             .checked_sub(1)?,
                     )
@@ -1017,10 +1014,11 @@ impl App {
             self.heading_at_cursor().map(|heading| heading.offset)
         };
         let offset = selected_offset?;
-        self.outline
+        self.buffer
+            .outline
             .partition_point(|item| item.offset <= offset)
             .checked_sub(1)
-            .filter(|index| self.outline[*index].offset == offset)
+            .filter(|index| self.buffer.outline[*index].offset == offset)
     }
 
     /// The header row at `columns` as it would be drawn now, and its
@@ -1076,7 +1074,12 @@ impl App {
                 };
                 self.header.set_hover(Some(offset));
                 self.echo_message = None;
-                if let Some(index) = self.outline.iter().position(|item| item.offset == offset) {
+                if let Some(index) = self
+                    .buffer
+                    .outline
+                    .iter()
+                    .position(|item| item.offset == offset)
+                {
                     let before = self.current_mark();
                     self.viewport_preview = None;
                     if self.narrowed_to.is_some_and(|root| root != offset) {
@@ -1109,7 +1112,7 @@ impl App {
             ));
         };
         self.narrowed_to = Some(offset);
-        if self.folded.remove(&offset) {
+        if self.buffer.folded.remove(&offset) {
             self.reflow(self.width, self.height);
         } else {
             self.update_narrow_range();
@@ -1156,31 +1159,35 @@ impl App {
     /// as the viewport preview, may cover. The whole source when not
     /// narrowed.
     fn narrowed_source_range(&self) -> std::ops::Range<usize> {
-        let whole = 0..self.source.len();
+        let whole = 0..self.buffer.source.len();
         let Some(root) = self.narrowed_to else {
             return whole;
         };
-        let Ok(entry) = self.outline.binary_search_by_key(&root, |item| item.offset) else {
+        let Ok(entry) = self
+            .buffer
+            .outline
+            .binary_search_by_key(&root, |item| item.offset)
+        else {
             return whole;
         };
-        let end = self.outline.subtree_end(entry);
+        let end = self.buffer.outline.subtree_end(entry);
         root..self
             .outline
             .get(end)
-            .map_or(self.source.len(), |item| item.offset)
+            .map_or(self.buffer.source.len(), |item| item.offset)
     }
 
     fn apply_initial_target(&mut self, target: &InitialTarget) -> io::Result<()> {
         let invalid = |message: String| io::Error::new(io::ErrorKind::InvalidInput, message);
         match target {
             InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
-                let line = anchor_source_line(&self.source, anchor)?;
+                let line = anchor_source_line(&self.buffer.source, anchor)?;
                 self.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(line)))?;
             }
             InitialTarget::Jump(JumpTarget::Line(line)) => {
                 let mut offset = 0;
                 let mut found = None;
-                for (index, raw) in self.source.split_inclusive('\n').enumerate() {
+                for (index, raw) in self.buffer.source.split_inclusive('\n').enumerate() {
                     if index + 1 == *line {
                         found = Some(offset);
                         break;
@@ -1192,7 +1199,11 @@ impl App {
                 if let Some(row) = self.view.row_for_line(*line).or_else(|| {
                     (0..self.view.row_count()).find(|row| self.view.row_contains_line(*row, *line))
                 }) {
-                    let raw_line = self.source[offset..].lines().next().unwrap_or("").trim();
+                    let raw_line = self.buffer.source[offset..]
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim();
                     let anchor_only = raw_line.starts_with("<<") && raw_line.ends_with(">>");
                     let marker_only = self
                         .view
@@ -1209,7 +1220,8 @@ impl App {
                         row
                     };
                 } else {
-                    let headings = visible_source(&self.source, &Folds::new(), true).headings;
+                    let headings =
+                        visible_source(&self.buffer.source, &Folds::new(), true).headings;
                     if let Some(heading) = headings.before(offset) {
                         self.jump_to_heading(heading.offset)?;
                     } else {
@@ -1291,7 +1303,7 @@ impl App {
         let local_line = self
             .source_line_offsets
             .partition_point(|start| *start <= offset);
-        if local_line > 0 && local_line <= self.source_line_offsets.len() {
+        if local_line > 0 && local_line <= self.buffer.source_line_offsets.len() {
             self.reveal_mark_ancestors(local_line);
         }
         if !self
@@ -1319,11 +1331,11 @@ impl App {
         let InitialTarget::Jump(JumpTarget::Line(line)) = target else {
             return;
         };
-        if *line == 0 || *line > self.source_line_offsets.len() {
+        if *line == 0 || *line > self.buffer.source_line_offsets.len() {
             return;
         }
         self.reveal_mark_ancestors(*line);
-        if self.view.row_for_line(*line).is_none() && !self.show_drawers {
+        if self.view.row_for_line(*line).is_none() && !self.buffer.show_drawers {
             self.set_show_drawers(true);
             self.reveal_mark_ancestors(*line);
         }
@@ -1334,9 +1346,9 @@ impl App {
     /// so each drawer follows the switch (window plan,
     /// `decision-drawer-folds`).
     fn toggled_drawers(&self) -> (bool, Folds) {
-        let mut folded = self.folded.clone();
+        let mut folded = self.buffer.folded.clone();
         folded.open_drawers();
-        (!self.show_drawers, folded)
+        (!self.buffer.show_drawers, folded)
     }
 
     /// Show or hide drawers and render again. Everything rendered with the
@@ -1344,35 +1356,35 @@ impl App {
     /// search reveals matches from.
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
-        self.outline = buffer_outline_items(
-            &self.source,
+        self.buffer.outline = buffer_outline_items(
+            &self.buffer.source,
             show,
-            self.major_mode,
-            self.source_line_base == 0,
+            self.buffer.major_mode,
+            self.buffer.source_line_base == 0,
         );
-        self.outline_generation += 1;
+        self.buffer.outline_generation += 1;
         self.reflow(self.width, self.height);
     }
 
     /// Set drawer visibility for a render that happens in the background,
     /// dropping the whole-document cache rendered with the other setting.
     fn stage_show_drawers(&mut self, show: bool) {
-        if self.show_drawers != show {
+        if self.buffer.show_drawers != show {
             self.full_plain_lines.clear();
         }
-        self.show_drawers = show;
+        self.buffer.show_drawers = show;
     }
 
     /// The offset of the heading whose drawer sets the ID, or `None` for
     /// an ID in the file's own drawer before the first heading.
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<Option<usize>> {
-        let section = id_source_section(&self.source, wanted)?.ok_or_else(|| {
+        let section = id_source_section(&self.buffer.source, wanted)?.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("Org ID {wanted:?} not found"),
             )
         })?;
-        let offset = section.as_ptr() as usize - self.source.as_ptr() as usize;
+        let offset = section.as_ptr() as usize - self.buffer.source.as_ptr() as usize;
         let starts_heading = section
             .lines()
             .next()
@@ -1393,14 +1405,14 @@ impl App {
         }
         if self.highlighted_code[index].is_none() {
             self.highlighted_code[index] = Some(CodeHighlightCache::new(
-                &self.source,
+                &self.buffer.source,
                 block,
                 self.rendered_width.saturating_sub(1).max(20),
             ));
         }
         self.highlighted_code[index]
             .as_mut()?
-            .line(&self.source, row - block.start_row)
+            .line(&self.buffer.source, row - block.start_row)
     }
 
     fn poll_code_highlighting(&mut self) -> bool {
@@ -1463,7 +1475,7 @@ impl App {
         if let Some(preview) = self.viewport_preview.as_mut() {
             let first = preview.top.max(0) as usize;
             let end = (preview.top + viewport as isize).max(0) as usize;
-            return preview.visible_code_waiting(&self.source, first, end);
+            return preview.visible_code_waiting(&self.buffer.source, first, end);
         }
         let first = self.top;
         let end = self
@@ -1544,18 +1556,21 @@ impl App {
         visual_row: usize,
         screen_offset: usize,
     ) -> Option<Mark> {
-        let source_offset = *self.source_line_offsets.get(local_line.checked_sub(1)?)?;
+        let source_offset = *self
+            .buffer
+            .source_line_offsets
+            .get(local_line.checked_sub(1)?)?;
         let heading = self
             .outline
             .partition_point(|item| item.offset <= source_offset)
             .checked_sub(1)
-            .and_then(|index| self.outline.get(index));
+            .and_then(|index| self.buffer.outline.get(index));
         let (heading_offset, line_in_heading) = if let Some(heading) = heading {
             let heading_line = self
                 .source_line_offsets
                 .partition_point(|offset| *offset <= heading.offset);
             (
-                Some(heading.offset + self.source_byte_base),
+                Some(heading.offset + self.buffer.source_byte_base),
                 local_line - heading_line,
             )
         } else {
@@ -1564,7 +1579,7 @@ impl App {
         Some(Mark {
             heading_offset,
             line_in_heading,
-            source_line: local_line + self.source_line_base,
+            source_line: local_line + self.buffer.source_line_base,
             source_column: 1,
             visual_row,
             screen_offset,
@@ -1574,7 +1589,7 @@ impl App {
     /// Unmapped rows at the top of the full view when it starts the document,
     /// such as the title row. They stand for line 1.
     fn leading_rows(&self) -> usize {
-        if self.source_byte_base == 0 {
+        if self.buffer.source_byte_base == 0 {
             leading_unmapped_rows(&self.view.source_lines)
         } else {
             0
@@ -1640,7 +1655,9 @@ impl App {
         // A reflowed row joins the lines from its first source line to the
         // mark's line. Walk its words through those lines in order, so the
         // clicked word names its own source line.
-        let last = mark.source_line.saturating_sub(self.source_line_base);
+        let last = mark
+            .source_line
+            .saturating_sub(self.buffer.source_line_base);
         let first = self
             .view
             .source_first_lines
@@ -1650,13 +1667,18 @@ impl App {
             .filter(|first| *first <= last)
             .unwrap_or(last);
         let raw_line = |local: usize| -> Option<&str> {
-            let start = *self.source_line_offsets.get(local.checked_sub(1)?)?;
+            let start = *self.buffer.source_line_offsets.get(local.checked_sub(1)?)?;
             let end = self
                 .source_line_offsets
                 .get(local)
                 .copied()
-                .unwrap_or(self.source.len());
-            Some(self.source.get(start..end)?.trim_end_matches(['\r', '\n']))
+                .unwrap_or(self.buffer.source.len());
+            Some(
+                self.buffer
+                    .source
+                    .get(start..end)?
+                    .trim_end_matches(['\r', '\n']),
+            )
         };
         let mut line = first;
         let mut searched_from = 0;
@@ -1695,13 +1717,17 @@ impl App {
             return;
         };
         let column = raw.get(..byte).map_or(1, |text| text.chars().count() + 1);
-        self.point_column = Some((mark.source_line, line + self.source_line_base, column));
+        self.point_column = Some((
+            mark.source_line,
+            line + self.buffer.source_line_base,
+            column,
+        ));
     }
 
     fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
         if let Some(offset) = mark
             .heading_offset
-            .and_then(|offset| offset.checked_sub(self.source_byte_base))
+            .and_then(|offset| offset.checked_sub(self.buffer.source_byte_base))
         {
             if let Ok(index) = self
                 .outline
@@ -1711,7 +1737,8 @@ impl App {
                     .source_line_offsets
                     .partition_point(|start| *start <= offset);
                 if let Some(line) = heading_line.checked_add(mark.line_in_heading) {
-                    if let Some(&line_offset) = self.source_line_offsets.get(line.saturating_sub(1))
+                    if let Some(&line_offset) =
+                        self.buffer.source_line_offsets.get(line.saturating_sub(1))
                     {
                         if self
                             .outline
@@ -1725,8 +1752,8 @@ impl App {
             }
         }
         mark.source_line
-            .checked_sub(self.source_line_base)
-            .filter(|line| *line > 0 && *line <= self.source_line_offsets.len())
+            .checked_sub(self.buffer.source_line_base)
+            .filter(|line| *line > 0 && *line <= self.buffer.source_line_offsets.len())
     }
 
     fn row_for_mark(&self, mark: Mark) -> Option<usize> {
@@ -1746,7 +1773,7 @@ impl App {
             }
             return Some(row);
         }
-        let target_offset = self.source_line_offsets[local_line - 1];
+        let target_offset = self.buffer.source_line_offsets[local_line - 1];
         let heading_index = self
             .view
             .headings
@@ -1766,13 +1793,13 @@ impl App {
     }
 
     fn push_mark(&mut self, mark: Mark) {
-        if self.marks.last() == Some(&mark) {
+        if self.buffer.marks.last() == Some(&mark) {
             return;
         }
-        if self.marks.len() == 64 {
-            self.marks.remove(0);
+        if self.buffer.marks.len() == 64 {
+            self.buffer.marks.remove(0);
         }
-        self.marks.push(mark);
+        self.buffer.marks.push(mark);
     }
 
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
@@ -1792,12 +1819,12 @@ impl App {
     }
 
     fn discard_current_mark(&mut self) {
-        if self.marks.last().copied().is_some_and(|mark| {
+        if self.buffer.marks.last().copied().is_some_and(|mark| {
             self.link_landing.is_some_and(|landing| {
                 landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
             }) && self.mark_is_current(mark)
         }) {
-            self.marks.pop();
+            self.buffer.marks.pop();
             self.link_landing = None;
         }
     }
@@ -1815,8 +1842,9 @@ impl App {
             let search = target.rsplit_once("::").map_or(target, |(_, part)| part);
             let heading_title = (search.starts_with("id:") || search.starts_with('#'))
                 .then(|| {
-                    let offset = self.source_line_offsets[local_line - 1];
-                    self.outline
+                    let offset = self.buffer.source_line_offsets[local_line - 1];
+                    self.buffer
+                        .outline
                         .iter()
                         .find(|item| item.offset == offset)
                         .and_then(|item| item.segments.last())
@@ -1899,7 +1927,7 @@ impl App {
     }
 
     fn reveal_mark_ancestors(&mut self, local_line: usize) {
-        let target_offset = self.source_line_offsets[local_line - 1];
+        let target_offset = self.buffer.source_line_offsets[local_line - 1];
         let mut unfold = false;
         let outline_end = self
             .outline
@@ -1907,11 +1935,15 @@ impl App {
         let mut next = outline_end.checked_sub(1);
         // The innermost heading holds the target in its body, unless the
         // target is the heading line itself.
-        let mut own_body = next.is_some_and(|index| self.outline[index].offset < target_offset);
+        let mut own_body =
+            next.is_some_and(|index| self.buffer.outline[index].offset < target_offset);
         while let Some(index) = next {
-            unfold |= self.folded.reveal(self.outline[index].offset, own_body);
+            unfold |= self
+                .buffer
+                .folded
+                .reveal(self.buffer.outline[index].offset, own_body);
             own_body = false;
-            next = self.outline[index].parent;
+            next = self.buffer.outline[index].parent;
         }
         unfold |= self.reveal_folded_elements(&[local_line]);
         if unfold {
@@ -1920,11 +1952,11 @@ impl App {
     }
 
     fn pop_mark(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+        let Some(mark) = self.buffer.marks.pop() else {
             return false;
         };
         let Some(local_line) = self.local_line_for_mark(mark) else {
-            self.marks.push(mark);
+            self.buffer.marks.push(mark);
             return false;
         };
         self.set_tree_only(false);
@@ -1932,7 +1964,7 @@ impl App {
         self.set_search(None);
         self.viewport_preview = None;
         self.reveal_mark_ancestors(local_line);
-        if self.row_for_mark(mark).is_none() && !self.show_drawers {
+        if self.row_for_mark(mark).is_none() && !self.buffer.show_drawers {
             self.set_show_drawers(true);
             self.reveal_mark_ancestors(local_line);
         }
@@ -1955,7 +1987,7 @@ impl App {
             );
             return true;
         }
-        self.marks.push(mark);
+        self.buffer.marks.push(mark);
         false
     }
 
@@ -2001,24 +2033,24 @@ impl App {
         let Some(source_line) = self.view.source_lines.get(self.cursor).copied().flatten() else {
             return false;
         };
-        let source_offset = self.source_line_offsets[source_line - 1];
+        let source_offset = self.buffer.source_line_offsets[source_line - 1];
         if self
             .source_blocks
             .partition_point(|(start, _)| *start <= source_offset)
             .checked_sub(1)
-            .and_then(|index| self.source_blocks.get(index))
+            .and_then(|index| self.buffer.source_blocks.get(index))
             .is_some_and(|(_, end)| source_offset < *end)
         {
             return false;
         }
         let raw_line = |index: usize| {
-            let start = self.source_line_offsets[index];
+            let start = self.buffer.source_line_offsets[index];
             let end = self
                 .source_line_offsets
                 .get(index + 1)
                 .copied()
-                .unwrap_or(self.source.len());
-            self.source[start..end].trim_end_matches(['\r', '\n'])
+                .unwrap_or(self.buffer.source.len());
+            self.buffer.source[start..end].trim_end_matches(['\r', '\n'])
         };
         let mut anchor = source_line - 1;
         loop {
@@ -2042,7 +2074,7 @@ impl App {
             let next = if forward {
                 index
                     .checked_add(1)
-                    .filter(|next| *next < self.source_line_offsets.len())
+                    .filter(|next| *next < self.buffer.source_line_offsets.len())
             } else {
                 index.checked_sub(1)
             };
@@ -2094,7 +2126,7 @@ impl App {
         let Some(offset) = self.heading_at_cursor().map(|heading| heading.offset) else {
             return;
         };
-        self.folded.toggle(offset, fold);
+        self.buffer.folded.toggle(offset, fold);
         self.reflow(self.width, self.height);
         self.select_heading(offset);
     }
@@ -2107,7 +2139,7 @@ impl App {
     /// applies to every heading in the document, or in the narrowed subtree.
     /// `None` when `index` is a nested heading with no children.
     fn child_folds(&self, index: Option<usize>, fold: bool) -> Option<Folds> {
-        let mut folded = self.folded.clone();
+        let mut folded = self.buffer.folded.clone();
         let mut set = |offset: usize| {
             if fold {
                 folded.insert(offset);
@@ -2116,23 +2148,23 @@ impl App {
             }
         };
         let subtree = index.map(|index| {
-            let level = self.outline[index].level;
-            let end = self.outline[index + 1..]
+            let level = self.buffer.outline[index].level;
+            let end = self.buffer.outline[index + 1..]
                 .iter()
                 .position(|item| item.level <= level)
-                .map_or(self.outline.len(), |count| index + 1 + count);
+                .map_or(self.buffer.outline.len(), |count| index + 1 + count);
             (index, end)
         });
         match subtree {
             Some((index, end)) if end > index + 1 => {
-                for item in &self.outline[index + 1..end] {
+                for item in &self.buffer.outline[index + 1..end] {
                     set(item.offset);
                 }
-                folded.remove(&self.outline[index].offset);
+                folded.remove(&self.buffer.outline[index].offset);
             }
-            Some((index, _)) if self.outline[index].parent.is_some() => return None,
+            Some((index, _)) if self.buffer.outline[index].parent.is_some() => return None,
             _ => {
-                for (index, item) in self.outline.iter().enumerate() {
+                for (index, item) in self.buffer.outline.iter().enumerate() {
                     if self.outline_item_in_narrowing(index) {
                         set(item.offset);
                     }
@@ -2156,7 +2188,7 @@ impl App {
     /// folds alone.
     fn depth_folds(&self, command: ViewCommand) -> Result<Folds, &'static str> {
         let headings = self.narrowed_levels()?;
-        let folds = outline_tree::fold_depth_plan(&headings, &self.folded, command);
+        let folds = outline_tree::fold_depth_plan(&headings, &self.buffer.folded, command);
         let mut folded = self.with_folds_of(&headings, &folds);
         if folds.is_empty() {
             // Everything shows, as Org's `org-fold-show-all`: list items,
@@ -2190,7 +2222,7 @@ impl App {
     /// [`App::narrowed_levels`]) replaced by `folds`; headings outside
     /// them keep theirs.
     fn with_folds_of(&self, headings: &[(usize, usize)], folds: &Folds) -> Folds {
-        let mut folded = self.folded.clone();
+        let mut folded = self.buffer.folded.clone();
         for (offset, _) in headings {
             folded.remove(offset);
         }
@@ -2204,7 +2236,7 @@ impl App {
     /// there too, and leaves drawer folds, as Org's SHOW ALL does.
     fn global_cycle_folds(&self) -> Result<(Folds, GlobalCycle), &'static str> {
         let headings = self.narrowed_levels()?;
-        let now = self.folded.rebased(|offset| {
+        let now = self.buffer.folded.rebased(|offset| {
             headings
                 .binary_search_by_key(&offset, |(heading, _)| *heading)
                 .is_ok()
@@ -2232,7 +2264,7 @@ impl App {
     /// other text it moves point to the heading above, as Org's
     /// `org-back-to-heading`.
     fn cycle_at_point(&self) -> CycleAt {
-        let Some(elements) = self.major_mode.elements() else {
+        let Some(elements) = self.buffer.major_mode.elements() else {
             return CycleAt::Message("No outline for this buffer");
         };
         let line = self
@@ -2241,34 +2273,40 @@ impl App {
             .get(self.cursor)
             .copied()
             .flatten()
-            .and_then(|line| self.source_line_offsets.get(line.checked_sub(1)?).copied());
+            .and_then(|line| {
+                self.buffer
+                    .source_line_offsets
+                    .get(line.checked_sub(1)?)
+                    .copied()
+            });
         let heading = line.map_or_else(
             || self.outline_index_at_cursor(),
             |line| {
-                self.outline
+                self.buffer
+                    .outline
                     .partition_point(|item| item.offset <= line)
                     .checked_sub(1)
             },
         );
-        let start = heading.map_or(0, |index| self.outline[index].offset);
+        let start = heading.map_or(0, |index| self.buffer.outline[index].offset);
         let end = self
             .outline
             .get(heading.map_or(0, |index| index + 1))
-            .map_or(self.source.len(), |item| item.offset);
+            .map_or(self.buffer.source.len(), |item| item.offset);
         let element = line.map_or(Element::Text, |line| {
-            elements.element_at(&self.source[start..end], line - start)
+            elements.element_at(&self.buffer.source[start..end], line - start)
         });
         match (element, heading) {
             (Element::Heading, Some(index)) if line == Some(start) => {
                 let (entries, subtree_end) = self.cycle_entries(index);
-                let mut folded = self.folded.clone();
+                let mut folded = self.buffer.folded.clone();
                 let state = folded.cycle(&entries, subtree_end);
                 CycleAt::Folds(folded, FoldLanding::Heading, state.message())
             }
             (Element::Item, _) => {
                 // Only a line has an element other than text.
                 let line = line.unwrap_or(start);
-                let items = elements.list_items(&self.source[start..end], line - start);
+                let items = elements.list_items(&self.buffer.source[start..end], line - start);
                 let entries: Vec<CycleEntry> = items
                     .iter()
                     .map(|item| CycleEntry {
@@ -2278,7 +2316,7 @@ impl App {
                     })
                     .collect();
                 let item_end = items.first().map_or(line, |item| start + item.end);
-                let mut folded = self.folded.clone();
+                let mut folded = self.buffer.folded.clone();
                 let state = folded.cycle(&entries, item_end);
                 CycleAt::Folds(folded, FoldLanding::Point, state.message())
             }
@@ -2290,7 +2328,7 @@ impl App {
                 } else {
                     Fold::Drawer
                 };
-                let mut folded = self.folded.clone();
+                let mut folded = self.buffer.folded.clone();
                 let opened = folded.remove(&line);
                 if !opened {
                     folded.set(line, Some(fold));
@@ -2298,8 +2336,8 @@ impl App {
                 let state = if opened { "UNFOLDED" } else { "FOLDED" };
                 CycleAt::Folds(folded, FoldLanding::Point, state)
             }
-            (_, Some(index)) if !self.outline[index].preamble => {
-                CycleAt::Heading(self.outline[index].offset)
+            (_, Some(index)) if !self.buffer.outline[index].preamble => {
+                CycleAt::Heading(self.buffer.outline[index].offset)
             }
             (_, Some(_)) => CycleAt::Message("Before first heading"),
             (_, None) => CycleAt::Message("Before first heading"),
@@ -2309,28 +2347,28 @@ impl App {
     /// The outline item at `index` and every item below it, as
     /// [`Folds::cycle`] reads them, and where its subtree ends.
     fn cycle_entries(&self, index: usize) -> (Vec<CycleEntry>, usize) {
-        let level = self.outline[index].level;
-        let end = self.outline[index + 1..]
+        let level = self.buffer.outline[index].level;
+        let end = self.buffer.outline[index + 1..]
             .iter()
             .position(|item| item.level <= level)
-            .map_or(self.outline.len(), |count| index + 1 + count);
+            .map_or(self.buffer.outline.len(), |count| index + 1 + count);
         let subtree_end = self
             .outline
             .get(end)
-            .map_or(self.source.len(), |item| item.offset);
+            .map_or(self.buffer.source.len(), |item| item.offset);
         let entries = (index..end)
             .map(|at| {
-                let item = &self.outline[at];
+                let item = &self.buffer.outline[at];
                 let next = self
                     .outline
                     .get(at + 1)
-                    .map_or(self.source.len(), |next| next.offset);
+                    .map_or(self.buffer.source.len(), |next| next.offset);
                 CycleEntry {
                     offset: item.offset,
                     level: item.level,
                     body: crate::org_scan::entry_shows_text(
-                        &self.source[item.offset..next],
-                        self.show_drawers,
+                        &self.buffer.source[item.offset..next],
+                        self.buffer.show_drawers,
                     ),
                 }
             })
@@ -2340,7 +2378,10 @@ impl App {
 
     fn outline_index_at_cursor(&self) -> Option<usize> {
         let offset = self.heading_at_cursor()?.offset;
-        self.outline.iter().position(|item| item.offset == offset)
+        self.buffer
+            .outline
+            .iter()
+            .position(|item| item.offset == offset)
     }
 
     /// `M-<right>` and `M-<left>`: fold or unfold every child heading of
@@ -2359,7 +2400,7 @@ impl App {
         let heading = match landing {
             FoldLanding::Heading => self
                 .landing_heading(&folded)
-                .map(|index| self.outline[index].offset),
+                .map(|index| self.buffer.outline[index].offset),
             FoldLanding::Point => None,
         };
         // The row's first line: a folded item keeps only that one.
@@ -2369,8 +2410,8 @@ impl App {
             .get(self.cursor)
             .copied()
             .flatten();
-        if folded != self.folded {
-            self.folded = folded;
+        if folded != self.buffer.folded {
+            self.buffer.folded = folded;
             self.reflow(self.width, self.height);
         }
         match (landing, heading, line) {
@@ -2393,15 +2434,15 @@ impl App {
     fn landing_heading(&self, folded: &Folds) -> Option<usize> {
         let heading = self.outline_index_at_cursor()?;
         let mut landing = heading;
-        let mut next = self.outline[heading].parent;
+        let mut next = self.buffer.outline[heading].parent;
         while let Some(index) = next {
             if folded
-                .get(self.outline[index].offset)
+                .get(self.buffer.outline[index].offset)
                 .is_some_and(Fold::hides_headings)
             {
                 landing = index;
             }
-            next = self.outline[index].parent;
+            next = self.buffer.outline[index].parent;
         }
         Some(landing)
     }
@@ -2422,11 +2463,11 @@ impl App {
         format!(
             "{}/{}",
             mark_line_and_visual_row(&self.view.source_lines, self.cursor, self.leading_rows())
-                .map_or(0, |(line, _)| line + self.source_line_base),
-            if self.total_source_lines == 0 {
+                .map_or(0, |(line, _)| line + self.buffer.source_line_base),
+            if self.buffer.total_source_lines == 0 {
                 "?".to_owned()
             } else {
-                self.total_source_lines.to_string()
+                self.buffer.total_source_lines.to_string()
             }
         )
     }
@@ -2510,7 +2551,7 @@ impl App {
                 let source_line = self.view.source_lines.get(self.cursor).copied().flatten();
                 let screen_offset = self.cursor.saturating_sub(self.top);
                 let (show, folded) = self.toggled_drawers();
-                self.folded = folded;
+                self.buffer.folded = folded;
                 self.set_show_drawers(show);
                 if let Some(source_line) = source_line {
                     if let Some(row) = self.view.first_row_at_or_after(source_line) {
@@ -2701,7 +2742,7 @@ impl App {
                                 self.view.headings.iter().find(|h| h.row == row).and_then(
                                     |heading| {
                                         search.matches.iter().position(|index| {
-                                            self.outline[*index].offset == heading.offset
+                                            self.buffer.outline[*index].offset == heading.offset
                                         })
                                     },
                                 )
@@ -2786,7 +2827,7 @@ impl App {
             row: hit.row,
             start: hit.start,
             end: hit.end,
-            target: hit.drawn.target_text(&self.source),
+            target: hit.drawn.target_text(&self.buffer.source),
         }
     }
 
@@ -2815,7 +2856,7 @@ impl App {
     }
 
     fn follow_link(&self, target: &str) -> io::Result<()> {
-        follow_link_from_path(&self.path, target)
+        follow_link_from_path(&self.buffer.path, target)
     }
 }
 
@@ -2863,15 +2904,15 @@ impl HeaderOutline for App {
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
-        self.outline[entry].parent
+        self.buffer.outline[entry].parent
     }
 
     fn entry_on_screen(&self, entry: usize) -> bool {
-        self.visible_heading(self.outline[entry].offset)
+        self.visible_heading(self.buffer.outline[entry].offset)
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let item = &self.outline[entry];
+        let item = &self.buffer.outline[entry];
         // The outline's title is the display form, computed once per build.
         let title = item.segments.last().map_or("", |(_, title)| title.as_str());
         if let Some(keyword) = &item.keyword {
@@ -3151,17 +3192,17 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
 
 impl ModelineData for App {
     fn modeline_path(&self) -> &str {
-        &self.path_label
+        &self.buffer.path_label
     }
 
     fn modeline_mode(&self) -> &'static MajorMode {
-        self.major_mode
+        self.buffer.major_mode
     }
 }
 
 impl PositionData for App {
     fn position_path(&self) -> &Path {
-        &self.path
+        &self.buffer.path
     }
 
     fn position_key(&self) -> (bool, usize) {
@@ -3175,7 +3216,7 @@ impl PositionData for App {
                     .get(self.cursor)
                     .copied()
                     .flatten()
-                    .map_or(0, |line| line + self.source_line_base),
+                    .map_or(0, |line| line + self.buffer.source_line_base),
             )
         }
     }
@@ -3185,7 +3226,7 @@ impl PositionData for App {
     }
 
     fn modified_label(&self) -> Option<&str> {
-        self.modified_label.as_deref()
+        self.buffer.modified_label.as_deref()
     }
 
     fn link_pulse_line(&self) -> Option<usize> {
@@ -3587,7 +3628,7 @@ fn stage_ends(source: &str) -> Vec<usize> {
 /// jump target's subtree. The command line never combines `--tree` with
 /// `--search`, so only a jump target is taken.
 pub(super) fn print_tree(
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     width: usize,
     target: Option<JumpTarget>,
     zoom: bool,
@@ -3646,7 +3687,7 @@ pub(super) fn print_tree(
 }
 
 pub(super) fn print_zoomed_contents(
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     width: usize,
     target: Option<InitialTarget>,
     color: bool,
@@ -4482,7 +4523,7 @@ fn companion_view(nav: &mut Navigation) -> &mut dyn window::CompanionView {
 
 fn run_companion_command(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     command: ViewCommand,
     screen: ScreenSize,
@@ -4956,7 +4997,7 @@ fn open_org_file_link(
     link: &FileLink,
     width: usize,
     height: usize,
-) -> io::Result<(App, OutlineDocument<'static>, Option<String>)> {
+) -> io::Result<(App, OutlineDocument, Option<String>)> {
     let (source, target) = navigation::load_document_goal(link, None)?;
     let mut app = App::from_document(&source, &link.path, width, height);
     if let Some(target) = &target {
@@ -4985,7 +5026,7 @@ enum AfterPartialZoom {
 /// through [`DocumentNarrowing`].
 fn widen_partial_zoom(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     key: KeyEvent,
     width: usize,
@@ -5023,7 +5064,7 @@ fn widen_partial_zoom(
 /// whole document, keeping the marks, then do `after`.
 fn widen_from_partial_zoom(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     after: AfterPartialZoom,
     width: usize,
@@ -5059,14 +5100,14 @@ fn widen_from_partial_zoom(
 /// section a `--zoom` view holds, which widens by rendering the whole
 /// startup document. While the heading tree shows, its selected entry is
 /// the one to narrow to.
-struct DocumentNarrowing<'a, 'd> {
+struct DocumentNarrowing<'a> {
     nav: &'a mut Navigation,
-    startup: &'a OutlineDocument<'d>,
+    startup: &'a OutlineDocument,
     target: Option<&'a InitialTarget>,
     screen: ScreenSize,
 }
 
-impl Narrowing for DocumentNarrowing<'_, '_> {
+impl Narrowing for DocumentNarrowing<'_> {
     fn narrowed(&self) -> bool {
         self.nav.partial_zoom || self.nav.app.narrowed_to.is_some()
     }
@@ -5108,7 +5149,7 @@ impl Narrowing for DocumentNarrowing<'_, '_> {
 /// stages.
 fn run_narrowing(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     target: Option<&InitialTarget>,
     command: ViewCommand,
     screen: ScreenSize,
@@ -5178,7 +5219,7 @@ fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivation> {
 
 fn run_org_enter(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     messages: &mut MessageLog,
     overlay: &mut Overlay,
     screen: ScreenSize,
@@ -5197,7 +5238,7 @@ fn run_org_enter(
 /// Selection only supplies the target; history, landing and opening live here.
 fn activate_document_link(
     nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
+    startup: &OutlineDocument,
     activation: LinkActivation,
     messages: &mut MessageLog,
     overlay: &mut Overlay,
@@ -5342,7 +5383,7 @@ fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
 }
 
 pub(super) fn run(
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -5393,7 +5434,7 @@ struct Startup<'a> {
 }
 
 fn run_interactive(
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -5424,7 +5465,7 @@ struct ScreenSize {
 }
 
 fn run_core(
-    source: &OutlineDocument<'_>,
+    source: &OutlineDocument,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -5529,7 +5570,7 @@ fn run_core(
     let stage_rx = if !background_ends.is_empty() {
         app.loading = Some((if fast_section.is_some() { 0 } else { first }, source.len()));
         let (tx, rx) = mpsc::channel();
-        let owned_source = source.clone().into_owned();
+        let owned_source = source.clone();
         let owned_path = path.to_owned();
         spawn_named("ov-stage-render", move || {
             for end in background_ends {
@@ -9556,7 +9597,7 @@ mod tests {
             .find(|heading| heading.title.contains("Alpha"))
             .unwrap()
             .offset;
-        app.folded.insert(alpha);
+        app.buffer.folded.insert(alpha);
         app.reflow(app.width, app.height);
         check(&app);
         assert!(!plain_rows(&app).iter().any(|row| row.contains("echo hi")));
@@ -9834,7 +9875,7 @@ mod tests {
         ));
         assert!(highlighted(&mut app), "shown drawers");
         let folded = Folds::from([0]);
-        app.folded = folded.clone();
+        app.buffer.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             source,
             &crate::mode::ORG_MODE,
@@ -10389,7 +10430,7 @@ mod tests {
         let path = Path::new("x.org");
         let mut app = App::new(source, path, 80, 24);
         let root_offset = app.outline[0].offset;
-        app.folded.insert(root_offset);
+        app.buffer.folded.insert(root_offset);
         app.reflow(80, 24);
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap();
@@ -10397,12 +10438,12 @@ mod tests {
         assert!(tree.lines.iter().all(|line| !line.contains("[org:")));
         assert!(tree.lines.iter().all(|line| !line.contains("body.")));
 
-        app.folded.remove(&root_offset);
+        app.buffer.folded.remove(&root_offset);
         app.reflow(80, 24);
         app.tree_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         narrowing_command(&mut app, ViewCommand::NarrowToSubtreeToggle);
         assert!(!app.tree_only());
-        assert!(!app.folded.contains(&root_offset));
+        assert!(!app.buffer.folded.contains(&root_offset));
         let (start, end) = app.content_range();
         let zoomed = app.plain_rows()[start..end].join("\n");
         assert!(zoomed.contains("Child body."));
@@ -10651,11 +10692,11 @@ mod tests {
         let source = format!("{head}* Two\ntwo body\n");
         let mut app = App::new(head, Path::new("x.org"), 80, 24);
         let one = outline_offset(&app, "One");
-        assert!(app.folded.contains(&one));
+        assert!(app.buffer.folded.contains(&one));
         app.set_fold(Some(false));
         app.adopt_stage(App::new(&source, Path::new("x.org"), 80, 24));
         let two = outline_offset(&app, "Two");
-        assert_eq!(app.folded, Folds::from([two]));
+        assert_eq!(app.buffer.folded, Folds::from([two]));
     }
 
     #[test]
@@ -11058,10 +11099,10 @@ mod tests {
         );
         // The background render lands with point on the same heading, at
         // the same screen row as the preview.
-        app.pending_view = Some((app.show_drawers, app.folded.clone()));
+        app.pending_view = Some((app.show_drawers, app.buffer.folded.clone()));
         let screen_offset = preview.screen_offset();
         app.viewport_preview = Some(preview);
-        app.folded = folded.clone();
+        app.buffer.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
             &crate::mode::ORG_MODE,
@@ -11123,7 +11164,7 @@ mod tests {
             assert!(strip_ansi(&preview.lines[0]).contains("Target"));
         }
         let preview = app
-            .prepare_viewport_preview(true, &app.folded, None)
+            .prepare_viewport_preview(true, &app.buffer.folded, None)
             .unwrap();
         assert!(preview
             .lines
@@ -11200,7 +11241,7 @@ mod tests {
             .iter()
             .any(|line| line.contains("Target body.")));
         app.viewport_preview = Some(preview);
-        app.folded = folded.clone();
+        app.buffer.folded = folded.clone();
         let folded_screen_row = app.viewport_preview.as_ref().unwrap().screen_offset();
         // A fold key given behind the preview waits for the stage
         // (`run_visibility_command`), then acts on the landed view.
@@ -11227,7 +11268,7 @@ mod tests {
             .any(|line| line.contains("Target body.")));
         assert_eq!(unfolded_preview.screen_offset(), folded_screen_row);
         app.viewport_preview = Some(unfolded_preview);
-        app.folded = unfolded.clone();
+        app.buffer.folded = unfolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
             &crate::mode::ORG_MODE,
@@ -11241,7 +11282,7 @@ mod tests {
             .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
             .unwrap();
         app.viewport_preview = app.prepare_viewport_preview(show_drawers, &refolded, anchor);
-        app.folded = refolded.clone();
+        app.buffer.folded = refolded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
             &crate::mode::ORG_MODE,
@@ -11523,7 +11564,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
         assert_eq!(app.cursor, end - 1);
         assert_eq!(app.top, eof_max_top(0, end, viewport));
-        assert_eq!(app.marks.len(), 1, "End leaves a mark");
+        assert_eq!(app.buffer.marks.len(), 1, "End leaves a mark");
         app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
         assert_eq!((app.cursor, app.top), (0, 0));
         app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
@@ -11591,18 +11632,18 @@ mod tests {
         let mut app = App::new(&source, Path::new("x.org"), 80, 12);
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
-        assert!(app.marks.is_empty());
+        assert!(app.buffer.marks.is_empty());
         let first = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-        assert_eq!(app.marks, vec![first]);
+        assert_eq!(app.buffer.marks, vec![first]);
         let second = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
-        assert_eq!(app.marks, vec![first, second]);
+        assert_eq!(app.buffer.marks, vec![first, second]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(first));
-        assert!(app.marks.is_empty());
+        assert!(app.buffer.marks.is_empty());
     }
 
     #[test]
@@ -11614,10 +11655,10 @@ mod tests {
         };
         for (key, expected) in [('k', 1), ('k', 2), ('u', 3), ('l', 4), ('h', 5), ('j', 6)] {
             press(&mut app, key);
-            assert_eq!(app.marks.len(), expected, "key {key}");
+            assert_eq!(app.buffer.marks.len(), expected, "key {key}");
         }
         press(&mut app, 'u');
-        assert_eq!(app.marks.len(), 6);
+        assert_eq!(app.buffer.marks.len(), 6);
         press(&mut app, 'b');
         assert_eq!(app.heading_at_cursor().unwrap().title, "First");
     }
@@ -11633,14 +11674,14 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(click));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         assert!(app.mouse(click));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         assert!(app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollUp,
             ..click
         }));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -11654,19 +11695,19 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
 
         app.start_search(1);
         app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(app.marks.is_empty());
+        assert!(app.buffer.marks.is_empty());
 
         app.enter_tree();
         app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
 
@@ -11675,7 +11716,7 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -11702,11 +11743,11 @@ mod tests {
         app.top = app.cursor.saturating_sub(2);
         let mark = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-        app.folded.insert(app.outline[0].offset);
+        app.buffer.folded.insert(app.outline[0].offset);
         app.reflow(app.width, app.height);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(mark));
-        assert!(!app.folded.contains(&app.outline[0].offset));
+        assert!(!app.buffer.folded.contains(&app.outline[0].offset));
         assert_eq!(
             app.link_flash.as_ref().map(|pulse| pulse.line),
             Some(mark.source_line)
@@ -11827,7 +11868,7 @@ mod tests {
         app.set_fold(Some(false));
         super::restore_fold_point(&mut app, saved);
         assert_eq!(app.current_mark(), Some(before));
-        assert!(app.marks.is_empty());
+        assert!(app.buffer.marks.is_empty());
         assert!(!super::unfold_on_mark_key(&app, Some(saved), b));
     }
 
@@ -11882,7 +11923,7 @@ mod tests {
         let origin = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         app.adopt_stage(App::new(source, Path::new("x.org"), 80, 24));
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -11902,7 +11943,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
         assert!(strip_ansi(&app.view.text).contains(":ID: abc"));
         assert_eq!(app.heading_at_cursor().unwrap().offset, heading);
-        assert!(app.folded.contains(&heading));
+        assert!(app.buffer.folded.contains(&heading));
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
         assert!(!app.view.text.contains(":ID: abc"));
     }
@@ -11957,7 +11998,7 @@ mod tests {
         assert!(app.search().is_none());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert!(app.folded.contains(&app.outline[1].offset));
+        assert!(app.buffer.folded.contains(&app.outline[1].offset));
         assert!(!app.view.text.contains("needle"));
         app.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
         for ch in "needle".chars() {
@@ -12068,7 +12109,7 @@ mod tests {
             current_line: false,
         }));
         let before = app.tree_cache.as_ref().unwrap().lines.builds;
-        app.folded.insert(app.outline[0].offset);
+        app.buffer.folded.insert(app.outline[0].offset);
         app.reflow(100, 30);
         assert_eq!(app.tree_cache.as_ref().unwrap().range_end, 3);
         assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, before);
@@ -12099,7 +12140,7 @@ mod tests {
                 "offscreen rows are not rendered"
             );
             app.cancel_tree();
-            app.folded.insert(app.outline[0].offset);
+            app.buffer.folded.insert(app.outline[0].offset);
             app.reflow(width, 30);
             app.reflow(width.saturating_sub(5), 30);
             assert_eq!(app.tree_cache.as_ref().unwrap().lines.builds, 0);
@@ -12131,7 +12172,7 @@ mod tests {
                 (tree.cursor, tree.top, tree.range_start, tree.range_end),
                 (82, 75, 80, 90)
             );
-            assert!(app.folded.contains(&app.outline[0].offset));
+            assert!(app.buffer.folded.contains(&app.outline[0].offset));
             assert_eq!(tree.lines.builds, 0);
         }
     }
@@ -12183,7 +12224,10 @@ mod tests {
                 app.outline[60].offset
             );
             assert!(app.top > 0);
-            assert!(app.marks.is_empty(), "preview movement does not push marks");
+            assert!(
+                app.buffer.marks.is_empty(),
+                "preview movement does not push marks"
+            );
             app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
             assert_eq!(app.current_mark(), Some(origin));
             assert!(!app.tree_only());
@@ -12192,7 +12236,7 @@ mod tests {
             app.tree_cache.as_mut().unwrap().cursor = 50;
             window::synchronize_companion(&mut app);
             app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-            assert_eq!(app.marks, vec![origin]);
+            assert_eq!(app.buffer.marks, vec![origin]);
             assert!(!app.tree_only());
             assert_eq!(app.frame_layout().companion.is_some(), width == 100);
             app.move_point(-4);
@@ -12352,7 +12396,7 @@ mod tests {
             30,
         );
         let held_tree = app.build_tree();
-        app.folded.insert(app.outline[0].offset);
+        app.buffer.folded.insert(app.outline[0].offset);
         app.reflow(100, 30);
         app.tree_cache = Some(held_tree);
         app.enter_tree();
@@ -12382,7 +12426,7 @@ mod tests {
         assert!(!nav.app.tree_only());
         assert!(!nav.app.tree_cache.as_ref().unwrap().state.accepting);
         assert_eq!(nav.app.heading_at_cursor().unwrap().title, "Child");
-        assert_eq!(nav.app.marks, vec![origin]);
+        assert_eq!(nav.app.buffer.marks, vec![origin]);
     }
 
     #[test]
@@ -12522,7 +12566,7 @@ mod tests {
                     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
                     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 3);
                 }
-                app.folded.insert(app.outline[1].offset);
+                app.buffer.folded.insert(app.outline[1].offset);
                 app.refresh_tree_cache();
                 assert_eq!(app.tree_cache.as_ref().unwrap().projection.node(2), Some(3));
                 app.narrowed_to = Some(app.outline[1].offset);
@@ -12659,7 +12703,7 @@ mod tests {
                 30,
             );
             let held_tree = app.build_tree();
-            app.folded.insert(app.outline[0].offset);
+            app.buffer.folded.insert(app.outline[0].offset);
             app.reflow(100, 30);
             app.tree_cache = Some(held_tree);
             let origin = app.current_mark().unwrap();
@@ -12686,13 +12730,13 @@ mod tests {
                     nav.app.current_mark().unwrap().source_line,
                     origin.source_line
                 );
-                assert!(nav.app.marks.is_empty());
+                assert!(nav.app.buffer.marks.is_empty());
             } else {
                 assert_eq!(
                     nav.app.heading_at_cursor().unwrap().offset,
                     nav.app.outline[1].offset
                 );
-                assert_eq!(nav.app.marks, vec![origin]);
+                assert_eq!(nav.app.buffer.marks, vec![origin]);
             }
         }
     }
@@ -13126,18 +13170,24 @@ mod tests {
             text.contains("one body") && text.contains("Two …"),
             "{text}"
         );
-        assert_eq!(app.folded.get(one), None);
+        assert_eq!(app.buffer.folded.get(one), None);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Subtree));
+        assert_eq!(
+            app.buffer.folded.get(one),
+            Some(crate::folds::Fold::Subtree)
+        );
         assert!(!plain_rows(&app).join("\n").contains("Two"));
         // Left on a hidden body folds the subtree; Right opens it.
         let two = outline_offset(&app, "Two");
         app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
         app.select_heading(two);
         app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+        assert_eq!(
+            app.buffer.folded.get(two),
+            Some(crate::folds::Fold::Subtree)
+        );
         app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(two), None);
+        assert_eq!(app.buffer.folded.get(two), None);
     }
 
     /// Show the depth command's folds, as the window does for a small buffer.
@@ -13205,10 +13255,10 @@ mod tests {
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
         assert!(rows(&app).contains("Three ↴"), "{}", rows(&app));
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         assert!(rows(&app).contains("four body"));
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
     }
 
     #[test]
@@ -13223,9 +13273,9 @@ mod tests {
         );
         // 0 shows everything: no fold is left, and every body shows.
         fold_depth(&mut app, ViewCommand::FoldLevel(2));
-        assert!(!app.folded.is_empty());
+        assert!(!app.buffer.folded.is_empty());
         fold_depth(&mut app, ViewCommand::FoldLevel(0));
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         let text = rows(&app);
         assert!(
             text.contains("one body") && text.contains("three body") && text.contains("other body"),
@@ -13239,7 +13289,7 @@ mod tests {
         );
         // The deepest level shows everything.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
     }
 
     #[test]
@@ -13249,14 +13299,17 @@ mod tests {
         let two = outline_offset(&app, "Two");
         app.select_heading(two);
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(two), None);
+        assert_eq!(app.buffer.folded.get(two), None);
         let text = plain_rows(&app).join("\n");
         assert!(
             text.contains("two body") && text.contains("Three ⤷") && !text.contains("three body"),
             "{text}"
         );
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Subtree));
+        assert_eq!(
+            app.buffer.folded.get(two),
+            Some(crate::folds::Fold::Subtree)
+        );
     }
 
     #[test]
@@ -13269,15 +13322,21 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         assert!(app.view.text.contains("four body"), "{}", app.view.text);
-        assert_eq!(app.folded.get(one), None);
+        assert_eq!(app.buffer.folded.get(one), None);
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Children));
+        assert_eq!(
+            app.buffer.folded.get(one),
+            Some(crate::folds::Fold::Children)
+        );
         // A match in the entry's own text needs no change.
         app.start_search(1);
         for ch in "one body".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Children));
+        assert_eq!(
+            app.buffer.folded.get(one),
+            Some(crate::folds::Fold::Children)
+        );
     }
 
     #[test]
@@ -13289,7 +13348,8 @@ mod tests {
             outline_offset(&app, "Three"),
         );
         let depth = |app: &App| {
-            app.folded
+            app.buffer
+                .folded
                 .shown_depth(app.outline.iter().map(|item| (item.offset, item.level)))
         };
         // Nothing folded: every level shows, so one less is level 2.
@@ -13306,22 +13366,30 @@ mod tests {
         assert_eq!(depth(&app), 3);
         // The deepest heading is level 3: showing it opens everything, as
         // does a digit deeper than it, and then one more changes nothing.
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         fold_depth(&mut app, ViewCommand::FoldLevel(1));
         fold_depth(&mut app, ViewCommand::FoldLevel(4));
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         fold_depth(&mut app, ViewCommand::FoldLevel(2));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Children));
-        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Subtree));
-        assert_eq!(app.folded.get(one), None);
+        assert_eq!(
+            app.buffer.folded.get(two),
+            Some(crate::folds::Fold::Children)
+        );
+        assert_eq!(
+            app.buffer.folded.get(three),
+            Some(crate::folds::Fold::Subtree)
+        );
+        assert_eq!(app.buffer.folded.get(one), None);
         // Mixed folds: a subtree folded by hand hides what is below it.
         fold_depth(&mut app, ViewCommand::FoldLevel(3));
-        app.folded.set(two, Some(crate::folds::Fold::Subtree));
+        app.buffer
+            .folded
+            .set(two, Some(crate::folds::Fold::Subtree));
         assert_eq!(depth(&app), 2);
         fold_depth(&mut app, ViewCommand::FoldMoreLevels);
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
     }
 
     #[test]
@@ -13345,10 +13413,13 @@ mod tests {
         app.select_heading(two);
         app.zoom_content().unwrap();
         fold_depth(&mut app, ViewCommand::FoldLevel(1));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Children));
+        assert_eq!(
+            app.buffer.folded.get(two),
+            Some(crate::folds::Fold::Children)
+        );
         // Headings outside the narrowing keep their folds.
-        assert_eq!(app.folded.get(one), None);
-        assert_eq!(app.folded.get(other), None);
+        assert_eq!(app.buffer.folded.get(one), None);
+        assert_eq!(app.buffer.folded.get(other), None);
     }
 
     #[test]
@@ -13375,12 +13446,12 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         assert!(app.view.text.contains("three body"));
-        assert_eq!(app.folded.get(three), None);
+        assert_eq!(app.buffer.folded.get(three), None);
         // Its ancestors' bodies stay hidden: they do not hold the match.
-        assert_eq!(app.folded.get(one), Some(crate::folds::Fold::Body));
-        assert_eq!(app.folded.get(two), Some(crate::folds::Fold::Body));
+        assert_eq!(app.buffer.folded.get(one), Some(crate::folds::Fold::Body));
+        assert_eq!(app.buffer.folded.get(two), Some(crate::folds::Fold::Body));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.folded.get(three), Some(crate::folds::Fold::Body));
+        assert_eq!(app.buffer.folded.get(three), Some(crate::folds::Fold::Body));
     }
 
     #[test]
@@ -13390,7 +13461,7 @@ mod tests {
         let [one, deep, two] = ["Alpha one", "Deep", "Alpha two"].map(|t| outline_offset(&app, t));
         app.select_heading(alpha);
         alt(&mut app, KeyCode::Right);
-        assert_eq!(app.folded, Folds::from([one, deep, two]));
+        assert_eq!(app.buffer.folded, Folds::from([one, deep, two]));
         let text = plain_rows(&app).join("\n");
         for shown in ["alpha body", "Alpha one", "Alpha two", "beta body"] {
             assert!(text.contains(shown), "{shown} hidden:\n{text}");
@@ -13401,25 +13472,25 @@ mod tests {
         assert_eq!(app.heading_at_cursor().unwrap().offset, alpha);
 
         // Unfolding reaches every depth, and opens the heading itself.
-        app.folded = Folds::from([alpha, deep]);
+        app.buffer.folded = Folds::from([alpha, deep]);
         app.reflow(app.width, app.height);
         app.select_heading(alpha);
         alt(&mut app, KeyCode::Left);
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert!(plain_rows(&app).join("\n").contains("deep body"));
 
         // A nested heading with no children leaves the folds alone.
         app.select_heading(two);
         alt(&mut app, KeyCode::Right);
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert_eq!(app.echo_message.as_deref(), Some("No child headings"));
 
         // Plain arrows keep folding only the heading at point.
         app.select_heading(alpha);
         app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
-        assert_eq!(app.folded, Folds::from([alpha]));
+        assert_eq!(app.buffer.folded, Folds::from([alpha]));
         app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
     }
 
     #[test]
@@ -13429,7 +13500,7 @@ mod tests {
         let gamma = outline_offset(&app, "Gamma");
         app.select_heading(gamma);
         alt(&mut app, KeyCode::Right);
-        assert_eq!(app.folded, every);
+        assert_eq!(app.buffer.folded, every);
         let rows: Vec<_> = plain_rows(&app)
             .into_iter()
             .filter(|row| !row.trim().is_empty())
@@ -13441,11 +13512,11 @@ mod tests {
         // Above the first heading, M-<left> opens everything again.
         app.cursor = 0;
         alt(&mut app, KeyCode::Left);
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert_eq!(app.cursor, 0);
         assert!(plain_rows(&app).join("\n").contains("deep body"));
         alt(&mut app, KeyCode::Right);
-        assert_eq!(app.folded, every);
+        assert_eq!(app.buffer.folded, every);
     }
 
     #[test]
@@ -13461,7 +13532,7 @@ mod tests {
         assert!(text.contains("other body"));
         alt(&mut app, KeyCode::Left);
         assert!(plain_rows(&app).join("\n").contains("grand body"));
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
     }
 
     #[test]
@@ -13480,7 +13551,7 @@ mod tests {
         assert_eq!(show_drawers, app.show_drawers);
         assert_eq!(folded, Folds::from([inner, second]));
         assert_eq!(anchor, Some(1));
-        app.folded = folded;
+        app.buffer.folded = folded;
         assert!(app
             .viewport_change(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT))
             .is_none());
@@ -13561,15 +13632,15 @@ mod tests {
         assert_eq!(org_cycle(&mut app), "SUBTREE");
         assert!(plain_rows(&app).join("\n").contains("leaf body"));
         point_to_text(&mut app, "Bare");
-        let before = app.folded.clone();
+        let before = app.buffer.folded.clone();
         assert_eq!(org_cycle(&mut app), "EMPTY ENTRY");
-        assert_eq!(app.folded, before);
+        assert_eq!(app.buffer.folded, before);
     }
 
     #[test]
     fn org_cycle_acts_on_the_element_at_point() {
         let mut app = App::new(CYCLE_ORG, Path::new("cycle.org"), 80, 40);
-        let before = app.folded.clone();
+        let before = app.buffer.folded.clone();
         // Body text: point goes back to its heading, as in a read-only Org
         // buffer.
         point_to_text(&mut app, "child body");
@@ -13579,7 +13650,7 @@ mod tests {
         point_to_text(&mut app, "echo block");
         assert_eq!(org_cycle(&mut app), "moved");
         assert!(plain_rows(&app)[app.cursor].contains("Leaf"));
-        assert_eq!(app.folded, before);
+        assert_eq!(app.buffer.folded, before);
         // Before the first heading there is no heading to go back to.
         let mut app = App::new("Intro.\n* A\nbody\n", Path::new("intro.org"), 80, 20);
         point_to_text(&mut app, "Intro");
@@ -13620,7 +13691,7 @@ mod tests {
             );
             assert_eq!(cycle_on(&mut app, header), "UNFOLDED", "{header}");
             assert!(rows(&app).contains(inside), "{inside}");
-            assert!(app.folded.is_empty(), "{:?}", app.folded);
+            assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         }
         // The same block folds and opens alone: another stays folded.
         cycle_on(&mut app, "─ sh ");
@@ -13639,7 +13710,7 @@ mod tests {
         let rows = |app: &App| plain_rows(app).join("\n");
         let press_d = |app: &mut App| {
             let (show, folded) = app.toggled_drawers();
-            app.folded = folded;
+            app.buffer.folded = folded;
             app.set_show_drawers(show);
         };
         press_d(&mut app);
@@ -13671,7 +13742,12 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("echo first"), "{text}");
-        assert_eq!(app.folded.iter().count(), 1, "{:?}", app.folded);
+        assert_eq!(
+            app.buffer.folded.iter().count(),
+            1,
+            "{:?}",
+            app.buffer.folded
+        );
     }
 
     #[test]
@@ -13696,7 +13772,12 @@ mod tests {
         assert_eq!(cycle_on(&mut app, "Top"), "CHILDREN");
         assert_eq!(cycle_on(&mut app, "Top"), "SUBTREE");
         assert!(!rows(&app).contains("echo first"), "{}", rows(&app));
-        assert_eq!(app.folded.iter().count(), 4, "{:?}", app.folded);
+        assert_eq!(
+            app.buffer.folded.iter().count(),
+            4,
+            "{:?}",
+            app.buffer.folded
+        );
         // A match inside a folded block or drawer opens that one alone.
         app.reveal_line_matches("example line");
         app.reveal_line_matches("logged note");
@@ -13821,7 +13902,7 @@ mod tests {
             assert!(text.contains(shown), "{shown}:\n{text}");
         }
         assert!(!text.contains('⤷'), "{text}");
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert!(plain_rows(&app)[app.cursor].contains("first"));
         // One line: nothing to fold. Text but no sub-items: it toggles.
         point_to_text(&mut app, "second");
@@ -13926,7 +14007,7 @@ mod tests {
         point_to_text(&mut app, "Tasks");
         assert_eq!(org_cycle(&mut app), "FOLDED");
         assert_eq!(org_cycle(&mut app), "SUBTREE");
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
         // `f 0` shows everything, items included.
         point_to_text(&mut app, "first");
         assert_eq!(org_cycle(&mut app), "FOLDED");
@@ -13942,7 +14023,7 @@ mod tests {
             app.apply_folds(folded, FoldLanding::Heading);
             view = next;
         }
-        assert!(app.folded.is_empty(), "{:?}", app.folded);
+        assert!(app.buffer.folded.is_empty(), "{:?}", app.buffer.folded);
     }
 
     #[test]
@@ -14002,7 +14083,7 @@ mod tests {
         assert!(!text.contains("body"), "{text}");
         assert_eq!(shifttab(&mut app), GlobalCycle::ShowAll);
         assert!(rows(&app).contains("four body"));
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert_eq!(shifttab(&mut app), GlobalCycle::Overview);
     }
 
@@ -14010,7 +14091,7 @@ mod tests {
     fn org_shifttab_in_a_narrowed_subtree_keeps_other_folds() {
         let mut app = App::new(FOUR_LEVELS_ORG, Path::new("levels.org"), 80, 24);
         let other = outline_offset(&app, "Other");
-        app.folded.insert(other);
+        app.buffer.folded.insert(other);
         point_to_text(&mut app, "One");
         app.zoom_content().unwrap();
         let (folded, view) = app.global_cycle_folds().unwrap();
@@ -14038,7 +14119,7 @@ mod tests {
             super::navigation::Navigation::new(app, None, false, Path::new("big.org").to_owned());
         run_org_cycle(&mut nav, ViewCommand::OrgShifttab);
         assert!(nav.stage_rx.is_some());
-        assert_eq!(nav.app.folded, Folds::from([big, inner, second]));
+        assert_eq!(nav.app.buffer.folded, Folds::from([big, inner, second]));
         assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
     }
 
@@ -14080,12 +14161,12 @@ mod tests {
     #[test]
     fn a_narrowing_isearch_key_on_a_folded_document_does_not_reflow() {
         let mut nav = folded_search_window();
-        let shown = nav.app.folded.clone();
+        let shown = nav.app.buffer.folded.clone();
         nav.app.start_search(1);
         let reflows = nav.app.reflows;
         type_query(&mut nav, "marker25");
         assert_eq!(nav.app.reflows, reflows, "no layout on the UI thread");
-        assert_eq!(nav.app.folded, shown);
+        assert_eq!(nav.app.buffer.folded, shown);
         let (_, revealed, landing) = nav.app.stage_start.clone().unwrap();
         assert_ne!(revealed, shown);
         assert_eq!(landing, Some(2 * 25 + 2));
@@ -14131,15 +14212,15 @@ mod tests {
     #[test]
     fn a_newer_isearch_key_drops_the_pending_stage() {
         let mut nav = folded_search_window();
-        let shown = nav.app.folded.clone();
+        let shown = nav.app.buffer.folded.clone();
         nav.app.start_search(1);
         type_query(&mut nav, "marker2");
         assert!(super::run_search_stage(&mut nav, false));
         assert!(nav.app.pending_view.is_some());
-        assert_ne!(nav.app.folded, shown);
+        assert_ne!(nav.app.buffer.folded, shown);
         type_query(&mut nav, "5");
         // The layout shown is what the superseded stage started from.
-        assert_eq!(nav.app.folded, shown);
+        assert_eq!(nav.app.buffer.folded, shown);
         assert!(nav.app.pending_view.is_none());
         assert!(nav.app.stage_drop);
         assert!(nav.app.stage_start.is_some());
@@ -14179,7 +14260,7 @@ mod tests {
     #[test]
     fn esc_during_a_pending_isearch_stage_restores_the_folds_and_point() {
         let mut nav = folded_search_window();
-        let shown = nav.app.folded.clone();
+        let shown = nav.app.buffer.folded.clone();
         let (cursor, top) = (nav.app.cursor, nav.app.top);
         nav.app.start_search(1);
         type_query(&mut nav, "marker250");
@@ -14187,7 +14268,7 @@ mod tests {
         nav.app
             .edit_search(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         assert!(nav.app.search().is_none());
-        assert_eq!(nav.app.folded, shown);
+        assert_eq!(nav.app.buffer.folded, shown);
         assert_eq!((nav.app.cursor, nav.app.top), (cursor, top));
         assert!(nav.app.pending_view.is_none());
         assert!(!super::run_search_stage(&mut nav, false));
@@ -14216,7 +14297,7 @@ mod tests {
         assert!(nav.app.search_stage.is_none());
         // It is what the synchronous layout gives.
         let mut sync = App::new(&nav.app.source, Path::new("big.org"), 80, 24);
-        sync.folded = nav.app.folded.clone();
+        sync.folded = nav.app.buffer.folded.clone();
         sync.reflow(80, 24);
         assert_eq!(sync.view.text, nav.app.view.text);
     }
@@ -14290,13 +14371,13 @@ mod tests {
         // A resize restages the whole buffer; `f 1` right after it waits.
         nav.app.record_resize(screen.width, screen.height);
         nav.stage_rx = Some(spawn_view_update(&nav.app));
-        let before = nav.app.folded.clone();
+        let before = nav.app.buffer.folded.clone();
         let run = |nav: &mut super::navigation::Navigation, command| {
             run_visibility_command(nav, &document, None, command, screen)
         };
         assert_eq!(run(&mut nav, ViewCommand::FoldLevel(1)), None);
         assert_eq!(nav.stage_wait, Some(ViewCommand::FoldLevel(1)));
-        assert_eq!(nav.app.folded, before);
+        assert_eq!(nav.app.buffer.folded, before);
         assert!(nav.app.echo_message.is_none());
         assert_eq!(
             run_waiting_command(&mut nav, &document, None, screen),
@@ -14310,15 +14391,15 @@ mod tests {
             (true, None)
         );
         assert_eq!(nav.stage_wait, None);
-        assert_eq!(nav.app.folded, depth);
+        assert_eq!(nav.app.buffer.folded, depth);
         // It staged: `TAB` right after it waits for that stage.
         assert!(nav.staging());
         assert_eq!(run(&mut nav, ViewCommand::OrgShifttab), None);
         land_stage(&mut nav);
         run_waiting_command(&mut nav, &document, None, screen);
         assert_eq!(nav.app.echo_message.as_deref(), Some("OVERVIEW"));
-        assert_eq!(nav.app.folded.get(big), Some(Fold::Subtree));
-        assert_eq!(nav.app.folded.get(second), Some(Fold::Subtree));
+        assert_eq!(nav.app.buffer.folded.get(big), Some(Fold::Subtree));
+        assert_eq!(nav.app.buffer.folded.get(second), Some(Fold::Subtree));
         // `z` behind a stage narrows once it lands.
         land_stage(&mut nav);
         nav.app.record_resize(80, 24);
@@ -14358,7 +14439,7 @@ mod tests {
         let page = app.viewport_height();
         app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
         assert_eq!(app.cursor, page);
-        assert!(app.folded.is_empty());
+        assert!(app.buffer.folded.is_empty());
         assert!(app.view.text.contains("Line 0."));
     }
 
@@ -14428,7 +14509,7 @@ mod tests {
                 assert!(job.is_none());
                 assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
                 assert_eq!(nav.app.link_flash.as_ref().unwrap().line, 3);
-                outcomes.push((nav.app.current_mark(), nav.app.marks.clone()));
+                outcomes.push((nav.app.current_mark(), nav.app.buffer.marks.clone()));
                 nav.app.discard_current_mark();
                 assert!(nav.app.pop_mark());
                 assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
@@ -14452,7 +14533,7 @@ mod tests {
             for row in [0, 1] {
                 nav.app.cursor = row;
                 let point = nav.app.current_mark();
-                let folds = nav.app.folded.clone();
+                let folds = nav.app.buffer.folded.clone();
                 assert!(run_org_enter(
                     &mut nav,
                     &document,
@@ -14462,8 +14543,8 @@ mod tests {
                 )
                 .is_none());
                 assert_eq!(nav.app.current_mark(), point);
-                assert_eq!(nav.app.folded, folds);
-                assert!(nav.app.marks.is_empty());
+                assert_eq!(nav.app.buffer.folded, folds);
+                assert!(nav.app.buffer.marks.is_empty());
             }
         }
     }
@@ -14490,7 +14571,7 @@ mod tests {
                 }
             )
             .is_none());
-            assert_eq!(nav.app.folded.contains(&offset), folded);
+            assert_eq!(nav.app.buffer.folded.contains(&offset), folded);
         }
     }
 
@@ -14527,9 +14608,9 @@ mod tests {
         assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
         assert!(app.expire_link_flash(started + Duration::from_millis(16)));
         assert!(app.expire_link_flash(started + Duration::from_millis(800)));
-        assert_eq!(app.marks.len(), 2);
-        assert_eq!(app.marks[0].source_line, 2);
-        assert_eq!(app.marks[1].source_line, 3);
+        assert_eq!(app.buffer.marks.len(), 2);
+        assert_eq!(app.buffer.marks[0].source_line, 2);
+        assert_eq!(app.buffer.marks[1].source_line, 3);
         app.discard_current_mark();
         assert!(app.pop_mark());
         assert_eq!(app.current_mark().unwrap().source_line, 2);
@@ -14743,7 +14824,7 @@ mod tests {
         app.set_fold(Some(true));
         assert_eq!(search(&mut app, "body"), 1);
         let mark = app.mark_for_line(3, 0, 0).unwrap();
-        app.marks.push(mark);
+        app.buffer.marks.push(mark);
         assert!(app.pop_mark());
         let a = app.outline[0].offset;
         app.select_heading(a);
@@ -14839,19 +14920,19 @@ mod tests {
         let mut app = app();
         app.set_fold(Some(true));
         let origin = app.cursor;
-        let folded = app.folded.clone();
+        let folded = app.buffer.folded.clone();
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
         for ch in "Child".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        assert_ne!(app.folded, folded);
+        assert_ne!(app.buffer.folded, folded);
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
         let search = app.search().unwrap();
         assert_eq!(search.mode, SearchMode::Headings);
         assert!(search.query.is_empty());
         assert_eq!(search.selected, search.origin_candidate);
         assert_eq!(app.cursor, origin);
-        assert_eq!(app.folded, folded);
+        assert_eq!(app.buffer.folded, folded);
         assert!(app.key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::ALT)));
     }
 
@@ -14927,7 +15008,7 @@ mod tests {
             let mut app = app();
             app.set_fold(Some(true));
             let origin = app.cursor;
-            let folded = app.folded.clone();
+            let folded = app.buffer.folded.clone();
             app.start_outline_search();
             for ch in "Child".chars() {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -14940,7 +15021,7 @@ mod tests {
             assert!(!app.key(KeyEvent::new(cancel, modifiers)));
             assert!(app.search().is_none());
             assert_eq!(app.cursor, origin);
-            assert_eq!(app.folded, folded);
+            assert_eq!(app.buffer.folded, folded);
         }
     }
 
@@ -14963,7 +15044,7 @@ mod tests {
         assert!(app.search().is_none());
         assert_eq!(app.cursor, origin);
         assert!(!app.view.text.contains("Child"));
-        assert!(app.folded.contains(&app.outline[0].offset));
+        assert!(app.buffer.folded.contains(&app.outline[0].offset));
 
         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT));
         for ch in "Child".chars() {
@@ -14972,7 +15053,7 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert!(app.search().is_none());
         assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
-        assert!(!app.folded.contains(&app.outline[0].offset));
+        assert!(!app.buffer.folded.contains(&app.outline[0].offset));
     }
 
     #[test]
@@ -15001,18 +15082,18 @@ mod tests {
         );
         let root = app.outline[0].offset;
         let mid = app.outline[1].offset;
-        app.folded.extend([root, mid]);
+        app.buffer.folded.extend([root, mid]);
         app.reflow(80, 24);
         app.start_outline_search();
         for ch in "Leaf".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         assert_eq!(app.heading_at_cursor().unwrap().title, "Leaf");
-        assert!(!app.folded.contains(&root));
-        assert!(!app.folded.contains(&mid));
+        assert!(!app.buffer.folded.contains(&root));
+        assert!(!app.buffer.folded.contains(&mid));
         app.cancel_search();
-        assert!(app.folded.contains(&root));
-        assert!(app.folded.contains(&mid));
+        assert!(app.buffer.folded.contains(&root));
+        assert!(app.buffer.folded.contains(&mid));
     }
 
     #[test]
@@ -15228,24 +15309,24 @@ mod tests {
         );
         let root = app.outline[0].offset;
         let child = app.outline[1].offset;
-        app.folded.extend([root, child]);
+        app.buffer.folded.extend([root, child]);
         app.reflow(80, 24);
         app.start_search(1);
         for ch in "secret".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         assert!(app.view.text.contains("secret"));
-        assert!(!app.folded.contains(&root));
-        assert!(!app.folded.contains(&child));
+        assert!(!app.buffer.folded.contains(&root));
+        assert!(!app.buffer.folded.contains(&child));
         assert_eq!(app.search().unwrap().matches.len(), 1);
         app.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE));
-        assert!(app.folded.contains(&root));
-        assert!(app.folded.contains(&child));
+        assert!(app.buffer.folded.contains(&root));
+        assert!(app.buffer.folded.contains(&child));
         app.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
         assert!(app.view.text.contains("secret"));
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert!(app.folded.contains(&root));
-        assert!(app.folded.contains(&child));
+        assert!(app.buffer.folded.contains(&root));
+        assert!(app.buffer.folded.contains(&child));
     }
 
     #[test]
@@ -15450,7 +15531,7 @@ mod tests {
             .as_deref()
             .unwrap_or("")
             .contains("file:shown.org"));
-        app.folded.insert(app.outline[1].offset);
+        app.buffer.folded.insert(app.outline[1].offset);
         app.reflow(80, 24);
         assert!(app.link_hits().is_empty());
         assert_eq!(elisp_string("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
@@ -15629,7 +15710,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     /// draws, unfolded, each once.
     fn drawn_link_targets(source: &str) -> Vec<String> {
         let mut app = App::new(source, Path::new("links.org"), 200, 30);
-        app.folded = Folds::new();
+        app.buffer.folded = Folds::new();
         app.reflow(200, 30);
         let mut links = app.view.links().to_vec();
         links.dedup_by_key(|link| link.drawn);
@@ -16394,7 +16475,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         });
         assert!(handled && redraw);
         assert_eq!(app.heading_at_cursor().unwrap().title, "Root decision");
-        assert_eq!(app.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin]);
     }
 
     const LINKED_TITLE: &str = "* Top card\n** Context [[id:org:abc][L:26]] and *bold*\n";
@@ -16946,7 +17027,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let second = app.current_mark().unwrap();
         app.next_heading();
         let third = app.current_mark().unwrap();
-        app.marks = vec![first, second, third];
+        app.buffer.marks = vec![first, second, third];
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             &crate::document::OutlineDocument::org(source),
@@ -17053,7 +17134,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         std::fs::write(&path, source).unwrap();
         let mut app = App::new(source, &path, 80, 24);
         let mark = app.mark_for_line(4, 0, 2).unwrap();
-        app.marks.push(mark);
+        app.buffer.marks.push(mark);
         let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(
             &nav,
@@ -17111,7 +17192,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .text
             .into_owned();
         let mut app = App::new(&source, &path, 80, 24);
-        app.marks.push(app.mark_for_line(2, 0, 1).unwrap());
+        app.buffer.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(
             &nav,
@@ -18138,9 +18219,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .prepare_viewport_preview(show_drawers, &folded, anchor)
             .is_none());
         app.select_line_for_stage(1);
-        app.pending_view = Some((app.show_drawers, app.folded.clone()));
+        app.pending_view = Some((app.show_drawers, app.buffer.folded.clone()));
         app.show_drawers = show_drawers;
-        app.folded = folded.clone();
+        app.buffer.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
             &crate::mode::ORG_MODE,
@@ -18293,9 +18374,9 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             };
             let reveal = {
                 let started = std::time::Instant::now();
-                let folds = app.folded.clone();
+                let folds = app.buffer.folded.clone();
                 app.reveal_line_matches(text);
-                app.folded = folds;
+                app.buffer.folded = folds;
                 started.elapsed()
             };
             eprintln!(

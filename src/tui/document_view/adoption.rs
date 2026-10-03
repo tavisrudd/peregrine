@@ -1,13 +1,12 @@
 //! Existing staged document adoption and state retention.
-//! Fields, callers and control flow retain their existing owners.
+//! Buffer interpretation and window fields retain the existing adoption order.
 
 use super::*;
 
 impl App {
     pub(in crate::tui) fn adopt_stage(&mut self, mut next: App) {
-        // A stage renders the text this buffer read; it keeps its load time.
-        next.modified = self.modified;
-        next.marks = self.marks.clone();
+        // The stage shares the loaded resource and its original modification time.
+        next.buffer.marks = self.buffer.marks.clone();
         next.link_landing = self.link_landing;
         next.link_flash = self.link_flash.clone();
         // A picker opened while the buffer was still loading keeps its
@@ -27,18 +26,18 @@ impl App {
                 .get(row)
                 .copied()
                 .flatten()
-                .map(|line| line + self.source_line_base)
+                .map(|line| line + self.buffer.source_line_base)
         };
         // A search stage puts point on the match it was started for.
         let search_landing = self
             .search_stage
             .and_then(|stage| stage.landing)
-            .map(|line| line + self.source_line_base);
+            .map(|line| line + self.buffer.source_line_base);
         let cursor_line = search_landing.or_else(|| {
             self.viewport_preview
                 .as_ref()
                 .and_then(ViewportPreview::source_line)
-                .map(|line| line + self.source_line_base)
+                .map(|line| line + self.buffer.source_line_base)
                 .or_else(|| source_line(self.cursor))
         });
         let origin_line = self.search().and_then(|search| source_line(search.origin));
@@ -57,14 +56,14 @@ impl App {
         let origin_candidate_heading = self
             .search()
             .filter(|search| search.mode == SearchMode::Headings)
-            .and_then(|search| self.outline.get(search.origin_candidate))
-            .map(|item| item.offset + self.source_byte_base);
+            .and_then(|search| self.buffer.outline.get(search.origin_candidate))
+            .map(|item| item.offset + self.buffer.source_byte_base);
         let selected_heading = self.search().and_then(|search| {
             (search.mode == SearchMode::Headings)
                 .then(|| search.matches.get(search.selected))
                 .flatten()
-                .and_then(|index| self.outline.get(*index))
-                .map(|item| item.offset + self.source_byte_base)
+                .and_then(|index| self.buffer.outline.get(*index))
+                .map(|item| item.offset + self.buffer.source_byte_base)
         });
         let screen_offset = self.viewport_preview.as_ref().map_or_else(
             || self.cursor.saturating_sub(self.top),
@@ -87,10 +86,10 @@ impl App {
             .as_ref()
             .filter(|preview| preview.wheel_scrolled)
             .and_then(ViewportPreview::top_source_line)
-            .map(|line| line + self.source_line_base);
-        let old_byte_base = self.source_byte_base;
-        let new_byte_base = next.source_byte_base;
-        let new_source_len = next.source.len();
+            .map(|line| line + self.buffer.source_line_base);
+        let old_byte_base = self.buffer.source_byte_base;
+        let new_byte_base = next.buffer.source_byte_base;
+        let new_source_len = next.buffer.source.len();
         let rebase_offset = |offset: usize| {
             offset
                 .checked_add(old_byte_base)?
@@ -100,32 +99,34 @@ impl App {
         // The stage's own startup folds (see `App::from_document`) apply to
         // the headings it adds beyond what this buffer showed; the folds
         // this buffer has, the user's included, stay as they are.
-        let old_end = old_byte_base + self.source.len();
-        let mut folded = self.folded.rebased(rebase_offset);
-        folded.merge(&next.folded, |offset| new_byte_base + offset >= old_end);
-        let needs_reflow = next.folded != folded
-            || next.show_drawers != self.show_drawers
+        let old_end = old_byte_base + self.buffer.source.len();
+        let mut folded = self.buffer.folded.rebased(rebase_offset);
+        folded.merge(&next.buffer.folded, |offset| {
+            new_byte_base + offset >= old_end
+        });
+        let needs_reflow = next.buffer.folded != folded
+            || next.buffer.show_drawers != self.buffer.show_drawers
             || next.width != self.width
             || next.height != self.height
             || next.rendered_width != self.frame_layout().rects.body.width;
-        next.folded = folded;
+        next.buffer.folded = folded;
         next.narrowed_to = self.narrowed_to.and_then(rebase_offset);
-        next.show_drawers = self.show_drawers;
+        next.buffer.show_drawers = self.buffer.show_drawers;
         next.paragraph_layout = self.paragraph_layout;
         next.echo_message = self.echo_message.clone();
         next.header.set_hover(self.header.hover());
         next.recenter = self.recenter;
         if needs_reflow {
-            next.outline = buffer_outline_items(
-                &next.source,
-                next.show_drawers,
-                next.major_mode,
-                next.source_line_base == 0,
+            next.buffer.outline = buffer_outline_items(
+                &next.buffer.source,
+                next.buffer.show_drawers,
+                next.buffer.major_mode,
+                next.buffer.source_line_base == 0,
             );
             next.full_plain_lines.clear();
             next.reflow(self.width, self.height);
         }
-        let new_line_base = next.source_line_base;
+        let new_line_base = next.buffer.source_line_base;
         let row_for_line = |line: Option<usize>, fallback: usize| {
             line.and_then(|line| line.checked_sub(new_line_base))
                 .and_then(|line| next.view.first_row_at_or_after(line))
@@ -169,7 +170,12 @@ impl App {
             } else {
                 origin_candidate_heading
                     .and_then(|offset| offset.checked_sub(new_byte_base))
-                    .and_then(|offset| next.outline.iter().position(|item| item.offset == offset))
+                    .and_then(|offset| {
+                        next.buffer
+                            .outline
+                            .iter()
+                            .position(|item| item.offset == offset)
+                    })
                     .unwrap_or(search.origin_candidate)
             };
             search.matches = next.search_candidates(search.mode, &search.query);
@@ -180,7 +186,7 @@ impl App {
                         search
                             .matches
                             .iter()
-                            .position(|index| next.outline[*index].offset == offset)
+                            .position(|index| next.buffer.outline[*index].offset == offset)
                     })
                     .unwrap_or(search.selected.min(search.matches.len().saturating_sub(1)))
             } else {
@@ -220,17 +226,17 @@ impl App {
         } else {
             next.keep_point_visible();
         }
-        let same_outline = self.source_byte_base == next.source_byte_base
-            && self.source.len() == next.source.len()
-            && self.show_drawers == next.show_drawers
-            && self.outline.len() == next.outline.len()
+        let same_outline = self.buffer.source_byte_base == next.buffer.source_byte_base
+            && self.buffer.source.len() == next.buffer.source.len()
+            && self.buffer.show_drawers == next.buffer.show_drawers
+            && self.buffer.outline.len() == next.buffer.outline.len()
             && self
                 .outline
                 .iter()
-                .zip(&next.outline)
+                .zip(&next.buffer.outline)
                 .all(|(old, new)| old.offset == new.offset);
         if same_outline {
-            next.outline_generation = self.outline_generation;
+            next.buffer.outline_generation = self.buffer.outline_generation;
             next.tree_cache = self.tree_cache.take();
             next.tree_visible = self.tree_visible;
             next.refresh_tree_cache();

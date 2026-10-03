@@ -42,8 +42,11 @@ geometry alone does not establish old painted candidate or buffer identity.
   association. Existing ordinary/alternate/preview retention bounds are unchanged.
   Partial-to-whole document rebuilds retain the same lease; mode replacement
   admits a new interpretation on the live BufferId before disposing the old one.
-  App/SourceView source, folds, marks and window fields retain their existing
-  payload owners in this foundation; buffer/window field separation remains
+  Real load/preview/section/stage and mode routes carry shared ResourceData;
+  unchanged alternate modes reuse it, while changed files load a new snapshot.
+  DocumentInterpretation and SourceInterpretation group mode/facts/folds/marks;
+  window point/search/zoom/projections remain in their view facades. Attaching
+  multiple windows to one shared mutable interpretation is still
   [[file:../../notes/C306/index.org][C306]] work.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability
   slots of small traits with default methods, looked up along the parent chain), and

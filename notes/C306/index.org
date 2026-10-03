@@ -27,14 +27,14 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Current route: the identity and transfer foundation, after the deployed
-[[file:../C305/index.org][responsive consolidation]]. Current runtime source is =0f49a11=;
-subsequent primary commits only close cards and synchronize documentation.
-The first coherent source batch covers real active/retained/displayed providers,
-preview origins and split/join, alternate interpretations, borrowed-provider
-workers and startup admission. A detached identity arena alone does not satisfy
-this batch. Buffer/window field separation and shared-source/indirect-buffer
-fixtures follow as later coherent batches; no early whole-card completion.
+Current route: source and interpretation field separation after the integrated
+=7c982f8= identity/transfer foundation. The renderer tree also contains the
+separately admitted [[file:../C317/index.org][empty-property correction]] and
+[[file:../C220/index.org][timestamp/script endpoint]]. This batch groups live buffer
+interpretation fields and shares loaded resource/prepared facts through real
+constructors, preview sections, stages and mode routes. Same-buffer shared
+mutable folds/window attachment and source demand/checkpoint ownership remain
+next; no early whole-card completion.
 
 The approved protocol uses one UI-owned store, generational BufferId and a
 separate runtime nonce. Each physical provider carries one noncloneable lease
@@ -56,8 +56,9 @@ retention limits, reusable preview results and final-buffer kill exit. Existing
 presented FrameLayout/MouseTarget arguments remain geometry, not buffer identity.
 
 Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
-pre-edit runtime baseline; the intervening metadata changes do not alter runtime
-source. Run meaningful actual lifecycle tests, full code checks and independent
+pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
+from ownership costs; the final comparison must freeze inputs that avoid those
+new syntax cases. No new control build or intermediate measurement is required. Run meaningful actual lifecycle tests, full code checks and independent
 review per coherent batch, then one final affected-path comparison. Extra
 benchmarks require a concrete new hypothesis or failure. The
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
@@ -205,6 +206,54 @@ and the final C306 runtime comparison remain pending.
 Move one coherent state group per commit, removing duplicate authoritative
 fields. Preserve all return routes, fold/zoom distinctions, window-local history
 and buffer remembered active defaults, companions, frame echo/minibuffer and marks.
+
+The current coherent group separates =DocumentInterpretation= and
+=SourceInterpretation= from their window facades. ResourceData owns loaded
+bytes, revision, modification stamp and immutable raw line starts. SharedText
+stores a view range over validated resource storage or an owned prepared String;
+UTF-8 is checked once, never on each dereference. OutlineDocument has no phantom
+borrow lifetime. Prepared DocumentFacts are a shared lazy cell, including clones
+made before initialization. Sections copy neither raw nor projected text: the
+text slice allocates nothing; an OutlineDocument section allocates its one small
+range-relative shared facts cell. The CLI consumes its loaded byte vector;
+borrowed Org projections reuse that storage and owned projections move their
+String without a second text copy.
+
+#+begin_example
+BufferStore: identity/association/disposition metadata
+Provider envelopes: physical lease + payload
+  Payload shares ResourceData: loaded bytes/revision/mtime/raw line facts
+  DocumentInterpretation: prepared text/facts + mode/folds/marks
+    App: point/viewport/narrowing/search/render/cache/header/modeline
+  SourceInterpretation: source/outline facts + mode/folds/marks
+    SourceView: point/viewport/zoom/search/projection + unique worker demand
+#+end_example
+
+Actual load, mark preview, section and stage constructors carry the same
+resource; unchanged alternate modes reuse it. Source-mode mtime validation and
+reload happen on the existing worker, preserving Pending and cancellation.
+Changed bytes create a new immutable snapshot with their original load stamp.
+The session registry remains the sole identity authority. Indirect fixtures
+register distinct BufferIds and keep the ordinary canonical association while
+sharing raw/prepared facts and preserving independent fold, point, viewport,
+search and narrowing state. Source fixtures use the real resource constructor
+and separate highlight workers; they do not pretend worker-channel clones are
+independent windows.
+
+Targeted resource tests pass in
+=~/.cache/org-view/c306-state-resource-targeted-final.log=; the actual alternate
+mode/lease route passes in =c306-state-mode-targeted.log=. Intermediate compile
+and fixture API mismatches are preserved in the state check/targeted logs. Full
+combined checks pass against integrated renderer main =2860a5a=: pinned Rust
+1.93.1 fmt, workspace tests (=c306-resource-workspace-final.log=) and
+warning-free all-target clippy (=c306-resource-clippy-final.log=). Independent
+source and scoped prose review admits this group. The initial clippy log
+preserves a test-only adapter warning and a needless borrow, corrected before
+the final checks. This is a partial
+source/field boundary: same-BufferId shared folds across attached WindowIds,
+window-local history, frame echo/minibuffer ownership and shared syntax-service
+versus per-window demand still require actual APIs and fixtures. Existing
+C255/C256/C296/C307 gates remain separate.
 
 * TODO Lifecycle and shared-view evidence
 :PROPERTIES:

@@ -46,9 +46,12 @@ or source-position identity. App and SourceView state separation remains C306.
 - =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
   Static major-mode descriptors and loading belong to =src/mode.rs=.
-- =src/tui/document_view.rs=: the existing =App= declaration and constructors.
-  Every buffer, window and presentation field stays in that aggregate; this
-  extraction does not separate ownership.
+- =src/tui/document_view.rs=: the document window facade and constructors.
+  =document_view/interpretation.rs= owns prepared source/facts, mode, file labels,
+  folds, drawer visibility and local marks. App keeps point, viewport, narrowing,
+  search, renderer, projections, header/modeline and highlight demand. The same
+  provider lease still moves the whole payload; session-level shared mutable
+  interpretation/window attachment remains C306 work.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
   staged visibility requests, preview movement, layout requests, restyling,
   relayout and recorded resize geometry. These are unchanged App methods.

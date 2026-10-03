@@ -7,18 +7,18 @@ impl App {
     /// Open the headings and elements that hide a line matching `query`;
     /// the matching source lines (local, one-based) in document order.
     pub(in crate::tui) fn reveal_line_matches(&mut self, query: &str) -> Vec<usize> {
-        if query.is_empty() || self.folded.is_empty() {
+        if query.is_empty() || self.buffer.folded.is_empty() {
             return Vec::new();
         }
         if self.full_plain_lines.is_empty() {
             self.full_view = render_view_with_layout(
-                &self.source,
+                &self.buffer.source,
                 self.rendered_width.saturating_sub(1).max(20),
                 false,
                 &Folds::new(),
-                self.show_drawers,
+                self.buffer.show_drawers,
                 self.paragraph_layout,
-                self.literals.view(0..self.source.len()),
+                self.buffer.literals.view(0..self.buffer.source.len()),
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
             self.full_matches = None;
@@ -59,7 +59,9 @@ impl App {
                 let innermost = ancestors.len().saturating_sub(1);
                 for (depth, heading) in ancestors.iter().enumerate() {
                     if heading.row < row {
-                        self.folded.reveal(heading.offset, depth == innermost);
+                        self.buffer
+                            .folded
+                            .reveal(heading.offset, depth == innermost);
                     }
                 }
                 if let Some(line) = self.full_view.source_lines.get(row).copied().flatten() {
@@ -77,16 +79,17 @@ impl App {
     /// that hide the line all open; an element whose first line it is stays
     /// folded.
     pub(in crate::tui) fn reveal_folded_elements(&mut self, lines: &[usize]) -> bool {
-        let items = crate::render::folded_elements(&self.source, &self.folded);
+        let items = crate::render::folded_elements(&self.buffer.source, &self.buffer.folded);
         let mut opened = false;
         for (item, hidden) in items {
             let hides = lines.iter().any(|line| {
-                self.source_line_offsets
+                self.buffer
+                    .source_line_offsets
                     .get(line.wrapping_sub(1))
                     .is_some_and(|offset| hidden.contains(offset))
             });
             if hides {
-                opened |= self.folded.remove(&item);
+                opened |= self.buffer.folded.remove(&item);
             }
         }
         opened
@@ -156,10 +159,10 @@ impl App {
         };
         let mut next = Some(index);
         while let Some(index) = next {
-            if self.outline[index].offset == root {
+            if self.buffer.outline[index].offset == root {
                 return true;
             }
-            next = self.outline[index].parent;
+            next = self.buffer.outline[index].parent;
         }
         false
     }
@@ -170,7 +173,8 @@ impl App {
             SearchMode::Lines => self.matches(query),
             SearchMode::Headings => {
                 let matcher = Orderless::new(query);
-                self.outline
+                self.buffer
+                    .outline
                     .iter()
                     .enumerate()
                     .filter(|(index, _)| self.outline_item_in_narrowing(*index))
@@ -193,7 +197,7 @@ impl App {
             origin_mark,
             origin_candidate: origin,
             line_anchor: origin,
-            origin_folded: Some(self.folded.clone()),
+            origin_folded: Some(self.buffer.folded.clone()),
             direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: 0,
@@ -207,7 +211,12 @@ impl App {
         let origin_mark = self.current_mark();
         let current = self.heading_at_cursor().map(|heading| heading.offset);
         let outline_index = current
-            .and_then(|offset| self.outline.iter().position(|item| item.offset == offset))
+            .and_then(|offset| {
+                self.buffer
+                    .outline
+                    .iter()
+                    .position(|item| item.offset == offset)
+            })
             .unwrap_or(0);
         let matches = self.search_candidates(SearchMode::Headings, "");
         // `matches` holds outline indices, filtered to a narrowed subtree;
@@ -225,7 +234,7 @@ impl App {
             origin_mark,
             origin_candidate: outline_index,
             line_anchor: origin,
-            origin_folded: Some(self.folded.clone()),
+            origin_folded: Some(self.buffer.folded.clone()),
             direction: 1,
             matches,
             selected,
@@ -433,20 +442,20 @@ impl App {
                 if self.search_stage.take().is_some() {
                     if let Some((show_drawers, displayed)) = self.pending_view.take() {
                         self.stage_show_drawers(show_drawers);
-                        self.folded = displayed;
+                        self.buffer.folded = displayed;
                     }
                     self.stage_drop = true;
                 }
                 self.stage_start = None;
-                let displayed = std::mem::replace(&mut self.folded, original_folds);
+                let displayed = std::mem::replace(&mut self.buffer.folded, original_folds);
                 let matched_lines = self.reveal_line_matches(&query);
-                if self.folded != displayed {
-                    if self.source.len() > STAGED_FOLD_BYTES {
+                if self.buffer.folded != displayed {
+                    if self.buffer.source.len() > STAGED_FOLD_BYTES {
                         // The new layout renders in the background; the
                         // one shown stays until it lands.
-                        let revealed = std::mem::replace(&mut self.folded, displayed);
+                        let revealed = std::mem::replace(&mut self.buffer.folded, displayed);
                         let landing = self.landing_match_line(&matched_lines, origin, direction);
-                        self.stage_start = Some((self.show_drawers, revealed, landing));
+                        self.stage_start = Some((self.buffer.show_drawers, revealed, landing));
                         staged = true;
                     } else {
                         self.reflow(self.width, self.height);
@@ -538,7 +547,7 @@ impl App {
             return;
         }
         if let Some((_, revealed, _)) = queued {
-            self.folded = revealed;
+            self.buffer.folded = revealed;
         }
         self.pending_view = None;
         self.stage_drop = started;
@@ -557,17 +566,20 @@ impl App {
     }
 
     pub(in crate::tui) fn preview_outline_candidate(&mut self, candidate: usize) {
-        if self.outline[candidate].preamble {
+        if self.buffer.outline[candidate].preamble {
             self.cursor = 0;
             self.place_jump();
             return;
         }
-        let item_offset = self.outline[candidate].offset;
+        let item_offset = self.buffer.outline[candidate].offset;
         let mut changed = false;
-        let mut ancestor = self.outline[candidate].parent;
+        let mut ancestor = self.buffer.outline[candidate].parent;
         while let Some(index) = ancestor {
-            changed |= self.folded.reveal(self.outline[index].offset, false);
-            ancestor = self.outline[index].parent;
+            changed |= self
+                .buffer
+                .folded
+                .reveal(self.buffer.outline[index].offset, false);
+            ancestor = self.buffer.outline[index].parent;
         }
         if changed {
             self.reflow(self.width, self.height);
@@ -648,14 +660,14 @@ impl App {
             if self.search_stage.take().is_some() {
                 if let Some((show_drawers, displayed)) = self.pending_view.take() {
                     self.stage_show_drawers(show_drawers);
-                    self.folded = displayed;
+                    self.buffer.folded = displayed;
                 }
                 self.stage_drop = true;
             }
             self.stage_start = None;
             if let Some(folded) = search.origin_folded {
-                if self.folded != folded {
-                    self.folded = folded;
+                if self.buffer.folded != folded {
+                    self.buffer.folded = folded;
                     self.reflow(self.width, self.height);
                 }
             }

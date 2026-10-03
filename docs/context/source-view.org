@@ -1,5 +1,5 @@
 #+title: Source view
-#+routes: src/tui/source_view* src/source_outline*
+#+routes: src/tui/source_view* src/source_outline* src/resource.rs
 
 This document covers source views, their tree-sitter outlines and the per-view highlight
 worker. Read it before any change under =src/tui/source_view*= or =src/source_outline*=,
@@ -17,8 +17,12 @@ for reopening. The source startup placeholder is provisional; the real source
 provider registers when installed. Worker return commits after placement and
 before highlighting demand resumes. Ordinary same-resource/mode rebuilding
 keeps its runtime; a changed interpretation admits a fresh nonce before old
-provider disposal. This leaves source text, syntax, outline and window fields
-in their existing payload owner; the registry protocol is described in
+provider disposal. =source_view/interpretation.rs= groups immutable resource and
+source facts, mode/labels, outline facts, folds and local marks. SourceView keeps
+point, viewport, zoom, search, projected rows and highlight demand; its worker
+channels/checkpoints are still physically unique. Same-buffer shared mutable
+interpretation and independent window attachment remain C306 work. The registry
+protocol is described in
 [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 
 * Modules
@@ -27,6 +31,11 @@ in their existing payload owner; the registry protocol is described in
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
+  raw line starts. Clean source views and workers share this byte backing; unsafe
+  controls get a separate byte-preserving display representation.
+- =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
+  distinct from SourceView's window fields and worker demand.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/tui/source_view/highlight.rs=: the per-view highlight worker (checkpointed syntax state).
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column

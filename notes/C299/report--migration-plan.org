@@ -122,8 +122,15 @@ Concrete xref stays under [[file:../C105/index.org][C105]], and data generation/
 real selected/displayed/retained identities and noncloneable provider transfer
 leases across previews, borrowed opens, startup and alternate interpretations.
 The registry remains one UI session authority, currently reached through
-Navigation. Buffer/window field separation and shared-source/indirect-buffer
-fixtures remain pending; this foundation is not whole-step completion.
+Navigation. The next coherent group adds shared immutable raw resource bytes and revision
+metadata, shared lazy prepared facts, cheap section views, and explicit
+document/source interpretation field groups through actual load and worker
+paths. Independent indirect interpretations share those resources while their
+view state remains separate. Independent source review and pinned combined
+workspace, fmt and clippy checks admit this resource group. Same-buffer shared
+folds, independent window attachments and
+frame-state separation remain pending; these partial groups are not whole-step
+completion.
 
 The bounded-slice records below are historical evidence, superseded for current
 responsive implementation status by the closeout on C305.

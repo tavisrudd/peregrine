@@ -768,10 +768,29 @@ pub(super) fn prepared_source(
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
+    resource: Option<(
+        Arc<crate::resource::ResourceData>,
+        Option<std::time::SystemTime>,
+    )>,
 ) -> WorkerJob<Opened> {
     WorkerJob::spawn("Source preview", move |permit| {
-        let mut view = SourceView::open_in_mode(&link, mode, width, height)
-            .map_err(|error| error.to_string())?;
+        permit.check()?;
+        let resource = resource.filter(|(data, modified)| {
+            data.revision == link.revision
+                && (link.revision.is_some()
+                    || modified.is_some()
+                        && std::fs::metadata(&link.path)
+                            .and_then(|metadata| metadata.modified())
+                            .ok()
+                            == *modified)
+        });
+        let mut view = match resource {
+            Some((resource, _)) => {
+                SourceView::from_resource(&link, mode, width, height, None, resource)
+            }
+            None => SourceView::open_in_mode(&link, mode, width, height),
+        }
+        .map_err(|error| error.to_string())?;
         view.set_external_picker_rows(picker_rows);
         view.restore_external_mark(mark);
         view.wait_for_first_viewport(permit)?;
@@ -937,6 +956,7 @@ mod tests {
             80,
             24,
             Some(6),
+            None,
         );
         let deadline = Instant::now() + Duration::from_secs(5);
         let view = loop {

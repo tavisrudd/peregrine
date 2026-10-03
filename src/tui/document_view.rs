@@ -1,30 +1,29 @@
-//! The existing document-view aggregate and construction.
-//! Ownership and parent adapters remain unchanged.
+//! Document window facade and its separately grouped buffer interpretation.
+//! Resource/prepared facts are shared; point and render state remain window-local.
 
 use super::*;
 
 mod adoption;
+mod interpretation;
 mod paint;
 mod projection;
 mod search;
+use interpretation::DocumentInterpretation;
+
+impl std::ops::Deref for App {
+    type Target = DocumentInterpretation;
+    fn deref(&self) -> &Self::Target {
+        &self.buffer
+    }
+}
+impl std::ops::DerefMut for App {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.buffer
+    }
+}
 
 pub(super) struct App {
-    pub(super) source: Arc<str>,
-    /// The spans of `source` its projection marked literal.
-    pub(super) literals: crate::document::Literals,
-    pub(super) source_byte_base: usize,
-    pub(super) source_line_offsets: Vec<usize>,
-    pub(super) source_blocks: Vec<(usize, usize)>,
-    /// The buffer's major mode, which prepared `source`.
-    pub(super) major_mode: &'static MajorMode,
-    pub(super) path: PathBuf,
-    pub(super) path_label: String,
-    pub(super) modified_label: Option<String>,
-    /// The file's modification time when this buffer read it.
-    pub(super) modified: Option<std::time::SystemTime>,
-    pub(super) title: Option<String>,
-    pub(super) folded: Folds,
-    pub(super) outline: Vec<OutlineItem>,
+    pub(super) buffer: DocumentInterpretation,
     /// The window's renderer, whose arenas every relayout reuses.
     pub(super) renderer: crate::render::Renderer,
     pub(super) view: RenderOutput,
@@ -55,11 +54,8 @@ pub(super) struct App {
     /// line on a row that joins several source lines.
     pub(super) point_column: Option<(usize, usize, usize)>,
     pub(super) top: usize,
-    pub(super) marks: Vec<Mark>,
     pub(super) link_landing: Option<Mark>,
     pub(super) link_flash: Option<LinkPulse>,
-    pub(super) source_line_base: usize,
-    pub(super) total_source_lines: usize,
     /// Contents interaction state; tree visibility is a layout fact.
     pub(super) mode: ViewMode,
     pub(super) tree_visible: bool,
@@ -67,7 +63,6 @@ pub(super) struct App {
     pub(super) companion_preview: bool,
     pub(super) rendered_width: usize,
     pub(super) rendered_height: usize,
-    pub(super) show_drawers: bool,
     pub(super) paragraph_layout: crate::render::ParagraphLayout,
     pub(super) width: usize,
     pub(super) height: usize,
@@ -87,7 +82,6 @@ pub(super) struct App {
     #[cfg(test)]
     pub(super) reflows: usize,
     pub(super) tree_cache: Option<TreeOutline>,
-    pub(super) outline_generation: u64,
     pub(super) picker_rows: Option<usize>,
     pub(super) picker_contents_only: bool,
     pub(super) narrowed_to: Option<usize>,
@@ -102,14 +96,16 @@ pub(super) struct App {
 
 impl App {
     pub(super) fn from_document(
-        source: &OutlineDocument<'_>,
+        source: &OutlineDocument,
         path: &Path,
         width: usize,
         height: usize,
     ) -> Self {
         let startup = source.mode().startup_visibility(source);
         Self::with_literals(
-            source,
+            source.text_view(),
+            Arc::clone(source.resource()),
+            source.facts(),
             source.literals().clone(),
             source.mode(),
             path,
@@ -128,7 +124,8 @@ impl App {
     /// Label the buffer as `revision` of its file, as the source view does.
     pub(super) fn set_revision(&mut self, revision: Option<&str>) {
         if revision.is_some() {
-            self.path_label = buffer_label(self.major_mode, &self.path, revision);
+            self.buffer.path_label =
+                buffer_label(self.buffer.major_mode, &self.buffer.path, revision);
         }
     }
 
@@ -145,7 +142,9 @@ impl App {
         folded: Folds,
     ) -> Self {
         Self::with_literals(
-            source,
+            source.into(),
+            crate::resource::ResourceData::new(source.as_bytes().to_vec(), None),
+            crate::document::DocumentFacts::new(source),
             crate::document::Literals::default(),
             major_mode,
             path,
@@ -160,7 +159,9 @@ impl App {
     /// spans of it the projection marked literal.
     #[allow(clippy::too_many_arguments)] // The view's text and its initial state.
     pub(super) fn with_literals(
-        source: &str,
+        source: crate::resource::SharedText,
+        resource: Arc<crate::resource::ResourceData>,
+        facts: Arc<crate::document::DocumentFacts>,
         literals: crate::document::Literals,
         major_mode: &'static MajorMode,
         path: &Path,
@@ -169,29 +170,31 @@ impl App {
         show_drawers: bool,
         folded: Folds,
     ) -> Self {
-        let outline = buffer_outline_items(source, show_drawers, major_mode, true);
-        let line_offsets = source_line_offsets(source);
-        let source_blocks = crate::org_scan::block_ranges(source);
-        let modified = std::fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
+        let outline = buffer_outline_items(&source, show_drawers, major_mode, true);
+        let modified = resource.modified;
         let mut app = Self {
-            source: Arc::from(source),
-            literals,
-            source_byte_base: 0,
-            source_line_offsets: line_offsets,
-            source_blocks,
-            major_mode,
-            path: path.to_owned(),
-            path_label: buffer_label(major_mode, path, None),
-            modified_label: modified.map(|modified| {
-                let local: DateTime<Local> = modified.into();
-                format_modified_label(local, Local::now())
-            }),
-            modified,
-            title: document_title(source),
-            folded,
-            outline,
+            buffer: DocumentInterpretation {
+                resource,
+                source: source.clone(),
+                literals,
+                source_byte_base: 0,
+                facts,
+                major_mode,
+                path: path.to_owned(),
+                path_label: buffer_label(major_mode, path, None),
+                modified_label: modified.map(|modified| {
+                    let local: DateTime<Local> = modified.into();
+                    format_modified_label(local, Local::now())
+                }),
+                title: document_title(&source),
+                folded,
+                outline,
+                marks: Vec::new(),
+                source_line_base: 0,
+                total_source_lines: source.lines().count(),
+                show_drawers,
+                outline_generation: 0,
+            },
             renderer: crate::render::Renderer::default(),
             view: RenderOutput::default(),
             fallback_unreported: false,
@@ -209,18 +212,14 @@ impl App {
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),
             point_column: None,
             top: 0,
-            marks: Vec::new(),
             link_landing: None,
             link_flash: None,
-            source_line_base: 0,
-            total_source_lines: source.lines().count(),
             mode: ViewMode::Contents,
             tree_visible: false,
             pointer_tree: None,
             companion_preview: false,
             rendered_width: 0,
             rendered_height: 0,
-            show_drawers,
             paragraph_layout: crate::render::ParagraphLayout::for_mode(major_mode),
             width,
             height,
@@ -234,7 +233,6 @@ impl App {
             #[cfg(test)]
             reflows: 0,
             tree_cache: None,
-            outline_generation: 0,
             picker_rows: None,
             picker_contents_only: true,
             narrowed_to: None,

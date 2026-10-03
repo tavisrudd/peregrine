@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
+mod interpretation;
 mod projection;
 mod typed_syntax;
 use super::buffer;
@@ -38,10 +39,13 @@ use crate::source_outline::{self, Symbol};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use interpretation::SourceInterpretation;
 use projection::LiteralProjection;
+#[cfg(test)]
+use std::fs;
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    io,
     ops::Range,
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
@@ -692,7 +696,7 @@ fn full_cache_eligible(mode: &'static MajorMode, bytes: usize, lines: usize) -> 
 struct WorkerSetup {
     #[cfg(test)]
     parsed_lines: Arc<std::sync::atomic::AtomicUsize>,
-    source: Arc<Vec<u8>>,
+    source: Arc<crate::resource::ResourceBytes>,
     path: PathBuf,
     total: usize,
     delta_rows: Option<Arc<Vec<String>>>,
@@ -1071,25 +1075,13 @@ impl SourceMode {
 }
 
 pub(super) struct SourceView {
-    /// The buffer's major mode.
-    pub(super) major_mode: &'static MajorMode,
-    path: PathBuf,
-    path_label: String,
-    modified_label: Option<String>,
-    /// The file's modification time when this view read it.
-    modified: Option<std::time::SystemTime>,
-    revision: Option<String>,
-    pub(super) total: usize,
+    pub(super) buffer: SourceInterpretation,
     top: usize,
     point: usize,
     current_line_highlight: CurrentLineHighlight,
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
-    source: Arc<Vec<u8>>,
-    line_starts: Vec<usize>,
-    link_lines: HashSet<usize>,
-    marks: Vec<SourceMark>,
     link_landing: Option<SourceMark>,
     link_flash: Option<super::LinkPulse>,
     landing_target: Option<String>,
@@ -1134,15 +1126,10 @@ pub(super) struct SourceView {
     full_eligible: bool,
     full_pending: bool,
     fully_cached: bool,
-    outline: Vec<Symbol>,
-    outline_parents: Vec<usize>,
-    outline_at_line: Vec<usize>,
     outline_result: mpsc::Receiver<PreparedOutline>,
     outline_start: Option<mpsc::Sender<PreparedOutline>>,
     outline_job: Option<WorkerJob<()>>,
     outline_ready: bool,
-    folded: HashSet<usize>,
-    fold_markers: HashSet<usize>,
     zoom: Option<usize>,
     visible: VisibleLines,
     literal_lines: Vec<buffer::LiteralLine>,
@@ -1157,7 +1144,6 @@ pub(super) struct SourceView {
     tree_lines: TreeRows,
     tree_projection: super::outline_tree::TreeProjection,
     tree_levels: Vec<usize>,
-    outline_generation: u64,
     tree_projection_dirty: bool,
     recenter: RecenterCycle,
     /// The window's header line over this buffer's symbol outline.
@@ -1169,6 +1155,18 @@ pub(super) struct SourceView {
     hovered_link: Option<(usize, usize, usize)>,
     pending_link: Option<(String, bool)>,
     echo_message: Option<Echo>,
+}
+
+impl std::ops::Deref for SourceView {
+    type Target = SourceInterpretation;
+    fn deref(&self) -> &Self::Target {
+        &self.buffer
+    }
+}
+impl std::ops::DerefMut for SourceView {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.buffer
+    }
 }
 
 impl WithHeader for SourceView {
@@ -1185,7 +1183,8 @@ impl HeaderOutline for SourceView {
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
-        self.outline_parents
+        self.buffer
+            .outline_parents
             .get(entry)
             .copied()
             .filter(|parent| *parent != usize::MAX)
@@ -1193,12 +1192,12 @@ impl HeaderOutline for SourceView {
 
     fn entry_on_screen(&self, entry: usize) -> bool {
         self.visible
-            .row_of(self.outline[entry].line)
+            .row_of(self.buffer.outline[entry].line)
             .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
     }
 
     fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let symbol = &self.outline[entry];
+        let symbol = &self.buffer.outline[entry];
         label.push_str(&symbol.label);
         (symbol.line, symbol.depth + 1)
     }
@@ -1278,12 +1277,15 @@ impl SourceView {
     }
 
     pub(super) fn mark_key(&self) -> (PathBuf, Option<String>) {
-        (self.path.clone(), self.revision.clone())
+        (
+            self.buffer.path.clone(),
+            self.buffer.resource.revision.clone(),
+        )
     }
 
     /// The file's modification time when this view read it.
     pub(super) fn modified(&self) -> Option<std::time::SystemTime> {
-        self.modified
+        self.buffer.resource.modified
     }
 
     /// Park the buffer's worker while buried. Syntect's parser state is
@@ -1401,18 +1403,18 @@ impl SourceView {
     /// symbols. Imenu may still open while the parse runs, since its picker
     /// fills when the outline arrives.
     fn no_outline_message(&self) -> Option<&'static str> {
-        (self.outline_ready && self.outline.is_empty()).then_some("No outline for this file")
+        (self.outline_ready && self.buffer.outline.is_empty()).then_some("No outline for this file")
     }
 
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
-        std::mem::take(&mut self.marks)
+        std::mem::take(&mut self.buffer.marks)
     }
 
     /// Point, top line, folds and zoom, for tests that check a view comes
     /// back as it was left.
     #[cfg(test)]
     pub(super) fn view_state(&self) -> (usize, usize, Vec<usize>, Option<usize>) {
-        let mut folded: Vec<_> = self.folded.iter().copied().collect();
+        let mut folded: Vec<_> = self.buffer.folded.iter().copied().collect();
         folded.sort_unstable();
         (self.point, self.top, folded, self.zoom)
     }
@@ -1485,20 +1487,62 @@ impl SourceView {
         picker: Option<buffer::PickerRows>,
     ) -> io::Result<Self> {
         let loaded = load_buffer_text(link, major_mode, width)?;
-        let (mut bytes, delta_rows) = (loaded.plain, loaded.styled.map(Arc::new));
-        crate::input_safety::sanitize_bytes(&mut bytes);
-        let mut line_starts = Vec::new();
+        let resource = crate::resource::ResourceData::from_file(
+            loaded.plain,
+            link.revision.clone(),
+            &link.path,
+        );
+        Self::from_loaded_resource(
+            link,
+            major_mode,
+            width,
+            height,
+            picker,
+            resource,
+            loaded.styled.map(Arc::new),
+        )
+    }
+
+    pub(super) fn from_resource(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+        resource: Arc<crate::resource::ResourceData>,
+    ) -> io::Result<Self> {
+        if resource.revision != link.revision {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "resource revision does not match source view",
+            ));
+        }
+        Self::from_loaded_resource(link, major_mode, width, height, picker, resource, None)
+    }
+
+    #[allow(clippy::too_many_arguments)] // Loaded resource and its optional tool styling.
+    fn from_loaded_resource(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+        resource: Arc<crate::resource::ResourceData>,
+        delta_rows: Option<Arc<Vec<String>>>,
+    ) -> io::Result<Self> {
+        let bytes = resource.display_bytes();
+        let line_starts = Arc::clone(&resource.line_starts);
+        let mut source_line = 1;
         let mut link_lines = HashSet::new();
         if !bytes.is_empty() {
-            line_starts.push(0);
             for (index, byte) in bytes.iter().enumerate() {
                 if (*byte == b'[' && bytes.get(index + 1) == Some(&b'['))
                     || (*byte == b'h' && bytes[index..].starts_with(b"http"))
                 {
-                    link_lines.insert(line_starts.len());
+                    link_lines.insert(source_line);
                 }
                 if *byte == b'\n' && index + 1 < bytes.len() {
-                    line_starts.push(index + 1);
+                    source_line += 1;
                 }
             }
         }
@@ -1547,12 +1591,9 @@ impl SourceView {
         .clamp(1, total.max(1));
         let path = link.path.clone();
         let path_label = super::buffer_label(major_mode, &path, link.revision.as_deref());
-        let modified = fs::metadata(&path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
+        let modified = resource.modified;
         let modified_label = modified
             .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));
-        let bytes = Arc::new(bytes);
         let (outline_tx, outline_rx) = mpsc::channel();
         let outline_start = if let Some(symbols) = initial_outline {
             let _ = outline_tx.send(prepare_outline(symbols, total, major_mode));
@@ -1582,23 +1623,30 @@ impl SourceView {
         let worker_token = Arc::new(());
         spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
         let mut view = Self {
-            major_mode,
-            path: link.path.clone(),
-            path_label,
-            modified_label,
-            modified,
-            revision: link.revision.clone(),
-            total,
+            buffer: SourceInterpretation {
+                resource,
+                major_mode,
+                path: link.path.clone(),
+                path_label,
+                modified_label,
+                total,
+                source: Arc::clone(&bytes),
+                line_starts,
+                link_lines,
+                marks: Vec::new(),
+                outline: Vec::new(),
+                outline_parents: Vec::new(),
+                outline_at_line: Vec::new(),
+                folded: HashSet::new(),
+                fold_markers: HashSet::new(),
+                outline_generation: 0,
+            },
             top: 0,
             point,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
             point_column: None,
             width,
             height,
-            source: Arc::clone(&bytes),
-            line_starts,
-            link_lines,
-            marks: Vec::new(),
             link_landing: None,
             link_flash: None,
             landing_target: link.search.clone(),
@@ -1628,15 +1676,10 @@ impl SourceView {
             full_eligible,
             full_pending: full_eligible && picker.is_none(),
             fully_cached: false,
-            outline: Vec::new(),
-            outline_parents: Vec::new(),
-            outline_at_line: Vec::new(),
             outline_result: outline_rx,
             outline_start,
             outline_job: None,
             outline_ready: false,
-            folded: HashSet::new(),
-            fold_markers: HashSet::new(),
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             literal_lines: Vec::new(),
@@ -1651,7 +1694,6 @@ impl SourceView {
             tree_lines: TreeRows::default(),
             tree_projection: super::outline_tree::TreeProjection::default(),
             tree_levels: Vec::new(),
-            outline_generation: 0,
             tree_projection_dirty: true,
             recenter: RecenterCycle::default(),
             header: HeaderLine::default(),
@@ -1720,9 +1762,9 @@ impl SourceView {
         let Some(send) = self.outline_start.take() else {
             return;
         };
-        let bytes = Arc::clone(&self.source);
-        let mode = self.major_mode;
-        let total = self.total;
+        let bytes = Arc::clone(&self.buffer.source);
+        let mode = self.buffer.major_mode;
+        let total = self.buffer.total;
         self.outline_job = Some(WorkerJob::spawn("Source outline", move |permit| {
             permit.check()?;
             let symbols = source_outline::parse(mode, &bytes);
@@ -1768,7 +1810,7 @@ impl SourceView {
     }
 
     pub(super) fn has_mark_at_point(&self) -> bool {
-        self.marks.iter().any(|mark| mark.line == self.point)
+        self.buffer.marks.iter().any(|mark| mark.line == self.point)
     }
 
     pub(super) fn editor_column(&self) -> usize {
@@ -1851,7 +1893,7 @@ impl SourceView {
     }
 
     fn display_point_column(&self) -> usize {
-        if self.total == 0 {
+        if self.buffer.total == 0 {
             return 0;
         }
         let hidden = self
@@ -1869,7 +1911,7 @@ impl SourceView {
     }
 
     fn project_rows(&mut self, width: usize) {
-        if !self.major_mode.row_projection().wrap() {
+        if !self.buffer.major_mode.row_projection().wrap() {
             return;
         }
         if self.projection_width == width {
@@ -1882,13 +1924,13 @@ impl SourceView {
         }
         self.projection_job = None;
         self.projection_request_width = width;
-        if self.projection_width != usize::MAX && self.source.len() > 64 * 1024 {
-            let source = Arc::clone(&self.source);
+        if self.projection_width != usize::MAX && self.buffer.source.len() > 64 * 1024 {
+            let source = Arc::clone(&self.buffer.source);
             self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
                 LiteralProjection::prepare(&source, width, Some(permit))
             }));
         } else {
-            let prepared = LiteralProjection::prepare(&self.source, width, None)
+            let prepared = LiteralProjection::prepare(&self.buffer.source, width, None)
                 .expect("synchronous projection cannot be cancelled");
             self.adopt_projection(prepared);
         }
@@ -1901,7 +1943,7 @@ impl SourceView {
         self.literal_columns = prepared.columns;
         self.comment_links = prepared.links;
         self.literal_styled.clear();
-        self.literal_styled.resize(self.total, false);
+        self.literal_styled.resize(self.buffer.total, false);
         self.visible.project(&self.literal_lines);
         self.sync_point_part();
         self.top = self
@@ -1939,12 +1981,17 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
-        self.fold_markers = self
+        self.buffer.fold_markers = self
             .folded
             .iter()
-            .filter_map(|index| self.outline.get(*index).map(|symbol| symbol.line))
+            .filter_map(|index| self.buffer.outline.get(*index).map(|symbol| symbol.line))
             .collect();
-        self.visible = VisibleLines::rebuild(self.total, &self.outline, &self.folded, self.zoom);
+        self.visible = VisibleLines::rebuild(
+            self.buffer.total,
+            &self.buffer.outline,
+            &self.buffer.folded,
+            self.zoom,
+        );
         if !self.literal_lines.is_empty() {
             self.visible.project(&self.literal_lines);
         }
@@ -1970,15 +2017,15 @@ impl SourceView {
             .tree
             .previewed
             .and_then(|entry| self.tree_projection.node(entry));
-        let changed = self
-            .tree_projection
-            .rebuild(&self.outline, |node| self.folded.contains(&node));
+        let changed = self.tree_projection.rebuild(&self.buffer.outline, |node| {
+            self.buffer.folded.contains(&node)
+        });
         self.tree_levels.clear();
-        for entry in 0..self.tree_projection.count(self.outline.len()) {
+        for entry in 0..self.tree_projection.count(self.buffer.outline.len()) {
             self.tree_levels
                 .push(self.tree_projection.node(entry).map_or_else(
-                    || self.outline.first().map_or(0, |symbol| symbol.depth),
-                    |node| self.outline[node].depth,
+                    || self.buffer.outline.first().map_or(0, |symbol| symbol.depth),
+                    |node| self.buffer.outline[node].depth,
                 ));
         }
         self.tree.range_end = self.tree_levels.len();
@@ -1986,7 +2033,7 @@ impl SourceView {
         self.tree.previewed = previewed.map(|node| self.tree_projection.entry(node));
         self.tree.top = self.tree.top.min(self.tree.cursor);
         if changed {
-            self.outline_generation += 1;
+            self.buffer.outline_generation += 1;
         }
         self.refresh_tree_search();
     }
@@ -1996,13 +2043,14 @@ impl SourceView {
             return;
         }
         if let Some(index) = self.zoom {
-            let symbol = &self.outline[index];
+            let symbol = &self.buffer.outline[index];
             if line < symbol.line || line > symbol.end_line {
                 self.zoom = None;
             }
         }
-        self.folded.retain(|index| {
-            self.outline
+        self.buffer.folded.retain(|index| {
+            self.buffer
+                .outline
                 .get(*index)
                 .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
         });
@@ -2010,25 +2058,25 @@ impl SourceView {
     }
 
     fn set_fold(&mut self, index: usize, fold: Option<bool>) {
-        let Some(symbol) = self.outline.get(index) else {
+        let Some(symbol) = self.buffer.outline.get(index) else {
             return;
         };
         if symbol.end_line <= symbol.line {
             return;
         }
         let heading = symbol.line;
-        let should_fold = fold.unwrap_or(!self.folded.contains(&index));
-        if should_fold == self.folded.contains(&index) {
+        let should_fold = fold.unwrap_or(!self.buffer.folded.contains(&index));
+        if should_fold == self.buffer.folded.contains(&index) {
             return;
         }
         let screen_offset = self.visible_row().saturating_sub(self.top);
         if should_fold {
-            self.folded.insert(index);
+            self.buffer.folded.insert(index);
             if self.point > heading && self.point <= symbol.end_line {
                 self.point = heading;
             }
         } else {
-            self.folded.remove(&index);
+            self.buffer.folded.remove(&index);
         }
         self.rebuild_visibility(screen_offset);
     }
@@ -2037,24 +2085,27 @@ impl SourceView {
         let range = self.entry_range();
         let top = range
             .clone()
-            .map(|node| self.outline[node].depth)
+            .map(|node| self.buffer.outline[node].depth)
             .min()
             .unwrap_or(0);
         let headings: Vec<_> = range
             .clone()
-            .map(|node| (node, self.outline[node].depth - top + 1))
+            .map(|node| (node, self.buffer.outline[node].depth - top + 1))
             .collect();
         let mut current = crate::folds::Folds::new();
-        for node in &self.folded {
+        for node in &self.buffer.folded {
             if range.contains(node) {
                 current.insert(*node);
             }
         }
         let folds = super::outline_tree::fold_depth_plan(&headings, &current, command);
-        self.folded.retain(|node| !range.contains(node));
-        self.folded.extend(folds.iter().filter_map(|(node, _)| {
-            (self.outline[node].end_line > self.outline[node].line).then_some(node)
-        }));
+        self.buffer.folded.retain(|node| !range.contains(node));
+        self.buffer
+            .folded
+            .extend(folds.iter().filter_map(|(node, _)| {
+                (self.buffer.outline[node].end_line > self.buffer.outline[node].line)
+                    .then_some(node)
+            }));
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
     }
 
@@ -2065,23 +2116,25 @@ impl SourceView {
     /// symbol has nothing nested in it.
     fn set_child_folds(&mut self, fold: bool) -> bool {
         let index = self.current_symbol_index();
-        let subtree = index.map(|index| (index, self.outline.subtree_end(index)));
+        let subtree = index.map(|index| (index, self.buffer.outline.subtree_end(index)));
         let (root, range) = match subtree {
             Some((index, end)) if end > index + 1 => (Some(index), index + 1..end),
-            Some((index, _)) if self.outline.parent(index, 0..index).is_some() => return false,
-            _ => (None, 0..self.outline.len()),
+            Some((index, _)) if self.buffer.outline.parent(index, 0..index).is_some() => {
+                return false
+            }
+            _ => (None, 0..self.buffer.outline.len()),
         };
         let screen_offset = self.visible_row().saturating_sub(self.top);
-        let mut changed = root.is_some_and(|root| self.folded.remove(&root));
+        let mut changed = root.is_some_and(|root| self.buffer.folded.remove(&root));
         for index in range {
-            let symbol = &self.outline[index];
+            let symbol = &self.buffer.outline[index];
             if symbol.end_line <= symbol.line {
                 continue;
             }
             changed |= if fold {
-                self.folded.insert(index)
+                self.buffer.folded.insert(index)
             } else {
-                self.folded.remove(&index)
+                self.buffer.folded.remove(&index)
             };
         }
         if !changed {
@@ -2094,7 +2147,7 @@ impl SourceView {
             if let Some(symbol) = self
                 .folded
                 .iter()
-                .map(|index| &self.outline[*index])
+                .map(|index| &self.buffer.outline[*index])
                 .filter(|symbol| point > symbol.line && point <= symbol.end_line)
                 .min_by_key(|symbol| symbol.line)
             {
@@ -2106,12 +2159,13 @@ impl SourceView {
     }
 
     fn zoom_to(&mut self, index: usize) {
-        if let Some(line) = self.outline.get(index).map(|symbol| symbol.line) {
+        if let Some(line) = self.buffer.outline.get(index).map(|symbol| symbol.line) {
             self.push_mark(self.current_mark());
             self.point = line;
             self.zoom = Some(index);
-            self.folded.retain(|folded| {
-                self.outline
+            self.buffer.folded.retain(|folded| {
+                self.buffer
+                    .outline
                     .get(*folded)
                     .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
             });
@@ -2173,10 +2227,10 @@ impl SourceView {
         };
         search.refresh(
             &SourceTreeEntries {
-                symbols: &self.outline,
+                symbols: &self.buffer.outline,
                 projection: &self.tree_projection,
                 lines: &self.tree_lines,
-                folded: &self.folded,
+                folded: &self.buffer.folded,
             },
             range,
             origin,
@@ -2212,7 +2266,8 @@ impl SourceView {
     }
 
     fn current_symbol_index(&self) -> Option<usize> {
-        self.outline_at_line
+        self.buffer
+            .outline_at_line
             .get(self.point)
             .copied()
             .filter(|index| *index != usize::MAX)
@@ -2319,10 +2374,10 @@ impl SourceView {
     }
 
     fn push_mark(&mut self, mark: SourceMark) {
-        if self.marks.last() != Some(&mark) {
-            self.marks.push(mark);
-            if self.marks.len() > 64 {
-                self.marks.remove(0);
+        if self.buffer.marks.last() != Some(&mark) {
+            self.buffer.marks.push(mark);
+            if self.buffer.marks.len() > 64 {
+                self.buffer.marks.remove(0);
             }
         }
     }
@@ -2379,15 +2434,15 @@ impl SourceView {
 
     fn fold_layout(&self) -> FoldLayout {
         FoldLayout {
-            folded: self.folded.clone(),
+            folded: self.buffer.folded.clone(),
             zoom: self.zoom,
         }
     }
 
     /// Undo a cancelled preview: the folds and zoom it opened, then point.
     fn restore_origin(&mut self, layout: FoldLayout, mark: SourceMark) {
-        if layout.folded != self.folded || layout.zoom != self.zoom {
-            self.folded = layout.folded;
+        if layout.folded != self.buffer.folded || layout.zoom != self.zoom {
+            self.buffer.folded = layout.folded;
             self.zoom = layout.zoom;
             self.rebuild_visibility(mark.screen_offset);
         }
@@ -2395,7 +2450,7 @@ impl SourceView {
     }
 
     fn restore_mark(&mut self, mark: SourceMark) {
-        self.point = mark.line.clamp(1, self.total.max(1));
+        self.point = mark.line.clamp(1, self.buffer.total.max(1));
         self.point_column = Some((self.point, mark.column));
         self.sync_point_part();
         self.reveal_line(self.point);
@@ -2424,7 +2479,7 @@ impl SourceView {
     /// Point to `line`, shown, leaving a mark where it was; the caller
     /// places the window.
     fn show_line_with_mark(&mut self, line: usize) {
-        if line.clamp(1, self.total.max(1)) != self.point || self.editor_column() != 1 {
+        if line.clamp(1, self.buffer.total.max(1)) != self.point || self.editor_column() != 1 {
             self.push_mark(self.current_mark());
         }
         self.show_line(line);
@@ -2436,15 +2491,15 @@ impl SourceView {
     }
 
     fn source_line(&self, line: usize) -> String {
-        let Some(&start) = self.line_starts.get(line.saturating_sub(1)) else {
+        let Some(&start) = self.buffer.line_starts.get(line.saturating_sub(1)) else {
             return String::new();
         };
         let end = self
             .line_starts
             .get(line)
             .copied()
-            .unwrap_or(self.source.len());
-        String::from_utf8_lossy(&self.source[start..end])
+            .unwrap_or(self.buffer.source.len());
+        String::from_utf8_lossy(&self.buffer.source[start..end])
             .trim_end_matches(['\r', '\n'])
             .chars()
             .map(|ch| {
@@ -2460,21 +2515,21 @@ impl SourceView {
     }
 
     fn source_line_text(&self, line: usize) -> std::borrow::Cow<'_, str> {
-        let Some(&start) = self.line_starts.get(line.saturating_sub(1)) else {
+        let Some(&start) = self.buffer.line_starts.get(line.saturating_sub(1)) else {
             return std::borrow::Cow::Borrowed("");
         };
         let end = self
             .line_starts
             .get(line)
             .copied()
-            .unwrap_or(self.source.len());
-        String::from_utf8_lossy(&self.source[start..end])
+            .unwrap_or(self.buffer.source.len());
+        String::from_utf8_lossy(&self.buffer.source[start..end])
     }
 
     /// The comment links of a source line laid out from display column 0,
     /// cached per line. Lines without `[[` or `http` never reach the parser.
     fn comment_link_line(&mut self, line: usize) -> Option<&CommentLinks> {
-        if !self.link_lines.contains(&line) {
+        if !self.buffer.link_lines.contains(&line) {
             return None;
         }
         if !self.comment_links.contains_key(&line) {
@@ -2491,12 +2546,12 @@ impl SourceView {
     }
 
     pub(super) fn link_path(&self) -> &std::path::Path {
-        &self.path
+        &self.buffer.path
     }
 
     pub(super) fn xref_context(&self) -> (PathBuf, usize, Option<usize>, String) {
         (
-            self.path.clone(),
+            self.buffer.path.clone(),
             self.point,
             self.point_column
                 .filter(|(line, _)| *line == self.point)
@@ -2545,7 +2600,7 @@ impl SourceView {
         row: usize,
         marker: usize,
     ) -> (String, Vec<LinkHit>) {
-        if !self.link_lines.contains(&line) {
+        if !self.buffer.link_lines.contains(&line) {
             return (self.colored_source_line(line), Vec::new());
         }
         let raw = self.source_line_text(line);
@@ -2585,9 +2640,11 @@ impl SourceView {
             let matcher = Orderless::new(&query);
             let (from, to) = self
                 .zoom
-                .and_then(|index| self.outline.get(index))
-                .map_or((1, self.total), |symbol| (symbol.line, symbol.end_line));
-            matches = (from..=to.min(self.total))
+                .and_then(|index| self.buffer.outline.get(index))
+                .map_or((1, self.buffer.total), |symbol| {
+                    (symbol.line, symbol.end_line)
+                });
+            matches = (from..=to.min(self.buffer.total))
                 .filter(|line| {
                     let text = self.source_line_bytes(line - 1);
                     matcher.matches(text.trim_end_matches(['\r', '\n']))
@@ -2717,6 +2774,7 @@ impl SourceView {
         };
         let matcher = Orderless::new(&picker.query);
         picker.matches = self
+            .buffer
             .outline
             .iter()
             .enumerate()
@@ -2732,7 +2790,7 @@ impl SourceView {
             .picker
             .as_ref()
             .and_then(|picker| picker.matches.get(picker.selected))
-            .map(|index| self.outline[*index].line);
+            .map(|index| self.buffer.outline[*index].line);
         if let Some(line) = line {
             self.go_to(line);
         }
@@ -2756,7 +2814,8 @@ impl SourceView {
         let viewport_only = self.previewing();
         let scope_changed = self.worker_setup.viewport_only != viewport_only;
         self.worker_setup.viewport_only = viewport_only;
-        if !self.highlighting || self.total == 0 || self.visible.line_at(self.top).is_none() {
+        if !self.highlighting || self.buffer.total == 0 || self.visible.line_at(self.top).is_none()
+        {
             return;
         }
         let mut needed: Vec<usize> = Vec::new();
@@ -2863,15 +2922,15 @@ impl SourceView {
 
     /// The symbols the background parse found, in place.
     fn install_outline(&mut self, outline: PreparedOutline) {
-        self.outline = outline.symbols;
+        self.buffer.outline = outline.symbols;
         self.tree_projection = super::outline_tree::TreeProjection::default();
         self.tree_levels.clear();
         self.tree_levels
-            .extend(self.outline.iter().map(|symbol| symbol.depth));
+            .extend(self.buffer.outline.iter().map(|symbol| symbol.depth));
         self.tree.range_end = self.tree_levels.len();
-        self.outline_generation += 1;
-        self.outline_parents = outline.parents;
-        self.outline_at_line = outline.at_line;
+        self.buffer.outline_generation += 1;
+        self.buffer.outline_parents = outline.parents;
+        self.buffer.outline_at_line = outline.at_line;
         self.outline_ready = true;
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
         if self.jump_awaiting_outline.take() == Some((self.point, self.top)) {
@@ -2925,7 +2984,7 @@ impl SourceView {
                             Some("Syntax highlighting stopped; showing plain text".to_owned());
                         for chunk in self.pending.drain().collect::<Vec<_>>() {
                             let first = chunk * CHUNK + 1;
-                            let last = (first + CHUNK).min(self.total + 1);
+                            let last = (first + CHUNK).min(self.buffer.total + 1);
                             let rows = (first..last).map(|line| self.source_line(line)).collect();
                             self.cache.insert(chunk, rows);
                             self.partial.remove(&chunk);
@@ -2946,7 +3005,7 @@ impl SourceView {
                     self.full_pending = false;
                     match result {
                         Ok(())
-                            if self.cache.len() == self.total.div_ceil(CHUNK)
+                            if self.cache.len() == self.buffer.total.div_ceil(CHUNK)
                                 && self.partial.is_empty() =>
                         {
                             self.pending.clear();
@@ -2987,7 +3046,7 @@ impl SourceView {
                             self.error = Some(error);
                             visible = None;
                             let first = chunk * CHUNK + 1;
-                            let last = (first + CHUNK).min(self.total + 1);
+                            let last = (first + CHUNK).min(self.buffer.total + 1);
                             (first..last).map(|line| self.source_line(line)).collect()
                         }
                     };
@@ -3010,7 +3069,7 @@ impl SourceView {
                         self.partial.remove(&chunk);
                     }
                     if !self.literal_styled.is_empty() {
-                        let end = ((chunk + 1) * CHUNK).min(self.total);
+                        let end = ((chunk + 1) * CHUNK).min(self.buffer.total);
                         self.literal_styled[chunk * CHUNK..end].fill(false);
                     }
                     match typed {
@@ -3516,15 +3575,15 @@ impl SourceView {
                     return false;
                 }
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
-                    if self.marks.last().is_some_and(|mark| {
+                    if self.buffer.marks.last().is_some_and(|mark| {
                         self.link_landing
                             .is_some_and(|landing| landing.line == mark.line)
                             && mark.line == self.point
                     }) {
-                        self.marks.pop();
+                        self.buffer.marks.pop();
                         self.link_landing = None;
                     }
-                    if let Some(mark) = self.marks.pop() {
+                    if let Some(mark) = self.buffer.marks.pop() {
                         if self
                             .link_landing
                             .is_some_and(|landing| landing.line == mark.line)
@@ -3606,11 +3665,11 @@ impl SourceView {
                     let Some(line) = self.visible.line_at(self.top + offset) else {
                         return false;
                     };
-                    if line <= self.total && line != self.point {
+                    if line <= self.buffer.total && line != self.point {
                         self.push_mark(self.current_mark());
                         self.point = line;
                     }
-                    if line <= self.total {
+                    if line <= self.buffer.total {
                         // Columns hidden by comment links are skipped, so the
                         // column is the source character under the click.
                         self.comment_link_line(line);
@@ -3668,15 +3727,17 @@ impl SourceView {
     /// the outline.
     pub(super) fn link_line(&self, link: &FileLink) -> Option<io::Result<usize>> {
         if let Some(line) = link.line {
-            return Some(line_in_file(line, self.total));
+            return Some(line_in_file(line, self.buffer.total));
         }
         let search = link.search.as_deref().unwrap_or("1");
-        if source_outline::is_structural_target(search) && self.major_mode.symbols().is_some() {
+        if source_outline::is_structural_target(search)
+            && self.buffer.major_mode.symbols().is_some()
+        {
             if !self.outline_ready {
                 return None;
             }
             return Some(
-                source_outline::resolve_target(&self.outline, search)
+                source_outline::resolve_target(&self.buffer.outline, search)
                     .map_err(io::Error::other)
                     .and_then(|line| {
                         line.ok_or_else(|| {
@@ -3685,7 +3746,7 @@ impl SourceView {
                     }),
             );
         }
-        Some(search_line_in_bytes(&self.source, search))
+        Some(search_line_in_bytes(&self.buffer.source, search))
     }
 
     /// Land on `line` as a followed link does in a freshly opened view.
@@ -3716,7 +3777,7 @@ impl SourceView {
 
     /// Point to `line`, unfolding and widening as far as it needs.
     fn show_line(&mut self, line: usize) {
-        self.point = line.clamp(1, self.total.max(1));
+        self.point = line.clamp(1, self.buffer.total.max(1));
         self.point_column = None;
         self.point_part = None;
         self.reveal_line(self.point);
@@ -3763,7 +3824,7 @@ impl SourceView {
         let content_width = width.saturating_sub(1);
         if layout.tree {
             let rows = layout.rects.body.height;
-            if self.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
+            if self.buffer.outline.is_empty() && rows > 0 && self.external_picker_rows.is_none() {
                 let status = if self.outline_ready {
                     "No symbols found"
                 } else {
@@ -3773,12 +3834,12 @@ impl SourceView {
             }
             self.tree_lines.configure(
                 self.tree_levels.len() * 2,
-                self.outline_generation,
+                self.buffer.outline_generation,
                 width,
                 faces::generation(),
                 None,
             );
-            let outline = &self.outline;
+            let outline = &self.buffer.outline;
             let projection = &self.tree_projection;
             self.tree_lines.prepare(
                 self.tree.top * 2..(self.tree.top + rows).min(self.tree_levels.len()) * 2,
@@ -3802,10 +3863,10 @@ impl SourceView {
                 .filter(|_| self.external_picker_rows.is_none());
             self.tree.draw(
                 &SourceTreeEntries {
-                    symbols: &self.outline,
+                    symbols: &self.buffer.outline,
                     projection: &self.tree_projection,
                     lines: &self.tree_lines,
-                    folded: &self.folded,
+                    folded: &self.buffer.folded,
                 },
                 &mut canvas.region(layout.rects.body),
                 TreeViewport {
@@ -3896,7 +3957,7 @@ impl SourceView {
                     .typed_cache
                     .get(&chunk)
                     .and_then(|rows| rows.row(offset));
-                let folded = self.fold_markers.contains(&line_number);
+                let folded = self.buffer.fold_markers.contains(&line_number);
                 let width = if folded {
                     width.saturating_sub(3)
                 } else {
@@ -4037,7 +4098,11 @@ impl SourceView {
         {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Imenu: \x1b[0m{}",
-                selection_counter(picker.selected, picker.matches.len(), self.outline.len()),
+                selection_counter(
+                    picker.selected,
+                    picker.matches.len(),
+                    self.buffer.outline.len()
+                ),
                 search_prompt(
                     &picker.query,
                     picker.query[..picker.input_cursor].chars().count()
@@ -4065,7 +4130,7 @@ impl SourceView {
                     draw_result(canvas, row, "", content_width, false, &[]);
                     continue;
                 };
-                let symbol = &self.outline[*index];
+                let symbol = &self.buffer.outline[*index];
                 let selected = picker.matches.get(picker.selected) == Some(index);
                 let plain = format!("{:>5}  {}", symbol.line, symbol.qualified);
                 let mut colored = String::with_capacity(
@@ -4096,7 +4161,7 @@ impl SourceView {
             let count = search.matches.len();
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m{}",
-                selection_counter(search.selected, count, self.total),
+                selection_counter(search.selected, count, self.buffer.total),
                 if search.reverse { "←" } else { "→" },
                 search_prompt(
                     &search.query,
@@ -4122,7 +4187,7 @@ impl SourceView {
             {
                 // The line indicator and its separator fill the digits plus
                 // two cells; the result marker adds two more before them.
-                let origin = self.total.max(1).ilog10() as usize + 3;
+                let origin = self.buffer.total.max(1).ilog10() as usize + 3;
                 let (text, hits) = self.list_source_line(line, origin, first_row + row, 2);
                 self.visible_links
                     .extend(hits.into_iter().filter_map(|mut hit| {
@@ -4133,7 +4198,7 @@ impl SourceView {
                 let screen_row = row;
                 let indicator = line_indicator(
                     line,
-                    self.total,
+                    self.buffer.total,
                     if search.reverse {
                         line > search.anchor_line
                     } else {
@@ -4159,21 +4224,21 @@ impl SourceView {
     }
 
     fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
-        let footer = self
-            .modeline
-            .text(&self.path_label, self.major_mode, rect.width);
+        let footer =
+            self.modeline
+                .text(&self.buffer.path_label, self.buffer.major_mode, rect.width);
         canvas.region(rect).text(0, 0, footer, rect.width);
     }
 
     /// Line `index` of the source, without its line ending.
     fn source_line_bytes(&self, index: usize) -> &str {
-        let start = self.line_starts[index];
+        let start = self.buffer.line_starts[index];
         let end = self
             .line_starts
             .get(index + 1)
             .copied()
-            .unwrap_or(self.source.len());
-        std::str::from_utf8(&self.source[start..end]).unwrap_or("")
+            .unwrap_or(self.buffer.source.len());
+        std::str::from_utf8(&self.buffer.source[start..end]).unwrap_or("")
     }
 }
 
@@ -4216,17 +4281,17 @@ fn paint_syntax<C: canvas::RowCanvas>(
 
 impl super::ModelineData for SourceView {
     fn modeline_mode(&self) -> &'static MajorMode {
-        self.major_mode
+        self.buffer.major_mode
     }
 
     fn modeline_path(&self) -> &str {
-        &self.path_label
+        &self.buffer.path_label
     }
 }
 
 impl super::PositionData for SourceView {
     fn position_path(&self) -> &Path {
-        &self.path
+        &self.buffer.path
     }
 
     fn position_key(&self) -> (bool, usize) {
@@ -4241,7 +4306,7 @@ impl super::PositionData for SourceView {
         if self.tree_only() {
             format!(
                 "{}/{}",
-                if self.outline.is_empty() {
+                if self.buffer.outline.is_empty() {
                     0
                 } else {
                     self.tree.cursor + 1
@@ -4249,12 +4314,12 @@ impl super::PositionData for SourceView {
                 self.tree_levels.len()
             )
         } else {
-            format!("{}/{}", self.point, self.total)
+            format!("{}/{}", self.point, self.buffer.total)
         }
     }
 
     fn modified_label(&self) -> Option<&str> {
-        self.modified_label.as_deref()
+        self.buffer.modified_label.as_deref()
     }
 
     fn link_pulse_line(&self) -> Option<usize> {
@@ -4307,7 +4372,7 @@ impl PointMotion for SourceView {
 /// The tree-sitter symbols as the source window's outline.
 impl OutlineMotion for SourceView {
     fn outline_levels(&self) -> &dyn OutlineLevels {
-        &self.outline
+        &self.buffer.outline
     }
 
     fn entry_at_point(&self) -> Option<usize> {
@@ -4315,30 +4380,32 @@ impl OutlineMotion for SourceView {
     }
 
     fn point_on_entry(&self, entry: usize) -> bool {
-        self.point == self.outline[entry].line
+        self.point == self.buffer.outline[entry].line
     }
 
     fn entry_row(&self, entry: usize) -> Option<usize> {
-        self.visible.row_of(self.outline.get(entry)?.line)
+        self.visible.row_of(self.buffer.outline.get(entry)?.line)
     }
 
     /// A symbol ends on its own last line, before any text between it and
     /// the next symbol.
     fn subtree_end_row(&self, entry: usize) -> Option<usize> {
-        let last = self.visible.nearest(self.outline.get(entry)?.end_line)?;
+        let last = self
+            .visible
+            .nearest(self.buffer.outline.get(entry)?.end_line)?;
         Some(self.visible.row_of(last)? + 1)
     }
 
     /// The zoomed symbol's subtree while zoomed.
     fn entry_range(&self) -> std::ops::Range<usize> {
         match self.zoom {
-            Some(zoom) => zoom..self.outline.subtree_end(zoom),
-            None => 0..self.outline.len(),
+            Some(zoom) => zoom..self.buffer.outline.subtree_end(zoom),
+            None => 0..self.buffer.outline.len(),
         }
     }
 
     fn go_to_entry(&mut self, entry: usize) {
-        self.show_line_with_mark(self.outline[entry].line);
+        self.show_line_with_mark(self.buffer.outline[entry].line);
     }
 
     /// Up from the zoomed symbol zooms out to its parent, or widens.
@@ -4509,20 +4576,24 @@ impl super::window::CompanionView for SourceView {
         (entry < self.tree_levels.len()).then(|| {
             SourceTreeEntries {
                 projection: &self.tree_projection,
-                symbols: &self.outline,
+                symbols: &self.buffer.outline,
                 lines: &self.tree_lines,
-                folded: &self.folded,
+                folded: &self.buffer.folded,
             }
             .label_end(entry)
         })
     }
     fn contents_entry(&self) -> Option<usize> {
-        super::outline_tree::following_entry(&self.outline, self.point, self.current_symbol_index())
-            .map(|node| self.tree_projection.entry(node))
+        super::outline_tree::following_entry(
+            &self.buffer.outline,
+            self.point,
+            self.current_symbol_index(),
+        )
+        .map(|node| self.tree_projection.entry(node))
     }
     fn selected_row(&mut self, entry: usize) -> Option<usize> {
         let line = match self.tree_projection.node(entry) {
-            Some(node) => self.outline.get(node)?.line,
+            Some(node) => self.buffer.outline.get(node)?.line,
             None => 1,
         };
         self.reveal_line(line);
@@ -4571,11 +4642,11 @@ impl buffer::LandOnMark for SourceView {
 
 impl buffer::BufferMarks for SourceView {
     fn own_marks(&self) -> Vec<super::Mark> {
-        self.marks.iter().map(|&mark| mark.into()).collect()
+        self.buffer.marks.iter().map(|&mark| mark.into()).collect()
     }
 
     fn clear_marks(&mut self) {
-        self.marks.clear();
+        self.buffer.marks.clear();
     }
 }
 
@@ -4694,6 +4765,48 @@ mod tests {
     use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    #[test]
+    fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows() {
+        let source = "fn first() {\n    let one = 1;\n}\nfn second() {}\n";
+        let path = std::env::temp_dir().join(format!("ov-shared-source-{}.rs", std::process::id()));
+        let link = FileLink {
+            path: path.clone(),
+            revision: Some("immutable-fixture".to_owned()),
+            line: None,
+            search: None,
+        };
+        let resource =
+            crate::resource::ResourceData::new(source.as_bytes().to_vec(), link.revision.clone());
+        let mut first =
+            SourceView::from_resource(&link, mode_for(&path), 100, 30, None, resource.clone())
+                .unwrap();
+        let mut second =
+            SourceView::from_resource(&link, mode_for(&path), 54, 12, None, resource.clone())
+                .unwrap();
+        first.wait_for_outline();
+        second.wait_for_outline();
+        assert!(Arc::ptr_eq(&first.buffer.resource, &second.buffer.resource));
+        assert!(Arc::ptr_eq(&first.buffer.source, &resource.bytes));
+        assert!(Arc::ptr_eq(
+            &second.buffer.line_starts,
+            &resource.line_starts
+        ));
+        assert!(!Arc::ptr_eq(&first.worker_token, &second.worker_token));
+        second.point = 4;
+        second.top = 2;
+        second.zoom = Some(1);
+        second.buffer.folded.insert(0);
+        second.start_search(false);
+        assert_eq!((first.point, first.top, first.zoom), (1, 0, None));
+        assert!(first.buffer.folded.is_empty());
+        assert!(first.search().is_none());
+        assert_eq!(
+            first.buffer.resource.revision.as_deref(),
+            Some("immutable-fixture")
+        );
+        assert_eq!(first.worker_setup.source.as_slice(), source.as_bytes());
+    }
 
     #[test]
     fn source_painted_link_columns_map_from_offset_body() {
@@ -5771,7 +5884,7 @@ mod tests {
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            source: Arc::new(source.into_bytes()),
+            source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,
@@ -6014,7 +6127,7 @@ mod tests {
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            source: Arc::new(source.into_bytes()),
+            source: Arc::new(crate::resource::ResourceBytes::new(source.into_bytes())),
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,
@@ -6143,7 +6256,9 @@ mod tests {
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-            source: Arc::new(source.clone().into_bytes()),
+            source: Arc::new(crate::resource::ResourceBytes::new(
+                source.clone().into_bytes(),
+            )),
             path: PathBuf::from("many.rs"),
             total: 1000,
             delta_rows: None,
