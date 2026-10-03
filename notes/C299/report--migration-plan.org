@@ -112,7 +112,10 @@ file scope/icons, modeline detail, measured mark location/context budgets and
 right-side notices in the same frame policy. It preserves local measurement,
 formatting, cache keys and state owners. Independent source and correctness checks admit the batch;
 measured fitting/full-frame requests now also delegate to the same owner,
-while remaining presented bounds still follow. One
+while the final batch now migrates remaining presented bounds. Allocation
+queries preserve original content origin separately from visible eligibility;
+geometry does not introduce old painted row/buffer/position identity. Final
+audit and affected-path comparison/sweep are pending. One
 clean retained baseline covers all three remaining batches, with one final
 comparison and terminal sweep on affected paths. No intermediate gain or
 completion claim follows from centralizing these scalar decisions.
@@ -120,8 +123,8 @@ completion claim follows from centralizing these scalar decisions.
 The first consolidation slice routes arrangement, reservations and candidate
 capacity through Frame-owned ResponsivePolicy; existing FrameLayout remains the
 sole immutable LayoutSnapshot. Its first-slice runtime admission is independently verified under
-[[file:../C305/index.org][C305]]; the overall step remains active. Semantic chrome/full-frame policy and draw/hit consumer migration remain
-later slices. The next bounded implementation connects file, mark, theme and
+[[file:../C305/index.org][C305]]; the overall step remains active. Semantic chrome/full-frame requests now use the same frame owner; remaining
+presented bounds are implemented pending final source/runtime admission. The next bounded implementation connects file, mark, theme and
 command-palette drawing to current resolved regions and Mouse handling to the
 last presented surface-local panel. Independent code/regression, comparison
 and terminal review admits this bounded implementation; the adverse cold phone

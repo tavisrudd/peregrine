@@ -13,6 +13,12 @@ thresholds are described in [[id:org:01a0f3ca-75e6-7fef-932d-3b1426d31acf][drawi
 same owner. Confirmation feasibility is resolved before its wrap cache changes;
 button hit records still come from the actual last drawing.
 
+Document link clicks and their post-jump hover refresh use the last-presented
+body allocation; inactive companion acceptance uses its addressed presented
+body and content-local label column. Header and blank companion clicks still
+focus the tree. Current data/position mappings retain their existing owners;
+geometry alone does not establish old painted candidate or buffer identity.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c

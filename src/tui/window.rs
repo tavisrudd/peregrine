@@ -14,6 +14,9 @@ use super::{
 
 use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
 
+mod input_region;
+pub(super) use input_region::InputRegion;
+
 mod responsive;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
@@ -189,25 +192,28 @@ impl FrameLayout {
                 .is_some_and(|col| col < candidates.width)
     }
 
-    /// Visible body bounds in the addressed window's input coordinates.
-    /// Only bounded native-picker fallback uses this; ordinary wheel policies
-    /// do not acquire a new body restriction.
+    fn addressed_window(self, target: MouseTarget) -> Option<WindowRects> {
+        match target {
+            MouseTarget::Window(id) if id == self.window => Some(self.rects),
+            MouseTarget::Window(WindowId(1)) => self.companion,
+            _ => None,
+        }
+    }
+
+    pub(super) fn body_input(self, target: MouseTarget) -> Option<InputRegion> {
+        let rects = self.addressed_window(target)?;
+        InputRegion::from_allocation(rects.body, rects.total, self.surface)
+    }
+
+    pub(super) fn header_input(self, target: MouseTarget) -> Option<InputRegion> {
+        let rects = self.addressed_window(target)?;
+        InputRegion::from_allocation(rects.header, rects.total, self.surface)
+    }
+
+    /// Bounded native fallback uses visible eligibility; ordinary wheel policies
+    /// do not acquire a body restriction. Mapping retains the original origin.
     pub(super) fn mouse_body(self, target: MouseTarget) -> Option<Rect> {
-        let rects = match target {
-            MouseTarget::Window(id) if id == self.window => self.rects,
-            MouseTarget::Window(WindowId(1)) => self.companion?,
-            _ => return None,
-        };
-        let x = rects.body.x.max(self.surface.x);
-        let y = rects.body.y.max(self.surface.y);
-        let right = (rects.body.x + rects.body.width).min(self.surface.x + self.surface.width);
-        let bottom = (rects.body.y + rects.body.height).min(self.surface.y + self.surface.height);
-        Some(Rect {
-            x: x.saturating_sub(rects.total.x),
-            y: y.saturating_sub(rects.total.y),
-            width: right.saturating_sub(x),
-            height: bottom.saturating_sub(y),
-        })
+        self.body_input(target).map(|body| body.visible)
     }
 
     /// Route against the presented layout, clipping synthetic minimum-body
@@ -572,9 +578,10 @@ pub(super) struct CompanionMouseBinding {
     entry: Option<usize>,
 }
 
-pub(super) fn inactive_companion_mouse(
+pub(super) fn inactive_companion_mouse_in(
     view: &dyn CompanionView,
     mouse: MouseEvent,
+    body: Option<InputRegion>,
 ) -> Option<CompanionMouseBinding> {
     use super::keymap::Command;
     use crossterm::event::{MouseButton, MouseEventKind};
@@ -585,13 +592,14 @@ pub(super) fn inactive_companion_mouse(
         return None;
     }
     let tree = view.companion().filter(|tree| tree.shown)?;
-    let entry = (mouse.row as usize)
-        .checked_sub(HEADER_ROWS)
-        .map(|row| tree.top + row)
+    let position =
+        body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
+    let entry = position
+        .map(|(_, row)| tree.top + row)
         .filter(|entry| *entry < tree.range_end);
     let label = entry
         .and_then(|entry| view.companion_label_end(entry))
-        .is_some_and(|end| (mouse.column as usize) <= end);
+        .is_some_and(|end| position.is_some_and(|(column, _)| column <= end));
     Some(CompanionMouseBinding {
         command: if label {
             Command::AcceptTree
@@ -600,6 +608,28 @@ pub(super) fn inactive_companion_mouse(
         },
         entry: entry.filter(|_| label),
     })
+}
+
+#[cfg(test)]
+pub(super) fn inactive_companion_mouse(
+    view: &dyn CompanionView,
+    mouse: MouseEvent,
+) -> Option<CompanionMouseBinding> {
+    // Legacy tests supply a local tree surface; production always supplies the
+    // successfully presented allocation at the dispatch call site.
+    inactive_companion_mouse_in(
+        view,
+        mouse,
+        Some(InputRegion {
+            origin: (0, HEADER_ROWS),
+            visible: Rect {
+                x: 0,
+                y: HEADER_ROWS,
+                width: usize::MAX,
+                height: view.companion_height(),
+            },
+        }),
+    )
 }
 
 pub(super) fn run_companion_mouse(view: &mut dyn CompanionView, binding: CompanionMouseBinding) {
@@ -683,6 +713,49 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
 mod tests {
     use super::*;
     use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
+
+    #[test]
+    fn presented_input_queries_preserve_shift_and_clipped_mapping_origin() {
+        let mut layout = FrameLayout::in_rect(
+            FrameId(9),
+            WindowId(2),
+            Rect {
+                x: 4,
+                y: 8,
+                width: 20,
+                height: 20,
+            },
+            PanelRequest {
+                active: false,
+                rows: 0,
+            },
+            1,
+        );
+        layout.surface = Rect {
+            x: 7,
+            y: 11,
+            width: 4,
+            height: 3,
+        };
+        let body = layout.body_input(MouseTarget::Window(WindowId(2))).unwrap();
+        assert_eq!(body.origin, (0, 1));
+        assert_eq!(body.content_offset(3, 3), Some((3, 2)));
+        assert_eq!(body.content_offset(7, 3), None);
+        assert!(layout
+            .header_input(MouseTarget::Window(WindowId(2)))
+            .unwrap()
+            .content_offset(3, 3)
+            .is_none());
+        assert!(layout
+            .body_input(MouseTarget::Frame(layout.frame))
+            .is_none());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                std::hint::black_box(layout.body_input(MouseTarget::Window(WindowId(2))));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn frame_panel_is_surface_local_beside_contents_and_conversion_is_free() {

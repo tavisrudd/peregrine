@@ -6,10 +6,36 @@ file scope/icons, modeline glyph/name, mark location/context and right notices
 through the existing frame policy's private scalar presentation child. The
 thresholds inventoried below are preserved; text measurement, formatting and
 cache ownership remain local. Measured header/which-key retention and FileInfo/confirmation requests now
-delegate to that same policy. Remaining presented bounds and the final audit
-are pending. One clean baseline covers the
+delegate to that same policy. The final batch now migrates remaining presented header/body/tree/preview/link
+bounds, inactive companion acceptance and wheel-burst eligibility through
+shared allocation queries. Final consumer audit and affected-path evidence
+remain pending. Current data-row, header-hit and painted-link identity remain
+separate from geometry. One clean baseline covers the
 three remaining batches; final affected-path runtime comparison follows their
 completion rather than repeating benchmarks between batches.
+
+Current consumer audit:
+
+| Purpose                          | Shared policy/allocation input                                      | Local responsibility retained                              |
+|----------------------------------+---------------------------------------------------------------------+------------------------------------------------------------|
+| Arrangement and reservation      | Surface, focus, companion, body minimum and candidate purpose        | View state and request construction                        |
+| Minimum display and detail       | Stored capped height, allocated cells or full-frame width by purpose | Warning, Unicode measurement, formatting and mode data      |
+| Header and which-key retention   | Measured items, supplied allocated/full-frame width                  | LabelFit realization, command grouping and painted hits    |
+| FileInfo and confirmation        | Full-frame extents and actual wrapped row counts/button metrics     | Wrapping, skin/cache, timeouts and last-painted button hits |
+| Native and external panel hits   | Current draw regions and last-presented target/candidate allocation | Matching, preview selection, origin restoration            |
+| Header/body/tree/preview/link hit | Last-presented clipped allocation and original content origin       | Current row maps, point, tree/header/link data              |
+| Text fitting and pacing          | Allocated local rendering dimensions; existing timing policy        | Wrap/tab/glyph progress, clipping, scheduling               |
+
+The concrete xref =after_viewport= seam is explicitly excluded under
+[[file:../C105/index.org][C105]], rather than claimed migrated here. Candidate generation belongs to
+[[file:../C255/index.org][C255]], link/menu data geometry to [[file:../C256/index.org][C256]], buffer identity to
+[[file:../C306/index.org][C306]] and source-position mapping to [[file:../C307/index.org][C307]]. Current header/link/row data
+are not an old-painted-data snapshot merely because eligibility uses the
+presented rectangle. Ordinary source/document/tree/preview wheel remains
+unbounded; document active-search wheel preserves its upper-row-only check,
+and source native fallback preserves its full body bound. Final runtime and
+terminal admission is still pending; this table records implementation scope,
+not a blanket budget, frame consistency or bug-repair claim.
 
 * Baseline and boundaries
 :PROPERTIES:

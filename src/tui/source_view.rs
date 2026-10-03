@@ -2253,15 +2253,20 @@ impl SourceView {
         }
     }
 
-    fn header_mouse(&mut self, mouse: crossterm::event::MouseEvent) -> bool {
-        if mouse.kind == MouseEventKind::Moved && mouse.row != 0 {
-            self.header.set_hover(None);
+    fn header_mouse(
+        &mut self,
+        mouse: crossterm::event::MouseEvent,
+        region: Option<super::window::InputRegion>,
+    ) -> bool {
+        let position = region
+            .and_then(|region| region.content_offset(mouse.column as usize, mouse.row as usize));
+        if position.is_none() {
+            if mouse.kind == MouseEventKind::Moved {
+                self.header.set_hover(None);
+            }
             return false;
         }
-        if mouse.row != 0 {
-            return false;
-        }
-        let hit = self.header.hit(mouse.column as usize);
+        let hit = self.header.hit(position.unwrap().0);
         match mouse.kind {
             MouseEventKind::Moved => {
                 self.header.set_hover(hit);
@@ -3179,15 +3184,28 @@ impl SourceView {
             }
         }
         if let Event::Mouse(mouse) = &input {
-            if !self.tree_only() && presented_mouse.is_some() {
-                if self.header_mouse(*mouse) {
+            if let Some((layout, target)) = presented_mouse.filter(|_| !self.tree_only()) {
+                if self.header_mouse(*mouse, layout.header_input(target)) {
                     return false;
                 }
+                // Painted ordinary source link columns are body-local, while
+                // their rows already use window-local coordinates.
+                let link_mouse = layout
+                    .body_input(target)
+                    .and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
+                    .map(|(column, _)| MouseEvent {
+                        column: column as u16,
+                        ..*mouse
+                    });
                 if matches!(
                     mouse.kind,
                     MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
                 ) {
-                    self.update_hover(*mouse);
+                    if let Some(link_mouse) = link_mouse {
+                        self.update_hover(link_mouse);
+                    } else {
+                        self.clear_hover();
+                    }
                 } else if matches!(
                     mouse.kind,
                     MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
@@ -3195,7 +3213,7 @@ impl SourceView {
                     self.clear_hover();
                 }
                 if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
-                    if let Some(hit) = self.link_hit_at(*mouse) {
+                    if let Some(hit) = link_mouse.and_then(|mouse| self.link_hit_at(mouse)) {
                         self.pending_link = Some((
                             hit.target.clone(),
                             mouse.modifiers.contains(KeyModifiers::ALT),
@@ -3303,15 +3321,21 @@ impl SourceView {
                         .symbol_tree()
                         .scroll(wheel_direction(mouse.kind).unwrap()),
                     MouseEventKind::Down(MouseButton::Left)
-                        if (1..=self.tree_rows()).contains(&(mouse.row as usize)) =>
+                        if presented_mouse
+                            .and_then(|(layout, target)| layout.body_input(target))
+                            .is_some_and(|body| {
+                                body.contains(mouse.column as usize, mouse.row as usize)
+                            }) =>
                     {
-                        let height = self.tree_rows();
+                        let body = presented_mouse
+                            .and_then(|(layout, target)| layout.body_input(target))
+                            .unwrap();
                         if self.tree.click(
                             mouse.row as usize,
                             TreeViewport {
-                                body_start: 1,
-                                height,
-                                width: self.width,
+                                body_start: body.origin.1,
+                                height: body.visible.y + body.visible.height - body.origin.1,
+                                width: body.visible.x + body.visible.width - body.origin.0,
                             },
                             self.tree_levels.len(),
                             Instant::now(),
@@ -3566,10 +3590,20 @@ impl SourceView {
                     self.scroll(wheel_direction(mouse.kind).unwrap())
                 }
                 MouseEventKind::Down(MouseButton::Left)
-                    if (1..=self.viewport()).contains(&(mouse.row as usize)) =>
+                    if presented_mouse
+                        .and_then(|(layout, target)| layout.body_input(target))
+                        .is_some_and(|body| {
+                            body.contains(mouse.column as usize, mouse.row as usize)
+                        }) =>
                 {
+                    let body = presented_mouse
+                        .and_then(|(layout, target)| layout.body_input(target))
+                        .unwrap();
+                    let (column, offset) = body
+                        .content_offset(mouse.column as usize, mouse.row as usize)
+                        .unwrap();
                     // A click on a blank row below the end of the file has no line.
-                    let Some(line) = self.visible.line_at(self.top + mouse.row as usize - 1) else {
+                    let Some(line) = self.visible.line_at(self.top + offset) else {
                         return false;
                     };
                     if line <= self.total && line != self.point {
@@ -3587,19 +3621,15 @@ impl SourceView {
                         let column = char_column_at(
                             &self.source_line_text(line),
                             hidden,
-                            mouse.column as usize
+                            column
                                 + self.literal_lines.get(line - 1).map_or(0, |literal| {
-                                    literal.rows
-                                        [self.visible.part_at(self.top + mouse.row as usize - 1)]
-                                    .columns
-                                    .start
+                                    literal.rows[self.visible.part_at(self.top + offset)]
+                                        .columns
+                                        .start
                                 }),
                         );
                         self.point_column = Some((line, column));
-                        self.point_part = Some((
-                            line,
-                            self.visible.part_at(self.top + mouse.row as usize - 1),
-                        ));
+                        self.point_part = Some((line, self.visible.part_at(self.top + offset)));
                     }
                 }
                 _ => {}
@@ -4664,6 +4694,109 @@ mod tests {
     use super::super::strip_ansi;
     use super::*;
     use crate::tui::{keymap::Command, narrowing};
+
+    #[test]
+    fn source_painted_link_columns_map_from_offset_body() {
+        use super::super::window::MouseTarget;
+        let (mut view, path) = open_ready(
+            "offset-link",
+            "rs",
+            "// https://example.test/one\nfn body() {}\n",
+            None,
+        );
+        view.resize(100, 30);
+        let mut layout = view.frame_layout();
+        layout.rects.body.x += 7;
+        layout.rects.body.width -= 7;
+        let mut canvas = Canvas::new(100, 30);
+        view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        let hit = view
+            .visible_links
+            .iter()
+            .find(|hit| hit.target == "https://example.test/one")
+            .unwrap()
+            .clone();
+        let body = layout
+            .body_input(MouseTarget::Window(layout.window))
+            .unwrap();
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: (body.origin.0 + hit.start) as u16,
+            row: hit.row as u16,
+            modifiers: KeyModifiers::NONE,
+        };
+        view.handle_in(
+            Event::Mouse(click),
+            Some((layout, MouseTarget::Window(layout.window))),
+        );
+        assert_eq!(view.take_pending_link().unwrap().0, hit.target);
+        view.handle_in(
+            Event::Mouse(MouseEvent { column: 0, ..click }),
+            Some((layout, MouseTarget::Window(layout.window))),
+        );
+        assert!(view.take_pending_link().is_none());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_body_hits_use_presented_bounds_after_resize() {
+        use super::super::window::MouseTarget;
+        let source = (0..40)
+            .map(|i| format!("fn item{i}() {{}}\n"))
+            .collect::<String>();
+        let (mut view, path) = open_ready("presented-body", "rs", &source, None);
+        view.resize(54, 6);
+        let layout = view.frame_layout();
+        let target = MouseTarget::Window(layout.window);
+        let mut canvas = Canvas::new(54, 6);
+        view.draw_in(&mut canvas, layout, Instant::now()).unwrap();
+        view.resize(100, 30);
+        let before = view.point;
+        for (column, row) in [(2, 8), (54, 2), (2, layout.echo.y as u16)] {
+            view.handle_in(
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                Some((layout, target)),
+            );
+            assert_eq!(
+                view.point, before,
+                "new requested geometry is not a hit allocation"
+            );
+        }
+        let body = layout.body_input(target).unwrap();
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 2,
+                row: (body.visible.y + 1) as u16,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, target)),
+        );
+        assert_eq!(view.point, view.visible.line_at(view.top + 1).unwrap());
+        let large = view.frame_layout();
+        view.resize(54, 6);
+        view.top = 0;
+        view.handle_in(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 2,
+                row: 8,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((large, target)),
+        );
+        assert_eq!(
+            view.point,
+            view.visible.line_at(7).unwrap(),
+            "old large body survives a smaller request"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn rust_outline_tree_and_menu_share_keyword_and_name_faces() {

@@ -261,12 +261,16 @@ impl App {
         true
     }
 
-    pub(in crate::tui) fn preview_mouse(&mut self, mouse: MouseEvent) -> bool {
+    pub(in crate::tui) fn preview_mouse_in(
+        &mut self,
+        mouse: MouseEvent,
+        body: Option<window::InputRegion>,
+    ) -> bool {
         let click_mark = (mouse.kind == MouseEventKind::Down(MouseButton::Left))
             .then(|| self.current_mark())
             .flatten();
-        let height = self.viewport_height();
-        let body_start = HEADER_ROWS;
+        let offset =
+            body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
         if let Some(direction) = wheel_direction(mouse.kind) {
             let Some(mut preview) = self.preview_window() else {
                 return false;
@@ -278,10 +282,8 @@ impl App {
             return false;
         };
         match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left)
-                if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
-            {
-                let index = preview.top + mouse.row as isize - body_start as isize;
+            MouseEventKind::Down(MouseButton::Left) if offset.is_some() => {
+                let index = preview.top + offset.unwrap().1 as isize;
                 if index >= 0 && (index as usize) < preview.lines.len() {
                     preview.cursor = index as usize;
                     preview.wheel_scrolled = false;
@@ -291,6 +293,15 @@ impl App {
         }
         self.push_mark_if_point_changed(click_mark);
         true
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn preview_mouse(&mut self, mouse: MouseEvent) -> bool {
+        self.preview_mouse_in(
+            mouse,
+            self.frame_layout()
+                .body_input(window::MouseTarget::Window(self.frame_layout().window)),
+        )
     }
 
     /// Every path that replaces this view with a fresh render of its buffer

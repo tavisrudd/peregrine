@@ -6,6 +6,12 @@ worker. Read it before any change under =src/tui/source_view*= or =src/source_ou
 or to source highlighting. The scroll harness that measures it is in
 =docs/context/measurement.org=.
 
+Source header/tree/body mouse hits use last-presented allocation queries.
+Ordinary painted link rows are window-local and link columns body-local;
+the adapter maps only the column before lookup. Frame candidate links retain
+frame-local coordinates and their separate candidate eligibility. Ordinary
+wheel remains unrestricted; only native-picker body fallback is bounded.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850

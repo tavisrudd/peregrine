@@ -12,6 +12,11 @@ allocated body width twelve cells. The warning, clipping and compositor order
 remain local. Source painting has no corresponding cutoff. Rendering and
 projection do not acquire a new geometry or state owner.
 
+Document viewport preview and tree click adapters consume the addressed
+last-presented body allocation. Clipped eligibility is separate from original
+row origin; current projection/top/preview data remain with their existing
+owners. This changes hit geometry, not projection or source-position identity.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f

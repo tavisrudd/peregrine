@@ -1035,12 +1035,18 @@ impl App {
     }
 
     // Mouse entry points receive window-local coordinates from FrameLayout.
-    fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
+    fn header_mouse_in(
+        &mut self,
+        mouse: MouseEvent,
+        region: Option<window::InputRegion>,
+    ) -> (bool, bool) {
         if self.tree_only() {
             return (false, false);
         }
-        let hit = if mouse.row == 0 {
-            self.header.hit(mouse.column as usize)
+        let hit = if let Some((column, _)) = region
+            .and_then(|region| region.content_offset(mouse.column as usize, mouse.row as usize))
+        {
+            self.header.hit(column)
         } else {
             None
         };
@@ -2577,7 +2583,7 @@ impl App {
     ) {
         // External menu rows do not grant selection of native candidate data.
         if self.tree_only() {
-            self.tree_mouse(mouse);
+            self.tree_mouse_in(mouse, layout.body_input(target));
         } else if self.search().is_some() {
             if matches!(target, window::MouseTarget::Window(_)) {
                 self.mouse_in(mouse, layout, target);
@@ -2599,7 +2605,7 @@ impl App {
         if layout.panel_input(target) {
             if self.tree_only() {
                 if wheel_direction(mouse.kind).is_some() {
-                    return self.tree_mouse(mouse);
+                    return self.tree_mouse_in(mouse, layout.body_input(target));
                 }
                 return true;
             }
@@ -2649,18 +2655,19 @@ impl App {
             return true;
         }
         if self.tree_only() {
-            return self.tree_mouse(mouse);
+            return self.tree_mouse_in(mouse, layout.body_input(target));
         }
         if mouse.kind != MouseEventKind::Moved {
             self.recenter.reset();
         }
-        let body_start = HEADER_ROWS;
-        let viewport = self.viewport_height();
-        let body_end = body_start + viewport;
+        let body = layout.body_input(target);
+        let body_end = body.map_or(0, |body| body.visible.y + body.visible.height);
+        let offset =
+            body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize));
         let y = mouse.row as usize;
-        let link = self.link_at(mouse);
+        let link = self.link_at_in(mouse, body);
         match mouse.kind {
-            MouseEventKind::Moved => return self.update_hover(mouse),
+            MouseEventKind::Moved => return self.update_hover_in(mouse, body),
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 self.echo_message = None;
                 self.hovered_link = None;
@@ -2671,7 +2678,7 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) => {
                 // A click is a position too: the hover follows it.
-                self.update_hover(mouse);
+                self.update_hover_in(mouse, body);
                 if let Some(target) = link {
                     self.echo_message = Some(Echo::from(match self.follow_link(&target) {
                         Ok(()) => format!("Opened {target}"),
@@ -2680,8 +2687,8 @@ impl App {
                     return true;
                 }
                 self.echo_message = None;
-                if (body_start..body_end).contains(&y) {
-                    let row = self.top + y - body_start;
+                if let Some((column, offset)) = offset {
+                    let row = self.top + offset;
                     if row < self.content_range().1 {
                         if let Some(search) = self.search() {
                             let selected = if search.mode == SearchMode::Lines {
@@ -2709,7 +2716,7 @@ impl App {
                             let before = self.current_mark();
                             self.cursor = row;
                             self.keep_point_visible();
-                            self.set_editor_column_from_click(row, mouse.column as usize);
+                            self.set_editor_column_from_click(row, column);
                             self.push_mark_if_point_changed(before);
                         }
                     }
@@ -2723,8 +2730,8 @@ impl App {
     /// The one hover update: the link under the pointer (or none) is
     /// highlighted and its target echoed. Motion and clicks both call it.
     /// Returns true when the highlight or the echo changed.
-    fn update_hover(&mut self, mouse: MouseEvent) -> bool {
-        let hit = self.link_hit_at(mouse);
+    fn update_hover_in(&mut self, mouse: MouseEvent, body: Option<window::InputRegion>) -> bool {
+        let hit = self.link_hit_at_in(mouse, body);
         let hovered = hit.as_ref().map(|hit| (hit.row, hit.start, hit.end));
         let next = hit.as_ref().map(|hit| Echo::transient(hit.target.clone()));
         let changed = self.echo_message != next || self.hovered_link != hovered;
@@ -2733,27 +2740,43 @@ impl App {
         changed
     }
 
-    fn link_at(&self, mouse: MouseEvent) -> Option<String> {
-        self.link_hit_at(mouse).map(|hit| hit.target)
+    fn link_at_in(&self, mouse: MouseEvent, body: Option<window::InputRegion>) -> Option<String> {
+        self.link_hit_at_in(mouse, body).map(|hit| hit.target)
     }
 
     fn hovering_link(&self) -> bool {
         self.hovered_link.is_some() || self.header.hover().is_some()
     }
 
-    fn link_hit_at(&self, mouse: MouseEvent) -> Option<LinkHit> {
-        let y = mouse.row as usize;
-        let body_start = HEADER_ROWS;
-        if !(body_start..body_start + self.viewport_height()).contains(&y) {
-            return None;
-        }
-        let row = self.top + y - body_start;
-        let col = mouse.column as usize;
+    fn link_hit_at_in(
+        &self,
+        mouse: MouseEvent,
+        body: Option<window::InputRegion>,
+    ) -> Option<LinkHit> {
+        let (col, offset) = body?.content_offset(mouse.column as usize, mouse.row as usize)?;
+        let row = self.top + offset;
         self.view
             .links_on(row)
             .iter()
             .find(|hit| col >= hit.start && col < hit.end)
             .map(|hit| self.link_hit(hit))
+    }
+
+    #[cfg(test)]
+    fn header_mouse(&mut self, mouse: MouseEvent) -> (bool, bool) {
+        self.header_mouse_in(
+            mouse,
+            self.frame_layout()
+                .header_input(window::MouseTarget::Window(self.frame_layout().window)),
+        )
+    }
+    #[cfg(test)]
+    fn link_at(&self, mouse: MouseEvent) -> Option<String> {
+        self.link_at_in(
+            mouse,
+            self.frame_layout()
+                .body_input(window::MouseTarget::Window(self.frame_layout().window)),
+        )
     }
 
     /// A drawn link as the pointer and link following read it.
@@ -5140,7 +5163,7 @@ fn open_file_link(
 struct LinkActivation {
     link: String,
     external: bool,
-    pointer: Option<MouseEvent>,
+    pointer: Option<(MouseEvent, Option<window::InputRegion>)>,
 }
 
 /// The first context-sensitive action of `core/org-enter`.
@@ -5212,8 +5235,8 @@ fn activate_document_link(
                     nav.app.record_link_jump(before);
                     nav.app.pulse_link_target(&link);
                     nav.app.echo_message = None;
-                    if let Some(mouse) = pointer {
-                        nav.app.update_hover(mouse);
+                    if let Some((mouse, body)) = pointer {
+                        nav.app.update_hover_in(mouse, body);
                     }
                 }
                 Err(error) => nav.app.echo_message = Some(format!("Link failed: {error}").into()),
@@ -6544,9 +6567,11 @@ fn run_core(
             if routed.target == window::MouseTarget::Window(window::WindowId(1))
                 && !overlay.is_menu()
             {
-                if let Some(binding) =
-                    window::inactive_companion_mouse(companion_view(&mut nav), routed.event)
-                {
+                if let Some(binding) = window::inactive_companion_mouse_in(
+                    companion_view(&mut nav),
+                    routed.event,
+                    mouse_layout.body_input(routed.target),
+                ) {
                     let target = if binding.command == ViewCommand::ToggleTree {
                         routed.target
                     } else {
@@ -7024,20 +7049,38 @@ fn run_core(
                             && nav.app.search().is_none()
                             && nav.app.tree_search().is_none()
                             && nav.app.viewport_preview.is_none()
-                            && (HEADER_ROWS..HEADER_ROWS + nav.app.viewport_height()).contains(
-                                &match burst {
-                                    ScrollBurst::Wheel(_, row) => row as usize,
-                                    _ => HEADER_ROWS,
-                                },
-                            )
+                            && match burst {
+                                ScrollBurst::Wheel(_, row) => mouse_target
+                                    .and_then(|target| mouse_layout.body_input(target))
+                                    .is_some_and(|body| {
+                                        body.contains(
+                                            match input {
+                                                Event::Mouse(mouse) => mouse.column as usize,
+                                                _ => 0,
+                                            },
+                                            row as usize,
+                                        )
+                                    }),
+                                _ => nav.app.viewport_height() > 0,
+                            }
                     },
                     |view| {
                         let (_, _, body_start, viewport) = view.panel_geometry();
                         view.input_mode().is_none()
-                            && (body_start..body_start + viewport).contains(&match burst {
-                                ScrollBurst::Wheel(_, row) => row as usize,
-                                _ => body_start,
-                            })
+                            && match burst {
+                                ScrollBurst::Wheel(_, row) => mouse_target
+                                    .and_then(|target| mouse_layout.body_input(target))
+                                    .is_some_and(|body| {
+                                        body.contains(
+                                            match input {
+                                                Event::Mouse(mouse) => mouse.column as usize,
+                                                _ => 0,
+                                            },
+                                            row as usize,
+                                        )
+                                    }),
+                                _ => (body_start..body_start + viewport).contains(&body_start),
+                            }
                     },
                 );
                 if body {
@@ -7539,12 +7582,13 @@ fn run_core(
                     && nav.app.viewport_preview.is_none()
                 {
                     // A click is a position too: the hover follows it.
-                    nav.app.update_hover(mouse);
-                    if let Some(link) = nav.app.link_at(mouse) {
+                    nav.app
+                        .update_hover_in(mouse, mouse_layout.body_input(target));
+                    if let Some(link) = nav.app.link_at_in(mouse, mouse_layout.body_input(target)) {
                         let activation = LinkActivation {
                             link,
                             external: mouse.modifiers.contains(KeyModifiers::ALT),
-                            pointer: Some(mouse),
+                            pointer: Some((mouse, mouse_layout.body_input(target))),
                         };
                         if let Some(job) = activate_document_link(
                             &mut nav,
@@ -7564,18 +7608,23 @@ fn run_core(
                 let (handled, header_redraw) = if panel_input {
                     (false, false)
                 } else {
-                    nav.app.header_mouse(mouse)
+                    nav.app
+                        .header_mouse_in(mouse, mouse_layout.header_input(target))
                 };
                 redraw = if handled {
                     header_redraw
                 } else if panel_input {
                     nav.app.mouse_in(mouse, mouse_layout, target)
                 } else if nav.app.tree_only() {
-                    let changed = nav.app.tree_mouse(mouse);
+                    let changed = nav
+                        .app
+                        .tree_mouse_in(mouse, mouse_layout.body_input(target));
                     window::synchronize_companion(&mut nav.app);
                     changed || header_redraw
                 } else if !panel_input && nav.app.viewport_preview.is_some() {
-                    nav.app.preview_mouse(mouse) || header_redraw
+                    nav.app
+                        .preview_mouse_in(mouse, mouse_layout.body_input(target))
+                        || header_redraw
                 } else {
                     nav.app.mouse_in(mouse, mouse_layout, target) || header_redraw
                 };
@@ -7795,6 +7844,185 @@ mod tests {
         time::{Duration, Instant},
     };
     use unicode_width::UnicodeWidthChar;
+
+    #[test]
+    fn inactive_companion_uses_content_column_for_acceptance() {
+        use super::window::{self, InputRegion};
+        let mut app = App::new("* A\nbody\n* B\nbody\n", Path::new("offset.org"), 100, 30);
+        app.enter_tree();
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        let mut canvas = Canvas::new(100, 30);
+        app.draw(&mut canvas).unwrap();
+        let body = InputRegion {
+            origin: (20, 3),
+            visible: canvas::Rect {
+                x: 20,
+                y: 3,
+                width: 10,
+                height: 3,
+            },
+        };
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 20,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        };
+        let binding = window::inactive_companion_mouse_in(&app, click, Some(body)).unwrap();
+        assert_eq!(binding.command, ViewCommand::AcceptTree);
+        let outside =
+            window::inactive_companion_mouse_in(&app, MouseEvent { row: 6, ..click }, Some(body))
+                .unwrap();
+        assert_eq!(outside.command, ViewCommand::ToggleTree);
+    }
+
+    #[test]
+    fn header_preview_and_tree_handlers_consume_supplied_allocations() {
+        use super::window::{FrameLayout, MouseTarget, PanelRequest};
+        let raw = format!("* Root\n** Child\n{}", "body\n".repeat(40));
+        let mut app = App::new(&raw, Path::new("bounds.org"), 54, 12);
+        app.top = 3;
+        app.cursor = 5;
+        let layout = app.frame_layout();
+        let target = MouseTarget::Window(layout.window);
+        let mut canvas = Canvas::new(54, 12);
+        app.draw_in(&mut canvas, layout).unwrap();
+        let column = (0..54)
+            .rev()
+            .find(|column| app.header.hit(*column).is_some())
+            .unwrap();
+        app.width = 1;
+        app.height = 1;
+        let moved = MouseEvent {
+            kind: MouseEventKind::Moved,
+            column: column as u16,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.header_mouse_in(moved, layout.header_input(target)).0);
+        assert!(
+            app.header_mouse_in(MouseEvent { row: 1, ..moved }, layout.header_input(target))
+                .1
+        );
+        app.viewport_preview = Some(ViewportPreview {
+            lines: (0..40).map(|i| format!("row {i}")).collect(),
+            source_lines: vec![Some(1); 40],
+            code_blocks: Vec::new(),
+            highlighted_code: Vec::new(),
+            source_start: 0,
+            source_end: 0,
+            render_width: 54,
+            cursor: 0,
+            top: 0,
+            wheel_scrolled: false,
+        });
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 2,
+            row: 6,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert!(app.preview_mouse_in(click, layout.body_input(target)));
+        assert_eq!(app.viewport_preview.as_ref().unwrap().cursor, 5);
+        assert!(!app.preview_mouse_in(
+            MouseEvent {
+                row: layout.echo.y as u16,
+                ..click
+            },
+            layout.body_input(target)
+        ));
+        app.viewport_preview = None;
+        app.width = 54;
+        app.height = 12;
+        app.enter_tree();
+        let tree_layout = FrameLayout::with_tree(
+            super::ScreenSize {
+                width: 54,
+                height: 6,
+            },
+            PanelRequest {
+                active: false,
+                rows: 0,
+            },
+            1,
+            true,
+        )
+        .focused(true);
+        let tree_target = MouseTarget::Window(tree_layout.window);
+        app.height = 30;
+        assert!(!app.tree_mouse_in(
+            MouseEvent { row: 8, ..click },
+            tree_layout.body_input(tree_target)
+        ));
+        assert!(app.tree_mouse_in(
+            MouseEvent { row: 1, ..click },
+            tree_layout.body_input(tree_target)
+        ));
+    }
+
+    #[test]
+    fn document_hits_use_presented_bounds_after_new_geometry_is_requested() {
+        use super::window::{FrameLayout, MouseTarget, PanelRequest};
+        let source = "* Heading\n[[https://example.com][link]]\nbody\n".repeat(20);
+        let mut app = App::new(&source, Path::new("presented.org"), 54, 6);
+        let layout = FrameLayout::single(
+            super::ScreenSize {
+                width: 54,
+                height: 6,
+            },
+            PanelRequest {
+                active: false,
+                rows: 0,
+            },
+            1,
+        );
+        let target = MouseTarget::Window(layout.window);
+        let mut canvas = Canvas::new(54, 6);
+        app.draw_in(&mut canvas, layout).unwrap();
+        app.height = 30;
+        app.width = 100;
+        let click = |column, row| MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        let before = app.cursor;
+        for mouse in [click(2, 8), click(54, 2), click(2, layout.echo.y as u16)] {
+            app.mouse_in(mouse, layout, target);
+            assert_eq!(
+                app.cursor, before,
+                "unpresented rows/cells cannot move point"
+            );
+            assert!(app.link_at_in(mouse, layout.body_input(target)).is_none());
+        }
+        let first = layout.body_input(target).unwrap();
+        app.mouse_in(click(20, first.visible.y as u16), layout, target);
+        assert_eq!(
+            app.cursor, app.top,
+            "first body maps to original content origin"
+        );
+        let large = FrameLayout::single(
+            super::ScreenSize {
+                width: 100,
+                height: 30,
+            },
+            PanelRequest {
+                active: false,
+                rows: 0,
+            },
+            1,
+        );
+        app.height = 6;
+        app.width = 54;
+        app.top = 0;
+        app.cursor = 0;
+        app.mouse_in(click(20, 8), large, target);
+        assert_eq!(
+            app.cursor, 7,
+            "old presented body survives a smaller request"
+        );
+    }
 
     #[test]
     fn minimum_display_uses_stored_height_and_allocated_body_width() {
@@ -14168,6 +14396,12 @@ mod tests {
                 let mut nav = Navigation::new(app, None, false, path.to_owned());
                 let mut messages = MessageLog::default();
                 let mut overlay = Overlay::None;
+                let pointer_body =
+                    nav.app
+                        .frame_layout()
+                        .body_input(super::window::MouseTarget::Window(
+                            nav.app.frame_layout().window,
+                        ));
                 let job = if enter {
                     run_org_enter(&mut nav, &document, &mut messages, &mut overlay, screen)
                 } else {
@@ -14177,7 +14411,7 @@ mod tests {
                         LinkActivation {
                             link,
                             external: false,
-                            pointer: Some(mouse),
+                            pointer: Some((mouse, pointer_body)),
                         },
                         &mut messages,
                         &mut overlay,

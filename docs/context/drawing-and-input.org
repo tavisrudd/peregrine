@@ -23,6 +23,13 @@ item retention and ephemeral FileInfo/confirmation requests. Header labels,
 which-key command grouping, wrapping and painted button/header hit records
 remain local; no new snapshot or data owner is introduced.
 
+=FrameLayout::body_input= and =header_input= expose allocation-derived
+=InputRegion= values for last-presented mouse eligibility. Their clipped bounds
+and original content origin are distinct: a leading clip does not restart row
+mapping. Header/body/tree/preview/link adapters, inactive companion activation
+and wheel-burst eligibility consume those queries. Geometry commits still occur
+only after successful presentation; no new row/data/cache snapshot is created.
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
@@ -40,7 +47,7 @@ remain local; no new snapshot or data owner is introduced.
   relayout and recorded resize geometry. These are unchanged App methods.
   Frame policy belongs to =window::ResponsivePolicy=; the existing view
   wrappers supply typed requests and consume the resolved =FrameLayout=.
-  Remaining semantic chrome/full-panel decisions are tracked on C305.
+  Semantic chrome/full-panel decisions delegate to that same frame policy.
   Navigation, document outline and Preview retain their concrete adapters;
   shared helpers and trait implementations remain in =src/tui.rs=.
 - =src/tui/document_view/adoption.rs=: unchanged staged App adoption, rebasing,
@@ -81,7 +88,9 @@ remain local; no new snapshot or data owner is introduced.
   and exact-row purposes separately. Test-only legacy exact-row constructors
   delegate to this owner. Formatting/clipping stays local. The private presentation child resolves
   scalar minimum-display and chrome detail requests without new frame state;
-  full-frame panel adapters remain pending consolidation.
+  measured fitting and full-frame adapters delegate to its private fitting
+  child. =window/input_region.rs= exposes clipped eligibility and original
+  mapping origin from the same presented allocation.
 - [[file-rev:829d995:src/tui/window.rs][window.rs]]: =FrameId=, =WindowId=, =WindowRects= and the
   responsive =FrameLayout=. =Frame= retains its selected =WindowId= and
   =FocusTarget= separately from geometry and buffer navigation. Input dispatch

@@ -31,7 +31,9 @@ Native panel geometry and the modeline filename-click correction are integrated
 and deployed. The correction is on primary =main= in =777d94d=; exact-revision
 installed validation passes. Resume the
 [[id:org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb][resolved policy task]] and its
-[[file-rev:777d94d:notes/C305/report--responsive-inventory.org][responsive inventory]] through three coherent remaining batches:
+[[file-rev:777d94d:notes/C305/report--responsive-inventory.org][responsive inventory]]. Presentation policy is integrated in =1cb2b0d= and fitting/full-frame
+requests in =9a5c0f9=. The presented-bounds batch is now in progress; its final
+comparison, terminal sweep and deployment remain pending. The coherent plan is:
 
 1. Presentation choices: document minimum display, palette annotations, file
    scope/icons, modeline details, mark location/context and right-side notices.
@@ -310,6 +312,29 @@ Pinned Rust 1.93.1 fmt, full workspace tests and all-target clippy with warnings
 denied pass; logs are =~/.cache/org-view/c305-batch2-test.log= and
 =~/.cache/org-view/c305-batch2-clippy.log=. No intermediate performance or
 terminal result is claimed; those gates follow the final coherent batch.
+
+Batch 3 supplies the existing last-presented =FrameLayout= to header/body,
+preview/tree, link activation and hover, inactive companion and wheel-burst
+eligibility consumers. Shared =InputRegion= retains original content origin
+separately from its surface-clipped eligibility. Runtime scope is =window.rs=
+and its =input_region.rs= child, =tui.rs=, =document_view/projection.rs=,
+=document_outline.rs= and =source_view.rs=; routed contexts/card/inventory/C299
+accompany the change. Ordinary wheel policies remain separate: document active
+search uses its historical upper row bound, source picker fallback is bounded,
+and ordinary source/document/tree/preview wheel remains unrestricted. Painted
+link/header data and position identity are not snapshotted by geometry: C255,
+C256, C306 and C307 retain those gates. C105 concrete xref remains exempt.
+Independent source, bypass and coordinate review admits this batch. Pinned
+Rust 1.93.1 fmt, full workspace tests and all-target clippy with warnings denied
+pass; logs are =~/.cache/org-view/c305-batch3-test-final.log= and
+=~/.cache/org-view/c305-batch3-clippy.log=. Initial test-only call-site compile
+failures and the corrected Option-pattern clippy failure are preserved in the
+corresponding =c305-batch3-*= logs. Actual regressions exercise stale geometry
+in both directions, shared clipped origin/allocation-free queries, header,
+preview and tree callers, offset source painted links and inactive companion
+content columns. The inventory's current consumer audit separates migrated
+policy/bounds from local text constraints and explicit xref/data/identity gates.
+Final affected-path performance and terminal evidence remain pending.
 
 All three tasks remain TODO. The final comparison and terminal sweep follow
 all remaining batches; C311, C322 and painted identity/generation limits remain

@@ -882,9 +882,20 @@ impl App {
 }
 
 impl App {
+    #[cfg(test)]
     pub(super) fn tree_mouse(&mut self, mouse: MouseEvent) -> bool {
-        let height = window::CompanionView::companion_height(self);
-        let body_start = HEADER_ROWS;
+        let layout = self.frame_layout().focused(true);
+        self.tree_mouse_in(
+            mouse,
+            layout.body_input(window::MouseTarget::Window(layout.window)),
+        )
+    }
+
+    pub(super) fn tree_mouse_in(
+        &mut self,
+        mouse: MouseEvent,
+        body: Option<window::InputRegion>,
+    ) -> bool {
         if let Some(direction) = wheel_direction(mouse.kind) {
             if let Some(tree) = self.tree_cache.as_mut() {
                 tree.last_click = None;
@@ -902,15 +913,18 @@ impl App {
         };
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left)
-                if (body_start..body_start + height).contains(&(mouse.row as usize)) =>
+                if body.is_some_and(|body| {
+                    body.contains(mouse.column as usize, mouse.row as usize)
+                }) =>
             {
                 let end = tree.range_end;
                 if tree.state.click(
                     mouse.row as usize,
                     TreeViewport {
-                        body_start,
-                        height,
-                        width: self.width,
+                        body_start: body.unwrap().origin.1,
+                        height: body.unwrap().visible.y + body.unwrap().visible.height
+                            - body.unwrap().origin.1,
+                        width: body.unwrap().visible.width,
                     },
                     end,
                     Instant::now(),
