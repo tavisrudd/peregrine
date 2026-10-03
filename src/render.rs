@@ -6404,7 +6404,7 @@ mod tests {
         assert!(!plain.contains("\x1b["));
     }
 
-    /// Decode the emitted drawer face selections per visible character, so
+    /// Decode renderer face selections per visible character, so
     /// assertions concern styled text rather than a particular SGR placement.
     fn drawer_style(face: faces::FaceId) -> faces::FaceStyle {
         faces::FaceStyle {
@@ -6414,27 +6414,52 @@ mod tests {
         }
     }
 
-    fn drawer_face_chars(row: &str) -> Vec<(char, Option<faces::FaceStyle>)> {
+    pub(super) fn drawer_face_chars(row: &str) -> Vec<(char, Option<faces::FaceStyle>)> {
         let mut rest = row;
-        let mut face = None;
+        let mut face = faces::FaceStyle::default();
         let mut chars = Vec::new();
         while !rest.is_empty() {
             if rest.starts_with("\x1b[") {
                 let end = rest.find('m').expect("complete SGR") + 1;
-                let sgr = &rest[..end];
-                face = if sgr == "\x1b[0m" {
-                    None
-                } else {
-                    Some(drawer_style(
-                        faces::FaceId::all()
-                            .find(|face| face.ansi == sgr)
-                            .expect("named drawer face"),
-                    ))
-                };
+                let mut values = rest[2..end - 1]
+                    .split(';')
+                    .map(|value| value.parse::<u16>().expect("numeric renderer SGR"));
+                while let Some(code) = values.next() {
+                    match code {
+                        0 => face = faces::FaceStyle::default(),
+                        1 => face.attrs |= ov_render::Face::BOLD,
+                        2 => face.attrs |= ov_render::Face::DIM,
+                        3 => face.attrs |= ov_render::Face::ITALIC,
+                        4 => face.attrs |= ov_render::Face::UNDERLINE,
+                        7 => face.attrs |= ov_render::Face::REVERSE,
+                        9 => face.attrs |= ov_render::Face::STRIKE,
+                        22 => face.attrs &= !(ov_render::Face::BOLD | ov_render::Face::DIM),
+                        23 => face.attrs &= !ov_render::Face::ITALIC,
+                        24 => face.attrs &= !ov_render::Face::UNDERLINE,
+                        27 => face.attrs &= !ov_render::Face::REVERSE,
+                        29 => face.attrs &= !ov_render::Face::STRIKE,
+                        39 => face.fg = None,
+                        49 => face.bg = None,
+                        38 | 48 => {
+                            assert_eq!(values.next(), Some(2), "renderer uses RGB faces");
+                            let rgb = [
+                                values.next().unwrap() as u8,
+                                values.next().unwrap() as u8,
+                                values.next().unwrap() as u8,
+                            ];
+                            if code == 38 {
+                                face.fg = Some(rgb);
+                            } else {
+                                face.bg = Some(rgb);
+                            }
+                        }
+                        _ => panic!("unknown renderer SGR {code}"),
+                    }
+                }
                 rest = &rest[end..];
             } else {
                 let ch = rest.chars().next().unwrap();
-                chars.push((ch, face));
+                chars.push((ch, (face != faces::FaceStyle::default()).then_some(face)));
                 rest = &rest[ch.len_utf8()..];
             }
         }
@@ -6444,7 +6469,7 @@ mod tests {
     #[test]
     fn empty_properties_keep_faces_and_neighbor_source_mappings() {
         for opener in [":PROPERTIES:", ":properties:"] {
-            let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker [2026-10-03 Sat].\n");
+            let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker <%%(diary-float t 4 2)>.\n");
             for width in [100, 54] {
                 let mut shown = render_view(&source, width, true, &Folds::new(), true);
                 shown.index_rows();
@@ -6514,7 +6539,7 @@ mod tests {
                     "Neighbor link"
                 );
                 let hidden = render_view(&source, width, true, &Folds::new(), false);
-                assert_eq!(hidden.fallback.unwrap().what, "inactive timestamp");
+                assert_eq!(hidden.fallback.unwrap().what, "timestamp");
                 assert!(
                     !hidden.text.contains("original-file")
                         && !hidden.text.contains("Neighbor link")

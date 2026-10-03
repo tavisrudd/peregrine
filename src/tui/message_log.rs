@@ -570,7 +570,7 @@ mod tests {
     #[test]
     fn a_fallback_is_reported_once_by_the_relayout_that_made_it() {
         let path = Path::new("a.org");
-        let mut app = super::super::App::new("* H\na <2026-09-30 Wed> b\n", path, 80, 20);
+        let mut app = super::super::App::new("* H\na <%%(diary-float t 4 2)> b\n", path, 80, 20);
         assert!(app.fallback_unreported, "the first layout fell back");
         assert_eq!(app.take_render_fallback(), Some(("timestamp", Some(2))));
         // Idle loop passes find the flag down and look at nothing.

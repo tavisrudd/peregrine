@@ -715,6 +715,151 @@ fn push_marker(
     }
 }
 
+/// A calendar timestamp's source extent, following orgize's date, optional
+/// day name/time and repeater/delay grammar without building an AST. Diary
+/// timestamps and malformed calendar candidates remain on the reference path.
+fn timestamp_end(source: &str, start: usize, limit: usize) -> Option<usize> {
+    fn digits(bytes: &[u8], at: usize, count: usize) -> bool {
+        bytes
+            .get(at..at + count)
+            .is_some_and(|part| part.iter().all(u8::is_ascii_digit))
+    }
+    fn time(bytes: &[u8], at: usize) -> bool {
+        digits(bytes, at, 2) && bytes.get(at + 2) == Some(&b':') && digits(bytes, at + 3, 2)
+    }
+    fn single(
+        source: &str,
+        start: usize,
+        close: u8,
+        allow_time_range: bool,
+    ) -> Option<(usize, bool)> {
+        let bytes = source.as_bytes();
+        let mut at = start + 1;
+        let mut time_range = false;
+        if !digits(bytes, at, 4)
+            || bytes.get(at + 4) != Some(&b'-')
+            || !digits(bytes, at + 5, 2)
+            || bytes.get(at + 7) != Some(&b'-')
+            || !digits(bytes, at + 8, 2)
+        {
+            return None;
+        }
+        at += 10;
+        let spaces = |at: usize| {
+            bytes[at..]
+                .iter()
+                .take_while(|byte| matches!(byte, b' ' | b'\t'))
+                .count()
+        };
+        let ws = spaces(at);
+        if ws > 0 {
+            let name = at + ws;
+            let length = source[name..]
+                .chars()
+                .take_while(|ch| {
+                    !ch.is_ascii_whitespace()
+                        && !ch.is_ascii_digit()
+                        && !matches!(ch, '+' | '-' | ']' | '>' | '.')
+                })
+                .map(char::len_utf8)
+                .sum::<usize>();
+            if length > 0 {
+                at = name + length;
+            }
+        }
+        let ws = spaces(at);
+        if ws > 0 && time(bytes, at + ws) {
+            at += ws + 5;
+            if bytes.get(at) == Some(&b'-') {
+                if !allow_time_range || !time(bytes, at + 1) {
+                    return None;
+                }
+                at += 6;
+                time_range = true;
+            }
+        }
+        loop {
+            let ws = spaces(at);
+            let marker = at + ws;
+            if ws == 0 || bytes.get(marker) == Some(&close) {
+                at = marker;
+                break;
+            }
+            let rest = &source[marker..];
+            let mark = if rest.starts_with("++") || rest.starts_with(".+") || rest.starts_with("--")
+            {
+                2
+            } else if rest.starts_with(['+', '-']) {
+                1
+            } else {
+                return None;
+            };
+            let value = marker + mark;
+            let count = bytes[value..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+            if count == 0
+                || !matches!(
+                    bytes.get(value + count),
+                    Some(b'h' | b'd' | b'w' | b'm' | b'y')
+                )
+            {
+                return None;
+            }
+            at = value + count + 1;
+        }
+        (bytes.get(at) == Some(&close)).then_some((at + 1, time_range))
+    }
+    let source = &source[..limit];
+    let open = *source.as_bytes().get(start)?;
+    let close = if open == b'<' { b'>' } else { b']' };
+    let (end, time_range) = single(source, start, close, true)?;
+    if !time_range && source[end..].starts_with("--") {
+        if source.as_bytes().get(end + 2) != Some(&open) {
+            return None;
+        }
+        single(source, end + 2, close, false).map(|(end, _)| end)
+    } else {
+        Some(end)
+    }
+}
+
+/// Only complete planning lines immediately after a heading are admitted.
+/// Orgize requires uppercase keywords, calendar timestamps and no trailing text.
+fn planning_line(line: &str) -> bool {
+    let mut at = 0;
+    let mut entries = 0;
+    loop {
+        at += line.as_bytes()[at..]
+            .iter()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+        if at == line.len() {
+            return entries > 0;
+        }
+        let Some(keyword) = ["SCHEDULED:", "DEADLINE:", "CLOSED:"]
+            .iter()
+            .find(|keyword| line[at..].starts_with(**keyword))
+        else {
+            return false;
+        };
+        at += keyword.len();
+        at += line.as_bytes()[at..]
+            .iter()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count();
+        if !matches!(line.as_bytes().get(at), Some(b'<' | b'[')) {
+            return false;
+        }
+        let Some(end) = timestamp_end(line, at, line.len()) else {
+            return false;
+        };
+        at = end;
+        entries += 1;
+    }
+}
+
 /// `inline_text`'s `render_range` with the open styles on a stack instead
 /// of a string per nesting level.
 fn render_range(
@@ -759,6 +904,18 @@ fn render_range(
         } else if kind == SyntaxKind::LINK {
             link_labels(out, ctx, nested, styles, drawn, start, text)?;
             if color {
+                push_all(out, styles);
+            }
+        } else if matches!(
+            kind,
+            SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
+        ) {
+            if color {
+                out.push_str(inline_style(kind));
+            }
+            out.push_str(text);
+            if color {
+                out.push_str("\x1b[0m");
                 push_all(out, styles);
             }
         } else if matches!(
@@ -1137,6 +1294,7 @@ impl Fused {
                 && (trimmed.starts_with("SCHEDULED:")
                     || trimmed.starts_with("DEADLINE:")
                     || trimmed.starts_with("CLOSED:"))
+                && !planning_line(line)
             {
                 return unsupported(offset, "planning line");
             }
@@ -1407,7 +1565,11 @@ impl Fused {
                         .take_while(|byte| byte.is_ascii_digit())
                         .count();
                     if digits == 4 && src.get(p + 5) == Some(&b'-') {
-                        return unsupported(p, "inactive timestamp");
+                        let Some(stop) = timestamp_end(ctx.source, p, end) else {
+                            return unsupported(p, "inactive timestamp");
+                        };
+                        self.spans.push((p, stop, SyntaxKind::TIMESTAMP_INACTIVE));
+                        return Ok(Some(stop));
                     }
                     // A statistics cookie (`[1/3]`, `[50%]`) shows as typed.
                     let mut at = p + 1 + digits;
@@ -1437,7 +1599,13 @@ impl Fused {
                 Ok(None)
             }
             b'<' if next == b'<' => Ok(self.target(src, p, end)),
-            b'<' if next == b'%' || next.is_ascii_digit() => unsupported(p, "timestamp"),
+            b'<' if next == b'%' || next.is_ascii_digit() => {
+                let Some(stop) = timestamp_end(ctx.source, p, end) else {
+                    return unsupported(p, "timestamp");
+                };
+                self.spans.push((p, stop, SyntaxKind::TIMESTAMP_ACTIVE));
+                Ok(Some(stop))
+            }
             b'@' if next == b'@' => unsupported(p, "export snippet"),
             b'{' if src[p..end].starts_with(b"{{{") => unsupported(p, "macro"),
             b'c' if verify_pre(head) && src[p..end].starts_with(b"call_") => {
@@ -3048,6 +3216,149 @@ mod tests {
     }
 
     #[test]
+    fn calendar_timestamps_keep_reference_styles_rows_and_hits() {
+        let dates = [
+            "<2026-10-03>",
+            "[2026-10-03 Sat]",
+            "<2026-10-03 土 09:15>",
+            "[2026-10-03 09:15-10:45 ++2w --3d]",
+            "<2026-10-03 Sat +1w .+2d -3h>",
+            "[2026-10-03]--[2026-10-04 Sun 12:30 +1m]",
+            "<2026-10-03 Sat 09:15>--<2026-10-04 12:30>",
+            "<2026-10-03\tSat\t09:15\t+1y\t>",
+            "[2026-10-03 09:15-10:45]--[2026-10-04]",
+        ];
+        for date in dates {
+            let table_date = date.replace('\t', " ");
+            let source = format!("* Date {date} and [[https://example.org/heading][heading]]\n\
+                A *bold {date} tail* before [[https://example.org/date][{date} label]] with wrapping words and né.\n\
+                ~{date} code~ and ={date} verbatim= plus /italic {date} tail/.\n\n\
+                - Item {date} then [[https://example.org/item][item link]]\n\n\
+                | Date | Link |\n|------+------|\n| {table_date} | [[https://example.org/table][wrapped table link]] |\n\n\
+                #+begin_src rust\n// {date} literal\n#+end_src\n");
+            for width in [100, 54, 30] {
+                for (color, plain) in [(true, false), (false, false), (false, true)] {
+                    let folds = Folds::new();
+                    let request = if plain {
+                        RenderInput {
+                            highlight_source_blocks: false,
+                            ..plain_input(&source, width, &folds)
+                        }
+                    } else {
+                        input(&source, width, color, &folds)
+                    };
+                    let mut expected = render_reference(&request);
+                    let mut renderer = Renderer::default();
+                    let mut actual = RenderOutput::default();
+                    renderer.render(&request, &mut actual);
+                    assert!(actual.fallback.is_none(), "{date}: {:?}", actual.fallback);
+                    assert_eq!(
+                        crate::tui::strip_ansi(&actual.text),
+                        crate::tui::strip_ansi(&expected.text),
+                        "{date} width {width} color {color} plain {plain}"
+                    );
+                    let styles = |text: &str| {
+                        text.lines()
+                            .map(crate::render::tests::drawer_face_chars)
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(
+                        styles(&actual.text),
+                        styles(&expected.text),
+                        "{date} width {width} color {color} plain {plain}"
+                    );
+                    assert_eq!(actual.source_first_lines, expected.source_first_lines);
+                    assert_eq!(actual.source_lines, expected.source_lines);
+                    assert_eq!(actual.drawn, expected.drawn);
+                    actual.index_rows();
+                    expected.index_rows();
+                    assert_eq!(actual.links(), expected.links());
+                    assert_eq!(actual.headings.len(), expected.headings.len());
+                    for (a, b) in actual.headings.iter().zip(&expected.headings) {
+                        assert_eq!(
+                            (a.row, a.offset, a.level, &a.title),
+                            (b.row, b.offset, b.level, &b.title)
+                        );
+                    }
+                    assert_eq!(actual.code_blocks.len(), expected.code_blocks.len());
+                    for (a, b) in actual.code_blocks.iter().zip(&expected.code_blocks) {
+                        assert_eq!(
+                            (a.start_row, a.end_row, a.start_byte, a.end_byte, a.indent),
+                            (b.start_row, b.end_row, b.start_byte, b.end_byte, b.indent)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn calendar_planning_lines_keep_reference_paragraph_and_drawer_boundaries() {
+        for planning in [
+            "SCHEDULED: <2026-10-03 Sat>",
+            "  DEADLINE: <2026-10-03 09:15 ++1w> CLOSED: [2026-10-03 10:45]",
+            "CLOSED:[2026-10-03]SCHEDULED:<2026-10-04>\t",
+        ] {
+            let source = format!("* Task\n{planning}\n:PROPERTIES:\n:ID: task\n:END:\nFirst paragraph with [[https://example.org][a link]]\ncontinued here.\n\n** Next\n{planning}\nTail\n");
+            for width in [100, 54, 30] {
+                for color in [false, true] {
+                    assert_parity(&source, width, color, &Folds::new());
+                }
+                let folds = Folds::new();
+                let request = plain_input(&source, width, &folds);
+                let mut fused = Fused::default();
+                fused.render(&request).expect("covered planning");
+                let expected = render_reference(&request);
+                assert_eq!(fused.text, expected.text);
+                assert_eq!(fused.first_lines, expected.source_first_lines);
+                assert_eq!(fused.last_lines, expected.source_lines);
+                assert_eq!(fused.drawn, expected.drawn);
+            }
+        }
+    }
+
+    #[test]
+    fn calendar_timestamp_rerenders_allocate_nothing() {
+        let source = "* Date <2026-10-03 Sat>\nSCHEDULED: <2026-10-04 +1w>\nA [2026-10-03 09:15-10:45 +1w --2d] and \
+            [[https://example.org][<2026-10-04> date]] wrapped words.\n"
+            .repeat(40);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut out = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut out);
+            assert!(out.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn unproved_calendar_and_diary_forms_keep_fallback() {
+        for date in [
+            "[2026-10-03 ??? +x]",
+            "<2026-10-03 9:15>",
+            "[2026-10-03]--[broken]",
+            "<%%(diary-float t 4 2)>",
+            "CLOCK:[2026-10-03] =>123:456",
+        ] {
+            let source = format!("* Date\n{date}\n");
+            let folds = Folds::new();
+            let request = input(&source, 54, true, &folds);
+            let mut renderer = Renderer::default();
+            let mut actual = RenderOutput::default();
+            renderer.render(&request, &mut actual);
+            assert!(actual.fallback.is_some(), "{date}");
+            assert_eq!(actual.text, render_reference(&request).text);
+        }
+    }
+
+    #[test]
     fn fused_render_matches_the_reference_on_the_covered_subset() {
         let synthetic = covered(40);
         let documents = [
@@ -3231,8 +3542,8 @@ mod tests {
     fn org_outside_the_subset_stops_the_render() {
         for source in [
             "| a | b\n",
-            "text <2026-09-30 Wed> more\n",
-            "a [2026-09-30 Wed] note\n",
+            "text <%%(diary-float t 4 2)> more\n",
+            "a [2026-09-30 invalid +x] note\n",
             "costs $x$ here\n",
             "an \\alpha entity\n",
             "#+begin_center\nx\n#+end_center\n",
@@ -3439,7 +3750,7 @@ mod tests {
         }]);
         let cases = [
             (
-                input("a <2026-09-30 Wed> b\n", 60, true, &none),
+                input("a <%%(diary-float t 4 2)> b\n", 60, true, &none),
                 "timestamp",
             ),
             (

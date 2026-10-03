@@ -87,13 +87,66 @@ heading rows, drawn link/anchor hits and block spans against the reference at 10
 columns, colored and plain. Record retained control/candidate performance, warm allocation evidence
 and desktop/phone terminal checks for changed projection behavior.
 
-* TODO Complete Org syntax and visibility coverage
+* STARTED Complete Org syntax and visibility coverage
 :PROPERTIES:
 :ID:       org:01a0f352-fc29-747b-a6c8-42e30dc91911
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 01:07] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Add one supported construct or setting at a time to the fused Org renderer, with reference parity
-and source mapping regressions. Retain the planned LaTeX fragment cache as shared facts owned by
+Extend coherent syntax or visibility families in the fused Org renderer, with
+reference parity and source mapping regressions. Retain the planned LaTeX fragment cache as shared facts owned by
 the source revision, coordinating with [[file:../C219/index.org][C219]]. Keep fallback until every
 required case is supported and measured.
+
+The calendar batch covers active and inactive timestamps, Unicode day names,
+optional times, time and date ranges, repeaters and delays, complete planning
+lines. It preserves source text and uses the shared
+inline date face. The scanner grammar follows the pinned orgize timestamp,
+and planning parsers. Malformed candidates and diary forms retain fallback.
+Reference parity exercises headings, wrapped paragraphs, emphasis, code/verbatim,
+links, lists, tables and literal blocks at 100, 54 and 30 columns, colored,
+uncolored and plain. Warm rerenders include planning and check zero
+allocations. The C317 shown-property regression now forces reference fallback
+with a diary timestamp instead of a supported inactive calendar timestamp.
+
+Remaining coverage includes diary timestamps, entities, LaTeX and scripts,
+clock elements, results, center blocks, footnotes, item/block/drawer folds and shown drawers,
+and the remaining visibility/display settings. This batch does not satisfy the
+whole-card gate. The final retained affected-path comparison and desktop/phone
+terminal checks remain pending until the coherent source work is ready.
+
+Clock elements remain unproved: the reference first masks unclosed emphasis
+markers, which can prevent a raw clock duration from being classified as a Clock.
+The exact counterexample =CLOCK:[2026-10-03] =>123:456= remains a fallback
+regression. The attempted extension caught this with oracle parity and was
+removed; clocks retain fallback rather than hiding reference-visible text.
+
+The coordinator approved one test-only partition exception: the existing fallback
+log test in [[file-rev:1144774:src/tui/message_log.rs][message_log.rs]] now uses a
+diary timestamp instead of a supported calendar timestamp. Its log-once behavior
+and every production TUI path remain unchanged.
+
+Earlier checks using the shared Cargo target directory are provisional because
+another worktree exposed generated fixture identity contamination. Final checks
+use =~/.cache/org-view/target-c220= with Rust 1.93.1 and the shared host build
+lock. Logs remain under =~/.cache/org-view/c220-calendar/=; no intermediate
+comparison or terminal replay was run for this syntax batch.
+
+Calendar batch checks pass: formatting, isolated workspace tests, Clippy with
+warnings denied, card validation and diff whitespace. Final logs are
+=~/.cache/org-view/c220-calendar/workspace-final.log= and
+=~/.cache/org-view/c220-calendar/clippy-final.log=. Reference corpus parity and
+warm allocation regressions pass on the isolated generated fixture set. The
+coordinator independently admitted the calendar source, semantic assertions and
+scoped fallback fixture changes. The final affected calendar-path comparison and
+terminal checks remain pending for final admission, while other syntax families
+continue. Correctness targets are isolated; release retention will use the
+standard performance target and its clean rebuild sequence against the existing
+C317 control, without rebuilding that baseline.
