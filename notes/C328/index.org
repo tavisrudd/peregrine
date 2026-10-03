@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C328
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-l reload first, then visible file monitoring, transient echo notification and a persistent (stale) modeline marker.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 13:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 14:56]
+  Note: Reload 06edc08; visible-file monitoring and stale hints fcdd3844.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -43,13 +49,13 @@ when revisited.
 
 Read the current checkout's context; these links provide committed fallback:
 
-- [[file-rev:06edc08:docs/context/navigation-and-pickers.org][Buffer retention and navigation]].
-- [[file-rev:06edc08:docs/context/background-work.org][Worker lifecycle and publication]].
-- [[file-rev:06edc08:docs/context/source-view.org][Source buffer preparation]].
-- [[file-rev:06edc08:docs/context/drawing-and-input.org][Commands, echo area and modeline]].
-- [[file-rev:06edc08:performance.org][Performance rules]] and
-  [[file-rev:06edc08:docs/context/measurement.org][comparison recipe]].
-- [[file-rev:06edc08:docs/context/ui-testing.org][Terminal validation]].
+- [[file-rev:fcdd3844:docs/context/navigation-and-pickers.org][Buffer retention and navigation]].
+- [[file-rev:fcdd3844:docs/context/background-work.org][Worker lifecycle and publication]].
+- [[file-rev:fcdd3844:docs/context/source-view.org][Source buffer preparation]].
+- [[file-rev:fcdd3844:docs/context/drawing-and-input.org][Commands, echo area and modeline]].
+- [[file-rev:fcdd3844:performance.org][Performance rules]] and
+  [[file-rev:fcdd3844:docs/context/measurement.org][comparison recipe]].
+- [[file-rev:fcdd3844:docs/context/ui-testing.org][Terminal validation]].
 
 Coordinate with [[file:../C306/index.org][buffer and window ownership]] without inventing new owners.
 Related failure cases remain on their own cards:
@@ -143,7 +149,7 @@ remains unresolved. Reload does not repair that pre-existing finding.
   Effort: medium
 :END:
 
-One frame-owned monitor watches the actually displayed file resources, including
+Implemented in =fcdd3844=. One frame-owned monitor watches the actually displayed file resources, including
 picker previews whose origin buffer is retained elsewhere. Tree and contents
 share a file subscription. Replacing the displayed resource cancels its old
 watch; late subscription events cannot mark the new snapshot stale. Hidden

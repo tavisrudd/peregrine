@@ -217,6 +217,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-03 Sat 09:52] [[file:../C325/index.org][C325]] — c44b6ba readability trace and cleanup; workflow source list fixed in 10d9190.
 - [2026-10-03 Sat 10:17] [[file:../C326/index.org][C326]] — ba6a6cc useful reports and durable reproducer; no cache deletion.
 - [2026-10-03 Sat 12:46] [[file:../C327/index.org][C327]] — Delivered in c647f03: multiline labels render before wrapping; desktop and phone navigation verified.
+- [2026-10-03 Sat 14:56] [[file:../C328/index.org][C328]] — Reload 06edc08; visible-file monitoring and stale hints fcdd3844.
 * meta
 :PROPERTIES:
 :LANE:     org-view

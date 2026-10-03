@@ -21,7 +21,7 @@
 :END:
 
 Initial file opening and previews currently read bytes before
-[[file-rev:06edc08:src/resource.rs][ResourceData::from_file]] samples file metadata.
+[[file-rev:fcdd3844:src/resource.rs][ResourceData::from_file]] samples file metadata.
 A concurrent atomic replacement or write can therefore associate the displayed
 old bytes with the newer disk generation. The first stale check can miss the
 change until another write. This is a pre-existing loading race exposed by
@@ -30,11 +30,11 @@ validates bytes and metadata together on its worker.
 
 Read the current checkout's contexts; committed fallback:
 
-- [[file-rev:06edc08:docs/context/background-work.org][Loading and worker publication]].
-- [[file-rev:06edc08:docs/context/navigation-and-pickers.org][Buffer and preview ownership]].
-- [[file-rev:06edc08:docs/context/source-view.org][Source preparation]].
-- [[file-rev:06edc08:docs/context/render.org][Shared resource storage]].
-- [[file-rev:06edc08:docs/context/measurement.org][Comparison recipe]].
+- [[file-rev:fcdd3844:docs/context/background-work.org][Loading and worker publication]].
+- [[file-rev:fcdd3844:docs/context/navigation-and-pickers.org][Buffer and preview ownership]].
+- [[file-rev:fcdd3844:docs/context/source-view.org][Source preparation]].
+- [[file-rev:fcdd3844:docs/context/render.org][Shared resource storage]].
+- [[file-rev:fcdd3844:docs/context/measurement.org][Comparison recipe]].
 
 Coordinate with the loaded-resource ownership work on
 [[file:../C306/index.org][buffer ownership]]; do not redesign that model.
