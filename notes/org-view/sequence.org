@@ -274,7 +274,6 @@ Keep each fix within its card scope. User decisions and external reporting gates
 remain binding.
 
 - [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
-- [[file:../C317/index.org][C317]] — Empty Org property values retain the drawer property face.
 - [[file:../C52/index.org][C52]] — Mark menu alignment and preview edge cases.
 - [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.

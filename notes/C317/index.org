@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C317
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Uncarded legacy feature request: empty property names and values should retain the drawer property face
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0ff8b-0c3c-7a5d-b6fa-27db27ad4a8f
 :ADDED: [2026-10-02 Fri 19:14]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 00:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C317 — Keep empty Org properties on the property face
 #+date: 2026-10-02
@@ -51,6 +58,21 @@ requirements. Run required code/document/card checks before committing.
 :ID: org:01a0ff8b-0c39-70e8-a05a-0a8581431538
 :ADDED: [2026-10-02 Fri 19:14]
 :END:
+
+The second implementation stream uses branch =c317-property-face= in
+=~/.cache/org-view/worktrees/c317-property-face=, based on committed main
+=5e29d10=. Its first gate is a current-main reproduction and classification.
+The writer owns shared renderer property formatting and its existing tests,
+renderer context and this card. It must leave =src/tui/=, mode loading,
+identity/navigation transfers, common architecture documents and lane files
+to the [[file:../C306/index.org][ownership stream]] and coordinator. Ask the
+coordinator to adjudicate any needed shared-file change before editing it.
+
+Reuse the clean retained =0f49a1162688= release and test binaries as the
+runtime-identical control. Run focused correctness checks and one independent
+review; if rendering changes, use one final comparison of the affected renderer
+path and the required desktop/phone check. No repeated retain, broad benchmark
+sweep or unrelated CLI replay. Results belong under this task.
 
 Create a small drawer with empty, linked and dated properties. Classify current
 styles, preserve a meaningful regression if a defect exists, and correct shared
