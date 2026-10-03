@@ -32,6 +32,10 @@ These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
   link opens the working-tree copy and falls back to that revision if the file
   moves or goes away. To link a file or anchor added in the current change,
   commit first, then add the link pinned to that commit in a follow-up commit.
+- =c= packet expansion may read the pinned revision directly, unlike the
+  viewer's working-copy-first navigation. Read live rules, context and design
+  contracts from the current checkout; refresh their routing pins when those
+  contracts change. Keep dated evidence pinned and label it as historical.
 - Give a content heading its ID with =c stamp FILE= before linking it. Never
   link to =* meta= or =* COMMENT meta=, including through their IDs or line numbers.
 - =c set … done= links its archive-log line to the card's =index.org= with

@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C320
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Fresh-session audit found c packets read obsolete pinned workflow and design snapshots
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ffb9-fb1f-79aa-b2a1-10fd71119a23
+:ADDED: [2026-10-02 Fri 20:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-02 Fri 20:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C320 — Refresh live lane guidance links
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ffb9-fb1e-7fe0-bd15-507bdfc925f2
+:ADDED: [2026-10-02 Fri 20:06]
+:END:
+
+The lane entry links live rules and design contracts at old revisions. The
+viewer opens their working copies, but c's linked packets can read the pinned
+snapshot. A fresh agent can therefore receive obsolete instructions despite
+[[file:../C316/index.org][the planning cleanup]]. Independent inspection confirmed this difference.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ffb9-fb1e-7ed9-b6c0-333053548c76
+:ADDED: [2026-10-02 Fri 20:06]
+:END:
+
+Allowed paths: the lane index, Org-link and cards context documentation, and
+this card. Refresh live guide/design references and explain current-checkout
+versus historical packet context. Preserve independently owned documentation
+edits. No CLI or viewer implementation change belongs here.
+
+Gate: live entry references name current committed contracts, historical evidence
+is clearly identified, accepted card states match installed c help, and native
+card validation passes.
+
+* DONE Live guidance links
+:PROPERTIES:
+:ID: org:01a0ffb9-fb1c-7a3c-bfb4-77a5db3754e2
+:ADDED: [2026-10-02 Fri 20:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-02 Fri 20:08] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Refresh the live routing references and document the two link consumers.
+Validate target revisions and c state names; keep dated review evidence pinned.
+Record the completed diff and validation here.
+
+The lane now names the latest committed AGENTS, performance, window-plan and
+ADR contracts, uses the live archive heading, and distinguishes dated review
+evidence. Org-link context explains c's pinned packet expansion and current
+checkout authority. Cards context names installed c's =todo= state rather than
+the rejected =next= argument. All referenced revisions contain their targets;
+installed =c set --help= and native card validation confirm the command/state
+claims. No runtime source changed; the current main formatting, diagnostic
+workspace and warnings-denied clippy receipts remain applicable.

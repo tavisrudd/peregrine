@@ -21,7 +21,7 @@ dated headings. Literal blocks do not create headings or properties.
 =c todo FILE ID STATE= changes a content heading by ID and records the observed
 caller provenance in its =LOGBOOK= drawer. The file's TODO declarations define
 its states; without a declaration they are =TODO= and =DONE=. A no-op state
-change leaves the file and log untouched. =c set C<ID> active|next|waiting|done=
+change leaves the file and log untouched. =c set C<ID> active|todo|waiting|done=
 changes the card metadata state and lane links. Never rewrite a TODO keyword
 or metadata state by hand. These edits operate on saved file contents; they
 do not run editor hooks. Completing a repeating Org task is rejected.
