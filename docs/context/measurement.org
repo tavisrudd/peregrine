@@ -100,7 +100,7 @@ and a recipe using committed scripts that rebuilds its inputs from Git. Do not
 preserve every intermediate validation run. Disposable working notes may go in
 the card's =scratch.org=; future readers must not need that file.
 
-=scripts/reproduce_stage_point.py= generates the Markdown fixture and replays
+[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The staged-point reproducer]] generates the Markdown fixture and replays
 the historical staged action sequence for the unresolved point comparison.
 Its genuine-fold option is a separate experiment; it does not silently replace
 the historical recipe. Capture differences are observations, not proof of a

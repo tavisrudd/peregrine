@@ -215,6 +215,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-03 Sat 01:02] [[file:../C317/index.org][C317]] — 8f7f4f1; empty properties keep drawer faces; tests, review and desktop/phone checks passed
 - [2026-10-03 Sat 08:51] [[file:../C324/index.org][C324]] — 494cfa8 restores contents wheel routing after narrow tree return.
 - [2026-10-03 Sat 09:52] [[file:../C325/index.org][C325]] — c44b6ba readability trace and cleanup; workflow source list fixed in 10d9190.
+- [2026-10-03 Sat 10:17] [[file:../C326/index.org][C326]] — ba6a6cc useful reports and durable reproducer; no cache deletion.
 * meta
 :PROPERTIES:
 :LANE:     org-view

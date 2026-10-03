@@ -59,7 +59,7 @@ absence of the timing-sensitive failure a fix.
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-The reproduction helper =scripts/reproduce_stage_point.py= generates the original
+[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates the original
 link-free Markdown fixture and compares burst versus sequential input through
 [[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default historical recipe freezes the pre-C313
 sequence from =72a549b=, including RET writes that do not fold this fixture.
@@ -75,6 +75,9 @@ to a new directory. The script does not build the application or overwrite an
 existing run.
 
 #+begin_src sh
+# Build the committed historical viewer; use its printed path as OV_REPLAY_BINARY.
+scripts/retain-bin.sh 72a549b
+# Set OV_REPLAY_OUTPUT to a new disposable directory before the replay.
 # Generate the original fixture without launching a viewer or requiring pyte.
 python3 scripts/reproduce_stage_point.py --generate unique.md
 # Run the historical burst and sequential recipes with the supplied executable.

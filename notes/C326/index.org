@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C326
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User requires Git-committed findings and useful Git-based reproduction only; cache paths and uninteresting intermediate benchmark catalogs must be removed.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 10:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 10:17]
+  Note: ba6a6cc useful reports and durable reproducer; no cache deletion.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -82,7 +88,8 @@ inputs. Required material is preserved in Git or in useful card context; old
 raw output, rejected drafts and redundant backups are not lasting evidence.
 
 Results: C147 contains the exact escaped-label case needed for its open defect.
-C311 has a committed-script reproduction for its original fixture and action
+[[file:../C311/index.org][The staged-point investigation]] has a
+[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][committed reproduction]] for its original fixture and action
 sequence, distinct from the genuine-fold experiment. One verification did not
 reproduce the intermittent difference; that bug remains open. Other inspected
 cache drafts, duplicate backups and one-off wrappers add no required context.
@@ -90,3 +97,7 @@ cache drafts, duplicate backups and one-off wrappers add no required context.
 Formatting, workspace tests and warning-free Clippy pass with Rust 1.93.1.
 Card/link and whitespace checks pass; existing heading anchors are preserved.
 Application source and existing commit messages are unchanged.
+
+Cleanup is committed in =ba6a6cc=. The workflow repository records the same
+writing standard in =286c03b= and =45dc6ad=, with the scanning rule synchronized
+in its final documentation update. Application work remains paused.
