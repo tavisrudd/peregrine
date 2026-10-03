@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C329
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User follow-up spike: keep viewable previous buffer versions and offer a diff or highlighting of changed content after reload.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10369-400d-7ae8-a928-8b63bf352fe7
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+#+title: C329 — Explore retained file versions and change views
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10369-400d-76cd-abf1-ee284278e016
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+The user would like previous file versions to remain viewable and a way to see
+what changed, either as a diff or highlighting. This is a follow-up design spike,
+not part of [[file:../C328/index.org][reload and stale-file notifications]]. Begin after that card establishes its
+reload and snapshot lifecycle.
+
+Use [[file:../C299/index.org][the architecture review]] and
+[[file:../C306/index.org][buffer/window ownership]] to keep versions tied to immutable resource snapshots.
+Read current [[file-rev:1967f63:docs/context/navigation-and-pickers.org][buffer retention context]] and
+[[file-rev:1967f63:docs/context/render.org][rendering context]]. Coordinate changed-position behavior with
+[[file:../C307/index.org][source positions and rebasing]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10369-400c-71ab-beae-cc9ec34abac5
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+Allowed paths: this card, a substantial review report if needed, and relevant
+design/context updates for an accepted proposal. No version-history or diff UI
+implementation in this spike.
+
+Gate: recommend a concrete version-retention and change-view design, explain
+its ownership, memory/lifecycle costs and tradeoffs, sketch the user interaction,
+and identify bounded implementation cards. Distinguish recommendations from
+user decisions and unresolved questions.
+
+* TODO Version retention and change views
+:PROPERTIES:
+:ID: org:01a10369-400b-73b1-80e3-a864d2743d7a
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+Compare bounded in-memory previous snapshots with any justified alternative.
+Define when a version is captured, how many or how much data is retained, what
+happens on buffer close/eviction, and how old versions remain independent of
+subsequent disk changes. Address repeated reloads, atomic saves and deleted files.
+
+Sketch commands to view a prior version, compare it with current content and
+return to ordinary viewing. Compare a dedicated diff buffer with change
+highlighting; distinguish source changes from rendering/reflow changes. Consider
+Org folds, source highlighting, window-local point and the relationship between
+file versions and multiple mode interpretations of one resource.
+
+Provide a small ownership/flow diagram and a recommendation with clear costs,
+limits and remaining decisions. Keep the implementation sequence compatible
+with shared mode capabilities and the existing frame/window/buffer model.

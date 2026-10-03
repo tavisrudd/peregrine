@@ -1,0 +1,128 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C328
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: C-l reload first, then visible file monitoring, transient echo notification and a persistent (stale) modeline marker.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10369-2b21-7164-9b57-073f452e6ed9
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+#+title: C328 — Reload visible file buffers and signal stale content
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10369-2b20-7c34-9c6b-3222f680f0a4
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+The user wants visible file-backed buffers to notice disk changes without
+silently replacing the displayed content. A changed file should produce a brief
+echo message saying to use =C-l= for the newest version. Its modeline should
+show =(stale)= immediately after the filename until a successful refresh.
+
+Implementation order is explicit: deliver =C-l= reload first, then add monitoring
+and notifications. Previous versions and change views belong to the separate
+[[file:../C329/index.org][follow-up spike]].
+
+Currently =C-l= recenters and repaints; it does not reread the file. Retained
+buffers are checked for disk changes when revisited. Reuse the existing resource,
+loading and publication paths rather than creating a separate reload system.
+
+Read the current checkout's context; these links provide committed fallback:
+
+- [[file-rev:1967f63:docs/context/navigation-and-pickers.org][Buffer retention and navigation]].
+- [[file-rev:1967f63:docs/context/background-work.org][Worker lifecycle and publication]].
+- [[file-rev:1967f63:docs/context/source-view.org][Source buffer preparation]].
+- [[file-rev:1967f63:docs/context/drawing-and-input.org][Commands, echo area and modeline]].
+- [[file-rev:1967f63:performance.org][Performance rules]] and
+  [[file-rev:1967f63:docs/context/measurement.org][comparison recipe]].
+- [[file-rev:1967f63:docs/context/ui-testing.org][Terminal validation]].
+
+Coordinate with [[file:../C306/index.org][buffer and window ownership]] without inventing new owners.
+Related failure cases remain on their own cards:
+
+- [[file:../C63/index.org][Cancelled reload loses fold state]].
+- [[file:../C318/index.org][Deleted-file buffer restoration]].
+- [[file:../C307/index.org][Source positions and rebasing]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10369-2b1f-71da-b8cd-eea7b7abc74e
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+Allowed paths: shared buffer/resource freshness and reload APIs, named commands
+and keymaps, existing async loading/publication, frame-visible buffer discovery,
+shared echo/modeline presentation, focused regressions and affected documentation.
+No per-mode reload or watcher implementation, new ownership model, or version
+history/diff implementation.
+
+Gate: =C-l= rereads the current file-backed buffer and publishes a coherent new
+view; visible file-backed buffers then detect changes, show the requested echo
+hint and retain =(stale)= after their filenames until successfully refreshed.
+Org, Markdown and source buffers use the same lifecycle. Stdin and generated
+buffers retain their applicable recenter/repaint behavior without disk reads.
+Required code, documentation, retained performance and desktop/phone terminal
+checks pass. Deliver and validate reload before implementing monitoring.
+
+* TODO Current-buffer reload
+:PROPERTIES:
+:ID: org:01a10369-2b1e-7e5c-9955-e433c626f05b
+:ADDED: [2026-10-03 Sat 13:16]
+:END:
+
+Bind =C-l= in an ordinary buffer to a named shared command that rereads its
+current file version before publishing the updated view. Retain screen repaint
+and existing recenter behavior where compatible; keep minibuffer and picker
+bindings local to those modes. Update command help and user documentation.
+
+Keep buffer identity, major mode and usable point, folds, narrowing, zoom and
+history as far as changed source permits. Define the fallback for positions or
+headings removed by the edit. A failed or cancelled reload retains the usable
+old snapshot and reports the failure; it must not clear stale state. Background
+results cannot overwrite a newer reload, buffer selection or file generation.
+Exercise edits, atomic file replacement, unchanged files and read/deletion errors.
+
+* TODO Visible-buffer monitoring
+:PROPERTIES:
+:ID: org:01a1036a-bf92-7286-a70f-a091d871eb02
+:ADDED: [2026-10-03 Sat 13:18]
+:END:
+
+Discover actual visible file-backed buffers from the frame/window model,
+including a displayed file preview where applicable. Deduplicate shared files;
+a tree and contents showing the same buffer do not need separate watches.
+Reconcile subscriptions when visibility changes and release them when buffers
+are hidden or closed. Hidden retained buffers keep their existing revisit check.
+
+Detect writes and atomic replacement without filesystem work on the UI thread
+or scans on every frame/key. Choose bounded background polling or notifications
+with an explicit lifetime and cancellation policy. Compare the displayed
+snapshot's file generation with the observed disk version. Detection marks the
+buffer stale; it does not automatically replace content. Handle deletion and
+read failures without discarding the displayed copy, coordinating with the
+related restoration card.
+
+* TODO Stale status and notification
+:PROPERTIES:
+:ID: org:01a1036a-bf91-7db0-8545-e84d49098dd0
+:ADDED: [2026-10-03 Sat 13:18]
+:END:
+
+After detecting changed content, briefly show an echo message such as
+“File changed on disk; press C-l for the newest version.” Use the existing echo
+behavior and avoid repeated messages on every poll or redraw. A later distinct
+change can notify again; status remains available after the echo message clears.
+
+Render =(stale)= immediately after the filename in each affected modeline,
+including at phone width. Freshness belongs to the buffer/resource snapshot,
+not a second window-local flag. Clear the indicator only after successfully
+installing the newest version; changes during an in-flight reload must leave or
+restore stale status. Test multiple visible buffers, visibility changes, rapid
+successive writes, failed reloads and notification interaction with minibuffers
+and menus. Record the chosen detection and notification policies here.
