@@ -605,7 +605,7 @@ fn element_start(line: &str) -> bool {
         b'#' => trimmed == "#" || trimmed.starts_with("# ") || trimmed.starts_with("#+"),
         b'|' => true,
         b'\\' => trimmed.starts_with("\\begin{"),
-        b'[' => trimmed.starts_with("[fn:"),
+        b'[' => footnote_definition(line),
         b':' => trimmed == ":" || trimmed.starts_with(": ") || drawer_begin(trimmed),
         b'C' => trimmed.starts_with("CLOCK:"),
         b'-' | b'+' | b'*' | b'0'..=b'9' => {
@@ -687,6 +687,7 @@ struct Ctx<'a> {
     centered: bool,
     folded: &'a Folds,
     folded_item: bool,
+    show_drawers: bool,
     layout: ParagraphLayout,
     rules: &'a Rules,
 }
@@ -762,6 +763,48 @@ fn raw_object_end(source: &str, start: usize, end: usize) -> Option<usize> {
         Some(start + 2 + name + 1 + close + 2)
     } else {
         None
+    }
+}
+
+fn footnote_definition(line: &str) -> bool {
+    footnote_extent(line, 0, line.len())
+        .is_some_and(|(stop, definition)| definition.is_none() && stop > 5)
+}
+
+/// A footnote label and optional balanced inline definition. Unproved multiline
+/// definitions stay on the reference path; bracket depth is bounded by extent.
+fn footnote_extent(
+    source: &str,
+    start: usize,
+    end: usize,
+) -> Option<(usize, Option<(usize, usize)>)> {
+    let text = source.get(start..end)?.strip_prefix("[fn:")?;
+    let label = text
+        .bytes()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        .count();
+    let at = start + 4 + label;
+    match source.as_bytes().get(at) {
+        Some(b']') => Some((at + 1, None)),
+        Some(b':') => {
+            let mut brackets = 1usize;
+            for (relative, byte) in source.as_bytes()[at + 1..end].iter().enumerate() {
+                match byte {
+                    b'[' => brackets += 1,
+                    b']' => {
+                        brackets -= 1;
+                        if brackets == 0 {
+                            let close = at + 1 + relative;
+                            return Some((close + 1, Some((at + 1, close))));
+                        }
+                    }
+                    b'\n' => return None,
+                    _ => {}
+                }
+            }
+            None
+        }
+        _ => None,
     }
 }
 
@@ -1274,7 +1317,7 @@ impl Fused {
     }
 
     /// Renders `input` as the reference renderer does, or refuses before
-    /// the first difference: Markdown, literal spans, drawers shown, unproved
+    /// the first difference: Markdown, literal spans, unproved
     /// folds, and coloured blocks that the render would
     /// highlight itself are outside the pass, as are the objects and
     /// elements [`Unsupported`] names.
@@ -1296,9 +1339,6 @@ impl Fused {
         if !literals.is_empty() {
             return outside("literal spans");
         }
-        if show_drawers {
-            return outside("drawers shown");
-        }
         for (at, fold) in folded.iter() {
             self.fold_offsets.push(at);
             let heading = source
@@ -1314,6 +1354,7 @@ impl Fused {
                 Fold::Block => {
                     block_name(line).is_some_and(|name| !name.eq_ignore_ascii_case("center"))
                 }
+                Fold::Drawer => drawer_begin(line),
                 _ => false,
             };
             if !(heading && !matches!(fold, Fold::Block | Fold::Drawer) || supported_element) {
@@ -1345,6 +1386,7 @@ impl Fused {
             centered: false,
             folded,
             folded_item: false,
+            show_drawers,
             layout,
             rules: &Rules::ORG,
         };
@@ -1387,7 +1429,7 @@ impl Fused {
                 let comment = title == "COMMENT" || title.starts_with("COMMENT ");
                 // The subtree's end is looked up only for a heading that
                 // hides it, so an open outline is not scanned ahead.
-                if (level == 1 && title == "meta") || comment {
+                if !show_drawers && ((level == 1 && title == "meta") || comment) {
                     // Hidden with its subtree, as drawers are hidden.
                     let end = subtree_end(source, next, level);
                     line_no += newlines(&source[next..end]);
@@ -1468,6 +1510,11 @@ impl Fused {
                     continue;
                 };
                 self.flush(fill_width);
+                if show_drawers {
+                    line_no = self.render_drawer(&ctx, offset, after, line_no, current_level)?;
+                    offset = after;
+                    continue;
+                }
                 let skip_to = skip_blank_lines(source, after);
                 line_no += newlines(&source[next..skip_to]);
                 offset = skip_to;
@@ -1477,7 +1524,7 @@ impl Fused {
                 return unsupported(offset, "clock line");
             }
             if let Some(key) = keyword_key(line) {
-                if key.eq_ignore_ascii_case("results") {
+                if show_drawers || key.eq_ignore_ascii_case("results") {
                     self.spans.clear();
                     self.gaps.clear();
                     self.masked.clear();
@@ -1524,6 +1571,13 @@ impl Fused {
                 }
             }
             if trimmed.starts_with("#+") {
+                if show_drawers {
+                    self.spans.clear();
+                    self.gaps.clear();
+                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    offset = next;
+                    continue;
+                }
                 if !line.starts_with("#+") {
                     return unsupported(offset, "indented #+ line");
                 }
@@ -1541,8 +1595,17 @@ impl Fused {
             if trimmed.starts_with("\\begin{") {
                 return unsupported(offset, "latex environment");
             }
-            if trimmed.starts_with("[fn:") {
-                return unsupported(offset, "footnote definition");
+            if footnote_definition(line) {
+                // orgize's column-zero FN_DEF keeps its remainder as raw
+                // TEXT, rather than recursively parsing paragraph objects.
+                self.spans.clear();
+                self.gaps.clear();
+                self.masked.clear();
+                self.reset_cursors();
+                self.scope_limit = end;
+                self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                offset = next;
+                continue;
             }
             // The line's objects: a paragraph line (or a list item's) takes
             // them from its paragraph, scanned once when the paragraph
@@ -1763,7 +1826,16 @@ impl Fused {
                     return Ok(None);
                 }
                 if src[p..end].starts_with(b"[fn:") {
-                    return unsupported(p, "footnote reference");
+                    let Some((stop, definition)) = footnote_extent(ctx.source, p, end) else {
+                        return unsupported(p, "footnote reference");
+                    };
+                    if let Some((from, to)) = definition {
+                        if depth >= MAX_NESTING {
+                            return unsupported(p, "footnote nested too deep");
+                        }
+                        self.objects(ctx, from, to, depth + 1)?;
+                    }
+                    return Ok(Some(stop));
                 }
                 Ok(None)
             }
@@ -2327,7 +2399,22 @@ impl Fused {
         let title_offset = head.len();
         self.styles.clear();
         self.styles.push(style);
-        let rendered = self.inline(ctx, &mut head, heading.title.0, heading.title.1);
+        let rendered = if heading.keyword == TodoKeyword::None
+            && source[heading.title.0..heading.title.1].starts_with("COMMENT ")
+        {
+            if color {
+                head.push_str(ORG_COMMENT_COLOR.ansi);
+            }
+            head.push_str("COMMENT");
+            if color {
+                head.push_str("\x1b[0m");
+                head.push_str(style);
+            }
+            head.push(' ');
+            self.inline(ctx, &mut head, heading.title.0 + 8, heading.title.1)
+        } else {
+            self.inline(ctx, &mut head, heading.title.0, heading.title.1)
+        };
         self.styles.clear();
         if let Err(error) = rendered {
             self.head = head;
@@ -2383,7 +2470,9 @@ impl Fused {
         let fill_width = ctx.fill_width;
         let trimmed = line.trim_start();
         let break_marker = explicit_paragraph_break(line, false);
-        let style = if starts_ascii_ci(trimmed, "#+results:") {
+        let style = if starts_ascii_ci(trimmed, "#+results:")
+            || ctx.show_drawers && trimmed.starts_with("#+")
+        {
             faces::ORG_META_LINE.ansi
         } else if trimmed.starts_with("# ") || line.trim() == "#" {
             ORG_COMMENT_COLOR.ansi
@@ -2395,7 +2484,9 @@ impl Fused {
         let mut text = std::mem::take(&mut self.line);
         text.clear();
         self.styles.clear();
-        let rendered = if starts_ascii_ci(trimmed, "#+results:") {
+        let rendered = if starts_ascii_ci(trimmed, "#+results:")
+            || ctx.show_drawers && trimmed.starts_with("#+")
+        {
             text.push_str(line);
             Ok(())
         } else {
@@ -2505,6 +2596,99 @@ impl Fused {
         }
         self.line = text;
         Ok(())
+    }
+
+    fn render_drawer(
+        &mut self,
+        ctx: &Ctx<'_>,
+        start: usize,
+        after: usize,
+        mut line_no: usize,
+        level: usize,
+    ) -> Result<usize> {
+        if self.fold_inside(start + 1, after) {
+            return unsupported(start, "fold inside drawer");
+        }
+        let (opener_end, _) = line_bounds(ctx.source, start);
+        let opener = ctx.source[start..opener_end].trim();
+        let drawer = super::DrawerRange {
+            start,
+            end: after,
+            properties: opener.eq_ignore_ascii_case(":PROPERTIES:"),
+            logbook: opener.eq_ignore_ascii_case(":LOGBOOK:"),
+        };
+        let mut at = start;
+        let folded = ctx.folded.get(start) == Some(Fold::Drawer);
+        while at < after {
+            let (end, next) = line_bounds(ctx.source, at);
+            let line = ctx.source[at..end].trim_end_matches('\r');
+            let mut text = std::mem::take(&mut self.line);
+            text.clear();
+            self.styles.clear();
+            let result = super::render_drawer_line_into(
+                line,
+                at,
+                drawer,
+                ctx.color,
+                &mut text,
+                |(value, offset), base, out| {
+                    super::render_drawer_value_into(
+                        (value, offset),
+                        base,
+                        out,
+                        |text, from, out| {
+                            let link_ctx = Ctx {
+                                layout: ctx.layout.with_decorations(super::Decorations::Terminal),
+                                ..*ctx
+                            };
+                            link_labels(
+                                out,
+                                &link_ctx,
+                                &[],
+                                &mut self.styles,
+                                &mut self.drawn,
+                                from,
+                                text,
+                            )
+                        },
+                    )
+                },
+            );
+            if let Err(error) = result {
+                self.line = text;
+                return Err(error);
+            }
+            if folded {
+                text.push_str(Fold::Drawer.mark());
+            }
+            let mut head = std::mem::take(&mut self.head);
+            head.clear();
+            head.extend(std::iter::repeat_n(' ', ctx.layout.body_indent(level)));
+            head.push_str(&text);
+            let count = push_formatted(
+                &mut self.text,
+                &mut self.rows,
+                &head,
+                ctx.fill_width,
+                false,
+                ctx.color,
+                "",
+                None,
+            );
+            self.push_rows(line_no, count);
+            self.head = head;
+            self.line = text;
+            self.blank_count = 0;
+            self.last_visible_was_table = false;
+            if folded {
+                return Ok(line_no + newlines(&ctx.source[next..after]));
+            }
+            at = next;
+            if at < after {
+                line_no += 1;
+            }
+        }
+        Ok(line_no)
     }
 
     /// Center blocks use the ordinary inline and table converters; only
@@ -3905,6 +4089,179 @@ mod tests {
         assert_eq!(allocations, 0);
     }
 
+    #[test]
+    fn footnote_objects_and_definitions_keep_reference_semantics() {
+        let source = "* H [fn:heading]\nText [fn:word_1] and [fn::inline *bold* x^{2} [2026-10-03] [[https://example.org][Link]]] [fn:outer:[fn:inner:漢字]].\nInline [fn::`typed`] and [fn:] empty label.\n[fn:word_1] Raw *bold* `typed` \\alpha [2026-10-03] [[https://example.org/definition][Definition]]\nContinuation *bold* and `code`.\n\n- Item [fn:a:definition *bold*]\n| [fn:a] | [fn::inline *bold*] |\n";
+        let folds = Folds::new();
+        for width in [100, 54, 30] {
+            for color in [true, false] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+    }
+
+    #[test]
+    fn footnote_boundaries_and_warm_rerenders() {
+        let folds = Folds::new();
+        for source in [
+            "[fn:empty]\n\n[fn:word_1] Raw *bold* `typed`.\n[fn:OTHER-2] second\n",
+            "  [fn:indented] raw *typed* and `typed`\n",
+            "Text [fn::] [fn:a:] [fn:1:漢字\t[nested]] and [fn::[fn:a:deep]].\n",
+            "*bold [fn:a:inside]* and ~[fn:a:literal]~ [[https://example.org][[fn:x:label]]].\n",
+        ] {
+            for width in [100, 54, 30] {
+                for color in [true, false] {
+                    assert_full_parity(input(source, width, color, &folds));
+                }
+                assert_full_parity(plain_input(source, width, &folds));
+            }
+        }
+        for source in [
+            "Text [fn:invalid?label]\n",
+            "Text [fn::unclosed\n",
+            "Text [fn::over\ntwo lines]\n",
+        ] {
+            let mut renderer = Renderer::default();
+            let mut output = RenderOutput::default();
+            renderer.render(&input(source, 54, true, &folds), &mut output);
+            assert!(output.fallback.is_some());
+        }
+        let source = "* H [fn:a]\nText [fn::inline *bold* x^{2} [[https://example.org][Link]]].\n[fn:a] raw *typed* `typed`\nContinuation *bold*.\n".repeat(40);
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none(), "{:?}", output.fallback);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn shown_drawers_and_metadata_keep_reference_semantics() {
+        let source = "#+title: *Typed metadata*\n* COMMENT meta\n:PROPERTIES:\n:EMPTY:\n:ID: value [[https://example.org][Link]] [2026-10-03] tail\n:END:\nSecret *bold*.\n* meta\n#+caption: `typed` [[https://example.org][Typed link]]\nBody.\n* H\n:properties:\n:EMPTY:\n:VALUE: 漢字 and <2026-10-03> tail\n:END:\n:LOGBOOK:\nCLOCK: [2026-10-03]--[2026-10-04] => 1:00\n- State \"DONE\" from \"TODO\" [2026-10-03]\n:END:\n:NOTES:\nGeneric *typed* `typed` [[https://example.org/notes][Notes]]\n:END:\nBody after drawers.\n";
+        for folded in [false, true] {
+            let mut folds = Folds::new();
+            if folded {
+                for opener in [":PROPERTIES:", ":properties:", ":LOGBOOK:", ":NOTES:"] {
+                    folds.set(source.find(opener).unwrap(), Some(Fold::Drawer));
+                }
+            }
+            for width in [100, 54, 30] {
+                for color in [true, false] {
+                    let mut request = input(source, width, color, &folds);
+                    request.show_drawers = true;
+                    assert_full_parity(request);
+                }
+                let mut request = plain_input(source, width, &folds);
+                request.show_drawers = true;
+                assert_full_parity(request);
+            }
+        }
+    }
+
+    #[test]
+    fn visibility_and_heading_settings_keep_reference_semantics() {
+        let source = "#+TODO: OPEN(o) HOLD(h) | CLOSED(c)\n#+title: *typed*\n* OPEN [#A] 漢字 *bold* [fn:heading] :tag:\n:NOTES:\nCLOCK: [2026-10-03] literal\n[2026-10-03 nonsense] [[https://example.org][Link]] tail\n:END:\n** HOLD Child\nBody.\n* CLOSED Done\n* COMMENT Hidden *bold*\nSecret.\n* meta\nBookkeeping.\n";
+        let folds = Folds::new();
+        for shown in [false, true] {
+            for numbers in [false, true] {
+                for markers in [
+                    super::super::KeywordMarkers::Off,
+                    super::super::KeywordMarkers::Complement,
+                    super::super::KeywordMarkers::Replace,
+                ] {
+                    for width in [100, 54, 30] {
+                        for color in [true, false] {
+                            let mut request = input(source, width, color, &folds);
+                            request.show_drawers = shown;
+                            request.layout.headings.level_numbers = numbers;
+                            request.layout.headings.keyword_markers = markers;
+                            assert_full_parity(request);
+                            request.layout = request
+                                .layout
+                                .with_decorations(super::super::Decorations::Plain);
+                            assert_full_parity(request);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shown_drawer_rerenders_allocate_nothing() {
+        let source = "* H\n:PROPERTIES:\n:EMPTY:\n:LINK: [[https://example.org][Link]] [2026-10-03] tail\n:END:\n:LOGBOOK:\nCLOCK: [2026-10-03] => 1:00\n:END:\n:NOTES:\nGeneric 漢字 *typed*\n:END:\nBody.\n".repeat(40);
+        let mut folds = Folds::new();
+        for (at, _) in source.match_indices(":LOGBOOK:") {
+            folds.set(at, Some(Fold::Drawer));
+        }
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            let mut request = input(&source, width, true, &folds);
+            request.show_drawers = true;
+            renderer.render(&request, &mut output);
+            assert!(output.fallback.is_none(), "{:?}", output.fallback);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                let mut request = input(&source, width, true, &folds);
+                request.show_drawers = true;
+                renderer.render(&request, &mut output);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn drawer_boundaries_keep_reference_layout_and_faces() {
+        let folds = Folds::new();
+        for source in [
+            "* H\n  :properties:\n  :EMPTY:\n\t:KEY: [[https://example.org][漢字 link]] <2026-10-03> tail\n  :end:\nText *bold* after.\n",
+            ":NOTES:\n*raw* `raw` x^{2} \\alpha\nCLOCK: [2026-10-03] => 1:00\n:END:\n\n#+caption: *typed*\n  #+not-a-keyword: `typed`\n* H\n",
+            "* H\n:PROPERTIES:\n:EMPTY:\nInvalid raw key and [2026-10-03]\n:END:\n",
+            "* H\n:NOTES:\nUnclosed *bold*\n* Next\n:END:\n",
+        ] {
+            for width in [100, 54, 30, 12] {
+                for color in [true, false] {
+                    let mut request = input(source, width, color, &folds);
+                    request.show_drawers = true;
+                    assert_full_parity(request);
+                }
+                let mut request = plain_input(source, width, &folds);
+                request.show_drawers = true;
+                assert_full_parity(request);
+            }
+        }
+    }
+
+    #[test]
+    fn nested_drawer_fold_context_keeps_reference_fallback() {
+        let source = "* H\n:NOTES:\n- typed item\n  hidden nested body\n:END:\nBody.\n";
+        let mut folds = Folds::new();
+        folds.set(source.find("- typed").unwrap(), Some(Fold::Subtree));
+        let mut request = input(source, 54, true, &folds);
+        request.show_drawers = true;
+        let mut actual = RenderOutput::default();
+        Renderer::default().render(&request, &mut actual);
+        assert_eq!(
+            actual.fallback.map(|reason| reason.what),
+            Some("fold inside drawer")
+        );
+        let expected = render_reference(&request);
+        assert_eq!(
+            crate::tui::strip_ansi(&actual.text),
+            crate::tui::strip_ansi(&expected.text)
+        );
+        assert_eq!(actual.source_lines, expected.source_lines);
+    }
+
     fn assert_full_parity(request: RenderInput<'_>) {
         let mut expected = render_reference(&request);
         let mut renderer = Renderer::default();
@@ -4529,8 +4886,6 @@ mod tests {
     fn refused_text_falls_back_to_the_reference_and_says_why() {
         let source =
             "* H\n:PROPERTIES:\n:ID: x\n:END:\n- item\n  more\n#+begin_src sh\necho x\n#+end_src\n";
-        let mut drawer_fold = Folds::new();
-        drawer_fold.set(source.find(":PROPERTIES:").unwrap(), Some(Fold::Drawer));
         let none = Folds::new();
         let viewer = input(source, 60, true, &none);
         let print = RenderInput {
@@ -4547,18 +4902,7 @@ mod tests {
                 input("a <%%(diary-float t 4 2)> b\n", 60, true, &none),
                 "timestamp",
             ),
-            (
-                input(source, 60, true, &drawer_fold),
-                "item, block or drawer fold",
-            ),
             (print, "block highlighted in the render"),
-            (
-                RenderInput {
-                    show_drawers: true,
-                    ..viewer
-                },
-                "drawers shown",
-            ),
             (
                 RenderInput {
                     literals: literals.view(0..source.len()),
@@ -4573,10 +4917,7 @@ mod tests {
             assert_eq!(out.fallback.map(|refused| refused.what), Some(*what));
             // Only a refusal at a construct has an offset: the rest refuse
             // the whole render and are not news for `*log*`.
-            let whole = matches!(
-                *what,
-                "item, block or drawer fold" | "drawers shown" | "literal spans"
-            );
+            let whole = *what == "literal spans";
             assert_eq!(out.fallback.unwrap().offset.is_none(), whole, "{what}");
             let expected = render_reference(case);
             assert_eq!(out.text, expected.text, "{what}");

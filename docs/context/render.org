@@ -47,7 +47,7 @@ owners. This changes hit geometry, not projection or source-position identity.
   pass refuses the text (=Unsupported=, kept in =RenderOutput::fallback=), the reference renderer (orgize's parse, inline markup, drawers,
   paragraphs). =src/render/fused.rs=: the fused pass, one forward pass from Org source
   to rows with no parse tree, whose warm render allocates nothing; it refuses Markdown,
-  literal spans, drawers shown, drawer folds and nested fold contexts, highlighted blocks and
+  literal spans, unproved nested fold contexts, highlighted blocks and
   the Org objects it does not cover yet. =src/render/code.rs=: source blocks and
   =CodeHighlightCache=; =src/render/table.rs=: table layout and rows. Its shared
   =table_cells= iterator treats pipes inside projected literal spans as cell text
@@ -146,15 +146,15 @@ owners. This changes hit geometry, not projection or source-position identity.
   0.33 of the reference's instructions and 0.23 of its cycles per copy of
   the 3.46 MB synthetic Org file, 0.52 and 0.32 on the window plan
   (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
-  pass does not cover (Markdown, literal spans, drawers shown, unproved nested folds and
-  drawer folds, blocks highlighted as they render, which is coloured
-  =--print=, and diary timestamps, entities, LaTeX, unproved script boundaries, footnotes and
+  pass does not cover (Markdown, literal spans, unproved nested folds,
+  blocks highlighted as they render, which is coloured
+  =--print=, and diary timestamps, clocks, entities, LaTeX, unproved script boundaries and
   the other objects =Unsupported= names) goes to the reference renderer; the
   refusal is kept in =RenderOutput::fallback= and a document window's
   refusal at a construct (not of the whole render) is logged to =*log*=
   once per file and construct. A refusal costs the pass
-  up to where it stopped: a refusal of the whole render (Markdown, drawers
-  shown, a highlighted block) is found before any text is read, one met in
+  up to where it stopped: a refusal of the whole render (Markdown, literal
+  spans, a highlighted block) is found before any text is read, one met in
   the text repeats on every relayout until the revision cache keeps the
   decision ([[file-rev:033edd9:notes/C219/index.org][C219]]); the C1
   review report, refused a tenth of the way in, costs 1.006 of the
@@ -183,13 +183,24 @@ owners. This changes hit geometry, not projection or source-position identity.
   dollar math and ambiguous enclosing emphasis remain fallback. Source, style,
   hit and block parity and warm zero-allocation tests cover both forms without
   running code or changing resource ownership.
+  Named and inline footnote references retain their typed brackets, recursively
+  scanning bounded single-line definitions through existing objects. Column-zero
+  footnote definition lines remain raw TEXT; indented references stay paragraphs.
+  Shown drawers and drawer folds use the shared =render_drawer_line_into= field
+  decisions and =render_drawer_value_into= date/link ordering. Reference wrappers
+  and fused reusable outputs use the same faces and value offsets; empty property
+  keys, mixed-case names and generic/LOGBOOK drawers retain their distinctions.
+  Metadata and COMMENT/meta subtrees become visible when drawers are shown, and
+  heading level numbers/keyword marker choices reuse existing layout settings.
+  Full semantic/source/hit/block/fold parity and warm allocation tests cover these
+  paths. Multiline/malformed footnotes and nested drawer fold contexts stay fallback.
   Subtree item folds use the shared =org_scan::ListItemArena= scanner and
   render the first row with the existing fold marker, excluding hidden bodies
   from inline scans. Source, example, quote and other non-center block folds
   reuse the block header converter with the marker's width reserved; plain
   output keeps the typed opener and marker. Folded blocks emit no hidden code
-  span. Nested fold contexts inside open blocks/centers and drawer folds stay
-  fallback. Sorted reusable fold offsets bound each nested-element guard;
+  span. Nested fold contexts inside open blocks/centers stay fallback. Sorted
+  reusable fold offsets bound each nested-element guard;
   item scans visit visible folded subtrees without scanning hidden descendants
   again. Reference parity covers nested/empty items, surrounding source/hit maps,
   narrow/plain layouts and hidden unsupported syntax; warm folded rerenders

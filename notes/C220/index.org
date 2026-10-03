@@ -58,14 +58,14 @@ not complete this card.
 Current checked coverage includes calendar timestamps and planning, braced
 scripts through the shared converter, center text/tables, RESULTS metadata,
 indented fixed-width lines and exact hard breaks, item/non-center block folds,
-raw macros/export snippets and single-line inline Babel source/calls. Each
+raw macros/export snippets, single-line inline Babel source/calls, footnotes,
+shown/folded drawers and shown metadata/COMMENT/heading options. Each
 family has full semantic/source/hit/block parity and warm allocation regressions;
 completed family evidence remains below. Do not restart these families.
 
-Next work covers unproved footnote and visibility/fold families or another
-coherent remaining syntax group. Diary timestamps, clocks, entities, LaTeX,
-shown/drawer folds, nested fold contexts and remaining heading/metadata settings
-still require proof. Keep malformed, multiline and ambiguous boundaries on
+Next work covers unproved nested syntax/fold boundaries or the shared parsed
+facts dependency. Diary timestamps, clocks, entities, LaTeX and nested fold
+contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
 fallback until their reference semantics are established. The private orgize
 entity table must not be duplicated. The broad no-fallback corpus gate remains
 open; a final useful joint runtime endpoint with C306 is deferred, rather than
@@ -134,8 +134,9 @@ uncolored and plain. Warm rerenders include planning and check zero
 allocations. The C317 shown-property regression now forces reference fallback
 with a diary timestamp instead of a supported inactive calendar timestamp.
 
-Remaining coverage includes diary timestamps, entities, LaTeX, and unproved
-script boundaries,
+The calendar checkpoint's residual list is superseded by the current coverage
+summary at the front of this card. Its remaining coverage included diary
+timestamps, entities, LaTeX, and unproved script boundaries,
 clock elements, unproved center boundaries, footnotes, nested/drawer folds and shown drawers,
 and the remaining visibility/display settings. This batch does not satisfy the
 whole-card gate. The retained affected-path comparison and desktop/phone terminal checks below
@@ -303,7 +304,9 @@ Visible folded items scan their extent once, render the first line and existing
 marker, and bypass hidden inline content. Block folds reuse the header converter,
 reserve marker width and suppress hidden code-span metadata. Plain output keeps
 the typed opener and marker. Sorted scratch fold offsets bound nested-context
-guards. Nested folds inside open blocks/centers and drawer folds remain fallback.
+guards. At this item/block-fold checkpoint, nested folds inside open
+blocks/centers and drawer folds remained fallback; current coverage is at
+the front of this card.
 
 Full reference parity covers nested/empty items, nearby folds, Unicode and links,
 hidden unsupported syntax and source/hit/block maps at 100, 54, 30 and selected
@@ -378,3 +381,49 @@ and warnings-denied Clippy checks pass; logs are
 =inline-babel-clippy.log= in that parent. Formatting, card and diff checks pass.
 The front coverage summary and renderer module map reflect the supported fold
 and syntax families; historical endpoint receipts remain unchanged.
+
+
+The footnote/visibility bundle follows pinned orgize =syntax/fn_ref.rs= and
+=syntax/fn_def.rs=. Named references and bounded balanced inline definitions
+reuse existing object scanning without adding a face for brackets or labels.
+Definition lines start in column zero and keep raw TEXT; the indented-line
+oracle caught and corrected a provisional overbroad classification. Nested,
+empty and malformed labels, links, Unicode/tabs, emphasis and literal scopes
+have full reference parity; multiline definitions retain fallback.
+
+Shown and folded drawers share the existing field/face decisions through
+=render_drawer_line_into= and the existing date/link ordering through
+=render_drawer_value_into=. The reference wrappers retain their converters;
+the fused path supplies reusable output and its existing link converter.
+Mixed-case PROPERTIES, empty keys, generic NOTES and LOGBOOK drawers, links,
+date/value tails, indentation, narrow wrapping and source/fold/hit metadata
+match reference behavior. Metadata keywords and COMMENT/meta subtrees are
+shown with the same faces when drawers are shown. Heading level numbers and
+all keyword-marker choices are checked with custom TODO states. Whole
+semantic/source/hit/block parity covers 100, 54 and 30 columns colored,
+uncolored and plain, plus 12-column drawer boundaries. Warm footnote and
+shown/folded drawer rerenders allocate nothing. Previously deliberate refusal
+fixtures now omit these proved constructs while keeping real unsupported cases.
+
+Entities and LaTeX remain an explicit shared-facts dependency on
+[[file:../C219/index.org][source-revision preprocessing]], after
+[[file:../C218/index.org][renderer-owned outline data]]. The reference resolves
+=Entity::utf8()= from orgize's private table into glyphs and translates fragments;
+the fused layout needs immutable resolved glyph/fragment facts through the same
+resource boundary. It must not duplicate the table, parse entities on every
+layout, or invent a separate cache owner. Diary/clock masking and unproved
+nested fold contexts remain independent residual semantics. No intermediate
+benchmark/UI cycle was run for this bundle; the broad gate remains open.
+
+
+The coordinator independently admitted the footnote grammar, shared drawer
+field/date/link conversions, source accounting, fold marks and COMMENT heading
+style. A final consistency review added the sorted nested-drawer fold guard
+and its reference-fallback regression; that concern justified a renewed full
+check. Final isolated workspace and warnings-denied Clippy checks pass;
+the validation logs are =~/.cache/org-view/c220-calendar/residual-bundle-final-workspace.log=
+and =residual-bundle-final-clippy.log= in that parent. Warm allocation and
+semantic oracle checks pass. The =ea0327d= merge only changes C296/C218/C219
+prose; Rust inputs are unchanged, and the workspace corpus snapshot preceded
+those prose changes. Formatting, card and diff checks pass on the merged tree.
+No runtime measurement was run; final joint admission remains deferred.

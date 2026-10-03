@@ -2612,8 +2612,7 @@ const PROPERTY_VALUE_COLOR: FaceId = faces::ORG_PROPERTY_VALUE;
 const LOGBOOK_ENTRY_COLOR: FaceId = faces::ORG_LOGBOOK;
 const ORG_DATE_COLOR: FaceId = faces::ORG_DATE;
 
-fn color_dates(text: &str, base: &str) -> String {
-    let mut result = String::new();
+fn color_dates_into(text: &str, base: &str, result: &mut String) {
     let mut cursor = 0;
     for (start, ch) in text.char_indices() {
         let close = match ch {
@@ -2648,36 +2647,58 @@ fn color_dates(text: &str, base: &str) -> String {
     if !base.is_empty() {
         result.push_str("\x1b[0m");
     }
-    result
 }
 
 /// A drawer line's value `text`, which starts at `offset` in the source.
 fn render_drawer_value(
-    (text, offset): (&str, usize),
+    value: (&str, usize),
     base: &str,
     labels: &StableHashMap<String, String>,
     drawn: &mut Vec<Drawn>,
 ) -> String {
     let mut rendered = String::new();
+    let result: Result<(), std::convert::Infallible> =
+        render_drawer_value_into(value, base, &mut rendered, |text, offset, out| {
+            out.push_str(&link_labels(
+                text,
+                offset,
+                Markup::new(&[], &[], &[]),
+                true,
+                labels,
+                drawn,
+            ));
+            Ok(())
+        });
+    match result {
+        Ok(()) => rendered,
+        Err(never) => match never {},
+    }
+}
+
+/// One drawer value's shared date/link ordering; each renderer supplies its
+/// existing link converter rather than copying field or date behavior.
+fn render_drawer_value_into<E>(
+    (text, offset): (&str, usize),
+    base: &str,
+    out: &mut String,
+    mut link: impl FnMut(&str, usize, &mut String) -> Result<(), E>,
+) -> Result<(), E> {
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
         let after = &rest[start + 2..];
         let Some(end) = org_link_close(after) else {
             break;
         };
-        rendered.push_str(&color_dates(&rest[..start], base));
-        rendered.push_str(&link_labels(
+        color_dates_into(&rest[..start], base, out);
+        link(
             &rest[start..start + end + 4],
             offset + (text.len() - rest.len()) + start,
-            Markup::new(&[], &[], &[]),
-            true,
-            labels,
-            drawn,
-        ));
+            out,
+        )?;
         rest = &after[end + 2..];
     }
-    rendered.push_str(&color_dates(rest, base));
-    rendered
+    color_dates_into(rest, base, out);
+    Ok(())
 }
 
 fn render_drawer_line(
@@ -2688,65 +2709,87 @@ fn render_drawer_line(
     labels: &StableHashMap<String, String>,
     drawn: &mut Vec<Drawn>,
 ) -> String {
-    if !color {
-        return line.to_owned();
+    let mut result = String::new();
+    let rendered: Result<(), std::convert::Infallible> = render_drawer_line_into(
+        line,
+        offset,
+        drawer,
+        color,
+        &mut result,
+        |value, base, out| {
+            out.push_str(&render_drawer_value(value, base, labels, drawn));
+            Ok(())
+        },
+    );
+    match rendered {
+        Ok(()) => result,
+        Err(never) => match never {},
     }
-    // Where a value, a slice of `line`, starts in the source.
-    let at = |value: &str| offset + (value.as_ptr() as usize - line.as_ptr() as usize);
+}
+
+/// The shared drawer field/face decisions, with value rendering supplied by
+/// the existing reference or fused converter and caller-owned output storage.
+fn render_drawer_line_into<E>(
+    line: &str,
+    offset: usize,
+    drawer: DrawerRange,
+    color: bool,
+    out: &mut String,
+    mut value: impl FnMut((&str, usize), &str, &mut String) -> Result<(), E>,
+) -> Result<(), E> {
+    if !color {
+        out.push_str(line);
+        return Ok(());
+    }
     let trimmed = line.trim_start();
-    let leading = &line[..line.len() - trimmed.len()];
+    let leading = line.len() - trimmed.len();
+    out.push_str(&line[..leading]);
     if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
-        return format!("{leading}{DRAWER_COLOR}{trimmed}\x1b[0m");
+        out.push_str(DRAWER_COLOR.ansi);
+        out.push_str(trimmed);
+        out.push_str("\x1b[0m");
+        return Ok(());
     }
     if drawer.properties {
         if let Some(after_first) = trimmed.strip_prefix(':') {
             if let Some(end) = after_first.find(':') {
                 let key_end = end + 2;
-                return format!(
-                    "{leading}{PROPERTY_KEY_COLOR}{}\x1b[0m{}",
-                    &trimmed[..key_end],
-                    render_drawer_value(
-                        (&trimmed[key_end..], at(&trimmed[key_end..])),
-                        PROPERTY_VALUE_COLOR.ansi,
-                        labels,
-                        drawn,
-                    )
+                out.push_str(PROPERTY_KEY_COLOR.ansi);
+                out.push_str(&trimmed[..key_end]);
+                out.push_str("\x1b[0m");
+                return value(
+                    (&trimmed[key_end..], offset + leading + key_end),
+                    PROPERTY_VALUE_COLOR.ansi,
+                    out,
                 );
             }
         }
     }
-    if let Some(value) = trimmed.strip_prefix("CLOCK:") {
-        let base = if drawer.logbook {
-            LOGBOOK_ENTRY_COLOR
+    if let Some(rest) = trimmed.strip_prefix("CLOCK:") {
+        out.push_str(if drawer.logbook {
+            LOGBOOK_ENTRY_COLOR.ansi
         } else {
-            PROPERTY_KEY_COLOR
-        };
-        return format!(
-            "{leading}{base}CLOCK:\x1b[0m{}",
-            render_drawer_value(
-                (value, at(value)),
-                if drawer.logbook {
-                    LOGBOOK_ENTRY_COLOR.ansi
-                } else {
-                    ""
-                },
-                labels,
-                drawn,
-            )
-        );
-    }
-    format!(
-        "{leading}{}",
-        render_drawer_value(
-            (trimmed, at(trimmed)),
+            PROPERTY_KEY_COLOR.ansi
+        });
+        out.push_str("CLOCK:\x1b[0m");
+        return value(
+            (rest, offset + leading + 6),
             if drawer.logbook {
                 LOGBOOK_ENTRY_COLOR.ansi
             } else {
                 ""
             },
-            labels,
-            drawn,
-        )
+            out,
+        );
+    }
+    value(
+        (trimmed, offset + leading),
+        if drawer.logbook {
+            LOGBOOK_ENTRY_COLOR.ansi
+        } else {
+            ""
+        },
+        out,
     )
 }
 
