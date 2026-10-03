@@ -173,6 +173,16 @@ and measurement direction supersedes older per-increment benchmark guidance
 where it conflicts. Preserve adverse observations and original receipts; later
 results do not erase them.
 
+Judge throughput by completed behavior, clearer ownership and integrated card
+gates. Token availability supplies capacity for that work; spending it is not
+an acceptance criterion. Before a measurement run, name the question, affected
+path, control, candidate and stopping condition on the card. Once the evidence
+answers that question, return to implementation or integration. A new family of
+changes can reuse an existing control; it does not justify repeating unchanged
+fixtures, terminal sweeps or deployment probes. Investigate an adverse result
+with a concrete hypothesis, or retain it as an explicit unresolved limit on the
+owning card rather than running comparisons until a favorable sample appears.
+
 ** Documentation and card upkeep
 :PROPERTIES:
 :ID: org:01a0fea0-3d95-7e32-9afb-c0b51dcb6e57
