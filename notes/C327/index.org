@@ -89,4 +89,3 @@ Use one shared behavior and retain target hit metadata and source coordinates.
 Cover continuation text, label markup, neighboring links, literal code and
 plain serialization. A fallback-only workaround is insufficient because both
 paths currently share the limitation.
-
