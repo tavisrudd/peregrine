@@ -213,6 +213,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-02 Fri 20:08] [[file:../C320/index.org][C320]] — 0a6abee refreshes live routing and distinguishes pinned packet context
 - [2026-10-03 Sat 00:35] [[file:../C305/index.org][C305]] — Integrated 1cb2b0d, 9a5c0f9 and 0f49a11; reviewed comparison, terminal and installed smoke pass
 - [2026-10-03 Sat 01:02] [[file:../C317/index.org][C317]] — 8f7f4f1; empty properties keep drawer faces; tests, review and desktop/phone checks passed
+- [2026-10-03 Sat 08:51] [[file:../C324/index.org][C324]] — 494cfa8 restores contents wheel routing after narrow tree return.
 * meta
 :PROPERTIES:
 :LANE:     org-view

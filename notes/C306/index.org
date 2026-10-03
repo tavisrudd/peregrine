@@ -336,3 +336,21 @@ Stop after one complete receipt, retaining adverse results and parity failures.
 Installed packaging has no retained test executable, so this run does not claim
 source-scroll-harness coverage. Inputs and receipt are under
 =~/.cache/org-view/ab/installed-main-vs-pre6pm-20261003/=.
+
+The requested installed comparison completed October 3 at 08:35 PDT. Every
+print case matched; PMU coverage was 100 percent and instruction A/A nulls
+stayed near 1.000. Candidate per-copy instructions increased about 2.7–4.5
+percent on ordinary fixtures and 9.5–10.4 percent on the small ADR; synthetic
+source work increased about 3.1–3.2 percent while cycles improved about 2–3
+percent. These are package/toolchain comparisons, not isolated source effects.
+
+Picker runs completed at both sizes. Aggregate p95 arrival latency was
+19.41 → 19.72 ms at 100 columns and 19.02 → 21.34 ms at 54 columns. Paired
+phone p95 median ratio was 1.084 against null 1.071; ranges overlapped. Phone
+final-preview median was 53.01 → 55.39 ms. Retain the adverse instruction and
+phone-tail results; there is no blanket performance pass or claimed speedup.
+The immutable receipt SHA256 is
+=82e6706028e6bbf13b8d1181dbfd657606eaaf169dd17c0989d6f6b50f5c58bb=.
+=command.json= records exact binary hashes, compiler identities and frozen
+inputs; =comparison/summary.txt= and =comparison/receipt.json= preserve raw
+rounds under the directory above. No repeat was run.
