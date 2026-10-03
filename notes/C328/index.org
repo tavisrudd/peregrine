@@ -36,9 +36,10 @@ Implementation order is explicit: deliver and deploy =C-l= reload first, verify
 the installed viewer, then add monitoring and notifications. Previous versions and change views belong to the separate
 [[file:../C329/index.org][follow-up spike]].
 
-=C-l= now rereads file-backed buffers through the existing loading and
-publication transaction. Monitoring and stale notifications remain open below.
-Hidden retained buffers keep their disk-change check when revisited.
+=C-l= rereads file-backed buffers through the existing loading and publication
+transaction. Visible-file monitoring marks changed snapshots stale without
+replacing their content. Hidden retained buffers keep their disk-change check
+when revisited.
 
 Read the current checkout's context; these links provide committed fallback:
 
@@ -124,7 +125,7 @@ Markdown cases. Wide Markdown scrolling reproduces the same mixed-offset row
 votes on control and candidate; [[file:../C310/index.org][offset classification]]
 remains unresolved. Reload does not repair that pre-existing finding.
 
-* STARTED Visible-buffer monitoring
+* DONE Visible-buffer monitoring
 :PROPERTIES:
 :ID: org:01a1036a-bf92-7286-a70f-a091d871eb02
 :ADDED: [2026-10-03 Sat 13:18]
@@ -135,23 +136,40 @@ remains unresolved. Reload does not repair that pre-existing finding.
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 14:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
-Discover actual visible file-backed buffers from the frame/window model,
-including a displayed file preview where applicable. Deduplicate shared files;
-a tree and contents showing the same buffer do not need separate watches.
-Reconcile subscriptions when visibility changes and release them when buffers
-are hidden or closed. Hidden retained buffers keep their existing revisit check.
+One frame-owned monitor watches the actually displayed file resources, including
+picker previews whose origin buffer is retained elsewhere. Tree and contents
+share a file subscription. Replacing the displayed resource cancels its old
+watch; late subscription events cannot mark the new snapshot stale. Hidden
+retained buffers keep their existing revisit check.
 
-Detect writes and atomic replacement without filesystem work on the UI thread
-or scans on every frame/key. Choose bounded background polling or notifications
-with an explicit lifetime and cancellation policy. Compare the displayed
-snapshot's file generation with the observed disk version. Detection marks the
-buffer stale; it does not automatically replace content. Handle deletion and
-read failures without discarding the displayed copy, coordinating with the
-related restoration card.
+The worker checks metadata every 500 milliseconds and wakes the input wait only
+for a changed observation or finite-job completion. Jobs renew after 15 seconds
+with their last observed disk state, so unchanged polls and renewal do not
+repeat hints or redraw. A failed worker retries once, then reports stopped
+monitoring until the displayed resource changes; explicit reload remains usable.
+No filesystem work runs per input event or frame. The expected steady cost is
+two metadata checks per second per distinct visible file.
 
-* STARTED Stale status and notification
+File generation includes modification time, size and Unix device, inode and
+change time, detecting atomic replacement with preserved size and mtime.
+Freshness is shared by the loaded resource snapshot rather than a window flag.
+Deletion and unreadable files mark the retained copy stale. Explicit reload
+validates its full stamp before and after reading; an edit after that read is
+compared with the newly installed snapshot's baseline.
+
+Known boundary: initial open and preview loaders still read bytes before sampling
+metadata. A write in that gap can evade the initial stale check; explicit reload
+already validates its read. [[file:../C330/index.org][Coherent initial loading]] owns
+that pre-existing race. It remains an explicit limitation of this increment.
+
+* DONE Stale status and notification
 :PROPERTIES:
 :ID: org:01a1036a-bf91-7db0-8545-e84d49098dd0
 :ADDED: [2026-10-03 Sat 13:18]
@@ -162,17 +180,43 @@ related restoration card.
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 14:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
-After detecting changed content, briefly show an echo message such as
-“File changed on disk; press C-l for the newest version.” Use the existing echo
-behavior and avoid repeated messages on every poll or redraw. A later distinct
-change can notify again; status remains available after the echo message clears.
+A changed disk state produces a five-second echo hint and =(stale)= immediately
+after the filename. Repeated observations do not repeat the hint. Stale status
+persists after the hint ends, through deletion and failed reloads; a successfully
+installed current disk snapshot supplies a fresh baseline.
 
-Render =(stale)= immediately after the filename in each affected modeline,
-including at phone width. Freshness belongs to the buffer/resource snapshot,
-not a second window-local flag. Clear the indicator only after successfully
-installing the newest version; changes during an in-flight reload must leave or
-restore stale status. Test multiple visible buffers, visibility changes, rapid
-successive writes, failed reloads and notification interaction with minibuffers
-and menus. Record the chosen detection and notification policies here.
+Searches and pickers keep their prompt, query, selection and local =C-l= binding.
+Their concise hint tells the reader to close the menu before reloading. Local
+picker messages and errors retain precedence; otherwise the shared bottom echo
+area displays the hint. Phone width shows both =C-l= and the complete marker;
+tiny widths clip the suffix through the shared responsive policy. Filename
+clicks exclude the suffix, and warm modeline redraw and monitor polling allocate
+nothing.
+
+Desktop and phone terminal checks cover Org, Markdown and Rust, idle changes,
+atomic replacement, successful refresh, deletion and failed reloads. Displayed
+preview changes affect its marker independently of the origin, and cancellation
+restores the origin. Search input survives a notification. Workspace tests,
+Clippy, formatting and independent source review pass.
+
+The final Rust 1.93.1 release comparison against the reload increment preserves
+decorated output and source-scroll parity. Representative print instruction
+medians range from about 0.5 percent lower to 0.6 percent higher across cases,
+with path-layout variation; this is accepted as a wash, not a performance gain.
+Picker arrival timings and coalescing are comparable to the A/A variation at
+100×30 and 54×30. Cold source-worker preemption still causes frame misses in
+both arms; the candidate's desktop wheel case has an additional cold miss.
+These measurements do not claim physical display or SSH latency.
+
+The final affected Org scroll/stage frame replay has no finding at either width.
+The broader monitoring replay reproduces the same wide Markdown mixed-offset
+votes as its control; [[file:../C310/index.org][offset classification]] remains open.
+The preview echo gap found during terminal testing is resolved through the shared
+bottom echo fallback, while picker errors retain precedence.

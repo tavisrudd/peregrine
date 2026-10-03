@@ -1387,6 +1387,21 @@ impl Navigation {
         })
     }
 
+    /// The provider actually painted by the window, including picker previews.
+    /// A preview can differ from selected_id while its origin is retained.
+    pub(super) fn visible_file_resource(
+        &self,
+    ) -> Option<std::sync::Arc<crate::resource::ResourceData>> {
+        let resource = self.source_view.as_ref().map_or_else(
+            || self.app.buffer.document.resource().clone(),
+            |view| view.resource.clone(),
+        );
+        (resource.backing_path.is_some()
+            && resource.revision.is_none()
+            && !self.major_mode().is_special())
+        .then_some(resource)
+    }
+
     fn resource_snapshot(
         &self,
     ) -> Option<(

@@ -247,8 +247,9 @@ or source-position identity. App and SourceView state separation remains C306.
   the companion selection does not replace that header.
 - =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
-  their cache fields and implement the existing data trait; cache keys remain
-  unchanged. The event loop tests filename clicks with the last-presented
+  their cache fields and expose resource freshness through the data trait.
+  Cache keys include stale status; responsive fitting reserves =(stale)= after
+  the filename before the optional mode label. Filename hits exclude the suffix. The event loop tests filename clicks with the last-presented
   shared modeline width, matching both painters rather than the narrower beside
   contents allocation. Its current path/mode lookup is not a snapshot of the
   previously painted buffer identity (C255/C306). Unicode label fitting stays
@@ -426,8 +427,10 @@ or source-position identity. App and SourceView state separation remains C306.
   later terminal events. An empty slot receives the first meaningful non-resize
   event; the bounded drain keeps the latest ready size and ignores key releases.
   Both the replay guard and ready drain have a zero-allocation regression.
-- Waiting on input never wakes on a timer: a hangup or fatal signal wakes
-  the wait itself (details: card C228).
+- Input waits are interrupted by terminal input, signals and explicit worker
+  wake requests. The visible-file monitor wakes on changed observations and
+  finite-job renewal; it does not poll the filesystem or redraw on a UI timer.
+  Hangups and fatal signals wake the wait itself (details: card C228).
 - The general document presenter still uses =Vec<Vec<u8>>= row storage and
   constructs a frame before diffing it. Move it toward a packed row arena and
   explicit dirty ranges, with retained output parity and a measured gain.
@@ -450,7 +453,7 @@ or source-position identity. App and SourceView state separation remains C306.
     blocks, for unchanged frames and for half-page frames at 100×30 and
     54×30: rows are decoded into the warm canvas; the modeline
     (=ModelineCache= in =src/tui/modeline.rs=) is written again only when the path
-    label, major mode, width or theme changes; and the header
+    label, major mode, stale status, width or theme changes; and the header
     (=HeaderLine= in =src/tui/header_line.rs=) lays out a changed breadcrumb
     in storage it keeps, its labels fitted with =LabelFit= rather than
     shortened copies.

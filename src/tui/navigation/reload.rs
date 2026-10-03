@@ -136,18 +136,8 @@ fn read_resource(
 ) -> Result<Arc<crate::resource::ResourceData>, String> {
     use std::io::Read;
     fn same(left: &fs::Metadata, right: &fs::Metadata) -> bool {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            if left.dev() != right.dev()
-                || left.ino() != right.ino()
-                || left.ctime() != right.ctime()
-                || left.ctime_nsec() != right.ctime_nsec()
-            {
-                return false;
-            }
-        }
-        left.len() == right.len() && left.modified().ok() == right.modified().ok()
+        crate::resource::FileStamp::from_metadata(left)
+            == crate::resource::FileStamp::from_metadata(right)
     }
     permit.check()?;
     let mut file = fs::File::open(path).map_err(|error| error.to_string())?;
@@ -174,7 +164,7 @@ fn read_resource(
     Ok(crate::resource::ResourceData::from_file_snapshot(
         bytes,
         path,
-        after.modified().ok(),
+        crate::resource::FileStamp::from_metadata(&after),
     ))
 }
 

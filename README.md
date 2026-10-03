@@ -726,6 +726,13 @@ removed positions fall back to surviving content. A read error or cancellation k
 the old content available and reports the failure. A successful reload reports
 “File reloaded” in the echo area.
 
+Visible file-backed buffers, including file previews, are checked for disk
+changes in the background. A change briefly shows a C-l hint in the echo area
+and adds `(stale)` after the filename in the modeline. The displayed content
+stays unchanged until you reload it. The indicator remains after a failed reload
+or file deletion, and clears when the current disk version is successfully loaded. Search and
+picker prompts keep their input; close the menu before using C-l to reload.
+
 Stdin, generated buffers and pinned historical versions use `C-l` to recenter
 and repaint instead. Minibuffer and picker bindings keep their local meaning.
 `M-x recenter-top-bottom` remains available for recentering without a reload.

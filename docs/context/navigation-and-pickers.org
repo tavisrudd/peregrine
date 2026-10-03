@@ -137,6 +137,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   return validates its initiating identity/resource/mode before replacing the
   interpretation under the same BufferId, without a file switch or history edit.
   Non-file, stdin and historical resources use the existing recenter behavior.
+  =visible_file_resource= exposes the provider actually displayed, including
+  provisional picker previews whose buffer differs from =selected_id=. File
+  monitoring uses this snapshot rather than the selected buffer's stored resource.
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Burying retains the buffer's companion even while its tree is hidden;

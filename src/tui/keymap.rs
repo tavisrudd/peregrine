@@ -629,6 +629,15 @@ impl Keymap {
         modes
     }
 
+    /// Look up one exact key in a map without changing prefix/input state.
+    pub(super) fn command_in(&self, scope: Scope, key: KeyEvent) -> Option<Command> {
+        self.bindings
+            .get(&scope)?
+            .children
+            .get(&KeyChord::from(key))?
+            .command
+    }
+
     /// Every key sequence bound to `command` in `scope`, as `kbd` labels,
     /// in [`key_order`].
     #[cfg(test)]

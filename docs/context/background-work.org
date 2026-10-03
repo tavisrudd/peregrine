@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -45,8 +45,21 @@ syntax/checkpoints remain unique; they are not cloned to simulate another window
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 - =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
   =run_command=, which runs a child process under a deadline and a cancellation token.
+- =src/tui/file_monitor.rs=: frame-visible file subscriptions, deduplicated by
+  backing path, checked by a bounded worker every 500 milliseconds. Changed
+  observations wake the input wait and are admitted only to matching displayed
+  resource snapshots. Subscription replacement cancels old work; finite jobs
+  renew without repeating an unchanged observation. Hidden retained buffers
+  keep their existing revisit check. A failed monitor retries once, then reports
+  that monitoring is unavailable until the displayed resource changes. Explicit
+  reload remains usable.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
+
+Initial open and preview resource construction still samples metadata after
+reading bytes. A concurrent write in that gap can associate old content with a
+new stamp; [[file:../../notes/C330/index.org][coherent initial loading]] owns this
+limitation. Explicit reload validates its read and stamp together.
 
 Explicit reload uses the existing pending-visit job and publication path.
 The worker rereads file-backed content in its current mode and restores usable

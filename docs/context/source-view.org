@@ -32,7 +32,9 @@ protocol is described in
 :END:
 
 - =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
-  raw line starts, with explicit disk backing for reload eligibility. Clean source views and workers share this byte backing; unsafe
+  raw line starts, with explicit disk backing and a loaded file stamp for reload
+  and freshness checks. Stale status belongs to the shared resource snapshot.
+  Clean source views and workers share this byte backing; unsafe
   controls get a separate byte-preserving display representation.
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
   distinct from SourceView's window fields and worker demand.

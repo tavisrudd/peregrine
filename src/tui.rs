@@ -46,6 +46,7 @@ use document_view::App;
 pub(crate) mod faces;
 mod fatal_signal;
 mod file_info;
+mod file_monitor;
 mod file_picker;
 mod frame_timing;
 mod header_line;
@@ -3166,6 +3167,9 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
 }
 
 impl ModelineData for App {
+    fn modeline_stale(&self) -> bool {
+        self.buffer.document.resource().stale()
+    }
     fn modeline_path(&self) -> &str {
         &self.buffer.path_label
     }
@@ -5589,6 +5593,7 @@ fn run_core(
         start_path.clone(),
         initial_source_job.is_some(),
     );
+    let mut file_monitor = file_monitor::FileMonitor::default();
     let mut mouse_layout = nav.app.frame_layout();
     let mut input_frame = window::Frame::new(mouse_layout.frame, mouse_layout.window);
     let mut pending_initial_source = initial_source_job;
@@ -5663,6 +5668,37 @@ fn run_core(
         // restores the terminal; `run_interactive` then kills the children.
         if fatal_signal::received().is_some() {
             return Ok(());
+        }
+        let visible_resource = nav.visible_file_resource();
+        file_monitor.reconcile(visible_resource.as_slice());
+        let freshness = file_monitor.poll();
+        redraw |= freshness.redraw;
+        if freshness.stopped {
+            let notice = "File monitoring stopped; C-l can still reload the file.".to_owned();
+            messages.push_error(notice.clone());
+            echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+            redraw = true;
+        }
+        if freshness.notify {
+            let local_binding = overlay
+                .key_mode()
+                .or_else(|| window_minor_mode(&nav))
+                .and_then(|mode| {
+                    keymap.command_in(
+                        keymap::Scope::Minor(mode),
+                        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL),
+                    )
+                })
+                .is_some_and(|command| command != ViewCommand::ReloadBuffer);
+            let notice = if local_binding {
+                "File changed; close the menu, then C-l to reload."
+            } else {
+                "File changed on disk; press C-l for the newest version."
+            }
+            .to_owned();
+            messages.push(notice.clone());
+            echo_notice = Some((notice, Some(Instant::now() + Duration::from_secs(5))));
+            redraw = true;
         }
         if deferred_event.is_none() {
             let (ran, key) = run_waiting_command(&mut nav, source, target.as_ref(), screen);
@@ -6116,7 +6152,8 @@ fn run_core(
                         .or_else(|| nav.source_view.as_ref().and_then(SourceView::echo_message))
                         .or(nav.app.echo_message.as_deref())
                         .or(position_visible.then_some(position_echo.as_str())),
-                };
+                }
+                .or_else(|| echo_notice.as_ref().map(|(message, _)| message.as_str()));
                 let echo_visible = echo_with_right_into(
                     &mut echo_line,
                     left_echo,
@@ -16291,12 +16328,12 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             ("src/main.rs", rust, 12),
         ] {
             assert_eq!(
-                kept.text(path, mode, columns),
+                kept.text(path, mode, columns, false),
                 test_modeline(path, columns),
                 "{path} at {columns}"
             );
             // Unchanged, the next frame reuses the text.
-            let (text, count) = count_allocations(|| kept.text(path, mode, columns).len());
+            let (text, count) = count_allocations(|| kept.text(path, mode, columns, false).len());
             assert_eq!(text, test_modeline(path, columns).len());
             assert_eq!(count, 0, "{path} at {columns}");
         }

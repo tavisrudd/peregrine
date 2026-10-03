@@ -108,17 +108,35 @@ pub(super) trait ModelineData {
     fn modeline_path(&self) -> &str;
     /// The buffer's major mode, whose icon the modeline shows.
     fn modeline_mode(&self) -> &'static MajorMode;
+    fn modeline_stale(&self) -> bool {
+        false
+    }
 }
 
+#[cfg(test)]
 fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (String, usize) {
+    modeline_parts_with_status(path, mode, columns, false)
+}
+const STALE: &str = " (stale)";
+fn modeline_parts_with_status(
+    path: &str,
+    mode: &'static MajorMode,
+    columns: usize,
+    stale: bool,
+) -> (String, usize) {
     let crate::mode::Icon {
         glyph,
         face: icon_face,
     } = mode.icon();
-    let presentation = ResponsivePolicy::modeline_label(IconLabelRequest {
+    let request = IconLabelRequest {
         allocated_columns: columns,
         glyph_cells: visible_width(glyph),
-    });
+    };
+    let presentation = if stale {
+        ResponsivePolicy::modeline_status_label(request, STALE.len())
+    } else {
+        ResponsivePolicy::modeline_label(request)
+    };
     let show_glyph = presentation.show_glyph;
     let label = modeline_file_label(path, presentation.label_cells, mode.document().is_some());
     let styled_label = if let Some((directory, basename)) = label.rsplit_once('/') {
@@ -147,18 +165,37 @@ fn modeline_parts(path: &str, mode: &'static MajorMode, columns: usize) -> (Stri
 #[cfg(test)]
 pub(super) fn modeline(buffer: &impl ModelineData, columns: usize) -> String {
     let mut output = String::new();
-    write_modeline(
+    write_modeline_with_status(
         &mut output,
         buffer.modeline_path(),
         buffer.modeline_mode(),
         columns,
+        buffer.modeline_stale(),
     );
     output
 }
 
 /// Writes the modeline of the buffer at `path` in `mode` to `output`.
+#[cfg(test)]
 fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, columns: usize) {
-    let (path, padding) = modeline_parts(path, mode, columns);
+    write_modeline_with_status(output, path, mode, columns, false);
+}
+fn write_modeline_with_status(
+    output: &mut String,
+    path: &str,
+    mode: &'static MajorMode,
+    columns: usize,
+    stale: bool,
+) {
+    let (path, padding) = modeline_parts_with_status(path, mode, columns, stale);
+    let status_cells =
+        ResponsivePolicy::modeline_status_cells(columns, if stale { STALE.len() } else { 0 });
+    let status = if stale && status_cells < STALE.len() {
+        std::borrow::Cow::Owned(shorten_label(STALE, status_cells))
+    } else {
+        std::borrow::Cow::Borrowed(if stale { STALE } else { "" })
+    };
+    let padding = padding.saturating_sub(status_cells);
     let label = mode.label;
     let (fill, open, label, close) =
         if let Some(fill) = ResponsivePolicy::modeline_name(padding, visible_width(label)) {
@@ -169,7 +206,7 @@ fn write_modeline(output: &mut String, path: &str, mode: &'static MajorMode, col
     let _ = std::fmt::Write::write_fmt(
         output,
         format_args!(
-            "{}{path}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
+            "{}{path}{status}\x1b[0m{}{}{:fill$}{open}{label}{close}\x1b[0m",
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_BAR.ansi,
             faces::MODELINE_DIRECTORY.ansi,
@@ -188,23 +225,32 @@ pub(super) struct ModelineCache {
     /// The path label, major mode, width and theme generation `text` was
     /// written for.
     path: String,
-    key: Option<(&'static MajorMode, usize, u64)>,
+    key: Option<(&'static MajorMode, usize, u64, bool)>,
     text: String,
 }
 
 impl ModelineCache {
     /// The modeline of the buffer at `path` in `mode`, `columns` wide.
-    pub(super) fn text(&mut self, path: &str, mode: &'static MajorMode, columns: usize) -> &str {
+    pub(super) fn text(
+        &mut self,
+        path: &str,
+        mode: &'static MajorMode,
+        columns: usize,
+        stale: bool,
+    ) -> &str {
         let generation = faces::generation();
-        let current = self.key.is_some_and(|(shown, width, theme)| {
-            std::ptr::eq(shown, mode) && width == columns && theme == generation
+        let current = self.key.is_some_and(|(shown, width, theme, old_stale)| {
+            std::ptr::eq(shown, mode)
+                && width == columns
+                && theme == generation
+                && old_stale == stale
         }) && self.path == path;
         if !current {
             self.text.clear();
-            write_modeline(&mut self.text, path, mode, columns);
+            write_modeline_with_status(&mut self.text, path, mode, columns, stale);
             self.path.clear();
             self.path.push_str(path);
-            self.key = Some((mode, columns, generation));
+            self.key = Some((mode, columns, generation, stale));
         }
         &self.text
     }
@@ -220,7 +266,13 @@ pub(super) fn modeline_filename_hit(
     row == modeline_row
         && column
             < visible_width(
-                &modeline_parts(buffer.modeline_path(), buffer.modeline_mode(), columns).0,
+                &modeline_parts_with_status(
+                    buffer.modeline_path(),
+                    buffer.modeline_mode(),
+                    columns,
+                    buffer.modeline_stale(),
+                )
+                .0,
             )
 }
 
@@ -256,5 +308,58 @@ mod tests {
             assert!(visible_width(&text) <= columns.saturating_sub(1));
         }
         assert!(first.is_some());
+    }
+    #[test]
+    fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
+        struct Stale(&'static crate::mode::MajorMode);
+        impl ModelineData for Stale {
+            fn modeline_path(&self) -> &str {
+                "some/directory/long_Unicode_中_filename.rs"
+            }
+            fn modeline_mode(&self) -> &'static MajorMode {
+                self.0
+            }
+            fn modeline_stale(&self) -> bool {
+                true
+            }
+        }
+        for mode in [&crate::mode::ORG_MODE, &crate::mode::RUST_MODE] {
+            let buffer = Stale(mode);
+            for columns in (0..=16).chain([31, 54, 69, 100]) {
+                let output = modeline(&buffer, columns);
+                let plain = super::super::strip_ansi(&output);
+                assert!(
+                    visible_width(&plain) <= columns.saturating_sub(1),
+                    "{columns}: {plain}"
+                );
+                if columns >= 9 {
+                    let marker = plain.find(" (stale)").unwrap();
+                    let column = visible_width(&plain[..marker]);
+                    assert!(!modeline_filename_hit(&buffer, columns, 2, column, 2));
+                    if column > 0 {
+                        assert!(modeline_filename_hit(&buffer, columns, 2, column - 1, 2));
+                    }
+                }
+                let mut cache = ModelineCache::default();
+                cache.text(buffer.modeline_path(), mode, columns, false);
+                assert_eq!(
+                    cache.text(buffer.modeline_path(), mode, columns, true),
+                    output
+                );
+                let (_, count) = crate::alloc_count::count_allocations(|| {
+                    cache
+                        .text(buffer.modeline_path(), mode, columns, true)
+                        .len()
+                });
+                assert_eq!(count, 0);
+                assert!(!super::super::strip_ansi(cache.text(
+                    buffer.modeline_path(),
+                    mode,
+                    columns,
+                    false
+                ))
+                .contains("(stale)"));
+            }
+        }
     }
 }

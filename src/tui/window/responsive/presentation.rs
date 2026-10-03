@@ -101,12 +101,30 @@ impl ResponsivePolicy {
     }
 
     pub(in crate::tui) fn modeline_label(request: IconLabelRequest) -> LabelDecision {
+        Self::modeline_status_label(request, 0)
+    }
+
+    pub(in crate::tui) fn modeline_status_cells(
+        allocated_columns: usize,
+        status_cells: usize,
+    ) -> usize {
+        status_cells.min(allocated_columns.saturating_sub(1))
+    }
+
+    pub(in crate::tui) fn modeline_status_label(
+        request: IconLabelRequest,
+        status_cells: usize,
+    ) -> LabelDecision {
         let usable_cells = request.allocated_columns.saturating_sub(1);
+        let filename_cells = usable_cells.saturating_sub(Self::modeline_status_cells(
+            request.allocated_columns,
+            status_cells,
+        ));
         let cost = request.glyph_cells + 1;
-        let show_glyph = usable_cells >= cost + 4;
+        let show_glyph = filename_cells >= cost + 4;
         LabelDecision {
             show_glyph,
-            label_cells: usable_cells.saturating_sub(if show_glyph { cost } else { 0 }),
+            label_cells: filename_cells.saturating_sub(if show_glyph { cost } else { 0 }),
             usable_cells,
         }
     }

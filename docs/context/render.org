@@ -75,7 +75,9 @@ owners. This changes hit geometry, not projection or source-position identity.
   =src/tui/preparation.rs=; result collection, adoption and publication order
   remain in run_core and existing parent state.
 - =src/resource.rs=: immutable loaded bytes, revision, modification stamp, disk
-  backing path and raw line starts. UTF-8 validity is decided once; text access does not rescan bytes.
+  backing path and raw line starts. A loaded file stamp and shared freshness
+  status tie stale detection to that byte snapshot, not to a window. UTF-8
+  validity is decided once; text access does not rescan bytes.
   =SharedText= borrows validated resource storage or moves owned prepared text
   into shared backing. Its sections retain a range without copying text.
 - =src/document.rs=: owned shared =OutlineDocument= views, with lazy immutable

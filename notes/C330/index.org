@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C330
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C328 review: initial open and preview read bytes before ResourceData::from_file samples metadata, so a concurrent replacement can associate old bytes with the new generation and evade initial stale detection.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a103a6-fb97-7e26-ba5b-7cfae056d8ae
+:ADDED: [2026-10-03 Sat 14:23]
+:END:
+#+title: C330 — Capture coherent file generations during initial buffer loading
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a103a6-fb97-7187-893b-e077e7eb14ad
+:ADDED: [2026-10-03 Sat 14:23]
+:END:
+
+Initial file opening and previews currently read bytes before
+[[file-rev:06edc08:src/resource.rs][ResourceData::from_file]] samples file metadata.
+A concurrent atomic replacement or write can therefore associate the displayed
+old bytes with the newer disk generation. The first stale check can miss the
+change until another write. This is a pre-existing loading race exposed by
+[[file:../C328/index.org][visible-file monitoring]]. Explicit =C-l= reload already
+validates bytes and metadata together on its worker.
+
+Read the current checkout's contexts; committed fallback:
+
+- [[file-rev:06edc08:docs/context/background-work.org][Loading and worker publication]].
+- [[file-rev:06edc08:docs/context/navigation-and-pickers.org][Buffer and preview ownership]].
+- [[file-rev:06edc08:docs/context/source-view.org][Source preparation]].
+- [[file-rev:06edc08:docs/context/render.org][Shared resource storage]].
+- [[file-rev:06edc08:docs/context/measurement.org][Comparison recipe]].
+
+Coordinate with the loaded-resource ownership work on
+[[file:../C306/index.org][buffer ownership]]; do not redesign that model.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a103a6-fb96-7187-a211-8d26b1217834
+:ADDED: [2026-10-03 Sat 14:23]
+:END:
+
+Allowed paths: shared file/resource loading boundaries, current mode loaders,
+CLI file loading, preview preparation and resource publication, focused
+regressions and routed documentation. No per-mode watcher, window ownership
+redesign, version-history feature or unrelated renderer changes.
+
+Gate: every ordinary disk-backed resource receives bytes and a matching file
+stamp from one validated loading transaction. A concurrent write or replacement
+is retried, rejected, or marked stale without claiming the displayed snapshot
+matches disk. Stdin, generated and pinned revision resources stay distinct.
+Required checks, retained affected-path comparison and desktop/phone open,
+preview and reload checks pass.
+
+* TODO Coherent loading boundary
+:PROPERTIES:
+:ID: org:01a103a6-fb95-70fc-a828-f858fe976b80
+:ADDED: [2026-10-03 Sat 14:23]
+:END:
+
+Audit callers of =ResourceData::from_file= and locate the shared read boundary.
+Reuse the coherent worker read used by explicit reload where it fits; avoid
+sampling a new stamp after bytes have already been accepted. Preserve the old
+usable provider if preparation is cancelled or a generation changes.
+
+Add deterministic regressions that replace or write the file between the byte
+read and stamp/publication steps, for ordinary opening and picker previews.
+Assert displayed bytes and freshness together, including replacement with equal
+size and modification time. Keep slow work off the UI thread and reject stale
+results against current resource identity.

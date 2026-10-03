@@ -44,30 +44,66 @@ impl std::ops::Deref for ResourceBytes {
     }
 }
 
+/// A file generation captured at the loading boundary. Identity detects
+/// atomic replacement even when size and modification time are preserved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FileStamp {
+    modified: Option<std::time::SystemTime>,
+    length: u64,
+    #[cfg(unix)]
+    identity: (u64, u64, i64, i64),
+}
+impl FileStamp {
+    pub(crate) fn from_metadata(metadata: &std::fs::Metadata) -> Self {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Self {
+            modified: metadata.modified().ok(),
+            length: metadata.len(),
+            #[cfg(unix)]
+            identity: (
+                metadata.dev(),
+                metadata.ino(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+            ),
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DiskState {
+    Present(FileStamp),
+    Missing,
+    Unreadable(std::io::ErrorKind),
+}
+
 pub(crate) struct ResourceData {
     pub(crate) bytes: Arc<ResourceBytes>,
     pub(crate) line_starts: Arc<Vec<usize>>,
     pub(crate) revision: Option<String>,
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) backing_path: Option<std::path::PathBuf>,
+    pub(crate) file_stamp: Option<FileStamp>,
+    stale: std::sync::atomic::AtomicBool,
+    observed: std::sync::Mutex<Option<DiskState>>,
 }
 
 impl ResourceData {
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
-        Self::with_modified(bytes, revision, None, None)
+        Self::with_stamp(bytes, revision, None, None)
     }
     pub(crate) fn from_file(
         bytes: Vec<u8>,
         revision: Option<String>,
         path: &std::path::Path,
     ) -> Arc<Self> {
-        let modified = std::fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok();
-        Self::with_modified(
+        let stamp = std::fs::metadata(path)
+            .ok()
+            .map(|metadata| FileStamp::from_metadata(&metadata));
+        Self::with_stamp(
             bytes,
             revision,
-            modified,
+            stamp,
             (!crate::paths::is_stdin_buffer(path)).then(|| path.to_owned()),
         )
     }
@@ -75,14 +111,14 @@ impl ResourceData {
     pub(crate) fn from_file_snapshot(
         bytes: Vec<u8>,
         path: &std::path::Path,
-        modified: Option<std::time::SystemTime>,
+        stamp: FileStamp,
     ) -> Arc<Self> {
-        Self::with_modified(bytes, None, modified, Some(path.to_owned()))
+        Self::with_stamp(bytes, None, Some(stamp), Some(path.to_owned()))
     }
-    fn with_modified(
+    fn with_stamp(
         bytes: Vec<u8>,
         revision: Option<String>,
-        modified: Option<std::time::SystemTime>,
+        file_stamp: Option<FileStamp>,
         backing_path: Option<std::path::PathBuf>,
     ) -> Arc<Self> {
         let mut line_starts = Vec::new();
@@ -96,9 +132,32 @@ impl ResourceData {
             bytes: Arc::new(ResourceBytes::new(bytes)),
             line_starts: Arc::new(line_starts),
             revision,
-            modified,
+            modified: file_stamp.as_ref().and_then(|stamp| stamp.modified),
+            observed: std::sync::Mutex::new(file_stamp.clone().map(DiskState::Present)),
+            file_stamp,
             backing_path,
+            stale: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    pub(crate) fn stale(&self) -> bool {
+        self.stale.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    /// UI publication of a visible observation. Freshness is sticky for this
+    /// loaded snapshot; only loading a new resource supplies a fresh baseline.
+    pub(crate) fn observe_disk(&self, state: &DiskState) -> bool {
+        let mut observed = self
+            .observed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if observed.as_ref() == Some(state) {
+            return false;
+        }
+        *observed = Some(state.clone());
+        if !matches!(state, DiskState::Present(stamp) if self.file_stamp.as_ref() == Some(stamp)) {
+            self.stale.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.stale()
     }
 
     pub(crate) fn display_bytes(&self) -> Arc<ResourceBytes> {

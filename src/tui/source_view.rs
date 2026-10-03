@@ -4225,9 +4225,12 @@ impl SourceView {
     }
 
     fn draw_footer(&mut self, canvas: &mut Canvas, rect: canvas::Rect) {
-        let footer =
-            self.modeline
-                .text(&self.buffer.path_label, self.buffer.major_mode, rect.width);
+        let footer = self.modeline.text(
+            &self.buffer.path_label,
+            self.buffer.major_mode,
+            rect.width,
+            self.resource.stale(),
+        );
         canvas.region(rect).text(0, 0, footer, rect.width);
     }
 
@@ -4281,6 +4284,9 @@ fn paint_syntax<C: canvas::RowCanvas>(
 }
 
 impl super::ModelineData for SourceView {
+    fn modeline_stale(&self) -> bool {
+        self.resource.stale()
+    }
     fn modeline_mode(&self) -> &'static MajorMode {
         self.buffer.major_mode
     }
