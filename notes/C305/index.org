@@ -328,8 +328,8 @@ warnings-denied all-target clippy pass; final logs are
 checks pass. The recorded =~/.cache/org-view/c305-next-merged-runtime-hashes.json=
 verifies every changed Rust file against the retained candidate; documentation
 and the Org test corpus changed, so this does not claim all build inputs stayed
-identical. Independent final notes and bounded admission are approved; primary
-integration remains pending.
+identical. Independent final notes and bounded admission are approved. Primary
+main fast-forwarded to =d1bcd2c=; the bounded slice is integrated.
 
 The bounded external-menu implementation is independently admitted, with the
 residuals below. Retained Rust 1.93.1 release/test candidates are
@@ -403,8 +403,12 @@ spurious one-row scroll; the original derivation is preserved.
 All captured state screenshots and both failed-observer reconstructions were
 opened: live candidate screenshots and reconstructions from actual saved control
 styled captures have explicit source/image hashes. No owned viewers or private
-sockets remain; scratch is retained for coordinator review until cleanup is
-authorized. Native App/source hits, mark body-wheel fallback, semantic chrome/
+sockets remain. Coordinator review is complete; the owned scratch was preserved
+byte-for-byte in =~/.cache/org-view/c305-next-evidence/preserved-menu-scratch=
+and removed after hash verification. The original provenance manifest remains
+unchanged. =c305-next-evidence/scratch-preservation-migration.json= and
+=c305-next-cleanup-addendum.json= record preserved paths, hashes and cleanup.
+Native App/source hits, mark body-wheel fallback, semantic chrome/
 full-panel policy and C105 remain outside this admitted slice. All card tasks
 remain TODO and the overall responsive step remains active.
 
@@ -428,6 +432,26 @@ Native source/document picker draw and hits, mark body-wheel fallback, semantic
 chrome/full-panel choices and [[file:../C105/index.org][the concrete xref seam]]
 remain outside this slice. No complete-consumer, completed-task or repaired
 staged-point claim follows from this partial migration.
+
+The integrated =d1bcd2c= package is deployed. The installed binary is
+=/nix/store/jnrxa6icgh5rrkvrwq5k2w2drzw6mgbg-org-view-0.1.0/bin/org-view=,
+SHA256 =abdcf254f6efdbc05a6322c87b94f13fbf4b4b69cd2e56327c8274014ff39685=.
+=~/.cache/org-view/c305-menu-deploy-receipt.json= verifies the exact profile
+revision, clean derivation identity and unchanged other profile elements.
+The installed-package smoke at =c305-menu-installed/receipt.json= passes
+desktop/phone queries, clicks and saved-origin cancellation in all four menu
+families, the actual Rust height-four prompt, and two nonterminal file-free
+Peek ID cases. Its private viewers and server are stopped. All nine screenshots
+are checked by the observer; the coordinator also opened desktop file, phone
+palette and tiny source screenshots. This is installed-package verification,
+not a cross-compiler performance comparison: Nix uses Rust 1.98.1 while retained
+comparisons use Rust 1.93.1. Existing cold-tail uncertainty remains unresolved.
+Installed smoke artifacts are preserved byte-for-byte at
+=c305-menu-installed/preserved-scratch=; its cleanup migration addendum retains
+the original receipt paths and hashes. Primary integration fmt, workspace tests
+and warnings-denied all-target clippy pass with Rust 1.93.1; logs are
+=~/.cache/org-view/c305-menu-integration-test.log= and
+=~/.cache/org-view/c305-menu-integration-clippy.log=. Card validation passes.
 
 Implement one explicit ResponsivePolicy/LayoutSnapshot owner and migrate
 existing scattered policy consumers in small commits. Preserve separate purpose

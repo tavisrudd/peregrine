@@ -116,7 +116,7 @@ command-palette drawing to current resolved regions and Mouse handling to the
 last presented surface-local panel. Independent code/regression, comparison
 and terminal review admits this bounded implementation; the adverse cold phone
 page-tail sample remains unresolved on C305, without a satisfied budget or
-no-regression claim. Final integration is pending. Source
+no-regression claim. The bounded slice is integrated in =d1bcd2c=. Source
 height-four prompt placement is an explicitly accepted correction, preserving
 zero-body source and one-body document requests. Native document/source hits,
 mark body-wheel fallback and C105 xref remain outside that slice.

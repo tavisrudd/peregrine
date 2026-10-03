@@ -15,11 +15,11 @@ The coordinator retains the clean release/test control before runtime edits.
 No source edits, builds, counters or terminal sessions accompanied this inventory.
 The baseline observations and proposed order below remain source evidence.
 Current implementation/admission lives on [[file:./index.org][C305]]: the first
-policy/capacity slice is integrated. The next bounded code under review makes
+policy/capacity slice is integrated. The integrated external-menu slice makes
 external file, mark, theme and command-palette draw/hit consumers use current
 resolved/presented geometry respectively; their baseline reconstruction below
-is superseded by the independently admitted bounded implementation, pending
-final integration. The adverse cold phone page-tail sample remains unresolved
+is superseded by the independently admitted bounded implementation integrated
+in =d1bcd2c=. The adverse cold phone page-tail sample remains unresolved
 on the card; admission does not claim a satisfied tail budget.
 Native document/source hits, mark body-wheel fallback, C105 xref and remaining
 semantic chrome/full-panel policy are not included in that claim.
