@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C314
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C305 full workspace run: unchanged renderer header prefix assertions failed; isolated retained-control and candidate tests passed
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ff69-81c7-7a6f-9bb4-3e7c877fb7db
+:ADDED: [2026-10-02 Fri 18:38]
+:END:
+#+title: C314 — Classify intermittent renderer header prefix tests
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ff69-81c6-772a-ac80-751f1828a499
+:ADDED: [2026-10-02 Fri 18:38]
+:END:
+
+The first [[file:../C305/index.org][responsive policy]] workspace run failed two unchanged
+[[file-rev:6084a33:src/render.rs][render_document header tests]]:
+=document_without_explicit_title_uses_path_only_in_header= and
+=cli_header_uses_title_under_comment_meta_and_path=. Their assertions expected
+absolute /tmp paths at the start of the rendered preview. The failure log does
+not record the actual preview, so the differing bytes and cause are unknown.
+
+Preserve =~/.cache/org-view/c305-first-workspace-test-initial-fail.log= and
+=~/.cache/org-view/c305-header-failure-classification.log=. Each test passes
+individually with --exact --test-threads=1 in both the retained clean control and
+the current candidate debug executable. That narrows the observation; it does
+not prove a parallel race, external filesystem interference or a policy regression.
+The control is =org-view-tests-6084a33aa8c5=, SHA-256
+=7a2095b896171c6300b5ddbfd2683ac63f4d20435b37147bc8ca550c68546561=,
+using rustc 1.93.1. The candidate source state and exact isolated commands are
+recorded on C305 and in the classification log. The log names a shared debug
+executable path; that first-failure binary was not separately archived before
+subsequent builds replaced it. No retained release candidate should be treated
+as an exact copy of that failing executable.
+
+[[file-rev:6084a33:src/paths.rs][display_path]] canonicalizes existing paths and checks ancestor project markers;
+the tests use fixed /tmp names. These are inspected dependencies to investigate,
+not a demonstrated cause. Initial read-only inspection found no current files,
+symlinks or project markers at those paths. [[file:../C11/index.org][Test brittleness]] remains a broader
+review gate; this card owns the concrete intermittent observation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ff69-81c5-78aa-81d7-2aca27e5d3a7
+:ADDED: [2026-10-02 Fri 18:38]
+:END:
+
+Allowed paths: the affected header tests in [[file-rev:6084a33:src/render.rs][renderer tests]],
+necessary test-fixture support, and the routed renderer/measurement context docs.
+Production path/header behavior changes require an independently demonstrated
+bug and a reviewed scope update. Preserve the original failures and command,
+source, executable, compiler and fixture provenance.
+
+Gate: capture the actual differing preview and control the relevant inputs;
+identify a reproducible cause or explicitly bound remaining uncertainty. If a
+fixture or test isolation fix is justified, add a meaningful regression and
+pass formatting, guarded workspace tests and warnings-denied clippy. Never
+replace diagnosis with repeated full runs until one passes.
+
+* TODO Header failure classification
+:PROPERTIES:
+:ID: org:01a0ff69-81c4-757f-9e67-9ee54445a470
+:ADDED: [2026-10-02 Fri 18:38]
+:END:
+
+Inspect the unchanged assertions, header production and path-label dependencies.
+Capture observed preview bytes in a bounded controlled reproduction, compare
+retained baseline and candidate inputs, and record what differs before editing.
+Keep single-thread isolated passes distinct from full-workspace evidence.
