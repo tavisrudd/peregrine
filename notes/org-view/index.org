@@ -21,8 +21,7 @@ ad hoc work plan. [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][The forward pri
 explicitly prioritized next cards; other =next/= cards are unranked. Scope,
 gates and next actions live in the cards. Design/context documents supply
 contracts, while dated reports supply evidence; they do not replace the card
-queue or live gates. [[file-rev:c132d5e:notes/org-view/archive-log.org][The lane
-archive log]] records closeouts.
+queue or live gates. [[id:org:01a0eba3-cc1e-7e0e-a364-3c553f9efcf8][The lane archive log]] records closeouts.
 
 * Routing context
 :PROPERTIES:
@@ -36,16 +35,22 @@ archive log]] records closeouts.
                C1 review report ◄── finding links (Org IDs) ──┘
 #+end_example
 
-- Product direction and workflow rules: [[file-rev:c132d5e:AGENTS.md][AGENTS.md]].
-- Performance rules: [[file-rev:c132d5e:performance.org][performance.org]]; read
+Read live rules and context from the current checkout. These file-rev links
+supply committed fallback context; c's packet expansion can show that pinned
+revision even when ov opens the working copy. A packet snapshot does not replace
+current instructions, card gates or the forward queue. Dated review reports are
+historical evidence.
+
+- Product direction and workflow rules: [[file-rev:56b8c66:AGENTS.md][AGENTS.md]].
+- Performance rules: [[file-rev:3c1e45e:performance.org][performance.org]]; read
   before input, drawing, cache or background-work changes.
 - Window, position and layout design:
-  [[file-rev:c132d5e:docs/window-and-position-plan-2026-09-28.org][the window plan]],
+  [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org][the window plan]],
   with [[id:org:01a0ebaf-e0a2-794a-a40d-544bba2f314f][the user decisions]], such as
-  [[file-rev:70e7f7a:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout]] and
-  [[file-rev:70e7f7a:docs/window-and-position-plan-2026-09-28.org::decision-cursor][the cursor]].
-- Render system: [[file-rev:c132d5e:docs/adr-0001-render-system.org][ADR 0001]].
-- The 2026-09-28 code review: [[file-rev:c132d5e:notes/C1/index.org][C1]] and
+  [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org::decision-layout][responsive layout]] and
+  [[file-rev:cc86730:docs/window-and-position-plan-2026-09-28.org::decision-cursor][the cursor]].
+- Render system: [[file-rev:8c93636:docs/adr-0001-render-system.org][ADR 0001]].
+- The historical 2026-09-28 code review: [[file:../C1/index.org][C1]] and
   [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][its report]]. Remediation
   cards link to its findings by Org ID; when a card fixes a finding, move that
   finding to =DONE= with =c todo FILE ID DONE=.

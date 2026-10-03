@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C321
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C305 checks observed default rustc 1.99 while retained controls use 1.93.1; new baseline lints failed clippy
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a0ffbf-9a72-7e55-a185-f7ddfc0cbe00
+:ADDED: [2026-10-02 Fri 20:12]
+:END:
+#+title: C321 — Define reproducible Rust check toolchain
+#+date: 2026-10-02
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a0ffbf-9a71-7f35-a976-278afe8d7e3d
+:ADDED: [2026-10-02 Fri 20:12]
+:END:
+
+The [[file:../C305/index.org][menu-layout slice]] initially used the host's default rustc/cargo 1.99.0.
+Its workspace tests passed, but warnings-denied clippy reported existing
+constructs outside that slice. =~/.cache/org-view/c305-next-clippy.log= preserves
+the diagnostic. The retained control uses Rust 1.93.1; C305's final checks and
+candidate retention explicitly set =RUSTUP_TOOLCHAIN=1.93.1= instead of changing
+unrelated code. The installed Peek Nix package was built with Rust 1.98.1.
+These are distinct compiler environments, not interchangeable performance arms.
+
+There is no tracked rust-toolchain file. Determine the intended reproducible
+check/build contract rather than relying on whichever stable toolchain the host
+currently selects. Read [[file-rev:3c1e45e:performance.org][performance rules]],
+[[file-rev:9671007:docs/context/measurement.org][measurement context]] and
+[[file-rev:9671007:flake.nix][the Nix package definition]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a0ffbf-9a71-7029-81fe-09af18028247
+:ADDED: [2026-10-02 Fri 20:12]
+:END:
+
+Allowed paths: a repository toolchain declaration if justified, guarded build
+and retention tooling, Nix/build configuration, their routed documentation, and
+this card. Any baseline lint correction must first be enumerated and reviewed;
+no warning suppression or unrelated feature work belongs here.
+
+Gate: a fresh session can identify and reproduce the supported formatting,
+workspace-test, clippy and release-build environments. Document local/Nix
+compiler differences, verify all required checks on the declared environment,
+and retain compiler/binary provenance for measurements. Do not compare different
+compilers as evidence for an architectural change.
+
+* TODO Toolchain contract
+:PROPERTIES:
+:ID: org:01a0ffbf-9a70-7b75-aee7-e1c5964ffc1a
+:ADDED: [2026-10-02 Fri 20:12]
+:END:
+
+Inspect the installed toolchains and current build recipes, reproduce the
+baseline lint diagnostics with exact compiler provenance, and choose the smallest
+consistent declaration or documented explicit invocation. Preserve the original
+C305 diagnostics; confirm whether any correction is needed beyond environment
+selection before editing runtime source.
