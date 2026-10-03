@@ -42,13 +42,13 @@ Hidden retained buffers keep their disk-change check when revisited.
 
 Read the current checkout's context; these links provide committed fallback:
 
-- [[file-rev:1967f63:docs/context/navigation-and-pickers.org][Buffer retention and navigation]].
-- [[file-rev:1967f63:docs/context/background-work.org][Worker lifecycle and publication]].
-- [[file-rev:1967f63:docs/context/source-view.org][Source buffer preparation]].
-- [[file-rev:1967f63:docs/context/drawing-and-input.org][Commands, echo area and modeline]].
-- [[file-rev:1967f63:performance.org][Performance rules]] and
-  [[file-rev:1967f63:docs/context/measurement.org][comparison recipe]].
-- [[file-rev:1967f63:docs/context/ui-testing.org][Terminal validation]].
+- [[file-rev:06edc08:docs/context/navigation-and-pickers.org][Buffer retention and navigation]].
+- [[file-rev:06edc08:docs/context/background-work.org][Worker lifecycle and publication]].
+- [[file-rev:06edc08:docs/context/source-view.org][Source buffer preparation]].
+- [[file-rev:06edc08:docs/context/drawing-and-input.org][Commands, echo area and modeline]].
+- [[file-rev:06edc08:performance.org][Performance rules]] and
+  [[file-rev:06edc08:docs/context/measurement.org][comparison recipe]].
+- [[file-rev:06edc08:docs/context/ui-testing.org][Terminal validation]].
 
 Coordinate with [[file:../C306/index.org][buffer and window ownership]] without inventing new owners.
 Related failure cases remain on their own cards:
@@ -95,7 +95,7 @@ checks pass. Deliver and validate reload before implementing monitoring.
   Effort: medium
 :END:
 
-Delivered behavior: a coherent disk snapshot replaces the displayed provider
+Implemented in =06edc08=. Delivered behavior: a coherent disk snapshot replaces the displayed provider
 under the same buffer identity and current major mode, without adding navigation
 history. The old content stays visible while the worker reads and prepares it.
 Local search and picker bindings retain their existing meaning;
