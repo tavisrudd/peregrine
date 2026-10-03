@@ -1,0 +1,161 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C325
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User asks Luna to work backwards to find when and why terse reports began, and pauses other work until investigation and cleanup are complete.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10288-e9e0-724b-aab6-6e3403e523bb
+:ADDED: [2026-10-03 Sat 09:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 09:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C325 — Trace and clean up unreadable Org reports
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10288-e9df-794e-9029-918fbc817441
+:ADDED: [2026-10-03 Sat 09:11]
+:END:
+
+The user requires reports to be readable by a person arriving without the
+session context. They identified missing spaces between words and numbers,
+using “all40” versus “all 40” as an example from another repository. The wider
+concern is dense shorthand and missing connective prose, not just typography.
+They asked Luna to trace the onset backwards, suspecting October 2, and paused
+other work until the cause is investigated and the writing is cleaned up.
+
+The responsive inventory already contained examples such as “width56” and
+“row0”; the first spacing correction is committed at =a56d474=. Luna is now
+reading Git and relevant local session history. Application work, deployment
+and timed comparisons are paused; committed endpoints and evidence are kept.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10288-e9de-7b55-8aa3-6e6fc3cee69f
+:ADDED: [2026-10-03 Sat 09:11]
+:END:
+
+Allowed paths: this card and lane files, recent Org cards and reports with confirmed readability defects, and the
+sequence's writing rule. Inspect code comments and recent commit messages,
+including the neighboring agentic-workflow repository. Do not rewrite existing
+commit messages; findings about them are reserved for user discussion. Preserve source
+code, unrelated working changes, identifiers, measured values and raw receipts.
+Do not restart other application work before this gate passes.
+
+Gate: evidence-supported onset and cause assessment, with uncertainty stated;
+human-readable cleanup of the affected prose; persistent writing guidance; and
+card/link validation. Luna's findings must distinguish a model-writing choice
+from any formatter or context-compaction effect.
+
+* DONE Readability investigation
+:PROPERTIES:
+:ID: org:01a10288-e9dd-7450-a699-bf36cf32bf92
+:ADDED: [2026-10-03 Sat 09:11]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 09:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 09:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+Work backwards through recent reports and session history, verify Luna's
+findings, then rewrite the affected prose as complete sentences with normal
+spacing and explained terms. Replace long clusters of links with Org lists,
+using one or two links per line. Check other shorthand that makes Org files hard
+to read or scan. Preserve technical meaning and evidence.
+
+** History trace
+:PROPERTIES:
+:ID: org:01a102a1-f823-7ffd-9dae-75ffa98c3221
+:ADDED: [2026-10-03 Sat 09:38]
+:END:
+
+Luna traced the writing backwards through Git history and the relevant session
+records. The earliest matching draft found was written on October 2 at 17:28:47
+PDT. A C304 evidence summary used “currentrow5”, “echo72/2243” and “Org54-stage”.
+Commit =5e52c1c8= saved related shorthand in
+[[file:../C304/index.org][the orchestration card]] at 17:35:09 PDT. A second compressed comparison was
+written around 18:06 and committed in =6084a33a= at 18:09:24.
+
+The responsive inventory followed that pattern. Its drafting call at 18:21:24
+PDT already contained “width56”, “row0” and “widths99/100/101”; the initial
+report commit =71b4a888= preserved them at 19:26:27. These were model-written
+phrases, not changes made by a formatter. Earlier inspected C303 and C299 prose
+did not show the same joined-word-and-number habit.
+
+The immediate writing failure was carrying compressed evidence summaries into
+reader-facing prose. The records do not establish the writer's motive. Luna
+found no instruction requiring terse prose and no model change at the onset.
+A prior context compaction is recorded, but no evidence ties it to the wording.
+The inherited guide already required full sentences. This is a writing error,
+not a repository convention or a justification for compressed reports.
+
+** Cleanup
+:PROPERTIES:
+:ID: org:01a102a1-f822-7aa1-a522-197931228588
+:ADDED: [2026-10-03 Sat 09:38]
+:END:
+
+The cleanup expands the captured-frame descriptions in C304, the responsive
+inventory, and the current renderer and ownership card introductions. Crowded
+references in the architecture reports become Org lists. The sequence now
+records human-readable prose, normal spacing, explained terms and the link-list
+preference. Measured values, source identities and raw receipts are preserved.
+
+** Related repository
+:PROPERTIES:
+:ID: org:01a102a1-f821-7d87-9de4-a2308fee9940
+:ADDED: [2026-10-03 Sat 09:38]
+:END:
+
+Luna also inspected recent material in the neighboring workflow repository.
+Its [[file:../../../agentic-workflow/notes/C128/index.org][sequencing card]] had six sources in a comma-separated passage. That passage
+was introduced by =ed47b71= on October 2 at 22:58 PDT. Commit =10d9190= formats
+those sources as an Org list and records the same writing guidance in the
+workflow card context. Card and allocator checks pass. Existing untracked
+scheduling work and its card remain untouched.
+
+** Comments and messages
+:PROPERTIES:
+:ID: org:01a102a1-f821-7dfb-b965-8bfff0bb76ea
+:ADDED: [2026-10-03 Sat 09:38]
+:END:
+
+The recent audits found no matching cases of missing spaces between words and
+numbers in code comments or commit messages. Some commit subjects could be more specific; for example,
+=0c35fcf4= says “assign shared modeline hit geometry increment”. Existing commit
+messages and history are unchanged, as requested. Any proposed message cleanup
+requires discussion with the user first.
+
+** Evidence
+:PROPERTIES:
+:ID: org:01a102a1-f81f-78c6-aa92-ae02845049aa
+:ADDED: [2026-10-03 Sat 09:38]
+:END:
+
+The read-only Luna results and session traces are under
+=~/.cache/org-view/report-readability/=. Application refactors and timed
+comparisons remain paused during this investigation and cleanup.
+
+Pinned Rust 1.93.1 formatting, workspace tests and warning-free all-target
+Clippy pass. Card and link validation pass in both repositories, and the workflow
+allocator check passes. The architecture cleanup preserves every existing
+heading ID, timestamp and link destination; redundant links are removed without
+removing their targets. No source code or existing commit message was edited.

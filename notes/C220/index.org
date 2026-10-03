@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C220
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 5
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 01:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → WAITING [2026-10-03 Sat 09:13]
+  Note: User paused application work until C325 report investigation and cleanup pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -27,21 +33,24 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-The renderer implementation stream was assigned at =1144774= on branch
-=c220-fused-org= in =~/.cache/org-view/worktrees/c220-fused-org=. The first
-coherent batch extends syntax coverage while preserving Renderer, RenderOutput
-and all mode/buffer-facing interfaces. The coordinator confirmed this partition
-with [[file:../C306/index.org][the ownership stream]]: no App, navigation,
-identity, mode, publication or source-fact cache ownership edits belong here.
-The renderer writer owns shared syntax/scanning, focused parity tests, renderer
-context and this card; lane files remain with the coordinator.
+This card extends the fused renderer's Org syntax coverage. The fused renderer
+reads supported constructs directly; unsupported syntax still uses the reference
+renderer. Removing that fallback requires equivalent text, colors, styles and
+mappings from displayed cells to source positions and clickable targets.
 
-Use the reference renderer as the oracle for text, styles and every source/hit
-map. Group related constructs into coherent implementation batches instead of
-committing each scalar or parser branch. Keep unsupported syntax on fallback
-until its parity evidence passes. Do not introduce a second implementation of
-existing conversion or formatting behavior; share its interface where needed.
-The planned source-revision cache remains with its named owner.
+The renderer work is on branch =c220-fused-org= in
+=~/.cache/org-view/worktrees/c220-fused-org=, initially assigned at =1144774=.
+Its interfaces with modes and buffers remain unchanged. The
+[[file:../C306/index.org][ownership work]] is a separate stream. This card owns syntax scanning,
+rendering tests, renderer documentation and its own results. It does not change
+App, navigation, mode loading, buffer identities or publication. The coordinator
+owns lane files and integration.
+
+Compare each supported construct with the reference renderer, including styles
+and source mappings. Group related syntax into coherent changes. Keep malformed
+or unproved constructs on fallback until their behavior is verified. Reuse the
+shared conversion and formatting implementation. Caching facts by source
+revision remains separate work.
 
 Reuse the retained C317 candidate
 =org-view-dc22238fd36f-dirty-a5505763= as the pre-edit release control;

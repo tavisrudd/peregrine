@@ -207,8 +207,10 @@ and exact command recipes in =c304-task1-frames-results.json=
 record control document/source findings 0/0 and candidate document/source 1/0;
 all runs have zero unknown rows. Large frozen Org/Markdown use the admitted
 C313 genuine fold/unfold commands; source scroll/jumps are separate. Candidate
-Org 54-stage final frame 38 has row1 literal #+TODO versus settled remediation
-paragraph, current row5 Build/test, echo72/2243 and visible nested findings.
+In the staged Org run at 54 columns, final frame 38 shows literal =#+TODO= on
+row 1 where the settled comparison shows a remediation paragraph. The current
+line is “Build/test” on row 5, the line indicator reads =72/2243=, and nested
+findings are visible.
 This differs from the earlier C303 control Summary/OVERVIEW/folded capture.
 [[file:../C311/index.org][C311]] records this distinct observation with unproved cause, without
 claiming exact reproduction, newly proved regression or repair. The historical
@@ -372,11 +374,13 @@ The exact frame CLI recipes and outcomes are recorded in
 =~/.cache/org-view/c304-task2-frames-results.json=, with original per-arm/group
 logs and raw/frame dumps preserved. Control document/source findings are 0/0;
 candidate document/source findings are 1/0; every probe has zero unknown rows.
-The genuine-fold candidate Org54-stage final frame34 has Summary current on
-row4, OVERVIEW echo and folded top headings; row1 literal #+TODO differs from
-the one-key comparator's remediation paragraph. Its visible rows/current marker
+In the staged Org run at 54 columns using genuine fold commands, candidate
+frame 34 has “Summary” selected on row 4, “OVERVIEW” in the echo area and folded
+top-level headings. Row 1 contains literal =#+TODO= where the single-key
+comparison shows a remediation paragraph. Its visible rows/current marker
 match the earlier C303 control dump, while differing from the first C304
-candidate frame38 Build/test/72/2243/nested-findings observation. Matching
+candidate frame 38, which showed “Build/test”, the =72/2243= line indicator
+and nested findings. Matching
 captured appearance does not establish identical internal state, exact replay
 or shared cause. The coordinator
 records this capture separately under [[file:../C311/index.org][C311]], preserving original evidence

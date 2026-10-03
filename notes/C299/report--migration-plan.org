@@ -29,28 +29,52 @@ does not require its own benchmark, terminal sweep or deployment cycle.
 :END:
 
 #+begin_example
-[[file:../C299/index.org][C299]] reviewed architecture + early doc/card synchronization
+C299 reviewed architecture + early doc/card synchronization
   -> window chrome extraction
   -> document-view method extraction
   -> input/preparation orchestration extraction
-       +-> responsive policy consolidation -> existing [[file:../C105/index.org][C105]]/[[file:../C256/index.org][C256]]/[[file:../C255/index.org][C255]] consumers
-       +-> buffer/window owner separation -> [[file:../C296/index.org][C296]] mode runtime/publication
-                                             +-> [[file:../C278/index.org][C278]] query adaptation/integration
-                                             +-> [[file:../C252/index.org][C252]] frontend integration
+       +-> responsive policy consolidation -> existing C105, C256, C255 consumers
+       +-> buffer/window owner separation -> C296 mode runtime/publication
+                                             +-> C278 query adaptation/integration
+                                             +-> C252 frontend integration
                                              +-> full source-position/cell maps
 
-[[file:../C218/index.org][C218]] -> [[file:../C219/index.org][C219]] source facts/cache separation
-[[file:../C59/index.org][C59]] -> typed document/style consumers; [[file:../C197/index.org][C197]] semantic syntax faces (review gate)
-[[file:../C222/index.org][C222]] -> [[file:../C223/index.org][C223]] -> [[file:../C237/index.org][C237]] incremental reflow/splicing (existing gates preserved)
-[[file:../C106/index.org][C106]] / [[file:../C291/index.org][C291]] cooperative CPU cancellation remain distinct owners
-[[file:../C11/index.org][C11]] + [[file:../C13/index.org][C13]] ([[file:../C46/index.org][C46]] already complete) -> [[file:../C49/index.org][C49]] later full correctness/future design review
+C218 -> C219 source facts/cache separation
+C59 -> typed document/style consumers
+C197 semantic syntax faces (review gate)
+C222 -> C223 -> C237 incremental reflow/splicing (existing gates preserved)
+C106 / C291 cooperative CPU cancellation remain distinct owners
+C11 + C13 (C46 already complete) -> C49 later full correctness/future design review
 #+end_example
+
+The diagram names these cards:
+
+- [[file:../C299/index.org][C299]]: architecture review.
+- [[file:../C105/index.org][C105]]: definition-menu geometry.
+- [[file:../C256/index.org][C256]]: adaptive menu placement.
+- [[file:../C255/index.org][C255]]: completion semantics.
+- [[file:../C296/index.org][C296]]: mode runtime and publication.
+- [[file:../C278/index.org][C278]]: query adaptation and integration.
+- [[file:../C252/index.org][C252]]: frontend integration.
+- [[file:../C218/index.org][C218]]: outline facts from the fused renderer.
+- [[file:../C219/index.org][C219]]: source facts and cache separation.
+- [[file:../C59/index.org][C59]]: typed document/style consumers.
+- [[file:../C197/index.org][C197]]: semantic syntax faces, subject to review.
+- [[file:../C222/index.org][C222]]: streamed reflow.
+- [[file:../C223/index.org][C223]]: source-byte indexing.
+- [[file:../C237/index.org][C237]]: incremental reflow and splicing.
+- [[file:../C106/index.org][C106]]: cooperative document-render cancellation.
+- [[file:../C291/index.org][C291]]: cooperative outline/parser cancellation.
+- [[file:../C11/index.org][C11]]: test correctness.
+- [[file:../C13/index.org][C13]]: documentation reconciliation.
+- [[file:../C46/index.org][C46]]: completed predecessor review.
+- [[file:../C49/index.org][C49]]: later full review.
 
 Arrows state real interface/predecessor gates; existing unrelated bug fixes do
 not wait for the whole migration. Mode runtime cannot be isolated by moving
 functions alone. [[file:../C296/index.org][C296]] is the canonical prepared-content/publication owner;
 [[file:../C306/index.org][C306]] supplies the buffer/window identity and live-state foundation, not a second
-publication path. The responsive seam is frame-owned and can land independently
+publication path. The shared responsive-policy interface is frame-owned and can land independently
 of the broader owner migration once its mechanical extractions are verified.
 
 * Safe module phase
@@ -119,18 +143,30 @@ local. One clean baseline and one final affected-path comparison covered the
 three coherent implementation batches. Code checks, independent review,
 terminal sweep and installed smoke pass. Observed cold tails and host contention
 remain qualified; no general budget or isolated speedup is claimed.
-Concrete xref stays under [[file:../C105/index.org][C105]], and data generation/identity/positions under
-[[file:../C255/index.org][C255]], [[file:../C256/index.org][C256]], [[file:../C306/index.org][C306]] and [[file:../C307/index.org][C307]]. Geometry does not create an old-painted-data snapshot.
+Concrete xref stays under [[file:../C105/index.org][C105]]. Data generations, identity and
+positions remain under the following cards:
+
+- [[file:../C255/index.org][C255 — Completion and selection multitool design]].
+- [[file:../C256/index.org][C256 — Adaptive selection menu windows]].
+- [[file:../C306/index.org][C306 — Separate buffer and window state owners]].
+- [[file:../C307/index.org][C307 — Complete source positions and visible cell mappings]].
+
+Geometry does not create a snapshot of the data that painted an earlier frame.
+
 [[file:../C306/index.org][Buffer/window ownership]] is in progress. Its first coherent batch supplies
 real selected/displayed/retained identities and noncloneable provider transfer
 leases across previews, borrowed opens, startup and alternate interpretations.
 The registry remains one UI session authority, currently reached through
-Navigation. The next coherent group adds shared immutable raw resource bytes and revision
+Navigation.
+
+The next coherent group adds shared immutable raw resource bytes and revision
 metadata, shared lazy prepared facts, cheap section views, and explicit
 document/source interpretation field groups through actual load and worker
 paths. Independent indirect interpretations share those resources while their
 view state remains separate. Independent source review and pinned combined
-workspace, fmt and clippy checks admit this resource group. The next partial group adds canonical raw snapshot epochs and active-mode
+workspace, fmt and clippy checks approve this resource group for integration.
+
+The next partial group adds canonical raw snapshot epochs and active-mode
 applicability, whole-prepared document fold authority, copy-on-write window fold
 projections and actual stale-edit/section-stage fixtures. Managed window
 attachments, shared source service, cross-mode rebinding and frame-state
@@ -142,21 +178,25 @@ responsive implementation status by the closeout on C305.
 
 The first consolidation slice routes arrangement, reservations and candidate
 capacity through Frame-owned ResponsivePolicy; existing FrameLayout remains the
-sole immutable LayoutSnapshot. Its first-slice runtime admission is independently verified under
-[[file:../C305/index.org][C305]]; the overall step remains active. Semantic chrome/full-frame requests now use the same frame owner; remaining
-presented bounds are implemented pending final source/runtime admission. The next bounded implementation connects file, mark, theme and
+sole immutable LayoutSnapshot. Independent review verifies the first slice's
+runtime acceptance under [[file:../C305/index.org][C305]]; at that historical point, the overall step
+remains active. Semantic chrome and full-frame requests use the same frame owner.
+The remaining presented bounds are implemented, pending final source and runtime
+approval at that point.
+
+The next bounded implementation connects file, mark, theme and
 command-palette drawing to current resolved regions and Mouse handling to the
-last presented surface-local panel. Independent code/regression, comparison
-and terminal review admits this bounded implementation; the adverse cold phone
+last presented surface-local panel. Independent code and regression review,
+comparison and terminal review approve this bounded implementation; the adverse cold phone
 page-tail sample remains unresolved on C305, without a satisfied budget or
 no-regression claim. The bounded slice is integrated in =d1bcd2c=. Source
 height-four prompt placement is an explicitly accepted correction, preserving
 zero-body source and one-body document requests. Native document/source hits,
 mark body-wheel fallback and C105 xref remain outside that slice.
-The current native-panel atom supplies document/source draw budgets and
+The native-panel slice supplies document/source draw budgets and
 last-presented candidate hits, including explicit target eligibility and Mark
-fallback. Its source, representative frame and forty paired terminal-state
-gates and immutable provenance/cleanup have independent approval. The atom is
+fallback. Independent review approves its source, representative frame evidence,
+forty paired terminal-state gates, immutable provenance and cleanup. The change is
 integrated on primary =main= in =cb051b1= with passing combined-tree checks;
 the exact revision is deployed, with passing installed desktop/phone/tiny smoke.
 No whole-step completion follows.
@@ -164,9 +204,8 @@ External menu rows no longer select underlying native matches on a miss.
 Ordinary and tree wheel policies remain; broader body/header/link geometry,
 C105 concrete xref, C255 data generations and semantic policy remain open.
 The bounded modeline click correction uses the presented shared footer width
-in the two existing parent callers. Source/runtime/provenance review admits the
-correction; primary integration
-is complete in =777d94d=, with passing combined-tree checks. Exact-revision
+in the two existing parent callers. Source, runtime and provenance review approve
+the correction. Primary integration is complete in =777d94d=, with passing combined-tree checks. Exact-revision
 deployment and installed desktop/phone validation pass. Formatting, dispatch
 order and state owners stay unchanged;
 this does not bind current path/mode to the buffer identity that painted a row.
@@ -176,7 +215,7 @@ Eliminate geometry reconstruction from input/draw consumers; local text wrapping
 clipping and Unicode measurement remain renderer responsibilities.
 
 [[file:../C105/index.org][C105]] owns xref's concrete migration to shared panel geometry. Consolidation defines
-the common seam and migrates remaining policy decisions; it must not fix [[file:../C105/index.org][C105]]'s
+the common interface and migrates remaining policy decisions; it must not fix [[file:../C105/index.org][C105]]'s
 behavior twice or claim that feature gate complete without its evidence. [[file:../C256/index.org][C256]]
 adds a placement request and binding/side policy later; [[file:../C255/index.org][C255]] owns completion
 semantics. Neither feature is required to centralize today's decisions. Keep
@@ -226,7 +265,7 @@ Preview controller, worker system or object-specific navigation is introduced.
 :ADDED: [2026-10-02 Fri 14:08]
 :END:
 
-[[file:../C296/index.org][C296]] uses the new owner/identity seam to instantiate per-buffer mode runtime,
+[[file:../C296/index.org][C296]] uses the new ownership and identity interfaces to instantiate per-buffer mode runtime,
 expose generic snapshots/origins/diagnostics/effects and unify preparation for
 load, print, preview and refresh. It consolidates content replacement and view
 state retention, while geometry validity remains tied to the window request.
@@ -284,8 +323,14 @@ retain the full window-plan requirements rather than a narrow query subset.
 [[file:../C49/index.org][C49]] later consumes the current core architecture and repeats the complete code
 review after its original remediation gates. Its architecture task retains all
 configuration, interactive specification, introspection, extension language/ABI,
-compiled-image and startup-measurement requirements. [[file:../C188/index.org][C188]], [[file:../C197/index.org][C197]] and [[file:../C199/index.org][C199]] retain
-their user-review-before-implementation gates. No new product approval is inferred
+compiled-image and startup-measurement requirements. The following cards retain their gates requiring user review
+before implementation:
+
+- [[file:../C188/index.org][C188 — Study Emacs interactive options]].
+- [[file:../C197/index.org][C197 — Syntax colours as faces]].
+- [[file:../C199/index.org][C199 — Themes set display settings]].
+
+No new product approval is inferred
 from a shared design document.
 
 For every step: record source revision; update current module map and approved

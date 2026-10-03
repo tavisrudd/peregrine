@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C306
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 00:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → WAITING [2026-10-03 Sat 09:13]
+  Note: User paused application work until C325 report investigation and cleanup pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -44,24 +50,30 @@ transfer/field boundary and complete the terminal/runtime gate. Apply the
 major/risky-step and hourly comparison cadence throughout continuous refactoring;
 no UI split commands or benchmark/deployment cycle per field is needed.
 
-The approved protocol uses one UI-owned store, generational BufferId and a
-separate runtime nonce. Each physical provider carries one noncloneable lease
-with a per-runtime atomic disposition witness: UI-owned, checked out to a
-worker, revoked or disposed. Worker send/poll does not return ownership;
-validated UI placement commits the return. Drop reports disposal without a
-callback, lock or result-poll requirement. Reconciliation retires an identity
-only after its final live runtime disappears; stale and checked-out access are
-distinct. Resource lookup, canonical ordinary selection and noncanonical
-preview/indirect associations belong to that store. Fresh provisional preview
-registration must not change the ordinary canonical association.
+One store in the UI session records buffer identities and where each live
+interpretation resides. A =BufferId= includes a generation, so closing and
+reopening a buffer cannot make an old handle point at its replacement. A separate
+runtime number identifies one interpretation of that buffer.
 
-Selection and displayed preview are distinct identities. Split/join moves the
-same lease with the displayed parts and validates its nonce. Partial-to-whole
-rebuilds of the same resource/mode retain the existing runtime lease. Mode
-replacement attaches the new runtime to the live BufferId before the old final
-lease is dropped. Preserve existing worker/publication mechanisms, startup and
-retention limits, reusable preview results and final-buffer kill exit. Existing
-presented FrameLayout/MouseTarget arguments remain geometry, not buffer identity.
+Each provider carries a noncopyable ownership token, called a lease. Its atomic
+state records whether the UI owns it, a worker has it, or it has been revoked or
+disposed. Sending a result does not make it active: the UI validates the result,
+installs it and only then records the returned ownership. Dropping the provider
+records disposal without requiring a callback or later result poll. The store
+retires the buffer identity after its last interpretation disappears.
+
+The store also distinguishes ordinary buffers from previews and indirect
+buffers. Registering a new preview must not replace the ordinary buffer selected
+for that resource. The selected buffer and the buffer currently displayed by a
+preview can differ.
+
+Moving displayed parts to a worker and joining the returned parts must preserve
+the same lease and validate its runtime number. Rebuilding a partial view into a
+whole-document view preserves that interpretation. A mode replacement registers
+the new interpretation on the live buffer before dropping the old one. Existing
+worker behavior, startup ordering, retention limits, reusable previews and exit
+on killing the final buffer remain required. Frame-layout and mouse-target values
+identify screen geometry; they do not identify a buffer.
 
 Reuse the clean retained =0f49a1162688= Rust 1.93.1 release/test executables as the
 pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
@@ -73,12 +85,17 @@ continuous multi-refactor work; additional runs within a step require a concrete
 unresolved hypothesis or failure. The
 [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
 
-Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
-[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
-performance and the routed area contexts before editing. This card implements
-only its named step. Update documentation/context maps, plan status and related
-card evidence in the same commit as each change. Preserve all existing bug and
-feature gates; record unrelated discoveries on their own cards.
+Read these design references before editing:
+
+- [[file:../C299/index.org][The global architecture review]].
+- [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][The source evidence]].
+- [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][The desired model and glossary]].
+- [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][The migration contract]].
+
+Also read the current agent guide, performance rules and contexts for the files
+you change. This card covers its named ownership step. Update module maps, plan
+status and related card evidence with each change. Existing bug and feature
+gates still apply; record unrelated findings on their own cards.
 
 Predecessor gate: [[file:../C304/index.org][safe orchestration extraction]] must be complete.
 Realize the reviewed session/buffer/window identity and state-ownership foundation.
@@ -93,11 +110,16 @@ owner-changing phase; safe extractions must be verified before it starts.
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Allowed paths: extracted App/document view, source_view, navigation/buffer,
-frame/window and new shared domain identity/state modules, mode interfaces only
-as needed for existing mode ownership, preview adapters/marks/generated buffers,
-CLI adapter signatures, focused existing/new tests, routed area docs/README,
-window/renderer plan status, C299 migration status and this card.
+Allowed areas:
+
+- App and document-view modules.
+- SourceView, navigation and buffer storage.
+- Frame, window and shared domain identity/state modules.
+- Mode interfaces only where existing mode ownership requires an adapter.
+- Preview adapters, marks and generated buffers.
+- CLI adapter signatures and focused regression tests.
+- The relevant context documents, README, design-plan status, migration status
+  and this card.
 Gate: one authoritative owner per state field, distinct generational handles,
 shared source/facts with independent window state, and preserved single-window
 UX/lifetimes. Two-window and indirect-buffer fixtures prove sharing/independent

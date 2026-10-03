@@ -1,41 +1,49 @@
 #+title: Responsive decision inventory
 #+date: 2026-10-02
 
-The current presentation batch routes document minimum display, palette detail,
-file scope/icons, modeline glyph/name, mark location/context and right notices
-through the existing frame policy's private scalar presentation child. The
-thresholds inventoried below are preserved; text measurement, formatting and
-cache ownership remain local. Measured header/which-key retention and FileInfo/confirmation requests now
-delegate to that same policy. The final batch routes presented header/body/tree/preview/link
-bounds, inactive companion acceptance and wheel-burst eligibility through
-shared allocation queries. The consumer audit and source admission are complete;
-affected-path comparison, terminal sweep and installed smoke pass. Current data-row, header-hit and painted-link identity remain
-separate from geometry. One clean baseline covers the
-three implementation batches; one final affected-path comparison and terminal
-sweep completed after their implementation.
+The frame policy now decides how much space each part of the interface receives
+and which optional details fit. Views supply their needs, such as a prompt,
+a tree companion or a measured label. They still own their text, formatting,
+selection and drawing caches.
 
-Current consumer audit:
+The implementation brought three groups of decisions into that policy:
 
-| Purpose                          | Shared policy/allocation input                                      | Local responsibility retained                              |
-|----------------------------------+---------------------------------------------------------------------+------------------------------------------------------------|
-| Arrangement and reservation      | Surface, focus, companion, body minimum and candidate purpose        | View state and request construction                        |
-| Minimum display and detail       | Stored capped height, allocated cells or full-frame width by purpose | Warning, Unicode measurement, formatting and mode data      |
-| Header and which-key retention   | Measured items, supplied allocated/full-frame width                  | LabelFit realization, command grouping and painted hits    |
-| FileInfo and confirmation        | Full-frame extents and actual wrapped row counts/button metrics     | Wrapping, skin/cache, timeouts and last-painted button hits |
-| Native and external panel hits   | Current draw regions and last-presented target/candidate allocation | Matching, preview selection, origin restoration            |
-| Header/body/tree/preview/link hit | Last-presented clipped allocation and original content origin       | Current row maps, point, tree/header/link data              |
-| Text fitting and pacing          | Allocated local rendering dimensions; existing timing policy        | Wrap/tab/glyph progress, clipping, scheduling               |
+- Window arrangement and the rows reserved for prompts and picker candidates.
+- Optional palette details, file scope labels, modeline labels, mark context,
+  right-hand notices, headers and full-screen panels.
+- The screen regions used to route mouse input, including tree activation and
+  deciding whether consecutive wheel events can be processed together.
 
-The concrete xref =after_viewport= seam is explicitly excluded under
-[[file:../C105/index.org][C105]], rather than claimed migrated here. Candidate generation belongs to
-[[file:../C255/index.org][C255]], link/menu data geometry to [[file:../C256/index.org][C256]], buffer identity to
-[[file:../C306/index.org][C306]] and source-position mapping to [[file:../C307/index.org][C307]]. Current header/link/row data
-are not an old-painted-data snapshot merely because eligibility uses the
-presented rectangle. Ordinary source/document/tree/preview wheel remains
-unbounded; document active-search wheel preserves its upper-row-only check,
-and source native fallback preserves its full body bound. Final runtime and
-terminal admission pass within the declared scope; this table records implementation,
-not a blanket budget, frame consistency or bug-repair claim.
+Code review, performance comparisons and real-terminal checks are complete for
+this scope. The comparison used one retained baseline across these groups.
+Detailed results, including adverse timing observations, remain on
+[[file:./index.org][the responsive-policy card]].
+
+| Interface area               | Frame policy decides                                  | The feature still owns                                       |
+|------------------------------+-------------------------------------------------------+--------------------------------------------------------------|
+| Window arrangement           | Surface, focus, tree placement and reserved rows      | View state and the request sent to the policy                |
+| Optional details             | Whether the available height or width permits them    | Warning text, Unicode measurements, formatting and mode data |
+| Headers and which-key        | Which measured items fit                              | Shortened labels, command groups and clickable text          |
+| File information and prompts | Layout from wrapped rows and button sizes             | Wrapping, colors, caches, timeouts and drawn button targets  |
+| Pickers                      | Drawing regions and targets from the presented layout | Matching, selection, preview and restoration after cancel    |
+| Content mouse targets        | Clipped window regions and their content origins      | Row mappings, point, headings and links                      |
+| Text and scheduling          | Allocated dimensions                                  | Wrapping, clipping and when work runs                        |
+
+Mouse routing uses the layout of the last successfully drawn frame. A rectangle
+does not preserve the row text or link data that was drawn there. Those data
+lifetimes and other excluded work have separate cards:
+
+- [[file:../C105/index.org][Xref placement]] owns the xref-specific =after_viewport= conversion.
+- [[file:../C255/index.org][Picker candidate identity]] owns candidate generation and retained painted data.
+- [[file:../C256/index.org][Link and menu placement]] owns the remaining data-dependent geometry.
+- [[file:../C306/index.org][Buffer and window owners]] owns buffer identity and state lifetimes.
+- [[file:../C307/index.org][Source positions]] owns mappings between source and displayed cells.
+
+After routing to a window, ordinary document, source, tree and preview wheel
+handlers retain their existing eligibility rules. Document search still limits
+wheel hits to its upper rows, and source fallback still checks the whole body.
+The geometry work does not establish that every frame-consistency defect or
+latency budget has been resolved.
 
 * Baseline and boundaries
 :PROPERTIES:
@@ -43,44 +51,35 @@ not a blanket budget, frame consistency or bug-repair claim.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-This source inventory is pinned to =6084a33= on the registered
-=c305-responsive= branch at
-=/home/tavis/.cache/org-view/worktrees/c305-responsive=. It describes existing
-behavior and a proposed consumer migration, not executed threshold/UI acceptance.
-The coordinator retains the clean release/test control before runtime edits.
-No source edits, builds, counters or terminal sessions accompanied this inventory.
-The baseline observations and proposed order below remain source evidence.
-Current implementation/admission lives on [[file:./index.org][C305]]: the first
-policy/capacity slice is integrated. The integrated external-menu slice makes
-external file, mark, theme and command-palette draw/hit consumers use current
-resolved/presented geometry respectively; their baseline reconstruction below
-is superseded by the independently admitted bounded implementation integrated
-in =d1bcd2c=. The adverse cold phone page-tail sample remains unresolved
-on the card; admission does not claim a satisfied tail budget.
-The current native-panel implementation has independent source/frame/paired
-terminal-state and immutable provenance/cleanup approval. It is integrated on
-primary =main= in =cb051b1= with passing combined-tree checks and exact-revision
-deployment; installed desktop/phone/tiny smoke passes. Document/source
-draw budgets and candidate hits consume resolved/presented allocations, with
-explicit Frame-target eligibility and target-aware Mark fallback. Its baseline
-reconstruction below is source history, not the current hit implementation.
-Broader native body/header/link geometry, C105 xref and remaining
-semantic chrome/full-panel policy are not included in that claim.
-The bounded correction supplies the presented shared modeline width to
-both filename-hit callers, matching the existing footer painters. Its actual
-paint/router regressions and source/runtime/provenance review pass; primary
-integration is complete in =777d94d=, with passing combined-tree checks.
-Exact-revision deployment and installed desktop/phone validation pass.
-This does not snapshot the previously painted path/mode or change formatter
-semantics; C255 generations and C306 buffer identity remain distinct.
+The original inspection used =6084a33= on branch =c305-responsive= in
+=/home/tavis/.cache/org-view/worktrees/c305-responsive=. It recorded existing
+behavior and an implementation plan. No builds, performance counters or terminal
+sessions were run during that inspection. The detailed sections below preserve
+that baseline; the card records the later implementation and checks.
+
+The external-menu changes were integrated in =d1bcd2c=. File, mark, theme and
+command-palette drawing now use resolved geometry, while mouse input uses the
+last presented geometry. The observed cold phone page-latency tail remains
+unresolved on the card.
+
+The native-panel changes were integrated in =cb051b1= after code and terminal
+checks. Document and source panels now draw and route candidate hits using the
+shared allocations. Tests also cover frame-level targets and the Mark picker's
+fallback behavior. The deployed build passed desktop, phone and tiny-terminal
+checks.
+
+The modeline correction was integrated in =777d94d=. Both filename-click callers
+now use the same presented width as the footer painter. Code, routing and
+installed terminal checks passed. This geometry correction does not retain an
+older painted path or mode; their data lifetimes belong to the separate cards
+listed above.
 
 The [[file:../C299/index.org][global architecture review]] and its
-[[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs study]] separate caller intent from frame geometry. Adopt that separation,
-without new splits, stacked fallback, configurable display rules, domain/state-
-owner changes,
-new bindings or a universal phone breakpoint. Preserve the existing
-[[file:../C105/index.org][xref migration]], [[file:../C256/index.org][future placement]] and
-[[file:../C255/index.org][completion semantics]] gates. Output cadence remains scheduling policy.
+[[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs study]] distinguish a feature's display needs from frame geometry.
+The implementation preserves the existing side-by-side or focused-window
+arrangement, ownership rules and key bindings. It adds no split commands,
+stacked layout or universal phone breakpoint. Scheduling stays separate from
+screen-size decisions.
 
 * Arrangement and reservations
 :PROPERTIES:
@@ -94,17 +93,17 @@ candidate rows, a body minimum, summoned companion intent and focus. These
 inputs already remain distinct from buffer identity and contents formatting.
 
 - Hidden companion keeps the single-window arrangement. A summoned companion
-  is beside contents only at width >=100 and allocated body height >=8;
+  is beside contents only at widths of at least 100 columns and a body height of at least 8 rows;
   otherwise the focused window alone fills the available window. No stacking.
 - Paired tree width is floor(3×width/10), clamped to 28..48; the divider is one
   column. The formula avoids overflowing width×3. Tree has its own header,
   zero-height modeline, and shares the full-width contents modeline.
-- Header reservation is HEADER_ROWS (one), modeline one, echo one, prompt one
-  iff active, plus requested candidate rows. Body is
+- Header reservation is HEADER_ROWS (one), modeline one, echo one, one prompt row
+  when the prompt is active, plus requested candidate rows. Body is
   max(minimum_body, height.saturating_sub(HEADER_ROWS+2+rows+active)).
   Candidate rows are reserved even if active=false; do not silently normalize
   unusual requests. Prompt activity and candidate count are separate.
-- Document/tree preserve minimum body one; source contents can use zero.
+- Document and tree views reserve at least one body row; source contents can use zero.
   The source adapter chooses minimum one when tree-only focus is active, zero
   otherwise. Synthetic minimum geometry can extend outside tiny surfaces;
   canvas clipping and mouse surface clipping preserve the existing result.
@@ -129,15 +128,15 @@ restyle/resize/stage guards. It does not own new responsive thresholds.
 
 [[file-rev:6084a33:src/tui/search_ui.rs][Shared panel capacities and PanelRows]] expose these separate formulas:
 
-| Request/consumer                       | Existing candidate capacity                         | Draw/input consumers                                                                 |
-|----------------------------------------+-----------------------------------------------------+--------------------------------------------------------------------------------------|
-| Line isearch, documents and source     | min(height.saturating_sub(8),8)                      | Document/source search paint, selection, mouse, paging, panel reservation               |
-| Document headings, file/buffer, marks  | min(height/2,height.saturating_sub(5))                | App heading search; FilePicker/MarkPicker draw, mouse, paging, preview fitting           |
-| Palette/theme                         | min(12,height/2,height.saturating_sub(5))             | CommandPalette/ThemePicker draw, mouse, paging, overlay fitting                         |
-| Xref                                  | min(10,height/2,height.saturating_sub(5))             | Xref draw/input retains C105's separate after_viewport seam                             |
-| Source native outline picker          | height.saturating_sub(3)/2                           | SourceView picker draw, selection, mouse/paging, panel reservation                      |
-| External explicit picker rows         | Exact existing requested row count                  | App/SourceView external panel reservation and Preview fitting                          |
-| Tree search                           | Zero candidates, active prompt                      | Shared companion/tree search prompt and panel reservation                              |
+| Request/consumer                      | Existing candidate capacity               | Draw/input consumers                                                           |
+|---------------------------------------+-------------------------------------------+--------------------------------------------------------------------------------|
+| Line isearch, documents and source    | min(height.saturating_sub(8),8)           | Document/source search paint, selection, mouse, paging, panel reservation      |
+| Document headings, file/buffer, marks | min(height/2,height.saturating_sub(5))    | App heading search; FilePicker/MarkPicker draw, mouse, paging, preview fitting |
+| Palette/theme                         | min(12,height/2,height.saturating_sub(5)) | CommandPalette/ThemePicker draw, mouse, paging, overlay fitting                |
+| Xref                                  | min(10,height/2,height.saturating_sub(5)) | Xref draw/input retains C105's separate after_viewport seam                    |
+| Source native outline picker          | height.saturating_sub(3)/2                | SourceView picker draw, selection, mouse/paging, panel reservation             |
+| External explicit picker rows         | Exact existing requested row count        | App/SourceView external panel reservation and Preview fitting                  |
+| Tree search                           | Zero candidates, active prompt            | Shared companion/tree search prompt and panel reservation                      |
 
 Do not collapse the source formula into the shared half-frame formula. At height
 six, source capacity is one while shared half-frame capacity is one; at height
@@ -153,9 +152,10 @@ five-row reserve permit them.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-[[file-rev:6084a33:src/tui/command_palette.rs][Command palette]] omits annotation detail below frame width 56; binding and name
-remain. [[file-rev:6084a33:src/tui/file_picker.rs][File scope]] switches project root basename below frame width 64 versus a
-compacted path budget width/3 at or above 64. Buffer scope remains Buffers. Their
+[[file-rev:6084a33:src/tui/command_palette.rs][Command palette]] omits annotation detail below 56 frame columns. The binding and command name
+remain visible. [[file-rev:6084a33:src/tui/file_picker.rs][File scope]] shows the project-root basename below 64 frame columns.
+At wider sizes, its shortened path receives one third of the frame width. The
+buffer scope label remains “Buffers”. Their
 row formatting, label sanitization, matching, Unicode clipping and ellipsis stay
 local; the decision to offer detail/scope style belongs to frame policy.
 
@@ -182,8 +182,9 @@ paint-derived hit columns remain local and authoritative.
 [[file-rev:6084a33:src/tui/file_info/view.rs][FileInfo]] independently reserves a header at row 0, modeline at height-2 when
 height>=2, echo at the frame's final row, and content width=frame width-1. Facts
 consume rows first; up to five Git records plus their heading fit only in the
-remaining body. Status paints row 2 before canvas clipping. Git dates show at
-content width>=56, hence at frame width>=57; this is distinct from palette at 56 columns.
+remaining body. The status message is drawn on row 2 before canvas clipping. Git dates show at
+a content width of at least 56 columns, which requires at least 57 frame
+columns. The palette uses a different threshold of 56 frame columns.
 Policy needs measured field-row count and available Git count, not record text.
 Wrapped fields, SHA/date/subject painting and cached canvas bytes remain local.
 At height 0 painting is inert; height 1 omits modeline, height 2 places modeline at
@@ -191,8 +192,9 @@ row 0 over the title before the compositor paints echo. Preserve these overlaps
 and clipping priorities in the full-frame policy, not a generic body minimum.
 
 [[file-rev:6084a33:src/tui/confirm.rs][Confirmation]] centers above echo. At width>24 its outer width is min(width-4,76),
-otherwise width; inner width requires outer-4>0. Buttons use one row iff yes_label().len()+2+NO.len() fits inner width, otherwise
-two. Existing labels are ASCII; preserve that exact byte metric rather than
+otherwise it uses the frame width. The inner width must remain positive after
+reserving four border columns. Both buttons share a row when their labels and
+two separating spaces fit; otherwise they use two rows. Existing labels are ASCII; preserve that exact byte metric rather than
 introducing a Unicode-label policy change. Height above echo must fit
 two borders, at least one target row and button rows; target rows and optional
 blank derive from wrapped content count. Insufficient space selects the existing
@@ -245,7 +247,7 @@ If C305's final contract requires every xref consumer migrated, its completion
 must explicitly depend on C105 or document that excluded consumer seam, rather
 than claim all input/draw geometry has been centralized.
 
-* Proposed implementation slices
+* Original implementation order
 :PROPERTIES:
 :ID: org:01a0ff5a-05ab-7be3-b8f7-4d026991c335
 :ADDED: [2026-10-02 Fri 18:21]
@@ -277,12 +279,22 @@ No runtime or performance gain is claimed by this inventory.
 :ADDED: [2026-10-02 Fri 18:21]
 :END:
 
-Pure tests cover widths 99/100/101 and body rows 7/8/9, both focus targets, hidden/
-summoned/restored intent, tree clamp edges, active prompt with zero candidates,
-minimum body 0/1, zero width/height and all capacity formulas across height
-boundaries. Later detail slices exercise palette 55/56/57, file scope 63/64/65,
-FileInfo allocated 55/56/57 (frame 56/57/58), width 24/25 confirmation sizing,
-content-dependent icon/mode-fit boundaries and height-only transitions.
+Layout tests cover widths of 99, 100 and 101 columns and body heights of 7, 8
+and 9 rows. They exercise both focus targets, hidden and visible trees, restored
+contents, tree-width limits and an active prompt with no candidates. They also
+cover minimum body reservations of 0 and 1 row, zero-size frames and the picker
+capacity formulas at their height boundaries.
+
+The later detail tests exercise these width boundaries:
+
+- Palette details at 55, 56 and 57 frame columns.
+- File scope labels at 63, 64 and 65 frame columns.
+- File information at 55, 56 and 57 allocated columns, corresponding to frame
+  widths of 56, 57 and 58 columns.
+- Confirmation layout at 24 and 25 columns.
+
+Icon and mode-label tests use measured text widths. Height-only transitions are
+also checked.
 
 Integration uses repeated desktop/phone/tiny transitions, selection/query/preview
 preservation and accepted/cancelled origins separately. Resize during pending
