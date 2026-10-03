@@ -304,3 +304,31 @@ Clippy checks pass against integrated C306 resource code at =f42b84b=; logs are
 migration-plan prose only, preserving the checked Rust inputs. Formatting, card
 and diff checks pass on the merged tree. Final runtime evidence remains deferred
 to the joint useful endpoint; the broad residual gate remains open.
+
+
+The raw-object batch follows orgize 0.10.0-alpha.10's =syntax/macros.rs= and
+=syntax/snippet.rs=: ASCII macro names begin with a letter, optional arguments
+end at the first =)}}}=, and snippet names contain ASCII alphanumerics/hyphens
+before their colon and first closing =@@=. Only bounded single-line forms are
+admitted. Their opaque contents remain typed; they do not create nested emphasis,
+entity or script spans. The reference's TEXT-token-only backtick scan excludes
+these interiors; existing link post-processing still sees embedded links.
+Initial oracle failures are retained in the cache, including the provisional
+backtick-gap assumption corrected against the reference scanner.
+
+The exact precedence counterexample =*outside {{{name(*inside*)}}} bold*=
+retains fallback, alongside malformed names/delimiters, multiline forms and
+raw objects containing dollar math. Reference parity covers full styles and
+source/hit/block maps at 100, 54 and 30 columns colored/uncolored/plain,
+headings/lists/tables, braced scripts, link labels, Unicode, tabs, empty content,
+trailing delimiters and deep lexical argument nesting. Warm rerenders allocate
+nothing. The helper shares existing converters and arenas, with no entity table,
+fragment cache, resource or window changes. No intermediate runtime sweep was run.
+
+
+The coordinator independently admitted the bounded grammar, opaque TEXT-token
+gaps, shared link processing and conservative precedence boundaries. Final
+isolated workspace and warnings-denied Clippy checks pass; logs are
+=~/.cache/org-view/c220-calendar/raw-object-workspace.log= and
+=raw-object-clippy.log= in that parent. Formatting, card and diff checks pass.
+The broad residual gate remains open; no intermediate runtime sweep was run.

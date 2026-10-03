@@ -169,6 +169,14 @@ owners. This changes hit geometry, not projection or source-position identity.
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.
+  Single-line macros and export snippets retain typed opaque contents; their
+  bounded grammar follows pinned orgize without constructing nodes. Reference
+  TEXT-token gaps exclude their interiors from custom backtick spans, while
+  the existing link post-processing remains shared. Malformed/multiline forms,
+  dollar math and ambiguous enclosing emphasis stay fallback. Full reference
+  text/style/source/hit/block parity covers headings, lists, tables, scripts,
+  labels, Unicode/tab boundaries and lexical nesting; warm arenas allocate
+  nothing. Macro expansion and export execution are not renderer behaviors.
   Subtree item folds use the shared =org_scan::ListItemArena= scanner and
   render the first row with the existing fold marker, excluding hidden bodies
   from inline scans. Source, example, quote and other non-center block folds

@@ -721,6 +721,50 @@ fn push_marker(
     }
 }
 
+/// Raw Org macro/snippet objects have no collected reference inline spans.
+/// Recognize only their bounded single-line grammar and retain their typed text.
+fn raw_object_end(source: &str, start: usize, end: usize) -> Option<usize> {
+    let text = &source[start..end];
+    if let Some(rest) = text.strip_prefix("{{{") {
+        let name = rest
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            .count();
+        if name == 0 || !rest.as_bytes()[0].is_ascii_alphabetic() {
+            return None;
+        }
+        let suffix = &rest[name..];
+        let consumed = if suffix.starts_with("}}}") {
+            3 + name + 3
+        } else if suffix.starts_with('(') {
+            let close = suffix.find(")}}}")?;
+            if suffix[..close].contains('\n') {
+                return None;
+            }
+            3 + name + close + 4
+        } else {
+            return None;
+        };
+        Some(start + consumed)
+    } else if let Some(rest) = text.strip_prefix("@@") {
+        let name = rest
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+            .count();
+        if name == 0 || rest.as_bytes().get(name) != Some(&b':') {
+            return None;
+        }
+        let content = &rest[name + 1..];
+        let close = content.find("@@")?;
+        if content[..close].contains('\n') {
+            return None;
+        }
+        Some(start + 2 + name + 1 + close + 2)
+    } else {
+        None
+    }
+}
+
 /// A calendar timestamp's source extent, following orgize's date, optional
 /// day name/time and repeater/delay grammar without building an AST. Diary
 /// timestamps and malformed calendar candidates remain on the reference path.
@@ -1684,8 +1728,20 @@ impl Fused {
                 self.spans.push((p, stop, SyntaxKind::TIMESTAMP_ACTIVE));
                 Ok(Some(stop))
             }
-            b'@' if next == b'@' => unsupported(p, "export snippet"),
-            b'{' if src[p..end].starts_with(b"{{{") => unsupported(p, "macro"),
+            b'@' if next == b'@' => {
+                raw_object_end(ctx.source, p, end)
+                    .map(Some)
+                    .ok_or(Unsupported {
+                        offset: Some(p),
+                        what: "export snippet",
+                    })
+            }
+            b'{' if src[p..end].starts_with(b"{{{") => raw_object_end(ctx.source, p, end)
+                .map(Some)
+                .ok_or(Unsupported {
+                    offset: Some(p),
+                    what: "macro",
+                }),
             b'c' if verify_pre(head) && src[p..end].starts_with(b"call_") => {
                 unsupported(p, "inline call")
             }
@@ -3650,6 +3706,80 @@ mod tests {
         assert_full_parity(input(&source, 100, true, &folds));
         assert_full_parity(input(&source, 54, false, &folds));
         assert_full_parity(plain_input(&source, 30, &folds));
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut output);
+            assert!(output.fallback.is_none());
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 30, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut output);
+            }
+        });
+        assert!(output.fallback.is_none());
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn raw_macro_and_snippet_objects_keep_reference_semantics() {
+        let source = "* H {{{title}}} @@html:<b>typed</b>@@\nMacro {{{name_2(*bold* x^{2} \\alpha [2026-10-03])}}} and @@latex:x^{2} *bold*@@ stay typed.\n{{{name(`code` [[https://example.org][label]])}}} @@html:`code` [[https://example.org/second][Second]]@@\n*outside* {{{name(*inside*)}}} *bold*\n- {{{item(one,two)}}} and @@html:漢字@@\n| {{{cell(*typed*)}}} | @@html:`code`@@ |\nScript x^{ {{{name(*typed*)}}} } and [[https://example.org/label][{{{name(*typed*)}}}]].\n";
+        let folds = Folds::new();
+        for width in [100, 54, 30] {
+            for color in [true, false] {
+                assert_full_parity(input(source, width, color, &folds));
+            }
+            assert_full_parity(plain_input(source, width, &folds));
+        }
+    }
+
+    #[test]
+    fn raw_object_boundaries_follow_pinned_orgize_grammar() {
+        let folds = Folds::new();
+        for source in [
+            "{{{Name-2_3}}}tail {{{name(漢字, a(b), \\alpha)}}} trailing }}}.\n",
+            "@@1-x:漢字\t*raw*@@tail @@html:@@ @.\n",
+            "`before {{{name(`inside`)}}} after` and {{{name(*raw*)}}}.\n",
+            "* H {{{Name(x)}}}\n- {{{name( )}}}\n| @@html:*raw*@@ | {{{name(a,b)}}} |\n",
+        ] {
+            for width in [100, 54, 30] {
+                for color in [true, false] {
+                    assert_full_parity(input(source, width, color, &folds));
+                }
+                assert_full_parity(plain_input(source, width, &folds));
+            }
+        }
+        let deep = format!("{}x{}\n", "{{{name(".repeat(128), ")}}}".repeat(128));
+        assert_full_parity(input(&deep, 54, true, &folds));
+        for source in [
+            "{{{_invalid(*bold*)}}}\n",
+            "{{{name(unclosed)}}\n",
+            "{{{name(over\ntwo lines)}}}\n",
+            "@@invalid_name:*bold*@@\n",
+            "@@@@.\n",
+            "@@html:unclosed\n",
+            "@@html:over\ntwo lines@@\n",
+            "*outside {{{name(*inside*)}}} bold*\n",
+            "@@latex:$x^{2}$@@\n",
+        ] {
+            let request = input(source, 54, true, &folds);
+            let mut renderer = Renderer::default();
+            let mut actual = RenderOutput::default();
+            renderer.render(&request, &mut actual);
+            assert!(actual.fallback.is_some(), "{source:?}");
+            let expected = render_reference(&request);
+            assert_eq!(
+                crate::tui::strip_ansi(&actual.text),
+                crate::tui::strip_ansi(&expected.text)
+            );
+            assert_eq!(actual.source_lines, expected.source_lines);
+        }
+    }
+
+    #[test]
+    fn raw_object_rerenders_allocate_nothing() {
+        let source = "* {{{title}}}\n{{{name(*bold* x^{2} \\alpha `typed`)}}} @@html:漢字 *typed*@@ [[https://example.org][link]].\n| {{{name(x)}}} | @@html:*typed*@@ |\n".repeat(40);
+        let folds = Folds::new();
         let mut renderer = Renderer::default();
         let mut output = RenderOutput::default();
         for width in [30, 54, 100, 30, 54, 100] {
