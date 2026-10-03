@@ -151,20 +151,20 @@ A session that starts with a bare `go` runs this loop without asking:
 1. Read `notes/org-view/index.org` and `c next`. Resume the active card
    assigned to your worktree; preserve work owned by other agents. Otherwise
    take the first eligible card in the forward sequence shown by `c next`
-   and run `c set C<ID> active`.
+   and run `c set <ID> active`.
 2. Read the card and the context it names, then the context doc of each area
    its allowed paths touch (routing table under "Context docs"; each doc's
    `#+routes:` line lists its files). Work its open task headings in order. For a remediation card, each task is one finding in the C1
    report: read the finding, fix it, and add a regression test.
 3. After each fix: run the code checks and the docs check, commit the fix with
    its doc and note updates, and mark the finding and card task `DONE`.
-4. At a verified card gate: run `c set C<ID> done --note ...` naming the commits,
+4. At a verified card gate: run `c set <ID> done --note ...` naming the commits,
    then commit the card and lane files. When the user requests continuous
    execution, take the first eligible next card from `c next` and continue;
    do not require another `go`. Stop at the first of:
    - the assigned bounded task ends without continuous execution requested;
    - a user decision or external dependency blocks progress:
-     `c set C<ID> waiting --note ...` stating the question;
+     `c set <ID> waiting --note ...` stating the question;
    - the session is ending.
 5. When the session actually ends, give a one-line vibe check and next route, for
    example `go` or `go C5 navigation state`.
@@ -240,7 +240,7 @@ evidence; neither supplies another execution queue or overrides live card gates.
   no restated commit message; details live in the commit.
 - Remediation cards link to findings in the C1 report by Org ID. When a fix
   lands, move both the finding and the card's task heading to `DONE`.
-- Quick queries: `c next`, `c C<ID>`, `c route C<ID>`, `c list`, `c check`.
+- Quick queries: `c next`, `c <ID>`, `c route <ID>`, `c list`, `c check`.
   Run `c check` before committing card or lane files.
 - The `c` tool is new. If it gets in the way (a wrong link form, a failing
   check, a missing command), fix it in `~/src/agentic-workflow`: change
@@ -251,21 +251,14 @@ evidence; neither supplies another execution queue or overrides live card gates.
 The `c todo` and `c stamp` commands for heading state and standard properties are in
 `docs/context/cards.org`.
 
-Provenance: `c` infers the harness session, model and effort, including subagent
-identity. Use `c agent` only when inspecting it; mutations need no provenance
-flags. Explicit `--session-id` and `--agent` overrides remain available.
-Never invent provenance for a `c` command.
-
-Agent reads use plain output implicitly; omit `--plain`. `c C<ID>` returns a
-bounded Org work packet with the current task, scope, notes and one level of
+Agent reads use plain output implicitly; omit `--plain`. `c <ID>` returns a
+bounded Org packet with task, scope, notes and one level of
 linked context, without bookkeeping drawers or completed-task bodies. Cards with
 fewer than 50 source lines show all content, including completed tasks, without
-linked-context expansion. Batch with `c C1 C2`; `--chars` controls the
-shared budget. `c peek id:org:...` follows an ID from cwd; relative file
+linked-context expansion. Batch with `c 1 2`; `--tokens` sets the estimated
+cap per card (default 1500). `c peek id:org:...` follows an ID from cwd; relative file
 links can use `--from FILE`. `c status` gives lane counts and five next
-cards; `c list --state next` groups cards by state. TTY output is viewed
-through `ov -`; `--pretty` selects it explicitly. Use `--json` for metadata and
-`c check` for validation. `c path` remains a plain path.
+cards; `c next` groups cards by state. `c path` remains a plain path.
 
 ### 3. Commits and code checks
 

@@ -242,20 +242,22 @@ list in `*log*`. An ID that no file holds is an error.
 
 ### C-card work packets
 
-The companion `c` tool loads cards as Org work packets. On a TTY it sends them
-to `ov -`; `--plain`/`--print` writes lean Org text, and `--pretty` explicitly
-selects rich viewing. Packets include scope, the current task, notes and bounded
-linked context, with bookkeeping drawers hidden. Additional files have foldable
-linked headings, and section line labels link to the source Org IDs. Bare `c`
-runs `c list`; `c show-brief C230` (also `c C230`) loads a bounded packet,
-while `c show-full C230` opens the complete card through `ov`.
-When `index.org` has fewer than 50 lines, `show-brief` shows all its content,
-including completed tasks, without expanding linked context. Bookkeeping stays hidden.
-Generated stdin views pass `--name`, so the buffer is named for the command,
-such as `*c list*` or `*c peek*`. Full card views retain their filenames.
-`c list` and `c next` include the ranked list from `sequence.org`, preserving
-its titles and dependency notes. This section sits outside card limits and
-state filters, with a link to the sequence document in rich views.
+The `c` tool loads cards as org work packets. On a TTY it sends them
+to `ov -`; `--plain`/`--print`, default without TTY, writes leaner org
+text, and `--pretty` explicitly selects rich viewing. Packets include
+scope, the current task, notes and bounded linked context, with
+bookkeeping drawers hidden. Additional files have foldable linked
+headings, and section line labels link to the source Org IDs. Bare `c`
+runs `c list`; `c 230`/show-brief loads a bounded packet, while `c show-full 230`
+opens the complete card.  When `index.org` has fewer than
+50 lines, `show-brief` shows all its content, including completed
+tasks, without expanding linked context. Bookkeeping stays hidden.
+Generated stdin views pass `--name`, so the buffer is named for the
+command, such as `*c list*` or `*c peek*`. Full card views retain
+their filenames.  `c list` and `c next` include the ranked list from
+`sequence.org`, preserving its titles and dependency notes. This
+section sits outside card limits and state filters, with a link to the
+sequence document in rich views.
 
 `c stamp FILE...` adds missing `ID` and `ADDED` properties with IDs from
 `uuidgen --time-v7`. `c todo FILE ID STATE` changes a content heading and logs
@@ -266,12 +268,11 @@ names (bare, `#name`, or `custom-id:name`). Peek shows the file at level 1,
 then the target's parent headings and body at their source levels plus one.
 
 ```sh
-c show-brief C230 C231 --plain --chars 6000 > cards.org
-ov cards.org
-c show-full C230
-c peek custom-id:example --plain
-c status --plain
-c list --state next --pretty
+c show-brief 230 231
+c show-full 230
+c peek id:... # or custom-id:example
+c next # minimal for less tokens
+c list # more details and done also
 ```
 
 `c status` shows lane counts and five next cards; `c check` validates the lane.
