@@ -186,3 +186,18 @@ Primary formatting, the diagnostic guarded workspace run and all-target
 clippy with warnings denied pass. The clippy receipt is
 =~/.cache/org-view/c315-integration-clippy.log=. Independent integration review
 admits this scoped result with the C314 uncertainty explicitly retained.
+
+The committed main revision =96710074e11b6ad32e8a97f1ec993d30120074f8= is deployed.
+=c315-deploy-receipt.json= under =~/.cache/org-view/= records the exact profile,
+store and binary identity, with other profile entries unchanged. The Nix release
+build records =OV_BUILD_REV=9671007= and =OV_BUILD_DIRTY=0=; it uses rustc 1.98.1,
+so no cross-compiler performance equivalence is claimed. The installed binary
+SHA-256 is =fb00adb2ac3daa807467e9be3ee50e4d6928181c60d6b1b28ad29cb34992f0e6=.
+
+=c315-installed-smoke/receipt.json= verifies ID-only lookup from an isolated Git
+subdirectory, redirected default/explicit-print output, and fresh 100×30/54×30
+viewers. Both screenshots were opened by the observer and coordinator. All four
+substantive cases pass. The original driver exited during cleanup because a
+process disappeared between checking and reading /proc; the receipt explicitly
+reconstructs saved observations, preserves that exception, and records independent
+socket/process absence checks. No substantive case was rerun.
