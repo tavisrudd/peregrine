@@ -24,11 +24,12 @@
 //! small traits in `buffer.rs`, and only the loader in `navigation.rs`
 //! picks a view for a file.
 
+use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
     async_open::{Latest, LatestWorker},
     buffer::{PickerRows, STYLE_HOLD_LIMIT},
     file_picker::PickerOrigin,
-    navigation::{load_preview, Buffer, BufferKey, Navigation, PreviewedBuffer},
+    navigation::{load_preview, BufferKey, Navigation, PreviewedBuffer},
     FileMark,
 };
 use crate::document::Projection;
@@ -97,7 +98,7 @@ pub(super) struct Request {
 /// A buffer the worker loaded for `target`.
 pub(super) struct Loaded {
     target: Target,
-    buffer: Buffer,
+    buffer: OwnedBuffer,
 }
 
 /// Where a candidate or a shown preview came from, which decides where it
@@ -113,7 +114,7 @@ enum Kept {
 /// A buffer being readied off screen.
 struct Pending {
     target: Target,
-    buffer: Buffer,
+    buffer: OwnedBuffer,
     kept: Kept,
     since: Instant,
 }
@@ -148,7 +149,7 @@ pub(super) struct Preview {
     /// A buffer for a selection the picker moved past, still readying. It
     /// is shown only when the next selection comes, if it is ready by then.
     superseded: Option<Pending>,
-    kept: Vec<(Target, Buffer)>,
+    kept: Vec<(Target, OwnedBuffer)>,
     worker: Option<LatestWorker<Request, Loaded>>,
     /// The latest load asked of the worker, until it lands.
     requested: Option<Target>,
@@ -321,7 +322,7 @@ impl Preview {
         self.worker
             .get_or_insert_with(|| {
                 LatestWorker::spawn("Preview", |permit, request: Request| {
-                    let buffer = load_preview(permit, &request)?;
+                    let buffer = load_preview(permit, &request)?.into_owned(&request.target.key);
                     Ok(Loaded {
                         target: request.target,
                         buffer,
@@ -457,7 +458,8 @@ impl Preview {
         }
     }
 
-    fn pending_for(&self, target: Target, mut buffer: Buffer, kept: Kept) -> Pending {
+    fn pending_for(&self, target: Target, buffer: impl IntoOwnedBuffer, kept: Kept) -> Pending {
+        let mut buffer = buffer.into_owned(&target.key);
         // Configure demand before a buried provider restarts its worker.
         let view = buffer.view_mut();
         view.set_picker(Some(self.picker()));
@@ -471,7 +473,7 @@ impl Preview {
     }
 
     /// Ready `buffer` for the selection `target` off screen.
-    fn set_pending(&mut self, target: Target, buffer: Buffer, kept: Kept) {
+    fn set_pending(&mut self, target: Target, buffer: impl IntoOwnedBuffer, kept: Kept) {
         debug_assert!(self.pending.is_none(), "one candidate per selection");
         self.pending = Some(self.pending_for(target, buffer, kept));
     }
@@ -485,7 +487,7 @@ impl Preview {
     }
 
     /// Where a buffer the preview moved past goes.
-    fn put_away(&mut self, nav: &mut Navigation, target: Target, buffer: Buffer, kept: Kept) {
+    fn put_away(&mut self, nav: &mut Navigation, target: Target, buffer: OwnedBuffer, kept: Kept) {
         match kept {
             Kept::Buried => nav.buffers.bury(target.key, buffer),
             Kept::Loaded => {
@@ -501,21 +503,19 @@ impl Preview {
     /// Show `pending` in the window. The window's own buffer moves to the
     /// origin the first time; a preview shown before is put away.
     fn install(&mut self, nav: &mut Navigation, pending: Pending) {
-        let (rest, app, view, stage_rx) =
-            PreviewedBuffer::split(pending.target.key.clone(), pending.buffer);
-        let (shown_app, shown_view, shown_stage) = nav.replace_window(app, view, stage_rx);
+        let provider = nav.admit_provider(pending.buffer);
+        let (rest, parts) = PreviewedBuffer::split(pending.target.key.clone(), provider);
+        let outgoing = nav.replace_display(parts);
         match self.shown.take() {
-            None => {
-                self.origin = Some(PickerOrigin {
-                    app: shown_app,
-                    source_view: shown_view,
-                    stage_rx: shown_stage,
-                });
-            }
-            Some(shown) => {
-                let (_, buffer) = shown.rest.join(shown_app, shown_view, shown_stage);
-                self.put_away(nav, shown.target, buffer, shown.kept);
-            }
+            None => self.origin = Some(outgoing),
+            Some(shown) => match shown.rest.join(outgoing) {
+                Ok((_, buffer)) => self.put_away(nav, shown.target, buffer, shown.kept),
+                Err(error) => {
+                    drop(error.rest);
+                    drop(error.parts);
+                    nav.echo("Preview provider mismatch".to_owned());
+                }
+            },
         }
         self.shown = Some(Shown {
             target: pending.target,
@@ -541,14 +541,19 @@ impl Preview {
             return;
         };
         let size = nav.window_mut().fitted();
-        let (shown_app, shown_view, shown_stage) =
-            nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+        let outgoing = nav.replace_display(origin);
         if nav.window_mut().fitted() != size {
             nav.window_mut().fit(size.0, size.1);
         }
         if let Some(shown) = self.shown.take() {
-            let (_, buffer) = shown.rest.join(shown_app, shown_view, shown_stage);
-            self.put_away(nav, shown.target, buffer, shown.kept);
+            match shown.rest.join(outgoing) {
+                Ok((_, buffer)) => self.put_away(nav, shown.target, buffer, shown.kept),
+                Err(error) => {
+                    drop(error.rest);
+                    drop(error.parts);
+                    nav.echo("Preview provider mismatch".to_owned());
+                }
+            }
         }
     }
 
@@ -588,7 +593,7 @@ impl Preview {
     /// show as its choice, with its key. A buffer loaded for the preview
     /// holds only part of a document; its whole text renders in the
     /// background. `None` when the window's own buffer was on screen.
-    pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, Buffer)> {
+    pub(super) fn accept(&mut self, nav: &mut Navigation) -> Option<(BufferKey, OwnedBuffer)> {
         self.stop_loading(nav);
         let shown = self.shown.take();
         let origin = self.origin.take();
@@ -599,7 +604,7 @@ impl Preview {
             (Some(shown), Some(origin)) => (shown, origin),
             (_, origin) => {
                 if let Some(origin) = origin {
-                    nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+                    nav.replace_display(origin);
                 }
                 nav.window_mut().set_picker(None);
                 self.restore_local(nav);
@@ -608,12 +613,11 @@ impl Preview {
             }
         };
         let (width, height) = nav.window_mut().fitted();
-        let (app, view, stage_rx) =
-            nav.replace_window(origin.app, origin.source_view, origin.stage_rx);
+        let outgoing = nav.replace_display(origin);
         nav.window_mut().set_picker(None);
         self.restore_local(nav);
         self.local_origin = None;
-        let (key, mut buffer) = shown.rest.join(app, view, stage_rx);
+        let (key, mut buffer) = shown.rest.join(outgoing).ok()?;
         buffer.view_mut().set_picker(None);
         if shown.kept == Kept::Loaded {
             buffer = buffer.completed(&key.0, width, height);

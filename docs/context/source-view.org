@@ -12,6 +12,15 @@ the adapter maps only the column before lookup. Frame candidate links retain
 frame-local coordinates and their separate candidate eligibility. Ordinary
 wheel remains unrestricted; only native-picker body fallback is bounded.
 
+Source payloads move through the shared provider lease envelopes when borrowed
+for reopening. The source startup placeholder is provisional; the real source
+provider registers when installed. Worker return commits after placement and
+before highlighting demand resumes. Ordinary same-resource/mode rebuilding
+keeps its runtime; a changed interpretation admits a fresh nonce before old
+provider disposal. This leaves source text, syntax, outline and window fields
+in their existing payload owner; the registry protocol is described in
+[[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
+
 * Modules
 :PROPERTIES:
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
@@ -58,8 +67,9 @@ wheel remains unrestricted; only native-picker body fallback is bounded.
   fallback uses =FrameLayout::mouse_body= for the addressed Window target;
   Frame prompt/echo misses cannot become body fallback through row coincidence.
   Ordinary source and tree wheels retain their separate unbounded behavior.
-  Body/header/tree/preview/link geometry and paint-cache generation ownership
-  remain separate C305/C255/C256 work; this is not a data snapshot.
+  Presented body/header/tree/preview/link bounds use FrameLayout allocation
+  queries. Paint-cache/candidate generations and link-span identity remain
+  separate C255/C256 work; geometry is not a data snapshot.
 - The mode's =RowProjection= capability chooses literal wrapping or clipping.
   Wrapped rows reserve the last body column for a backslash when continued;
   the final row uses the complete width. The shared =LiteralLine= projector

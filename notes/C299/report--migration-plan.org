@@ -118,7 +118,12 @@ terminal sweep and installed smoke pass. Observed cold tails and host contention
 remain qualified; no general budget or isolated speedup is claimed.
 Concrete xref stays under [[file:../C105/index.org][C105]], and data generation/identity/positions under
 [[file:../C255/index.org][C255]], [[file:../C256/index.org][C256]], [[file:../C306/index.org][C306]] and [[file:../C307/index.org][C307]]. Geometry does not create an old-painted-data snapshot.
-The next architectural implementation is buffer/window ownership under C306.
+[[file:../C306/index.org][Buffer/window ownership]] is in progress. Its first coherent batch supplies
+real selected/displayed/retained identities and noncloneable provider transfer
+leases across previews, borrowed opens, startup and alternate interpretations.
+The registry remains one UI session authority, currently reached through
+Navigation. Buffer/window field separation and shared-source/indirect-buffer
+fixtures remain pending; this foundation is not whole-step completion.
 
 The bounded-slice records below are historical evidence, superseded for current
 responsive implementation status by the closeout on C305.

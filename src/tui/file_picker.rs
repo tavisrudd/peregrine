@@ -8,7 +8,7 @@ use super::{
     canvas::Canvas,
     faces, related_map, search_prompt,
     search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
-    selection_counter, visible_width, App, Orderless, SourceView, SEARCH_PROMPT_STYLE,
+    selection_counter, visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
 use crate::document::project_root;
@@ -21,7 +21,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::Command,
-    sync::{mpsc, Arc},
+    sync::Arc,
 };
 use unicode_width::UnicodeWidthChar;
 
@@ -63,11 +63,7 @@ enum PickerKind {
     MarkedBuffers,
 }
 
-pub(super) struct PickerOrigin {
-    pub(super) app: App,
-    pub(super) source_view: Option<SourceView>,
-    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
-}
+pub(super) type PickerOrigin = super::navigation::DisplayedParts;
 
 /// What the event loop does after the picker handled an input.
 #[derive(Debug, PartialEq, Eq)]
@@ -1492,7 +1488,10 @@ mod tests {
         assert!(picker.preview.ready_for(&(tally.clone(), None)));
         assert_eq!(nav.app.path, tally);
         assert!(nav.app.source.contains("2 messages"), "{}", nav.app.source);
-        let Some(((path, None), Buffer::Document(document))) = picker.preview.accept(&mut nav)
+        let Some(((path, None), Buffer::Document(document))) = picker
+            .preview
+            .accept(&mut nav)
+            .map(|(key, provider)| (key, provider.split().1))
         else {
             panic!("a generated buffer is a document");
         };
@@ -1551,7 +1550,11 @@ mod tests {
         picker.preview.settle(&mut nav);
         assert_eq!(nav.app.outline.len(), 2);
         assert_eq!(nav.app.outline[1].path, "Parent / Child");
-        let Some((_, Buffer::Document(document))) = picker.preview.accept(&mut nav) else {
+        let Some((_, Buffer::Document(document))) = picker
+            .preview
+            .accept(&mut nav)
+            .map(|(key, provider)| (key, provider.split().1))
+        else {
             panic!("a Markdown preview is a document");
         };
         assert!(document.source.unwrap().starts_with("* Parent\n"));

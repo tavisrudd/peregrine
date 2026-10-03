@@ -21,6 +21,18 @@ a frame wait for a result.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with fold/cycle and palette adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
+- Borrowed source/document opens move a registered provider into an explicit
+  checked-out envelope before WorkerJob captures it. Opened results preserve that
+  envelope through resizing and partial-to-whole rebuilding; send/poll alone
+  never make the runtime UI-owned. Navigation validates the return, places its
+  payload and lease, commits UI disposition, then resumes source demand or
+  launches complete-document work. A rejected revoked return is disposed before
+  disturbing the current provider. Failed document landing can restore the same
+  lease to the retained list, committing before pausing highlighting. Fresh loads
+  and startup reservations stay provisional until actual UI admission. Existing
+  WorkerJob cancellation, deadlines, channels and staged App publication remain
+  unchanged. The identity owner is described in
+  [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 - =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
   =run_command=, which runs a child process under a deadline and a cancellation token.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries

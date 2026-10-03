@@ -96,7 +96,7 @@ system is introduced. C296 remains the canonical generic preparation/publication
 owner; this card supplies identities, live state APIs and preservation contracts.
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
-with warnings denied before every commit; c validation passes for card/lane changes.
+with warnings denied before every commit. Card/lane edits also pass c validation.
 Use the shared clean pre-edit runtime baseline across the coherent batches and
 one final affected-path interleaved comparison, A/A null and output parity;
 allocation and source-scroll/picker receipts as applicable. UI-visible changes
@@ -114,6 +114,87 @@ not passing checks. No speedup follows from a module move alone.
 Write a field-by-field current-to-target ledger and transfer invariants from
 C299 evidence. Introduce generational handles/store without losing current path
 lookup/history semantics; stale close/reopen handles never alias new buffers.
+
+Assignment: sole writer on =c306-owners= in the registered worktree
+=/home/tavis/.cache/org-view/worktrees/c306-owners=, initially =5e29d10=,
+ordinarily fast-forwarded to primary =32e5b04= before combined checks and
+=6994788= for the fixture-isolation documentation. Owned
+source is buffer_store and its worker tests, navigation, preview, async_open,
+PickerOrigin and minimum TUI/source test/caller adapters. Routed navigation,
+background, drawing/source contexts and C299 migration status accompany them.
+No renderer or mode-loading rules change in this batch.
+
+The pre-edit baseline is the clean retained =org-view-0f49a1162688= and
+=org-view-tests-0f49a1162688=, Rust 1.93.1, release SHA256
+=d09a164e5be621047abfd066034abcb912c85b2330773945a41aa2f9b114980a= and test SHA256
+=d4eaa38e9140c015f4e50d4424f6e34e84f038a9a2134904c45333a054eba009=.
+The retain log is =~/.cache/org-view/c305-remaining-candidate-retain.log=.
+Its runtime equals the initial assigned tree; the later main merge additionally
+contains the separately reviewed C317 empty-property renderer correction.
+One final affected-path comparison covers the coherent C306 batches; no
+intermediate benchmark, terminal sweep or deployment is claimed.
+
+| Current field/group                   | Foundation owner and transfer                                      | Later target                                         |
+|---------------------------------------+--------------------------------------------------------------------+------------------------------------------------------|
+| Resource/identity/runtime metadata    | One BufferStore through Navigation's UI session gateway            | Session authority, never a separate store per window |
+| selected_id                           | Selected buffer; selected resource projects from the registry      | Window's current BufferId                            |
+| displayed_identity + App/source/stage | One physical provider lease moves with displayed parts             | Explicit buffer/window views after field separation  |
+| Ordinary and alternate retained lists | Ordered bounded provider envelopes, distinct interpretation leases | Session buffer retention and window history          |
+| Preview origin/pending/shown/kept     | Provisional or registered envelopes; same split/join lease         | Same identities with separated window presentation   |
+| Borrowed Opened/PendingVisit payloads | Checked-out envelope; installation commits UI disposition          | Shared generic preparation/publication under C296    |
+| Startup reservations/fresh results    | No live ID until actual admitted provider placement                | Session admission, preserving argument order         |
+| Source/mode/folds/local marks/facts   | Existing App/DocumentBuffer/SourceView payload owners              | Buffer-owned state and shared immutable facts        |
+| Point/goal/viewport/zoom/search/cache | Existing payload fields, unchanged in this foundation              | Window-owned state with independent views            |
+
+Each interpretation has a unique runtime nonce and atomic disposition cell.
+Ordinary canonical resource membership and many-ID associations are separate;
+first visible previews cannot steal canonical ordinary membership. Worker
+cancellation, panic, queued result disposal and receiver loss drop the physical
+lease without a UI callback. UI reconciliation retires the BufferId only after
+its last interpretation/worker/preview membership disappears. No payload lookup
+can dereference an empty checked-out record. Return validation precedes payload
+placement; commit precedes source demand or full-document work. Partial-to-whole
+rebuilding preserves the runtime, and fresh mode admission precedes last-old
+runtime disposal. Geometry, cache/candidate generations and source positions
+remain the separate C255/C256/C296/C307 gates.
+
+Focused actual Navigation/OpenJob tests exercise worker return phase/nonce,
+revoked late return rejection, partial rebuild identity, preview origin/display
+and canonical separation, provisional split mismatch recovery, mode admission,
+retention eviction with alternate survival and source placeholder admission.
+The targeted receipt is =~/.cache/org-view/c306-identity-targeted-final.log=;
+the initial mode test mistakenly required synchronous fundamental preparation
+and was corrected to complete the existing pending visit route. Initial compile
+caller-adaptation errors are preserved in =c306-first-compile.log=; the clean
+compile is =c306-third-compile.log=. Supplementary real WorkerJob transport tests
+cover delivery/disposal independently; they do not substitute for real OpenJob
+and navigation coverage. The final isolated workspace check passes in
+=~/.cache/org-view/c306-foundation-final-test.log=. It includes the actual
+borrowed OpenJob disposal route and shown-document result rejection after a
+same-resource mode replacement. The shown result carries a copied display
+identity; it does not acquire another physical provider lease. Independent
+source and lifecycle review admits this partial foundation. Pinned Rust 1.93.1
+formatting and all-target workspace clippy pass with zero warnings; the lint
+receipt is =~/.cache/org-view/c306-foundation-final-clippy.log=. Card validation
+passes in =c306-foundation-final-card-check.log=. These checks admit the
+foundation code; the final affected-path runtime comparison remains deferred
+until the remaining ownership batches are complete.
+
+The initial combined workspace run passed the behavioral tests but failed the
+source-routing guard: its embedded SOURCES inventory identified the parallel
+renderer checkout instead of this worktree. The original log is
+=~/.cache/org-view/c306-foundation-workspace-test.log=; captured build output and
+post-run artifact identity limits are preserved in
+=~/.cache/org-view/c306-first-workspace-artifact/manifest.json=.
+Final checks use an isolated cache target; this is a build-input provenance
+finding, not a provider runtime repair. [[file:../C323/index.org][Fixture isolation]]
+tracks the shared-target failure. The captured executable was copied after the
+run, so it is not asserted to be an exact archive of the failing executable.
+Intermediate isolated attempts exposed a test-only source-guard wrapper/import
+error; those original logs remain preserved. The final lint correction boxes
+only a rejected preview join's recoverable ownership parts; successful joins
+retain their existing allocation behavior. Full buffer/window field separation
+and the final C306 runtime comparison remain pending.
 
 * TODO Buffer and window state separation
 :PROPERTIES:
