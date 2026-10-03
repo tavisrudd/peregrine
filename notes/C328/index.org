@@ -95,7 +95,9 @@ checks pass. Deliver and validate reload before implementing monitoring.
   Effort: medium
 :END:
 
-Implemented in =06edc08=. Delivered behavior: a coherent disk snapshot replaces the displayed provider
+Implemented in =06edc08= and deployed from =b62d855=. Installed-viewer
+checks pass for reload, deleted-file errors and focused open trees at desktop
+and phone widths. Delivered behavior: a coherent disk snapshot replaces the displayed provider
 under the same buffer identity and current major mode, without adding navigation
 history. The old content stays visible while the worker reads and prepares it.
 Local search and picker bindings retain their existing meaning;
@@ -122,10 +124,17 @@ Markdown cases. Wide Markdown scrolling reproduces the same mixed-offset row
 votes on control and candidate; [[file:../C310/index.org][offset classification]]
 remains unresolved. Reload does not repair that pre-existing finding.
 
-* TODO Visible-buffer monitoring
+* STARTED Visible-buffer monitoring
 :PROPERTIES:
 :ID: org:01a1036a-bf92-7286-a70f-a091d871eb02
 :ADDED: [2026-10-03 Sat 13:18]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 14:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Discover actual visible file-backed buffers from the frame/window model,
@@ -142,10 +151,17 @@ buffer stale; it does not automatically replace content. Handle deletion and
 read failures without discarding the displayed copy, coordinating with the
 related restoration card.
 
-* TODO Stale status and notification
+* STARTED Stale status and notification
 :PROPERTIES:
 :ID: org:01a1036a-bf91-7db0-8545-e84d49098dd0
 :ADDED: [2026-10-03 Sat 13:18]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 14:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 After detecting changed content, briefly show an echo message such as
