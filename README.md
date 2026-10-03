@@ -56,6 +56,9 @@ ov document.org --jump 'heading: ** Review' --zoom
 ov document.org --jump '<<anchor>>' --zoom --print
 ov document.org --jump 'id:org:example' --zoom --print
 ov ./notes/ --jump 'id:org:example'
+ov peek 'heading: ** Review' document.org
+ov peek id:org:example
+ov peek 'line:42' src/main.rs --plain
 ov README.md
 ov src/main.rs --tree
 ```
@@ -204,6 +207,19 @@ the title the outline shows (without tags or priority) and its TODO keyword,
 including keywords the file declares on `#+TODO:` lines, with `*`, `**`, `>**`,
 or `<***` after `heading:` to constrain depth. A named target inside a source or
 example block, or a `<<<radio>>>` target, does not match.
+
+`ov peek TARGET [FILE] [OPTIONS]` is shorthand for `ov FILE --zoom --jump TARGET`.
+The target comes first and uses the same forms as `--jump`; one file, directory,
+or explicit stdin input (`-` or `--stdin`) may follow. With terminal stdout it
+opens the viewer; when piped or redirected it prints plain output. `--print`,
+`--plain` and `--pretty` keep their usual meanings. Use `ov ./peek` or
+`ov -- peek` to open a file literally named `peek`.
+
+Only an Org ID target may omit the input: `ov peek id:org:example` searches from
+the nearest Git root above the current directory, including the current directory
+itself. Outside Git it searches below the current directory. An explicit directory
+limits the search to that directory, including when called from a repository
+subdirectory. Duplicate IDs use the preference and warning rules below.
 
 #### Org ID lookup
 
