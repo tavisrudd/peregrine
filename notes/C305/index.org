@@ -653,6 +653,24 @@ existing scattered policy consumers in small commits. Preserve separate purpose
 thresholds; no universal phone breakpoint. Retain panel query/selection/preview
 and captured origin through resize. Migrate draw and hit routing together.
 
+The next assigned increment corrects the two modeline filename-hit width
+arguments in [[file-rev:cb051b1:src/tui.rs][run_core]]. The sole source writer
+uses branch =c305-responsive= in the registered worktree above, after an ordinary
+fast-forward to =d149a9d=. Allowed edits are those two arguments and meaningful
+inline regression tests, the drawing context, this card/inventory and C299
+migration status. The modeline formatter, footer painters, event/presentation
+order and ownership remain unchanged. Retain clean release/tests before editing.
+
+Independent review admits focused complete-frame document/source filename
+click, file-menu and saved-origin cancellation observations at desktop/phone
+sizes, plus actual painted-span/router regressions and the ordinary interleaved
+retained A/B/A/A comparison. The affected click span must be derived from real
+painted labels. Existing C311 observations and cold-tail uncertainty remain open;
+these focused observations do not claim a blanket staged-frame suite pass.
+The handoff is full checks, independent source/evidence admission, integration
+and exact-revision deployment before the next source increment. All tasks remain
+open; minimum-display and other semantic policy migrations follow separately.
+
 * TODO Responsive integration evidence
 :PROPERTIES:
 :ID: org:01a0fe76-6d41-74ac-8461-3bb25d2bd73d
