@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/async_open.rs src/tui/disk_log.rs
+#+routes: src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -12,6 +12,15 @@ a frame wait for a result.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
+  a prepared App from the =ov-view-update= thread; =stage_view_change= and
+  =run_search_stage= retain pending/fold/landing and supersession/input-priority
+  order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
+  synchronization and resize/stage guards. This extraction does not introduce
+  WorkerJob cancellation or change channels, payloads or publication.
+- =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
+  one-time consumption, with fold/cycle and palette adapters. Navigation retains
+  the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
 - =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
   =run_command=, which runs a child process under a deadline and a cancellation token.
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries

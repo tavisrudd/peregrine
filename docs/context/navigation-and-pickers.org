@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
+#+routes: src/tui/navigation.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -72,6 +72,12 @@ buffer switching, the overlay, or how a file picks its mode.
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a
   countdown to an automatic No that the event loop wakes for (=due=, =tick=).
+- =src/tui/preparation.rs=: unchanged stage preparation and shown/active-view
+  fitting adapters. =src/tui/visibility_dispatch.rs= contains unchanged fold/
+  cycle/visibility waiting-command and palette adapters, including temporary
+  companion focus restoration. Navigation retains stage receivers and wait
+  state; App retains folds/search/pending state. Parent aliases keep every
+  caller path, while narrowing and heading-display dispatch stay in =src/tui.rs=.
 - =src/tui/navigation.rs=: what the window shows, return history, the global mark ring
   and buried buffers. Every file switch goes through =Navigation::switch_buffer=.
   Burying retains the buffer's companion even while its tree is hidden;

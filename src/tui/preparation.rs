@@ -1,0 +1,142 @@
+//! Existing whole-App preparation, staging and view-fitting helpers.
+//! Snapshot order, worker payloads and state ownership remain unchanged.
+
+use super::*;
+
+pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
+    let source = app.source.clone();
+    let literals = app.literals.clone();
+    let major_mode = app.major_mode;
+    let path = app.path.clone();
+    let width = app.width;
+    let height = app.height;
+    let render_width = app.frame_layout().rects.body.width;
+    let show_drawers = app.show_drawers;
+    let tree_shown = app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown);
+    let companion_preview = app.companion_preview;
+    let folded = app.folded.clone();
+    let source_byte_base = app.source_byte_base;
+    let source_line_base = app.source_line_base;
+    let total_source_lines = app.total_source_lines;
+    let title = app.title.clone();
+    let path_label = app.path_label.clone();
+    let (tx, rx) = mpsc::channel();
+    spawn_named("ov-view-update", move || {
+        let mut prepared = App::with_literals(
+            &source,
+            literals,
+            major_mode,
+            &path,
+            render_width,
+            height,
+            show_drawers,
+            folded,
+        );
+        prepared.width = width;
+        prepared.companion_preview = companion_preview || tree_shown;
+        prepared.source_byte_base = source_byte_base;
+        prepared.source_line_base = source_line_base;
+        prepared.total_source_lines = total_source_lines;
+        prepared.title = title;
+        prepared.path_label = path_label;
+        let _ = tx.send(prepared);
+    });
+    rx
+}
+
+/// Render the document on screen again when it was prepared at another
+/// terminal size, as a resize does.
+pub(super) fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
+    if nav.source_view.is_some()
+        || ((nav.app.width, nav.app.height) == (screen.width, screen.height)
+            && nav.app.rendered_width == nav.app.layout_for_size(screen).rects.body.width)
+    {
+        return;
+    }
+    nav.app.record_resize(screen.width, screen.height);
+    if nav.app.loading.is_none() && nav.stage_rx.is_none() {
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+    }
+}
+
+/// Start the background update that shows a large buffer's staged fold
+/// (or drawer) change.
+pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>)) {
+    let (show_drawers, folded, anchor) = change;
+    // A search keeps its own keys: no quick preview takes them over.
+    let searching = nav.app.search().is_some();
+    let preview = if searching {
+        None
+    } else {
+        nav.app
+            .prepare_viewport_preview(show_drawers, &folded, anchor)
+    };
+    if preview.is_none() {
+        if let Some(line) = anchor {
+            nav.app.select_line_for_stage(line);
+        }
+    }
+    nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
+    nav.app.viewport_preview = preview;
+    nav.app.stage_show_drawers(show_drawers);
+    nav.app.folded = folded;
+    nav.app.search_stage = searching.then_some(SearchStage { landing: anchor });
+    nav.stage_rx = Some(spawn_view_update(&nav.app));
+}
+
+/// Start the stage a search key asked for, or drop the one it superseded
+/// ([`App::refresh_search`]). A key still waiting for input is handled
+/// first: a burst of keys starts one stage, for the last.
+pub(super) fn run_search_stage(nav: &mut Navigation, input_waiting: bool) -> bool {
+    if std::mem::take(&mut nav.app.stage_drop) {
+        nav.stage_rx = None;
+    }
+    if input_waiting {
+        return false;
+    }
+    match nav.app.stage_start.take() {
+        Some(change) => {
+            stage_view_change(nav, change);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Resize whichever view is on screen to `screen` if it was laid out for
+/// another size: a view kept in the history, on a stack, or behind a source
+/// view misses the resize events that arrive while it is hidden. Returns
+/// whether anything changed.
+pub(super) fn fit_active_view(
+    screen: ScreenSize,
+    app: &mut App,
+    source_view: Option<&mut SourceView>,
+    stage_rx: &mut Option<mpsc::Receiver<App>>,
+) -> bool {
+    if let Some(view) = source_view {
+        // After a change of syntax theme the rows are highlighted again.
+        window::CompanionView::pointer_window(view, None);
+        window::synchronize_companion(view);
+        let restyled = view.restyle();
+        let (width, height, _, _) = view.panel_geometry();
+        if (width, height) == (screen.width, screen.height) {
+            return restyled;
+        }
+        view.resize(screen.width, screen.height);
+        return true;
+    }
+    // After a theme swap the shown document renders again in the new
+    // theme; other buffers do when they are fitted to a window.
+    window::CompanionView::pointer_window(app, None);
+    window::synchronize_companion(app);
+    let restyled = app.restyle();
+    let requested = app.layout_for_size(screen).rects.body.width;
+    if (app.width, app.height) == (screen.width, screen.height) && app.rendered_width == requested {
+        return restyled;
+    }
+    app.record_resize(screen.width, screen.height);
+    if app.loading.is_none() && stage_rx.is_none() {
+        *stage_rx = Some(spawn_view_update(app));
+    }
+    true
+}

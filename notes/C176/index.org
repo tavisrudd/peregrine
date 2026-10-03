@@ -20,12 +20,12 @@
 :ADDED:    [2026-09-29 Tue 21:16]
 :END:
 
-[[file:notes/C272/index.org][C272]] implemented source fold-depth commands
-and the shared fold_depth_plan algorithm. run_fold_depth in src/tui.rs still
+[[file:../C272/index.org][C272]] implemented source fold-depth commands
+and the shared fold_depth_plan algorithm. [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][run_fold_depth]] still
 branches on nav.source_view. Remove that view-kind dispatch through the mode's
 outline/fold capability and retain the shared algorithm.
 
-Source fold storage migration belongs to [[file:notes/C169/index.org][C169]],
+Source fold storage migration belongs to [[file:../C169/index.org][C169]],
 not a second depth algorithm here. Validate depth commands for narrowed and
 companion windows as well as ordinary document and source windows.
 
@@ -36,7 +36,7 @@ companion windows as well as ordinary document and source windows.
 :END:
 
 - Allowed paths: source view folds in =src/tui/source_view.rs=, the fold
-  depth commands in =src/tui.rs=, =src/folds.rs=, the source mode keymap
+  depth commands in [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][visibility dispatch]], =src/folds.rs=, the source mode keymap
   in =src/mode.rs=, =README.md=, tests.
 - Gate: one fold depth implementation serves documents and source views
   through a shared interface; no check of the view kind in

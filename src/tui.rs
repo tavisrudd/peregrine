@@ -64,12 +64,14 @@ mod outline_tree;
 mod overlay;
 mod panic_report;
 mod position_notice;
+mod preparation;
 mod presenter;
 mod preview;
 mod resize_events;
 mod search_ui;
 mod source_view;
 mod theme_picker;
+mod visibility_dispatch;
 mod wake;
 mod window;
 #[cfg(test)]
@@ -126,6 +128,9 @@ use outline_tree::{
 };
 use overlay::{command_overlay, Overlay};
 use position_notice::{should_show_position_notice, NoticeFade, PositionData, PositionNotice};
+use preparation::{
+    fit_active_view, fit_shown_document, run_search_stage, spawn_view_update, stage_view_change,
+};
 use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGuard};
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
 use search_ui::{
@@ -137,6 +142,9 @@ use search_ui::{
 };
 use source_view::{SourceMark, SourceView};
 use theme_picker::Action as ThemeAction;
+#[cfg(test)]
+use visibility_dispatch::run_org_cycle;
+use visibility_dispatch::{palette_event, run_visibility_command, run_waiting_command};
 use xref::{Action as XrefAction, XrefPicker};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4157,47 +4165,6 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
     Ok(&source[root.offset..end])
 }
 
-fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
-    let source = app.source.clone();
-    let literals = app.literals.clone();
-    let major_mode = app.major_mode;
-    let path = app.path.clone();
-    let width = app.width;
-    let height = app.height;
-    let render_width = app.frame_layout().rects.body.width;
-    let show_drawers = app.show_drawers;
-    let tree_shown = app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown);
-    let companion_preview = app.companion_preview;
-    let folded = app.folded.clone();
-    let source_byte_base = app.source_byte_base;
-    let source_line_base = app.source_line_base;
-    let total_source_lines = app.total_source_lines;
-    let title = app.title.clone();
-    let path_label = app.path_label.clone();
-    let (tx, rx) = mpsc::channel();
-    spawn_named("ov-view-update", move || {
-        let mut prepared = App::with_literals(
-            &source,
-            literals,
-            major_mode,
-            &path,
-            render_width,
-            height,
-            show_drawers,
-            folded,
-        );
-        prepared.width = width;
-        prepared.companion_preview = companion_preview || tree_shown;
-        prepared.source_byte_base = source_byte_base;
-        prepared.source_line_base = source_line_base;
-        prepared.total_source_lines = total_source_lines;
-        prepared.title = title;
-        prepared.path_label = path_label;
-        let _ = tx.send(prepared);
-    });
-    rx
-}
-
 /// The fold a fold key asks for, as [`Folds::toggle`] takes it: `RET`
 /// toggles, `Left` folds and `Right` opens.
 fn fold_key(code: KeyCode) -> Option<bool> {
@@ -4561,21 +4528,6 @@ fn finish_open(
             report_link_failure(nav, messages, &error);
             None
         }
-    }
-}
-
-/// Render the document on screen again when it was prepared at another
-/// terminal size, as a resize does.
-fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
-    if nav.source_view.is_some()
-        || ((nav.app.width, nav.app.height) == (screen.width, screen.height)
-            && nav.app.rendered_width == nav.app.layout_for_size(screen).rects.body.width)
-    {
-        return;
-    }
-    nav.app.record_resize(screen.width, screen.height);
-    if nav.app.loading.is_none() && nav.stage_rx.is_none() {
-        nav.stage_rx = Some(spawn_view_update(&nav.app));
     }
 }
 
@@ -5244,71 +5196,6 @@ fn follow_xref(
     }
 }
 
-/// Start the background update that shows a large buffer's staged fold
-/// (or drawer) change.
-fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>)) {
-    let (show_drawers, folded, anchor) = change;
-    // A search keeps its own keys: no quick preview takes them over.
-    let searching = nav.app.search().is_some();
-    let preview = if searching {
-        None
-    } else {
-        nav.app
-            .prepare_viewport_preview(show_drawers, &folded, anchor)
-    };
-    if preview.is_none() {
-        if let Some(line) = anchor {
-            nav.app.select_line_for_stage(line);
-        }
-    }
-    nav.app.pending_view = Some((nav.app.show_drawers, nav.app.folded.clone()));
-    nav.app.viewport_preview = preview;
-    nav.app.stage_show_drawers(show_drawers);
-    nav.app.folded = folded;
-    nav.app.search_stage = searching.then_some(SearchStage { landing: anchor });
-    nav.stage_rx = Some(spawn_view_update(&nav.app));
-}
-
-/// Start the stage a search key asked for, or drop the one it superseded
-/// ([`App::refresh_search`]). A key still waiting for input is handled
-/// first: a burst of keys starts one stage, for the last.
-fn run_search_stage(nav: &mut Navigation, input_waiting: bool) -> bool {
-    if std::mem::take(&mut nav.app.stage_drop) {
-        nav.stage_rx = None;
-    }
-    if input_waiting {
-        return false;
-    }
-    match nav.app.stage_start.take() {
-        Some(change) => {
-            stage_view_change(nav, change);
-            true
-        }
-        None => false,
-    }
-}
-
-/// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
-/// buffer's fold depth (see [`App::depth_folds`]). A large buffer stages
-/// the change like the other fold commands. Source symbol nesting supplies
-/// levels to the shared plan; boundary symbols fold their whole contents.
-fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
-    if let Some(view) = nav.source_view.as_mut() {
-        view.fold_depth(command);
-    } else {
-        match nav.app.depth_folds(command) {
-            Ok(folded) => match nav
-                .app
-                .staged_fold_change(folded.clone(), FoldLanding::Heading)
-            {
-                Some(change) => stage_view_change(nav, change),
-                None => nav.app.apply_folds(folded, FoldLanding::Heading),
-            },
-            Err(message) => nav.echo(message.to_owned()),
-        }
-    }
-}
-
 /// Where point goes when a fold change shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FoldLanding {
@@ -5329,134 +5216,6 @@ enum CycleAt {
     Heading(usize),
     /// Change nothing; say why.
     Message(&'static str),
-}
-
-/// `TAB` (`org-cycle`) and `S-TAB` (`org-shifttab`), and their `M-x`
-/// names: cycle the element at point ([`App::cycle_at_point`]) or the
-/// whole buffer ([`App::global_cycle_folds`]). A large buffer stages the
-/// fold change like the other fold commands, and the echo area names the
-/// state reached, as Org's does.
-fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
-    if nav.source_view.is_some() {
-        nav.echo("Cycling needs an Org or Markdown outline".to_owned());
-        return;
-    }
-    let at = if command == ViewCommand::OrgShifttab {
-        match nav.app.global_cycle_folds() {
-            Ok((folded, view)) => CycleAt::Folds(folded, FoldLanding::Heading, view.message()),
-            Err(message) => CycleAt::Message(message),
-        }
-    } else {
-        nav.app.cycle_at_point()
-    };
-    match at {
-        CycleAt::Folds(folded, landing, state) => {
-            match nav.app.staged_fold_change(folded.clone(), landing) {
-                Some(change) => stage_view_change(nav, change),
-                None => nav.app.apply_folds(folded, landing),
-            }
-            nav.echo(state.to_owned());
-        }
-        CycleAt::Heading(offset) => nav.app.select_heading(offset),
-        CycleAt::Message(message) => nav.echo(message.to_owned()),
-    }
-}
-
-/// Run a command that changes what the window shows of its buffer, its
-/// folds, drawers or narrowing ([`ViewCommand::changes_visibility`]), from
-/// a key, `M-x` or the wait below. While the document is still staging
-/// ([`Navigation::staging`]: its first load, a resize, another fold
-/// change) the command waits in [`Navigation::stage_wait`] instead of
-/// acting on the view the stage replaces; the event loop runs it here once
-/// the stage lands, and holds the input given after it until then, so
-/// every command runs, in the order given, on the whole buffer. Returns the
-/// key to handle for a command the window's key handler carries out
-/// ([`palette_event`]: `RET`, `d`, `M-<right>` and the like).
-fn run_visibility_command(
-    nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
-    target: Option<&InitialTarget>,
-    command: ViewCommand,
-    screen: ScreenSize,
-) -> Option<Event> {
-    if nav.staging() {
-        // Input is held while a command waits, so none waits already.
-        debug_assert!(nav.stage_wait.is_none());
-        nav.stage_wait = Some(command);
-        return None;
-    }
-    let companion = command.folds_contents() && companion_view(nav).tree_focused();
-    if companion {
-        companion_view(nav).set_tree_focus(false);
-    }
-    match command {
-        ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
-            run_fold_depth(nav, command);
-        }
-        ViewCommand::OrgCycle | ViewCommand::OrgShifttab => run_org_cycle(nav, command),
-        ViewCommand::ToggleFold => {
-            // Execute the named action directly: RET now names org-enter.
-            let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
-            if let Some(view) = nav.source_view.as_mut() {
-                view.handle(Event::Key(key));
-            } else if let Some(change) = nav.app.viewport_change(key) {
-                stage_view_change(nav, change);
-            } else {
-                nav.app.key(key);
-            }
-        }
-        ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
-            run_narrowing(nav, startup, target, command, screen);
-        }
-        _ => {
-            let event = palette_event(command);
-            if !companion {
-                return event;
-            }
-            if let Some(event) = event {
-                if let Some(view) = nav.source_view.as_mut() {
-                    view.handle(event);
-                } else if let Event::Key(key) = event {
-                    if let Some(change) = nav.app.viewport_change(key) {
-                        stage_view_change(nav, change);
-                    } else {
-                        nav.app.key(key);
-                    }
-                }
-            }
-        }
-    }
-    if companion {
-        let view = companion_view(nav);
-        window::reflect_contents_point(view);
-        view.set_tree_focus(true);
-    }
-    None
-}
-
-/// The command waiting for the stage ([`run_visibility_command`]), run
-/// once the stage has landed. Returns whether one ran, and the key to
-/// handle for it, if any.
-fn run_waiting_command(
-    nav: &mut Navigation,
-    startup: &OutlineDocument<'_>,
-    target: Option<&InitialTarget>,
-    screen: ScreenSize,
-) -> (bool, Option<Event>) {
-    if nav.staging() {
-        return (false, None);
-    }
-    match nav.stage_wait.take() {
-        Some(command) if command.companion_action() => {
-            window::companion_command(companion_view(nav), command);
-            (true, None)
-        }
-        Some(command) => (
-            true,
-            run_visibility_command(nav, startup, target, command, screen),
-        ),
-        None => (false, None),
-    }
 }
 
 /// `core/org-toggle-level-numbers`, `core/org-cycle-keyword-markers` and
@@ -5486,62 +5245,6 @@ fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
     };
     crate::render::set_heading_display(display);
     nav.echo(message);
-}
-
-fn palette_event(command: ViewCommand) -> Option<Event> {
-    let (code, modifiers) = match command {
-        ViewCommand::SearchHeadings => (KeyCode::Char('t'), KeyModifiers::ALT),
-        ViewCommand::IsearchForward => (KeyCode::Char('s'), KeyModifiers::CONTROL),
-        ViewCommand::IsearchReverse => (KeyCode::Char('r'), KeyModifiers::CONTROL),
-        ViewCommand::ToggleTree => (KeyCode::Char('t'), KeyModifiers::NONE),
-        ViewCommand::AcceptTree => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::CancelTree => (KeyCode::Esc, KeyModifiers::NONE),
-        ViewCommand::ShowMarks => (KeyCode::Char('r'), KeyModifiers::NONE),
-        ViewCommand::ToggleDrawers => (KeyCode::Char('d'), KeyModifiers::NONE),
-        ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
-        ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
-        ViewCommand::ToggleFold => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::FoldEntry => (KeyCode::Left, KeyModifiers::NONE),
-        ViewCommand::UnfoldEntry => (KeyCode::Right, KeyModifiers::NONE),
-        ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
-        ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
-        ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
-        ViewCommand::FindDefinition => (KeyCode::Char('.'), KeyModifiers::ALT),
-        ViewCommand::Suspend => (KeyCode::Char('z'), KeyModifiers::CONTROL),
-        ViewCommand::MenuNext => (KeyCode::Down, KeyModifiers::NONE),
-        ViewCommand::MenuPrevious => (KeyCode::Up, KeyModifiers::NONE),
-        ViewCommand::MenuNextWrap => (KeyCode::Down, KeyModifiers::ALT),
-        ViewCommand::MenuPreviousWrap => (KeyCode::Up, KeyModifiers::ALT),
-        ViewCommand::MenuAccept => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::MenuCancel => (KeyCode::Esc, KeyModifiers::NONE),
-        ViewCommand::InputStart => (KeyCode::Char('a'), KeyModifiers::CONTROL),
-        ViewCommand::InputEnd => (KeyCode::Char('e'), KeyModifiers::CONTROL),
-        ViewCommand::InputBackwardChar => (KeyCode::Char('b'), KeyModifiers::CONTROL),
-        ViewCommand::InputForwardChar => (KeyCode::Char('f'), KeyModifiers::CONTROL),
-        ViewCommand::InputBackwardWord => (KeyCode::Char('b'), KeyModifiers::ALT),
-        ViewCommand::InputForwardWord => (KeyCode::Char('f'), KeyModifiers::ALT),
-        ViewCommand::InputDeleteWord => (KeyCode::Char('d'), KeyModifiers::ALT),
-        ViewCommand::InputCapitalizeWord => (KeyCode::Char('c'), KeyModifiers::ALT),
-        ViewCommand::InputLowercaseWord => (KeyCode::Char('l'), KeyModifiers::ALT),
-        ViewCommand::InputUppercaseWord => (KeyCode::Char('u'), KeyModifiers::ALT),
-        ViewCommand::InputKillLine => (KeyCode::Char('k'), KeyModifiers::CONTROL),
-        ViewCommand::InputKillAll => (KeyCode::Char('u'), KeyModifiers::CONTROL),
-        ViewCommand::InputKillBackwardWord => (KeyCode::Char('w'), KeyModifiers::CONTROL),
-        ViewCommand::InputDeleteBackward => (KeyCode::Backspace, KeyModifiers::NONE),
-        ViewCommand::InputDeleteForward => (KeyCode::Delete, KeyModifiers::NONE),
-        // The window's own keys, the same in every major mode.
-        ViewCommand::LineDown => (KeyCode::Down, KeyModifiers::NONE),
-        ViewCommand::LineUp => (KeyCode::Up, KeyModifiers::NONE),
-        ViewCommand::PageDown => (KeyCode::Char(' '), KeyModifiers::NONE),
-        ViewCommand::HalfPageDown => (KeyCode::PageDown, KeyModifiers::NONE),
-        ViewCommand::HalfPageUp => (KeyCode::PageUp, KeyModifiers::NONE),
-        ViewCommand::NextSibling => (KeyCode::Char('n'), KeyModifiers::NONE),
-        ViewCommand::PreviousSibling => (KeyCode::Char('p'), KeyModifiers::NONE),
-        ViewCommand::UpHeading => (KeyCode::Char('u'), KeyModifiers::NONE),
-        ViewCommand::PopMark => (KeyCode::Char('b'), KeyModifiers::NONE),
-        _ => return None,
-    };
-    Some(Event::Key(KeyEvent::new(code, modifiers)))
 }
 
 pub(super) fn run(
@@ -5624,44 +5327,6 @@ fn run_interactive(
 struct ScreenSize {
     width: usize,
     height: usize,
-}
-
-/// Resize whichever view is on screen to `screen` if it was laid out for
-/// another size: a view kept in the history, on a stack, or behind a source
-/// view misses the resize events that arrive while it is hidden. Returns
-/// whether anything changed.
-fn fit_active_view(
-    screen: ScreenSize,
-    app: &mut App,
-    source_view: Option<&mut SourceView>,
-    stage_rx: &mut Option<mpsc::Receiver<App>>,
-) -> bool {
-    if let Some(view) = source_view {
-        // After a change of syntax theme the rows are highlighted again.
-        window::CompanionView::pointer_window(view, None);
-        window::synchronize_companion(view);
-        let restyled = view.restyle();
-        let (width, height, _, _) = view.panel_geometry();
-        if (width, height) == (screen.width, screen.height) {
-            return restyled;
-        }
-        view.resize(screen.width, screen.height);
-        return true;
-    }
-    // After a theme swap the shown document renders again in the new
-    // theme; other buffers do when they are fitted to a window.
-    window::CompanionView::pointer_window(app, None);
-    window::synchronize_companion(app);
-    let restyled = app.restyle();
-    let requested = app.layout_for_size(screen).rects.body.width;
-    if (app.width, app.height) == (screen.width, screen.height) && app.rendered_width == requested {
-        return restyled;
-    }
-    app.record_resize(screen.width, screen.height);
-    if app.loading.is_none() && stage_rx.is_none() {
-        *stage_rx = Some(spawn_view_update(app));
-    }
-    true
 }
 
 fn run_core(

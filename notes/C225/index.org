@@ -35,7 +35,7 @@ bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux ch
 
 - Allowed paths: tree painting in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
   parent tree adapters and =outline-toggle-ids= in =src/tui.rs=,
-  their tests.
+  [[file-rev:87f6bde:src/tui/preparation.rs][fit_active_view]] geometry fitting, and their tests.
 - Gate: IDs appear in the tree after the toggle, in tmux at 100 and 54
   columns; the star before the bullet explained and fixed or carded; a
   test that drives the toggle the way the event loop does.

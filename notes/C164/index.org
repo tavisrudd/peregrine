@@ -24,7 +24,7 @@ Command::EXECUTABLE and the generated unbound-command help now include more
 commands, including kill and bury. Inventory the remaining named commands by
 required context before changing dispatch or claiming a listing gap.
 
-Some palette execution still replays synthetic keys in palette_event. Route
+Some palette execution still replays synthetic keys in [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][palette_event]]. Route
 execution through named command dispatch, preserve picker/modal context, and
 verify that each listed command executes. Help must show every named command
 and identify unbound commands and required contexts.
@@ -36,7 +36,8 @@ and identify unbound commands and required contexts.
 :END:
 
 - Allowed paths: =src/tui/command_palette.rs=, the command dispatch in
-  =src/tui.rs=, =src/tui/keymap.rs=, tests.
+  =src/tui.rs= and [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][visibility/palette helpers]],
+  =src/tui/keymap.rs=, tests.
 - Gate: every command that makes sense outside a picker runs from =M-x=
   through the same dispatch as its key; picker-only commands are listed
   only while their picker is open, or say where they work; a test that

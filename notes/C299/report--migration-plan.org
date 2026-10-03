@@ -78,8 +78,10 @@ protocol in this phase.
 Input ordering extraction lives in =src/tui/input_orchestration.rs=: existing
 classification, burst/ramp/tail and focused-map helpers, with parent aliases.
 The parent keeps run_core, live queues, deferred slots, resize replay and frame
-pacing. Preparation and visibility dispatch extraction remains pending in
-[[file:../C304/index.org][its implementation card]]; owners, channels and phase order are unchanged.
+pacing. Preparation and visibility dispatch now live in =src/tui/preparation.rs=
+and =src/tui/visibility_dispatch.rs=, with reviewed bounded extraction evidence
+under [[file:../C304/index.org][their implementation card]]. Owners, channels and phase order are unchanged;
+the unresolved staged-burst diagnostics remain on [[file:../C311/index.org][their diagnostic card]].
 
 Input/preparation extraction moves coherent existing typeahead/burst/replay,
 loading/staging and session-dispatch helpers into modules. Retain run_core as

@@ -184,3 +184,36 @@ the first differing sequential row. The same quiet/deadline observer limits
 apply, with no stage-completion barrier. Preserve this original observation
 and instrument both sides before assigning a cause; no repeat-until-pass
 procedure or full frame-pass claim follows from this comparison.
+
+** Preparation extraction captured divergence
+:PROPERTIES:
+:ID: org:01a0ff40-a8ed-75ce-afcd-b36a4c31325b
+:ADDED: [2026-10-02 Fri 17:53]
+:END:
+
+The second [[file:../C304/index.org][orchestration extraction]] comparison preserves a separate
+Org 54-stage finding in candidate frame 34. Its current row 4 is Summary,
+the six top headings are folded and the echo is OVERVIEW. Row 1 contains
+the raw TODO directive; the sequential comparator reports the remediation
+paragraph. This differs from the first input extraction's Build/test point,
+expanded nested findings and numeric echo. A matching row-text diagnostic
+does not establish identical state, shared cause or a new regression.
+
+The original failure is retained in
+=~/.cache/org-view/c304-task2-frames-candidate-document.log= and
+=~/.cache/org-view/c304-task2-frames-candidate-document/org@54-stage.raw=,
+with replayed frames alongside it. The release candidate is
+=org-view-16dd218ad190-dirty-75a51d9b=, SHA-256
+=1b0ba581e1a87ffaf965d1e650c3725358dd5c6d1400fae3c1d511578092b9b3=,
+using rustc 1.93.1 and the same frozen Org input recorded above. The control
+is the first extraction's retained candidate; its document group has no
+finding in this sample. That absence leaves the prior failure intact.
+
+The observer retains burst bytes, frame timestamps and current rows, but
+not the sequential comparator's full stream/final screen, observed geometry,
+key/read timestamps or drain exit reason. It uses the same quiet/deadline
+heuristic without a stage-completion barrier. These are last captured frames,
+not proven settled runtime states. Both new helper groups and the entire
+run_core/test tail were independently compared against the control source;
+their unchanged bodies establish a mechanical move, not a defect repair.
+No retry of this substantive failure was made.

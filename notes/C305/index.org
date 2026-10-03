@@ -35,6 +35,22 @@ rectangles and semantic presentation choices. Read the
 [[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs and user configuration study]]. This changes policy ownership after the move-only phase,
 while preserving today's visible behavior and distinct thresholds.
 
+The current inventory starts with [[file-rev:87f6bde:src/tui/window.rs][FrameLayout and companion_layout]],
+[[file-rev:87f6bde:src/tui/modeline.rs][modeline detail]],
+[[file-rev:87f6bde:src/tui/document_view/projection.rs][document geometry/projection]],
+[[file-rev:87f6bde:src/tui/preparation.rs][shown/active-view fitting]], and
+[[file-rev:87f6bde:src/tui/search_ui.rs][search placement]], followed by the picker/full-frame panel
+consumers named in the routed context maps. [[file-rev:87f6bde:src/tui.rs][run_core]] still owns orchestration;
+the extraction changes module routes, not policy or state ownership.
+
+Preserve the separate [[file:../C309/index.org][title-row]],
+[[file:../C310/index.org][Markdown mapping]] and
+[[file:../C311/index.org][staged-point]] diagnostic gates. Their original failures remain evidence;
+absence in a new sample does not demonstrate a repair. Retain the first failure
+and distinguish last captured frames from settled state: the current quiet-output
+observer has no instrumented stage/typeahead completion barrier. Record these
+limits alongside the actual comparison outcomes.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a0fe74-7eec-7b35-8221-980299fa9369
@@ -74,6 +90,12 @@ Classify arrangement, reservations, chrome suppression, semantic detail and
 local clipping/wrapping. Record exact existing thresholds and all consumers,
 including full-frame panels, tiny body minima and candidate capacity.
 
+For each policy decision, identify the authoritative request, its owner, the
+resolved output and every draw/input consumer. Exercise each existing threshold
+at one cell below, at the threshold and one cell above; include height-only,
+zero/tiny-body and repeated wide/phone/tiny transitions. Preserve distinct
+purpose thresholds rather than deriving all choices from one breakpoint.
+
 * TODO Resolved frame policy
 :PROPERTIES:
 :ID: org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb
@@ -95,3 +117,7 @@ Verify hidden/visible companion, both focus targets, picker families, searches,
 xref/shared seam and full-frame panels at desktop/phone/tiny sizes. Exercise
 resize while content/preview work is pending; check no overlap, echo policy,
 hit rectangles, restored hidden state, allocation and retained frame/picker cost.
+
+Check accepted and cancelled picker origins separately. While a new layout or
+preview is pending, hit routing must use the last presented geometry, and
+query, selection, preview and hidden companion intent must survive the transition.

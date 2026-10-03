@@ -198,8 +198,8 @@ ownership. Responsive policy and owner separation are independent after C304;
 their rank does not add a dependency. Publication and source positions retain
 their explicit predecessor gates.
 
-- [[file:../C305/index.org][C305]] — One responsive frame policy after C304.
-- [[file:../C306/index.org][C306]] — Buffer/window state owners after C304.
+- [[file:../C305/index.org][C305]] — One responsive frame policy; safe extraction gate met.
+- [[file:../C306/index.org][C306]] — Buffer/window state owners; safe extraction gate met.
 - [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
 
