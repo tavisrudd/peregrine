@@ -92,3 +92,27 @@ Use one shared behavior and retain target hit metadata and source coordinates.
 Cover continuation text, label markup, neighboring links, literal code and
 plain serialization. A fallback-only workaround is insufficient because both
 paths currently share the limitation.
+
+** Live test cases
+:PROPERTIES:
+:ID: org:01a10326-1373-7ccf-9fb2-5802cfaffb0e
+:ADDED: [2026-10-03 Sat 12:03]
+:END:
+
+These links intentionally split their descriptions across source lines. Keep
+those splits: they are live renderer test cases, not formatting mistakes.
+Decorated output should show each complete label as a clickable link beginning
+where the link starts, then wrap the surrounding paragraph normally. Plain
+output should preserve the Org syntax.
+
+- Original case: before [[file:../C1/index.org][C1
+  report]] after. Expected label: “C1 report”.
+- Neighboring links: before [[file:../C309/index.org][original
+  example]] between [[file:../C326/index.org][cleanup card]] after. Both targets
+  should remain distinct; the second link is a single-line control.
+- Styled Unicode label: [[file-rev:66d2dce:src/render.rs][*Reference* renderer
+  with =inline_text= and 漢字]] continues here. Label styling and Unicode should
+  survive without exposing the target or brackets.
+- Heading target: [[id:org:01a102dd-cfcc-7079-83f1-a9a45043f81b][Link
+  rendering]] returns to the open task above. The label should not move to a
+  new paragraph merely because its source description spans lines.
