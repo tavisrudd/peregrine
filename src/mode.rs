@@ -348,7 +348,7 @@ static WINDOW_KEYS: &[KeyBinding] = &[
     ("/", Command::IsearchForward),
     ("C-s", Command::IsearchForward),
     ("C-r", Command::IsearchReverse),
-    ("C-l", Command::Recenter),
+    ("C-l", Command::ReloadBuffer),
     ("SPC", Command::PageDown),
     ("<down>", Command::LineDown),
     ("<up>", Command::LineUp),

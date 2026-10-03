@@ -499,6 +499,13 @@ impl<T: Send + 'static> WorkerJob<T> {
 }
 
 impl<T> WorkerJob<T> {
+    #[cfg(test)]
+    pub(super) fn wait_result(&self) -> Result<T, String> {
+        self.result
+            .recv()
+            .unwrap_or_else(|_| Err(format!("{} worker stopped", self.label)))
+    }
+
     pub(super) fn poll(&self) -> Option<Result<T, String>> {
         match self.result.try_recv() {
             Ok(result) => Some(result),

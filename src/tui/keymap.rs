@@ -104,6 +104,7 @@ pub(crate) enum Command {
     FoldChildren,
     UnfoldChildren,
     Recenter,
+    ReloadBuffer,
     MenuNext,
     MenuPrevious,
     MenuNextWrap,
@@ -486,6 +487,19 @@ impl Keymap {
                 map.bind_kbd_in(scope, key, command).unwrap();
             }
         }
+        for mode in [
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ThemePicker,
+        ] {
+            map.bind_kbd_in(Scope::Minor(mode), "C-l", Command::Recenter)
+                .unwrap();
+        }
         for mode in [Mode::Isearch, Mode::HeadingSearch, Mode::TreeSearch] {
             let scope = Scope::Minor(mode);
             map.bind_kbd_in(scope, "C-s", Command::IsearchForward)
@@ -848,6 +862,7 @@ impl Command {
             Self::FoldChildren => "fold children",
             Self::UnfoldChildren => "unfold children",
             Self::Recenter => "recenter",
+            Self::ReloadBuffer => "reload buffer",
             Self::MenuNext => "next result",
             Self::MenuPrevious => "previous result",
             Self::MenuNextWrap => "next, wrapping",
@@ -944,6 +959,7 @@ impl Command {
             Self::ToggleDrawers => "Show or hide drawers, Org keyword lines, meta and COMMENT entries.",
             Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
             Self::UnfoldChildren => "Unfold every heading below this one, at every depth; on a childless top heading, every heading.",
+            Self::ReloadBuffer => "Reread the current file while preserving its view; recenter and repaint buffers without a mutable file.",
             Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
             Self::MenuNext => "Select the next result.",
             Self::MenuPrevious => "Select the previous result.",
@@ -1040,6 +1056,7 @@ impl Command {
         Self::OrgCycle,
         Self::OrgShifttab,
         Self::Recenter,
+        Self::ReloadBuffer,
         Self::LoadTheme,
         Self::EnableTheme,
         Self::DisableTheme,
@@ -1161,6 +1178,7 @@ impl Command {
             Self::FoldChildren => Id::global("fold-children"),
             Self::UnfoldChildren => Id::global("unfold-children"),
             Self::Recenter => Id::global("recenter-top-bottom"),
+            Self::ReloadBuffer => Id::global("reload-buffer"),
             Self::LoadTheme => Id::global("load-theme"),
             Self::EnableTheme => Id::global("enable-theme"),
             Self::DisableTheme => Id::global("disable-theme"),
@@ -2221,7 +2239,8 @@ mod tests {
                     panic!("{key:?} is not bound in {mode:?}");
                 };
                 assert!(
-                    command.passes_key_through() || command == Command::OrgEnter,
+                    command.passes_key_through()
+                        || matches!(command, Command::OrgEnter | Command::ReloadBuffer),
                     "{key:?} -> {command:?}"
                 );
             }
@@ -2470,5 +2489,27 @@ mod tests {
             map.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::NONE)),
             Resolution::Command(Command::OpenProjectFile)
         );
+    }
+    #[test]
+    fn control_l_reloads_ordinary_tree_but_keeps_local_menu_bindings() {
+        let mut map = Keymap::document_defaults();
+        let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
+        for mode in [None, Some(Mode::Tree)] {
+            map.set_modes(&ORG_MODE, &mode.into_iter().collect::<Vec<_>>(), &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::ReloadBuffer));
+        }
+        for mode in [
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ThemePicker,
+        ] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            assert_eq!(map.feed(key), Resolution::Command(Command::Recenter));
+        }
     }
 }

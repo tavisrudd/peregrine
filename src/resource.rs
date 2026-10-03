@@ -49,11 +49,12 @@ pub(crate) struct ResourceData {
     pub(crate) line_starts: Arc<Vec<usize>>,
     pub(crate) revision: Option<String>,
     pub(crate) modified: Option<std::time::SystemTime>,
+    pub(crate) backing_path: Option<std::path::PathBuf>,
 }
 
 impl ResourceData {
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
-        Self::with_modified(bytes, revision, None)
+        Self::with_modified(bytes, revision, None, None)
     }
     pub(crate) fn from_file(
         bytes: Vec<u8>,
@@ -63,12 +64,26 @@ impl ResourceData {
         let modified = std::fs::metadata(path)
             .and_then(|metadata| metadata.modified())
             .ok();
-        Self::with_modified(bytes, revision, modified)
+        Self::with_modified(
+            bytes,
+            revision,
+            modified,
+            (!crate::paths::is_stdin_buffer(path)).then(|| path.to_owned()),
+        )
+    }
+    /// Bytes and metadata validated together by a disk-loading worker.
+    pub(crate) fn from_file_snapshot(
+        bytes: Vec<u8>,
+        path: &std::path::Path,
+        modified: Option<std::time::SystemTime>,
+    ) -> Arc<Self> {
+        Self::with_modified(bytes, None, modified, Some(path.to_owned()))
     }
     fn with_modified(
         bytes: Vec<u8>,
         revision: Option<String>,
         modified: Option<std::time::SystemTime>,
+        backing_path: Option<std::path::PathBuf>,
     ) -> Arc<Self> {
         let mut line_starts = Vec::new();
         if !bytes.is_empty() {
@@ -82,6 +97,7 @@ impl ResourceData {
             line_starts: Arc::new(line_starts),
             revision,
             modified,
+            backing_path,
         })
     }
 

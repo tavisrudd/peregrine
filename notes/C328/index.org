@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C328
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: C-l reload first, then visible file monitoring, transient echo notification and a persistent (stale) modeline marker.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10369-2b21-7164-9b57-073f452e6ed9
 :ADDED: [2026-10-03 Sat 13:16]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 13:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C328 — Reload visible file buffers and signal stale content
 #+date: 2026-10-03
@@ -25,13 +32,13 @@ silently replacing the displayed content. A changed file should produce a brief
 echo message saying to use =C-l= for the newest version. Its modeline should
 show =(stale)= immediately after the filename until a successful refresh.
 
-Implementation order is explicit: deliver =C-l= reload first, then add monitoring
-and notifications. Previous versions and change views belong to the separate
+Implementation order is explicit: deliver and deploy =C-l= reload first, verify
+the installed viewer, then add monitoring and notifications. Previous versions and change views belong to the separate
 [[file:../C329/index.org][follow-up spike]].
 
-Currently =C-l= recenters and repaints; it does not reread the file. Retained
-buffers are checked for disk changes when revisited. Reuse the existing resource,
-loading and publication paths rather than creating a separate reload system.
+=C-l= now rereads file-backed buffers through the existing loading and
+publication transaction. Monitoring and stale notifications remain open below.
+Hidden retained buffers keep their disk-change check when revisited.
 
 Read the current checkout's context; these links provide committed fallback:
 
@@ -70,23 +77,50 @@ buffers retain their applicable recenter/repaint behavior without disk reads.
 Required code, documentation, retained performance and desktop/phone terminal
 checks pass. Deliver and validate reload before implementing monitoring.
 
-* TODO Current-buffer reload
+* DONE Current-buffer reload
 :PROPERTIES:
 :ID: org:01a10369-2b1e-7e5c-9955-e433c626f05b
 :ADDED: [2026-10-03 Sat 13:16]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 13:19] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 14:09] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Bind =C-l= in an ordinary buffer to a named shared command that rereads its
-current file version before publishing the updated view. Retain screen repaint
-and existing recenter behavior where compatible; keep minibuffer and picker
-bindings local to those modes. Update command help and user documentation.
+Delivered behavior: a coherent disk snapshot replaces the displayed provider
+under the same buffer identity and current major mode, without adding navigation
+history. The old content stays visible while the worker reads and prepares it.
+Local search and picker bindings retain their existing meaning;
+=M-x recenter-top-bottom= recenters without rereading.
 
-Keep buffer identity, major mode and usable point, folds, narrowing, zoom and
-history as far as changed source permits. Define the fallback for positions or
-headings removed by the edit. A failed or cancelled reload retains the usable
-old snapshot and reports the failure; it must not clear stale state. Background
-results cannot overwrite a newer reload, buffer selection or file generation.
-Exercise edits, atomic file replacement, unchanged files and read/deletion errors.
+Restoration uses unique source lines and heading IDs or ancestry. Surviving
+focus retains its wrapped row and screen position; the open tree keeps its
+independent selection, viewport and keyboard focus. Removed narrowing targets
+fall back to a surviving ancestor, otherwise widen. Removed or ambiguous
+positions clamp rather than guessing. Read errors and cancelled or superseded
+results retain the old snapshot. A failure replaces an earlier success message.
+
+Desktop and phone terminal checks cover Org, Markdown and Rust reloads,
+atomic replacement, deletion errors and tree-focused reloads. Workspace tests,
+formatting, Clippy and independent review pass. The retained Rust 1.93.1 release
+comparison against =04c1b0d= preserves decorated output and source-scroll parity
+at 100 and 54 columns. Print instruction medians differ by less than 0.4 percent,
+within the observed layout variation. Source frame timings remain comparable;
+cold background-work misses occur in all arms. This is no performance gain,
+and the unchanged-path comparison does not measure reload latency.
+
+The frame checker passes the Org and Rust cases at both widths and the phone
+Markdown cases. Wide Markdown scrolling reproduces the same mixed-offset row
+votes on control and candidate; [[file:../C310/index.org][offset classification]]
+remains unresolved. Reload does not repair that pre-existing finding.
 
 * TODO Visible-buffer monitoring
 :PROPERTIES:

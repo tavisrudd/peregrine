@@ -32,10 +32,13 @@ protocol is described in
 :END:
 
 - =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
-  raw line starts. Clean source views and workers share this byte backing; unsafe
+  raw line starts, with explicit disk backing for reload eligibility. Clean source views and workers share this byte backing; unsafe
   controls get a separate byte-preserving display representation.
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
   distinct from SourceView's window fields and worker demand.
+- =src/tui/source_view/reload.rs=: source state capture and restoration during
+  explicit reload. Outline preparation and anchor mapping run on the reload
+  worker before the visible-syntax readiness barrier.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/tui/source_view/highlight.rs=: the per-view highlight worker (checkpointed syntax state).
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column

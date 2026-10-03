@@ -61,6 +61,8 @@ or source-position identity. App and SourceView state separation remains C306.
   Semantic chrome/full-panel decisions delegate to that same frame policy.
   Navigation, document outline and Preview retain their concrete adapters;
   shared helpers and trait implementations remain in =src/tui.rs=.
+- =src/tui/document_view/reload.rs=: document state capture and restoration for
+  explicit reload, with outline anchors rather than old source byte offsets.
 - =src/tui/document_view/adoption.rs=: unchanged staged App adoption, rebasing,
   search landing and retained window state. Existing workers still publish App;
   request construction and worker launch live unchanged in =preparation.rs=.
@@ -262,7 +264,7 @@ or source-position identity. App and SourceView state separation remains C306.
   and whether a search is active through =CurrentLine=.
 - =src/tui/motion.rs=: the one set of movement primitives every window runs: point
   up and down, pages and half pages, the edges, the wheel, bursts of held keys and
-  wheel ticks, =C-l= recentring, sibling and parent motion over an outline, and
+  wheel ticks, =core/recenter-top-bottom=, sibling and parent motion over an outline, and
   where a jump leaves the window (=OutlineMotion::place_jump=). A
   window answers its rows, point, top row and height through =PointMotion=
   (=MotionOptions=: text windows keep end padding, the trees end flush, the quick

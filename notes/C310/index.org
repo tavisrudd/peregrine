@@ -70,3 +70,9 @@ assumed to share this cause.
 Both arms report identical desktop findings at frames 164–167 and 180–182 with the same
 single-place offset votes. Original raw/plain-probe logs cannot validate these offsets because
 they fail to recognize most decorated rows.
+
+[[file:../C328/index.org][Reload acceptance]] reproduces the same wide Markdown
+mixed-offset votes on the pre-change =04c1b0d= control and reload candidate,
+using the README frozen from that revision. Phone Markdown has no offset
+finding. This confirms the observation predates explicit reload; it does not
+classify the cause.

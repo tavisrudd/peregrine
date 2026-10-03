@@ -48,6 +48,13 @@ syntax/checkpoints remain unique; they are not cloned to simulate another window
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 
+Explicit reload uses the existing pending-visit job and publication path.
+The worker rereads file-backed content in its current mode and restores usable
+state while the old provider remains displayed. Completion validates the
+initiating identity and resource snapshot; cancellation and read failures leave
+that provider intact. A resize during loading must pass the normal preparation
+and readiness checks before publication.
+
 * Current implementation and debt
 :PROPERTIES:
 :ID:       org:01a0f3ca-738a-746f-8b79-7d865091617e

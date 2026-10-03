@@ -439,14 +439,14 @@ the terminal, kills the child processes it started, and exits by that signal.
 
 ### Movement
 
-| Key                    | Action                                                                 |
-|------------------------|------------------------------------------------------------------------|
-| `j`, `k`               | Move; in Org and Markdown `k` and `j` move by list item                |
-| Space                  | Scroll a page; point keeps its row on screen                           |
-| `l` or `n`, `h` or `p` | Next and previous sibling heading (Org and Markdown)                   |
-| `u`                    | The current heading, then its parent (Org and Markdown)                |
-| `g s`, `g e`           | Jump to the start and end                                              |
-| `C-l`                  | Cycle the current line through the center, top and bottom, and repaint |
+| Key                       | Action                                                                 |
+|---------------------------|------------------------------------------------------------------------|
+| `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                |
+| Space                     | Scroll a page; point keeps its row on screen                           |
+| `l` or `n`, `h` or `p`    | Next and previous sibling heading (Org and Markdown)                   |
+| `u`                       | The current heading, then its parent (Org and Markdown)                |
+| `g s`, `g e`              | Jump to the start and end                                              |
+| `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
 
 A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 `g m`, a match of the tree's search) places it the same way in every view:
@@ -715,6 +715,20 @@ retained across the round trip. The modeline identifies the active mode.
 
 `C-z` restores the terminal first; `fg` resumes a suspended `ov` with a full
 redraw.
+
+#### Reloading files
+
+`C-l` (`core/reload-buffer`) rereads the current file-backed buffer. The old
+content stays visible while the new version loads. Reload keeps the current
+major mode, tries to keep the focused line and its screen position, and leaves
+an already open tree open. Folds, zoom and narrowed scope survive where possible;
+removed positions fall back to surviving content. A read error or cancellation keeps
+the old content available and reports the failure. A successful reload reports
+“File reloaded” in the echo area.
+
+Stdin, generated buffers and pinned historical versions use `C-l` to recenter
+and repaint instead. Minibuffer and picker bindings keep their local meaning.
+`M-x recenter-top-bottom` remains available for recentering without a reload.
 
 #### Retained buffers
 

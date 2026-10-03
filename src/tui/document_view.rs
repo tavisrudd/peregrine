@@ -7,6 +7,7 @@ mod adoption;
 mod interpretation;
 mod paint;
 mod projection;
+pub(in crate::tui) mod reload;
 mod search;
 mod shared;
 use interpretation::DocumentInterpretation;

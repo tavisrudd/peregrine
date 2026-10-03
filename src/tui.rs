@@ -6254,7 +6254,53 @@ fn run_core(
                         .as_ref()
                         .err()
                         .map(|error| pending.failure_message(error));
-                    let PendingVisit { saved, route, .. } = pending_visit.take().unwrap();
+                    let PendingVisit {
+                        saved,
+                        route,
+                        reload,
+                        ..
+                    } = pending_visit.take().unwrap();
+                    if route == Return::Reload {
+                        let result = match result {
+                            Ok(Opened::Source(view)) => {
+                                let (width, height, _, _) = view.panel_geometry();
+                                if (width, height) != (screen.width, screen.height) {
+                                    let mark = view.mark();
+                                    pending_visit = Some(PendingVisit {
+                                        saved,
+                                        route,
+                                        reload,
+                                        job: prepare_resized_visit(
+                                            view,
+                                            mark,
+                                            screen.width,
+                                            screen.height,
+                                        ),
+                                    });
+                                    continue;
+                                }
+                                Ok(Opened::Source(view))
+                            }
+                            other => other,
+                        };
+                        match result {
+                            Ok(opened) => {
+                                if nav.finish_reload(
+                                    reload.expect("reload publication guard"),
+                                    opened,
+                                ) {
+                                    fit_shown_document(&mut nav, screen);
+                                    echo_notice = None;
+                                }
+                            }
+                            Err(_) => {
+                                nav.echo(failure.unwrap_or_default());
+                                echo_notice = None;
+                            }
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     match result {
                         Ok(Opened::Source(view)) => {
                             let (width, height, _, _) = view.panel_geometry();
@@ -6263,6 +6309,7 @@ fn run_core(
                                 pending_visit = Some(PendingVisit {
                                     saved,
                                     route,
+                                    reload,
                                     job: prepare_resized_visit(
                                         view,
                                         mark,
@@ -6970,6 +7017,15 @@ fn run_core(
                         redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::ReloadBuffer) => {
+                        if let Some(visit) = nav.reload(screen.width, screen.height) {
+                            nav.settle(visit, Return::Reload, &mut pending_visit);
+                        } else {
+                            nav.recenter_current();
+                        }
+                        redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(
                         command @ (ViewCommand::ShowLog | ViewCommand::Help),
                     ) => {
@@ -7342,6 +7398,14 @@ fn run_core(
                         screen.height,
                     );
                 }
+                PaletteAction::Run(ViewCommand::ReloadBuffer) => {
+                    if let Some(visit) = nav.reload(screen.width, screen.height) {
+                        nav.settle(visit, Return::Reload, &mut pending_visit);
+                    } else {
+                        nav.recenter_current();
+                    }
+                }
+                PaletteAction::Run(ViewCommand::Recenter) => nav.recenter_current(),
                 PaletteAction::Run(ViewCommand::OrgEnter) => {
                     if let Some(job) =
                         run_org_enter(&mut nav, source, &mut messages, &mut overlay, screen)

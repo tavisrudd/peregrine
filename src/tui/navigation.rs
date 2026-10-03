@@ -13,6 +13,9 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+pub(in crate::tui) mod reload;
+pub(super) use reload::ReloadGuard;
+
 use super::buffer_store::{
     BufferId, BufferStore, Provider, ProviderIdentity, Provisional, ResourceKey,
 };
@@ -337,6 +340,8 @@ pub(super) enum Return {
     ModeSwitch,
     /// Exchange the standard and fundamental mode providers in place.
     ModeToggle,
+    /// Replace the current disk snapshot without changing navigation history.
+    Reload,
 }
 
 impl Return {
@@ -349,7 +354,7 @@ impl Return {
                 ..Leave::BACK
             },
             Return::MarkRing => Leave::TO_MARK,
-            Return::Step | Return::ModeSwitch | Return::ModeToggle => Leave::STEP,
+            Return::Step | Return::ModeSwitch | Return::ModeToggle | Return::Reload => Leave::STEP,
         }
     }
 }
@@ -367,6 +372,7 @@ pub(super) struct PendingVisit {
     pub(super) saved: FileMark,
     pub(super) route: Return,
     pub(super) job: WorkerJob<Opened>,
+    pub(super) reload: Option<ReloadGuard>,
 }
 
 impl PendingVisit {
@@ -375,6 +381,7 @@ impl PendingVisit {
         match self.route {
             Return::MarkRing if error == MARK_LOST => error.to_owned(),
             Return::MarkRing => format!("Could not reopen mark: {error}"),
+            Return::Reload => format!("Could not reload file: {error}"),
             _ => format!("Could not reopen file: {error}"),
         }
     }
@@ -1448,7 +1455,12 @@ impl Navigation {
                 None,
                 resource,
             );
-            return Visit::Pending(PendingVisit { saved, route, job });
+            return Visit::Pending(PendingVisit {
+                saved,
+                route,
+                job,
+                reload: None,
+            });
         }
         let resource = match self.resource_for_mode(&link) {
             Ok(resource) => resource,
@@ -1792,7 +1804,12 @@ impl Navigation {
                         view.restore_external_mark(saved.source_mark());
                     }
                     let job = resume_buried_source(Provider::join(identity, view));
-                    return Visit::Pending(PendingVisit { saved, route, job });
+                    return Visit::Pending(PendingVisit {
+                        saved,
+                        route,
+                        job,
+                        reload: None,
+                    });
                 }
                 Buffer::Document(mut document) => {
                     if !to_mark || land_on_mark(&mut document.app, saved.mark) {
@@ -1825,7 +1842,12 @@ impl Navigation {
             };
             let mode = mode_for(&link.path);
             let job = prepared_source(link, mode, saved.source_mark(), width, height, None, None);
-            return Visit::Pending(PendingVisit { saved, route, job });
+            return Visit::Pending(PendingVisit {
+                saved,
+                route,
+                job,
+                reload: None,
+            });
         }
         // Read, parsed and rendered off the UI thread; `finish_visit_document`
         // shows it.
@@ -1860,7 +1882,12 @@ impl Navigation {
                 duplicate: None,
             })))
         });
-        Visit::Pending(PendingVisit { saved, route, job })
+        Visit::Pending(PendingVisit {
+            saved,
+            route,
+            job,
+            reload: None,
+        })
     }
 
     /// Bury the current buffer by returning along the location history.
@@ -1998,7 +2025,7 @@ impl Navigation {
             Return::History | Return::Kill => {}
             Return::MarkRing => self.global_marks.push(saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
-            Return::ModeSwitch | Return::ModeToggle => {}
+            Return::ModeSwitch | Return::ModeToggle | Return::Reload => {}
         }
     }
 
@@ -2010,7 +2037,7 @@ impl Navigation {
             // A step is not queued anywhere; the next `[` or `]` continues
             // from it (see `step_buffer`). A cancelled mode switch leaves
             // the buffer as it was.
-            Return::Step | Return::ModeSwitch | Return::ModeToggle => {}
+            Return::Step | Return::ModeSwitch | Return::ModeToggle | Return::Reload => {}
         }
     }
 

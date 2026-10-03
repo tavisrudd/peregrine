@@ -65,7 +65,7 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   it via =paths::stdin_name=, and no output text changes.
   =input_safety::read_text_bytes= answers that path from memory, so
   opening, burying, =q= and previews work as for a file. The editor handoff and =x i= test =paths::is_stdin_buffer= and say
-  there is no file; there is no reload command. A viewer run dup2s =/dev/tty= onto
+  there is no file; =C-l= recenters and repaints without rereading stdin. A viewer run dup2s =/dev/tty= onto
   descriptor 0 (=key_input::use_controlling_terminal=) before the hangup watcher,
   so the watcher and crossterm read the terminal, not the spent pipe.
 

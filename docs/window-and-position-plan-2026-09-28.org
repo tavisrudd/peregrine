@@ -117,6 +117,15 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-buffer-reload>> User direction, 2026-10-03: =C-l= reloads the
+  current file-backed buffer before visible-file monitoring is added. Preserve
+  the surviving focused line and its screen position, and keep an already open
+  tree open with its focus and selection. Disk changes should subsequently
+  produce a brief echo hint and =(stale)= after the filename until refreshed;
+  detection does not replace the displayed content automatically.
+  [[file:../notes/C328/index.org][Reload and stale notifications]] owns delivery;
+  [[file:../notes/C329/index.org][the version-history spike]] explores previous
+  snapshots and change views.
 - <<decision-architecture-review>> User direction, 2026-10-02: review the
   architecture globally, covering the domain model, ownership, lifecycle,
   control flow and data/event plumbing. Map and diagram the desired state

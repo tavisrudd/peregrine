@@ -113,3 +113,15 @@ impl App {
         view
     }
 }
+
+impl App {
+    pub(in crate::tui) fn reload_fold_snapshot(&self) -> (Folds, bool) {
+        let state = self
+            .buffer
+            .shared
+            .state
+            .lock()
+            .expect("UI fold state is not poisoned");
+        (state.folded.clone(), state.show_drawers)
+    }
+}

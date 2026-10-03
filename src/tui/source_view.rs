@@ -2,6 +2,7 @@ use super::async_open::{WorkerJob, WorkerPermit};
 mod highlight;
 mod interpretation;
 mod projection;
+pub(in crate::tui) mod reload;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
