@@ -1,0 +1,92 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C327
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User screenshot of C309 shows a file link split across source lines displayed as literal Org syntax.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a102da-c285-74cd-8ac3-dfd2cda096a4
+:ADDED: [2026-10-03 Sat 10:40]
+:END:
+#+title: C327 — Render multiline Org links as links
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a102da-c284-7cda-af5e-2b248acb1036
+:ADDED: [2026-10-03 Sat 10:40]
+:END:
+
+- Cause confirmed: documentation cleanup =ba6a6cc= split C309's previously
+  single-line link description. That exposed an existing renderer limitation.
+- Current behavior: both renderers discard multiline link spans, so paragraph
+  wrapping receives literal Org brackets instead of a rendered link label.
+- Desired behavior: render the complete link where it starts, then wrap the
+  paragraph while preserving its clickable target and source positions.
+
+The reference scanner has excluded multiline links since at least =1d2d9700=
+(September 29). The fused scanner inherited the same rule in =ad74c94d=
+(September 30). This is not a new renderer change from the architecture work.
+The cleanup introduced the source line break at 10:16 PDT on October 3.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a102da-c283-7b0c-8b6e-fa6ff0043865
+:ADDED: [2026-10-03 Sat 10:40]
+:END:
+
+Allowed paths: shared Org rendering and focused regressions, routed renderer
+context and this card. Preserve plain Org serialization and literal code.
+
+Gate: complete links are recognized before paragraph wrapping, begin at their
+source start, retain targets and inline label formatting, and preserve source
+mapping. Verify both rendering paths and phone/desktop terminal behavior. First
+confirm the cause; do not patch only the displayed card to mask the defect.
+
+
+* DONE Cause analysis
+:PROPERTIES:
+:ID: org:01a102da-c282-7318-8bf4-ea8737052342
+:ADDED: [2026-10-03 Sat 10:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 10:44] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+[[file-rev:66d2dce:src/render.rs][The reference scanner]] keeps inline spans only when they contain no newline,
+except for its separate multiline LaTeX handling. Its bracket-link rescan is
+also restricted to one physical source line. Neither half of the split link
+therefore becomes a rendered link.
+
+[[file-rev:66d2dce:src/render/fused.rs][The fused scanner]] likewise omits a link span containing a newline while
+accepting the object. It can return successful output containing literal link
+syntax. The pinned orgize parser allows newlines in descriptions; its parsing
+rule rejects newlines in the target, not the description.
+
+Installed decorated print confirms the difference: a one-line description
+renders as “Before C1 report after.”; splitting the description after “C1”
+renders literal brackets and the file target. Adding reference-only entity
+syntax gives the same broken link. Paragraph reflow itself joins the physical
+lines, but it happens after link recognition has already failed.
+
+No renderer code changed during diagnosis.
+
+* TODO Link rendering
+:PROPERTIES:
+:ID: org:01a102dd-cfcc-7079-83f1-a9a45043f81b
+:ADDED: [2026-10-03 Sat 10:44]
+:END:
+
+Handle multiline descriptions as complete inline links before paragraph reflow.
+Use one shared behavior and retain target hit metadata and source coordinates.
+Cover continuation text, label markup, neighboring links, literal code and
+plain serialization. A fallback-only workaround is insufficient because both
+paths currently share the limitation.
+
