@@ -208,8 +208,12 @@ labels once. Extra loads never select a window or move point.
   the companion selection does not replace that header.
 - =src/tui/modeline.rs=: shared buffer/path label formatting, =ModelineData=,
   =ModelineCache= and modeline filename hit testing. App and SourceView retain
-  their cache fields and implement the existing data trait; callers and cache
-  keys are unchanged. Unicode label fitting stays shared in =src/tui.rs=.
+  their cache fields and implement the existing data trait; cache keys remain
+  unchanged. The event loop tests filename clicks with the last-presented
+  shared modeline width, matching both painters rather than the narrower beside
+  contents allocation. Its current path/mode lookup is not a snapshot of the
+  previously painted buffer identity (C255/C306). Unicode label fitting stays
+  shared in =src/tui.rs=.
 - =src/tui/position_notice.rs=: =PositionData=, =PositionNotice= and =NoticeFade=
   with the existing visibility predicate and position/mtime clocks. App and
   SourceView implement the data trait; =run_core= retains and paints the notices.

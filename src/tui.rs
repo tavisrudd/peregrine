@@ -6690,7 +6690,7 @@ fn run_core(
                     || {
                         modeline_filename_hit(
                             &nav.app,
-                            mouse_layout.rects.total.width,
+                            mouse_layout.rects.modeline.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -6699,7 +6699,7 @@ fn run_core(
                     |view| {
                         modeline_filename_hit(
                             view,
-                            mouse_layout.rects.total.width,
+                            mouse_layout.rects.modeline.width,
                             mouse.row as usize,
                             mouse.column as usize,
                             modeline_row,
@@ -8740,6 +8740,199 @@ mod tests {
         assert!(super::modeline_filename_hit(&fixture, 40, 18, 3, 18));
         assert!(!super::modeline_filename_hit(&fixture, 40, 18, 30, 18));
         assert!(!super::modeline_filename_hit(&fixture, 40, 19, 3, 18));
+    }
+
+    #[test]
+    fn modeline_filename_hits_follow_the_painted_shared_row() {
+        use super::window::{
+            self, BodyMinimum, FrameId, LayoutRequest, MouseTarget, PanelSpace, ResponsivePolicy,
+        };
+        use super::ScreenSize;
+        use crate::test_fixtures::FixtureDir;
+
+        fn check(
+            buffer: &impl super::ModelineData,
+            frame: &Canvas,
+            layout: window::FrameLayout,
+            require_beside_delta: bool,
+            require_padding: bool,
+        ) {
+            let rect = layout.rects.modeline;
+            let expected = format!(
+                "{}{}",
+                " ".repeat(rect.x),
+                strip_ansi(&super::modeline(buffer, rect.width))
+            );
+            assert_eq!(frame.row_text(rect.y).trim_end(), expected.trim_end());
+            let row = rect.y - layout.rects.total.y;
+            let span = (0..rect.width)
+                .take_while(|column| {
+                    super::modeline_filename_hit(buffer, rect.width, row, *column, row)
+                })
+                .count();
+            assert!(span > 0);
+            if require_beside_delta {
+                assert!(
+                    span > layout.rects.total.width,
+                    "long painted label must exercise the miss"
+                );
+            }
+            if require_padding {
+                assert!(span < rect.width - 1);
+                assert!(
+                    expected.contains('('),
+                    "short modeline must expose mode-name cells"
+                );
+            }
+            let click = |column: usize, absolute_row: usize| MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: (rect.x + column) as u16,
+                row: absolute_row as u16,
+                modifiers: KeyModifiers::NONE,
+            };
+            for column in [0, span - 1] {
+                let routed = layout.route_mouse(click(column, rect.y)).unwrap();
+                assert_eq!(routed.target, MouseTarget::Window(layout.window));
+                assert_eq!(routed.event.column as usize, column);
+                assert!(super::modeline_filename_hit(
+                    buffer,
+                    rect.width,
+                    routed.event.row as usize,
+                    routed.event.column as usize,
+                    row,
+                ));
+            }
+            if layout.companion.is_some() && span > layout.rects.total.width {
+                // This is a painted filename cell beyond the old fitted hit span,
+                // not merely a column beyond the contents rectangle.
+                let old_span = (0..rect.width)
+                    .take_while(|column| {
+                        super::modeline_filename_hit(
+                            buffer,
+                            layout.rects.total.width,
+                            row,
+                            *column,
+                            row,
+                        )
+                    })
+                    .count();
+                assert!(old_span < span);
+                let routed = layout.route_mouse(click(span - 1, rect.y)).unwrap();
+                assert!(!super::modeline_filename_hit(
+                    buffer,
+                    layout.rects.total.width,
+                    routed.event.row as usize,
+                    routed.event.column as usize,
+                    row,
+                ));
+            }
+            for column in span..rect.width {
+                assert!(!super::modeline_filename_hit(
+                    buffer, rect.width, row, column, row
+                ));
+            }
+            let echo = layout.route_mouse(click(0, layout.echo.y)).unwrap();
+            assert_eq!(echo.target, MouseTarget::Frame(layout.frame));
+            assert!(!super::modeline_filename_hit(
+                buffer,
+                rect.width,
+                echo.event.row as usize,
+                echo.event.column as usize,
+                row,
+            ));
+            if layout.panel.prompt.height > 0 {
+                let prompt = layout.route_mouse(click(0, layout.panel.prompt.y)).unwrap();
+                assert_eq!(prompt.target, MouseTarget::Frame(layout.frame));
+                assert!(!super::modeline_filename_hit(
+                    buffer,
+                    rect.width,
+                    prompt.event.row as usize,
+                    prompt.event.column as usize,
+                    row,
+                ));
+            }
+            if let Some(tree) = layout.companion {
+                let other = layout.route_mouse(click(0, tree.header.y)).unwrap();
+                assert_eq!(other.target, MouseTarget::Window(window::WindowId(1)));
+                assert_ne!(other.target, MouseTarget::Window(layout.window));
+            }
+            if let Some(divider) = layout.divider {
+                assert!(layout
+                    .route_mouse(MouseEvent {
+                        column: divider.x as u16,
+                        row: divider.y as u16,
+                        ..click(0, rect.y)
+                    })
+                    .is_none());
+            }
+        }
+
+        let long = "界-long-modeline-filename-with-many-distinct-visible-cells-abcdefghijklmnopqrstuvwxyz-0123456789";
+        let directory = FixtureDir::new(&[
+            (&format!("{long}.org"), b"* Heading\nBody\n"),
+            (&format!("{long}.rs"), b"fn main() {}\n"),
+            ("short.org", b"* Heading\nBody\n"),
+            ("short.rs", b"fn main() {}\n"),
+        ]);
+        for (width, companion, tree, shifted, panel) in [
+            (100, false, false, false, false),
+            (100, true, false, false, false),
+            (54, false, false, false, false),
+            (54, true, true, false, false),
+            (100, true, false, true, false),
+            (100, false, false, false, true),
+        ] {
+            for basename in [long, "short"] {
+                for extension in ["org", "rs"] {
+                    let path = directory.path().join(format!("{basename}.{extension}"));
+                    let mut request = LayoutRequest::for_screen(
+                        ScreenSize { width, height: 30 },
+                        PanelSpace::exact(panel, if panel { 3 } else { 0 }),
+                        BodyMinimum(usize::from(extension == "org")),
+                        companion,
+                    );
+                    request.frame = FrameId(3);
+                    if shifted {
+                        request.surface.x = 7;
+                        request.surface.y = 3;
+                    }
+                    let layout = ResponsivePolicy::resolve(request.focused(tree));
+                    let mut frame = Canvas::new(width + 7, 33);
+                    if extension == "org" {
+                        let mut app = App::new("* Heading\nBody\n", &path, width, 30);
+                        app.draw_in(&mut frame, layout).unwrap();
+                        check(
+                            &app,
+                            &frame,
+                            layout,
+                            basename == long && layout.companion.is_some(),
+                            basename == "short" && width == 100,
+                        );
+                    } else {
+                        let mut view = super::SourceView::open(
+                            &super::FileLink {
+                                path,
+                                revision: None,
+                                line: None,
+                                search: None,
+                            },
+                            width,
+                            30,
+                        )
+                        .unwrap();
+                        view.draw_in(&mut frame, layout, std::time::Instant::now())
+                            .unwrap();
+                        check(
+                            &view,
+                            &frame,
+                            layout,
+                            basename == long && layout.companion.is_some(),
+                            basename == "short" && width == 100,
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

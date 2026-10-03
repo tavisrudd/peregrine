@@ -30,6 +30,12 @@ explicit Frame-target eligibility and target-aware Mark fallback. Its baseline
 reconstruction below is source history, not the current hit implementation.
 Broader native body/header/link geometry, C105 xref and remaining
 semantic chrome/full-panel policy are not included in that claim.
+The bounded correction supplies the presented shared modeline width to
+both filename-hit callers, matching the existing footer painters. Its actual
+paint/router regressions and source/runtime/provenance review pass; primary
+integration/deployment remain pending.
+This does not snapshot the previously painted path/mode or change formatter
+semantics; C255 generations and C306 buffer identity remain distinct.
 
 The [[file:../C299/index.org][global architecture review]] and its
 [[id:org:01a0fe70-b968-7bc7-908f-2a790a23f4fe][Emacs study]] separate caller intent from frame geometry. Adopt that separation,
@@ -170,7 +176,9 @@ Neither header has a fixed phone suppression breakpoint. Document draw_leaf,
 however, suppresses its header/body/modeline/search when full stored height<5
 or allocated body width<12 (inputs capped to u16), painting Terminal too small
 in the total rectangle before returning. Source has no analogous cutoff; the
-shared compositor can subsequently paint outline over that warning. This is
+compositor paints the beside tree leaf/header before the primary leaf,
+repaints the whole-tree header after its leaf, and draws the divider last.
+The later tree header can overwrite that tree leaf warning prefix. This is
 an explicit minimum-display policy request, with warning text local. Height 4/5/6
 and body width 11/12/13 whole/paired/focus cases remain for a semantic slice.
 Renderer minimum widths 20, fundamental 12 and external formatting floors 20/40

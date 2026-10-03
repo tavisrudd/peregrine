@@ -130,6 +130,11 @@ No whole-step completion follows.
 External menu rows no longer select underlying native matches on a miss.
 Ordinary and tree wheel policies remain; broader body/header/link geometry,
 C105 concrete xref, C255 data generations and semantic policy remain open.
+The bounded modeline click correction uses the presented shared footer width
+in the two existing parent callers. Source/runtime/provenance review admits the
+correction; primary integration/deployment remain pending. Formatting, dispatch
+order and state owners stay unchanged;
+this does not bind current path/mode to the buffer identity that painted a row.
 Inventory the current companion, panel capacity, chrome suppression, annotation,
 file-scope and tiny-height decisions. Preserve their separate named thresholds.
 Eliminate geometry reconstruction from input/draw consumers; local text wrapping,

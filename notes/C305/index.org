@@ -27,6 +27,17 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
+Current increment: native panel geometry is integrated and deployed. The
+modeline filename-click correction has independent source/runtime/evidence
+admission and awaits primary integration/deployment. Resume the
+[[id:org:01a0fe76-6d42-7d43-a7b7-b30aa4358afb][resolved policy task]] and its
+[[file-rev:0c35fcf:notes/C305/report--responsive-inventory.org][responsive inventory]]; the next proposed small scope is the document minimum-display
+policy, preserving stored height five and allocated body width twelve.
+Remaining semantic/full-frame and broader hit consumers stay open, with
+[[file:../C105/index.org][xref]], [[file:../C311/index.org][staged captures]], [[file:../C322/index.org][measured tails]] and data/identity gates preserved.
+This summary routes the current task evidence; the card's native state remains
+authoritative and all three tasks remain TODO.
+
 Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
 [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
 performance and the routed area contexts before editing. This card implements
@@ -656,7 +667,7 @@ and captured origin through resize. Migrate draw and hit routing together.
 The next assigned increment corrects the two modeline filename-hit width
 arguments in [[file-rev:cb051b1:src/tui.rs][run_core]]. The sole source writer
 uses branch =c305-responsive= in the registered worktree above, after an ordinary
-fast-forward to =d149a9d=. Allowed edits are those two arguments and meaningful
+fast-forward to =0c35fcf45886f0d13d0f5cd4385c5b7d9f35b0d5=. Allowed edits are those two arguments and meaningful
 inline regression tests, the drawing context, this card/inventory and C299
 migration status. The modeline formatter, footer painters, event/presentation
 order and ownership remain unchanged. Retain clean release/tests before editing.
@@ -670,6 +681,124 @@ these focused observations do not claim a blanket staged-frame suite pass.
 The handoff is full checks, independent source/evidence admission, integration
 and exact-revision deployment before the next source increment. All tasks remain
 open; minimum-display and other semantic policy migrations follow separately.
+
+The clean pre-edit control completed retention before source changes, using
+=RUSTUP_TOOLCHAIN=1.93.1 CARGO_BUILD_JOBS=6 scripts/retain-bin.sh --tests=.
+The release =org-view-0c35fcf45886= has SHA256
+=fc4d3cc981b8b3a561385c2acc675be405e81a319d1cc7b612b35bdd02931d00=;
+=org-view-tests-0c35fcf45886= has SHA256
+=9629bd7d2e9ec2b501a515d58eec3fd0130eabaa08e241e2ca67adb50c3d71c5=.
+=~/.cache/org-view/c305-modeline-control-retain.log= preserves both clean
+release artifacts and Rust 1.93.1 identities.
+
+The two production arguments now use the last-presented modeline width, which
+matches both footer painters; guards, formatting, state and event order are
+unchanged. Inline regressions compose actual document/source footers, the
+resolved policy and mouse router at whole, beside, phone, focused-tree and
+shifted layouts. The long Unicode filename must extend beyond the narrower
+contents allocation and exercise an old-span miss at a real painted label cell.
+First/last label cells hit; short-path fixtures expose padding/mode exclusions;
+echo/prompt, other-window and divider routing stay distinct. The old span is
+compared on the same fixture, not guessed from a fixed contents width.
+
+Independent source review approves the two caller changes and meaningful
+paint/router regressions. =c305-modeline-targeted-test.log= preserves the first
+compile failure (test imports and source draw time argument); test-only repairs
+pass in =c305-modeline-targeted-test-v2.log=. Pinned Rust 1.93.1 fmt,
+workspace tests and warnings-denied all-target clippy pass, with logs
+=c305-modeline-fmt.log=, =c305-modeline-workspace-test.log= and
+=c305-modeline-clippy.log=. Native card validation and diff checks pass.
+Candidate release =org-view-0c35fcf45886-dirty-a266c46f= (SHA256
+=fa4411deb0c9573512ff0a8c88987acba3c5551386c187e5cfb201f43cf3e717=)
+and tests =org-view-tests-0c35fcf45886-dirty-a266c46f= (SHA256
+=73249c84356859b0b5ad33bd6de73614deabfbaee8e255a0d2133c69e4ab6fe6=)
+completed retention before observations. The five-path dirty snapshot and
+=c305-modeline-candidate-retain.log= preserve Rust 1.93.1 identities. Frozen
+runtime =src/tui.rs= remains SHA256
+=41275db967dbd61ce7c9b8f73d7fc2dc9c43def9770aa35b112324fe9a2458b7=.
+Later evidence prose and the ordinary disjoint C322 fast-forward differ from
+that retained snapshot; this is runtime-source equivalence, not an unchanged
+Org test corpus or all-build-input identity claim. No new per-frame/per-row
+loop or allocation is introduced. Existing warm-redraw
+allocation regressions remain applicable; the filename-hit helper already
+formats allocated Strings, so no zero-allocation click claim is made.
+Current path/mode can differ from a previously painted buffer after a switch;
+this width correction does not establish C255 generation or C306 identity.
+
+The six-round interleaved receipt is
+=~/.cache/org-view/ab/c305-modeline-pretty-scroll/receipt.json=, SHA256
+=d82fa735fba05e269847989cba32bcc6dbd512becef71903ea069a2e56093479=.
+All fourteen decorated outputs agree; all 504 print rows observed SGR with PMU
+100%. The cold source harness completes with semantic parity and no failures.
+This unchanged-path harness does not measure filename-click cost. Normalized
+control layout min/max bands are separate from the six-layout paired ratio
+ranges; neither is a confidence interval. ADR desktop/phone paired instruction
+ranges do not overlap the tight A/A ranges. Source-heavy desktop median
+0.99296 is below its control minimum 0.99366, ADR desktop 1.00022 exceeds
+1.00012, and ADR phone 1.00017 exceeds 1.00016. There is no gain,
+all-medians-inside-band or blanket instruction-wash claim.
+
+Picker aggregate key-latency p95 is 27.171264 ms desktop and 27.214072 ms phone,
+with maxima 47.974599 and 104.967179 ms versus null maxima 27.955874 and
+27.737458 ms. These aggregate p95 values differ from per-round ratios:
+desktop per-round p95 ratio median is 1.10216, with observed maximum 1.93794;
+phone paired maximum 3.88051 exceeds null maximum 1.07799.
+[[file:../C322/index.org][C322 owns these measured spikes]]. Cold source miss rounds in control/candidate/null
+order over six rounds are desktop arrow 0/0/0, page 4/5/3 and wheel 4/6/5;
+phone arrow 0/0/0, page 3/0/1 and wheel 4/6/2. Candidate wheel maxima reach
+11.297 ms desktop and 9.014 ms phone. =standard-findings.json= preserves all
+medians, frequencies and maxima. Prior external-menu cold-tail uncertainty
+remains separate and unresolved; neither budget compliance nor absence of
+regression follows.
+
+Focused evidence retains five original captures and twenty-one missing-only
+captures. Both wide control providers miss the actual painted filename tail
+past the old exclusive bound 68 (Org column 96, Rust column 95), then open the
+menu using the first-label positive control. Both candidate providers open
+from that tail; phone behavior agrees. All eight cancellations restore saved
+text/styles. Twelve shared initial/menu/cancel text pairs and twelve canonical
+effective-cell pairs agree without exclusions. The restarted control phone
+origin matches its original capture in text and every effective cell.
+
+The first focused run exited one after five valid captures: its selected-file
+guard demanded a prefix that phone path compaction removes. The selected
+unique tail, exact 1/1 query and provider body were correct. Original text,
+SGR, events, driver and failure reconstruction remain immutable. The reviewed
+continuation checks the unique suffix/query/count and provider witness strictly
+above the panel/modeline, skips completed desktop control scope and preserves
+all five artifacts. This observer correction is not a runtime repair. Quiet
+control-miss and fresh FRAME_END observations prove presentation, not internal
+completion or a drained queue. The independently approved focused frames
+replace an unrelated full-stage workload sweep for these two caller arguments;
+[[file:../C311/index.org][C311 observations]] remain open without a blanket stage pass.
+
+The immutable =c305-modeline-evidence/final-provenance.json= has SHA256
+=ccf4048915e10645d006fe137bb44709bf3e25c1371a4ffc386b035beea75f5d=.
+Independent review verifies all 319 original references and 55 preserved copies.
+All twenty-six original state PNGs were individually opened; the coordinator
+additionally opened four candidate originals and the failure reconstruction.
+No private viewers/jobs remain. The byte-identical =scratch-migration.json=
+(SHA256 =a92ceb07c0a228029dc6612e5573e2ff11a40e08863bdbda19e60bbb564093f9=)
+maps historical scratch paths to preserved files. =cleanup-addendum.json=
+(SHA256 =fd03ed8bd78fe46653b4644ed5426d523f238ffc2f7cdbf2d59547fe36e8a40c=)
+records exact removal of only the two owned scratch directories after recheck;
+the original manifest is unchanged. The corrected evidence draft v3 preserves
+aggregate/per-round metric definitions; earlier drafts remain history.
+
+Independent source, comparison, focused terminal and provenance/cleanup review
+admits the bounded correction. Primary integration/deployment remain pending.
+C255 data generations, C256 link/menu geometry, C306 identity, C307 positions,
+C105 concrete xref and remaining semantic/full-frame consumers stay open.
+All tasks remain TODO and C305 stays active.
+
+#+begin_src sh
+# Read frozen commands and immutable provenance before choosing fresh replay outputs.
+cat ~/.cache/org-view/c305-modeline-evidence/standard-command.json
+cat ~/.cache/org-view/c305-modeline-evidence/focused-command-v2.json
+cat ~/.cache/org-view/c305-modeline-evidence/final-provenance.json
+# Old scratch paths are historical; use the preserved-path mapping when replaying.
+cat ~/.cache/org-view/c305-modeline-evidence/scratch-migration.json
+#+end_src
 
 * TODO Responsive integration evidence
 :PROPERTIES:
