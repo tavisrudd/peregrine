@@ -20,8 +20,16 @@
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
+- Status: unresolved historical burst/sequential title-row visibility difference;
+  no deterministic failure or shared cause with the point-ordering case is established.
+- Current [[file:../C296/index.org][typed layout transfer]] preserves leading title rows
+  separately from source positions. A bounded titled Org stage check at 100 and 54
+  columns on =b2fe80fd= has complete-frame parity, but does not close this intermittent case.
+- Next: separate a leading-row viewport mismatch from a different source point or
+  unfinished stage before changing the shared adoption path.
+
 During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control
-=c37174eafcdd= reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
+=c37174ea= reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
 blank after sequential keys. The candidate probe did not reproduce it. This is not evidence
 that moving chrome fixed the problem; timing, observer setup and runtime state transfer are all
 unproved causes.
@@ -35,7 +43,7 @@ unproved causes.
 :END:
 
 First investigate in scripts/frame_check.py and focused replay tests, plus the current staged
-title-row/adoption path and its routed drawing/render/ background/measurement contexts. Runtime
+title-row/adoption path and its routed drawing, rendering, background and measurement contexts. Runtime
 edits are limited to the confirmed staging/title-row defect after classification; no
 chrome/owner redesign. Read the current module map because safe extractions may move the path.
 
@@ -53,8 +61,20 @@ clean run is not a fix. No declared dependency on finishing the whole architectu
 
 Reconstruct the recorded initial state, final geometry and key sequence using the committed
 frame observer. Compare title visibility, source point, viewport top and asynchronous settling
-with and without a title. Stop with a classified owner and deterministic regression, or a
-concrete reproducibility limit.
+with and without a title. The current
+[[file-rev:b2fe80fd:src/tui/document_view/adoption.rs][document adoption adapter]] uses
+[[file-rev:b2fe80fd:src/tui/state_transfer.rs][typed point and viewport anchors]];
+leading rows intentionally have no source location. Keep the original title-versus-blank
+observation separate from a missing current-line face: the latter has a concrete
+movement-before-adoption correction in C296.
+
+Use the same committed document revision and key bytes in both schedules. A reduction
+must record the leading-row identity, source mark, viewport anchor, requested/presented
+geometry and pending stage before and after adoption. If source marks differ, route the
+point/order evidence to [[file:../C311/index.org][staged point classification]] without
+assuming this card shares its cause. If the same source mark and viewport anchor produce
+different title visibility after explicit completion, keep the defect here. Stop with a
+classified owner and deterministic regression, or a concrete reproducibility limit.
 
 [[file:../C2/index.org][The original title-row mapping work]] and
 [[file:../C177/index.org][staged command replay]] provide prior requirements; preserve their

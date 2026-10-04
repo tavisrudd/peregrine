@@ -20,8 +20,16 @@
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
+- Status: the historical Markdown recipe ends at different source points (10 versus 9)
+  under burst and sequential schedules. Its dispatch/adoption cause remains unresolved.
+- Current [[file:../C296/index.org][typed state transfer]] fixes highlight eligibility
+  observed before adoption and explicitly preserves leading title rows. These fixes do not
+  prove repair of the historical source-point difference or the later Org fold observations.
+- Next: reduce the final resize, drawers and depth-zero segment with controlled stage
+  completion; distinguish a missing depth command from an adoption that overwrites its landing.
+
 A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real
-point/order divergence on the clean retained =c37174eafcdd= control, independent of the
+point/order divergence on the clean retained =c37174ea= control, independent of the
 extraction. On the same frozen large Markdown input and final 54×30 geometry, the burst ends on
 blank visual row 2 with echo =10/639=; sequential keys end on heading row 1 with echo =9/639=.
 Body text and foreground are identical, but the current-line background moves between those
@@ -41,9 +49,12 @@ useful; it does not repair runtime state.
 Allowed paths: the current staged document adoption, source/visual point restoration and input
 replay paths under src/tui.rs or their extracted child modules; focused regression tests;
 diagnostic observer support only when needed to preserve both comparator streams; routed
-drawing/render/background/ navigation/measurement contexts and this card. Read the then-current
-module map because C303/C304 may move these paths. No ownership/domain redesign or unrelated
-movement feature. Preserve the shared behavior/interface rules.
+drawing, rendering, background-work, navigation and measurement contexts and this card. Read the then-current
+module map. The current
+[[file-rev:b2fe80fd:src/tui/document_view/adoption.rs][document adoption]],
+[[file-rev:b2fe80fd:src/tui/state_transfer.rs][typed layout transfer]] and
+[[file-rev:b2fe80fd:src/tui.rs][stage-wait/typeahead orchestration]] are the reduction boundary.
+No ownership/domain redesign or unrelated movement feature. Preserve the shared behavior/interface rules.
 
 Gate: resize/fold/narrow/depth bursts produce the same source point, visible current line and
 final state as their sequential equivalents, with each consumed key applied once. A
@@ -76,7 +87,7 @@ existing run.
 
 #+begin_src sh
 # Build the committed historical viewer; use its printed path as OV_REPLAY_BINARY.
-scripts/retain-bin.sh 72a549b
+scripts/retain-bin.sh c37174e
 # Set OV_REPLAY_OUTPUT to a new disposable directory before the replay.
 # Generate the original fixture without launching a viewer or requiring pyte.
 python3 scripts/reproduce_stage_point.py --generate unique.md
@@ -131,9 +142,17 @@ ordering and =adopt_stage='s mark precedence together. These are inspected suspe
 
 A deterministic regression should begin at source line 10, inject resize, drawers and
 depth-zero commands under settled versus burst schedules, and control stage completion
-explicitly. Assert command execution counts, pending queue/wait state, source mark, cursor row,
+explicitly. At the current source boundary, separately assert that movement eligibility
+survives adoption; a missing face with identical source marks is not this card's original
+point defect. Observe the actual depth command's source-line-9 landing before adoption,
+then compare it with the adopted mark. The typed transfer preserves incoming point and
+viewport intent; it does not itself establish which queued command supplied that intent.
+Assert command execution counts, pending queue/wait state, source mark, cursor row,
 folds and final geometry after each adoption. The existing =land_stage= test helper is a
-starting point. Preserve the full failing sequence before reducing it.
+starting point. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
+no findings and complete-frame parity. It validates the current C296 adoption boundary for that workload only: neither the
+historical RET-based Markdown recipe nor the intermittent genuine-fold observations are
+proven fixed. Preserve the full failing sequence before reducing it.
 
 ** Real-fold captured divergence
 :PROPERTIES:
@@ -173,11 +192,6 @@ findings visible. Body row 1 contains the raw TODO directive; the observer's seq
 comparator reports the remediation paragraph there. The other document cases have no reported
 finding or unknown row. This is a substantive presented-state discrepancy within this card's
 staged-burst scope. Its cause and relationship to earlier phone observations remain unproved.
-
-It records the original control log, exit receipt, burst raw stream and frame dump with their
-hashes. Independent review verified the artifacts and classified the observation before
-allowing only the remaining comparison cases to proceed. The completed control document group
-was not replayed or replaced.
 
 The observer preserves the burst stream and comparator's first differing row, but not the
 complete sequential stream or key/read timestamps. Its quiet or deadline drain does not
@@ -228,7 +242,5 @@ does not explain the earlier failure.
 The observer retains burst bytes, frame timestamps and current rows, but not the sequential
 comparator's full stream/final screen, observed geometry, key/read timestamps or drain exit
 reason. It uses the same quiet/deadline heuristic without a stage-completion barrier. These are
-last captured frames, not proven settled runtime states. Both new helper groups and the entire
-run_core/test tail were independently compared against the control source; their unchanged
-bodies establish a mechanical move, not a defect repair. No retry of this substantive failure
-was made.
+last captured frames, not proven settled runtime states. The helper extraction preserved
+the runtime behavior; mechanical equivalence does not repair or explain the discrepancy.
