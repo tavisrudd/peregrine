@@ -23,13 +23,29 @@
 The user reports trouble navigating back to a buffer after its file is deleted.
 Restore the retained in-memory copy when it is sufficient, or handle the failure
 clearly and preserve the current usable view. Reproduce current behavior first;
-no specific failure path or cause has been established yet.
+terminal reproduction has not yet established the exact user path.
 
-Read [[file-rev:6084a33:docs/context/navigation-and-pickers.org][navigation and retention context]], [[file-rev:6084a33:docs/context/source-view.org][source retention/restart context]], [[file-rev:6084a33:docs/context/background-work.org][worker lifecycle context]] and the required performance/measurement and UI-testing
-guidance. Inspect [[file-rev:6084a33:src/tui/navigation.rs][buffer reuse/history]]
-and the retained source/document adapters before changing them.
+One concrete source cause is visible in
+[[file-rev:d0bc2cd6:src/tui/navigation.rs][BufferList::take]]: it removes a retained
+buffer and accepts it only when its saved modification time equals current
+metadata. Deletion changes a saved time to =None=, so a complete retained copy
+is discarded before reuse. =prepared_source= also rejects a retained resource
+when metadata is unavailable. Distinguish an absent file from permission or
+other metadata errors; do not treat every error as deletion.
 
-Coordinate shared lifetime rules with [[file:../C306/index.org][buffer/window ownership]]. Keep this deleted-file case distinct from
+Read the current area contracts:
+- [[file-rev:d0bc2cd6:docs/context/navigation-and-pickers.org][navigation and retention]]
+- [[file-rev:d0bc2cd6:docs/context/source-view.org][source retention and restart]]
+- [[file-rev:d0bc2cd6:docs/context/background-work.org][worker lifecycle]]
+
+Use the standing performance, measurement and UI-testing rules.
+
+Keep the [[file:../C306/index.org][buffer/window ownership]] contracts and
+[[file:../C296/index.org][guarded publication]]. Metadata decisions and fresh file loading must not
+add blocking work to UI input. A missing working-tree file may retain its exact
+in-memory resource; explicit reload remains a disk read and may fail clearly.
+
+Keep this deleted-file case distinct from
 [[file:../C63/index.org][cancelled reload fold loss]] and
 [[file:../C80/index.org][silent link failures]]; reuse shared error/restore
 behavior rather than adding another navigation system.
@@ -60,8 +76,11 @@ card and applicable retained performance checks.
 :ADDED: [2026-10-02 Fri 19:25]
 :END:
 
-Reproduce deletion after leaving a loaded buffer and after its retention entry
-has been evicted. Identify which retained data and workers still require disk
+Reproduce deletion after leaving a fully loaded buffer and after its retention
+entry has been evicted. Start with a narrow retained-buffer missing-file policy;
+keep detection separate from publication and preserve the existing identity.
+Partial document widening needs its own failure check because retained content
+may be incomplete. Identify which retained data and workers still require disk
 access. Prefer the existing in-memory content when it is complete; otherwise
 surface the shared restore error and preserve navigation state. Record the
 chosen behavior and actual regression/terminal evidence here.

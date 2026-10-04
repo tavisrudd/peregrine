@@ -20,10 +20,18 @@
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
 
-Since C57, going back to a visited source file re-highlights it in the
-background before showing it. Pressing Esc while that runs cancels it, and
-the file's saved state, including its folds, is dropped; the next visit
-opens it fresh.
+This was discovered during [[file:../C57/index.org][styled first-frame work]].
+The source path still transfers a retained provider into
+[[file-rev:d0bc2cd6:src/tui/async_open.rs][resume_buried_source]]. Cancellation
+drops its worker-owned result; [[file-rev:d0bc2cd6:src/tui/navigation.rs][restore_return]]
+restores the history or mark entry, but not the consumed provider. The physical
+view and folds can therefore be lost even though the navigation location
+survives. This is a source finding; deterministic reproduction remains required.
+
+The provider is a noncloneable lease under
+[[file:../C306/index.org][buffer ownership]]. Do not clone it, resurrect a disposed
+runtime or send UI registry callbacks from a worker. C296's document geometry
+slot does not repair source resume cancellation.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,4 +50,15 @@ opens it fresh.
 :ADDED:    [2026-09-29 Tue 10:07]
 :END:
 
-Return the buried view to its slot when its resume is cancelled.
+First define a UI-owned recovery boundary for retained resumes, covering both
+=OpenJob::resume= and history/mark =PendingVisit=. Cancellation must recover the
+same provider after worker mutation has stopped, park its syntax demand and
+return it to ordinary retention without installing a late result. Preserve
+saved point, folds, viewport, zoom, companion and source snapshot.
+
+A deterministic regression must hold the worker before readiness, cancel,
+revisit and prove provider/state reuse. Also cover cancellation after readiness
+but before polling, eviction and a surviving managed attachment. Returning the
+provider only on a polled error is insufficient: dropping an unpolled job must
+not lose it. Keep the old complete frame visible throughout. This ownership
+boundary needs Sol review before delegating a small patch.

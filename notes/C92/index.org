@@ -20,10 +20,18 @@
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
 
-A =symbol:= link that fails against a buried source view is an error (the
-file does not open), while a fresh open of the same link opens the file with
-a notice. The two paths should agree; the fresh-open behaviour is the one
-the README describes.
+This is a [[file:../C81/index.org][source-link QA finding]]. The
+[[file-rev:d0bc2cd6:README.md][source-link specification]] says a missing
+structural target opens at the first line containing its name, or at the top,
+with a notice.
+
+The discrepancy remains in source: fresh
+[[file-rev:d0bc2cd6:src/tui/source_view.rs][from_loaded_resource]] provides that
+fallback, while =link_line= returns a failure for a ready retained outline.
+[[file-rev:d0bc2cd6:src/tui/navigation.rs][follow_source_link]] propagates it for
+both shown and buried views. A retained view whose outline is still pending
+uses a separate fresh-open route. C296 geometry publication does not change
+these source-target paths.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,4 +50,18 @@ the README describes.
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
 
-Make the buried-view path open the file with the notice, as a fresh open does.
+Share one structural-target result carrying the landing line and optional
+notice between fresh preparation and retained resolution. Preserve =None= for
+an outline that is not ready. Missing-symbol text fallback may scan the whole
+resource: run that work against retained immutable bytes on a worker, without
+parsing or reloading on the UI thread. Keep the existing view displayed until
+its guarded result is usable. Review this async route before a Luna assignment;
+a synchronous fallback inside =link_line= would violate the performance rules. Apply the notice only to the accepted landing, so resuming a
+buried view cannot clear it or display an older message.
+
+Cover a missing qualified symbol with a text fallback, a completely absent
+symbol landing at the top, and a mode without an outline. Compare fresh,
+shown and buried paths; retain the existing hard failure for an out-of-range
+=line:= target. Check repeated follow/back at desktop and phone widths.
+Coordinate the shared regex resolver with [[file:../C80/index.org][link diagnostics]]
+and retained provider cancellation with [[file:../C63/index.org][resume recovery]].

@@ -24,8 +24,21 @@ On a folded document, typing an isearch query one key at a time leaves headings 
 the final query does not match. A large synthetic Org document used =#+STARTUP: overview= with
 headings named Heading N and bodies containing Some text for heading N. Typing =heading 2999=
 revealed nearby headings 2996–2998, which stayed open after Enter. The behavior also occurred
-before C43’s staged relayout. Search should restore origin folds and reveal only matches of the
-current query; acceptance should retain only the landing match’s ancestors.
+before [[file:../C43/index.org][staged relayout]]. This is an agent terminal
+finding, rather than a recorded user decision about accepted fold policy.
+
+Current [[file-rev:d0bc2cd6:src/tui/document_view/search.rs][refresh_search]] undoes
+search-attributed fold changes before revealing the current query, preserving
+unrelated peer edits. An existing regression covers extending a matching query
+to no matches and shortening it again. The original accumulation defect must
+be reproduced against current main before assuming it remains.
+
+RET currently retains all folds revealed by the final query. Retaining only the
+landing match's ancestors is a separate proposed behavior, not an established
+requirement from the original defect. Verify the Emacs reference and obtain a
+user decision if that changes the desired acceptance policy. [[file:../C296/index.org][Shared state transfer]] preserves
+conditional fold undo and search cancellation state across publication; do not
+replace that with wholesale origin-fold assignment.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,17 +46,22 @@ current query; acceptance should retain only the landing match’s ancestors.
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
 
-- Allowed paths: isearch reveal in [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]],
+- Allowed paths: isearch reveal in [[file-rev:d0bc2cd6:src/tui/document_view/search.rs][document search]],
   parent adapters in =src/tui.rs= and =src/tui/search_ui.rs=,
   their tests.
-- Gate: after any query, only headings holding a match of that query are
-  revealed; after RET only the landing match's ancestors stay open (decide
-  with Emacs's behaviour as the reference); a test that types a query key
-  by key; tmux check on the repro file.
+- Gate: query refinement removes earlier search-owned reveals while keeping
+  unrelated buffer/peer edits. Type the numeric query key by key, then delete
+  characters and cancel; cover synchronous and staged documents. Record the
+  agreed RET fold policy separately. Use desktop and phone terminal checks.
 
 * TODO Reveal only current matches
 :PROPERTIES:
 :ID:       org:01a0f430-0e2f-7c1c-ad82-31eb7d0ebe91
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
-Find why earlier keys' reveals survive (orderless terms matching separately, or the narrowed scan) and fix.
+Use a small deterministic folded fixture with several numeric suffixes before
+trying the large staged case. Compare fold state after every query prefix, a
+no-match extension, backspace, cancellation and acceptance. If current behavior
+passes, record that the original defect is resolved and keep only the acceptance
+policy question for user judgment. Any remaining fix must use =FoldUndo= and the
+shared stage transfer, with no second search-restoration implementation.

@@ -20,10 +20,22 @@
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-In the "Broken links" section of =examples/link-test/links.org=, three links
-fail with no message: "no such local anchor", "empty file path" and "unknown
-link type"; the echo area shows only the hover hint. The "invalid regex" link
-says "not found" instead of naming the bad regex.
+The original QA finding came from [[file:../C64/index.org][first-render QA]]. The
+[[file-rev:d0bc2cd6:examples/link-test/links.org][broken-link examples]] include a
+missing local anchor, an empty file path, an unsupported scheme and an invalid
+source regular expression.
+
+Current [[file-rev:d0bc2cd6:src/tui.rs][activate_document_link]] already displays
+an external-opening hint for unresolved targets. This is no longer silent, but
+it does not distinguish those first three cases. =search_line_in_bytes= still
+discards a regular-expression compilation error and searches for the literal
+invalid expression instead. These are source findings; terminal reproduction
+remains part of the gate.
+
+Keep explicit Alt-click external opening available for custom link types. The
+ordinary follow command should identify an unsupported type without claiming
+that an external handler cannot open it. Use the existing prepared-byte origin
+and shared click/RET activation; do not infer the source from point.
 
 * Scope and gate
 :PROPERTIES:
@@ -31,7 +43,10 @@ says "not found" instead of naming the bad regex.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-- Allowed paths: link resolution and follow in =src/tui.rs=, its tests.
+- Allowed paths: shared resolution and activation in
+  [[file-rev:d0bc2cd6:src/tui.rs][src/tui.rs]], focused tests and affected link
+  documentation. Change source target adapters only if required by the shared
+  resolution contract; coordinate with [[file:../C92/index.org][retained symbol landing]].
 - Gate: each of the four links reports a specific reason in the echo area;
   regression tests; a tmux click check on the example.
 
@@ -41,4 +56,9 @@ says "not found" instead of naming the bad regex.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Report a specific reason for each of the four cases.
+Give the four example targets distinct failures through both RET and clicks.
+Parse slash-delimited regular expressions fallibly in the shared resolver; a
+malformed expression must not become a literal search. Preserve plain-text,
+valid-regex, same-file and external-opening behavior. Check desktop and phone
+terminals with external handlers stubbed. Add no whole-file scan or subprocess
+to error display; resolution work keeps its existing worker boundary.
