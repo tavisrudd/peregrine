@@ -11,10 +11,12 @@ This is the forward architectural contract for the remaining migration. Use the
 [[id:org:01a0fea0-3d9a-7a35-9900-5c7d482eef96][forward execution plan]] for scheduling and =c= for live card state.
 The [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] constrain ownership and capability boundaries.
 
-Continue with [[file:../C278/index.org][query adaptation]] on the completed
+Continue with [[file:../C307/index.org][source positions]] on the completed
 [[file:../C296/index.org][mode runtime and generic publication]] and
-[[file:../C306/index.org][buffer and window ownership]]. Build on the current module and frame-policy
-interfaces rather than repeating their extraction. Cards own executable scope,
+[[file:../C306/index.org][buffer and window ownership]].
+[[file:../C278/index.org][Queries]] and [[file:../C252/index.org][the native frontend]] consume those owners on main.
+Build on the current module and frame-policy interfaces rather than repeating
+their extraction. Cards own executable scope,
 validation and integration gates; this document defines dependencies and design
 constraints.
 

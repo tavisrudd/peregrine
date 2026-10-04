@@ -854,9 +854,10 @@ The requirements below describe remaining ownership, position and later window
 operations. Cards determine execution order and acceptance; live split commands
 are outside the current two-day window.
 
-1. Complete [[file:../notes/C296/index.org][mode runtime and generic publication]]. Query and frontend branches
-   must consume the shared owners and state-transfer path; neither introduces a
-   feature-specific App replacement path.
+1. [[file:../notes/C296/index.org][Mode runtime and generic publication]] is complete. Queries and the native
+   frontend use the shared owners and state-transfer path. Preserve those
+   boundaries while adding source positions; App owns no feature-specific
+   replacement path.
 2. Complete [[file:../notes/C307/index.org][source positions and visible-cell mappings]]. Promote the spike's
    mapping into production source-position and layout interfaces, with adapters
    from existing line marks. Test source-to-cell and cell-to-source mapping on
