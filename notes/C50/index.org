@@ -40,6 +40,12 @@ prepared identity but creates section-local facts, and
 configuration from only the text it parses. Existing jump tests prove target
 selection, not keyword styling or section outline classification.
 
+The fused renderer independently loads keywords from its input in
+[[file-rev:ceb340bc:src/render/fused.rs][TodoWords::load]]. Fixing only the reference
+parser would leave the normal Org path wrong. The shared
+[[file-rev:ceb340bc:src/render.rs][RenderInput]] currently carries no canonical keyword
+context, and section-relative facts cannot supply declarations outside the slice.
+
 Use canonical immutable parser configuration shared by sections. Do not insert
 synthetic #+TODO lines into a slice: that would corrupt offsets and link origins.
 Do not put another mutable keyword authority on App or select Org behavior by
@@ -54,7 +60,8 @@ Sol review before implementation.
 
 - Allowed paths: =print_zoomed_contents= and the zoom and large-file jump
   setup in =src/tui.rs=, =visible_source= and =render_view*= in
-  =src/render.rs=, canonical parser configuration in =src/document.rs= and its section facts,
+  =src/render.rs= and =src/render/fused.rs=, canonical parser configuration in
+  =src/document.rs= and its section facts,
   existing [[file-rev:fa4587c:src/tui/document_view.rs][window construction]] and
   [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection adapters]], their tests.
 - Modern route: shared parser context in
@@ -78,6 +85,12 @@ section parser and both rendering paths. Cover TODO, SEQ_TODO and TYP_TODO,
 fast-access suffixes and the done side of the separator. Compare full and
 section keyword classification, faces, title text and heading-search matching;
 include CLI pretty zoom, initial large-file jumps and a subsequent relayout.
+
+Keep the configuration with canonical prepared facts, separate from the
+section-relative line and block facts. Feed the same keyword classification to
+outline construction, the reference parser and the fused renderer; do not add a
+third keyword scanner or a window-owned copy. A newly prepared query projection
+gets its own configuration, while sections of that projection share it.
 
 Section construction and warm reflow must not rescan the whole file for its
 configuration. Run the affected-path retained comparison and allocation checks
