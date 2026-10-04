@@ -71,15 +71,33 @@ Keep each pass short, aiming for about 30 minutes. If no safe improvement is
 worth doing, record that conclusion. Questionable redesigns wait for user judgment
 with their origin stated; do not call them completed.
 
-* TODO One o’clock cleanup
+* DONE One o’clock cleanup
 :PROPERTIES:
 :ID: org:01a105aa-088f-737a-95ec-72ac4b421848
 :ADDED: [2026-10-03 Sat 23:46]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 01:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 At 01:00 launch a sub for the first bounded review and cleanup. Prioritize
 shared behavior duplicated in the viewer and renderer coverage that can remove
 old code. Record useful findings, decisions and delivered cleanup here.
+
+Unicode label width and elision policy now lives in =src/tui/label.rs=, shared
+by headers, modelines, document titles and echo messages. This extraction
+preserves the existing algorithms and cache ownership while reducing the
+viewer coordinator's responsibilities.
+
+Generated Unicode cases protect label fitting across narrow widths. A focused
+edge case preserves the existing difference between label fitting and echo
+elision at width 1 with a leading combining mark; merging those algorithms
+would change behavior. Renderer fallback deletion remains gated by the existing
+coverage cards, so this pass does not remove it.
 
 * TODO Three o’clock cleanup
 :PROPERTIES:

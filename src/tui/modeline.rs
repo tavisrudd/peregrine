@@ -1,7 +1,8 @@
 //! Shared modeline formatting and the cache retained by each view.
 
+use super::label::{label_width, shorten_label};
 use super::window::{IconLabelRequest, ResponsivePolicy};
-use super::{faces, label_width, shorten_label, visible_width};
+use super::{faces, visible_width};
 use crate::mode::MajorMode;
 use crate::paths::display_path;
 use chrono::{Datelike, Local};

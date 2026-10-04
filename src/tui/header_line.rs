@@ -18,7 +18,8 @@
 //! at once.
 
 use super::canvas::{Canvas, Rect};
-use super::{faces, label_width, LabelFit};
+use super::faces;
+use super::label::{label_width, LabelFit};
 use crate::render::heading_style;
 use std::time::{Duration, Instant};
 
