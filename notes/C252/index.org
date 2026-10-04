@@ -32,6 +32,9 @@ from the outset. ov requests virtual resources and emits semantic events; the
 parent supplies contents and can drive existing interactions. Dynamic command
 namespaces and a WASM extension host are later work.
 
+The user also requires =C-l= to request fresh contents from a virtual filesystem
+provider and a means for that provider to push refreshes.
+
 The user chose design and a card first, before runtime implementation.
 See [[file-rev:79973719:notes/C252/report--frontend-design.org][the protocol design and integration notes]].
 Existing constraints: [[file-rev:79973719:performance.org][performance rules]] and the
@@ -135,6 +138,21 @@ the owners and gates below for current integration.
    windows. A resize or temporary picker preview retries the current result;
    resource supersession, a retired buffer or a disconnected request discards it.
 
+Refresh acceptance includes both user-requested and provider-pushed updates:
+
+- =C-l= requests current contents from the provider, bypassing an unchanged
+  local cache entry. It must not merely recenter a virtual filesystem buffer.
+- A provider refresh notification, using the approved =fs.changed= route,
+  invalidates the live resource and schedules a bounded refresh. Several changes
+  may coalesce; obsolete requests cannot replace newer contents or move focus.
+- Both routes prepare the new immutable host snapshot and publish through the
+  same shared path. A failed request or disconnect leaves the old view readable
+  and reports the provider failure. Pinned historical snapshots stay pinned.
+- Exercise both triggers with two buffers, retained folds and narrowing,
+  surviving focused lines and independent viewports, delayed replies, provider
+  errors, cancellation and disconnection. Test active-query resources without
+  replacing their mode-owned preparation capability.
+
 The refresh batch needs a generic resource-update composition seam. The current
 [[file-rev:8d5466d8:src/mode.rs][mode loader]] selects one preparation provider; Org
 already supplies its query provider. Controller updates must not replace that
@@ -193,25 +211,15 @@ filesystem canonicalization and project scans. Keep that integration explicit;
 do not make it a dependency of basic duplex navigation. The persistent =c=
 controller and extension host remain separate tasks below.
 
-Current adaptation proceeds in two bounded batches:
-
-1. Connect the approved transport to current resource loading and named command
-   dispatch. Keep requested revision pins separate from backend-published
-   versions, retain authoritative immutable resource snapshots, and use current
-   buffer identities. Complete multi-buffer opens, links, history, cancellation
-   and readable snapshots after disconnect before admission.
-2. Add controller content refresh through the existing mode preparation and
-   guarded publication path. Preserve independent window state and retained
-   query provenance; do not introduce a second refresh loop.
-
 The =c252-current-owners= branch contains unconnected transport preparation,
 not a delivered frontend. Its source checkpoint is preserved in Git at
 =refs/preparations/c252-current-owners-20261004=, including new modules; it does
-not depend on keeping the temporary checkout. Independent review and focused regressions cover
+not depend on keeping the temporary checkout. Independent review and focused
+regressions cover
 bounded outstanding controller requests, cancellation before cached reads,
 rejection of older concurrent reads, and deadlines covering both initialization
-waits and resource requests. Full combined-tree admission remains open. Wire connection identity and virtual-resource retention
-authority remain part of the first batch. No CLI capability is advertised until
+waits and resource requests. Full combined-tree admission remains open. Wire connection identity and
+virtual-resource retention authority remain part of the first batch. No CLI capability is advertised until
 its current-owner adapter and combined terminal gate pass.
 
 * TODO Connect c as the first persistent controller

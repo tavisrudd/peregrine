@@ -117,6 +117,11 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-vfs-refresh>> User direction, 2026-10-04: =C-l= on a virtual
+  filesystem buffer requests fresh contents from its provider. The provider can
+  also push refresh notifications. Both routes use shared resource preparation,
+  state transfer and guarded publication; provider refresh is distinct from
+  ordinary disk-change detection. [[file:../notes/C252/index.org][The frontend card]] owns delivery.
 - <<decision-buffer-reload>> User direction, 2026-10-03: =C-l= reloads the
   current file-backed buffer before visible-file monitoring is added. Preserve
   the surviving focused line and its screen position, and keep an already open
