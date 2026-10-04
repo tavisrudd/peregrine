@@ -36,6 +36,9 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
+The small command-binding group below is the reviewed candidate for the next
+free side stream. Historical revision retention is an independent alternative.
+These proposals do not activate additional work.
 Review new input, polling and drawing paths for the standing no-allocation rule;
 keep cold preparation and mapping work out of the hot loop.
 Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
@@ -163,11 +166,15 @@ remain binding.
 - [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
 - [[file:../C61/index.org][C61]] — Link hover in tmux checks.
 - [[file:../C62/index.org][C62]] — Pulse frames delay background results.
-- [[file:../C72/index.org][C72]] — Emacs paging keys.
+- [[file:../C114/index.org][C114]] — Minibuffer word keys, first in the serial command group.
+- [[file:../C72/index.org][C72]] — Emacs paging keys, preserving existing paging amounts.
+- [[file:../C122/index.org][C122]] — Picker selection endpoints after the smaller bindings;
+  refine the shared selection route before implementation.
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C83/index.org][C83]] — Viewport preview splits long blocks.
-- [[file:../C84/index.org][C84]] — retain-bin for older revisions.
+- [[file:../C84/index.org][C84]] — Retain older revisions independently of mode publication;
+  verify package discovery and worktree naming separately.
 - [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
 - [[file:../C106/index.org][C106]] — Cancellable document renders.

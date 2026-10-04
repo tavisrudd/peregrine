@@ -21,8 +21,10 @@
 :END:
 
 =C-v= and =M-v= are not bound anywhere in org-view, although the product
-direction is Emacs-style keys. PageUp and PageDown page documents, source
-views and (since C65) the find-file picker.
+direction is Emacs-style keys. The standard mode bindings map PageUp and
+PageDown to half-page movement. Pickers use their existing paging commands.
+Bind aliases to those same named commands in their respective scopes;
+this card does not change the amount of movement.
 
 * Scope and gate
 :PROPERTIES:
