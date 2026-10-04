@@ -203,15 +203,16 @@ geometry alone does not establish old painted candidate or buffer identity.
   Candidate capacity comes from the frame's =ResponsivePolicy=, with distinct
   half-frame and fixed-maximum request purposes. Query, selection, preview
   origins and local candidate formatting remain in the picker.
-  File, mark, theme and command-palette panels draw into the current resolved
-  =FrameLayout= prompt/candidate regions. Their Mouse handlers consume the
-  last successfully presented layout, translated to frame-surface coordinates
-  by =FrameLayout::frame_panel=; newly requested screen dimensions cannot move
-  their hit rows before presentation. Key/resize capacities remain current,
-  and query, selection and preview retain their existing owners. The legacy
-  =PanelRows::for_frame= helper is test-only. Built-in searches paint into the
-  layout's prompt and candidate rectangles, including their supplied candidate
-  budgets. Native hits use the last presented panel and explicit Frame target.
+  File, mark, theme, command-palette and xref panels draw into the current
+  resolved =FrameLayout= prompt/candidate regions. Their Mouse handlers
+  consume the last successfully presented layout, translated to frame-surface
+  coordinates by =FrameLayout::frame_panel=; newly requested screen
+  dimensions cannot move their hit rows before presentation. Key/resize
+  capacities remain current,
+  and query, selection and preview retain their existing owners. Built-in
+  searches paint into the layout's prompt and candidate rectangles, including
+  their supplied candidate budgets. Native hits use the last presented panel
+  and explicit Frame target.
   All query prompts use =search_ui::draw_query_prompt=: labels receive the
   frame policy's responsive width, while a borrowed query viewport keeps the
   insertion point visible without building a styled copy of the query. Plain
@@ -220,7 +221,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   external rows cannot select underlying native matches, native source fallback
   remains body-bounded, and ordinary document/source/tree wheels retain their
   prior unbounded behavior. This eligibility correction does not transfer
-  candidate-data ownership (C255/C306). C105 owns the concrete xref seam. Menu matching and preview do not own placement;
+  candidate-data ownership (C255/C306). Xref drawing uses the resolved frame panel; input uses the last
+  successfully presented panel, as in the other external pickers. Menu
+  matching and preview do not own placement;
   a future menu command may request a vertical selection window with an
   adaptive bottom-panel fallback.
 - =src/tui/document_view/search.rs=: the existing document search, reveal and
@@ -385,6 +388,10 @@ entries remain available for reloading. A partial document uses
   source lookup and key construction. The full warmed picker draw currently
   uses eleven allocations per frame in the title fixture for shared prompt and
   row painting; the title cache adds none.
+- The xref picker paints and routes pointer/page input through the resolved
+  frame panel. Its warmed draw uses eleven allocations per frame with one
+  nonempty result, from shared prompt and row formatting; a repeated-frame
+  regression holds that existing formatting cost at the measured ceiling.
 
 * Directory launcher
 :PROPERTIES:

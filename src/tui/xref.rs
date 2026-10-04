@@ -7,7 +7,9 @@ use super::{
     canvas::Canvas,
     first_visible_match, fixed_panel_rows,
     search_ui::{self, draw_query_prompt, draw_result, SearchSelection},
-    selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
+    selection_counter,
+    window::FrameLayout,
+    SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root;
 use crate::mode::MajorMode;
@@ -368,7 +370,8 @@ impl XrefPicker {
         fixed_panel_rows(height, 10)
     }
 
-    pub(super) fn handle(&mut self, event: Event, height: usize) -> Action {
+    pub(super) fn handle(&mut self, event: Event, layout: FrameLayout) -> Action {
+        let panel = layout.frame_panel();
         match event {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
                 if key.code == KeyCode::Esc
@@ -394,7 +397,7 @@ impl XrefPicker {
                     return Action::Keep;
                 }
                 if let Some(pages) = search_ui::page_key_direction(key) {
-                    self.page(pages, self.rows(height));
+                    self.page(pages, panel.candidates.height);
                     return Action::Keep;
                 }
                 // The shared minibuffer editing keys, as in every menu.
@@ -405,16 +408,11 @@ impl XrefPicker {
                 }
             }
             Event::Mouse(mouse) => {
-                let panel = PanelRows::after_viewport(
-                    1,
-                    height.saturating_sub(3 + self.rows(height)),
-                    height,
-                );
                 self.mouse(
                     mouse.kind,
                     mouse.row as usize,
-                    panel.results,
-                    self.rows(height),
+                    panel.candidates.y,
+                    panel.candidates.height,
                 );
             }
             _ => {}
@@ -422,23 +420,22 @@ impl XrefPicker {
         Action::Keep
     }
 
-    pub(super) fn draw(&self, canvas: &mut Canvas, width: usize, height: usize) -> io::Result<()> {
-        let rows = self.rows(height);
-        let panel = PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height);
+    pub(super) fn draw(&self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
+        let panel = layout.frame_panel();
         let prompt = format!(
             "{SEARCH_PROMPT_STYLE}{}  Definition: \x1b[0m",
             selection_counter(self.selected, self.results.len(), 99_999),
         );
         draw_query_prompt(
             canvas,
-            panel.prompt,
+            panel.prompt.y,
             &prompt,
             &self.query,
             self.cursor,
-            width,
+            panel.prompt.width,
         );
-        let first = first_visible_match(self.results.len(), self.selected, rows);
-        for row in 0..rows {
+        let first = first_visible_match(self.results.len(), self.selected, panel.candidates.height);
+        for row in 0..panel.candidates.height {
             let text = if let Some(candidate) = self.results.get(first + row) {
                 let file = candidate
                     .path
@@ -456,9 +453,9 @@ impl XrefPicker {
             };
             draw_result(
                 canvas,
-                panel.results + row,
+                panel.candidates.y + row,
                 &text,
-                width.saturating_sub(1),
+                panel.candidates.width.saturating_sub(1),
                 first + row == self.selected && first + row < self.results.len(),
                 &[],
             );
@@ -471,6 +468,7 @@ impl XrefPicker {
 mod tests {
     use super::*;
     use crate::mode::{EMACS_LISP_MODE, RUST_MODE};
+    use crate::tui::{window::PanelRequest, ScreenSize};
 
     #[test]
     fn rg_snippets_lose_terminal_controls() {
@@ -539,7 +537,7 @@ mod tests {
             else {
                 panic!("xref endpoint did not adapt to a key event");
             };
-            picker.handle(Event::Key(key), 24);
+            picker.handle(Event::Key(key), picker_layout(&picker, 24));
             picker.selected
         };
         assert_eq!(press_endpoint(KeyCode::Home, Command::SelectionStart), 0);
@@ -591,20 +589,81 @@ mod tests {
         }
     }
 
+    fn picker_layout(picker: &XrefPicker, height: usize) -> FrameLayout {
+        FrameLayout::single(
+            ScreenSize { width: 80, height },
+            PanelRequest {
+                active: true,
+                rows: picker.rows(height),
+            },
+            1,
+        )
+    }
+
+    #[test]
+    fn xref_draws_into_the_resolved_frame_candidate_rect() {
+        for (height, expected_rows) in [(4, 0), (6, 1), (30, 10)] {
+            let mut picker = test_picker("symbol");
+            picker.results = (0..12)
+                .map(|index| Candidate {
+                    path: PathBuf::from("/repo/definitions.rs"),
+                    line: index + 1,
+                    snippet: format!("fn symbol_{index}() {{}}"),
+                })
+                .collect();
+            let layout = picker_layout(&picker, height);
+            let panel = layout.frame_panel();
+            assert_eq!(panel.candidates.height, expected_rows);
+            if panel.candidates.height > 0 {
+                assert!(panel.candidates.y + panel.candidates.height <= layout.echo.y);
+            }
+            if height == 30 {
+                // The old viewport-derived row was 20; the frame's reserved
+                // prompt and echo place this candidate panel at row 19.
+                assert_eq!(panel.candidates.y, 19);
+            }
+
+            let mut canvas = Canvas::new(80, height);
+            picker.draw(&mut canvas, layout).unwrap();
+            for row in 0..expected_rows {
+                assert!(
+                    crate::tui::strip_ansi(&canvas.row_text(panel.candidates.y + row))
+                        .contains(&format!("symbol_{row}")),
+                    "candidate row {row} was not drawn in the resolved panel at height {height}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_prompt_takes_the_shared_minibuffer_editing_keys() {
         let key = |code, modifiers| Event::Key(crossterm::event::KeyEvent::new(code, modifiers));
         let mut picker = test_picker("make_item value");
-        picker.handle(key(KeyCode::Char('a'), KeyModifiers::CONTROL), 30);
+        picker.handle(
+            key(KeyCode::Char('a'), KeyModifiers::CONTROL),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.cursor, 0);
-        picker.handle(key(KeyCode::Char('f'), KeyModifiers::ALT), 30);
+        picker.handle(
+            key(KeyCode::Char('f'), KeyModifiers::ALT),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.cursor, "make_item".len());
-        picker.handle(key(KeyCode::Char('k'), KeyModifiers::CONTROL), 30);
+        picker.handle(
+            key(KeyCode::Char('k'), KeyModifiers::CONTROL),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.query, "make_item");
         assert!(picker.dirty);
-        picker.handle(key(KeyCode::Char('w'), KeyModifiers::CONTROL), 30);
+        picker.handle(
+            key(KeyCode::Char('w'), KeyModifiers::CONTROL),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.query, "");
-        picker.handle(key(KeyCode::Char('x'), KeyModifiers::NONE), 30);
+        picker.handle(
+            key(KeyCode::Char('x'), KeyModifiers::NONE),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.query, "x");
         picker.results = vec![
             Candidate {
@@ -618,9 +677,15 @@ mod tests {
                 snippet: String::new(),
             },
         ];
-        picker.handle(key(KeyCode::Char('n'), KeyModifiers::CONTROL), 30);
+        picker.handle(
+            key(KeyCode::Char('n'), KeyModifiers::CONTROL),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.selected, 1);
-        picker.handle(key(KeyCode::Char('p'), KeyModifiers::CONTROL), 30);
+        picker.handle(
+            key(KeyCode::Char('p'), KeyModifiers::CONTROL),
+            picker_layout(&picker, 30),
+        );
         assert_eq!(picker.selected, 0);
     }
 
@@ -644,16 +709,16 @@ mod tests {
             })
             .collect();
         let height = 30;
-        let rows = picker.rows(height);
-        picker.handle(key(KeyCode::PageDown), height);
+        let layout = picker_layout(&picker, height);
+        let rows = layout.frame_panel().candidates.height;
+        picker.handle(key(KeyCode::PageDown), layout);
         assert_eq!(picker.selected, rows.div_ceil(2));
-        picker.handle(key(KeyCode::PageUp), height);
+        picker.handle(key(KeyCode::PageUp), layout);
         assert_eq!(picker.selected, 0);
-        let panel =
-            PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height).results as u16;
+        let panel = layout.frame_panel().candidates.y as u16;
         picker.handle(
             mouse(crossterm::event::MouseEventKind::ScrollDown, panel),
-            height,
+            layout,
         );
         assert_eq!(picker.selected, 1);
         picker.handle(
@@ -661,7 +726,7 @@ mod tests {
                 crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
                 panel + 2,
             ),
-            height,
+            layout,
         );
         assert_eq!(picker.selected, 2);
         // A click below the last result selects nothing, as in every picker.
@@ -672,9 +737,100 @@ mod tests {
                 crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
                 panel + 5,
             ),
-            height,
+            layout,
         );
         assert_eq!(picker.selected, 0);
+    }
+
+    #[test]
+    fn tiny_panel_input_uses_candidate_bounds_and_keeps_page_steps() {
+        let mouse = |kind, row| {
+            Event::Mouse(crossterm::event::MouseEvent {
+                kind,
+                column: 2,
+                row,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        let page = |code| Event::Key(crossterm::event::KeyEvent::new(code, KeyModifiers::NONE));
+
+        for (height, candidate_rows) in [(4, 0), (6, 1)] {
+            let mut picker = test_picker("item");
+            picker.results = (0..3)
+                .map(|line| Candidate {
+                    path: PathBuf::from("/repo/a.rs"),
+                    line: line + 1,
+                    snippet: format!("item_{line}"),
+                })
+                .collect();
+            picker.selected = 0;
+            let layout = picker_layout(&picker, height);
+            let panel = layout.frame_panel();
+            assert_eq!(panel.candidates.height, candidate_rows);
+
+            for row in [panel.modeline.y, panel.prompt.y, layout.echo.y] {
+                picker.handle(
+                    mouse(crossterm::event::MouseEventKind::ScrollDown, row as u16),
+                    layout,
+                );
+                picker.handle(
+                    mouse(
+                        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                        row as u16,
+                    ),
+                    layout,
+                );
+                assert_eq!(picker.selected, 0, "non-candidate row selected a result");
+            }
+
+            if candidate_rows == 0 {
+                picker.handle(
+                    mouse(
+                        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+                        panel.candidates.y as u16,
+                    ),
+                    layout,
+                );
+                assert_eq!(picker.selected, 0);
+            } else {
+                picker.handle(
+                    mouse(
+                        crossterm::event::MouseEventKind::ScrollDown,
+                        panel.candidates.y as u16,
+                    ),
+                    layout,
+                );
+                assert_eq!(picker.selected, 1);
+            }
+
+            picker.selected = 0;
+            picker.handle(page(KeyCode::PageDown), layout);
+            assert_eq!(picker.selected, 1);
+            picker.handle(page(KeyCode::PageUp), layout);
+            assert_eq!(picker.selected, 0);
+        }
+    }
+
+    #[test]
+    fn warmed_xref_draw_retains_its_measured_allocation_count() {
+        const FRAMES: usize = 32;
+        let mut picker = test_picker("make_item");
+        picker.results.push(Candidate {
+            path: PathBuf::from("/repo/definition.rs"),
+            line: 12,
+            snippet: "pub fn make_item() {}".to_owned(),
+        });
+        let layout = picker_layout(&picker, 30);
+        let mut canvas = Canvas::new(80, 30);
+        canvas.begin_frame(80, 30);
+        picker.draw(&mut canvas, layout).unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..FRAMES {
+                canvas.begin_frame(80, 30);
+                picker.draw(&mut canvas, layout).unwrap();
+            }
+        });
+        assert_eq!(allocations, FRAMES as u64 * 11);
     }
 
     #[test]

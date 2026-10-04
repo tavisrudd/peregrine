@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C105
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C95 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 08:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 09:49]
+  Note: Definition results use shared frame geometry; checks and terminal validation pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -29,11 +35,11 @@
 
 This is an agent finding from the picker review in C95.
 
-Definition results (M-.) compute panel rows in src/tui/xref.rs independently
-for drawing and mouse selection through PanelRows::after_viewport. Other
-selection menus use frame-owned geometry. Route both xref consumers through
-the shared frame layout in src/tui/window.rs and src/tui/search_ui.rs. The
-historical PanelRows::for_frame spelling is not a required API.
+Definition results (M-.) now use the frame's resolved panel rectangles for
+drawing and its last successfully presented rectangles for input. The old
+viewport arithmetic placed candidates one row too low even at height 30, and
+could overflow tiny frames. Independent row reconstruction is removed from all
+shared consumers and their tests. Candidate data and preview ownership stay local.
 
 The global review assigns responsive decisions to
 [[file:../C305/index.org][one frame policy]]. This card retains the xref-specific draw/mouse consumer
@@ -48,20 +54,29 @@ do not wait for the entire domain migration or duplicate the fix on both cards.
 
 - Allowed paths: =src/tui/xref.rs=, =src/tui/overlay.rs=, the existing
   xref input adapter in =src/tui.rs=, and shared layout adapters in
-  =src/tui/search_ui.rs= and =src/tui/window.rs= only if required; focused tests
+  =src/tui/search_ui.rs= and =src/tui/window.rs= only if required; their obsolete
+  geometry adapters and test consumers in document/source drawing, file and mark
+  pickers, and navigation; focused tests
   and drawing/input and navigation/picker context documents.
 - Gate: =M-.= uses frame-owned shared panel geometry for drawing and mouse; a test; a
   tmux check over Org and source buffers.
 
-* TODO M-. on the frame layout
+* DONE M-. on the frame layout
 :PROPERTIES:
 :ID:       org:01a0eea3-e266-7ebe-b156-aa3f2a9d15c5
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 09:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
 Pass the resolved frame panel to both drawing and input. Current independent
-arithmetic agrees at normal heights but can put prompt/results beyond a tiny
-frame. Use the existing panel bounds and candidate count; do not add a second
+arithmetic puts the first candidate one row below the resolved panel even at
+height 30; tiny frames can also place rows beyond their allocation. Use the existing panel bounds and candidate count; do not add a second
 responsive policy or move picker data ownership.
 
 Cover heights with no candidate rows, one candidate row and a normal panel.
@@ -72,3 +87,17 @@ Org view behavior without inventing an Org-specific definition command.
 
 Review the no-allocation rule for new hot paths and preserve existing allocation
 ceilings. Run one affected-path comparison for the coherent geometry change.
+
+Desktop and phone terminal checks cover candidate clicks, wheel movement, paging,
+prompt exclusion, resize to one and zero candidate rows, cancellation, acceptance
+and back navigation. Org retains its existing source-only definition command
+notice. Source frame replay reports no findings with complete reference row
+recognition at both widths. Combined main-tree workspace tests and warnings-denied
+Clippy pass. Warm xref draw retains its existing formatting allocation ceiling;
+this card does not claim that picker formatting is allocation-free.
+
+The retained control/candidate comparison has matching output and unchanged
+instruction counts across the reference corpus. Source scrolling has matching
+output and no replay failures. Picker arrival times vary within the control
+repeat spread; they do not support a speed claim. This comparison follows the
+previous major-step comparison by 38 minutes of continuous work.

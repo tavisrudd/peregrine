@@ -150,7 +150,7 @@ use search_ui::{
     first_visible_match, fixed_panel_rows, initial_selection as initial_search_selection,
     line_indicator, match_patch, next_word_end, previous_char_boundary, previous_word_start,
     rebase_line_matches, rotate_line_matches, selection_counter, switch_line_match_direction,
-    wheel_direction, MatchedRows, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+    wheel_direction, MatchedRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
 use source_view::{SourceMark, SourceView};
 use theme_picker::Action as ThemeAction;
@@ -7511,7 +7511,7 @@ fn run_core(
                     ));
                 }
             }
-            match picker.handle(input, runtime.frame.display.requested.height) {
+            match picker.handle(input, runtime.frame.display.presented) {
                 XrefAction::Keep => {
                     runtime.frame.input.overlay = Overlay::Xref(picker);
                     runtime.frame.display.redraw = true;
@@ -9586,9 +9586,9 @@ mod tests {
     fn search_candidates_reserve_the_last_row_for_echo() {
         let mut app = app();
         app.start_outline_search();
-        let panel =
-            super::PanelRows::after_viewport(HEADER_ROWS, app.viewport_height(), app.height);
-        assert!(panel.results + app.search_rows() <= app.height - 1);
+        let layout = app.frame_layout();
+        let panel = layout.frame_panel().candidates;
+        assert!(panel.y + panel.height <= layout.echo.y);
         let mut frame = frame_of(&["header"], 40, 24);
         frame.text(23, 0, "stale candidate", 40);
         super::draw_echo_area(&mut frame, None, Some("echo stays last"), None);
@@ -11326,8 +11326,8 @@ mod tests {
         assert_eq!(app.viewport_height(), viewport);
         let mut canvas = Canvas::new(80, 24);
         app.draw(&mut canvas).unwrap();
-        let panel = super::search_ui::PanelRows::for_frame(24, 8);
-        for row in panel.prompt..24 {
+        let panel = app.frame_layout().frame_panel();
+        for row in panel.prompt.y..24 {
             assert_eq!(canvas.row_text(row).trim_end(), "", "row {row}");
         }
     }
@@ -17178,8 +17178,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         for ch in "item".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
-        let panel =
-            super::PanelRows::after_viewport(HEADER_ROWS, app.viewport_height(), app.height);
+        let panel = app.frame_layout().frame_panel();
         let search = app.search().unwrap();
         let first = first_visible_match(search.matches.len(), search.selected, app.search_rows());
         let click = |row: usize| MouseEvent {
@@ -17190,17 +17189,17 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         };
         // The prompt row is not a result.
         let before = app.search().unwrap().selected;
-        app.mouse(click(panel.prompt));
+        app.mouse(click(panel.prompt.y));
         assert_eq!(app.search().unwrap().selected, before);
         // The first painted result row selects the first visible match.
-        app.mouse(click(panel.results));
+        app.mouse(click(panel.candidates.y));
         assert_eq!(app.search().unwrap().selected, first);
-        app.mouse(click(panel.results + 1));
+        app.mouse(click(panel.candidates.y + 1));
         assert_eq!(app.search().unwrap().selected, first + 1);
         // The drawn result rows match these rows.
         let mut frame = Canvas::new(app.width, app.height);
         app.draw(&mut frame).unwrap();
-        let painted = frame.row_text(panel.results + 1);
+        let painted = frame.row_text(panel.candidates.y + 1);
         let selected = app.search().unwrap().matches[first + 1];
         assert!(
             painted.contains(app.plain_rows()[selected].trim()),
@@ -17210,7 +17209,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollDown,
             column: 5,
-            row: panel.results as u16,
+            row: panel.candidates.y as u16,
             modifiers: KeyModifiers::NONE,
         });
         assert_eq!(app.search().unwrap().selected, first + 2);
@@ -18300,6 +18299,8 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     #[test]
     fn global_marks_mouse_ignores_prompt_and_selects_visible_row() {
+        use super::window::{FrameLayout, PanelRequest};
+        use super::ScreenSize;
         let source = "* First\nBody\n* Second\nBody\n";
         let path = Path::new("marks.org");
         let mut origin = App::new(source, path, 80, 24);
@@ -18313,22 +18314,34 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             super::mark_picker::Ring::Global,
         );
         picker.wait_for_labels();
-        let rows = picker.rows(24);
-        let panel = picker.panel_rows(24);
-        assert_eq!(panel.results, panel.prompt + 1);
+        let size = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = FrameLayout::single(
+            size,
+            PanelRequest {
+                active: true,
+                rows: picker.rows(size.height),
+            },
+            1,
+        );
+        let panel = layout.frame_panel();
+        assert_eq!(panel.candidates.y, panel.prompt.y + 1);
+        let rows = panel.candidates.height;
         assert!(!super::SearchSelection::mouse(
             &mut picker,
             MouseEventKind::Down(MouseButton::Left),
-            panel.prompt,
-            panel.results,
+            panel.prompt.y,
+            panel.candidates.y,
             rows,
         ));
         assert_eq!(picker.selected, 0);
         assert!(super::SearchSelection::mouse(
             &mut picker,
             MouseEventKind::Down(MouseButton::Left),
-            panel.results + 1,
-            panel.results,
+            panel.candidates.y + 1,
+            panel.candidates.y,
             rows,
         ));
         assert_eq!(picker.selected, 1);

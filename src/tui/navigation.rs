@@ -5204,7 +5204,6 @@ mod tests {
 
     #[test]
     fn the_picker_panel_stays_put_over_a_source_view_left_at_another_size() {
-        use crate::tui::search_ui::PanelRows;
         // The window shows a source file whose placeholder document still
         // has the size the frame had before a resize; the panel is placed
         // from the frame alone, so moving between the origin and a
@@ -5220,27 +5219,31 @@ mod tests {
         let messages = MessageLog::default();
         let mut picker = FilePicker::new(&files.rust, std::slice::from_ref(&files.b), nav.key());
         picker.adjust_viewport(&mut nav, HEIGHT);
-        let rows = picker.panel_rows(HEIGHT);
-        let panel = PanelRows::for_frame(HEIGHT, rows);
+        let layout = test_panel_layout(crate::tui::ScreenSize {
+            width: WIDTH,
+            height: HEIGHT,
+        });
+        let panel = layout.frame_panel();
         let modeline = |nav: &Navigation| match &nav.source_view {
-            Some(view) => {
-                let (_, _, start, viewport) = view.panel_geometry();
-                start + viewport
-            }
-            None => crate::tui::HEADER_ROWS + nav.app.viewport_height(),
+            Some(view) => view.frame_layout().rects.modeline.y,
+            None => nav.app.frame_layout().rects.modeline.y,
         };
-        assert_eq!(modeline(&nav), panel.modeline, "the source origin");
+        assert_eq!(modeline(&nav), panel.modeline.y, "the source origin");
         picker.query = "b.org".to_owned();
         picker.refresh();
         picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         picker.preview.settle(&mut nav);
         assert_eq!(nav.app.path, files.b);
-        assert_eq!(modeline(&nav), panel.modeline, "a document preview");
+        assert_eq!(modeline(&nav), panel.modeline.y, "a document preview");
         picker.query.clear();
         picker.refresh();
         picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
         assert!(nav.source_view.is_some());
-        assert_eq!(modeline(&nav), panel.modeline, "back on the source origin");
+        assert_eq!(
+            modeline(&nav),
+            panel.modeline.y,
+            "back on the source origin"
+        );
         // The mouse hit test reads the same rows as the drawing.
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
         picker
@@ -5250,13 +5253,10 @@ mod tests {
                     width: WIDTH,
                     height: HEIGHT,
                 },
-                test_panel_layout(crate::tui::ScreenSize {
-                    width: WIDTH,
-                    height: HEIGHT,
-                }),
+                layout,
             )
             .unwrap();
-        assert!(frame.row_text(panel.prompt).contains("Find file"));
+        assert!(frame.row_text(panel.prompt.y).contains("Find file"));
     }
 
     #[test]
@@ -5497,11 +5497,10 @@ mod tests {
     /// The rows of the picker's list, as drawn.
     fn picker_rows(picker: &mut crate::tui::mark_picker::MarkPicker) -> Vec<String> {
         let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
-        picker
-            .draw(&mut frame, mark_screen(), test_panel_layout(mark_screen()))
-            .unwrap();
-        let panel = picker.panel_rows(HEIGHT);
-        (panel.prompt..HEIGHT)
+        let layout = test_panel_layout(mark_screen());
+        picker.draw(&mut frame, mark_screen(), layout).unwrap();
+        let panel = layout.frame_panel();
+        (panel.prompt.y..HEIGHT)
             .map(|row| frame.row_text(row).trim_end().to_owned())
             .collect()
     }

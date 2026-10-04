@@ -888,7 +888,7 @@ mod tests {
     use crate::tui::{
         canvas::Canvas,
         navigation::{Buffer, Navigation},
-        strip_ansi, App, PanelRows, ScreenSize,
+        strip_ansi, App, ScreenSize,
     };
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::{
@@ -1820,7 +1820,8 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, path.to_owned());
         picker.adjust_viewport(&mut nav, 20);
         let app = &nav.app;
-        let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
+        let layout = app.frame_layout();
+        let panel = layout.frame_panel();
         let mut frame = Canvas::new(80, 20);
         picker
             .draw(
@@ -1829,16 +1830,19 @@ mod tests {
                     width: 80,
                     height: 20,
                 },
-                app.frame_layout(),
+                layout,
             )
             .unwrap();
-        let prompt = strip_ansi(&frame.row_ansi(panel.prompt));
-        let candidates = strip_ansi(&frame.row_ansi(panel.results));
+        let prompt = strip_ansi(&frame.row_ansi(panel.prompt.y));
+        let candidates = strip_ansi(&frame.row_ansi(panel.candidates.y));
         assert!(prompt.contains("search"));
         assert!(!prompt.contains("Preview failed"));
         assert!(!candidates.contains("Preview failed"));
         assert_eq!(picker.echo(), Some("Preview failed: invalid UTF-8"));
-        assert_eq!(picker.candidate_row_start(panel.results), panel.results);
+        assert_eq!(
+            picker.candidate_row_start(panel.candidates.y),
+            panel.candidates.y
+        );
     }
 
     #[test]
@@ -1851,7 +1855,8 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, path.clone());
         picker.adjust_viewport(&mut nav, 20);
         let app = &nav.app;
-        let panel = PanelRows::after_viewport(crate::tui::HEADER_ROWS, app.viewport_height(), 20);
+        let layout = app.frame_layout();
+        let panel = layout.frame_panel();
         let mut frame = Canvas::new(80, 20);
         picker
             .draw(
@@ -1860,11 +1865,11 @@ mod tests {
                     width: 80,
                     height: 20,
                 },
-                app.frame_layout(),
+                layout,
             )
             .unwrap();
-        let result = frame.row_ansi(panel.results);
-        let icon = frame.row(panel.results)[2];
+        let result = frame.row_ansi(panel.candidates.y);
+        let icon = frame.row(panel.candidates.y)[2];
         assert_eq!(
             frame.palette.rgb_of(icon.fg),
             Some([222, 143, 74]),
@@ -2162,11 +2167,11 @@ mod tests {
     #[test]
     fn a_wheel_run_that_outruns_the_polls_lands_on_its_selection_at_once() {
         let wheel = |picker: &FilePicker, height: usize| {
-            let panel = PanelRows::for_frame(height, picker.panel_rows(height));
+            let panel = test_layout(ScreenSize { width: 80, height }).frame_panel();
             Event::Mouse(crossterm::event::MouseEvent {
                 kind: crossterm::event::MouseEventKind::ScrollDown,
                 column: 4,
-                row: picker.candidate_row_start(panel.results) as u16,
+                row: picker.candidate_row_start(panel.candidates.y) as u16,
                 modifiers: KeyModifiers::NONE,
             })
         };

@@ -172,8 +172,7 @@ impl App {
                 }
             }
         }
-        let search_panel = layout.panel.rows();
-        debug_assert_eq!(search_panel.modeline, layout.rects.modeline.y);
+        debug_assert_eq!(layout.panel.modeline.y, layout.rects.modeline.y);
         if let Some(search) = self.tree_search().filter(|_| !external_menu) {
             let prompt = format!(
                 "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m ",

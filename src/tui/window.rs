@@ -12,7 +12,7 @@ use super::{
     Mark,
 };
 
-use super::{canvas::Rect, search_ui::PanelRows, ScreenSize, HEADER_ROWS};
+use super::{canvas::Rect, ScreenSize, HEADER_ROWS};
 
 mod input_region;
 pub(super) use input_region::InputRegion;
@@ -143,18 +143,6 @@ pub(super) struct PanelRects {
     pub prompt: Rect,
     pub candidates: Rect,
     pub modeline: Rect,
-}
-
-impl PanelRects {
-    /// Bottom-panel row API for existing frame menus. Candidate controllers
-    /// do not choose the placement; future vertical menus use the rectangles.
-    pub(super) fn rows(self) -> PanelRows {
-        PanelRows {
-            modeline: self.modeline.y,
-            prompt: self.prompt.y,
-            results: self.candidates.y,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1065,7 +1053,7 @@ mod tests {
                         layout.rects.body.height,
                         height.saturating_sub(3 + rows + usize::from(active)).max(1)
                     );
-                    assert_eq!(layout.panel.rows().modeline, layout.rects.modeline.y);
+                    assert_eq!(layout.panel.modeline.y, layout.rects.modeline.y);
                     assert_eq!(layout.panel.prompt.y, layout.rects.modeline.y + 1);
                     assert_eq!(layout.panel.candidates.y, layout.rects.modeline.y + 2);
                     assert_eq!(layout.echo.y, height - 1);

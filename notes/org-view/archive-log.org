@@ -234,6 +234,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 09:07] [[file:../C145/index.org][C145]] — CANCELLED: Duplicate scope transferred to C179; shared hover implementation remains open there.
 - [2026-10-04 Sun 09:11] [[file:../C278/index.org][C278]] — Mode-owned queries, retained stdin context and generic diagnostics pass combined admission checks.
 - [2026-10-04 Sun 09:13] [[file:../C84/index.org][C84]] — Pre-crate retention and serialized artifact identity pass real-build and concurrency checks.
+- [2026-10-04 Sun 09:49] [[file:../C105/index.org][C105]] — Definition results use shared frame geometry; checks and terminal validation pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view

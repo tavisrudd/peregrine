@@ -241,10 +241,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   allocation. Document/tree bodies keep their existing one-row minimum;
   source contents may have an empty body at tiny sizes. Panel geometry is
   frame-owned and independent of its preview. The fit path receives the body
-  rectangle; frame height remains menu-capacity metadata. =PanelRows= is the bottom
-  panel's remaining row API; its =for_frame= reconstruction is test-only.
-  External file, mark, theme and command-palette painters consume the current
-  absolute panel rectangles. Their Mouse handlers receive the last successfully
+  rectangle; frame height remains menu-capacity metadata. Drawing and input use
+  the resolved panel rectangles directly, without parallel row reconstruction.
+  External file, mark, theme, command-palette and xref painters consume the
+  current absolute panel rectangles. Their Mouse handlers receive the last
   presented snapshot and use =FrameLayout::frame_panel= to subtract the frame
   surface origin, without another stored rectangle or routing pass. Native
   document/source panels likewise consume supplied draw budgets and presented
@@ -255,8 +255,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   same target/allocation, without granting external rows native selection.
   =mouse_body= exposes clipped addressed Window bounds only for existing
   bounded fallback; it is not a universal wheel restriction. Broader native
-  body/header/tree/preview/link geometry and C105 xref remain separate gates;
-  mutable candidate data and paint-cache generations are not snapshotted (C255).
+  body/header/tree/preview/link geometry remains separate. Xref drawing and
+  input use resolved frame-panel rectangles, with input tied to the last
+  successful presentation; mutable candidate data
+  and paint-cache generations are not snapshotted (C255).
   =FrameLayout::route_mouse= clips mouse events to the surface and returns
   an explicit window or frame target with local coordinates. The loop routes
   queued input after startup waits through the last successfully presented

@@ -22,8 +22,6 @@ use super::outline_tree::{
     Companion, SearchAction, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport,
     TreeWindow,
 };
-#[cfg(test)]
-use super::search_ui::PanelRows;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
@@ -4151,8 +4149,7 @@ impl SourceView {
                 self.tree_visible,
             );
             if let Some(search) = tree_search {
-                let panel = layout.panel.rows();
-                debug_assert_eq!(panel.modeline, layout.rects.modeline.y);
+                debug_assert_eq!(layout.panel.modeline.y, layout.rects.modeline.y);
                 let prompt = format!(
                     "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m",
                     selection_counter(
@@ -8634,8 +8631,7 @@ mod tests {
         view.handle(mouse(MouseEventKind::ScrollDown, 8));
         assert_eq!(view.picker.as_ref().unwrap().selected, 1);
         assert_eq!(view.point, 2);
-        let first_result =
-            PanelRows::after_viewport(1, view.viewport(), view.height).results as u16;
+        let first_result = view.frame_layout().frame_panel().candidates.y as u16;
         view.handle(mouse(MouseEventKind::Down(MouseButton::Left), first_result));
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         assert_eq!(view.point, 1);

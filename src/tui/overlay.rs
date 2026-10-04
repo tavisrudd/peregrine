@@ -100,7 +100,7 @@ impl Overlay {
             Self::FilePicker(picker) => picker.draw(frame, screen, layout),
             Self::MarkPicker(picker) => picker.draw(frame, screen, layout),
             Self::CommandPalette(palette) => palette.draw(frame, screen, layout),
-            Self::Xref(picker) => picker.draw(frame, screen.width, screen.height),
+            Self::Xref(picker) => picker.draw(frame, layout),
             Self::ThemePicker(picker) => {
                 picker.draw(frame, screen, layout);
                 Ok(())

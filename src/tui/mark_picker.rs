@@ -1062,12 +1062,6 @@ impl MarkPicker {
         )
     }
 
-    /// Where the picker sits in a frame `height` rows tall.
-    #[cfg(test)]
-    pub(super) fn panel_rows(&self, height: usize) -> super::PanelRows {
-        super::PanelRows::for_frame(height, self.rows(height))
-    }
-
     pub(super) fn refresh(&mut self) {
         let matcher = Orderless::new(&self.query);
         self.matches = (0..self.candidates.len())

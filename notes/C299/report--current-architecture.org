@@ -1,6 +1,9 @@
 #+title: Current architecture evidence
 #+date: 2026-10-02
 
+The panel-row reconstruction described here is superseded by
+[[file:../C105/index.org][shared frame-panel geometry]]. The reviewed snapshot below remains historical.
+
 * Review baseline
 :PROPERTIES:
 :ID: org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e

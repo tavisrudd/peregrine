@@ -22,41 +22,6 @@ use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct PanelRows {
-    pub(super) modeline: usize,
-    pub(super) prompt: usize,
-    pub(super) results: usize,
-}
-
-impl PanelRows {
-    /// The minibuffer panel of a frame `height` rows tall whose picker
-    /// lists `rows` results: the window's modeline, the prompt and the first
-    /// result row. It belongs to the frame, like the echo area, so it stays
-    /// put whatever the window above it shows: the header row, a window of
-    /// at least one row, the modeline, the prompt, the results, then the
-    /// echo row.
-    #[cfg(test)]
-    pub(super) fn for_frame(height: usize, rows: usize) -> Self {
-        FrameLayout::single(
-            ScreenSize { width: 0, height },
-            PanelRequest { active: true, rows },
-            1,
-        )
-        .panel
-        .rows()
-    }
-
-    pub(super) fn after_viewport(body_start: usize, viewport: usize, _height: usize) -> Self {
-        let modeline = body_start + viewport;
-        Self {
-            modeline,
-            prompt: modeline + 1,
-            results: modeline + 2,
-        }
-    }
-}
-
 #[cfg(test)]
 pub(super) fn line_result_rows(height: usize) -> usize {
     ResponsivePolicy::candidate_rows(height, CandidateCapacity::LineMatches)
@@ -1100,14 +1065,6 @@ mod tests {
                 assert_eq!(cell.attrs, 0, "row {row} col {column}");
             }
         }
-    }
-
-    #[test]
-    fn prompt_and_results_follow_modeline() {
-        let panel = PanelRows::after_viewport(1, 14, 20);
-        assert_eq!(panel.modeline, 15);
-        assert_eq!(panel.prompt, 16);
-        assert_eq!(panel.results, 17);
     }
 
     #[test]

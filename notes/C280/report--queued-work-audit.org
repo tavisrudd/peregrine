@@ -1,6 +1,9 @@
 #+title: Queued work, architecture and disposition audit
 #+date: 2026-10-01
 
+The panel-row reconstruction described here is superseded by
+[[file:../C105/index.org][shared frame-panel geometry]]. The reviewed snapshot below remains historical.
+
 * Scope and evidence
 :PROPERTIES:
 :ID: org:01a0fb42-74c4-7c53-9434-17737c19d749
