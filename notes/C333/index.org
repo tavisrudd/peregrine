@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C333
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent-found during C114 terminal acceptance: at 54 columns a long file-picker prompt clips the end of a Unicode query and its cursor.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a105f8-185e-75a5-b827-f72c44bad90d
+:ADDED: [2026-10-04 Sun 01:11]
+:END:
+#+title: C333 — Keep minibuffer query cursor visible at narrow widths
+#+date: 2026-10-04
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a105f8-185e-79c0-8a91-b5ca130a99ed
+:ADDED: [2026-10-04 Sun 01:11]
+:END:
+
+An agent found this while validating [[file:../C114/index.org][Ctrl-arrow word movement]].
+At 54 columns, the file-picker prompt =Find file (c114-root-ui):= leaves too
+little room for =alpha βeta gamma=. The final character and the query cursor
+at its end are clipped. The new bindings reuse existing motion commands and
+do not change prompt drawing; the problem belongs to query presentation.
+
+Use the shared minibuffer query painter to keep the cursor and nearby text
+visible without changing the query or selection. Long scope labels and narrow
+screens need one explicit fitting policy, not separate fixes in every picker.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a105f8-185d-7629-9b1a-159d317c7a8d
+:ADDED: [2026-10-04 Sun 01:11]
+:END:
+
+Read [[file-rev:597ffd28:docs/context/drawing-and-input.org][drawing and input]] and
+[[file-rev:597ffd28:docs/context/navigation-and-pickers.org][picker contracts]].
+Refine the exact shared painter and responsive-policy paths before dispatch.
+Likely scope includes shared prompt/query painting, its callers and focused
+Unicode/cursor coverage. Preserve query editing, matching, selection, preview
+and frame geometry ownership.
+
+Gate: at phone and narrower widths, every query movement or edit leaves the
+cursor visible, including the end of a long Unicode query. Prompt fitting must
+not alter query contents or result selection; ordinary wide layouts stay legible.
+
+* TODO Visible query cursor
+:PROPERTIES:
+:ID: org:01a105f8-185c-74c7-9d82-91cf6dbc31c4
+:ADDED: [2026-10-04 Sun 01:11]
+:END:
+
+Reproduce with a scope label of comparable length, then a query longer than
+its remaining allocation. Check both directions, word movement, Home/End,
+insert/delete and cancellation. Include wide characters and combining marks.
+Use one shared query viewport or fitting behavior; keep mode and picker
+adapters limited to explicit options. Validate in document/source search and
+representative pickers at 100 and 54 columns, plus a tiny-width edge case.
