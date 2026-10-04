@@ -47,10 +47,6 @@ during review, including ownership, invalidation, cancellation and bounded work.
 After each major card lands on main, the coordinator rebases those branches,
 reviews and tests the combined result, and integrates the ready fixes.
 
-Finish the active [[file:../C332/index.org][cleanup pass]] with a safe extraction of query-editing helpers
-from =tui.rs= into the shared search interface. Review the combined tree before
-integration; preserve command behavior and the no-allocation rule.
-
 ** Streams and coordination
 :PROPERTIES:
 :ID: org:01a0fea0-3d99-7c02-9ebe-6a0ecee85002

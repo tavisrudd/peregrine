@@ -144,9 +144,11 @@ use presenter::{refresh_tmux_clients, resume_screen, ScreenPresenter, TerminalGu
 use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change, WinchFlag};
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
+pub(super) use search_ui::{change_next_word_case, complete_search_word, WordCase};
 use search_ui::{
-    contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, first_visible_match,
-    fixed_panel_rows, initial_selection as initial_search_selection, line_indicator, match_patch,
+    char_to_byte, contains_rotated_match, draw_line_result, draw_query_prompt, draw_result,
+    first_visible_match, fixed_panel_rows, initial_selection as initial_search_selection,
+    line_indicator, match_patch, next_word_end, previous_char_boundary, previous_word_start,
     rebase_line_matches, rotate_line_matches, selection_counter, switch_line_match_direction,
     wheel_direction, MatchedRows, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
 };
@@ -3028,120 +3030,6 @@ fn elisp_string(text: &str) -> String {
     }
     result.push('"');
     result
-}
-
-fn char_to_byte(text: &str, index: usize) -> usize {
-    text.char_indices()
-        .nth(index)
-        .map_or(text.len(), |(byte, _)| byte)
-}
-
-fn previous_char_boundary(text: &str, cursor: usize) -> usize {
-    text[..cursor]
-        .char_indices()
-        .last()
-        .map_or(0, |(index, _)| index)
-}
-
-fn is_word_char(ch: char) -> bool {
-    ch.is_alphanumeric() || ch == '_'
-}
-
-fn previous_word_start(text: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = text.chars().collect();
-    let mut at = cursor.min(chars.len());
-    while at > 0 && !is_word_char(chars[at - 1]) {
-        at -= 1;
-    }
-    while at > 0 && is_word_char(chars[at - 1]) {
-        at -= 1;
-    }
-    at
-}
-
-fn next_word_end(text: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = text.chars().collect();
-    let mut at = cursor.min(chars.len());
-    while at < chars.len() && !is_word_char(chars[at]) {
-        at += 1;
-    }
-    while at < chars.len() && is_word_char(chars[at]) {
-        at += 1;
-    }
-    at
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum WordCase {
-    Capitalize,
-    Lower,
-    Upper,
-}
-
-pub(super) fn change_next_word_case(
-    query: &mut String,
-    cursor: usize,
-    case: WordCase,
-) -> Option<usize> {
-    let chars: Vec<char> = query.chars().collect();
-    let mut start = cursor.min(chars.len());
-    while start < chars.len() && !is_word_char(chars[start]) {
-        start += 1;
-    }
-    if start == chars.len() {
-        return None;
-    }
-    let mut end = start;
-    while end < chars.len() && is_word_char(chars[end]) {
-        end += 1;
-    }
-    let mut replacement = String::new();
-    for (index, ch) in chars[start..end].iter().enumerate() {
-        match case {
-            WordCase::Capitalize if index == 0 => replacement.extend(ch.to_uppercase()),
-            WordCase::Capitalize | WordCase::Lower => replacement.extend(ch.to_lowercase()),
-            WordCase::Upper => replacement.extend(ch.to_uppercase()),
-        }
-    }
-    let from = char_to_byte(query, start);
-    let to = char_to_byte(query, end);
-    query.replace_range(from..to, &replacement);
-    Some(start + replacement.chars().count())
-}
-
-pub(super) fn complete_search_word(
-    query: &mut String,
-    cursor: usize,
-    content: &str,
-) -> Option<usize> {
-    let chars: Vec<char> = query.chars().collect();
-    let mut start = cursor.min(chars.len());
-    while start > 0 && is_word_char(chars[start - 1]) {
-        start -= 1;
-    }
-    let mut end = cursor.min(chars.len());
-    while end < chars.len() && is_word_char(chars[end]) {
-        end += 1;
-    }
-    if start == end {
-        return None;
-    }
-    let token: String = chars[start..end].iter().collect();
-    let (found, after) = *Orderless::new(&token).ranges(content).first()?;
-    let content_chars: Vec<char> = content.chars().collect();
-    let mut word_start = found;
-    while word_start > 0 && is_word_char(content_chars[word_start - 1]) {
-        word_start -= 1;
-    }
-    let mut word_end = after;
-    while word_end < content_chars.len() && is_word_char(content_chars[word_end]) {
-        word_end += 1;
-    }
-    let replacement: String = content_chars[word_start..word_end].iter().collect();
-    let from = char_to_byte(query, start);
-    let to = char_to_byte(query, end);
-    query.replace_range(from..to, &replacement);
-    Some(start + replacement.chars().count())
 }
 
 const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);
@@ -8425,12 +8313,12 @@ mod tests {
 
     use super::eof_max_top;
     use super::{
-        canvas, change_next_word_case, clip_outline_path, colored_outline_path, elisp_string,
-        first_visible_match, frame_interval, frame_wait, half_page, initial_search_selection,
-        input_pace, line_search_result_rows, link_target_needle, paced_frame_interval, parse_jump,
-        print_tree, print_zoomed_contents, run_org_cycle, stage_ends, strip_ansi, App, Canvas,
-        CycleAt, FoldLanding, InitialTarget, JumpTarget, LinkPulse, Orderless, PageRamp,
-        ScrollBurst, SearchMode, ViewportPreview, WheelRamp, WordCase, HEADER_ROWS,
+        canvas, clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
+        frame_interval, frame_wait, half_page, initial_search_selection, input_pace,
+        line_search_result_rows, link_target_needle, paced_frame_interval, parse_jump, print_tree,
+        print_zoomed_contents, run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt,
+        FoldLanding, InitialTarget, JumpTarget, LinkPulse, Orderless, PageRamp, ScrollBurst,
+        SearchMode, ViewportPreview, WheelRamp, HEADER_ROWS,
     };
     use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
@@ -16282,17 +16170,6 @@ mod tests {
         assert_eq!(search.query, "Resolve");
         assert_eq!(search.input_cursor, 7);
         assert_eq!(search.matches.len(), 1);
-    }
-
-    #[test]
-    fn word_case_commands_change_the_word_after_point() {
-        let mut query = "one tWo ÉTÉ".to_owned();
-        let cursor = change_next_word_case(&mut query, 4, WordCase::Capitalize).unwrap();
-        assert_eq!((query.as_str(), cursor), ("one Two ÉTÉ", 7));
-        let cursor = change_next_word_case(&mut query, cursor, WordCase::Lower).unwrap();
-        assert_eq!((query.as_str(), cursor), ("one Two été", 11));
-        let cursor = change_next_word_case(&mut query, 4, WordCase::Upper).unwrap();
-        assert_eq!((query.as_str(), cursor), ("one TWO été", 7));
     }
 
     #[test]

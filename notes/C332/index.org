@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C332
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: safe cleanup audits at 01:00, 03:00 and 05:00 on October 4, especially tui.rs and renderer gaps that permit old code deletion
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 01:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 05:24]
+  Note: Shared label, mark-ring and query-editing modules extracted; all three scheduled reviews are complete.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -39,7 +45,7 @@ them while retaining meaningful bug and behavior coverage.
 Add focused property-based tests where generated cases better protect important
 invariants, such as renderer parity, source mappings or state restoration.
 
-Coordinate with [[file:../C296/index.org][mode publication work]] and the Luna
+Coordinate with [[file:../C278/index.org][query adaptation]] and the Luna
 patch stream. Keep at most three cards active and only one major design task.
 These passes preserve existing ownership, domain semantics and command behavior.
 Inspect existing renderer cards and retained work before proposing new coverage:
@@ -84,10 +90,6 @@ with their origin stated; do not call them completed.
   Effort: medium
 :END:
 
-At 01:00 launch a sub for the first bounded review and cleanup. Prioritize
-shared behavior duplicated in the viewer and renderer coverage that can remove
-old code. Record useful findings, decisions and delivered cleanup here.
-
 Unicode label width and elision policy now lives in
 [[file-rev:11e70a30:src/tui/label.rs][the shared label module]], shared
 by headers, modelines, document titles and echo messages. This extraction
@@ -112,9 +114,6 @@ coverage cards, so this pass does not remove it.
   Model: gpt-6.1-sol
   Effort: medium
 :END:
-At 03:00 launch a sub for a fresh bounded review of the then-current main.
-Check what earlier work actually removed before selecting another cleanup.
-
 File marks and the global mark ring now live in the existing mark-ring module,
 beside local mark storage. Navigation adapters and the existing file-identity
 regression moved with them. Ownership, command behavior and runtime work are
@@ -124,10 +123,22 @@ workspace checks pass with zero warnings.
 Renderer fallback deletion still depends on the open Org and Markdown parity
 gates. No safe deletion fits this pass without expanding those cards.
 
-* TODO Five o’clock cleanup
+* DONE Five o’clock cleanup
 :PROPERTIES:
 :ID: org:01a105ab-7236-7cb4-a692-3547e383242d
 :ADDED: [2026-10-03 Sat 23:48]
 :END:
-At 05:00 launch a sub for the final bounded review. Favor low-risk simplification
-and deletion over changes that threaten the remaining stabilization window.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 05:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Shared Unicode query-editing helpers now live in the search interface's editing
+module. Character and word boundaries, word-case changes and selected-word
+completion retain their existing algorithms and callers. The pure regression
+moves with these helpers; input integration coverage stays with the viewer.
+Independent review confirmed unchanged helper bodies, ownership and warm-loop
+work. Combined workspace checks pass with zero warnings. Desktop and phone
+terminal checks exercise shared query editing with the link diagnostics fix.

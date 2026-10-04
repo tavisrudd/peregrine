@@ -1,4 +1,10 @@
-//! Shared layout and painting rules for every search and mark picker.
+//! Shared query editing, layout and painting rules for searches and pickers.
+
+mod editing;
+pub(crate) use editing::{change_next_word_case, complete_search_word, WordCase};
+pub(super) use editing::{
+    char_to_byte, next_word_end, previous_char_boundary, previous_word_start,
+};
 
 use super::{
     canvas::{Patch, RowCanvas},
