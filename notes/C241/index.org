@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C241
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30 tmux check of C43: same on the deployed build
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 13adb047-d31d-47b1-a6d8-9931322a1c02
 :ID:       org:01a0f430-0cd5-720e-aa68-d9a3565296e2
 :ADDED:    [2026-09-30 Wed 14:19]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 13:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C241 — Isearch leaves non-matching headings unfolded
 #+date: 2026-09-30
