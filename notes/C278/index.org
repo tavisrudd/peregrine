@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C278
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request: render group cards with live member listings using dynamic queries inspired by org-ql; support tables, lists and source-aware includes
 :CREATED_BY: gpt-6.1-sol-low
@@ -40,6 +40,11 @@
   Effort: medium
 - Card state STARTED → WAITING [2026-10-03 Sat 22:28]
   Note: Depends on C296 generic mode preparation and publication.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state WAITING → TODO [2026-10-04 Sun 04:32]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol

@@ -34,6 +34,9 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
+  compact native search restoration and guarded publication. Window changes retry
+  one retained candidate; preparation replacement discards it.
 The window owns one =StageSlot= in =src/tui/preparation/geometry.rs=. It retains
 its existing loading receiver and one cancellable transfer job. Incoming producer
 provenance is checked before capture; installation checks canonical preparation,

@@ -12,10 +12,10 @@ after every compaction.
 
 Execution ends at 08:00 on October 4, 2026, America/Los_Angeles.
 
-Finish [[file:../C296/index.org][document geometry preparation and validated publication]]
-on workers, preserving native search state and source resize caches. Then adapt
-the retained query implementation to the completed ownership contracts.
-Query and source-position integration wait for those gates. The
+Adapt [[file:../C278/index.org][the retained query implementation]] to the completed ownership
+and publication contracts. Start with serial file-backed preparation and exact
+source origins; dependency refresh and producer context follow their own gates.
+Frontend and source-position integration follow the query adaptation. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
@@ -37,9 +37,9 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
-Shared result endpoints are the next bounded side task. Historical revision
-retention is an independent alternative. Activation still follows the card gates
-and active-card limit.
+Integrate the reviewed shared result endpoints, then take specific link diagnostics
+as the next bounded side task. Historical revision retention is an independent
+alternative. Activation still follows the card gates and active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
 keep cold preparation and mapping work out of the hot loop.
 Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
@@ -64,7 +64,7 @@ Add focused property-based tests when they close important coverage gaps.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | [[file:../C296/index.org][C296]]                    | Complete one mode-owned preparation and publication path using the shared owners.   |
+| Core architecture      | [[file:../C278/index.org][C278]]                    | Adapt retained queries to mode-owned preparation and generic publication.           |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -75,8 +75,7 @@ Add focused property-based tests when they close important coverage gaps.
 :END:
 
 #+begin_example
-C296 mode runtime and generic publication
-  -> C278 query adaptation and integration
+C278 query adaptation and integration
   -> C252 frontend adaptation and integration
   -> C307 source positions and cell mappings
 
@@ -93,7 +92,7 @@ The dependent cards retain their own gates:
 
 | Window                   | Objective                                                                                      | Finish condition                                                                 |
 |--------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
-| Next bounded batch       | Finish C296 publication if bounded; otherwise take the first eligible navigation card.         | The selected card's scope and acceptance gate are met.                            |
+| Next bounded batch       | Adapt serial query preparation; integrate the reviewed result endpoints.                       | The selected card's scope and acceptance gate are met.                           |
 | Following core batch     | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
 | Remaining capacity       | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
 | 04:00–08:00 on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
@@ -112,7 +111,8 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
-- [[file:../C307/index.org][C307]] — Full source/cell positions after C296.
+- [[file:../C278/index.org][C278]] — Serial query adaptation to shared mode preparation and publication.
+- [[file:../C307/index.org][C307]] — Full source/cell positions after the query/frontend integration gates.
 
 ** 2. Navigation correctness
 :PROPERTIES:

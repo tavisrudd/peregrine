@@ -24,6 +24,9 @@ geometry alone does not establish old painted candidate or buffer identity.
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
+  compact native search restoration and guarded publication. Window changes retry
+  one retained candidate; preparation replacement discards it.
 - [[file-rev:ba08d5e2:src/tui/document_view/search_transfer.rs][src/tui/document_view/search_transfer.rs]]: compact native document search
   captures and worker-side reconstruction. Captures retain query/options,
   selected anchors and cancellation layout without copying cached result lists.
