@@ -83,8 +83,11 @@ geometry alone does not establish old painted candidate or buffer identity.
   Generic visibility planning refreshes shared folds before depth/cycle/viewport
   queries. =fold_state.rs= merges real edits and undoes only preview-touched folds;
   cancellation preserves unrelated peer edits, including pending search stages.
-  =mark_ring.rs= is shared buffer-local mark storage; leaving one attached window
-  exports marks without consuming the remaining window's ring. Frame
+  =mark_ring.rs= owns the shared buffer-local storage implementation and
+  session-wide file-mark history operations, including source/document location
+  adapters and candidate promotion. Navigation owns the global ring; buffer
+  interpretations own local rings. Leaving one attached window exports marks
+  without consuming the remaining window's ring. Frame
   interaction ownership is explicit. [[file:../../notes/C306/index.org][The ownership card]] records lifecycle, reload
   and runtime acceptance, including the separate Markdown observer limit.
 - =src/mode.rs=: =MajorMode=, the static major mode descriptors (name, parent, capability

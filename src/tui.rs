@@ -45,6 +45,7 @@ mod external;
 mod fold_state;
 mod mark_ring;
 use document_view::App;
+use mark_ring::{file_location, promote_mark, FileMark, GlobalMarkRing};
 pub(crate) mod faces;
 mod fatal_signal;
 mod file_info;
@@ -333,13 +334,6 @@ struct Mark {
     screen_offset: usize,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-struct FileMark {
-    path: PathBuf,
-    revision: Option<String>,
-    mark: Mark,
-}
-
 impl From<SourceMark> for Mark {
     fn from(mark: SourceMark) -> Self {
         Self {
@@ -353,80 +347,6 @@ impl From<SourceMark> for Mark {
     }
 }
 
-impl FileMark {
-    fn source(path: &Path, revision: Option<&str>, mark: SourceMark) -> Self {
-        Self {
-            path: path.to_owned(),
-            revision: revision.map(str::to_owned),
-            mark: mark.into(),
-        }
-    }
-
-    fn source_mark(&self) -> SourceMark {
-        SourceMark {
-            line: self.mark.source_line,
-            column: self.mark.source_column,
-            screen_offset: self.mark.screen_offset,
-        }
-    }
-}
-
-fn file_location(
-    app: &App,
-    source_view: Option<&SourceView>,
-    path: &Path,
-    revision: Option<&str>,
-) -> FileMark {
-    if let Some(view) = source_view {
-        let (path, revision) = view.mark_key();
-        return FileMark::source(&path, revision.as_deref(), view.mark());
-    }
-    let mut mark = app.current_mark().unwrap_or(Mark {
-        heading_offset: None,
-        line_in_heading: 0,
-        source_line: 1,
-        source_column: 1,
-        visual_row: 0,
-        screen_offset: 0,
-    });
-    if let Some(origin) = app.source_origin(app.cursor) {
-        let (line, column) = origin.line_column();
-        mark.source_line = line;
-        mark.source_column = mark.source_column.saturating_add(column.saturating_sub(1));
-        if origin.source.path != path {
-            mark.heading_offset = None;
-            mark.line_in_heading = 0;
-            mark.visual_row = 0;
-        }
-        return FileMark {
-            path: origin.source.path.clone(),
-            revision: origin.source.resource.revision.clone().or_else(|| {
-                (origin.source.path == path)
-                    .then(|| revision.map(str::to_owned))
-                    .flatten()
-            }),
-            mark,
-        };
-    }
-    FileMark {
-        path: path.to_owned(),
-        revision: revision.map(str::to_owned),
-        mark: app.current_mark().unwrap_or(Mark {
-            heading_offset: None,
-            line_in_heading: 0,
-            source_line: 1,
-            source_column: 1,
-            visual_row: 0,
-            screen_offset: 0,
-        }),
-    }
-}
-
-#[derive(Default)]
-struct GlobalMarkRing {
-    earlier_files: Vec<FileMark>,
-}
-
 impl SearchSelection for Search {
     fn match_count(&self) -> usize {
         self.matches.len()
@@ -436,92 +356,6 @@ impl SearchSelection for Search {
     }
     fn select_index(&mut self, index: usize) {
         self.selected = index;
-    }
-}
-
-impl GlobalMarkRing {
-    fn push(&mut self, mark: FileMark) {
-        if self.earlier_files.last().is_some_and(|last| {
-            last.path == mark.path
-                && last.revision == mark.revision
-                && last.mark.source_line == mark.mark.source_line
-                && last.mark.visual_row == mark.mark.visual_row
-        }) {
-            return;
-        }
-        self.earlier_files.push(mark);
-        let excess = self.earlier_files.len().saturating_sub(64);
-        self.earlier_files.drain(..excess);
-    }
-
-    #[cfg(test)]
-    fn leave_source(&mut self, view: &mut SourceView, include_point: bool) {
-        self.leave_source_with(view, include_point, false);
-    }
-
-    fn leave_source_with(&mut self, view: &mut SourceView, include_point: bool, preserve: bool) {
-        let (path, revision) = view.mark_key();
-        let marks = if preserve {
-            view.mark_snapshot()
-        } else {
-            view.take_marks()
-        };
-        for mark in marks {
-            self.push(FileMark::source(&path, revision.as_deref(), mark));
-        }
-        if include_point {
-            self.push(FileMark::source(&path, revision.as_deref(), view.mark()));
-        }
-    }
-
-    fn source_landing(&mut self, view: &SourceView) {
-        let (path, revision) = view.mark_key();
-        let mark = FileMark::source(&path, revision.as_deref(), view.mark());
-        self.push(mark);
-    }
-
-    fn discard_current_at(&mut self, path: &Path, revision: Option<&str>, line: usize) {
-        if self.earlier_files.last().is_some_and(|last| {
-            last.path == path
-                && last.revision.as_deref() == revision
-                && last.mark.source_line == line
-        }) {
-            self.earlier_files.pop();
-        }
-    }
-
-    fn leave_file(
-        &mut self,
-        path: &Path,
-        revision: Option<&str>,
-        marks: impl IntoIterator<Item = Mark>,
-        point: Option<Mark>,
-    ) {
-        for mark in marks {
-            self.push(FileMark {
-                path: path.to_owned(),
-                revision: revision.map(str::to_owned),
-                mark,
-            });
-        }
-        if let Some(mark) = point {
-            self.push(FileMark {
-                path: path.to_owned(),
-                revision: revision.map(str::to_owned),
-                mark,
-            });
-        }
-    }
-
-    fn take(&mut self) -> Option<FileMark> {
-        self.earlier_files.pop()
-    }
-}
-
-fn promote_mark(candidates: &mut Vec<FileMark>, index: usize) {
-    if index + 1 < candidates.len() {
-        let selected = candidates.remove(index);
-        candidates.push(selected);
     }
 }
 
@@ -18110,27 +17944,6 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             );
         }
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn global_mark_ring_retains_order_and_file_identity() {
-        let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
-        let first_point = first.current_mark();
-        first.marks.push(first_point.unwrap());
-        let mut ring = super::GlobalMarkRing::default();
-        ring.leave_file(Path::new("a.org"), None, first.marks.take(), first_point);
-        assert!(first.marks.is_empty());
-
-        let second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
-        let second_point = second.current_mark();
-        ring.leave_file(Path::new("b.org"), None, second.marks.take(), second_point);
-        assert_eq!(ring.take().unwrap().path, Path::new("b.org"));
-        let return_to_first = ring.take().unwrap();
-        assert_eq!(return_to_first.path, Path::new("a.org"));
-        first.marks.push(return_to_first.mark);
-        assert!(first.pop_mark());
-        assert_eq!(first.current_mark(), first_point);
-        assert!(ring.take().is_none());
     }
 
     #[test]

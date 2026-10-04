@@ -74,7 +74,9 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   window-local search and message intents; those are not shared frame state.
 - =src/tui/fold_state.rs=: one reducer for canonical fold edits and reversible
   preview deltas, preserving unrelated changes from peer windows.
-- =src/tui/mark_ring.rs=: shared buffer-local mark storage for attached views.
+- =src/tui/mark_ring.rs=: shared buffer-local mark storage for attached views,
+  plus session-wide file-mark history and source/document mark adapters.
+  Navigation retains the global ring owner; buffer interpretations retain local rings.
 - =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
   Static major-mode descriptors and loading belong to =src/mode.rs=.

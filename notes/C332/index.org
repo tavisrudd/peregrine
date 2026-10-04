@@ -100,13 +100,29 @@ elision at width 1 with a leading combining mark; merging those algorithms
 would change behavior. Renderer fallback deletion remains gated by the existing
 coverage cards, so this pass does not remove it.
 
-* TODO Three o’clock cleanup
+* DONE Three o’clock cleanup
 :PROPERTIES:
 :ID: org:01a105ab-7237-7631-b38d-f1f83c036925
 :ADDED: [2026-10-03 Sat 23:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 03:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 At 03:00 launch a sub for a fresh bounded review of the then-current main.
 Check what earlier work actually removed before selecting another cleanup.
+
+File marks and the global mark ring now live in the existing mark-ring module,
+beside local mark storage. Navigation adapters and the existing file-identity
+regression moved with them. Ownership, command behavior and runtime work are
+unchanged; independent review confirmed a mechanical extraction. Combined
+workspace checks pass with zero warnings.
+
+Renderer fallback deletion still depends on the open Org and Markdown parity
+gates. No safe deletion fits this pass without expanding those cards.
 
 * TODO Five o’clock cleanup
 :PROPERTIES:
