@@ -85,4 +85,3 @@ change needs the affected picker comparison.
 Render an Org title mark through existing document metadata rather than showing
 its raw keyword line. Preserve its physical source line, hidden metadata policy
 and acceptance/cancellation behavior. Check global and file-local mark lists.
-
