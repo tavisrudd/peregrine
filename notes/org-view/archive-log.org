@@ -238,6 +238,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 10:16] [[file:../C318/index.org][C318]] — Complete deleted-file buffers restore from memory; incomplete copies fail without losing the current view.
 - [2026-10-04 Sun 14:05] [[file:../C61/index.org][C61]] — Direct-motion hover recipe verified at desktop and phone widths; no current code defect reproduced.
 - [2026-10-04 Sun 14:46] [[file:../C58/index.org][C58]] — Unicode heading keywords align using terminal cell widths; original ASCII truncation no longer reproduces.
+- [2026-10-04 Sun 15:41] [[file:../C330/index.org][C330]] — Disk opens and previews retain bytes and a validated matching file generation.
 * meta
 :PROPERTIES:
 :LANE:     org-view
