@@ -19,18 +19,28 @@
 :ID: org:01a0febd-f098-72c1-8c0a-1ba1cc15222c
 :ADDED: [2026-10-02 Fri 15:30]
 :END:
+The desktop Markdown scroll replay reports rows attributed to offsets one row
+apart. The observation remains unclassified: it may be a viewer inconsistency
+or a reference-model mismatch. Phone-width replay has useful coverage without
+that finding. This is an agent finding from
+[[file:../C302/index.org][chrome-extraction acceptance]], not a user bug report.
 
-The [[file:../C308/index.org][decorated-reference observer repair]] makes Markdown row matching useful
-during [[file:../C302/index.org][chrome extraction]] acceptance. At desktop width, the retained clean
-control =c37174eafcdd= reports mixed scroll offsets separated by one row on
-the frozen README. The phone probe reports useful coverage with no such
-finding. This is not yet classified as viewer inconsistency or a reference
-model mismatch; the former raw/plain observer missed most rows.
+The [[file:../C308/index.org][decorated-reference repair]] makes row matching
+useful; the former plain-output observer missed most decorated rows. The same
+wide findings appear on the clean controls from chrome extraction, explicit
+reload and ownership integration. They therefore predate those changes.
 
-Use the corrected observer and the exact frozen input, private faces and raw
-streams from C302 acceptance. Do not infer a chrome-extraction regression
-from a finding already present on its control. Keep the comparison with
-the candidate and a unique-paragraph Markdown fixture in the evidence.
+The self-contained reproduction uses the
+[[file-rev:a3bd0af:README.md][README frozen at a3bd0af]] and the committed
+[[file-rev:d8628595:scripts/frame_check.py][frame checker]] at 100 × 30 with
+=--only markdown --runs scroll=. Compare 54 × 30 as well. Rebuild the clean
+control from Git when needed; disposable prior captures are not prerequisites.
+
+A separate intermittent stage observation on =c2b1ad9c= had a blank breadcrumb
+above the selected Install heading after burst input, while sequential input
+showed =org-view=. A later paired capture agrees. The earlier sequential stream
+was not retained and exact point was not observable, so that observation is
+unproved and must not be merged with the row-offset finding.
 
 * Scope and gate
 :PROPERTIES:
@@ -56,43 +66,18 @@ desktop/phone terminal/frame proof. Preserve uncertainty when unreproduced.
 :ID: org:01a0febd-f096-7153-b8ed-9c315bc86dfd
 :ADDED: [2026-10-02 Fri 15:30]
 :END:
+Isolate the first reported row pair, reference width and frame geometry.
+Verify actual source and visual positions independently of text matching.
+Compare blank-row emission, wrapping, code/table blocks and terminal clipping,
+then test a fixture with unique paragraphs. Replay the same keys from a settled
+initial state on a clean control and current candidate.
 
-Read the repaired-observer C302 receipts and raw frame streams; isolate the
-reported row pair, CLI reference width and frame geometry. Compare blank-row
-emission, wrapping, code/table blocks and terminal clipping using the actual
-rendered view. Replay the same keys from a settled initial state on both
-retained binaries. Stop with a classified owner and minimal regression, or
-a concrete reproducibility limit and next probe.
+The earlier wide observations occur near frames 164–167 and 180–182; frame
+numbers are clues for the historical replay, not identities or acceptance gates.
+Stop with a classified owner and minimal regression, or a concrete
+reproducibility limit and next probe. Do not change runtime ownership to silence
+an observer finding.
 
-[[file:../C309/index.org][The staged title-row investigation]] is a separate finding and must not be
-assumed to share this cause.
-
-The control and candidate builds report the same desktop findings at frames
-164–167 and 180–182, with the same per-row offset classifications. Original
-raw/plain probe logs cannot validate these offsets because they fail to
-recognize most decorated rows.
-
-[[file:../C328/index.org][Reload acceptance]] reproduces the same wide Markdown
-row-offset findings on the pre-change =04c1b0d= control and reload candidate,
-using the README frozen from that revision. Phone Markdown has no offset
-finding. This confirms the observation predates explicit reload; it does not
-classify the cause.
-
-[[file:../C306/index.org][Ownership integration]] reproduces identical desktop observations on clean main
-=a3bd0af= and its candidate: the same six frames and row-offset classifications.
-All other replay cases have no findings. For a fresh reproduction, use the README
-from =a3bd0af= and the committed frame checker at 100 × 30 with the Markdown scroll
-run. This observation establishes that the integration did not introduce the
-finding; it still does not classify the viewer versus observer cause.
-
-[[file:../C296/index.org][Geometry acceptance]] also observed one intermittent desktop Markdown
-breadcrumb difference in the stage recipe on the README frozen from =c2b1ad9c=.
-The burst showed the selected Install heading at source line 7, with its root
-heading visible above it and a blank breadcrumb; the sequential header named
-org-view. That observer discarded the sequential stream, so its point and
-viewport cannot be reconstructed. A subsequent paired capture of both schedules
-on control and candidate agrees on body rows, colors, highlighting and header.
-Missing source-line echoes limit exact point comparison. Preserve this separate
-observation without assuming it shares the mixed-offset cause. Reproduce with
-both streams retained and inspect actual source point and viewport before editing
-runtime code.
+[[file:../C309/index.org][The staged title-row investigation]] remains separate.
+If investigating the intermittent breadcrumb observation, retain both schedules
+and inspect source point and viewport before changing runtime behavior.
