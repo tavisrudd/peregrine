@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C278
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: render group cards with live member listings using dynamic queries inspired by org-ql; support tables, lists and source-aware includes
 :CREATED_BY: gpt-6.1-sol-low
@@ -49,6 +49,11 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state TODO → STARTED [2026-10-04 Sun 04:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C278 — Support live Org query blocks for tables, lists and includes
 #+date: 2026-10-01
@@ -63,8 +68,9 @@
 The branch is *NOT READY FOR MERGE*. Integration review found a reproduced
 refresh regression, unacceptable feature coupling and semantic conflicts
 with main. Passing the earlier branch checks does not establish merge safety.
-The card is waiting for the generic preparation and publication foundation in
-[[file:../C296/index.org][C296]]. Integration corrections and validation remain open. Completed task headings record the earlier branch closeout; they do
+The generic preparation and publication foundation in
+[[file:../C296/index.org][C296]] is complete. Adapt the retained query code onto current main;
+integration corrections and validation remain open. Completed task headings record the earlier branch closeout; they do
 not certify integration readiness.
 
 The retained implementation is =c278-query-spike= at =f0f37faf=, rebased onto
@@ -374,9 +380,8 @@ Current foundation: main =4abe8ac3= supplies
 [[file-rev:4abe8ac3:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
 [[file-rev:4abe8ac3:src/document/origins.rs][validated immutable source origins]].
 Same-buffer windows share a runtime; indirect buffers share prepared facts but
-own independent mutable query state. The remaining C296 transfer batches must
-preserve ordinary geometry/content state and active search/picker cancellation
-before query publication uses that path.
+own independent mutable query state. The completed C296 transfer path preserves ordinary geometry/content state
+and active search/picker cancellation. Query publication must use that path.
 
 Initial integration must start from committed main after C296 admission, rather
 than rebasing the old viewer wholesale. The allowed =src/*= scope covers the
