@@ -10,10 +10,7 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Complete [[file:../C278/index.org][the remaining query integration gates]]: stdin producer
-context and initial diagnostics, using the admitted mode-owned refresh and shared
-publication contracts. Each remaining batch has its own gate.
-Resume [[file:../C220/index.org][fused Org coverage]] after query adaptation: review and integrate
+Resume [[file:../C220/index.org][fused Org coverage]]: review and integrate
 its retained diary/CLOCK bundle, then select the next eligible coverage family.
 Entities and LaTeX retain their parsed-facts dependency. Frontend and
 source-position integration follow that renderer step. The
@@ -56,7 +53,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C278, then C220                                     | Complete query context and diagnostics, then resume fused Org coverage.             |
+| Core architecture      | C220, then C252                                     | Resume fused Org coverage, then adapt the controller frontend.                      |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -67,8 +64,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C278 query adaptation and integration
-  -> C220 resume: retained bundle and eligible coverage
+C220 resume: retained bundle and eligible coverage
   -> C252 frontend adaptation and integration
   -> C307 source positions and cell mappings
 
@@ -76,8 +72,6 @@ Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
 
 The dependent cards retain their own gates:
-
-[[file:../C278/index.org][Query integration]] adapts its existing branch and fixes the recorded merge blockers.
 
 [[file:../C252/index.org][Frontend integration]] adapts its reviewed implementation to current owners.
 
@@ -97,7 +91,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
-- [[file:../C220/index.org][C220]] — Resume the retained bundle and eligible coverage after C278.
+- [[file:../C220/index.org][C220]] — Resume the retained bundle and eligible coverage.
 - [[file:../C252/index.org][C252]] — Adapt the retained frontend after query integration; preserve its approved protocol.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after the query/frontend integration gates.
 

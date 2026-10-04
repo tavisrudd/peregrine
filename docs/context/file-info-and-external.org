@@ -27,7 +27,7 @@ interpretation, never from an offscreen placeholder App. CLI output renders the
 prepared content, writes initial messages to stderr and exits nonzero; empty
 query results succeed.
 
-=src/producer.rs= reads a bounded version-1 =--source-context= sidecar and its
+[[file-rev:1d6b46e4:src/producer.rs][src/producer.rs]] reads a bounded version-1 =--source-context= sidecar and its
 original document on a WorkerPermit. Descriptor metadata before/after and current
 path metadata must agree. ResourceData retains the resulting immutable context
 alongside the distinct stdin packet. Query metadata and scopes use the original;
