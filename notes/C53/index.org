@@ -20,10 +20,18 @@
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-A mark preview in the =r= picker starts at the heading of the mark's
-section, so text between that heading and the marked line's context above it
-is hidden when the mark sits far into a long section, and text before the
-first heading is never shown.
+This is an agent finding from [[file:../C41/index.org][history QA]]. Fresh
+[[file-rev:ee4afbed:src/tui/mark_picker.rs][preview_mark_with_runtime]] crops its
+prepared text at the containing heading, then lands on the mark. It can exclude
+preceding context when the mark is near a section's start. A mark far inside a
+long section still has that section's earlier text available, so the original
+explanation is not sufficient for that case.
+
+Two old assumptions have changed: a mark before the first heading falls back
+to the whole document, and same-buffer marks use in-place shared preview rather
+than this cropped loader. Reproduce fresh external previews separately from
+same-buffer and retained-buffer previews. Coordinate placement/resize with
+[[file:../C52/index.org][mark-menu edge cases]] without duplicating its fix.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,5 +50,14 @@ first heading is never shown.
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-Start the preview far enough above the marked line to show context, not
-only at the section heading.
+First demonstrate missing preceding context in a fresh preview with a mark
+near a heading boundary. Cover a long section, preamble, EOF and a source block
+crossing the proposed crop. If current landing already supplies the expected
+context, record the reproduction limit rather than changing crop policy.
+
+A confirmed fix should use the shared preview/window landing behavior. Adjust
+only its worker-prepared source range; keep canonical prepared identity,
+source bases, literal spans and origins intact. Do not begin parsing inside an
+unfinished Org element or create per-mode placement. Check desktop and phone
+context plus acceptance/cancellation; an expanded crop must remain bounded by
+actual viewport needs. Review the crop strategy before a Luna assignment.

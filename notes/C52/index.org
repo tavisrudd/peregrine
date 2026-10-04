@@ -20,12 +20,20 @@
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-The global mark menu (r) and file-local mark menu (g m) use one MarkPicker
-after [[file:notes/C134/index.org][C134]]. Its remaining cases are line-number
-column alignment, selected-mark recentering after resize, and raw #+title
-labels. At 30x10 a selected mark on line 40 was previewed with line 30 in the
-one-row content window. Reproduce each case independently through the shared
-picker and preview interfaces.
+These agent findings came from [[file:../C41/index.org][history QA]] and later
+[[file:../C134/index.org][shared mark-picker work]]. Both =r= and =g m= now use
+one MarkPicker. Three cases need independent acceptance:
+
+- [[file-rev:ee4afbed:src/tui/mark_picker.rs][mark_picker_row_label]] emits
+  unpadded line numbers for a single file, so =1=, =39= and =940= do not share a
+  column. This is a concrete small display fix.
+- [[file-rev:ee4afbed:src/tui/preview.rs][Preview::resize]] fits the displayed
+  view without explicitly re-landing the selected mark. The historical 30 × 10
+  case showed line 30 while the selected mark was on line 40. Reproduce against
+  current guarded geometry before changing shared placement.
+- =mark_label_with_visibility= takes the raw marked line, so an Org title label
+  retains =#+title:=. Decide its displayed label through existing document
+  metadata parsing, while preserving the mark's physical line and visibility.
 
 * Scope and gate
 :PROPERTIES:
@@ -33,19 +41,14 @@ picker and preview interfaces.
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-- Allowed paths: the picker row drawing in =src/tui/source_view.rs= and
-  =src/tui/mark_picker.rs=, their tests.
+- Allowed paths: shared row labels/drawing in
+  [[file-rev:ee4afbed:src/tui/mark_picker.rs][mark_picker.rs]], shared resize and
+  mark landing in [[file-rev:ee4afbed:src/tui/preview.rs][preview.rs]] and its buffer
+  capability adapters only as necessary, focused tests and affected context.
+  No private source picker or new preview pipeline.
 - Gate: one line column rule, resize recentering and title labels each have
   a regression test; a tmux
   check at 100 and 54 columns.
-
-
-Since C134 there is one mark picker (=g m= and =r=). Still seen in its
-single-file lists: line numbers left-aligned at different widths (=39=,
-=94=, =1=), so rows do not line up. Also from the C134 report: a mark
-preview does not re-centre after the terminal shrinks (commit view, =g m=
-open, resize to 30x10: the one-row window shows line 30 while the mark is
-on line 40); a mark on a =#+title:= line shows the raw keyword in its row.
 
 * TODO One line column rule
 :PROPERTIES:
@@ -53,5 +56,33 @@ on line 40); a mark on a =#+title:= line shows the raw keyword in its row.
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
 
-Reproduce and fix line-column alignment, resize recentering and raw title
-labels independently in the shared MarkPicker and preview behavior.
+Start with alignment: cache the single-file number-column width when candidates
+change, then right-align numbers without rescanning the list during drawing.
+Keep revisions and multi-file location labels readable; compute match-span
+origins after padding. This bounded part is suitable for Luna.
+
+Keep revision and multi-file labels unchanged. New row loops need warm allocation
+coverage; shared selection and query-highlight offsets must still identify the
+same visible text.
+
+* TODO Resize placement
+:PROPERTIES:
+:ID: org:01a106bb-dc85-7cc6-bbeb-148714d2d448
+:ADDED: [2026-10-04 Sun 04:45]
+:END:
+Reproduce the historical tiny-window case through the shared preview controller.
+Exercise same-buffer and other-buffer previews, selected marks near EOF, wrapping
+and a one-row body. Resize must keep the selected mark visible without changing
+rings or repeating selection. Test both =r= and =g m= at 100, 54 and 30 × 10.
+Preserve cancellation origins and C296 publication guards. A preview behavior
+change needs the affected picker comparison.
+
+* TODO Title labels
+:PROPERTIES:
+:ID: org:01a106bb-dc81-7282-99ef-05a4f4432fd7
+:ADDED: [2026-10-04 Sun 04:45]
+:END:
+Render an Org title mark through existing document metadata rather than showing
+its raw keyword line. Preserve its physical source line, hidden metadata policy
+and acceptance/cancellation behavior. Check global and file-local mark lists.
+

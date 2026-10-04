@@ -31,8 +31,20 @@ treat the keyword as part of the title.
 Repro: a file with =#+TODO: NEXT | FIXED= and =* FIXED Crash=, then
 =org-view --zoom --jump 'heading:Crash' FILE=.
 
-Found while working C31. The render path is being rebuilt by C46, so this
-starts after C46 lands.
+This is an agent finding from [[file:../C31/index.org][custom-keyword jumps]];
+[[file:../C46/index.org][renderer consolidation]] has landed. The original
+section-rendering cause remains visible in source:
+[[file-rev:ee4afbed:src/document.rs][OutlineDocument::section]] retains canonical
+prepared identity but creates section-local facts, and
+[[file-rev:ee4afbed:src/render.rs][visible_source_with_rules]] obtains TODO
+configuration from only the text it parses. Existing jump tests prove target
+selection, not keyword styling or section outline classification.
+
+Use canonical immutable parser configuration shared by sections. Do not insert
+synthetic #+TODO lines into a slice: that would corrupt offsets and link origins.
+Do not put another mutable keyword authority on App or select Org behavior by
+file extension. This crosses renderer, outline and CLI preparation and needs
+Sol review before implementation.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,9 +54,13 @@ starts after C46 lands.
 
 - Allowed paths: =print_zoomed_contents= and the zoom and large-file jump
   setup in =src/tui.rs=, =visible_source= and =render_view*= in
-  =src/render.rs=, keyword propagation through [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]]
-  and [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], their tests.
-- Starts after C46 (retire the ANSI row path).
+  =src/render.rs=, canonical parser configuration in =src/document.rs= and its section facts,
+  existing [[file-rev:fa4587c:src/tui/document_view.rs][window construction]] and
+  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection adapters]], their tests.
+- Modern route: shared parser context in
+  [[file-rev:ee4afbed:src/document.rs][document preparation]], renderer and outline
+  consumers, then the existing CLI/window section adapters. Review this broader
+  source scope before assignment; keep ownership and source mappings intact.
 - Gate:
   - The task below is =DONE=, with a regression test for both the zoom and
     the large-file jump paths.
@@ -57,6 +73,12 @@ starts after C46 lands.
 :ADDED:    [2026-09-29 Tue 08:41]
 :END:
 
-Carry the whole file's TODO keywords into the render of a zoomed or
-partially loaded section, so keyword colours, the outline and heading search
-match the full-file view.
+Prepare the whole file's keyword configuration once, then provide it to every
+section parser and both rendering paths. Cover TODO, SEQ_TODO and TYP_TODO,
+fast-access suffixes and the done side of the separator. Compare full and
+section keyword classification, faces, title text and heading-search matching;
+include CLI pretty zoom, initial large-file jumps and a subsequent relayout.
+
+Section construction and warm reflow must not rescan the whole file for its
+configuration. Run the affected-path retained comparison and allocation checks
+for any new per-heading loop; target discovery alone does not establish parity.

@@ -20,9 +20,15 @@
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Heading search (=M-t=) cuts a heading's TODO keyword short: =TODO= shows as
-=TO= and =DONE= as =DO=. The path width does not allow for the two-column
-result marker. Repro: open an Org file with a TODO heading and press =M-t=.
+An agent found truncated TODO/DONE badges while working
+[[file:../C46/index.org][renderer consolidation]]. The original repro was a
+heading search (=M-t=) showing =TO= or =DO= instead of the full keyword.
+
+Current [[file-rev:ee4afbed:src/tui/document_view/paint.rs][heading result painting]]
+subtracts =RESULT_INDENT= before budgeting the path and badge. The original
+missing-marker-width explanation is therefore stale; reproduce at current main
+before assigning a fix. Badge budgeting still uses byte length, which may affect
+custom non-ASCII keywords, but that does not prove the original ASCII defect.
 
 * Scope and gate
 :PROPERTIES:
@@ -32,7 +38,8 @@ result marker. Repro: open an Org file with a TODO heading and press =M-t=.
 
 - Allowed paths: the heading search result rows in =src/tui/search_ui.rs=
   and [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]], remaining parent adapters in =src/tui.rs=, their tests.
-- Starts after C46 (retire the ANSI row path) merges.
+- No remaining renderer-consolidation dependency. Coordinate custom-keyword
+  section coverage with [[file:../C50/index.org][section parser configuration]].
 - Gate: keywords show in full; a regression test at 100 and 54 columns; a
   tmux check with screenshots.
 
@@ -42,4 +49,10 @@ result marker. Repro: open an Org file with a TODO heading and press =M-t=.
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Account for the result marker's width when laying out heading search rows.
+Compare actual drawn rows for TODO, DONE and a long heading path at 100 and
+54 columns, including selected/unselected rows and search highlight spans.
+If the current layout passes, record that the historical defect no longer
+reproduces rather than changing its width formula. If a remaining defect is
+confirmed, fix the shared result budget; use display cells for badge width and
+avoid a second painter. Preserve the existing warm allocation ceiling or
+improve it; do not introduce new per-result temporary allocations.
