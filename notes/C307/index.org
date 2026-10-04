@@ -72,6 +72,14 @@ Define resource/revision origins, BufferId source positions and UTF-8/affinity
 validation. Distinguish saved marks and rebasable markers; visual rows are hints.
 Specify includes, read-only reload rebasing, removed anchors and history fallbacks.
 
+Current row-based positions lose physical-line precision when a paragraph joins
+several source lines. The [[file:../C52/index.org][mark resize reproduction]] selects
+line 40 at wide geometry but lands on represented line 42 after narrow reflow.
+The [[file:../C278/index.org][included-content check]] resolves editor handoff to the
+correct member snapshot, while a search on its joined body row reports physical
+line 10 instead of the matching text's line 8. Preserve the source byte and
+column independently of the displayed row; these cases need round-trip coverage.
+
 * TODO Visible cell maps
 :PROPERTIES:
 :ID: org:01a0fe76-6d4b-738d-9e6d-3003350d9b6a

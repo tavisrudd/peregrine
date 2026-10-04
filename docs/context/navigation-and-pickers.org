@@ -116,6 +116,16 @@ geometry alone does not establish old painted candidate or buffer identity.
   than stamping late output as current. Wake and deadline signals make update
   delivery independent of keyboard input.
 
+  Preparation receives its captured request ticket, including the optional
+  bounded, pure =prepare_immediate= path. Returning =None= uses cancellable
+  worker preparation. The Org query provider retains evaluation/dependency/cache
+  state under that ticket; it receives immutable host bytes, never a viewer.
+  Mapped display sanitation preserves raw resource identity, splitting changed
+  controls into anchored spans while unchanged spans remain exact copies.
+  Initial queries are prepared on load and reload; automatic refresh, forced
+  updates, original-document stdin context and CLI failure diagnostics remain
+  [[file:../../notes/C278/index.org][query integration gates]].
+
   =document::Prepared= carries immutable document data and the runtime into
   =DocumentInterpretation=. =SourceInterpretation= owns its runtime directly.
   Attached windows and geometry rebuilds reuse that owner; independent buffers
@@ -150,6 +160,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   that recorded debt through shared origin and source-search options.
 
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.
+  =file_listing_command= supplies the shared file-picker/query discovery policy:
+  hidden files are included, standard ignore rules remain enabled unless requested
+  otherwise, and known generated directories and compiled extensions are excluded.
   =file_link_target= and =resolve_link_path= in =src/tui.rs= share file-link
   resolution for document and source links. Every current path candidate is
   tried before any historical existence probe. A current file clears the

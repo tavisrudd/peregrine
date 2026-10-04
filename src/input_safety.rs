@@ -120,7 +120,7 @@ fn is_bidi_control(ch: char) -> bool {
 /// Byte length of the unsafe sequence at `index`, or 0 when the byte is safe.
 /// Unsafe: C0 controls other than newline and tab, a carriage return not
 /// followed by a newline, DEL, C1 controls, and bidi controls.
-fn unsafe_control(bytes: &[u8], index: usize) -> usize {
+pub(crate) fn unsafe_control(bytes: &[u8], index: usize) -> usize {
     let byte = bytes[index];
     if byte == 0xC2
         && bytes

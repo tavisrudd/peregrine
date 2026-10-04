@@ -21,12 +21,25 @@ pub(crate) trait Provider: Send + Sync {
     /// Adopt immutable host input once for this buffer authority. This must
     /// return immediately; dependency initialization belongs to owned workers.
     fn initialize(&self, _resource: Arc<ResourceData>) {}
+    /// Optional pure, nonblocking preparation for inputs needing no worker.
+    /// Returning None leaves preparation on the cancellable worker path.
+    fn prepare_immediate<'a>(
+        &self,
+        _source: &'a str,
+        _resource: &Arc<ResourceData>,
+        _path: &Path,
+        _escapes: Escapes,
+        _ticket: Ticket,
+    ) -> Option<Result<Projection<'a>, String>> {
+        None
+    }
     fn prepare<'a>(
         &self,
         source: &'a str,
         resource: &Arc<ResourceData>,
         path: &Path,
         escapes: Escapes,
+        ticket: Ticket,
         permit: &WorkerPermit,
     ) -> Result<Projection<'a>, String>;
     /// Nonblocking delivery only. Blocking work belongs to a cancellable worker.
@@ -55,6 +68,13 @@ pub(crate) struct Ticket {
     request: u64,
 }
 impl Context {
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self(Arc::new(Applicability {
+            activation: AtomicU64::new(0),
+            latest: AtomicU64::new(0),
+        }))
+    }
     pub(crate) fn request(&self) -> Ticket {
         Ticket {
             activation: self.0.activation.load(Ordering::Acquire),
@@ -136,8 +156,17 @@ impl Runtime {
                 .prepare_with(source, Some(&self.0.path), escapes));
         };
         let ticket = self.0.context.request();
+        if let Some(projection) =
+            provider.prepare_immediate(source, resource, &self.0.path, escapes, ticket)
+        {
+            if !self.0.context.current(ticket) {
+                return Err("Mode preparation superseded".into());
+            }
+            return projection;
+        }
         if let Some(permit) = WorkerPermit::current() {
-            let projection = provider.prepare(source, resource, &self.0.path, escapes, &permit)?;
+            let projection =
+                provider.prepare(source, resource, &self.0.path, escapes, ticket, &permit)?;
             if !self.0.context.current(ticket) {
                 return Err("Mode preparation superseded".into());
             }
@@ -151,6 +180,7 @@ impl Runtime {
                 &resource,
                 &runtime.0.path,
                 escapes,
+                ticket,
                 permit,
             )?;
             if !runtime.0.context.current(ticket) {
@@ -388,6 +418,7 @@ pub(crate) mod test_provider {
             resource: &Arc<ResourceData>,
             _: &Path,
             _: Escapes,
+            _: Ticket,
             permit: &WorkerPermit,
         ) -> Result<Projection<'a>, String> {
             permit.check()?;

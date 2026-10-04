@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/dependencies.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -34,6 +34,32 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/query/provider.rs=: Org's per-buffer preparation provider. It receives
+  the exact immutable host resource and the runtime's scheduling ticket. Only
+  current ticket-tagged evaluation can update dependency state; later consumers
+  must recheck the tag because a new request can race the cache assignment.
+  Query removal advances applicability, leaving old cache data ineligible.
+  Factory creation is immediate and initial evaluation runs under WorkerPermit.
+- =src/query/dependencies.rs=: serial scope discovery and dependency stamps.
+  Scans use the shared =paths::file_listing_command= discovery policy and bounded
+  worker child processes. The evaluator in =src/query.rs= owns coherent member
+  reads and validates their file stamp across reads.
+  The loaded host is authoritative and is never reread during evaluation.
+
+Ordinary Org input without query markers can use pure immediate preparation.
+A non-worker caller inspects at most 64 KiB; larger inputs enter worker preparation
+instead of scanning the whole resource on UI. Cold runtime creation still has
+fixed ownership costs. No-marker preparation and idle provider polling allocate
+nothing when measured after initialization. Query evaluation and origin lookup
+have separate worker and warm-path contracts; this is not a cold-allocation claim.
+
+Initial loading is the implemented boundary. Periodic dependency refresh and
+forced mode updates remain [[file:../../notes/C278/index.org][C278]] gates. They
+must use retained host bytes and C296 publication, while C-l alone reloads the
+host. Existing Org scanner internals retain their parser cancellation debt;
+permit checks in the new evaluation loops do not make every scanner operation
+interruptible.
+
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.

@@ -57,6 +57,8 @@ pub(crate) struct MajorMode {
     keyword_faces: Option<&'static dyn KeywordFaces>,
     special: Option<&'static dyn Special>,
     preparation: Option<&'static dyn runtime::Preparation>,
+    query_blocks: Option<&'static dyn crate::query::QueryBlocks>,
+    query_entries: Option<&'static dyn crate::query::QueryEntries>,
 }
 
 /// A mode's icon in the modeline and the file pickers.
@@ -85,11 +87,20 @@ impl MajorMode {
         keyword_faces: None,
         special: None,
         preparation: None,
+        query_blocks: None,
+        query_entries: None,
     };
 
     /// The inherited factory is stateless; each interpretation owns its instance.
     pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
         runtime::Runtime::new(self, path, self.lineage().find_map(|mode| mode.preparation))
+    }
+
+    pub(crate) fn query_blocks(&'static self) -> Option<&'static dyn crate::query::QueryBlocks> {
+        self.lineage().find_map(|mode| mode.query_blocks)
+    }
+    pub(crate) fn query_entries(&'static self) -> Option<&'static dyn crate::query::QueryEntries> {
+        self.lineage().find_map(|mode| mode.query_entries)
     }
 
     /// This mode, then its parent, up to `fundamental-mode`.
@@ -733,6 +744,9 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     keys: OUTLINE_KEYS,
     document: Some(&crate::document::OrgDocument),
     elements: Some(&OrgElements),
+    preparation: Some(&crate::query::Preparation),
+    query_blocks: Some(&crate::query::OrgQueries),
+    query_entries: Some(&crate::query::OrgQueries),
     ..MajorMode::BASE
 };
 

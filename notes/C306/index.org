@@ -171,6 +171,13 @@ last active attachment invalidates scheduled work without discarding retained
 feature state; reactivation cannot make old results current. Source origins refer
 to the actual immutable snapshots rather than identifying them by path alone.
 
+Initial [[file:../C278/index.org][native query preparation]] keeps evaluation,
+dependencies and cache inside the buffer's mode provider. Preparation receives
+the exact request ticket; an optional bounded, nonblocking immediate path uses
+the same applicability check. Display sanitation preserves immutable raw host
+and member snapshots: unchanged spans retain exact copied origins, while
+replacement controls anchor to their original source positions.
+
 * DONE Buffer and window state separation
 :PROPERTIES:
 :ID: org:01a0fe76-6d47-731c-b24e-f68ca537b94b

@@ -65,13 +65,17 @@
 :ADDED: [2026-10-01 Thu 21:39]
 :END:
 
-The branch is *NOT READY FOR MERGE*. Integration review found a reproduced
-refresh regression, unacceptable feature coupling and semantic conflicts
-with main. Passing the earlier branch checks does not establish merge safety.
-The generic preparation and publication foundation in
-[[file:../C296/index.org][C296]] is complete. Adapt the retained query code onto current main;
-integration corrections and validation remain open. Completed task headings record the earlier branch closeout; they do
-not certify integration readiness.
+Initial file-backed table, list and include preparation is admitted through
+Org's mode provider and the shared load/print contract. C-l reloads the host and
+its query results. Automatic member refresh, a generic forced-update command,
+stdin producer context and CLI error diagnostics remain open; this card is not
+complete. The initial batch passes independent review, workspace checks,
+retained comparison and desktop/phone terminal acceptance.
+
+The old retained branch still contains the refresh regression and private viewer
+ownership rejected by the [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][integration review]]. Its completed task headings below
+record that branch's results, not current integration readiness. The current
+adaptation starts from [[file:../C296/index.org][the admitted publication foundation]].
 
 The retained implementation is =c278-retained-query-spike= at =f0f37faf=, based on
 =a19ac01=. The older =9ca0b8d= tip remains on
@@ -223,7 +227,8 @@ sorting/grouping and explicit truncation. Generate in memory and retain
 original document/block locations. Preserve ordinary content around blocks.
 
 Planning estimate: Org loads without native query markers add one vectorized marker search and
-no query worker. A query snapshot reads each matching source file once across its scopes;
+no query worker for inputs at most 64 KiB. Larger inputs use cancellable worker
+preparation even when no query is found. A query snapshot reads each matching source file once across its scopes;
 filesystem opens dominate a 1,000-file scan. All scans, indexing, sorting and serialization run
 in preparation workers, with no new scan per redraw, resize, fold or motion. Shared origin
 lookup has a zero-allocation regression.
@@ -327,6 +332,68 @@ a follow-up; ordinary loads without the marker keep their existing path.
 :ID: org:01a0fd95-d519-767d-874c-81fab08d8935
 :ADDED: [2026-10-02 Fri 10:07]
 :END:
+Initial adaptation outcome: file-backed table, list and bounded include
+preparation now uses Org's mode provider and the common load/print envelope.
+Source files remain read-only. Independent review and combined source checks
+pass, including actual CLI output coverage. Real-terminal checks at 100 and 54
+columns verify table/list/include display, search cancellation, folds and resize.
+Included relative links and local anchors open the correct member snapshot;
+editor handoff identifies its physical lines for independently addressable rows.
+C-l updates host and member content while preserving the selected heading and
+open tree. Joined-paragraph point precision remains a
+[[file:../C307/index.org][source-position limitation]], not a complete cursor guarantee.
+
+Query records use generic immutable snapshots. Raw controls remain in host and
+member resources; safe display replacements carry explicit anchors to their
+original control start. Unchanged Unicode and link bytes remain exact copies.
+An active query requires an identity host projection; transformed input is
+rejected before raw ranges are sliced. Literal stdin examples remain ordinary
+input. Block diagnostics still produce successful CLI exit status; generic
+structured diagnostic propagation and CLI exit policy remain an open gate.
+
+Rewritten heading prefixes have
+explicit anchors and unchanged suffixes carry exact copied bytes. Included relative
+links retain member identity after disk changes, and repeated includes reject
+ambiguous reverse lookup. The active host mode is preserved even when its filename
+has no Org extension; other members use the normal mode loader.
+
+The provider receives the original scheduling ticket and retains ticket-tagged
+dependency state. A late old evaluation cannot replace a newer cache, and query
+removal makes obsolete state ineligible. Serial ordering is cancellable between
+comparisons, including long text comparisons. Ordinary small no-marker preparation
+and warm origin lookup/idle checks allocate nothing after initialization. Larger
+non-worker inputs are deliberately offloaded, so they may add a worker even when
+no query is found. Cold initialization is outside the allocation claim; no speed
+improvement is claimed before the combined comparison.
+
+The retained comparison began at 05:40 PDT on October 4, 34 minutes after the
+previous comparison. Both arms used Rust 1.93.1, release builds, six interleaved
+rounds and path layouts, CPU 18, address randomization disabled and fully enabled
+counters. The pre-query control has the committed C296 geometry behavior; the
+candidate contains this initial query preparation batch and the intervening
+small shared-command fixes. All fixed-corpus print and source-scroll outputs
+match at 100 and 54 columns. No sampled candidate scroll frame exceeds 8 ms.
+The ordinary Org performance fixture costs about 1.7% more instructions; the
+review report costs about 0.4% more. These cold preparation costs are accepted
+for the provider and bounded detection boundary; this comparison does not
+isolate them from intervening changes or establish a speed improvement.
+Picker runs complete at both widths; latency intervals overlap their null,
+so they establish neither an improvement nor a repaired historical regression.
+
+A representative 100-member input totals about 35 KiB. Four blocks select the
+50 exact membership matches, render tables, lists and groups, and include three
+members. Three separate process loads round to 0.01 seconds at the observer's
+resolution, using about 5.7–6.2 MiB peak resident memory. Output is repeatable and
+sources remain unchanged. This is a bounded-load observation, not a cold-cache,
+refresh or relative-speed claim.
+
+Remaining implementation gates are provider-owned dependency refresh and generic
+forced-update dispatch, followed by the agreed stdin producer contract. Automatic
+updates must retain the loaded host; C-l owns disk host replacement. Future cache
+consumers must recheck ticket applicability, and publication must use C296's
+shared transfer. Rayon and the retained private viewer refresh controller remain
+excluded. Existing scanner internals retain their separate cancellation debt.
+
 :LOGBOOK:
 - State "STARTED"       from "" [2026-10-02 Fri 10:30] \\
   Agent: gpt-6.1-sol-medium
@@ -465,5 +532,6 @@ The two-second interval, fixed query/include limits and single-document sidecar
 are retained implementation choices, not additional user requirements. Review
 whether they meet the requested live group listings and packet use before treating
 them as settled contracts. Parallel indexing remains a separate decision because
-it trades latency for CPU work and another executor. No integration candidate
-against current main has been built or validated.
+it trades latency for CPU work and another executor. The initial integration batch passes its combined source, terminal and retained
+comparison checks. Subsequent refresh and producer-context batches still need
+their own validation.

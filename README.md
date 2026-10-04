@@ -280,6 +280,70 @@ Listing limits default to 200 in the rich view and 20 in plain output. The
 [card workflow](../agentic-workflow/ORG-CARDS.org) documents provenance, clocks
 and the other commands.
 
+### Native Org queries
+
+An `ov-query` dynamic block displays matching local Org entries as a table,
+list or bounded include. File loading, previews and print output use the same
+prepared result. Stored block output is replaced in memory; source files remain
+unchanged. Other dynamic-block names keep their stored output.
+
+```org
+#+BEGIN: ov-query :scope project :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE" :sort "CARD_PRIORITY,@title" :limit 50
+#+END:
+```
+
+| Option      | Values and default                                          |
+|-------------|-------------------------------------------------------------|
+| `:scope`    | `file` (default), `project`, or a quoted relative directory |
+| `:entries`  | `headings` (default) or `files`                             |
+| `:metadata` | `meta` (default) or `none` for file properties alone        |
+| `:query`    | Required data expression                                    |
+| `:format`   | `table` (default), `list` or `include`                      |
+| `:columns`  | Comma-separated fields; default `@title`                    |
+| `:sort`     | Comma-separated fields; default `@path,@line:number`        |
+| `:group`    | Optional field whose values label groups                    |
+| `:limit`    | Result limit from 1 to 1,000; default 100                   |
+
+Expressions are `(= FIELD "value")`, `(!= FIELD "value")`,
+`(contains FIELD "token")`, `(exists FIELD)`, `(not EXPR)`,
+`(and EXPR EXPR...)` or `(or EXPR EXPR...)`. Values may be `$PROPERTY`,
+read from the loaded containing document. Property names ignore ASCII case;
+values compare exactly. `contains` compares complete whitespace-separated tokens:
+`C14` matches `C9 C14`, but never `C140` or `C14,C9`. Missing properties make
+comparisons false; `exists` also recognizes an empty property. Expressions
+execute no Lisp, shell commands or custom functions.
+
+Fields include properties and `@title`, `@path`, `@line`, `@todo` and `@tags`.
+Heading properties come from that heading's own drawer. File records merge file
+properties with one top-level `meta` or `COMMENT meta` drawer, unless
+`:metadata none` is given. Duplicate properties and multiple metadata headings
+are errors. Hidden metadata can be queried; result titles link to visible source
+content. Literal examples and stored dynamic-block output supply no records.
+
+Prefix a sort field with `-` for descending order and append `:number` for signed
+integer ordering; `:text` is the default and preserves A/B/C priorities. Missing
+values sort last. A present non-number in a numeric sort is an error. Groups sort
+by text before the requested sort, and limits apply after sorting. Limited results
+show a truncation notice. Empty results show `No matches`; block errors display a
+`Query error` diagnostic in the result, rather than masquerading as an empty set.
+These block diagnostics currently do not make `--print` exit unsuccessfully.
+
+Directory scopes require `rg` and use the file picker's ignore rules. Evaluation
+is bounded by 10,000 files, 64 MiB of input, 4 MiB per queried file, 100,000
+records, 64 blocks per host, 16 KiB per header, 32 columns and 1 MiB of generated
+output. Includes additionally limit each block to 20 entries, 2,000 source lines
+and 256 KiB. They retain original relative-link bases and immutable source
+snapshots. Reindented heading prefixes point to their original heading; unchanged
+text maps to exact source bytes. Host cycles are errors and nested included
+queries display a suppression diagnostic.
+
+Resizing, folding and scrolling reuse prepared content. `C-l` reloads the host
+file and reevaluates its queries. Automatic dependency refresh and a separate
+forced-update command are not implemented yet. Native queries in stdin require
+an original-document context that is not supported yet; they return an explicit
+preparation error. Ordinary stdin text, including literal query examples, remains
+supported.
+
 ### Displaying file contents
 
 Terminal control characters and invalid UTF-8 bytes in file contents, file

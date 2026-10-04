@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs
+#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs src/query.rs src/query/*
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -22,6 +22,19 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/query.rs=: serial property indexing, evaluation and table/list projection.
+  The active mode supplies host block/entry syntax; only member loading selects
+  a mode by filename. Query records retain generic immutable source snapshots.
+- =src/query/parse.rs=: bounded data grammar and stable serial ordering.
+  Ordering polls worker cancellation between comparisons; long text comparisons
+  check in chunks. No parallel executor is introduced.
+- =src/query/include.rs=: bounded includes with validated generic origin runs.
+  Changed heading prefixes are anchored, while unchanged suffixes are copied
+  byte for byte. Repeated occurrences retain distinct prepared ranges; ambiguous
+  reverse mapping remains unresolved.
+- =src/org_node.rs=: the typed document writer also serializes standalone blocks
+  through =write_blocks=; query output does not maintain another serializer.
+
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
   one retained candidate; preparation replacement discards it.

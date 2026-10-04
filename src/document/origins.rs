@@ -140,6 +140,86 @@ impl Origins {
         }
         Ok(())
     }
+    /// Sanitize mapped display bytes without changing the immutable source.
+    /// Replaced controls name their original start; unchanged copied spans
+    /// retain exact provenance. Unmapped gaps remain unmapped.
+    pub(crate) fn sanitize(
+        &self,
+        text: String,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<(String, Self), String> {
+        self.validate(&text)?;
+        let mut changes = Vec::new();
+        let mut bytes = text.into_bytes();
+        let mut index = 0;
+        let mut checkpoint = 0;
+        while index < bytes.len() {
+            if index >= checkpoint {
+                permit.check()?;
+                checkpoint = index.saturating_add(65536);
+            }
+            let count = crate::input_safety::unsafe_control(&bytes, index);
+            if count == 0 {
+                index += 1;
+            } else {
+                changes.push(index..index + count);
+                crate::input_safety::sanitize_bytes(&mut bytes[index..index + count]);
+                index += count;
+            }
+        }
+        let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
+        if changes.is_empty() {
+            return Ok((text, self.clone()));
+        }
+        let mut runs = Vec::new();
+        let mut change_index = 0;
+        for run in self.0.iter() {
+            permit.check()?;
+            while change_index < changes.len() && changes[change_index].end <= run.prepared.start {
+                permit.check()?;
+                change_index += 1;
+            }
+            let Mapping::Copied { start } = run.mapping else {
+                runs.push(run.clone());
+                continue;
+            };
+            let mut cursor = run.prepared.start;
+            for change in changes[change_index..]
+                .iter()
+                .take_while(|change| change.start < run.prepared.end)
+            {
+                permit.check()?;
+                if cursor < change.start {
+                    runs.push(Run {
+                        prepared: cursor..change.start,
+                        source: run.source.clone(),
+                        mapping: Mapping::Copied {
+                            start: start + cursor - run.prepared.start,
+                        },
+                    });
+                }
+                runs.push(Run {
+                    prepared: change.clone(),
+                    source: run.source.clone(),
+                    mapping: Mapping::Anchor {
+                        offset: start + change.start - run.prepared.start,
+                    },
+                });
+                cursor = change.end;
+            }
+            if cursor < run.prepared.end {
+                runs.push(Run {
+                    prepared: cursor..run.prepared.end,
+                    source: run.source.clone(),
+                    mapping: Mapping::Copied {
+                        start: start + cursor - run.prepared.start,
+                    },
+                });
+            }
+        }
+        let origins = Self::new(&text, runs)?;
+        Ok((text, origins))
+    }
     pub(crate) fn resolve(&self, offset: usize) -> Option<Origin> {
         let index = self
             .0

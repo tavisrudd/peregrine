@@ -328,6 +328,14 @@ impl OutlineDocument {
             &resource,
             escapes,
         )?;
+        // Provider transformation is distinct from the viewer's common safety
+        // projection. An identity provider may still contain raw controls.
+        if origins.is_none()
+            && runtime.has_provider()
+            && text.as_ref() != resource.text().unwrap_or("")
+        {
+            return Err("Transformed mode content requires explicit source origins".into());
+        }
         let sanitized = crate::input_safety::sanitize_text(Cow::Borrowed(text.as_ref()));
         if origins.is_some() && sanitized != text {
             return Err("Source mappings require sanitized prepared text".into());
@@ -340,9 +348,6 @@ impl OutlineDocument {
         let text = crate::resource::SharedText::prepared(sanitized, resource.clone());
         let origins = match origins {
             Some(origins) => origins,
-            None if runtime.has_provider() && &*text != resource.text().unwrap_or("") => {
-                return Err("Transformed mode content requires explicit source origins".into());
-            }
             None => origins::Origins::identity(&text, path, resource.clone()),
         };
         origins.validate(&text)?;

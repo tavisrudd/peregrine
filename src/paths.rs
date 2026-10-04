@@ -12,6 +12,41 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
+pub(crate) const JUNK_DIRECTORIES: &[&str] = &[
+    ".git",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".venv",
+    "venv",
+    ".tox",
+    "node_modules",
+    "target",
+    ".next",
+];
+pub(crate) const JUNK_EXTENSIONS: &[&str] = &[
+    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
+];
+
+/// Shared discovery policy for file pickers and read-only property queries.
+pub(crate) fn file_listing_command(root: &Path, no_ignore: bool) -> Command {
+    let mut command = Command::new("rg");
+    command
+        .args(["--no-config", "--files", "--null", "--hidden"])
+        .current_dir(root);
+    if no_ignore {
+        command.args(["--no-ignore", "-L"]);
+    }
+    for directory in JUNK_DIRECTORIES {
+        command.arg("-g").arg(format!("!**/{directory}/**"));
+    }
+    for extension in JUNK_EXTENSIONS {
+        command.arg("-g").arg(format!("!**/*.{extension}"));
+    }
+    command
+}
+
 pub(crate) fn display_path(path: &Path) -> String {
     if let Some(name) = stdin_name(path) {
         return name;

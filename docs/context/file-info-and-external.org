@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/main.rs src/cli.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/*
+#+routes: src/main.rs src/cli.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -10,6 +10,18 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :ID:       org:01a0f3ca-770f-7318-9123-20024b74b426
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =tests/query_output.rs=: actual file-backed query print integration verifies
+  evaluated output and unchanged host/member files. CLI and viewer loading both
+  consume the inherited mode preparation envelope, rather than invoking a
+  separate print evaluator.
+
+Native Org queries currently evaluate at file load and explicit C-l host reload.
+Tables, lists and bounded includes share serial preparation and generic source
+origins. Block errors remain visible diagnostics in output; an empty result is
+successful content. Automatic refresh, a distinct forced-update command and
+original-document context for query-bearing stdin remain unimplemented. Ordinary
+stdin input continues through the existing path.
+
 
 - =src/main.rs=: module list and =main=, which calls =cli::run=.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
@@ -80,3 +92,9 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :END:
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 7 (startup budget) in =performance.org=.
+
+Native query block diagnostics are visible generated results but currently retain
+successful CLI exit status. Structured generic preparation diagnostics and CLI
+exit policy remain an adaptation gate; the CLI has no query-specific error path.
+Literal query examples in stdin are ordinary text. Only active native blocks
+require the unsupported original-document producer context.

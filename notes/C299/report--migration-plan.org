@@ -157,11 +157,15 @@ interpretations on kill/eviction.
 Providers cannot receive or reconstruct App; copying captured App fields into
 another restoration list is insufficient.
 
-[[file:../C278/index.org][C278]] then adapts its query branch: contain evaluation/dependencies/cache/policy
-inside org-mode runtime, restore tree-preview return origins and main UX, reconcile
-card collisions through allocation, preserve original-document producer identity
-and separate Rayon/executor optimization. Rebase/integration requires its existing
-combined-current-main checks, terminal/frame and retained performance gates.
+[[file:../C278/index.org][C278]] initial preparation contains evaluation, dependencies
+and cache inside the Org mode provider, using exact request tickets and immutable
+host/member snapshots. Shared mapped-display sanitation preserves raw bytes and
+source origins. File discovery uses the same policy as the file picker.
+Automatic refresh, named forced updates, original-document stdin context and
+nonzero CLI evaluation diagnostics remain open gates; initial error rows are
+displayed but do not make plain output exit unsuccessfully. Rayon/executor
+optimization remains separate. Integration requires combined-current-main
+checks, terminal/frame and retained performance gates.
 This review authorizes planning and cards, not a merge of unadapted branch code.
 
 [[file:../C252/index.org][C252]] consumes the same generic content and command boundary for its already

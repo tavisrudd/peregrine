@@ -256,6 +256,18 @@ pub(crate) fn write_document(
     Projection::generated(writer.out, writer.literals)
 }
 
+/// Serialize standalone typed blocks through the same writer as documents.
+pub(crate) fn write_blocks(blocks: &[OrgBlock], capacity: usize) -> Projection<'static> {
+    let mut writer = Writer {
+        out: String::with_capacity(capacity),
+        literals: Vec::new(),
+    };
+    for block in blocks {
+        write_block(&mut writer, block);
+    }
+    Projection::generated(writer.out, writer.literals)
+}
+
 /// Ends the text so far with a blank line, unless it is empty or already
 /// ends with one.
 fn blank_line(out: &mut String) {

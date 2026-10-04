@@ -20,29 +20,13 @@ use std::{
     collections::HashSet,
     io,
     path::{Path, PathBuf},
-    process::Command,
     sync::Arc,
 };
 use unicode_width::UnicodeWidthChar;
 
 /// The whole project scan, both `rg` runs together, stops at this deadline.
 const SCAN_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
-const JUNK_DIRECTORIES: &[&str] = &[
-    ".git",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".venv",
-    "venv",
-    ".tox",
-    "node_modules",
-    "target",
-    ".next",
-];
-const JUNK_EXTENSIONS: &[&str] = &[
-    "pyc", "pyo", "elc", "class", "o", "a", "so", "dylib", "dll", "beam",
-];
+use crate::paths::{JUNK_DIRECTORIES, JUNK_EXTENSIONS};
 
 /// Whether `path` names a generated or cache file. Callers pass the path
 /// relative to the picker root, so a root inside a directory named like a
@@ -814,19 +798,7 @@ fn rg_files(
     paths: &[PathBuf],
     no_ignore: bool,
 ) -> Result<(Vec<PathBuf>, bool), String> {
-    let mut command = Command::new("rg");
-    command
-        .args(["--no-config", "--files", "--null", "--hidden"])
-        .current_dir(root);
-    if no_ignore {
-        command.args(["--no-ignore", "-L"]);
-    }
-    for directory in JUNK_DIRECTORIES {
-        command.arg("-g").arg(format!("!**/{directory}/**"));
-    }
-    for extension in JUNK_EXTENSIONS {
-        command.arg("-g").arg(format!("!**/*.{extension}"));
-    }
+    let mut command = crate::paths::file_listing_command(root, no_ignore);
     if !paths.is_empty() {
         command.arg("--").args(paths);
     }
