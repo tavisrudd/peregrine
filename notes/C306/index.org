@@ -157,8 +157,8 @@ C299 evidence. Introduce generational handles/store without losing current path
 lookup/history semantics; stale close/reopen handles never alias new buffers.
 
 The ownership work is assigned to branch =c306-owners=. Its committed release
-baseline is =0f49a1162688=, built with Rust 1.93.1. One final comparison will
-cover the coherent ownership changes; intermediate comparisons are unnecessary.
+baseline is =0f49a1162688=, built with Rust 1.93.1. Compare major or performance-risky ownership changes and at least hourly
+during continuous refactoring, following the shared measurement rules.
 
 | Current field/group                   | Foundation owner and transfer                                      | Later target                                         |
 |---------------------------------------+--------------------------------------------------------------------+------------------------------------------------------|

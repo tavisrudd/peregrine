@@ -10,25 +10,24 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Planning window: October 2–4, 2026
+Remaining window: October 3 evening through October 4, 2026, America/Los_Angeles.
 
-The [[file:../C299/index.org][architecture review]] supplies the global current-state map, desired-state
-diagrams, ubiquitous-language glossary and migration contracts. Its
-[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] remains the architectural authority. Begin with safe module
-refactoring. Preserve ownership and the domain model during those moves; change
-owners only in their later cards. Screen adaptation belongs to one frame policy.
+Start with [[file:../C306/index.org][buffer and window ownership]]. Reconcile its documentation-cleanup
+pause before resuming; finish its remaining ownership and integration gates.
+Then take [[file:../C296/index.org][mode runtime and generic publication]]. The
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
 ** Streams and coordination
 :PROPERTIES:
 :ID: org:01a0fea0-3d99-7c02-9ebe-6a0ecee85002
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
-| Stream | Initial route | Later route | Coordination boundary |
-|--------+---------------+-------------+-----------------------|
-| Core architecture | [[file:../C302/index.org][C302]] → [[file:../C303/index.org][C303]] → [[file:../C304/index.org][C304]] | [[file:../C305/index.org][C305]] and [[file:../C306/index.org][C306]], then [[file:../C296/index.org][C296]] | One writer for shared App/event-loop/domain contracts; integrate each verified step before dependent edits. |
-| Evidence and bounded fixes | [[file:../C294/index.org][C294]] measurement policy, then selected [[file:../C245/index.org][C245]] escaped-pipe fix | First eligible renderer or navigation task with disjoint paths | Check path overlap against the core slice before dispatch; C245 completes the actual [[file:../C173/index.org][C173]] case before its closeout. |
-| Independent review | Challenge each core slice and its retained evidence | Ownership/lifecycle checks and combined-tree review | Review actual diffs and acceptance evidence; report findings to the owning card before admission. |
-| Coordinator | Baseline, ownership assignments, documentation/context cleanup | Dispatch, integration, dependency refresh and queue grooming | Own integration checkout, common contracts and sequence; preserve independently owned edits. |
+
+| Stream | Remaining route | Outcome |
+|--------+-----------------+---------|
+| Core architecture | [[file:../C306/index.org][C306]] → [[file:../C296/index.org][C296]] | Complete shared ownership, then one mode-owned preparation and publication path. |
+| Bounded fixes | First eligible navigation or renderer card below | Deliver an independent fix without competing for the core's files or interfaces. |
+| Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
 ** Dependency waves
 :PROPERTIES:
@@ -37,31 +36,29 @@ owners only in their later cards. Screen adaptation belongs to one frame policy.
 :END:
 
 #+begin_example
-C294 measurement-policy repair -> trustworthy decorated-render comparisons
+C306 remaining ownership and integration
+  -> C296 mode runtime and generic publication
+       -> C278 query adaptation and integration
+       -> C252 frontend adaptation and integration
+       -> C307 source positions and cell mappings
 
-C302 chrome -> C303 document-view methods -> C304 input/preparation
-                                               |-> C305 responsive policy
-                                               |-> C306 buffer/window owners
-                                                     -> C296 mode publication
-                                                          |-> C278 query adaptation
-                                                          |-> C252 frontend adaptation
-                                                          |-> C307 source positions
-
-C245 bounded escaped-pipe fix runs beside disjoint core work
+Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
 
-C307, query integration and frontend integration require both C306 and C296.
-Each retains its own acceptance gate. C278 remains an unmerged branch with
-recorded refresh/coupling defects and separate optimization scope; C252 retains
-its approved V1 protocol and unproved current-main integration. Neither bypasses
-the shared foundation. Existing bounded fixes need not wait for the migration.
+The dependent cards retain their own gates:
 
-| Window | Main objective | Exit evidence |
-|--------+----------------+---------------|
-| October 2, initial wave | Repair C294; synchronize current docs/card assumptions; retain controls; deliver C302 and as much verified C303 as gates permit; complete C245 beside disjoint work. | Actual decorated-render receipts, accepted move-only diffs, current context maps, independent review findings resolved and tested integration commits. |
-| October 3, middle wave | Finish C303/C304; start C305 or C306 when predecessors pass; use the second stream for independent eligible fixes or bounded preparation of the other contract. | Preserved control flow/input ordering, whole-frame evidence and reviewed responsive/ownership ledgers; no duplicate state or policy owner. |
-| October 4, final wave | Finish the most advanced coherent ownership/policy increment; attempt C296 only after C306; adapt query/frontend or positions only when their foundations actually land. | Integrated validated increments and explicit residual gates; no completion claims based on elapsed time or spent tokens. |
-| Final four hours of the work window | Stabilization, combined-tree regression/performance review, full documentation/context and card reconciliation. | Clean owned integration state, receipts, accurate task/card states, preserved unfinished work and a ready next route. |
+[[file:../C278/index.org][Query integration]] adapts its existing branch and fixes the recorded merge blockers.
+
+[[file:../C252/index.org][Frontend integration]] adapts its reviewed implementation to current owners.
+
+[[file:../C307/index.org][Source positions]] requires complete ownership and publication contracts.
+
+| Window | Objective | Finish condition |
+|--------+-----------+------------------|
+| Next core batch | Reconcile the C306 pause, review its retained branch against current main, and finish remaining ownership work. | Ownership and lifecycle gates pass; accepted changes are integrated. |
+| Following core batch | Complete C296 after C306 closes. | Modes own preparation; one generic publication path preserves buffer and window state. |
+| Remaining capacity | Take the first eligible dependent card or a disjoint bounded fix. | Its own scope and acceptance gate are met. |
+| Final four hours on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
 
 * Forward priority order
 :PROPERTIES:
@@ -71,7 +68,7 @@ the shared foundation. Existing bounded fixes need not wait for the migration.
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-** 1. Responsive policy and domain ownership
+** 1. Domain ownership and mode publication
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
@@ -172,7 +169,7 @@ Deliver the remaining features through shared mode and window interfaces, with
 their existing acceptance gates.
 
 - [[file:../C330/index.org][C330]] — Coherent initial file generations; fixes the loading race exposed by C328 monitoring.
-- [[file:../C329/index.org][C329]] — Previous versions and change-view spike; follows C328.
+- [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C18/index.org][C18]] — Inline link-target display toggle.
 - [[file:../C319/index.org][C319]] — Org link-preview companion right or below; bottom yields to minibuffer/menus.
 - [[file:../C19/index.org][C19]] — Source outline parents in header.

@@ -17,10 +17,9 @@ behavior; immutable worker snapshots and UI-owned effect application; complete
 frames and bounded background work. No live splits, frames, cursor or extension
 host are required by the first migration.
 
-The first implementation phase only extracts existing code into smaller modules.
-Current owners, fields, interfaces and execution order remain intact. The later
-owner migration realizes the model below in separate cards. Documentation and
-card contracts remain synchronized throughout both phases.
+The remaining [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][ownership migration]] realizes the model below through separate cards.
+Use the current module boundaries as its foundation and keep documentation and
+card contracts synchronized as ownership changes.
 
 * Domain objects and containment
 :PROPERTIES:

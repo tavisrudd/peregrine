@@ -140,5 +140,5 @@ Fresh sessions read the lane, this plan, the selected card and its
 routed context. Use the first eligible card in the forward order for
 the core stream; inspect the assigned evidence stream before selecting
 a bounded fix. Inspect live card status and branch routing before
-dispatch. Preserve the requested C245 fix and the existing C278 branch
-work without inferring completion from this plan.
+dispatch. Preserve retained implementation branches and verify their current integration
+gates before assigning dependent work.
