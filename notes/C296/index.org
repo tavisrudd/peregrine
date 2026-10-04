@@ -281,6 +281,9 @@ Prepared-map lookups and Unicode column clamping allocate nothing when warm.
 Terminal checks at desktop and phone widths preserve the focused source line
 after inserting a preamble and reloading, retain the open tree, and preserve
 point across resize. Source frames retain syntax and current-line styling.
+The staged Org replay also preserves complete-frame parity between burst and
+sequential resize/fold commands at both widths on a buffer larger than 64 KiB.
+This does not close the separate intermittent point/title findings.
 
 The October 4 comparison completed at 02:13 PDT, within an hour of the
 preceding 01:20 comparison. Decorated output and source scrolling preserve

@@ -34,7 +34,7 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/position.rs=: reusable content-position maps prepared under a
+- [[file-rev:96437754:src/position.rs][src/position.rs]]: reusable content-position maps prepared under a
   =WorkerPermit=. Line scanning, hashing, comparison and label copying check
   cancellation in bounded chunks; fold traversal stops at the first error.
   Reload builds these maps once per replacement and shares them across peers.

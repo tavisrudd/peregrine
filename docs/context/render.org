@@ -22,7 +22,7 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/position.rs=: immutable line and outline maps for content replacement.
+- [[file-rev:96437754:src/position.rs][src/position.rs]]: immutable line and outline maps for content replacement.
   The reload worker builds each old/new map once and reuses it across attached
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.

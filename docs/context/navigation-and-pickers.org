@@ -24,7 +24,7 @@ geometry alone does not establish old painted candidate or buffer identity.
 :ID:       org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/tui/state_transfer.rs=: immutable buffer snapshots and typed window
+- [[file-rev:96437754:src/tui/state_transfer.rs][src/tui/state_transfer.rs]]: immutable buffer snapshots and typed window
   layout transfer. Reload adapters reuse one buffer capture and one set of
   prepared maps for all peers. Shared folds and marks restore once; point,
   viewport, zoom and companion state restore independently for each window.
