@@ -58,6 +58,8 @@ Allowed paths:
   [[file-rev:150ebb0c:src/tui.rs][query formatting]].
 - [[file-rev:150ebb0c:src/tui/window/responsive/presentation.rs][frame fitting policy]]
   and its [[file-rev:150ebb0c:src/tui/window/responsive.rs][exports]].
+- [[file-rev:b2fe80fd:src/tui/canvas.rs][shared row-canvas mapping]], only to expose its existing mapped byte/column
+  lookup through the shared trait if query cursor painting needs it.
 - Existing editable-query callers in
   [[file-rev:150ebb0c:src/tui/document_view/paint.rs][document paint]] and
   [[file-rev:150ebb0c:src/tui/source_view.rs][source view]].
