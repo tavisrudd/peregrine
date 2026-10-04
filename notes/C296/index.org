@@ -231,6 +231,13 @@ error reports once. Ordinary modes skip the ready-payload mutex, and repeated
 ready polling has zero-allocation coverage. Shared content/geometry transfer
 and search-return restoration remain open.
 
+Geometry acceptance also found an existing highlight-state gap: resize, unfold
+and movement sent as a burst can lose the active current-line background while
+the text and source-line echo match settled commands. The retained control
+reproduces it with the ordinary unfold command. A later movement exposes the
+same point in both runs. Inspect current-line activation in stage adoption;
+the shared transfer must preserve it without activating an untouched window.
+
 The October 4 retained comparison began at 00:13 PDT, within an hour of the
 previous comparison. Output and source scrolling agree with the original
 =c2b1ad9c= control; picker runs and idle delivery at both widths pass.
