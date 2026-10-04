@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C333
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Agent-found during C114 terminal acceptance: at 54 columns a long file-picker prompt clips the end of a Unicode query and its cursor.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a105f8-185e-75a5-b827-f72c44bad90d
 :ADDED: [2026-10-04 Sun 01:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 02:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C333 — Keep minibuffer query cursor visible at narrow widths
 #+date: 2026-10-04
