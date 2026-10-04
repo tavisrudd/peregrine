@@ -85,29 +85,26 @@ not passing checks. No speedup follows from a module move alone.
 :ID: org:01a108a0-d4c9-7374-a34f-d2dc7e26fa54
 :ADDED: [2026-10-04 Sun 13:35]
 :END:
-1. Establish validated prepared-text positions and producer-emitted row runs.
-   Compose them with immutable physical origins for exact joined-paragraph
-   search and editor landing. Preserve the current line interface until these
-   mappings pass; unsupported mappings remain explicit gaps.
-2. Complete maps for tables, hidden markup, inserted frames, substitutions,
-   tabs and Unicode clusters. Bind hit maps to the actually presented snapshot
-   and migrate saved marks, preview, search and link consumers to exact bytes.
-3. Move persistent point and preferred display column into the window owner.
-   Add generic character movement and the real cursor through named commands,
-   using the proven maps and shared geometry/content transfer.
+Completed slices have explicit DONE tasks below. The remaining finish route is:
 
-The next implementation slice extends the existing correspondence runs with
-explicit transformed, inserted and hidden-boundary semantics. Start with the
-shared inline and wrapping writers, covering link descriptions, emphasis markers
-and heading prefixes in both renderer paths. Canvas consumes this representation;
-there is no second parser or mapping owner. Table wrapping needs a source-order
-index because emitted cell rows reorder source spans.
+1. Extend the existing producer runs with explicit replacement and hidden-boundary
+   semantics. Preserve exact copied bytes through the existing multiline-link
+   converter and shared wrapping. Inferred labels and converted inline symbols
+   expose validated boundaries rather than invented interior source bytes.
+2. Complete tabs, tables and block substitutions through the same representation.
+   Reordered table cells require a source-order lookup index; rendered ordering
+   must not be mistaken for source ordering.
+3. Bound retained correspondence and add cooperative cancellation to construction
+   and indexing. Reuse the accepted frame arena; a visible arena alone does not
+   bound whole-projection storage.
+4. Transfer saved positions and persistent window point through the proven map,
+   then add the generic named character commands and cursor. Define removed and
+   ambiguous anchor fallbacks before accepting replacement/rebasing behavior.
 
-A separate storage slice replaces duplicate whole-projection correspondence with
-retention for requested visible rows and exact anchors, and threads cancellation
-through worker composition and indexing. A visible arena alone does not meet
-that gate. Source wrapping, control replacements, tables and block substitutions
-remain open until their producers supply the same semantics.
+Each batch closes its corresponding task only after review and acceptance.
+Keep one correspondence representation, parser path and presentation owner.
+Ordinary headless rendering remains unmapped. Boundary lookup must not add a
+whole-document scan or allocation to warm input and drawing.
 
 The first batch's cost model keeps ordinary headless rendering unmapped.
 Document windows record contiguous byte runs through the existing writers;
