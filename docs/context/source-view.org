@@ -92,6 +92,12 @@ document facade. Resize continues to retain source caches and native owners.
   adaptation for the shared =buffer::LiteralLine= projector.
 
 * Current implementation and debt
+- Source windows expose an explicit always-visible policy to the shared header.
+  The enclosing symbol and its parents remain in the breadcrumb when their
+  declarations are visible. The same chain survives tree focus; on a phone,
+  the whole-window tree retains its own Outline header and returning to contents
+  restores the source breadcrumb. Layout, hit testing, caching and fast-scroll
+  holding remain shared with document windows.
 :PROPERTIES:
 :ID:       org:01a0f3ca-7cca-77c3-876f-72998acc5ad3
 :ADDED:    [2026-09-30 Wed 12:28]

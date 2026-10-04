@@ -10,7 +10,7 @@ mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
 use super::faces::{self, FaceId, SyntaxTheme};
-use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
+use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
 use super::keymap::typed_char;
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
@@ -1203,6 +1203,10 @@ impl WithHeader for SourceView {
 /// A source file's symbol outline for its header: the innermost symbol
 /// enclosing contents point and its ancestors.
 impl HeaderOutline for SourceView {
+    fn header_visibility(&self) -> HeaderVisibility {
+        HeaderVisibility::Always
+    }
+
     fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
         self.current_symbol_index()
     }
@@ -7562,31 +7566,28 @@ mod tests {
         assert!(header(&mut view, now));
         assert!(view.header.segments()[0].2.contains("alpha"));
 
-        // Not scrolling fast: point leaves alpha for beta, whose heading is
-        // on screen, and the header follows at once.
+        // Visible declarations retain the breadcrumb at every scroll pace.
         view.go_to(84);
         assert!(header(&mut view, at(10)));
-        assert!(view.header.segments().is_empty());
-        view.go_to(120); // beta's heading has moved off screen.
-        assert!(header(&mut view, at(20)));
         assert!(view.header.segments()[0].2.contains("beta"));
-        // Point stays in beta and its heading scrolls into view, slowly:
-        // shown at once too.
-        view.go_to(86);
-        assert!(header(&mut view, at(30)));
-        assert!(view.header.segments().is_empty());
-
-        // Scrolling fast: the shrinking breadcrumb is held for the hold,
-        // then follows point.
         view.go_to(120);
-        assert!(header(&mut view, at(40)));
-        view.header.note_pace(Some(at(10_000)));
+        assert!(!header(&mut view, at(20)));
         view.go_to(86);
-        assert!(!header(&mut view, at(50)));
+        assert!(!header(&mut view, at(30)));
+
+        // Leaving the symbol for the gap still shrinks immediately when slow.
+        view.go_to(83);
+        assert!(header(&mut view, at(40)));
+        assert!(view.header.segments().is_empty());
+        view.go_to(120);
+        assert!(header(&mut view, at(50)));
+        view.header.note_pace(Some(at(10_000)));
+        view.go_to(83);
+        assert!(!header(&mut view, at(60)));
         assert!(view.header.segments()[0].2.contains("beta"));
-        assert_eq!(view.header.due(), Some(at(50) + HEADER_HOLD));
-        assert!(!header(&mut view, at(49) + HEADER_HOLD));
-        assert!(header(&mut view, at(50) + HEADER_HOLD));
+        assert_eq!(view.header.due(), Some(at(60) + HEADER_HOLD));
+        assert!(!header(&mut view, at(59) + HEADER_HOLD));
+        assert!(header(&mut view, at(60) + HEADER_HOLD));
         assert!(view.header.segments().is_empty());
         std::fs::remove_file(path).unwrap();
     }
@@ -7619,7 +7620,56 @@ mod tests {
     }
 
     #[test]
-    fn imenu_header_shows_only_scrolled_off_symbols() {
+    fn source_header_keeps_visible_impl_and_method_without_warm_allocations() {
+        use super::super::window::CompanionView;
+        use crate::alloc_count::count_allocations;
+        let text = "struct Widget;\nimpl Widget {\n    fn run(&self) {\n        let value = 1;\n    }\n}\n";
+        for width in [100, 54] {
+            let (mut view, path) = open_ready("source-visible-parents", "rs", text, None);
+            view.wait_for_outline();
+            view.resize(width, 30);
+            view.go_to(4);
+            view.top = 0;
+            let now = Instant::now();
+            let chain = view.header_segments(now);
+            assert_eq!(chain.len(), 2);
+            assert!(chain[0].2.contains("impl Widget"), "{chain:?}");
+            assert!(chain[1].2.contains("fn run"), "{chain:?}");
+            let entry = view.current_symbol_index().unwrap();
+            assert!(view.entry_on_screen(entry));
+            assert!(view.entry_on_screen(view.outline_parent(entry).unwrap()));
+            let mut canvas = Canvas::new(width, 30);
+            let rect = super::super::canvas::Rect {
+                x: 0,
+                y: 0,
+                width,
+                height: 1,
+            };
+            let mut sweep = |view: &mut SourceView| {
+                for point in [0, 1, 2, 3, 4, 5, 3] {
+                    view.point = point;
+                    view.with_header(|header, view| header.draw(view, &mut canvas, rect, now));
+                }
+            };
+            sweep(&mut view);
+            let (_, allocations) = count_allocations(|| {
+                for _ in 0..32 {
+                    sweep(&mut view);
+                }
+            });
+            assert_eq!(allocations, 0);
+            key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            if !view.tree_focused() {
+                key(&mut view, KeyCode::Char('t'), KeyModifiers::NONE);
+            }
+            assert!(view.tree_focused());
+            assert_eq!(view.header_segments(now), chain);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn imenu_header_keeps_visible_symbols() {
         let path = std::env::temp_dir()
             .join(format!("ov-source-header-{}", std::process::id()))
             .with_extension("rs");
@@ -7638,14 +7688,20 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
         assert!(view.outline_ready);
-        assert!(view.header_segments(Instant::now()).is_empty());
+        assert_eq!(
+            view.header_segments(Instant::now())[0].2,
+            "fn long_function"
+        );
         view.go_to(30);
         assert_eq!(
             view.header_segments(Instant::now())[0].2,
             "fn long_function"
         );
         view.go_to(1);
-        assert!(view.header_segments(Instant::now()).is_empty());
+        assert_eq!(
+            view.header_segments(Instant::now())[0].2,
+            "fn long_function"
+        );
         std::fs::remove_file(path).unwrap();
     }
 
@@ -7669,7 +7725,8 @@ mod tests {
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_for_outline();
         assert!(view.outline_ready);
-        assert!(view.header_segments(Instant::now()).is_empty());
+        let origin = view.header_segments(Instant::now());
+        assert_eq!(origin[0].2, "fn long_function");
         key(&mut view, KeyCode::Char('s'), KeyModifiers::CONTROL);
         for ch in "value_35".chars() {
             key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
@@ -7682,10 +7739,7 @@ mod tests {
         );
         key(&mut view, KeyCode::Char('g'), KeyModifiers::CONTROL);
         assert_eq!(view.point, 1);
-        assert!(
-            view.header_segments(Instant::now()).is_empty(),
-            "the header follows point back to line 1"
-        );
+        assert_eq!(view.header_segments(Instant::now()), origin);
         std::fs::remove_file(path).unwrap();
     }
 

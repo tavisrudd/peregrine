@@ -39,6 +39,13 @@ or source-position identity. App and SourceView retain window facades over share
 interpretations, while explicit session and frame owners coordinate their lifetimes.
 
 * Modules
+The shared =HeaderOutline= interface supplies one visibility policy per refresh.
+Source windows retain their enclosing-symbol chain regardless of declaration
+visibility; document windows omit entries whose headings are on screen. The
+header selects the policy before collecting segments and retains one layout,
+hit-test and fast-scroll hold implementation. Warm changing source breadcrumbs
+reuse their existing arenas without allocation.
+
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
 :ADDED:    [2026-09-30 Wed 12:28]

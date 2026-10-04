@@ -65,21 +65,49 @@ scripts/guarded-cargo test --workspace
 scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
 #+end_src
 
-* TODO Source headers always show parents
+* DONE Source headers always show parents
 :PROPERTIES:
 :ID:       org:01a0ebbe-698c-74b3-b632-276a2b29130c
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Show the outline parents in the source header whether or not their
-declarations are on screen. Add a regression test with a method whose
-=impl= line is visible and check the header still names the =impl=.
+declarations are on screen. The shared header now retains the enclosing symbol and its parents for source
+windows, even when their declarations are visible. An explicit policy selects
+this behavior before the existing collector; layout, click targets, caches and
+fast-scroll holding keep their shared owners.
 
-* TODO Org and Markdown rule unchanged
+Desktop and phone terminal checks show =impl Widget › fn run= above visible
+declarations. The wide focused tree retains the contents breadcrumb; the phone
+tree keeps its Outline header and returning to contents restores the breadcrumb.
+Changing source chains draw without warm allocations. Workspace checks and
+independent review pass. Complete-frame source replay for scrolling, folds and
+jumps has no findings at either width.
+
+The retained comparison against clean main =0b5ba0ee= uses rustc 1.93.1, six
+interleaved rounds and widths 100 and 54. Typical source-scroll frame cost is
+unchanged: median p95 is 25–27 microseconds at width 100 and 20–22 at width 54.
+Occasional cold phone frames exceed the 8 ms budget on both arms and the A/A
+null; this comparison does not establish a cold-latency improvement. Headless
+review-report output remains identical and instruction differences are within
+the comparison's noise band.
+
+* DONE Org and Markdown rule unchanged
 :PROPERTIES:
 :ID:       org:01a0ebbf-d766-7427-9290-234759283228
 :ADDED:    [2026-09-28 Mon 23:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:26] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
-Add a test that an Org heading whose parent is visible still hides the
-breadcrumb.
+Org and Markdown retain the offscreen-only policy. Actual visible parent/child
+fixtures have an empty breadcrumb at widths 100 and 54, with matching regression
+coverage. Source policy does not add a mode-specific collector or parser.

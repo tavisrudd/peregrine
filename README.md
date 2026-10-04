@@ -1100,10 +1100,11 @@ On a file without an outline, `t` and `M-t` say "No outline for this file" and o
 
 #### Header and modeline
 
-The header shows the current symbol hierarchy (in Org and Markdown, the current
-heading's ancestors) whose own lines are off screen; while you scroll fast, a
-header that would shrink keeps its names for up to 250 ms, so it does not
-flicker empty. The modeline shows the filename.
+In source buffers, the header shows the current enclosing symbol and its parents,
+even when their declarations are visible. Org and Markdown show heading ancestors
+whose own lines are off screen. While you scroll fast, a header that would shrink
+keeps its names for up to 250 ms, so it does not flicker empty. The modeline shows
+the filename.
 
 ### Links and definitions
 

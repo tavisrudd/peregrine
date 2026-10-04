@@ -5,7 +5,7 @@
 //! headings, Markdown headings, tree-sitter symbols, `*log*` entries)
 //! encloses the header's anchor, each entry's parent, and whether an
 //! entry's own row is on screen. The header owns everything else: the
-//! breadcrumb of the enclosing entries whose rows are off screen, the
+//! breadcrumb of the enclosing entries under an explicit visibility policy, the
 //! fast-scroll hold, the header row's layout and drawing, and the hit test
 //! of its segments.
 //!
@@ -42,17 +42,28 @@ pub(super) enum HeaderAnchor {
     Point,
 }
 
+/// Whether visible declarations still belong in the enclosing breadcrumb.
+#[derive(Clone, Copy)]
+pub(super) enum HeaderVisibility {
+    Offscreen,
+    Always,
+}
+
 /// The outline question a header asks its buffer. The buffer answers from
 /// the outline its major mode built; entries are indices into it.
 pub(super) trait HeaderOutline {
+    fn header_visibility(&self) -> HeaderVisibility {
+        HeaderVisibility::Offscreen
+    }
+
     /// The innermost outline entry enclosing `anchor`.
     fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize>;
 
     /// The entry that encloses `entry`.
     fn outline_parent(&self, entry: usize) -> Option<usize>;
 
-    /// Whether the entry's own row is on screen, so the header need not
-    /// name it.
+    /// Whether the entry's own row is on screen. The visibility policy
+    /// decides whether to omit it.
     fn entry_on_screen(&self, entry: usize) -> bool;
 
     /// The entry's target and depth; its label is written to `label`,
@@ -201,13 +212,9 @@ impl HeaderLine {
             self.chain.push(current);
             entry = outline.outline_parent(current);
         }
-        self.next.clear();
-        for &entry in self.chain.iter().rev() {
-            if outline.entry_on_screen(entry) {
-                continue;
-            }
-            let segment = self.next.push();
-            (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
+        match outline.header_visibility() {
+            HeaderVisibility::Offscreen => self.collect::<true>(outline),
+            HeaderVisibility::Always => self.collect::<false>(outline),
         }
         if self.ready && *self.next == *self.shown {
             self.hold_until = None;
@@ -228,6 +235,17 @@ impl HeaderLine {
         self.hold_expired = false;
         self.laid_out = None;
         true
+    }
+
+    fn collect<const HIDE_VISIBLE: bool>(&mut self, outline: &dyn HeaderOutline) {
+        self.next.clear();
+        for &entry in self.chain.iter().rev() {
+            if HIDE_VISIBLE && outline.entry_on_screen(entry) {
+                continue;
+            }
+            let segment = self.next.push();
+            (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
+        }
     }
 
     /// Refreshes the header and draws its row at the top of `canvas`.
@@ -505,6 +523,36 @@ mod tests {
         assert!(header.refresh(&outline, start));
         assert_eq!(labels(&header), ["alpha"]);
         assert!(!header.refresh(&outline, start), "unchanged");
+    }
+
+    #[test]
+    fn document_headers_omit_visible_org_and_markdown_parents() {
+        use crate::{
+            document::OutlineDocument,
+            mode::{MARKDOWN_MODE, ORG_MODE},
+        };
+        for (mode, source, filename) in [
+            (&ORG_MODE, "* Parent\n** Child\nBody.\n", "header.org"),
+            (&MARKDOWN_MODE, "# Parent\n## Child\nBody.\n", "header.md"),
+        ] {
+            let path = std::path::Path::new(filename);
+            let document = OutlineDocument::from_source(mode, source, path);
+            let mut app = super::super::App::from_document(&document, path, 100, 30);
+            app.cursor = app
+                .view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(2))
+                .unwrap();
+            app.top = 0;
+            let child = app.header_entry(HeaderAnchor::Point).unwrap();
+            assert!(app.entry_on_screen(child));
+            assert!(app.entry_on_screen(app.outline_parent(child).unwrap()));
+            app.with_header(|header, app| {
+                header.refresh(app, Instant::now());
+                assert!(header.segments().is_empty());
+            });
+        }
     }
 
     #[test]
