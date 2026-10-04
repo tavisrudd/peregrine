@@ -32,6 +32,9 @@ use super::{
     SourceMark, SourceView, ViewMode,
 };
 mod windows;
+#[cfg(test)]
+use std::sync::mpsc;
+
 use std::sync::Arc;
 use windows::{AttachedWindow, WindowState};
 
@@ -44,7 +47,6 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
-    sync::mpsc,
     time::SystemTime,
 };
 
@@ -80,7 +82,7 @@ pub(super) struct DocumentBuffer {
     /// The whole document; `None` for the document the session started with.
     pub(super) source: Option<OutlineDocument>,
     /// The background render that completes `app`.
-    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    pub(super) stage_rx: Option<super::preparation::StageSlot>,
     /// `app` holds only the section `--zoom` opened.
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
@@ -510,7 +512,7 @@ pub(super) struct DisplayedParts {
     pub(super) identity: ProviderIdentity,
     pub(super) app: App,
     pub(super) source_view: Option<SourceView>,
-    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    pub(super) stage_rx: Option<super::preparation::StageSlot>,
 }
 
 pub(super) struct Navigation {
@@ -527,7 +529,7 @@ pub(super) struct Navigation {
     pub(super) current_revision: Option<String>,
     /// The whole document `app` shows; `None` for the startup document.
     pub(super) switched_source: Option<OutlineDocument>,
-    pub(super) stage_rx: Option<mpsc::Receiver<App>>,
+    pub(super) stage_rx: Option<super::preparation::StageSlot>,
     /// A command that changes folds, drawers or narrowing, given while the
     /// document was staging ([`Navigation::staging`]); it runs once the
     /// stage lands, and input given after it waits behind it.
@@ -811,7 +813,7 @@ impl Navigation {
     #[cfg(test)]
     pub(super) fn new(
         app: App,
-        stage_rx: Option<mpsc::Receiver<App>>,
+        stage_rx: Option<super::preparation::StageSlot>,
         partial_zoom: bool,
         current_path: PathBuf,
     ) -> Self {
@@ -820,7 +822,7 @@ impl Navigation {
 
     pub(super) fn new_initial(
         app: App,
-        stage_rx: Option<mpsc::Receiver<App>>,
+        stage_rx: Option<super::preparation::StageSlot>,
         partial_zoom: bool,
         current_path: PathBuf,
         source_pending: bool,
@@ -836,7 +838,7 @@ impl Navigation {
 
     pub(super) fn new_resource(
         app: App,
-        stage_rx: Option<mpsc::Receiver<App>>,
+        stage_rx: Option<super::preparation::StageSlot>,
         partial_zoom: bool,
         key: BufferKey,
         source_pending: bool,
@@ -1070,8 +1072,12 @@ impl Navigation {
         &mut self,
         app: App,
         source_view: Option<SourceView>,
-        stage_rx: Option<mpsc::Receiver<App>>,
-    ) -> (App, Option<SourceView>, Option<mpsc::Receiver<App>>) {
+        stage_rx: Option<super::preparation::StageSlot>,
+    ) -> (
+        App,
+        Option<SourceView>,
+        Option<super::preparation::StageSlot>,
+    ) {
         let parts = self.replace_display(DisplayedParts {
             identity: ProviderIdentity::provisional(self.key().into()),
             app,
@@ -3551,7 +3557,7 @@ mod tests {
         peer.app.folded.insert(beta);
         peer.app.set_show_drawers(true);
         let (send, receive) = mpsc::channel();
-        nav.stage_rx = Some(receive);
+        nav.stage_rx = Some(receive.into());
         drop(send);
         assert!(matches!(
             nav.stage_rx.as_ref().unwrap().try_recv(),

@@ -1044,8 +1044,11 @@ removes its 25–80 ms event-poll wait, makes =App::draw_in= consume allocated r
 without reflowing, retains the prior styled view during resize, and keeps at
 most one resize render stage active. =App.source= uses =Arc<str>= so a stage
 does not copy the whole document before spawning. This is an interim
-containment fix, not the completed owner split: =App::adopt_stage= can still
-recompute search/tree state on the interaction path, =App::draw_in= and
+containment fix, not the completed display-owner split. Document stage completion
+now prepares search/tree transfer in a cancellable worker and installs only after
+identity and window applicability checks. Initial projection producers remain
+uncancellable, and interactive search-stage landing can still reflow on the UI.
+=App::draw_in= and
 =SourceView::draw_in= still rasterize visible rows there, and terminal writes
 still share that loop. =SourceView::resize= also clears its render cache and
 requests rows synchronously. Move those operations behind the owners above

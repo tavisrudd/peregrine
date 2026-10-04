@@ -84,11 +84,14 @@ owners. This changes hit geometry, not projection or source-position identity.
   shared title-row helpers remain in =src/tui.rs=. Geometry requests resolve
   through frame-owned =ResponsivePolicy= to the existing =FrameLayout=; renderer
   wrapping and its minimum render width remain local to the allocated body.
-  =adoption.rs= holds staged adoption and =search.rs= holds full-view reveal and
-  search methods. Their source bases, fold/cache retention and relayout calls
-  are unchanged. Request construction and worker launch live in
-  =src/tui/preparation.rs=; result collection, adoption and publication order
-  remain in run_core and existing parent state.
+  =adoption.rs= holds bounded cache/style retention and guarded installation;
+  =search.rs= holds full-view reveal and search methods. The window-owned
+  =StageSlot= in =src/tui/preparation/geometry.rs= prepares layout and native
+  search restoration on a worker, checks producer and live-window applicability,
+  and retries window changes without publishing provisional shared folds.
+  Request construction remains in =src/tui/preparation.rs=. The event loop
+  coordinates readiness and input order through the slot; installation does
+  not reconstruct search matches or reflow rows.
 - =src/resource.rs=: immutable loaded bytes, revision, modification stamp, disk
   backing path and raw line starts. A loaded file stamp and shared freshness
   status tie stale detection to that byte snapshot, not to a window. UTF-8

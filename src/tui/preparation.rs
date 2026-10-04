@@ -1,9 +1,12 @@
-//! Existing whole-App preparation, staging and view-fitting helpers.
-//! Immutable resource/prepared facts are shared; snapshot and publication order are unchanged.
+//! Document projection producers and the staged window preparation slot.
+//! Immutable resource/prepared facts are shared; native transfer is prepared on a worker.
 
 use super::*;
 
-pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
+mod geometry;
+pub(super) use geometry::{StagePoll, StageSlot};
+
+pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let source = app.source.clone();
     let document = app.buffer.document.clone();
     let resource = Arc::clone(&app.buffer.resource);
@@ -49,7 +52,7 @@ pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
         prepared.path_label = path_label;
         let _ = tx.send(prepared);
     });
-    rx
+    rx.into()
 }
 
 /// Render the document on screen again when it was prepared at another
@@ -138,7 +141,7 @@ pub(super) fn fit_active_view(
     screen: ScreenSize,
     app: &mut App,
     source_view: Option<&mut SourceView>,
-    stage_rx: &mut Option<mpsc::Receiver<App>>,
+    stage_rx: &mut Option<StageSlot>,
 ) -> bool {
     if let Some(view) = source_view {
         // After a change of syntax theme the rows are highlighted again.

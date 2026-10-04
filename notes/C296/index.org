@@ -27,17 +27,11 @@
 :ADDED: [2026-10-02 Fri 10:11]
 :END:
 
-The ownership and preparation foundations are integrated. The final publication
-gate is worker-side search preparation during document geometry rebuilding.
-Query integration waits for that gate.
-
-Remaining finish plan:
-
-1. Prepare document geometry and native search restoration on the existing
-   staged worker path. Installation must validate the complete captured state
-   and must not scan the document or reflow it again on the UI thread.
-2. Verify the complete publication gate and refresh the retained query branch's
-   integration contract.
+Mode-owned preparation and generic publication are complete. Content replacement
+and document geometry restore native search state on workers; guarded installation
+preserves window state without rebuilding matches or reflowing on the UI thread.
+The [[file:../C278/index.org][query integration card]] now has a bounded serial adaptation route,
+including exact generic origins and dependency refresh against retained host text.
 
 Independent review checks the contracts and retained query branch before source
 admission. Keep the existing reload transaction, provider leases and preview
@@ -242,10 +236,17 @@ the null, but elevated host load limits wall-time attribution. These results
 establish parity and preserve the accepted cost boundary; they do not establish
 a speed improvement or a guarantee that every frame meets budget.
 
-* TODO Shared state transfer and publication
+* DONE Shared state transfer and publication
 :PROPERTIES:
 :ID: org:01a0fd9c-1ded-7dd5-aa00-d70af0cef8bd
 :ADDED: [2026-10-02 Fri 10:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 04:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Consolidate content replacement and geometry reflow around shared ownership
@@ -351,15 +352,62 @@ infrastructure. Provider acknowledgement remains after actual primary and peer
 installation.
 
 
+Expected cost: each completed stage replaces UI match reconstruction and possible
+reflow with one worker job and bounded UI polling, applicability and installation.
+Warm idle polling remains allocation-free, and capture does not clone result lists
+per row. Total cold work may increase modestly; this is not a speed claim. The
+combined retained comparison, rather than individual correction measurements,
+judges runtime cost. Initial projection producers and interactive search-stage
+landing retain their existing rendering/cancellation debt.
+
+The final geometry comparison started at 04:14 PDT, 58 minutes after the
+preceding comparison completed. Both arms use Rust 1.93.1, the original
+=c2b1ad9c= control and its fixed corpus at 100 and 54 columns, with six
+interleaved rounds. Decorated output and source scrolling preserve parity.
+Cold Markdown retains the accepted preparation cost: about 2.1% more
+instructions for README and 1.6–1.7% for the agent guide. Small Org instruction
+increases remain above tight null ranges; this comparison does not isolate the
+geometry batch's contribution. Accept the combined cost within the recorded
+source-identity tradeoff, without claiming an improvement. Sampled source frames
+stay below 8 ms in all arms. Picker paired ranges overlap the null at both widths;
+this neither proves a latency improvement nor closes the earlier phone finding.
+The workload does not isolate native search reconstruction during staged geometry.
+Worker and allocation regressions establish that reconstruction stays off the UI
+installation path and warm stage polling allocates nothing.
+
+Geometry admission preserves native contents/tree search selection, direction,
+cancellation point and viewport across resize. Worker candidates cannot publish
+shared fold edits before validation; changed queries, drawer policy, peer folds,
+section coverage and prepared identity reject or retry through one retained slot.
+Installation retains valid tree/highlight caches and independent wheel viewport
+behavior. Workspace checks and allocation regressions pass. Desktop and phone
+terminal checks cover Org and Markdown search cancellation and open trees through
+resize; fold, narrowing and staged frame replay passes at both widths.
+
+An initial desktop Markdown staged replay differed in its breadcrumb header.
+The burst retained the selected Install heading at source line 7 with its root
+heading visible. Preserved control/candidate captures of both event schedules
+subsequently agree on all body rows, colors, highlighting and breadcrumbs; missing
+source-line echoes limit exact point comparison. The initial intermittent difference
+remains unclassified with [[file:../C310/index.org][the Markdown frame investigation]]; neither a
+new geometry regression nor a repair of that finding is established.
+
 Keep adapters small and immutable. Do not introduce another mutable owner, a
 universal collection of optional state fields, or unified native search/render
 algorithms. Review each batch at roughly an hour against these concrete gates;
 keep expensive reconstruction out of UI installation.
 
-* TODO Query rebase handoff
+* DONE Query rebase handoff
 :PROPERTIES:
 :ID: org:01a0fd9c-1dec-7cd3-9d9e-64cb74356ded
 :ADDED: [2026-10-02 Fri 10:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 04:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 After the main foundation is committed and verified, hand off its generic
@@ -367,3 +415,10 @@ interfaces and receipts to C278. Rebase/adapt that branch to the new main;
 do not merge the existing query-specific App fields or QueryRefresh path.
 Keep the card collisions and separate Rayon optimization visible in the
 integration review. Actual query adaptation and integration remain C278 work.
+
+The completed foundation is the base for adaptation, rather than a wholesale
+merge of the retained viewer. The query card records serial code reuse,
+mode-provider ownership and exact origin mapping. Its first preparation batch
+has a roughly one-hour review checkpoint; refresh and producer context follow
+under their own acceptance gates. Query-specific App fields, a second adoption
+path and the independent parallel-executor change remain excluded.

@@ -1,4 +1,4 @@
-//! Snapshot restoration for a newly loaded document, off the UI thread.
+//! Shared document window restoration for content and geometry workers.
 use super::*;
 use crate::position::{unique_matches, LineMap};
 use crate::tui::async_open::WorkerPermit;
@@ -6,6 +6,8 @@ use crate::tui::async_open::WorkerPermit;
 #[derive(Clone)]
 pub(in crate::tui) struct State {
     fold_revision: u64,
+    geometry_window: bool,
+    geometry_wheel: bool,
     size: (usize, usize),
     search: Option<super::search_transfer::Capture>,
     tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
@@ -16,14 +18,19 @@ pub(in crate::tui) struct State {
 }
 impl State {
     pub(in crate::tui) fn capture(app: &mut App, partial: bool) -> Self {
-        Self::capture_with(app, partial, None)
+        Self::capture_with(app, partial, None, false)
     }
     fn capture_with(
         app: &mut App,
         partial: bool,
         shared: Option<Arc<super::super::state_transfer::BufferLayout<Folds, Mark>>>,
+        geometry: bool,
     ) -> Self {
-        refresh_for_reload(app);
+        if geometry {
+            app.synchronize_buffer_state();
+        } else {
+            refresh_for_reload(app);
+        }
         let drawers = app.show_drawers;
         let buffer = shared.unwrap_or_else(|| {
             let (folded, _) = app.reload_fold_snapshot();
@@ -38,6 +45,11 @@ impl State {
             .or_else(|| partial.then_some(app.source_byte_base));
         Self {
             fold_revision: app.fold_generation,
+            geometry_window: geometry,
+            geometry_wheel: app
+                .viewport_preview
+                .as_ref()
+                .is_some_and(|preview| preview.wheel_scrolled),
             size: (app.width, app.height),
             search: super::search_transfer::Capture::new(app),
             tree_search: app.tree_search().map(|search| {
@@ -55,8 +67,16 @@ impl State {
             layout: capture_layout(app, narrowed),
         }
     }
+    pub(in crate::tui) fn same_preparation(&self, app: &App) -> bool {
+        self.source.shares_prepared(&app.buffer.document)
+    }
+    pub(in crate::tui) fn capture_geometry(app: &mut App) -> Self {
+        let mut state = Self::capture_with(app, false, None, true);
+        state.layout = capture_geometry_layout(app, state.layout.scope);
+        state
+    }
     pub(in crate::tui) fn capture_window(app: &mut App, partial: bool, primary: &Self) -> Self {
-        Self::capture_with(app, partial, Some(primary.buffer.clone()))
+        Self::capture_with(app, partial, Some(primary.buffer.clone()), false)
     }
     pub(in crate::tui) fn still_current(
         &self,
@@ -64,17 +84,37 @@ impl State {
         partial: bool,
         geometry: bool,
     ) -> bool {
-        refresh_for_reload(app);
+        if self.geometry_window {
+            app.synchronize_buffer_state();
+        } else {
+            refresh_for_reload(app);
+        }
         let narrowed = app
             .narrowed_to
             .map(|offset| offset + app.source_byte_base)
             .or_else(|| partial.then_some(app.source_byte_base));
-        let mark = app.current_mark().unwrap_or(point_mark(&self.layout));
+        let current_layout = if self.geometry_window {
+            capture_geometry_layout(app, narrowed)
+        } else {
+            capture_layout(app, narrowed)
+        };
         self.fold_revision == app.fold_generation
+            && (!self.geometry_window
+                || self.geometry_wheel
+                    == app
+                        .viewport_preview
+                        .as_ref()
+                        .is_some_and(|preview| preview.wheel_scrolled))
             && (!geometry || self.size == (app.width, app.height))
-            && match self.layout.point {
-                super::super::state_transfer::Point::Leading(row) => app.cursor == row,
-                super::super::state_transfer::Point::Source(saved) => {
+            && match (&self.layout.point, &current_layout.point) {
+                (
+                    super::super::state_transfer::Point::Leading(left),
+                    super::super::state_transfer::Point::Leading(right),
+                ) => left == right,
+                (
+                    super::super::state_transfer::Point::Source(saved),
+                    super::super::state_transfer::Point::Source(mark),
+                ) => {
                     if geometry {
                         saved == mark
                     } else {
@@ -82,18 +122,19 @@ impl State {
                             && saved.source_column == mark.source_column
                     }
                 }
+                _ => false,
             }
-            && self.layout.viewport.matches(
-                &capture_layout(app, narrowed).viewport,
-                |left, right| {
+            && self
+                .layout
+                .viewport
+                .matches(&current_layout.viewport, |left, right| {
                     if geometry {
                         left == right
                     } else {
                         left.source_line == right.source_line
                             && left.source_column == right.source_column
                     }
-                },
-            )
+                })
             && app.buffer.marks.matches(&self.buffer.marks)
             && self.layout.scope == narrowed
             && self.layout.companion.shown
@@ -112,6 +153,16 @@ impl State {
                         )
                     })
                 })
+            && self.layout.companion.accepting
+                == app
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.accepting)
+            && self.layout.companion.hide_after_accept
+                == app
+                    .tree_cache
+                    .as_ref()
+                    .is_some_and(|tree| tree.state.hide_after_accept)
             && self.layout.companion.origin
                 == app.tree_cache.as_ref().and_then(|tree| tree.state.origin)
             && self
@@ -200,7 +251,7 @@ impl State {
                 },
                 permit,
             )?;
-            app.show_drawers = self.drawers;
+            self.apply_drawer_policy(app, permit)?;
             app.buffer.shared = shared::SharedDocumentState::new(app.folded.clone(), self.drawers);
             app.fold_snapshot = app.folded.clone();
             app.drawer_snapshot = self.drawers;
@@ -213,30 +264,150 @@ impl State {
                 .collect::<Result<Vec<_>, _>>()?;
             app.buffer.marks = marks.into();
         }
+        self.restore_projection(app, layout, mark, map, permit, true)
+    }
+
+    /// Geometry preserves canonical source coordinates; no content map is built.
+    pub(in crate::tui) fn prepare_geometry(
+        &self,
+        app: &mut App,
+        landing: Option<usize>,
+        permit: &WorkerPermit,
+    ) -> Result<Folds, String> {
+        permit.check()?;
+        let base = app.source_byte_base;
+        let end = base + app.source.len();
+        let canonical = |offset: usize| (base..end).contains(&offset).then_some(offset);
+        let mut layout = self.layout.mapped(
+            Ok::<Mark, String>,
+            |offset| canonical(offset).map(|offset| offset - base),
+            |offset| canonical(offset).map(|offset| offset - base),
+        )?;
+        if let Some(line) = landing {
+            layout.point = super::super::state_transfer::Point::Source(Mark {
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: line,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: point_mark(&layout).screen_offset,
+            });
+        }
+        let mark = point_mark(&layout);
+        let baseline = super::super::state_transfer::mapped_folds(
+            &self.buffer.folds,
+            |offset| {
+                offset
+                    .checked_sub(base)
+                    .filter(|offset| *offset < app.source.len())
+            },
+            permit,
+        )?;
+        let mut folded = baseline.clone();
+        let old_end = self.source.len();
+        use crate::tui::fold_state::FoldSnapshot;
+        app.folded.try_visit(|offset, value| {
+            permit.check()?;
+            if base + offset >= old_end {
+                folded.assign(offset, Some(value));
+            }
+            Ok::<(), String>(())
+        })?;
+        // An incoming attached facade may share the live fold authority.
+        // Worker synchronization is provisional until checked installation.
+        app.buffer.shared =
+            shared::SharedDocumentState::new(self.buffer.folds.clone(), self.drawers);
+        app.fold_snapshot = baseline.clone();
+        app.drawer_snapshot = self.drawers;
+        app.fold_generation = u64::MAX;
+        let reflow = app.folded != folded
+            || app.show_drawers != self.drawers
+            || app.narrowed_to != layout.scope
+            || app.companion_preview != layout.companion.shown
+            || app.rendered_width != app.frame_layout().rects.body.width
+            || app.rendered_height != app.height
+            || app.theme_generation != faces::generation();
+        app.folded = folded;
+        self.apply_drawer_policy(app, permit)?;
+        self.restore_projection(
+            app,
+            layout,
+            mark,
+            &GeometryPositions { start: base, end },
+            permit,
+            reflow,
+        )?;
+        Ok(baseline)
+    }
+
+    fn apply_drawer_policy(&self, app: &mut App, permit: &WorkerPermit) -> Result<(), String> {
+        if app.show_drawers != self.drawers {
+            permit.check()?;
+            app.outline = buffer_outline_items(
+                &app.source,
+                self.drawers,
+                app.major_mode,
+                app.source_line_base == 0,
+            );
+            app.stage_show_drawers(self.drawers);
+            permit.check()?;
+        }
+        Ok(())
+    }
+
+    fn restore_projection(
+        &self,
+        app: &mut App,
+        layout: super::super::state_transfer::Layout<Mark>,
+        mark: Mark,
+        mapping: &impl ProjectionPositions,
+        permit: &WorkerPermit,
+        reflow: bool,
+    ) -> Result<(), String> {
         app.narrowed_to = layout.scope;
         app.narrow_range = None;
         app.companion_preview = layout.companion.shown;
-        app.reflow(app.width, app.height);
+        if reflow {
+            app.full_plain_lines.clear();
+            app.reflow(app.width, app.height);
+        }
         permit.check()?;
         let saved = FileMark {
             path: app.path.clone(),
             revision: None,
             mark,
         };
-        buffer::LandOnMark::restore_on_mark(app, &saved);
+        if mapping.reveal_point() {
+            buffer::LandOnMark::restore_on_mark(app, &saved);
+        }
         let leading = leading_unmapped_rows(&app.view.source_lines);
         let (cursor, top) = layout.rows(|mark| app.row_for_mark(mark), leading, app.cursor);
         app.cursor = cursor;
-        app.top = top.min(app.view.row_count().saturating_sub(app.viewport_height()));
-        if layout.companion.shown {
-            app.enter_tree();
+        app.top = if self.geometry_window {
+            // Geometry retains the existing EOF padding and reveal policy.
+            top
+        } else {
+            top.min(app.view.row_count().saturating_sub(app.viewport_height()))
+        };
+        if self.geometry_window {
+            if self.geometry_wheel {
+                app.top = app
+                    .top
+                    .min(app.view.row_count().saturating_sub(app.viewport_height()));
+            } else {
+                app.keep_point_visible();
+            }
         }
+        app.tree_cache = (layout.companion.shown || layout.companion.selection.is_some())
+            .then(|| app.build_tree());
+        app.pointer_tree = None;
         if let Some(tree) = app.tree_cache.as_mut() {
+            tree.state.shown = layout.companion.shown;
             if let Some((offset, screen)) = layout.companion.selection {
                 if let Some(entry) = tree.offsets.iter().position(|found| *found == offset) {
                     tree.cursor = entry;
                     tree.top = entry.saturating_sub(screen);
-                    tree.state.previewed = Some(entry);
+                    tree.state.previewed = (!layout.companion.accepting).then_some(entry);
                 }
             }
             tree.state.origin = layout.companion.origin;
@@ -246,9 +417,9 @@ impl State {
         if let Some(capture) = &self.search {
             capture.restore(
                 app,
-                |mark| map.mark(mark, permit),
-                |mark| map.unique_mark(mark, permit),
-                |key| Ok(map.fold_key(key)),
+                |mark| mapping.position(mark, permit),
+                |mark| mapping.unique_position(mark, permit),
+                |offset| Ok(mapping.fold_key(offset)),
                 permit,
             )?;
         }
@@ -259,7 +430,7 @@ impl State {
                 .map(|tree| tree.offsets.clone())
                 .unwrap_or_default();
             let row = |key| {
-                map.nodes
+                mapping
                     .node(key)
                     .and_then(|key| key.checked_sub(app.source_byte_base))
                     .and_then(|key| offsets.binary_search(&key).ok())
@@ -269,7 +440,7 @@ impl State {
             let base = app.source_byte_base;
             if let Some(search) = app.tree_search_mut() {
                 capture.select(search, |key| {
-                    map.nodes
+                    mapping
                         .node(key)
                         .and_then(|key| key.checked_sub(base))
                         .and_then(|key| offsets.binary_search(&key).ok())
@@ -279,7 +450,55 @@ impl State {
         }
         app.tree_visible = layout.companion.focused && layout.companion.shown;
         app.current_line_highlight = layout.highlight.carried_to(app.cursor);
-        Ok(())
+        app.prepare_tree_rows();
+        permit.check()
+    }
+}
+
+/// Immutable adapters select coordinates; native owners restore window behavior.
+trait ProjectionPositions {
+    fn reveal_point(&self) -> bool {
+        true
+    }
+    fn position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Mark, String>;
+    fn unique_position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Option<Mark>, String>;
+    fn node(&self, key: usize) -> Option<usize>;
+    fn fold_key(&self, key: usize) -> Option<usize>;
+}
+struct GeometryPositions {
+    start: usize,
+    end: usize,
+}
+impl ProjectionPositions for GeometryPositions {
+    fn reveal_point(&self) -> bool {
+        false
+    }
+    fn position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
+        permit.check()?;
+        Ok(mark)
+    }
+    fn unique_position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Option<Mark>, String> {
+        self.position(mark, permit).map(Some)
+    }
+    fn node(&self, key: usize) -> Option<usize> {
+        (self.start..self.end).contains(&key).then_some(key)
+    }
+    fn fold_key(&self, key: usize) -> Option<usize> {
+        self.node(key)
+    }
+}
+impl ProjectionPositions for Map<'_> {
+    fn position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
+        self.mark(mark, permit)
+    }
+    fn unique_position(&self, mark: Mark, permit: &WorkerPermit) -> Result<Option<Mark>, String> {
+        self.unique_mark(mark, permit)
+    }
+    fn node(&self, key: usize) -> Option<usize> {
+        self.nodes.node(key)
+    }
+    fn fold_key(&self, key: usize) -> Option<usize> {
+        self.fold_key(key)
     }
 }
 
@@ -415,6 +634,44 @@ fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
         },
     }
 }
+fn capture_geometry_layout(
+    app: &App,
+    narrowed: Option<usize>,
+) -> super::super::state_transfer::Layout<Mark> {
+    let mut layout = capture_layout(app, narrowed);
+    if let Some(preview) = &app.viewport_preview {
+        use super::super::state_transfer::{Point, Viewport};
+        let screen = preview.screen_offset();
+        layout.viewport = Viewport::PointOffset(screen);
+        if let Some(row) = preview.leading_cursor_row() {
+            layout.point = Point::Leading(row);
+        }
+        if preview.wheel_scrolled {
+            let row = preview.top.max(0) as usize;
+            layout.viewport = if row < preview.leading_rows() {
+                Viewport::Leading(row, screen)
+            } else {
+                preview
+                    .top_source_line()
+                    .map_or(Viewport::PointOffset(screen), |line| {
+                        Viewport::Source(
+                            Mark {
+                                heading_offset: None,
+                                line_in_heading: 0,
+                                source_line: line + app.source_line_base,
+                                source_column: 1,
+                                visual_row: 0,
+                                screen_offset: 0,
+                            },
+                            screen,
+                        )
+                    })
+            };
+        }
+    }
+    layout
+}
+
 pub(super) fn capture_layout(
     app: &App,
     narrowed: Option<usize>,

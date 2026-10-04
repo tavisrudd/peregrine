@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -34,6 +34,20 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+The window owns one =StageSlot= in =src/tui/preparation/geometry.rs=. It retains
+its existing loading receiver and one cancellable transfer job. Incoming producer
+provenance is checked before capture; installation checks canonical preparation,
+section and window state again. Window-only changes retry the retained candidate;
+preparation replacement discards it. Worker candidates have provisional fold
+state and cannot publish shared edits before admission.
+
+#+begin_example
+projection receiver -> provenance check -> compact window capture
+  -> WorkerJob: layout + native search restoration
+  -> applicability check -> guarded window installation
+       changed window: retry candidate; changed preparation: discard
+#+end_example
+
 - [[file-rev:96437754:src/position.rs][src/position.rs]]: reusable content-position maps prepared under a
   =WorkerPermit=. Line scanning, hashing, comparison and label copying check
   cancellation in bounded chunks; fold traversal stops at the first error.
@@ -43,8 +57,8 @@ The last successfully rendered rows remain until another layout is prepared.
   a prepared App from the =ov-view-update= thread; =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
   order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
-  synchronization and resize/stage guards. This extraction does not introduce
-  WorkerJob cancellation or change channels, payloads or publication.
+  synchronization and resize/stage guards. The projection producer remains unchanged; the window-owned slot now prepares
+  transfer through WorkerJob before guarded publication.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with fold/cycle and palette adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
@@ -141,7 +155,7 @@ and readiness checks before publication.
   baseline and explicit search intent. Generic queued changes resolve their actual
   delta before preview and worker preparation; a query does not reset a peer's
   drawer choice merely because it captured an older value. The stage lands with
-  =adopt_stage=, which puts point on the match the stage was started for
+  the guarded =StageSlot= installer, which puts point on the match the stage was started for
   (=SearchStage::landing=, a source line) and centres it. =Esc= and =C-g= drop the stage
   and undo its attributable fold edits and restore its point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
   arrow keys land the pending layout once on the UI thread first
@@ -151,8 +165,8 @@ and readiness checks before publication.
   whole document and for the match list. Debt: the first key on a folded buffer still
   renders the whole document unfolded on the UI thread (=full_plain_lines=); a key that
   reveals tens of thousands of headings still costs several milliseconds there (the
-  reveal and the scan); the superseded stage's thread runs to its end, as no stage
-  is cancellable; the match count shown while a stage is pending is that of the layout
+  reveal and the scan); the initial projection producer still runs to its end; dropping the slot cancels
+  its added transfer job, but renderer reflow remains cooperative-cancellation debt; the match count shown while a stage is pending is that of the layout
   shown, not of the layout to come; heading search (=M-t= in isearch) and a
   small buffer still reflow on the UI thread.
 - An Org or Markdown document highlights each code block on a worker

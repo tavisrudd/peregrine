@@ -149,6 +149,12 @@ Resource locators, source revisions and screen geometry remain distinct identiti
 | Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                               |
 | Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.              |
 
+The window's =StageSlot= retains one projection receiver and one transfer job.
+Dropping it cancels the added job. Canonical immutable preparation identity and
+section coverage are distinct from raw resource identity; admission verifies both.
+Candidate folds are provisional until installation joins the live buffer authority.
+Window changes retry the candidate without creating another provider or owner.
+
 A surviving attached view keeps its BufferId alive after provider eviction.
 Revisiting it creates a new provider lease rather than reviving a disposed lease.
 The peer retains its actual facade when canonical preparation and shared

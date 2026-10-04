@@ -11,7 +11,8 @@ This is the forward architectural contract for the remaining migration. Use the
 [[id:org:01a0fea0-3d9a-7a35-9900-5c7d482eef96][remaining execution window]] for scheduling and =c= for live card state.
 The [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] constrain ownership and capability boundaries.
 
-Begin with [[file:../C296/index.org][mode runtime and generic publication]], using the completed
+Continue with [[file:../C278/index.org][query adaptation]] on the completed
+[[file:../C296/index.org][mode runtime and generic publication]] and
 [[file:../C306/index.org][buffer and window ownership]]. Build on the current module and frame-policy
 interfaces rather than repeating their extraction. Cards own executable scope,
 validation and integration gates; this document defines dependencies and design
@@ -39,7 +40,6 @@ C11 + C13 -> C49 later full review
 
 The remaining architectural routes are:
 
-- [[file:../C296/index.org][Mode runtime and generic publication]].
 - [[file:../C278/index.org][Query adaptation and integration]].
 - [[file:../C252/index.org][Frontend adaptation and integration]].
 - [[file:../C307/index.org][Source positions and visible cell mappings]].
@@ -143,9 +143,12 @@ Typed layout transfer now shares logical point, viewport, scope and companion
 snapshots across content replacement and geometry adoption. Reload prepares
 position maps once per buffer replacement and reuses them across attached
 windows, while source resize retains its existing view and syntax caches.
-Contents search, tree search and picker cancellation restoration remain open
-gates before query integration.
-Geometry validity remains tied to the window request.
+Content publication restores contents, tree and symbol search cancellation on
+workers, including attributed fold undo and independent return positions.
+Document geometry uses that compact transfer on a cancellable worker; producer
+identity and complete window state are validated before installation. Provisional
+fold state cannot publish shared edits before admission. Geometry validity remains
+tied to the window request.
 Retain the existing test-provider isolation gate and stale/disposal/state scenarios.
 Distinguish selected target from displayed follow-run preview; a ready superseded
 candidate may be shown temporarily but cannot satisfy pending acceptance. Preserve
@@ -222,7 +225,7 @@ branch. Publish the first ready card and any concrete remaining product choices.
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
 
-Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Continue with C296;
-query and frontend adaptation, and full source positions, follow both. Each
+Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Continue with query adaptation;
+frontend adaptation and full source positions follow their predecessor gates. Each
 linked card retains its full implementation and integration gate. Do not treat
 reviewed branch work as integrated or restart it as a new implementation.

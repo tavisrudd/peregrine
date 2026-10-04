@@ -5383,7 +5383,7 @@ fn run_core(
                 }
             }
         });
-        Some(rx)
+        Some(rx.into())
     } else {
         None
     };
@@ -5619,42 +5619,30 @@ fn run_core(
                 || runtime.navigation.stage_wait.is_some())
         {
             runtime.frame.input.burst = 0;
-            let rx = runtime.navigation.stage_rx.as_ref().unwrap();
-            match rx.try_recv() {
-                Ok(mut next) => {
-                    let done = next.loading.is_none();
-                    let geometry_changed = (next.width, next.height)
-                        != (runtime.navigation.app.width, runtime.navigation.app.height)
-                        || next.rendered_width
-                            != runtime.navigation.app.frame_layout().rects.body.width;
-                    if done && runtime.navigation.app.loading.is_none() && geometry_changed {
-                        // Keep the current complete image while one new
-                        // stage catches up to the latest resize.
-                        runtime.navigation.stage_rx =
-                            Some(spawn_view_update(&runtime.navigation.app));
-                        continue;
+            let stage = runtime.navigation.stage_rx.as_mut().unwrap();
+            match stage.poll(&mut runtime.navigation.app) {
+                preparation::StagePoll::Ready(prepared) => {
+                    match prepared.install(&mut runtime.navigation.app) {
+                        Ok(done) => {
+                            if done {
+                                runtime.navigation.stage_rx = None;
+                            }
+                            runtime.frame.display.redraw = true;
+                            continue;
+                        }
+                        Err(prepared) => stage.retry(prepared, &mut runtime.navigation.app),
                     }
-                    if geometry_changed {
-                        // Loading stages still advance source progress.
-                        // Display their styled rows clipped to current
-                        // geometry, then restage after loading finishes.
-                        next.width = runtime.navigation.app.width;
-                        next.height = runtime.navigation.app.height;
-                    }
-                    runtime.navigation.app.adopt_stage(next);
-                    if done {
-                        runtime.navigation.stage_rx =
-                            geometry_changed.then(|| spawn_view_update(&runtime.navigation.app));
-                    }
-                    runtime.frame.display.redraw = true;
+                }
+                preparation::StagePoll::Superseded => {
+                    runtime.navigation.stage_rx = None;
                     continue;
                 }
-                Err(mpsc::TryRecvError::Disconnected) => {
+                preparation::StagePoll::Failed => {
                     preparation::failed_view_stage(&mut runtime.navigation);
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                Err(mpsc::TryRecvError::Empty) => {}
+                preparation::StagePoll::Pending => {}
             }
         } else if input_ready {
             runtime.frame.input.burst += 1;
@@ -12987,7 +12975,13 @@ mod tests {
                 app.cancel_tree();
             }
             let builds = app.tree_cache.as_ref().unwrap().lines.builds;
-            let mut next = App::new(source, Path::new("stage.org"), 100, 30);
+            let mut next = App::from_document_with_runtime(
+                &app.buffer.document,
+                Path::new("stage.org"),
+                100,
+                30,
+                app.buffer.runtime.clone(),
+            );
             next.folded.insert(0);
             next.reflow(100, 30);
             app.adopt_stage(next);

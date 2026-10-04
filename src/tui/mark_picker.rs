@@ -650,7 +650,7 @@ pub(super) fn spawn_full_mark_view(
     path: PathBuf,
     width: usize,
     height: usize,
-) -> mpsc::Receiver<App> {
+) -> super::preparation::StageSlot {
     let runtime = source.mode().create_runtime(&path);
     spawn_full_mark_view_with_runtime(source, path, width, height, runtime)
 }
@@ -660,13 +660,13 @@ pub(super) fn spawn_full_mark_view_with_runtime(
     width: usize,
     height: usize,
     runtime: crate::mode::runtime::Runtime,
-) -> mpsc::Receiver<App> {
+) -> super::preparation::StageSlot {
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-mark-view", move || {
         let prepared = App::from_document_with_runtime(&source, &path, width, height, runtime);
         let _ = tx.send(prepared);
     });
-    rx
+    rx.into()
 }
 
 impl MarkPicker {

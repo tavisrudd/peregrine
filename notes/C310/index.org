@@ -84,3 +84,15 @@ All other replay cases have no findings. For a fresh reproduction, use the READM
 from =a3bd0af= and the committed frame checker at 100 × 30 with the Markdown scroll
 run. This observation establishes that the integration did not introduce the
 finding; it still does not classify the viewer versus observer cause.
+
+[[file:../C296/index.org][Geometry acceptance]] also observed one intermittent desktop Markdown
+breadcrumb difference in the stage recipe on the README frozen from =c2b1ad9c=.
+The burst showed the selected Install heading at source line 7, with its root
+heading visible above it and a blank breadcrumb; the sequential header named
+org-view. That observer discarded the sequential stream, so its point and
+viewport cannot be reconstructed. A subsequent paired capture of both schedules
+on control and candidate agrees on body rows, colors, highlighting and header.
+Missing source-line echoes limit exact point comparison. Preserve this separate
+observation without assuming it shares the mixed-offset cause. Reproduce with
+both streams retained and inspect actual source point and viewport before editing
+runtime code.
