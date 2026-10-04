@@ -70,7 +70,7 @@ inputs count toward the query byte budget.
   writers without recording runs. Both fused and reference paragraphs supply
   correspondence for unchanged text, displayed single-line link descriptions,
   shown delimiters and wrapped heading titles through the shared wrapping writers.
-  Inferred labels, multiline-link rendering, tabbed headings, tables, block layouts
+  Inferred labels, multiline-link correspondence, tabbed headings, tables, block layouts
   and unproved substitutions retain explicit gaps. Per-line paragraph output
   composes its existing runs rather than discarding them. Heading composition
   visits only overlapping copied runs, rather than rescanning every run per row.

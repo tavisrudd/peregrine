@@ -242,7 +242,7 @@ Single-line link descriptions and shown markup delimiters retain their original
 source bytes. Heading title runs compose through the shared wrapping writer in
 both renderer paths. Per-line paragraphs preserve the correspondence they
 already prepared. Inferred custom-ID labels and inserted heading symbols remain
-gaps; multiline-link rendering, tabbed headings, tables and block substitutions
+gaps; multiline-link correspondence, tabbed headings, tables and block substitutions
 are still incomplete.
 
 Review caught two lost-map paths in heading and paragraph output, and quadratic
