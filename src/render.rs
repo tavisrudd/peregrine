@@ -528,6 +528,13 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
     ) {
+        // Current paragraph/heading producers preserve source-end order, even
+        // when several wrapped fragments share one replacement syntax range.
+        // Reordered producers require a separate source index before binding.
+        debug_assert!(self
+            .provenance
+            .windows(2)
+            .all(|runs| runs[0].source.end <= runs[1].source.end));
         self.map_revision = Some((document.revision(), base));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -569,9 +576,12 @@ impl RenderOutput {
             let to = source.rendered.end.min(end);
             if from < to {
                 runs.push(provenance::Run {
+                    kind: source.kind,
                     rendered: from - start..to - start,
-                    source: base + source.source.start + from - source.rendered.start
-                        ..base + source.source.start + to - source.rendered.start,
+                    source: {
+                        let source = source.source_slice(from..to);
+                        base + source.start..base + source.end
+                    },
                 });
             }
         }
@@ -607,7 +617,12 @@ impl RenderOutput {
                 .filter(|run| run.source.contains(&byte))
                 .or(previous)
         }?;
-        let rendered = run.rendered.start + byte - run.source.start;
+        let rendered = match run.kind {
+            provenance::Kind::Copied => run.rendered.start + byte - run.source.start,
+            provenance::Kind::Replacement if byte == run.source.start => run.rendered.start,
+            provenance::Kind::Replacement if byte == run.source.end => run.rendered.end,
+            provenance::Kind::Replacement => return None,
+        };
         let row = self.index.rows.partition_point(|(_, end)| {
             if position.affinity() == crate::document::Affinity::After {
                 *end < rendered
@@ -628,7 +643,38 @@ impl RenderOutput {
         row: usize,
         position: &crate::document::PreparedPosition,
     ) -> bool {
-        self.row_for_position(document, base, position) == Some(row)
+        if self.row_for_position(document, base, position) == Some(row) {
+            return true;
+        }
+        let Some((revision, map_base)) = self.map_revision.as_ref() else {
+            return false;
+        };
+        if revision != position.revision() || *revision != document.revision() || *map_base != base
+        {
+            return false;
+        }
+        let Some(byte) = position.byte().checked_sub(base) else {
+            return false;
+        };
+        let Some(&(start, end)) = self.index.rows.get(row) else {
+            return false;
+        };
+        // Canonical landing selects the first/last replacement fragment. A
+        // presented click can legitimately belong to any fragment of that same
+        // syntax, so membership checks only the addressed row's overlaps.
+        let first = self
+            .provenance
+            .partition_point(|run| run.rendered.end <= start);
+        self.provenance[first..]
+            .iter()
+            .take_while(|run| run.rendered.start < end)
+            .any(|run| {
+                run.kind == provenance::Kind::Replacement
+                    && ((position.affinity() == crate::document::Affinity::Before
+                        && byte == run.source.start)
+                        || (position.affinity() == crate::document::Affinity::After
+                            && byte == run.source.end))
+            })
     }
     /// Read a producer-emitted source byte. ANSI faces consume no text bytes;
     /// explicit unmapped output never borrows a neighboring run's source.
@@ -675,7 +721,7 @@ impl RenderOutput {
                     .filter(|run| rendered == end && run.rendered.end == rendered)
             })?;
         document.position(
-            base + run.source.start + rendered - run.rendered.start,
+            base + run.boundary(rendered, rendered == end),
             if rendered == end {
                 crate::document::Affinity::After
             } else {
@@ -2257,15 +2303,13 @@ fn link_labels_mapped<const RECORD: bool>(
                 drawn.push(Drawn::link(from, from + target.len()));
             }
             if raw_label.is_empty() {
-                out.push_str(&inline_text(
-                    label,
-                    label_offset,
-                    markup,
-                    false,
-                    labels,
-                    "",
-                    drawn,
-                ));
+                let rendered = inline_text(label, label_offset, markup, false, labels, "", drawn);
+                provenance::replacement_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    &rendered,
+                    rest_offset + start + 2..rest_offset + start + 2 + target.len(),
+                );
             } else {
                 append_inline_mapped::<RECORD>(
                     &mut out,
@@ -2294,7 +2338,12 @@ fn link_labels_mapped<const RECORD: bool>(
             if std::ptr::eq(label.as_ptr(), link.as_ptr()) && label.len() == link.len() {
                 provenance::copy_if::<RECORD>(&mut out, runs, label, rest_offset + start + 2);
             } else {
-                out.push_str(label);
+                provenance::replacement_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    label,
+                    rest_offset + start + 2..rest_offset + start + 2 + link.len(),
+                );
             }
             if color {
                 out.push_str("\x1b[0m");
@@ -2575,7 +2624,12 @@ fn inline_text_mapped<const RECORD: bool>(
                 if color {
                     out.push_str(ORG_LATEX_COLOR.ansi);
                 }
-                out.push_str(&latex::fragment(text));
+                provenance::replacement_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    &latex::fragment(text),
+                    *span_start..*span_end,
+                );
                 if color {
                     out.push_str("\x1b[0m");
                 }
@@ -2600,8 +2654,13 @@ fn inline_text_mapped<const RECORD: bool>(
                     .get(at)
                     .filter(|(start, _)| start == span_start)
                 {
-                    Some((_, glyph)) => out.push_str(glyph),
-                    None => out.push_str(text),
+                    Some((_, glyph)) => provenance::replacement_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        glyph,
+                        *span_start..*span_end,
+                    ),
+                    None => provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start),
                 }
             } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT)
                 && text.len() >= 3
@@ -2622,7 +2681,12 @@ fn inline_text_mapped<const RECORD: bool>(
                     .then(|| latex::org_script(content, upper))
                     .flatten()
                 {
-                    Some(scripted) => out.push_str(&scripted),
+                    Some(scripted) => provenance::replacement_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        &scripted,
+                        *span_start..*span_end,
+                    ),
                     None => {
                         let style = if upper {
                             ORG_SUPERSCRIPT_COLOR
@@ -2896,24 +2960,35 @@ impl MultilineLinks<'_> {
         self.ranges.get(self.cursor).copied()
     }
 
-    fn render_line(
+    fn render_line<const RECORD: bool>(
         &mut self,
         line: &str,
         offset: usize,
         markup: Markup<'_>,
         color: bool,
         labels: &StableHashMap<String, String>,
-        drawn: &mut Vec<Drawn>,
+        output: (&mut Vec<Drawn>, &mut Vec<provenance::Run>),
     ) -> String {
+        let (drawn, runs) = output;
         let end = offset + line.len();
         if self.at(offset).is_none_or(|range| range.0 >= end) {
-            return inline_text(line, offset, markup, color, labels, "", drawn);
+            return inline_text_mapped::<RECORD>(
+                line,
+                offset,
+                markup,
+                color,
+                labels,
+                "",
+                (drawn, runs),
+            );
         }
         let mut cursor = offset;
         let mut out = String::new();
         while let Some((start, stop)) = self.at(cursor).filter(|range| range.0 < end) {
             if start > cursor {
-                out.push_str(&inline_text(
+                append_inline_mapped::<RECORD>(
+                    &mut out,
+                    runs,
                     &line[cursor - offset..start - offset],
                     cursor,
                     markup,
@@ -2921,12 +2996,12 @@ impl MultilineLinks<'_> {
                     labels,
                     "",
                     drawn,
-                ));
+                );
             }
             let from = cursor.max(start);
             let to = end.min(stop);
             if markup.plain {
-                out.push_str(&self.source[from..to]);
+                provenance::copy_if::<RECORD>(&mut out, runs, &self.source[from..to], from);
             } else {
                 let object = &self.source[start + 2..stop - 2];
                 // Only parsed described links can contain a newline.
@@ -2963,7 +3038,9 @@ impl MultilineLinks<'_> {
                         out.push_str(faces::LINK.ansi);
                         drawn.push(Drawn::link(start + 2, start + 2 + target.len()));
                     }
-                    out.push_str(&inline_text(
+                    append_inline_mapped::<RECORD>(
+                        &mut out,
+                        runs,
                         label,
                         label_offset,
                         markup,
@@ -2971,7 +3048,7 @@ impl MultilineLinks<'_> {
                         labels,
                         "",
                         drawn,
-                    ));
+                    );
                     if color {
                         out.push_str("\x1b[0m");
                     }
@@ -2983,7 +3060,9 @@ impl MultilineLinks<'_> {
             }
         }
         if cursor < end {
-            out.push_str(&inline_text(
+            append_inline_mapped::<RECORD>(
+                &mut out,
+                runs,
                 &line[cursor - offset..],
                 cursor,
                 markup,
@@ -2991,7 +3070,7 @@ impl MultilineLinks<'_> {
                 labels,
                 "",
                 drawn,
-            ));
+            );
         }
         out
     }
@@ -3013,9 +3092,43 @@ fn org_text_with_display_math(
     links: &mut MultilineLinks<'_>,
     drawn: &mut Vec<Drawn>,
 ) -> (String, bool) {
+    org_text_with_display_math_mapped::<false>(
+        line,
+        offset,
+        markup,
+        color,
+        labels,
+        math,
+        links,
+        drawn,
+        &mut Vec::new(),
+    )
+}
+
+fn shift_and_append(out: &mut String, runs: &mut [provenance::Run], first: usize, text: &str) {
+    let base = out.len();
+    for run in &mut runs[first..] {
+        run.rendered.start += base;
+        run.rendered.end += base;
+    }
+    out.push_str(text);
+}
+
+#[allow(clippy::too_many_arguments)] // Existing object cursors and shared correspondence sink.
+fn org_text_with_display_math_mapped<const RECORD: bool>(
+    line: &str,
+    offset: usize,
+    markup: Markup<'_>,
+    color: bool,
+    labels: &StableHashMap<String, String>,
+    math: &mut DisplayMath<'_>,
+    links: &mut MultilineLinks<'_>,
+    drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<provenance::Run>,
+) -> (String, bool) {
     if links.ranges.is_empty() && math.ranges.is_empty() {
         return (
-            inline_text(line, offset, markup, color, labels, "", drawn),
+            inline_text_mapped::<RECORD>(line, offset, markup, color, labels, "", (drawn, runs)),
             false,
         );
     }
@@ -3034,20 +3147,27 @@ fn org_text_with_display_math(
         math.ranges.get(math.cursor).filter(|range| range.0 < end)
     {
         if math_start >= cursor {
-            output.push_str(&links.render_line(
+            let run_start = runs.len();
+            let rendered = links.render_line::<RECORD>(
                 &line[cursor - offset..math_start - offset],
                 cursor,
                 markup,
                 color,
                 labels,
-                drawn,
-            ));
+                (drawn, runs),
+            );
+            shift_and_append(&mut output, runs, run_start, &rendered);
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
             if color {
                 output.push_str(ORG_LATEX_COLOR.ansi);
             }
-            output.push_str(&latex::fragment(fragment));
+            provenance::replacement_if::<RECORD>(
+                &mut output,
+                runs,
+                &latex::fragment(fragment),
+                math_start..math_end,
+            );
             if color {
                 output.push_str("\x1b[0m");
             }
@@ -3069,14 +3189,16 @@ fn org_text_with_display_math(
         math.cursor += 1;
     }
     if cursor < end {
-        output.push_str(&links.render_line(
+        let run_start = runs.len();
+        let rendered = links.render_line::<RECORD>(
             &line[cursor - offset..],
             cursor,
             markup,
             color,
             labels,
-            drawn,
-        ));
+            (drawn, runs),
+        );
+        shift_and_append(&mut output, runs, run_start, &rendered);
     }
     (output, display)
 }
@@ -4038,6 +4160,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         let trimmed = text.trim();
         let from = text.len() - text.trim_start().len();
         let copy = provenance::Run {
+            kind: crate::render::provenance::Kind::Copied,
             rendered: self.text.len()..self.text.len() + trimmed.len(),
             source: from..from + trimmed.len(),
         };
@@ -4064,6 +4187,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         if self.per_line {
             if MAPPED {
                 let copy = provenance::Run {
+                    kind: crate::render::provenance::Kind::Copied,
                     rendered: out.len()..out.len() + self.text.len(),
                     source: 0..self.text.len(),
                 };
@@ -4445,8 +4569,17 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
         if !in_center && link_range.is_some_and(|range| range.0 < offset) {
             // A parsed description continuation is paragraph text, even if
             // it starts like a list, keyword or other structural element.
-            let (text, _) = org_text_with_display_math(
-                line, offset, inline, color, &labels, &mut math, &mut links, &mut drawn,
+            line_provenance.clear();
+            let (text, _) = org_text_with_display_math_mapped::<MAPPED>(
+                line,
+                offset,
+                inline,
+                color,
+                &labels,
+                &mut math,
+                &mut links,
+                &mut drawn,
+                &mut line_provenance,
             );
             if !text.trim().is_empty() {
                 let indent = if layout.decorations.is_plain() {
@@ -4455,7 +4588,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     layout.body_indent(current_level)
                         + paragraph.list_continuation_indent.unwrap_or(0)
                 };
-                paragraph.append(&text, source_line, indent);
+                paragraph.append_mapped(&text, source_line, indent, &line_provenance);
             }
             offset = line_end;
             continue;
@@ -4930,7 +5063,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     false,
                 )
             } else {
-                org_text_with_display_math(
+                org_text_with_display_math_mapped::<MAPPED>(
                     body_line,
                     line_offset,
                     inline,
@@ -4939,6 +5072,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     &mut math,
                     &mut links,
                     &mut drawn,
+                    &mut line_provenance,
                 )
             };
             if display {

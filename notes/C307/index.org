@@ -30,7 +30,9 @@ Delivered: validated prepared positions, copied-byte correspondence and source
 authority tied to successful presentation. Joined-paragraph search and clicks
 preserve the included source line and column through staged resize. The renderer
 also carries copied single-line link descriptions, shown delimiters and wrapped
-heading titles through its existing shared wrapping contract.
+heading titles through its existing shared wrapping contract. Multiline link
+fragments retain copied bytes, and displayed substitutions expose validated
+syntax endpoints through the same representation.
 
 The complete transformation map, bounded whole-pipeline storage, cancellation,
 saved-position transfer and persistent cursor gates remain open.
@@ -87,10 +89,9 @@ not passing checks. No speedup follows from a module move alone.
 :END:
 Completed slices have explicit DONE tasks below. The remaining finish route is:
 
-1. Extend the existing producer runs with explicit replacement and hidden-boundary
-   semantics. Preserve exact copied bytes through the existing multiline-link
-   converter and shared wrapping. Inferred labels and converted inline symbols
-   expose validated boundaries rather than invented interior source bytes.
+1. Complete hidden zero-output associations and define their neighboring-boundary
+   affinity. Copied multiline descriptions and replacement syntax endpoints are
+   delivered; hidden text must not acquire a painted hit.
 2. Complete tabs, tables and block substitutions through the same representation.
    Reordered table cells require a source-order lookup index; rendered ordering
    must not be mistaken for source ordering.
@@ -108,8 +109,8 @@ whole-document scan or allocation to warm input and drawing.
 
 The first batch's cost model keeps ordinary headless rendering unmapped.
 Document windows record contiguous byte runs through the existing writers;
-each run uses four machine-word offsets, so retained memory is 32 bytes per
-run on this host. Merge adjacent correspondence rather than retaining a record
+each run retains source and rendered offset ranges plus its copied/replacement
+kind, using 40 bytes on this host. Merge adjacent correspondence rather than retaining a record
 per word. Measure mapped window relayout and cold retained storage separately
 from print parity; an allocation-free lookup does not prove bounded map size.
 The later visible-map batch must still replace whole-render correspondence
@@ -382,6 +383,53 @@ through shared producers. Close this slice after its comparison and integration.
 :END:
 Complete multiline descriptions, inferred labels, inserted symbols, hidden
 boundaries, tabs, tables and block substitutions with explicit affinity.
+
+*** DONE Replacement endpoints and multiline labels
+:PROPERTIES:
+:ID: org:01a10943-22f2-746a-9e8f-b1ca48645113
+:ADDED: [2026-10-04 Sun 16:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:50] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Display inferred labels and converted inline symbols through validated syntax
+endpoints. Preserve copied multiline-description fragments through the existing
+converter. Pure decorations remain gaps; this slice does not complete hidden
+zero-output associations, tab/table/block coverage or storage bounds.
+
+Composition preserves endpoint semantics through wrapping and row indexing.
+Canonical reverse landing and addressed-row membership are distinct: a later
+wrapped replacement remains valid for an exact mouse/editor endpoint even when
+its canonical reverse landing is another row. Shortened Unicode and expanded
+labels exercise both boundaries, and stale preparation still rejects the map.
+
+Independent review accepts the corrected representation and consumer changes.
+Desktop and phone terminal checks preserve exact multiline-description editor
+positions and later wrapped replacement endpoints. Inferred labels land at their
+real heading, and processed resize preserves entity/math endpoint navigation.
+Deterministic stale-layout tests cover refusal; terminal checks do not claim to
+force a scheduling race.
+The affected Org scroll/jump replay reports no inconsistent observed frames at
+both widths. Jump coverage leaves 4% of rows unclassified, so it does not prove
+those rows. The combined tree passes the workspace tests and warning-free lint.
+The per-run record grows from 32 to 40 bytes on this host. Release comparisons
+against the copied-run implementation at =0b5ba0ee=, at 100 and 54 columns show 0.7–1.4% more
+mapped relayout instructions on the
+[[file-rev:0b5ba0ee:notes/C1/report--code-review-2026-09-28.org][review report]] and
+[[file-rev:0b5ba0ee:docs/window-and-position-plan-2026-09-28.org][window plan]]; the repeated control agrees with itself. This is an accepted preparation cost for corrected
+source correspondence, not a speed improvement. Warm mapped draw and lookup
+remain allocation-free. Ordinary headless rendering remains unmapped.
+
+On a roughly 1 MB synthetic document containing copied text, link descriptions,
+entities and scripts, median peak resident memory rises from 34,548 to 37,560 KiB
+at 100 columns and from 34,096 to 41,380 KiB at 54 columns. Larger records and
+wrapped fragments make whole-projection retention more expensive. The bounded
+construction task remains open and is required before the full card closes.
+The comparisons use rustc 1.93.1 release builds, six interleaved rounds after
+warmup, one pinned core and a repeated-control comparison. No hot-loop budget
+or whole-pipeline storage guarantee is inferred from these preparation results.
 
 ** TODO Bounded construction
 :PROPERTIES:

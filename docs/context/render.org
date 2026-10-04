@@ -64,23 +64,27 @@ inputs count toward the query byte budget.
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.
 
-- =src/render/provenance.rs=: merged copied-byte runs emitted by inline and
-  paragraph writers and composed through shared wrapping. Document windows use
-  the mapped renderer policy; ordinary headless rendering compiles the same
-  writers without recording runs. Both fused and reference paragraphs supply
-  correspondence for unchanged text, displayed single-line link descriptions,
-  shown delimiters and wrapped heading titles through the shared wrapping writers.
-  Inferred labels, multiline-link correspondence, tabbed headings, tables, block layouts
-  and unproved substitutions retain explicit gaps. Per-line paragraph output
-  composes its existing runs rather than discarding them. Heading composition
-  visits only overlapping copied runs, rather than rescanning every run per row.
-  The current map covers the rendered projection, not only the visible viewport.
-  Contiguous copies merge; reusable arenas and warm lookups allocate nothing.
-  Existing row indexing composes copied runs into plain-byte coordinates while
-  it strips ANSI; drawing reads indexed slices without another escape or Unicode
-  scan. This cache still covers the whole rendered projection. Frame cell maps
-  are bounded to the visible terminal image, but whole-projection cache storage
-  and cooperative renderer/index cancellation remain source-position work.
+- =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
+  emitted by the existing inline writers and composed through shared wrapping.
+  Document windows use the mapped renderer policy; ordinary headless rendering
+  compiles the same writers without recording runs. Multiline descriptions reuse
+  the existing reference converter and retain fragment bytes. Inferred labels and
+  converted entities, scripts and math expose their real syntax endpoints rather
+  than fabricated interior source bytes. Pure decorations remain unaddressable.
+  Hidden zero-output associations, tabs, reordered tables and block mappings
+  remain open. Canonical reverse lookup chooses represented endpoints; addressed
+  row validation also accepts a later wrapped fragment of the same replacement.
+  Producers currently preserve source-end ordering. Reordered producers require
+  a source lookup index before binding their maps.
+  Per-line output preserves its prepared runs. Heading composition visits only
+  overlapping runs rather than rescanning every run for each row. Copied runs
+  merge; reusable arenas and warm lookups allocate nothing. Each run is 40 bytes
+  on this host, including its correspondence kind.
+  Existing row indexing composes runs into plain-byte coordinates while stripping
+  ANSI; drawing reads indexed slices without another escape or Unicode scan.
+  Maps still cover the whole rendered projection. Frame cell arenas are bounded
+  to the visible terminal image; whole-pipeline storage and cooperative
+  renderer/index cancellation remain source-position work.
 - =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,
   shared by whole and section views. =PreparedPosition= validates a UTF-8 byte
   and boundary affinity against that revision. Raw resource identity is separate:

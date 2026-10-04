@@ -1011,14 +1011,18 @@ impl Canvas {
                 continue;
             }
             if let Some((start, end, from, to)) = group.take() {
-                if let Some((before, after)) = super::cell_map::copied_range(&runs, from..to) {
+                if let Some((before, after)) =
+                    super::cell_map::correspondence_boundaries(&runs, from..to)
+                {
                     self.positions.glyph(owner, row, start..end, before, after);
                 }
             }
             group = (start < end).then_some((start, end, from, to));
         }
         if let Some((start, end, from, to)) = group {
-            if let Some((before, after)) = super::cell_map::copied_range(&runs, from..to) {
+            if let Some((before, after)) =
+                super::cell_map::correspondence_boundaries(&runs, from..to)
+            {
                 self.positions.glyph(owner, row, start..end, before, after);
             }
         }

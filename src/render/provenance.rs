@@ -1,13 +1,68 @@
 //! Producer-emitted byte correspondence. Unproved output remains a gap.
 use std::ops::Range;
+/// Copied spans are byte-linear. Replacements expose their original endpoints,
+/// without asserting that any interior displayed byte exists in the source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Copied,
+    Replacement,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Run {
+    pub(crate) kind: Kind,
     pub(crate) rendered: Range<usize>,
     pub(crate) source: Range<usize>,
 }
+impl Run {
+    pub(crate) fn source_slice(&self, rendered: Range<usize>) -> Range<usize> {
+        match self.kind {
+            Kind::Copied => {
+                self.source.start + rendered.start - self.rendered.start
+                    ..self.source.start + rendered.end - self.rendered.start
+            }
+            Kind::Replacement => self.source.clone(),
+        }
+    }
+    pub(crate) fn boundary(&self, rendered: usize, after: bool) -> usize {
+        match self.kind {
+            Kind::Copied => self.source.start + rendered - self.rendered.start,
+            Kind::Replacement => {
+                if after {
+                    self.source.end
+                } else {
+                    self.source.start
+                }
+            }
+        }
+    }
+}
+/// Pure decoration is deliberately not recorded. A replacement has real source
+/// syntax and maps only to its before/after boundaries.
+pub(super) fn replacement_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    text: &str,
+    source: Range<usize>,
+) {
+    let start = out.len();
+    out.push_str(text);
+    if RECORD && !text.is_empty() {
+        push(
+            runs,
+            Run {
+                kind: Kind::Replacement,
+                rendered: start..out.len(),
+                source,
+            },
+        );
+    }
+}
 pub(super) fn push(runs: &mut Vec<Run>, run: Run) {
     if let Some(previous) = runs.last_mut().filter(|previous| {
-        previous.rendered.end == run.rendered.start && previous.source.end == run.source.start
+        previous.kind == Kind::Copied
+            && run.kind == Kind::Copied
+            && previous.rendered.end == run.rendered.start
+            && previous.source.end == run.source.start
     }) {
         previous.rendered.end = run.rendered.end;
         previous.source.end = run.source.end;
@@ -33,9 +88,9 @@ pub(super) fn index_segment(
             push(
                 out,
                 Run {
+                    kind: source.kind,
                     rendered: plain + start - rendered.start..plain + end - rendered.start,
-                    source: source.source.start + start - source.rendered.start
-                        ..source.source.start + end - source.rendered.start,
+                    source: source.source_slice(start..end),
                 },
             );
         }
@@ -48,6 +103,7 @@ pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: us
         push(
             runs,
             Run {
+                kind: crate::render::provenance::Kind::Copied,
                 rendered: start..out.len(),
                 source: source..source + text.len(),
             },
@@ -92,15 +148,18 @@ fn compose_window_visit(
             continue;
         }
         let copy = Run {
+            kind: original.kind,
             rendered: destination + from - window.start..destination + to - window.start,
-            source: original.source.start + from - original.rendered.start
-                ..original.source.start + to - original.rendered.start,
+            source: original.source_slice(from..to),
         };
         compose_one(output, &copy, sources);
     }
 }
 
 fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
+    // Wrapping records byte copies from the intermediate text. Replacement
+    // semantics belong to `sources`, never to that transport through wrapping.
+    debug_assert_eq!(copy.kind, Kind::Copied);
     let first = sources.partition_point(|run| run.rendered.end <= copy.source.start);
     for source in sources[first..]
         .iter()
@@ -112,10 +171,10 @@ fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
             push(
                 output,
                 Run {
+                    kind: source.kind,
                     rendered: copy.rendered.start + start - copy.source.start
                         ..copy.rendered.start + end - copy.source.start,
-                    source: source.source.start + start - source.rendered.start
-                        ..source.source.start + end - source.rendered.start,
+                    source: source.source_slice(start..end),
                 },
             );
         }
@@ -138,12 +197,183 @@ pub(super) fn copy_if<const RECORD: bool>(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn c307_replacement_composes_only_syntax_boundaries() {
+        use super::*;
+        let source = Run {
+            kind: Kind::Replacement,
+            rendered: 0..6,
+            source: 12..20,
+        };
+        let copy = Run {
+            kind: Kind::Copied,
+            rendered: 4..7,
+            source: 2..5,
+        };
+        let mut output = Vec::new();
+        compose(&mut output, &[copy], &[source]);
+        assert_eq!(
+            output,
+            vec![Run {
+                kind: Kind::Replacement,
+                rendered: 4..7,
+                source: 12..20
+            }]
+        );
+        let run = &output[0];
+        assert_eq!(run.boundary(5, false), 12);
+        assert_eq!(run.boundary(5, true), 20);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                std::hint::black_box(run.boundary(5, false));
+                std::hint::black_box(run.boundary(6, true));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        let source = "* Heading\n:PROPERTIES:\n:CUSTOM_ID: target\n:END:\nBefore [[file:else.org][first λ界\n  second *bold* label]] after \\alpha x^{12} [[#target]].\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("mapped.org"));
+        for width in [100, 54, 18] {
+            let input = RenderInput {
+                source,
+                width,
+                color: true,
+                folded: &Folds::new(),
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(&ORG_MODE),
+                literals: document.literals().view(0..source.len()),
+            };
+            for reference in [false, true] {
+                let mut output = if reference {
+                    render_reference_impl::<true>(&input)
+                } else {
+                    let mut output = RenderOutput::default();
+                    PositionRenderer::default().render(&input, &mut output);
+                    output
+                };
+                output.index_rows();
+                output.bind_positions(&document, 0);
+                for word in ["Before", "first", "λ界", "second", "bold", "label", "after"] {
+                    let (row, byte) = (0..output.row_count())
+                        .find_map(|row| output.plain_row(row).find(word).map(|byte| (row, byte)))
+                        .unwrap();
+                    let position = output
+                        .position_at_plain_byte(&document, 0, row, byte)
+                        .unwrap_or_else(|| panic!("{word}, {width}, {reference}"));
+                    assert_eq!(
+                        position.byte(),
+                        source.find(word).unwrap(),
+                        "{word}, {width}, {reference}"
+                    );
+                }
+                for (shown, syntax) in [("α", "\\alpha"), ("¹²", "^{12}")] {
+                    let (row, byte) = (0..output.row_count())
+                        .find_map(|row| output.plain_row(row).find(shown).map(|byte| (row, byte)))
+                        .unwrap();
+                    assert_eq!(
+                        output
+                            .position_at_plain_byte(&document, 0, row, byte)
+                            .unwrap()
+                            .byte(),
+                        source.find(syntax).unwrap()
+                    );
+                    assert!(output
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == super::Kind::Replacement
+                            && run.source.start == source.find(syntax).unwrap()));
+                }
+                let before = document
+                    .position(
+                        source.find("^{12}").unwrap(),
+                        crate::document::Affinity::Before,
+                    )
+                    .unwrap();
+                assert!(output.row_for_position(&document, 0, &before).is_some());
+                let interior = document
+                    .position(before.byte() + 2, crate::document::Affinity::Before)
+                    .unwrap();
+                assert!(
+                    output.row_for_position(&document, 0, &interior).is_none(),
+                    "no fabricated replacement interior"
+                );
+                let mut headless = RenderOutput::default();
+                Renderer::default().render(&input, &mut headless);
+                assert!(headless.provenance.is_empty());
+                assert_eq!(output.text, headless.text);
+            }
+        }
+    }
+
+    #[test]
+    fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        let source = "* Long descriptive heading whose inferred label wraps across several visible rows\n:PROPERTIES:\n:CUSTOM_ID: x\n:END:\n[[#x]]\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("inferred.org"));
+        let input = RenderInput {
+            source,
+            width: 18,
+            color: true,
+            folded: &Folds::new(),
+            show_drawers: false,
+            highlight_source_blocks: false,
+            layout: ParagraphLayout::for_mode(&ORG_MODE),
+            literals: document.literals().view(0..source.len()),
+        };
+        let mut output = RenderOutput::default();
+        PositionRenderer::default().render(&input, &mut output);
+        output.index_rows();
+        output.bind_positions(&document, 0);
+        let start = source.rfind("#x").unwrap();
+        let before = document.position(start, Affinity::Before).unwrap();
+        let after = document.position(start + 2, Affinity::After).unwrap();
+        let first = output.row_for_position(&document, 0, &before).unwrap();
+        let last = output.row_for_position(&document, 0, &after).unwrap();
+        assert!(last > first, "expanded replacement must cross rows");
+        assert!(
+            output
+                .provenance
+                .iter()
+                .filter(
+                    |run| run.kind == super::Kind::Replacement && run.source == (start..start + 2)
+                )
+                .count()
+                > 1
+        );
+        let mut rows = Vec::new();
+        output.row_position_runs(&document, first, 0, &mut rows);
+        let run = rows
+            .iter()
+            .find(|run| run.kind == super::Kind::Replacement)
+            .unwrap();
+        assert_eq!(run.boundary(run.rendered.start, false), start);
+        output.row_position_runs(&document, last, 0, &mut rows);
+        let run = rows
+            .iter()
+            .find(|run| run.kind == super::Kind::Replacement)
+            .unwrap();
+        assert_eq!(run.boundary(run.rendered.end, true), start + 2);
+    }
+
+    #[test]
     fn c307_wrapped_heading_composition_visits_only_its_row() {
         let text = "word ".repeat(4096);
         let mut rows = super::super::WrapArena::<true>::default();
         rows.wrap(&text, 18, false, None, false);
         let &(from, to) = rows.ranges.last().unwrap();
         let source = super::Run {
+            kind: crate::render::provenance::Kind::Copied,
             rendered: 0..text.len(),
             source: 0..text.len(),
         };
@@ -270,6 +500,7 @@ mod tests {
         let mut output = super::super::RenderOutput {
             text: "a\nb\n".to_owned(),
             provenance: vec![super::Run {
+                kind: crate::render::provenance::Kind::Copied,
                 rendered: 0..4,
                 source: 0..4,
             }],

@@ -4408,6 +4408,7 @@ impl SourceView {
                         runs.clear();
                         if exact {
                             runs.push(crate::render::provenance::Run {
+                                kind: crate::render::provenance::Kind::Copied,
                                 rendered: 0..painted,
                                 source: source_start..source_start + painted,
                             });

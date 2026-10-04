@@ -1151,6 +1151,7 @@ fn render_range<const RECORD: bool>(
         } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
             let inner = (start + 2, end - 1);
             let upper = kind == SyntaxKind::SUPERSCRIPT;
+            let rendered_start = out.len();
             if !nested.is_empty()
                 || !crate::latex::org_script_into(&source[inner.0..inner.1], upper, out)
             {
@@ -1170,6 +1171,15 @@ fn render_range<const RECORD: bool>(
                     out.push_str("\x1b[0m");
                     push_all(out, styles);
                 }
+            } else if RECORD {
+                super::provenance::push(
+                    runs,
+                    super::provenance::Run {
+                        kind: super::provenance::Kind::Replacement,
+                        rendered: rendered_start..out.len(),
+                        source: start..end,
+                    },
+                );
             }
         } else if matches!(
             kind,

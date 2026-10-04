@@ -154,8 +154,9 @@ impl PresentedCells {
     }
 }
 
-/// The entire cluster must lie in one contiguous copied run.
-pub(super) fn copied_range(
+/// The entire cluster must lie in one proved run. Replacements expose only
+/// the source syntax endpoints; pure inserted decoration has no run.
+pub(super) fn correspondence_boundaries(
     runs: &[crate::render::provenance::Run],
     range: Range<usize>,
 ) -> Option<(usize, usize)> {
@@ -164,8 +165,8 @@ pub(super) fn copied_range(
         .get(at)
         .filter(|run| run.rendered.start <= range.start && range.end <= run.rendered.end)?;
     Some((
-        run.source.start + range.start - run.rendered.start,
-        run.source.start + range.end - run.rendered.start,
+        run.boundary(range.start, false),
+        run.boundary(range.end, true),
     ))
 }
 
@@ -347,6 +348,49 @@ mod tests {
     }
 
     #[test]
+    fn c307_later_replacement_fragment_keeps_presented_endpoint_point() {
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let source = format!("* Heading\nx^{{{}}} after\n", "1234567890".repeat(12));
+        let mut nav = navigation(&source);
+        let mut canvas = Canvas::new(54, 30);
+        let mut presenter = ScreenPresenter::default();
+        let witness = draw(&mut nav, &mut canvas);
+        presenter.present(&mut io::sink(), &mut canvas).unwrap();
+        let syntax = source.find("^{").unwrap();
+        let (row, column, hit) = (2..witness.body.height)
+            .find_map(|row| {
+                (0..witness.body.width).find_map(|column| {
+                    let hit = canvas.positions.hit(
+                        &witness,
+                        witness.body.y + row,
+                        witness.body.x + column,
+                    )?;
+                    (hit.byte == syntax && hit.affinity == Affinity::Before)
+                        .then_some((row, column, hit))
+                })
+            })
+            .expect("replacement spans later visible rows");
+        let layout = nav.app.frame_layout();
+        nav.app.mouse_in_with_position(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: (witness.body.x + column) as u16,
+                row: (witness.body.y + row) as u16,
+                modifiers: KeyModifiers::NONE,
+            },
+            layout,
+            super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
+            Some(hit),
+        );
+        assert_eq!(nav.app.exact_point().unwrap().byte(), syntax);
+        assert_eq!(nav.app.editor_origin().unwrap().offset, syntax);
+        assert_eq!(nav.app.current_mark().unwrap().source_column, 2);
+        nav.app.reflow(100, 30);
+        assert_eq!(nav.app.exact_point().unwrap().byte(), syntax);
+        assert_eq!(nav.app.editor_origin().unwrap().offset, syntax);
+    }
+
+    #[test]
     fn c307_cluster_gap_cannot_gain_copied_cell_authority() {
         let mut nav = navigation("* H\ná\n");
         let mut canvas = Canvas::new(54, 30);
@@ -359,10 +403,12 @@ mod tests {
             .region(witness.body)
             .capture_positions(0, &witness, |runs| {
                 runs.push(crate::render::provenance::Run {
+                    kind: crate::render::provenance::Kind::Copied,
                     rendered: 0..1,
                     source: 0..1,
                 });
                 runs.push(crate::render::provenance::Run {
+                    kind: crate::render::provenance::Kind::Copied,
                     rendered: 2..3,
                     source: 2..3,
                 });

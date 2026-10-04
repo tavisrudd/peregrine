@@ -52,11 +52,13 @@ reuse their existing arenas without allocation.
 :END:
 - =src/tui/cell_map.rs=: frame-owned pending and accepted visible cell arenas.
   Each witness retains its window and immutable preparation or raw/display snapshot;
-  cells retain scalar copied-byte boundaries and affinity. Canvas consumes its
+  cells retain scalar source boundaries and affinity. Copied text is byte-linear;
+  proved substitutions expose their syntax endpoints. Canvas consumes its
   existing glyph geometry after each body paint and erases authority when later
   text overwrites those cells. Only successful presenter flush commits an arena;
   failed or partial presentation leaves hit authority unknown until repaint.
-  Wrapped or transformed source rows without exact copied coverage remain gaps.
+  Unproved wrapped literal rows and unsupported document transformations remain
+  gaps.
   The producer's whole-projection plain-run cache is still separate from these
   bounded visible arenas; its storage and renderer cancellation remain open.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
