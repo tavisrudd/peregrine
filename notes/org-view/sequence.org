@@ -32,12 +32,25 @@ Refine cards before implementation. A Sol sub, or Astra for a particularly trick
 case, may research later cards: verify origin, current behavior and dependencies,
 repair stale scope, and define a concrete implementation route and acceptance
 cases. Keep this preparation on the cards so implementation can start smoothly.
+The Sol refinement sub may also propose related groups of small cards farther
+down the backlog for Luna, checking current defects, dependencies and independent
+scope. The coordinator reviews those proposals and chooses promotion and order;
+proposals do not change card state or override the active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
 keep cold preparation and mapping work out of the hot loop.
 Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
 during review, including ownership, invalidation, cancellation and bounded work.
 After each major card lands on main, the coordinator rebases those branches,
 reviews and tests the combined result, and integrates the ready fixes.
+
+At 01:00, 03:00 and 05:00 on October 4, launch a sub for the
+[[file:../C332/index.org][bounded cleanup passes]]. Search for duplication and
+clumsy code in the viewer, especially =tui.rs=, and renderer gaps whose closure
+would permit old code deletion. Include module/directory layout improvements
+and splitting oversized modules. Preserve the WIP and performance rules.
+Inspect test quality too; simplify useless or sloppy tests and strengthen weak
+behavior coverage without replacing it with implementation-shaped assertions.
+Add focused property-based tests when they close important coverage gaps.
 
 ** Streams and coordination
 :PROPERTIES:
@@ -108,12 +121,10 @@ Fix bounded navigation defects without waiting for the whole architecture migrat
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
-- [[file:../C195/index.org][C195]] — b on a folded heading bypasses the stage wait.
 - [[file:../C80/index.org][C80]] — Silent link failures.
 - [[file:../C318/index.org][C318]] — Back navigation to deleted-file buffers; retained memory or a clear failure.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
-- [[file:../C253/index.org][C253]] — Hidden metadata heading appears in marks menu.
 - [[file:../C241/index.org][C241]] — Isearch leaves non-matching headings unfolded.
 
 ** 3. Completion design and renderer work

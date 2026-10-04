@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C332
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: safe cleanup audits at 01:00, 03:00 and 05:00 on October 4, especially tui.rs and renderer gaps that permit old code deletion
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a105aa-0892-762b-9278-aa41117c8f85
+:ADDED: [2026-10-03 Sat 23:46]
+:END:
+#+title: C332 — Run scheduled duplication and renderer cleanup passes
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a105aa-0891-7eaf-8161-e40be9f3a4d7
+:ADDED: [2026-10-03 Sat 23:46]
+:END:
+
+The user requested short cleanup passes on October 4 at 01:00, 03:00 and
+05:00, America/Los_Angeles. Launch a sub at each checkpoint to find duplication
+or clumsy code that can safely be simplified. The large viewer module is a
+priority, alongside gaps in the fused renderer whose closure would permit
+reference code deletion. Improving module and directory layout and splitting
+oversized modules, especially =tui.rs=, are explicitly included.
+Also inspect useless or sloppy tests: duplicated coverage, weak assertions,
+obsolete fixtures and tests that only mirror implementation. Remove or improve
+them while retaining meaningful bug and behavior coverage.
+Add focused property-based tests where generated cases better protect important
+invariants, such as renderer parity, source mappings or state restoration.
+
+Coordinate with [[file:../C296/index.org][mode publication work]] and the Luna
+patch stream. Keep at most three cards active and only one major design task.
+These passes preserve existing ownership, domain semantics and command behavior.
+Inspect existing renderer cards and retained work before proposing new coverage:
+[[file:../C220/index.org][fused Org coverage]] and
+[[file:../C221/index.org][fused Markdown coverage]] retain their own gates.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a105aa-0891-7d1a-bed9-6cf3d532cbb6
+:ADDED: [2026-10-03 Sat 23:46]
+:END:
+
+Read scope: current source, area contexts and open cards related to a candidate.
+Change scope: a small verified extraction, module/directory reorganization or
+deduplication in the viewer or renderer, focused regressions and the affected
+current module maps and documentation. A broader
+behavior change belongs on its existing card or a new card, rather than expanding
+this pass. Coordinate allowed files before edits so the major stream and patch
+branches remain independent.
+
+Gate: all three timed reviews occur, with a concise result under the corresponding
+task. Implement safe worthwhile cleanup found in each pass, after independent
+review and required code/UI/performance checks. Preserve public behavior and
+source mappings. Renderer fallback can be deleted only when its supported cases
+are covered by the shared replacement and parity checks. Inspect performance.org
+as part of review; no new allocation, parsing or blocking in warm loops.
+
+Keep each pass short, aiming for about 30 minutes. If no safe improvement is
+worth doing, record that conclusion. Questionable redesigns wait for user judgment
+with their origin stated; do not call them completed.
+
+* TODO One o’clock cleanup
+:PROPERTIES:
+:ID: org:01a105aa-088f-737a-95ec-72ac4b421848
+:ADDED: [2026-10-03 Sat 23:46]
+:END:
+
+At 01:00 launch a sub for the first bounded review and cleanup. Prioritize
+shared behavior duplicated in the viewer and renderer coverage that can remove
+old code. Record useful findings, decisions and delivered cleanup here.
+
+* TODO Three o’clock cleanup
+:PROPERTIES:
+:ID: org:01a105ab-7237-7631-b38d-f1f83c036925
+:ADDED: [2026-10-03 Sat 23:48]
+:END:
+At 03:00 launch a sub for a fresh bounded review of the then-current main.
+Check what earlier work actually removed before selecting another cleanup.
+
+* TODO Five o’clock cleanup
+:PROPERTIES:
+:ID: org:01a105ab-7236-7cb4-a692-3547e383242d
+:ADDED: [2026-10-03 Sat 23:48]
+:END:
+At 05:00 launch a sub for the final bounded review. Favor low-risk simplification
+and deletion over changes that threaten the remaining stabilization window.

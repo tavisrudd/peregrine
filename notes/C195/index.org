@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C195
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C177 agent 2026-09-29: unfold_on_mark_key rewrites b to RET after keymap lookup, so it toggles a fold during a render on the UI thread
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f10c-d9d1-7c98-91fc-5671e00a313a
 :ADDED:    [2026-09-29 Tue 23:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C195 — b on a folded heading bypasses the stage wait
 #+date: 2026-09-29

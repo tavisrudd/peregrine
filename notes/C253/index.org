@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C253
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User report with screenshot: hidden * COMMENT meta node appears in the marks menu for notes/C252/index.org:1.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0f4c9-04c3-78a0-8e79-fbd0c49ff98b
 :ID:       org:01a0f4c9-c96c-7b1d-9fcd-bd6258d0adf6
 :ADDED:    [2026-09-30 Wed 17:07]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C253 — Hidden metadata heading appears in marks menu
 #+date: 2026-09-30
@@ -27,8 +34,8 @@ this card; the [[file:../C252/index.org][frontend card]] supplies the source exa
 
 The current picker labels raw source lines in =mark_label= and admits all
 in-scope candidates in =MarkPicker::refresh=. Neither consults metadata
-visibility. The renderer already owns the rule: drawers hidden also hides
-top-level =meta= and =COMMENT= subtrees. Reuse that parsed policy rather
+visibility. The renderer already owns the rule: hiding drawers also hides
+top-level =meta= subtrees and =COMMENT= subtrees at any depth. Reuse that parsed policy rather
 than matching heading text privately in the picker.
 
 * Scope and gate
@@ -63,7 +70,7 @@ report the concern before expanding this small patch.
 :ID:       org:01a0f4c9-c980-7893-af18-b862858f4601
 :ADDED:    [2026-09-30 Wed 17:07]
 :END:
-Use a compact Org fixture with a COMMENT subtree, a top-level meta subtree,
+Use a compact Org fixture with top-level and nested COMMENT subtrees, a meta subtree,
 visible headings and a folded ordinary heading. Populate both rings directly
 with marks on metadata headings and descendants, plus a visible body whose
 saved context points at metadata. Assert hidden candidates and labels are
