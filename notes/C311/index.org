@@ -29,6 +29,10 @@
   prove repair of the historical source-point difference or the later Org fold observations.
 - Next: reduce the final resize, drawers and depth-zero segment with controlled stage
   completion; distinguish a missing depth command from an adoption that overwrites its landing.
+- [[file:../C307/index.org][Source-position work]] replaces ambiguous joined-row
+  coordinates; it does not prove exactly-once command dispatch or repair this
+  historical staged ordering. Compare the full preserved recipe after each
+  relevant position/transfer change before assigning a common cause.
 
 A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real
 point/order divergence on the clean retained =c37174ea= control, independent of the
@@ -112,6 +116,11 @@ do not prove a repair. The inherited quiet/deadline heuristic has no internal
 stage-completion barrier and does not identify which drain condition ended a run.
 Generated output is disposable; useful conclusions belong on this card.
 
+The current [[file-rev:0d522779:src/tui.rs][controller snapshot]] reports busy
+for resource opens/reloads, but not geometry stages or queued typeahead. It is
+not a stage-completion barrier for this reproduction; use the controlled Rust
+stage tests before adding diagnostic observer state.
+
 One bounded integration replay on the historical =c37174e= executable completed
 both recipes with matching captured current rows and echo =9/639=. This validates
 the helper integration, not reproduction or repair of the intermittent failure.
@@ -145,7 +154,7 @@ The inspected final depth path requests =FoldLanding::Heading=. Even when folds 
 preserved fixture that heading is source line 9. The unresolved alternatives are
 missing/deferred depth dispatch or later stage adoption overriding that landing with a
 source-line-10 mark. Inspect waiting-command processing, fit/reflow, completion/typeahead
-ordering and =adopt_stage='s mark precedence together. These are inspected suspects.
+ordering and =PreparedStage::install='s captured landing together. These are inspected suspects.
 
 A deterministic regression should begin at source line 10, inject resize, drawers and
 depth-zero commands under settled versus burst schedules, and control stage completion
@@ -157,8 +166,12 @@ viewport intent; it does not itself establish which queued command supplied that
 Assert command execution counts, pending queue/wait state, source mark, cursor row,
 folds and final geometry after each adoption. The existing =land_stage= test helper and visibility-command waiting regression
 are starting points, but neither asserts the original line-10 versus line-9
-sequence. Control receiver and transfer-job readiness separately, including a
-window change between preparation and installation. A single deterministic
+sequence. Use the actual StageSlot with controlled producer delivery and transfer
+readiness, then run =run_waiting_command= before releasing subsequent typeahead.
+Compare settled and burst schedules beginning at line 10; the final depth-zero
+command must execute once and land on the enclosing line-9 heading. Control
+receiver and transfer-job readiness separately, including a window change
+between preparation and installation. A single deterministic
 regression of that ordering should precede any source correction. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
 no findings and complete-frame parity. It validates the current C296 adoption boundary for that workload only: neither the
 historical RET-based Markdown recipe nor the intermittent genuine-fold observations are

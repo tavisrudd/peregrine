@@ -27,6 +27,9 @@
   columns on =b2fe80fd= has complete-frame parity, but does not close this intermittent case.
 - Next: separate a leading-row viewport mismatch from a different source point or
   unfinished stage before changing the shared adoption path.
+- [[file:../C307/index.org][Source-position work]] changes content coordinates,
+  while title visibility still needs an independent leading-row viewport anchor.
+  A more precise content point is not evidence that this observation is fixed.
 
 During [[file:../C302/index.org][chrome extraction]] acceptance, the retained clean control
 =c37174ea= reported a final burst/sequential difference on the [[file:../C1/index.org][C1 report]] at 100×30 and 54×30: body row 1 contained its =Title:= row after the burst, but was
