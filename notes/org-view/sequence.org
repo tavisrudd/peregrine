@@ -91,7 +91,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
-- [[file:../C220/index.org][C220]] — Resume the retained bundle and eligible coverage.
 - [[file:../C252/index.org][C252]] — Adapt the retained frontend after query integration; preserve its approved protocol.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after the query/frontend integration gates.
 

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C220
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 5
 :CREATED_BY: opus-5.5-medium
@@ -22,6 +22,11 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state WAITING → STARTED [2026-10-04 Sun 09:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C220 — Complete fused Org renderer coverage
 #+date: 2026-09-30
@@ -36,8 +41,8 @@
 - Delivered: calendar/planning timestamps, braced scripts, center text/tables,
   metadata and literal lines, item/block folds, raw and inline Babel objects,
   footnotes, drawers and heading-display settings now have reference parity.
-- Next: resume after the remaining query integration batch, at the user's
-  request. Review and integrate the diary/CLOCK bundle committed as =b57cb1ad=
+- Next: query integration is complete. At the user's request, review and
+  integrate the diary/CLOCK bundle committed as =b57cb1ad=
   on =c220-fused-org=, then work the next eligible coverage family.
 - Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
   gate remain open. Current correctness does not complete the final runtime gate.
