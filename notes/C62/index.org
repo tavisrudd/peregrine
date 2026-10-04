@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C62
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C57 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 16:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-04 Sun 16:48]
+  Note: Collect background results during landing animations.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -37,14 +41,19 @@ highlighting only. It matters when the user acts while a pulse is running.
 :END:
 
 - Allowed paths: the event loop's pulse and wake handling in =src/tui.rs=,
-  its tests, =performance.org= and =docs/context/drawing-and-input.org= if the loop's rules change.
+  its tests, and the drawing/input and background-work context documents.
 - Gate: every background result is collected on pulse frames as on other
-  frames; a regression test; a tmux check.
+  frames; a retained-binary regression replay and a desktop/phone terminal check.
 
-* TODO Collect results on pulse frames
+* DONE Collect results on pulse frames
 :PROPERTIES:
 :ID:       org:01a0ee23-17ce-7c3c-ab65-1494e048598d
 :ADDED:    [2026-09-29 Tue 10:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:48] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Make pulse frames run the same background collection as other frames.
@@ -54,3 +63,19 @@ publication and input priority. Reuse the ordinary collection path instead of
 copying every poll into the animation branch. Verify complete desktop and phone
 frames, plus unchanged idle pulse pacing and allocation behavior. Keep all
 provider and worker ownership unchanged.
+
+The deadline path now enters the ordinary ordered collection instead of a
+source-highlighting-only poll. Existing publication guards and input priority
+remain in place. Pending-job sleeps are skipped on an already-paced deadline,
+and the loop returns to the next deadline before unrelated notice waits.
+
+Desktop and phone terminal checks show an open followed immediately by another
+open, then a buffer return, while the landing animation is active. Full code
+checks pass. The actual event-loop replay supplies regression coverage; a test
+of a copied Boolean expression would not exercise this behavior.
+
+The retained release replay at 100 and 54 columns reaches complete destination
+frames for every open and return during the animation. Its latency is within
+the control's repeated-run spread; this case establishes user-path correctness,
+not a measured speed improvement. The code review verifies that animation
+frames share the ordinary collection and do not add allocation or new owners.

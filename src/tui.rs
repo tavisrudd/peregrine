@@ -6536,6 +6536,7 @@ fn run_core(
             .frontend
             .as_ref()
             .is_some_and(|service| service.client.needs_poll());
+        let mut deadline_frame = false;
         if early_event.is_none()
             && runtime.frame.input.deferred_event.is_none()
             && !controller_backlog
@@ -6568,16 +6569,10 @@ fn run_core(
             .min();
             if let Some(due) = pulse_due {
                 if !key_input::poll(due.saturating_duration_since(Instant::now()))? {
-                    // Each pulse frame loops back before the source view's
-                    // own poll below, so take the highlight worker's rows
-                    // here too; otherwise rows reached during a pulse stay
-                    // plain until it ends.
-                    if let Some(view) = &mut runtime.navigation.source_view {
-                        if view.poll() {
-                            runtime.frame.display.redraw = true;
-                        }
-                    }
-                    continue;
+                    // Run the ordinary result collection on each animation
+                    // deadline. Its waits are disabled for this already-paced
+                    // frame, so one pending job cannot delay the others.
+                    deadline_frame = true;
                 }
             }
             if let Some(job) = &pending_initial_source {
@@ -6612,7 +6607,7 @@ fn run_core(
                         Err(error) => return Err(io::Error::other(error)),
                     }
                 }
-                if !key_input::poll(Duration::from_millis(16))? {
+                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -6820,7 +6815,7 @@ fn run_core(
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                if !key_input::poll(Duration::from_millis(16))? {
+                if !deadline_frame && !key_input::poll(Duration::from_millis(16))? {
                     continue;
                 }
             }
@@ -6870,16 +6865,22 @@ fn run_core(
                     continue;
                 }
                 let interval = preview.poll_interval();
-                if preview.waiting() && !key_input::poll(interval)? {
+                if preview.waiting() && !deadline_frame && !key_input::poll(interval)? {
                     continue;
                 }
             }
             if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
-                if picker.label_job.is_some() && !key_input::poll(Duration::from_millis(16))? {
+                if picker.label_job.is_some()
+                    && !deadline_frame
+                    && !key_input::poll(Duration::from_millis(16))?
+                {
                     continue;
                 }
             }
-            if pending_source_open.is_some() && !key_input::poll(Duration::from_millis(16))? {
+            if pending_source_open.is_some()
+                && !deadline_frame
+                && !key_input::poll(Duration::from_millis(16))?
+            {
                 continue;
             }
             if let Overlay::Xref(picker) = &mut runtime.frame.input.overlay {
@@ -6909,7 +6910,10 @@ fn run_core(
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                if picker.waiting() && !key_input::poll(Duration::from_millis(16))? {
+                if picker.waiting()
+                    && !deadline_frame
+                    && !key_input::poll(Duration::from_millis(16))?
+                {
                     continue;
                 }
             }
@@ -6918,7 +6922,8 @@ fn run_core(
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                if view.waiting() && !key_input::poll(Duration::from_millis(16))? {
+                if view.waiting() && !deadline_frame && !key_input::poll(Duration::from_millis(16))?
+                {
                     continue;
                 }
             }
@@ -6930,7 +6935,8 @@ fn run_core(
                 runtime.frame.display.redraw = true;
                 continue;
             }
-            if runtime.navigation.stage_rx.is_some()
+            if !deadline_frame
+                && runtime.navigation.stage_rx.is_some()
                 && !poll_before_scroll_tail(
                     Duration::from_millis(40),
                     &runtime.frame.input.wheel_ramp,
@@ -6945,7 +6951,8 @@ fn run_core(
                     runtime.frame.display.redraw = true;
                     continue;
                 }
-                if runtime.navigation.app.waiting_for_code_highlighting()
+                if !deadline_frame
+                    && runtime.navigation.app.waiting_for_code_highlighting()
                     && !key_input::poll(Duration::from_millis(16))?
                 {
                     continue;
@@ -6958,11 +6965,18 @@ fn run_core(
             {
                 continue;
             }
-            if matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.waiting())
+            if !deadline_frame
+                && matches!(&runtime.frame.input.overlay, Overlay::FilePicker(picker) if picker.waiting())
                 && !key_input::poll(Duration::from_millis(30))?
             {
                 continue;
             }
+        }
+        // All ready owners have had their ordinary guarded poll. If no input
+        // arrived during that work, return to the next deadline instead of
+        // entering the notice waits below and stretching the animation frame.
+        if deadline_frame && !key_input::poll(Duration::ZERO)? {
+            continue;
         }
         if early_event.is_none() && runtime.frame.input.deferred_event.is_none() {
             if let Some(due) = runtime.frame.input.which_key_due {

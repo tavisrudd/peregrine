@@ -269,6 +269,11 @@ and readiness checks before publication.
   before animation waits and uses a bounded input wait while loading, so an
   echo pulse does not prevent startup results from arriving.
 
+- Landing-pulse deadlines use the same ordered result collection as ordinary
+  frames. Ready opens, returns and previews retain their existing publication
+  guards. Pending jobs do not introduce another wait inside a deadline frame;
+  animation scheduling does not acquire worker or provider ownership.
+
 - Background jobs (=WorkerJob=, =LatestWorker= in =src/worker.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
