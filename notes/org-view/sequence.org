@@ -71,7 +71,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
-- [[file:../C296/index.org][C296]] — Mode-owned preparation/publication; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C296.
 
 ** 2. Navigation correctness

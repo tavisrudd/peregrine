@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C296
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User direction: App and Org query code must be mutually independent; refactor main before rebasing C278
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd23-8a32-7a81-8004-7ef928e52979
 :ID: org:01a0fd99-a121-7d82-9f8b-95f5c993b112
 :ADDED: [2026-10-02 Fri 10:11]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-03 Sat 22:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C296 — Separate mode runtime and generic document publication before query integration
 #+date: 2026-10-02
@@ -20,7 +27,24 @@
 :ADDED: [2026-10-02 Fri 10:11]
 :END:
 
-The [[file:../C278/index.org][native query branch]] introduces query-specific
+State: active. The ownership foundation is integrated; this card supplies the
+remaining preparation and publication boundary before query adaptation.
+
+Finish in two coherent batches:
+
+1. Add inherited preparation capabilities, per-buffer runtime lifecycle and
+   prepared source origins. Route loading, printing and previews through that
+   data contract, with ordinary modes preserving their behavior.
+2. Use one validated content publication and state-transfer path for reload and
+   mode updates. Preserve buffer authorities and each attached window's state;
+   prove a test provider can publish without feature-specific App state.
+
+Independent review checks the contracts and retained query branch before source
+admission. Keep the existing reload transaction, provider leases and preview
+controller. Each major batch needs its affected-path performance comparison;
+continuous refactoring also follows the hourly cadence.
+
+The retained [[file:../C278/index.org][native query branch]] introduces query-specific
 state and refresh coordination into App and the event loop. The user requires
 Org mode to own and contain that feature, with no dependency in either
 direction between App and the query implementation. Refactor main first;
@@ -32,7 +56,7 @@ capabilities. [[file:../C20/index.org][Document outline extraction]] and
 do not supply the mode-runtime and generic publication boundary needed here.
 Do not repeat those extractions or add another query implementation.
 
-Predecessor gate: [[file:../C306/index.org][buffer/window owner separation]] must be complete.
+The predecessor gate is met: [[file:../C306/index.org][buffer/window owner separation]] is complete on main.
 Build on the current module boundaries rather than repeating their extraction.
 Use [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][the reviewed global model/glossary]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration order]] for the identity and state contracts. This card owns generic
@@ -66,8 +90,10 @@ and from per-window projections.
 
 Allowed paths: src/mode.rs, src/document.rs and generic projection/source
 position modules, src/tui.rs, [[file-rev:fa4587c:src/tui/document_view.rs][the document-view aggregate]] and its child modules,
-src/tui/buffer.rs, src/tui/navigation.rs,
-src/tui/async_open.rs and extracted worker infrastructure, the shared
+src/tui/buffer.rs, src/tui/buffer_store.rs, src/tui/navigation.rs and its child modules,
+src/tui/source_view.rs and its interpretation/transfer adapters,
+src/tui/async_open.rs and extracted worker infrastructure,
+new generic mode preparation/runtime/source-origin modules and their module registration, the shared
 window/companion interfaces, src/cli.rs, focused tests, README.md, AGENTS.md,
 routed context docs, the window plan, this card and lane files.
 
