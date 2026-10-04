@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C318
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: back navigation to buffers whose files were deleted should use retained memory or fail more gracefully
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0ff94-a685-79a8-b5c1-262a95b76a3d
 :ADDED: [2026-10-02 Fri 19:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 09:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C318 — Restore deleted-file buffers or report navigation failure
 #+date: 2026-10-02
