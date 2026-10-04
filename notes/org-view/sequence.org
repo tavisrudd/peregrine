@@ -1,16 +1,16 @@
 #+title: org-view forward sequence
 #+date: 2026-09-28
 
+The main agent must read [[file:rules.org][Workflow Rules]] in full every session and
+after every compaction.
+
 * Two-day execution plan
 :PROPERTIES:
 :ID: org:01a0fea0-3d9a-7a35-9900-5c7d482eef96
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Planning window: October 2–4, 2026, America/Los_Angeles. This is a rolling
-two-day work window, not a promised completion date for every architectural
-card. Aim for the greatest amount of tested, integrated progress that preserves
-a coherent core and leaves concrete continuations.
+Planning window: October 2–4, 2026
 
 The [[file:../C299/index.org][architecture review]] supplies the global current-state map, desired-state
 diagrams, ubiquitous-language glossary and migration contracts. Its
@@ -23,38 +23,12 @@ owners only in their later cards. Screen adaptation belongs to one frame policy.
 :ID: org:01a0fea0-3d99-7c02-9ebe-6a0ecee85002
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
-
-Use four coordinated roles: a coordinator, two implementation streams and an
-independent reviewer. Keep within the available agent slots;
-rotate the reviewer into implementation only when no substantial change awaits
-review. Delegate bounded card tasks, not entire architectural programmes.
-
 | Stream | Initial route | Later route | Coordination boundary |
 |--------+---------------+-------------+-----------------------|
 | Core architecture | [[file:../C302/index.org][C302]] → [[file:../C303/index.org][C303]] → [[file:../C304/index.org][C304]] | [[file:../C305/index.org][C305]] and [[file:../C306/index.org][C306]], then [[file:../C296/index.org][C296]] | One writer for shared App/event-loop/domain contracts; integrate each verified step before dependent edits. |
 | Evidence and bounded fixes | [[file:../C294/index.org][C294]] measurement policy, then selected [[file:../C245/index.org][C245]] escaped-pipe fix | First eligible renderer or navigation task with disjoint paths | Check path overlap against the core slice before dispatch; C245 completes the actual [[file:../C173/index.org][C173]] case before its closeout. |
 | Independent review | Challenge each core slice and its retained evidence | Ownership/lifecycle checks and combined-tree review | Review actual diffs and acceptance evidence; report findings to the owning card before admission. |
 | Coordinator | Baseline, ownership assignments, documentation/context cleanup | Dispatch, integration, dependency refresh and queue grooming | Own integration checkout, common contracts and sequence; preserve independently owned edits. |
-
-The coordinator records each assignment on its owning card: task heading,
-branch/worktree, source revision, allowed files, shared interfaces, next
-acceptance gate and handoff point. Each implementation agent uses one isolated
-registered worktree. Live status remains the card metadata and lane symlinks;
-this table is a routing plan, not another status database.
-
-The user requests continuous execution through this sequence. After a verified
-card is committed and closed, advance to the first eligible next card without
-waiting for another =go=. Stop for a required user decision or dependency,
-while continuing independent eligible work where possible. Keep card and
-worktree ownership, queue gates and deployment evidence current at each handoff.
-
-Do not dispatch overlapping edits merely because spare tokens or a slot exist.
-Use that capacity for independent review, reproductions, future interface
-inventories or fixture preparation on the appropriate card. In particular,
-C305 and C306 have independent dependency gates but may touch the same adapters.
-Sequence their overlapping implementation until a reviewed path/interface
-partition makes concurrent work safe. A predecessor's design proposal or
-branch-local result does not satisfy a committed integration gate.
 
 ** Dependency waves
 :PROPERTIES:
@@ -89,186 +63,19 @@ the shared foundation. Existing bounded fixes need not wait for the migration.
 | October 4, final wave | Finish the most advanced coherent ownership/policy increment; attempt C296 only after C306; adapt query/frontend or positions only when their foundations actually land. | Integrated validated increments and explicit residual gates; no completion claims based on elapsed time or spent tokens. |
 | Final four hours of the work window | Stabilization, combined-tree regression/performance review, full documentation/context and card reconciliation. | Clean owned integration state, receipts, accurate task/card states, preserved unfinished work and a ready next route. |
 
-These are planning targets. Advance to an eligible next task early when its
-gates pass, and revise the wave when evidence exposes a larger dependency.
-The wave table records planning assumptions, not live completion or assignment
-status. Inspect =c next= and the cards before dispatch; the forward priority
-order below is the sole ranked queue.
-Never cut checks to meet a date. Spend roughly 60% of effort on implementation,
-20% on independent review, and 20% on validation, integration and context upkeep;
-shift toward whichever activity is limiting admitted progress. Extra tokens
-fund counterexamples and useful next increments rather than speculative rewrites.
-
-** Architectural admission rules
-:PROPERTIES:
-:ID: org:01a0fea0-3d98-7073-8a71-296abe825c7b
-:ADDED: [2026-10-02 Fri 14:58]
-:END:
-
-Use the [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired-state model and glossary]] for every shared contract. Each
-owner-changing slice records the state/effect it owns, its identity and revision,
-who may mutate it, invalidation and cancellation, and close/replacement behavior.
-Update the field ownership ledger and relevant diagrams when a boundary changes.
-
-- Buffer owns source, mode runtime, folds and shared facts; window owns live
-  point, viewport, zoom and presentation; frame owns resolved screen policy.
-  Session coordinates explicit frame/window/buffer identities and lifetimes.
-- Static mode descriptors expose small capabilities; mode runtimes own
-  preparation and feature state. File-type selection stays in the loader.
-  Generic callers do not acquire mode/query-specific fields or branches.
-- Workers consume immutable inputs and return bounded, revision/generation-
-  tagged results. The authoritative UI owner applies eligible effects once;
-  stale work cannot steal focus, replace newer content or retain dead owners.
-- Shared behaviors use one generic implementation. Extend its interface or
-  explicit options when needed; preserve the existing user-approval rule for
-  a custom per-view implementation. App and run_core coordinate through these
-  contracts instead of accumulating new feature ownership.
-- Distinguish a safe extraction from a semantic change in every diff. Review
-  buffer/window state retention, selected versus displayed preview, parked mode
-  interpretations, link/source origins and complete presented-frame mappings
-  against the existing migration contract.
-
-** Integration and resource discipline
-:PROPERTIES:
-:ID: org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5
-:ADDED: [2026-10-02 Fri 14:58]
-:END:
-
-Land coherent, reviewable batches continuously on the coordinator's integration
-branch. Each active card needs a concrete finish plan with a bounded number of
-batches; group related policy changes instead of admitting one scalar at a time. Before admission, independently review substantial changes, resolve
-findings, validate the combined tree against current main, and refresh affected
-downstream contracts. Preserve reviewed branch evidence; do not transfer DONE
-states into unproved integration. Commit only owned paths, with the card's
-required code, docs, tests, evidence and state changes together. Follow the
-repository's existing authorization rules for merges and history operations.
-
-All builds use the host-wide guarded cargo lock, across worktrees. Reserve a
-single measurement slot and pinned core; do not overlap hardware-counter runs
-with another measurement or a heavy build. Review and small read-only work can
-continue while builds queue. Retain one clean control before a coherent card
-refactor and reuse it across its implementation batches. Run meaningful
-correctness checks and independent review for each batch, and one affected-path
-control/candidate comparison after major or performance-risky implementation
-steps. Use judgment about risk: changed hot paths, ownership/lifecycle boundaries,
-shared services and cache/layout changes warrant measurement; every small move
-does not. While continuously working through multiple refactors, run at least
-one comparison per hour of active work, even if a card has not closed. Record
-the measured boundary and elapsed cadence on the card.
-Additional runs within that step require a concrete hypothesis, changed hot
-path, new failure or unresolved allocation/cost concern.
-Do not repeat retention, full terminal sweeps, deployment or benchmarks for
-each scalar decision. C294 must
-prove the harness actually exercises decorated rendering before its receipts
-are used to admit renderer changes. Declare intended output differences.
-
-An agent whose slice passes hands off its commits, checks/receipts, changed
-contracts, remaining findings and next eligible task. Stop assigning new work
-to a contested contract until its owner resolves the overlap. At each wave
-boundary, audit accumulated integration rather than relying only on isolated
-branch passes. Do not claim a speedup from module movement or spend tokens on
-repeated checks without new changes or unresolved concerns.
-
-The user wants maximum completed high-quality work from the available tokens.
-Use extra capacity for implementation, architectural reasoning, independent
-review and preparation of disjoint work. Validation must answer a useful
-question, not consume the budget. Reuse admitted evidence for unchanged paths;
-completed simple CLI additions do not need repeated manual probes. This batching
-and measurement direction supersedes older per-increment benchmark guidance
-where it conflicts. Preserve adverse observations and original receipts; later
-results do not erase them.
-
-Judge throughput by completed behavior, clearer ownership and integrated card
-gates. Token availability supplies capacity for that work; spending it is not
-an acceptance criterion. Before a measurement run, name the question, affected
-path, control, candidate and stopping condition on the card. Once the evidence
-answers that question, return to implementation or integration. A new family of
-changes can reuse an existing control and fixed corpus for its major-step
-comparison. This does not require repeated terminal sweeps, deployment probes
-or dozens of comparison runs within the step. Investigate an adverse result
-with a concrete hypothesis, or retain it as an explicit unresolved limit on the
-owning card rather than running comparisons until a favorable sample appears.
-
-** Documentation and card upkeep
-:PROPERTIES:
-:ID: org:01a0fea0-3d95-7e32-9afb-c0b51dcb6e57
-:ADDED: [2026-10-02 Fri 14:58]
-:END:
-
-Start early: check each selected card against current code and linked context
-before implementation, and repair bounded stale assumptions then. Update docs,
-module maps, examples, desired-state glossary/diagrams and dependent card
-contracts with each accepted boundary change. Preserve useful committed findings and review conclusions, linking superseding
-results. Record unrelated drift on its owner.
-Cards and reports must be readable by a person arriving without session context.
-Use complete sentences, explain technical terms, and keep normal spaces between
-words and numbers, such as “all 40” and “width 56”. Avoid shorthand meant only
-for agents, slash-packed labels and unexplained abbreviations. Use one or two
-links per line; when listing four or more linked items, use an Org list. Check
-readability and scanning before committing. Code comments and commit messages
-need the same clear prose; do not rewrite existing commit history for style.
-
-Write as a careful human would for another person continuing the work. Preserve
-useful context, tradeoffs, design decisions, desired and delivered outcomes,
-bugs found, open issues and practical notes. A benchmark run is validation,
-not a delivered outcome; include measurements only when they explain a
-meaningful performance result or affect a decision.
-Put the most important information first: current state, delivered outcome,
-and the remaining blocker or decision. Supporting context follows below. Use
-Org outlines, TODO headings, tables and lists to make the work easy for a
-technical program manager to scan; explain terms that depend on session context.
-
-Describe the state of the work and the reasoning behind it. Do not narrate the
-process step by step, including command histories, retries or agent activity.
-
-Cards and reports contain useful findings, decisions and committed changes.
-Do not catalog disposable logs, retained binaries, screenshots or cache paths.
-Disposable working notes belong explicitly in =scratch.org= inside the card
-folder. They contain nothing useful to the user or future agents and are never
-required context. Useful continuation context belongs in the card or report. Keep benchmark reproduction
-instructions only when the comparison is useful, and make them reproducible
-from committed Git revisions and scripts without preexisting local artifacts.
-Intermediate validation runs need only their meaningful conclusions and limits.
-Do not repeat trivial details already available in Git, such as inventories of
-test function names. Describe meaningful coverage and any unresolved risks.
-
-
-At every handoff and wave boundary, check actual lifecycle state, predecessor
-gates, stranded started work, duplicate scopes and branch/integration status.
-Close cards only when their actual gates pass, including waiting cards such
-as C173; document blocked work with a named dependency or decision. Keep the
-sequence current and run c validation before card/lane commits. Results and
-completed-work history belong on task cards and in the archive.
-
-Fresh sessions read the lane, this plan, the selected card and its routed
-context. Use the first eligible card in the forward order for the core stream;
-inspect the assigned evidence stream before selecting a bounded fix. Bare =go= resumes the lane's
-active work rather than selecting a stream from this table. Inspect live card
-status and branch routing before dispatch. Preserve the requested C245 fix
-and the existing C278 branch work without inferring completion from this plan.
-
 * Forward priority order
 :PROPERTIES:
 :ID:       org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-Take the first card whose gate is met. =WAITING= cards keep their rank but
-cannot start until the stated decision or predecessor lands. Active work has its
-own status index and is outside this order. Groups explain priorities; they do
-not introduce dependencies beyond the cards' stated gates.
-
+Live status is managed by `c`. Clean up this list as work is done.
 
 ** 1. Responsive policy and domain ownership
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
-
-After the safe module phase, centralize screen adaptation and separate buffer/window
-ownership. Responsive policy and owner separation are independent after C304;
-their rank does not add a dependency. Publication and source positions retain
-their explicit predecessor gates.
 
 - [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
@@ -280,7 +87,6 @@ their explicit predecessor gates.
 :END:
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
-
 
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
