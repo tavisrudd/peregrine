@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C310
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C308 decorated-reference repair during C302 reveals seven mixed-offset findings on retained clean control README desktop scroll; viewer-versus-reference-model cause unproved
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0febd-f099-7812-9d64-371931c854db
 :ADDED: [2026-10-02 Fri 15:30]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 16:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C310 — Classify Markdown mixed-offset frame findings
 #+date: 2026-10-02
@@ -81,3 +86,16 @@ an observer finding.
 [[file:../C309/index.org][The staged title-row investigation]] remains separate.
 If investigating the intermittent breadcrumb observation, retain both schedules
 and inspect source point and viewport before changing runtime behavior.
+
+Refinement identifies a concrete observer mismatch: piped =--print --pretty=
+without =CLICOLOR_FORCE= uses uncolored wrapping, while the real terminal uses
+colored wrapping. On the frozen README at 100 columns, the uncolored reference
+splits the literal table explanation across two rows; forced-color output and
+the terminal keep it on one row. The conflicting rows have unique matches, so
+repeated-row ambiguity does not explain this case. Verify every reported frame
+against the forced-color reference before closing the task.
+
+The bounded implementation route sets the print child's color policy
+explicitly and adds a regression for that subprocess environment and the
+literal Markdown counterexample. Source-file references keep their existing
+clipped-source path. Preserve mixed-frame detection and report unknown coverage.

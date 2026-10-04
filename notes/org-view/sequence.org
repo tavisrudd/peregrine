@@ -104,8 +104,7 @@ Fix bounded navigation defects without waiting for the whole architecture migrat
 
 - [[file:../C311/index.org][C311]] — Investigate staged source-point divergence; verify current reproduction and event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
-- [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
-- [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
+- [[file:../C63/index.org][C63]] — Cancelled source revisit loses retained state; dedicated ownership scope.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
 
 ** 3. Completion design and renderer work
