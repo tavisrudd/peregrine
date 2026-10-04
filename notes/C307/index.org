@@ -88,6 +88,15 @@ not passing checks. No speedup follows from a module move alone.
    Add generic character movement and the real cursor through named commands,
    using the proven maps and shared geometry/content transfer.
 
+The first batch's cost model keeps ordinary headless rendering unmapped.
+Document windows record contiguous byte runs through the existing writers;
+each run uses four machine-word offsets, so retained memory is 32 bytes per
+run on this host. Merge adjacent correspondence rather than retaining a record
+per word. Measure mapped window relayout and cold retained storage separately
+from print parity; an allocation-free lookup does not prove bounded map size.
+The later visible-map batch must still replace whole-render correspondence
+with bounded presented mappings and complete cell semantics.
+
 A prepared-text revision identifies occurrences within a buffer. Physical
 source identity is separate: one included range can occur twice, and query
 preparation can change while its raw host snapshot stays the same. A requested
