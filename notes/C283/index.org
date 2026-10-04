@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C283
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R2
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fd09-ffe2-7df7-80fe-1b646fd3557a
 :ADDED: [2026-10-02 Fri 07:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 16:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C283 — Apply definition exclusions after inclusion globs
 #+date: 2026-10-02
