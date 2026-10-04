@@ -73,10 +73,11 @@ The generic preparation and publication foundation in
 integration corrections and validation remain open. Completed task headings record the earlier branch closeout; they do
 not certify integration readiness.
 
-The retained implementation is =c278-query-spike= at =f0f37faf=, rebased onto
+The retained implementation is =c278-retained-query-spike= at =f0f37faf=, based on
 =a19ac01=. The older =9ca0b8d= tip remains on
-=c278-before-rebase-20261002=. Continue from the retained implementation;
-its earlier checks cover that tree, not the current integration candidate.
+=c278-before-rebase-20261002=. The assigned =c278-query-spike= checkout starts from
+current main and adapts this retained code. Earlier checks cover the retained tree,
+not the current integration candidate.
 
 The retained rebase corrected mode-toggle handling, changed the README priority
 example to text ordering, and preserved the colliding task contracts in reports.
