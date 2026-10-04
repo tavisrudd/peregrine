@@ -19,33 +19,46 @@
 :ID:       org:01a0eec6-2c8e-7180-a073-eb10e991920d
 :ADDED:    [2026-09-29 Tue 13:06]
 :END:
+The user requests =C-<left>= and =C-<right>= as aliases for the existing
+minibuffer word-motion commands, =InputBackwardWord= and =InputForwardWord=.
+Their =M-b= and =M-f= bindings live in the shared minibuffer minor map;
+search, pickers and =M-x= inherit that map. These aliases do not add a
+buffer cursor command.
 
-The user asks for =C-<left>= to do what =M-b= does and =C-<right>= what
-=M-f= does, bound to the same commands in the keymap, not as a key macro
-that replays =M-b= or =M-f=. Today =M-b= and =M-f= are bound only in the
-minibuffer scope in =src/tui/keymap.rs=, to =InputBackwardWord= and
-=InputForwardWord=; every minibuffer (search, pickers, =M-x=) shares that
-scope.
+The commands already use the common command-event adapter, so no individual
+picker or editor needs a Ctrl-arrow handler. Local minor-map and override
+bindings must retain precedence over the shared default.
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0eec6-2c93-7363-8023-fa674dd416e4
 :ADDED:    [2026-09-29 Tue 13:06]
 :END:
+Allowed paths:
+- [[file-rev:55d27e27:src/tui/keymap.rs][shared minibuffer bindings and resolution tests]].
+- [[file-rev:55d27e27:src/tui/help.rs][generated help]] and [[file-rev:55d27e27:README.md][minibuffer key documentation]].
+- Focused tests and affected [[file-rev:55d27e27:docs/context/drawing-and-input.org][input context]].
 
-- Allowed paths: =src/tui/keymap.rs=, the help generator in =src/tui/help.rs=, =README.md=,
-  their tests.
-- Gate: =C-<left>= and =C-<right>= resolve to =InputBackwardWord= and
-  =InputForwardWord= in every scope where =M-b= and =M-f= are bound; a
-  keymap test; README and generated =*help*= list them; a tmux check in =/= search and
-  =x f=.
+Gate: the aliases resolve to the same named commands as =M-b= and =M-f=,
+move the input cursor by the same amount, and appear in generated help.
+Preserve plain-arrow character motion and local overrides. Do not add a
+key macro, custom input parser or duplicated word-motion implementation.
 
 * TODO Bind the word motions
 :PROPERTIES:
 :ID:       org:01a0eec6-2c98-776c-bf67-eb2f9db87464
 :ADDED:    [2026-09-29 Tue 13:06]
 :END:
+Add the bindings beside =M-b= and =M-f=. Test command resolution with the
+actual major/minor scope stack for document and source search, file and mark
+pickers, and =M-x=. Test a local override and a global override; verify plain
+arrows still resolve to character motion. Existing command adaptation should
+supply the same word-motion behavior for all aliases.
 
-Add the two bindings next to =M-b= and =M-f= in the minibuffer scope, check
-the terminal reports =C-<left>= and =C-<right>= with the Ctrl modifier
-(plain and kitty protocol), and update the docs.
+In a private terminal, inject legacy Ctrl-arrow sequences and kitty modified
+arrow sequences into =/= search and =x f=. Use a query with Unicode and several
+words; confirm cursor movement and unchanged text, then check plain arrows.
+Read screen text and inspect screenshots at 100 and 54 columns.
+
+This adds bindings, not a new hot loop. Reuse existing motion/allocation
+coverage; any changed dispatch loop must retain its allocation contract.

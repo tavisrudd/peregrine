@@ -19,28 +19,59 @@
 :ID:       org:01a0ee3c-d48c-7263-b1a3-61bd97dadcf2
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
+Found during the [[file:../C65/index.org][picker paging work]], rather than a separate user
+request. =C-v= and =M-v= are absent despite the Emacs-style product direction.
+Standard mode bindings map PageDown and PageUp to =HalfPageDown= and
+=HalfPageUp=; result lists also move half their visible list. The aliases must
+preserve those amounts, including narrow windows and list-end clamping.
 
-=C-v= and =M-v= are not bound anywhere in org-view, although the product
-direction is Emacs-style keys. The standard mode bindings map PageUp and
-PageDown to half-page movement. Pickers use their existing paging commands.
-Bind aliases to those same named commands in their respective scopes;
-this card does not change the amount of movement.
+Window defaults belong to =WINDOW_KEYS= in the mode descriptors; the shared
+minibuffer map shadows major/global maps. Both scopes therefore need bindings.
+The half-page commands currently pass their original key through to handlers;
+those handlers recognize PageDown/PageUp, so bindings alone would not execute
+the aliases. Use the existing named command-event adapter to reach the same
+paging behavior, without adding per-view Ctrl-v or Alt-v cases.
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0ee3c-d491-72ac-8d7a-ad94c5bffb62
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
+Allowed paths:
+- [[file-rev:55d27e27:src/mode.rs][inherited window bindings]].
+- [[file-rev:55d27e27:src/tui/keymap.rs][minibuffer bindings and command adaptation classification]].
+- [[file-rev:55d27e27:src/tui/visibility_dispatch.rs][existing command-event adapter]], only if necessary.
+- [[file-rev:55d27e27:src/tui/help.rs][generated help]], [[file-rev:55d27e27:README.md][movement and picker documentation]], focused tests
+  and affected input/navigation context documentation.
 
-- Allowed paths: =src/tui/keymap.rs=, the pickers' key handling, =README.md=,
-  generated =*help*=, their tests.
-- Gate: =C-v= and =M-v= page like PageDown and PageUp in every view and
-  picker that pages, unless the user decides otherwise; tests; a tmux check.
+Gate: =C-v= equals PageDown and =M-v= equals PageUp in document, source,
+fundamental and generated buffers, companions and every result-list family
+that pages. Preserve local/override bindings, minibuffer editing, clamping,
+preview updates and point placement. No new movement or preview implementation.
+
+Follow [[file:../C114/index.org][the word-motion aliases]] on the same patch stream to avoid competing keymap/docs
+edits. This does not depend on [[file:../C296/index.org][content publication]] or C122 endpoints.
 
 * TODO Bind C-v and M-v
 :PROPERTIES:
 :ID:       org:01a0ee3c-d495-7b3b-8501-5c1492e2b372
 :ADDED:    [2026-09-29 Tue 10:35]
 :END:
+Bind the aliases to the existing half-page commands in inherited window
+and shared minibuffer maps. Ensure those resolved commands use canonical
+command adaptation rather than forwarding unrecognized alias bytes. Preserve
+minor-map precedence; confirmation and unrelated input scopes must stay inert.
 
-Bind =C-v= and =M-v= wherever the page keys work.
+Assert the same commands resolve for each alias and page key. Exercise the
+actual dispatch boundary and compare point/top or selected result after alias
+and page-key input, including the shared body and companion movement. Cover
+representative document/source modes and each distinct picker dispatch family.
+Inspect the remaining callers for the same shared route rather than duplicating
+tests for identical bindings. Empty and short lists must remain safe;
+selection-triggered preview work must occur once.
+
+At 100 and 54 columns, inspect screen text and screenshots for body movement,
+a companion, =x f= and =M-x=. Check query text is unchanged and local remapping
+wins. Reuse shared motion allocation coverage; normalization must add no hot
+allocation, parsing or I/O. Validate the affected dispatch path once against
+the retained control rather than repeating a benchmark for each alias.
