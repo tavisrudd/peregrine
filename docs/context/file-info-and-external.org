@@ -10,7 +10,7 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 :ID:       org:01a0f3ca-770f-7318-9123-20024b74b426
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =tests/query_output.rs=: actual file-backed query print integration verifies
+- [[file-rev:9fc625be:tests/query_output.rs][tests/query_output.rs]]: actual file-backed query print integration verifies
   evaluated output and unchanged host/member files. CLI and viewer loading both
   consume the inherited mode preparation envelope, rather than invoking a
   separate print evaluator.

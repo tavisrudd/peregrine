@@ -22,13 +22,13 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/query.rs=: serial property indexing, evaluation and table/list projection.
+- [[file-rev:9fc625be:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
   a mode by filename. Query records retain generic immutable source snapshots.
-- =src/query/parse.rs=: bounded data grammar and stable serial ordering.
+- [[file-rev:9fc625be:src/query/parse.rs][src/query/parse.rs]]: bounded data grammar and stable serial ordering.
   Ordering polls worker cancellation between comparisons; long text comparisons
   check in chunks. No parallel executor is introduced.
-- =src/query/include.rs=: bounded includes with validated generic origin runs.
+- [[file-rev:9fc625be:src/query/include.rs][src/query/include.rs]]: bounded includes with validated generic origin runs.
   Changed heading prefixes are anchored, while unchanged suffixes are copied
   byte for byte. Repeated occurrences retain distinct prepared ranges; ambiguous
   reverse mapping remains unresolved.

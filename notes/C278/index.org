@@ -444,9 +444,9 @@ reproduction evidence. The blocking concerns are:
   execution path to maintain. Do not silently merge it under the colliding
   main card or treat its earlier measurements as combined-tree evidence.
 
-Current foundation: main =4abe8ac3= supplies
-[[file-rev:4abe8ac3:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
-[[file-rev:4abe8ac3:src/document/origins.rs][validated immutable source origins]].
+Current foundation: main =9fc625be= supplies
+[[file-rev:9fc625be:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
+[[file-rev:9fc625be:src/document/origins.rs][validated immutable source origins]].
 Same-buffer windows share a runtime; indirect buffers share prepared facts but
 own independent mutable query state. The completed C296 transfer path preserves ordinary geometry/content state
 and active search/picker cancellation. Query publication must use that path.
