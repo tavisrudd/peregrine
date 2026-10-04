@@ -3073,6 +3073,32 @@ impl<'a> Iterator for Words<'a> {
     }
 }
 
+/// Whether this word is an ASCII numbered-list marker, ignoring the SGR
+/// sequences that may style its digits or punctuation.
+fn is_ascii_numbered_marker(word: Word<'_>) -> bool {
+    let bytes = word.text.as_bytes();
+    let mut at = 0;
+    let mut digits = 0;
+    let mut marker = false;
+    while let Some(&byte) = bytes.get(at) {
+        if byte == 0x1b && bytes.get(at + 1) == Some(&b'[') {
+            let Some(end) = bytes[at + 2..].iter().position(|byte| *byte == b'm') else {
+                return false;
+            };
+            at += 2 + end + 1;
+        } else if byte.is_ascii_digit() && !marker {
+            digits += 1;
+            at += 1;
+        } else if matches!(byte, b'.' | b')') && digits > 0 && !marker {
+            marker = true;
+            at += 1;
+        } else {
+            return false;
+        }
+    }
+    digits > 0 && marker
+}
+
 /// The first and last word of `line` by byte offset, found from its two
 /// ends without reading its middle; `None` for a line with no word.
 fn word_bounds(line: &str) -> Option<(usize, usize)> {
@@ -3129,7 +3155,7 @@ impl WrapRows {
     ) {
         let mut text = std::mem::take(&mut self.text);
         text.clear();
-        self.wrap_into(&mut text, line, width, preserve, hang_under, break_words);
+        self.wrap_into::<false>(&mut text, line, width, preserve, hang_under, break_words);
         self.text = text;
     }
 
@@ -3146,8 +3172,10 @@ impl WrapRows {
     /// width of that text (a heading passes what precedes its title).
     /// `break_words` (also implied by `hang_under`) breaks a word wider than
     /// a row at the edge instead of leaving it to be cut; paragraphs and
-    /// list items set it. A line that fits is written as it is, whitespace and all.
-    fn wrap_into(
+    /// list items set it. Paragraph callers may also keep a preceding word
+    /// with a following ASCII numbered marker when the whole group fits.
+    /// A line that fits is written as it is, whitespace and all.
+    fn wrap_into<const KEEP_NUMBERED_MARKERS: bool>(
         &mut self,
         out: &mut String,
         line: &str,
@@ -3203,7 +3231,32 @@ impl WrapRows {
         // span starts with an escape sequence but holds no word yet.
         let mut row_words: Option<(usize, usize)> = None;
         let mut scan = words(line);
-        for word in scan.by_ref() {
+        let mut previous = scan.next();
+        let mut current = scan.next();
+        let mut following = scan.next();
+        while let Some(word) = previous {
+            if KEEP_NUMBERED_MARKERS
+                && current.is_some_and(is_ascii_numbered_marker)
+                && following.is_some_and(|word| !is_ascii_numbered_marker(word))
+            {
+                let marker = current.unwrap();
+                let group_width = word.width.saturating_add(marker.width).saturating_add(1);
+                let marker_row_width = current_width
+                    .saturating_add(1)
+                    .saturating_add(word.width)
+                    .saturating_add(1)
+                    .saturating_add(marker.width);
+                if row_words.is_some()
+                    && marker_row_width > width
+                    && group_width <= width.saturating_sub(prefix)
+                {
+                    self.end_row(out, row_start, row_words);
+                    row_start = out.len();
+                    self.start_continuation(out, prefix);
+                    current_width = prefix;
+                    row_words = None;
+                }
+            }
             if let Some(bounds) = row_words {
                 if current_width + word.width + 1 > width {
                     self.end_row(out, row_start, Some(bounds));
@@ -3217,6 +3270,9 @@ impl WrapRows {
                 // A word wider than a row (a file path) breaks at the edge.
                 self.break_word(out, word, width, prefix, &mut row_start, &mut current_width);
                 row_words = Some((word.start, word.start));
+                previous = current;
+                current = following;
+                following = scan.next();
                 continue;
             }
             match &mut row_words {
@@ -3232,6 +3288,9 @@ impl WrapRows {
             if word.styled {
                 update_active_sgr(&mut self.active_style, word.text);
             }
+            previous = current;
+            current = following;
+            following = scan.next();
         }
         if scan.columns <= width {
             // The whole line fits after all (its escapes made it long): no
@@ -3593,7 +3652,7 @@ impl Paragraph {
             return rows;
         }
         self.rows
-            .wrap_into(out, &self.text, width, false, None, true);
+            .wrap_into::<true>(out, &self.text, width, false, None, true);
         // Word offsets only grow from row to row, so one cursor over the
         // line starts maps them all to source lines.
         let starts = &self.line_starts;
@@ -6479,17 +6538,63 @@ mod tests {
         );
         let mut rows = super::WrapRows::default();
         let mut out = String::new();
-        rows.wrap_into(&mut out, &line, 30, false, None, true);
+        rows.wrap_into::<false>(&mut out, &line, 30, false, None, true);
         let wrapped = out.clone();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..10 {
                 out.clear();
-                rows.wrap_into(&mut out, &line, 30, false, None, true);
+                rows.wrap_into::<false>(&mut out, &line, 30, false, None, true);
             }
         });
         assert_eq!(out, wrapped);
         assert!(rows.ranges.len() > 40);
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn numbered_continuations_keep_the_preceding_word_and_source_bounds() {
+        let line = "This is the 界 1. item tail";
+        let mut rows = super::WrapRows::default();
+        let mut out = String::new();
+        rows.wrap_into::<true>(&mut out, line, 16, false, None, true);
+
+        assert_eq!(out, "This is the\n界 1. item tail\n");
+        assert_eq!(rows.words, [Some((0, 8)), Some((12, 24))]);
+
+        let too_narrow = "This is the 界 1. item tail";
+        out.clear();
+        rows.wrap_into::<true>(&mut out, too_narrow, 11, false, None, true);
+        assert_eq!(out, "This is the\n界 1. item\ntail\n");
+        assert!(out.lines().all(|row| super::visible_width(row) <= 11));
+        assert!(out.lines().all(|row| !row.is_empty()));
+
+        out.clear();
+        rows.wrap_into::<true>(
+            &mut out,
+            "alpha previous 1. following",
+            22,
+            false,
+            None,
+            true,
+        );
+        assert_eq!(out, "alpha previous 1.\nfollowing\n");
+
+        let overlong_following = "alpha previous 1. extraordinarilylong";
+        out.clear();
+        rows.wrap_into::<true>(&mut out, overlong_following, 16, false, None, true);
+        assert!(out.contains("previous 1.\n"), "{out:?}");
+        assert!(out.lines().all(|row| super::visible_width(row) <= 16));
+        let source_without_spaces: String = overlong_following
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .collect();
+        let output_without_spaces: String = out.chars().filter(|ch| !ch.is_whitespace()).collect();
+        assert_eq!(output_without_spaces, source_without_spaces);
+
+        let first_row_marker = "1. item remains a first-row marker";
+        out.clear();
+        rows.wrap_into::<true>(&mut out, first_row_marker, 12, false, None, true);
+        assert!(out.starts_with("1. item\n"), "{out:?}");
     }
 
     #[test]

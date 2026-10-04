@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C55
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C51 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 07:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 07:52]
+  Note: Shared wrapping, source handoff and performance gates pass.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -33,9 +39,9 @@ This is an agent-proposed readability improvement. The accepted scope is ASCII
 numbered continuation markers; other marker forms remain future work. It is
 not a claim about an Emacs rule.
 
-Both renderers already use [[file-rev:ceb340bc:src/render.rs][WrapRows::wrap_into]].
-Its greedy word loop starts a continuation with the overflowing word and has
-no marker-avoidance rule. Paragraphs also use its word ranges to assign source
+Both renderers use [[file-rev:ceb340bc:src/render.rs][WrapRows::wrap_into]].
+Paragraphs select the bounded numbered-marker policy in this shared wrapper;
+other callers retain their existing wrapping. Paragraphs also use its word ranges to assign source
 lines, so moving a word must update those ranges and preserve link and style
 continuations. Fix this shared seam rather than adding a fused-only wrapper.
 
@@ -53,10 +59,17 @@ continuations. Fix this shared seam rather than adding a fused-only wrapper.
   columns; =--print= parity against a retained control, where every diff is
   the intended change.
 
-* TODO Numbered continuation rows
+* DONE Numbered continuation rows
 :PROPERTIES:
 :ID:       org:01a0ee03-d05d-73aa-b8cc-7732d6aca012
 :ADDED:    [2026-09-29 Tue 09:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 07:52] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Avoid starting a paragraph or list continuation with an ASCII numbered marker
@@ -75,3 +88,31 @@ list continuations. Assert fused/reference text, faces, link targets and source
 line parity, plus zero allocations on a warmed supported render. Terminal
 checks at 100 and 54 columns must verify the intended break and editor landing;
 a text-only wrap assertion cannot establish source-position correctness.
+
+Implementation outcome: the shared wrapper uses fixed three-word lookahead in
+its existing traversal. Only paragraph callers select the policy, at compile
+time. When a numbered marker would begin a continuation and its preceding word
+fits with it, both move together. A marker that already fits on the current row
+stays there; overlong following text uses the existing word-breaking behavior.
+No new ownership, parse pass or storage arena is introduced.
+
+Independent review and the combined workspace checks pass. Regression coverage
+preserves word order, source-byte row bounds, narrow-width progress, styles,
+links and fused/reference semantics. Stable warmed renders allocate nothing at
+16 and 54 columns; geometry transitions are outside this allocation claim.
+Desktop and phone terminal checks preserve styled markers, list indentation,
+internal links and editor handoff to the moved paragraph's physical source line.
+Frame replay of the same fixture reports no findings and no unknown rows for
+scrolling, folds and jumps at both widths.
+
+The combined retained comparison began at 07:43 PDT on October 4 with Rust
+1.93.1, six interleaved rounds/path layouts and widths 100 and 54. It also includes
+query refresh and the intervening mark-menu changes. Paragraph-heavy documents
+use about 1–6% more instructions; this preparation cost is accepted for the
+readability preference, without claiming an isolated cost or speed improvement.
+Source-heavy output stays within its observed path spread. The only changed
+print output is the intended review-report break, keeping “line 1.” together;
+visible characters and order are unchanged. Source-scroll parity holds and no
+sampled candidate frame exceeds 8 ms. Picker latency overlaps the null spread.
+The new rule adds bounded word checks during preparation and no new work to a
+warm cached draw.

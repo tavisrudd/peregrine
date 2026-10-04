@@ -3848,6 +3848,40 @@ mod tests {
     }
 
     #[test]
+    fn numbered_continuations_preserve_fused_parity_and_warm_allocations() {
+        let source = "This is the 界 *1.* item [[https://example.org/path][linked label]] after.\n\n- List begins with enough words before continuation\n  then the previous 界 2) item stays in its item.\n";
+        let folds = Folds::new();
+        for width in [16, 20, 54, 100] {
+            let request = input(source, width, true, &folds);
+            assert_full_parity(request);
+        }
+
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [16, 54] {
+            // Warm the two reusable render buffers at each geometry before
+            // measuring a stable same-width render path.
+            for _ in 0..2 {
+                renderer.render(&input(source, width, true, &folds), &mut output);
+                assert!(output.fallback.is_none());
+            }
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..8 {
+                    renderer.render(&input(source, width, true, &folds), &mut output);
+                }
+            });
+            assert!(output.fallback.is_none());
+            assert_eq!(allocations, 0, "width {width}");
+            if width == 16 {
+                let rendered = crate::tui::strip_ansi(&output.text);
+                assert!(rendered.contains("界 1. item"), "{rendered:?}");
+                assert!(rendered.contains("界 2) item"), "{rendered:?}");
+                assert!(rendered.contains("– List begins"), "{rendered:?}");
+            }
+        }
+    }
+
+    #[test]
     fn metadata_literal_and_hard_break_boundaries_match_reference() {
         let folds = Folds::new();
         for source in [

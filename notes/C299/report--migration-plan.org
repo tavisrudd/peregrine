@@ -8,7 +8,7 @@
 :END:
 
 This is the forward architectural contract for the remaining migration. Use the
-[[id:org:01a0fea0-3d9a-7a35-9900-5c7d482eef96][remaining execution window]] for scheduling and =c= for live card state.
+[[id:org:01a0fea0-3d9a-7a35-9900-5c7d482eef96][forward execution plan]] for scheduling and =c= for live card state.
 The [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] constrain ownership and capability boundaries.
 
 Continue with [[file:../C278/index.org][query adaptation]] on the completed

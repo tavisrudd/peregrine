@@ -377,6 +377,10 @@ the item's text ends the item, and a `\\` line break starts a new row.
 `--markdown-fill-column N` override one mode. Source blocks and tables keep
 their own viewport-based layout.
 
+Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
+preceding word when they fit, so a continuation does not look like a new list
+item. Actual list markers and indentation keep their usual behavior.
+
 As in Org, a headline line always starts a heading, even inside a `#+begin_`
 block, and a block with no `#+end_` line before the next heading shows as plain
 text. Inside a block, the comma Org uses to quote a `*` or `#+` line is not

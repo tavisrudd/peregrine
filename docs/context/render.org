@@ -205,6 +205,12 @@ owners. This changes hit geometry, not projection or source-position identity.
   the reference render and the syntax paths still allocate or format on
   visible updates. Treat those as migration work; do not claim that the
   global allocation-free invariant is already met.
+- Paragraph wrapping uses bounded three-word lookahead to keep an ASCII numbered
+  marker with its preceding word when the marker would otherwise begin a
+  continuation and the pair fits. Source order, styles, links and row ranges use
+  the existing pass. Heading wrapping and first-row list markers retain their
+  policies. Repeated warmed renders allocate nothing at a stable geometry;
+  geometry changes are outside that claim.
 - Org renders through the fused pass (=src/render/fused.rs=, from the
   [[file-rev:a7a60bd:notes/C210/report--fused-render-spike.org][C210 spike]]):
   one forward pass from source to rows, no parse tree, every buffer an
