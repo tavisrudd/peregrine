@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C72
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C65 discovery 2026-09-29: C-v and M-v are unbound
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 01:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 02:18]
+  Note: Shared paging keys landed in b2fe80fd.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol

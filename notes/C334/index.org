@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C334
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent finding during C296 retained comparison: phone picker latency was adverse against the original control; attribution remains unresolved.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10634-f317-7579-840d-7da06af657e7
+:ADDED: [2026-10-04 Sun 02:18]
+:END:
+#+title: C334 — Investigate phone file-picker preview latency
+#+date: 2026-10-04
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10634-f316-7562-b1df-64834a7742ac
+:ADDED: [2026-10-04 Sun 02:18]
+:END:
+
+Phone file-picker latency is slower in one retained comparison against the
+original =c2b1ad9c= control. This is an agent-discovered performance finding,
+not a requested change to picker behavior. The candidate is committed
+=b2fe80fd=; [[file:../C296/index.org][the publication card]] records the accepted boundary.
+
+At 54 by 30 cells, the six-round paired p95 median increased 22.6%, with all
+rounds slower. Aggregate p95 was 22.15 versus 18.38 milliseconds. Shared-host
+load limits attribution but does not erase the observation. A targeted comparison
+against preceding =150ebb0c= source had nearly equal aggregate p95 (20.05 versus
+20.42 milliseconds) and paired ranges overlapping A/A variation. It does not
+establish a persistent regression from the latest layout/paging batch or prove
+that no regression exists.
+
+The [[file-rev:b2fe80fd:scripts/bench_ab.py][picker workload]] uses 200 small Org files with 100 body lines, 30 selection
+keys at 12 millisecond intervals, six interleaved rounds and an A/A control.
+It exercises fresh Preview loading and selection, not worker-side reload maps.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10634-f315-790d-ac58-e55fbf442b8b
+:ADDED: [2026-10-04 Sun 02:18]
+:END:
+
+Begin with a bounded attribution investigation of the shared preview/load path
+and measurement observer. Read the measurement, navigation, background-work
+and drawing contexts and performance rules. Initial edits are limited to this
+card and focused observer support in =scripts/bench_ab.py= and its tests; refine
+runtime paths after finding a cause. No new per-picker implementation,
+ownership redesign, speculative tuning or broad benchmark repetition.
+
+Gate: identify a repeatable causal boundary with a controlled comparison and
+meaningful regression, or state a concrete attribution limit. A candidate-only
+clean run does not close the finding. Expand runtime scope only after identifying
+a cause; preserve selection, preview identity, cancellation and hot allocation
+contracts.
+
+* TODO Latency attribution
+:PROPERTIES:
+:ID: org:01a10634-f314-75e4-8564-41c252497d08
+:ADDED: [2026-10-04 Sun 02:18]
+:END:
+
+Use the committed script and stated revisions to recreate controls; no prior
+local artifacts are required. Pin the same Rust 1.93.1 toolchain. Retain revisions
+with [[file-rev:b2fe80fd:scripts/retain-bin.sh][the retention script]] and supply its emitted executable paths as CONTROL
+and CANDIDATE. Compare the preceding tree separately from the original control.
+Run with a pyte-enabled Python environment under the host-wide measurement
+lock, with no concurrent build or viewer.
+
+#+begin_src sh
+# Phone-only attribution workload; CONTROL and CANDIDATE are freshly retained paths.
+choom -n 1000 -- python3 scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
+  --picker-only --rounds 6 --picker-sizes 54x30 --picker-files 200 \
+  --picker-lines 100 --picker-keys 30 --picker-interval-ms 12 --cpu 18
+#+end_src
+
+Inspect request coalescing, preview arrival and completion separately from draw
+cost. Report useful outcomes and limits; do not inventory disposable output.

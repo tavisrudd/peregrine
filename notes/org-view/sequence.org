@@ -12,9 +12,9 @@ after every compaction.
 
 Execution ends at 08:00 on October 4, 2026, America/Los_Angeles.
 
-Finish the remaining [[file:../C296/index.org][shared state transfer and publication]]
-in its two reviewed batches: position/layout transfer, then search cancellation
-state. Preserve source resize caches and worker-side content mapping.
+Finish [[file:../C296/index.org][search cancellation and picker return-state restoration]]
+using the shared layout transfer and worker-side position maps. Preserve source
+resize caches and the existing native search owners.
 Query and source-position integration wait for those gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
