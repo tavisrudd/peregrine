@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C331
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: --zoom and ov peek should work for targets in source files as well as Org documents
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10557-f35e-708e-aa09-61d8cbd5f799
+:ADDED: [2026-10-03 Sat 22:16]
+:END:
+#+title: C331 — Support --zoom and ov peek for source-file targets
+#+date: 2026-10-03
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10557-f35d-76e0-9c9f-7939bd0b7e56
+:ADDED: [2026-10-03 Sat 22:16]
+:END:
+
+The user wants =--zoom= and =ov peek= to narrow to source-file targets as well
+as document headings. Source symbols and source-line positions should work
+through the same commands in both the terminal viewer and printed output.
+
+Existing code already has source jump resolution, interactive symbol narrowing,
+and a source-output branch for =--zoom=. The interactive CLI source route does
+not pass the zoom request through to =run_source=. Inspect these paths before
+adding behavior; reuse the mode's symbol capability and shared narrowing rather
+than creating a separate peek implementation.
+
+- [[file-rev:c2b1ad9c:src/cli.rs][CLI target and output routing]].
+- [[file-rev:c2b1ad9c:src/tui/source_view.rs][Source landing and symbol narrowing]].
+- [[file-rev:c2b1ad9c:docs/context/source-view.org][Source-view context]].
+- [[file-rev:c2b1ad9c:docs/context/file-info-and-external.org][CLI context]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10557-f35c-789e-861e-2ad7ccce5c05
+:ADDED: [2026-10-03 Sat 22:16]
+:END:
+
+Allowed paths: CLI argument/target adapters, shared source target resolution and
+narrowing, source-view startup preparation, focused tests, README and routed
+context documents. Preserve the single mode loader and inherited capabilities.
+This card does not add a cursor or change the source-position model.
+
+Gate: =ov peek TARGET FILE= and =ov --zoom --jump TARGET FILE= have equivalent
+source-file behavior. Named symbols and line targets narrow to the appropriate
+symbol/subtree; desktop and phone viewer entry agree with printed output.
+Preserve original source positions for the modeline, marks and editor handoff.
+Widening restores the full buffer. Missing, ambiguous or unsupported targets
+produce a clear error rather than silently opening the full file.
+
+A source file remains required for non-ID targets. Source files do not acquire
+Org IDs; existing fileless Org-ID lookup remains its own target form. Define
+and document the behavior of line targets outside any symbol and modes without
+an outline before calling this complete.
+
+* TODO Source target narrowing
+:PROPERTIES:
+:ID: org:01a10557-f35b-7e64-85cc-ab26866b8d9e
+:ADDED: [2026-10-03 Sat 22:16]
+:END:
+
+Unify source startup targeting with the existing mode symbol and narrowing
+interfaces. Verify named symbols, nested symbols, line targets, ambiguity,
+missing targets and no-outline files in printed and interactive modes. Include
+at least Rust and one other source mode; check phone and desktop layouts.
+Document examples and the fallback policy. Run the required code checks and
+one affected-path comparison if startup/preparation or projection cost changes.
