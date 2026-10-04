@@ -927,7 +927,7 @@ facts are fetched once; its layout adapts to terminal resizes.
 ### Source files
 
 Clicking a source file link opens a syntax-highlighted source view inside `ov`;
-Esc or `q` returns to the Org file. As in Org and Markdown, arrows and
+`b` returns to the previous buffer; `q` closes the source buffer and returns. As in Org and Markdown, arrows and
 PageUp/PageDown move point, and the view scrolls only when point would leave it;
 Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers

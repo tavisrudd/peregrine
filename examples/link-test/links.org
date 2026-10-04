@@ -3,7 +3,7 @@
 Open with: ov /home/tavis/src/org-view/examples/link-test/links.org
 Try it from another directory too; relative paths should still resolve beside this file.
 Click a link to follow it. Use b to return. Alt-click opens it in Emacs.
-Source links open the embedded bat view; Esc returns here.
+Source links open the embedded bat view; use b to return here.
 
 * Links within this file
 :PROPERTIES:
