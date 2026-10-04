@@ -71,10 +71,15 @@ This is a new crash finding; related design debt is C44, not a duplicate of its 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-7675-a99c-39614ca1fb88][current evidence and ownership]];
 remaining work owned by [[file:notes/C282/index.org][C282]].
 
-* TODO R2 — P2: Definition exclusion precedence
+* DONE R2 — P2: Definition exclusion precedence
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbb4-7089-87fb-6abb4e376ec0
 :ADDED:    [2026-09-30 Wed 08:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Location: [[file-rev:0559501:src/tui/xref.rs][search]], lines 205–227.
