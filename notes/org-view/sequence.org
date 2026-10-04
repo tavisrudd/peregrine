@@ -173,7 +173,6 @@ architecture baseline and migration plan.
 Deliver the remaining features through shared mode and window interfaces, with
 their existing acceptance gates.
 
-- [[file:../C330/index.org][C330]] — Coherent initial file generations; fixes the loading race exposed by C328 monitoring.
 - [[file:../C329/index.org][C329]] — Previous versions and change-view spike.
 - [[file:../C18/index.org][C18]] — Inline link-target display toggle.
 - [[file:../C319/index.org][C319]] — Org link-preview companion right or below; bottom yields to minibuffer/menus.

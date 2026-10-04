@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C330
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C328 review: initial open and preview read bytes before ResourceData::from_file samples metadata, so a concurrent replacement can associate old bytes with the new generation and evade initial stale detection.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a103a6-fb97-7e26-ba5b-7cfae056d8ae
 :ADDED: [2026-10-03 Sat 14:23]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 14:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C330 — Capture coherent file generations during initial buffer loading
 #+date: 2026-10-03
@@ -45,10 +52,12 @@ Coordinate with the loaded-resource ownership work on
 :ADDED: [2026-10-03 Sat 14:23]
 :END:
 
-Allowed paths: shared file/resource loading boundaries, current mode loaders,
-CLI file loading, preview preparation and resource publication, focused
-regressions and routed documentation. No per-mode watcher, window ownership
-redesign, version-history feature or unrelated renderer changes.
+Allowed paths: =src/loading.rs=, =src/resource.rs= and =src/input_safety.rs=;
+loading helpers in =src/tui.rs= and =src/cli.rs=; the source loader in
+=src/tui/mark_picker.rs=; the reader in =src/tui/navigation/reload.rs=;
+=src/mode.rs= only if its loaded-text envelope needs the captured resource;
+focused regressions and routed context docs. No renderer or cell-map changes,
+per-mode watcher, ownership redesign or version-history feature.
 
 Gate: every ordinary disk-backed resource receives bytes and a matching file
 stamp from one validated loading transaction. A concurrent write or replacement
@@ -68,8 +77,34 @@ Reuse the coherent worker read used by explicit reload where it fits; avoid
 sampling a new stamp after bytes have already been accepted. Preserve the old
 usable provider if preparation is cancelled or a generation changes.
 
+The current [[file-rev:abb53de5:src/loading.rs][loading envelope]] calls its raw
+loader before constructing =ResourceData::from_file=. Extract the
+[[file-rev:abb53de5:src/tui/navigation/reload.rs][reload reader]] into the shared
+loading owner: compare the opened descriptor's stamps before and after chunked
+reading, then compare the current path's stamp. Keep inode and change-time
+identity; modification time and size alone do not detect atomic replacement.
+Return the authoritative resource Arc with existing optional styled text.
+
+Two callers must preserve that Arc rather than recreate it:
+
+- [[file-rev:abb53de5:src/tui/mark_picker.rs][file_mark_source]] currently obtains
+  bytes through =file_link_bytes=, then samples metadata again with =from_file=.
+- [[file-rev:abb53de5:src/cli.rs][source-mode print loading]] directly reads bytes
+  before =from_file=, bypassing the shared loading envelope.
+
+Retain existing binary rejection and invalid-UTF-8 handling from
+[[file-rev:abb53de5:src/input_safety.rs][the text reader]]. Stdin, historical
+revisions, generated mode output and controller snapshots keep their current
+resource authorities; do not infer physical backing from their displayed names.
+The new reader polls the existing worker permit between chunks. No new worker
+scheduler or UI filesystem work is needed.
+
 Add deterministic regressions that replace or write the file between the byte
 read and stamp/publication steps, for ordinary opening and picker previews.
 Assert displayed bytes and freshness together, including replacement with equal
-size and modification time. Keep slow work off the UI thread and reject stale
-results against current resource identity.
+size and modification time. Inject an in-place write after bytes are read and
+an atomic replacement before final validation; neither may admit mismatched
+bytes and stamp. Cover an ordinary open and fresh mark preview through the shared
+boundary, proving neither discards the captured resource and resamples metadata.
+Cancellation leaves the installed provider usable. Keep slow work off the UI
+thread and reject stale results against current resource identity.
