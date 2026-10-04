@@ -34,7 +34,7 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- [[file-rev:9fc625be:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
+- [[file-rev:78f05652:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
   It retains the exact host resource, ticket-tagged dependency facts and one
   cancellable =WorkerJob=. Initial preparation and later evaluation share the
   serial evaluator. Automatic checks run at two-second deadlines; a forced
@@ -42,10 +42,10 @@ The last successfully rendered rows remain until another layout is prepared.
   Suspend cancels work and preserves usable accepted state; resume schedules a
   fresh check. Independent-buffer initialization retains input cheaply and
   evaluates on a worker before enabling dependency checks.
-- =src/query/provider/tests.rs=: provider lifecycle and dependency-state
+- [[file-rev:78f05652:src/query/provider/tests.rs][src/query/provider/tests.rs]]: provider lifecycle and dependency-state
   regressions, including durable acknowledgement, stale preparation, parking,
   independent initialization and allocation-free steady polling.
-- [[file-rev:9fc625be:src/query/dependencies.rs][src/query/dependencies.rs]]: serial scope discovery, dependency stamps and
+- [[file-rev:78f05652:src/query/dependencies.rs][src/query/dependencies.rs]]: serial scope discovery, dependency stamps and
   a packed immutable fingerprint. Scans use the shared
   =paths::file_listing_command= policy and bounded worker child processes.
   Transient query records and member maps retire on the evaluation worker;

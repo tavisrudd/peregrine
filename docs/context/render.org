@@ -22,7 +22,7 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- [[file-rev:9fc625be:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
+- [[file-rev:78f05652:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
   a mode by filename. Query records retain generic immutable source snapshots.
   The provider uses the same evaluator for initial preparation, dependency

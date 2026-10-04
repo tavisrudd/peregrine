@@ -39,7 +39,7 @@ This is an agent-proposed readability improvement. The accepted scope is ASCII
 numbered continuation markers; other marker forms remain future work. It is
 not a claim about an Emacs rule.
 
-Both renderers use [[file-rev:ceb340bc:src/render.rs][WrapRows::wrap_into]].
+Both renderers use [[file-rev:2598bb2c:src/render.rs][WrapRows::wrap_into]].
 Paragraphs select the bounded numbered-marker policy in this shared wrapper;
 other callers retain their existing wrapping. Paragraphs also use its word ranges to assign source
 lines, so moving a word must update those ranges and preserve link and style
@@ -52,8 +52,8 @@ continuations. Fix this shared seam rather than adding a fused-only wrapper.
 :END:
 
 - Allowed paths: shared paragraph and list wrapping in
-  [[file-rev:ceb340bc:src/render.rs][src/render.rs]], parity and allocation tests in
-  [[file-rev:ceb340bc:src/render/fused.rs][src/render/fused.rs]], and the renderer context.
+  [[file-rev:2598bb2c:src/render.rs][src/render.rs]], parity and allocation tests in
+  [[file-rev:2598bb2c:src/render/fused.rs][src/render/fused.rs]], and the renderer context.
   Change README only if it describes the affected rule.
 - Gate: the task is =DONE= with a regression test; a tmux check at 100 and 54
   columns; =--print= parity against a retained control, where every diff is

@@ -120,7 +120,7 @@ and mode responsibilities through the shared runtime and admission contract.
 
 A controller revision replaces the raw host snapshot, while a derived query
 update retains it. Route changed-host preparation through the
-[[file-rev:8d5466d8:src/tui/navigation/reload.rs][existing reload adapter]] with fresh
+[[file-rev:78f05652:src/tui/navigation/reload.rs][existing reload adapter]] with fresh
 provisional mode authority. Rejected or cancelled preparation must leave the
 installed provider and host untouched;
 accepted primary and attached views adopt the same new authority. Resolve this
