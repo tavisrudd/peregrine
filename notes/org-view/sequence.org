@@ -157,7 +157,6 @@ remain binding.
 - [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
 - [[file:../C106/index.org][C106]] — Cancellable document renders.
-- [[file:../C105/index.org][C105]] — Definition menu uses frame panel geometry.
 - [[file:../C108/index.org][C108]] — Mark previews of generated buffers.
 - [[file:../C110/index.org][C110]] — Report crossterm dropped SIGWINCH (draft for the user).
 

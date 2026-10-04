@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C105
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C95 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0eea3-e253-7d94-b2a6-3db66e6d7430
 :ADDED:    [2026-09-29 Tue 12:28]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 08:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C105 — Definition menu uses frame panel geometry
 #+date: 2026-09-29
@@ -19,6 +26,8 @@
 :ID:       org:01a0eea3-e25b-75ad-aaa3-32f5104e2948
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
+
+This is an agent finding from the picker review in C95.
 
 Definition results (M-.) compute panel rows in src/tui/xref.rs independently
 for drawing and mouse selection through PanelRows::after_viewport. Other
@@ -37,7 +46,10 @@ do not wait for the entire domain migration or duplicate the fix on both cards.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-- Allowed paths: =src/tui/xref.rs=, =src/tui/search_ui.rs=, =src/tui/window.rs=, tests.
+- Allowed paths: =src/tui/xref.rs=, =src/tui/overlay.rs=, the existing
+  xref input adapter in =src/tui.rs=, and shared layout adapters in
+  =src/tui/search_ui.rs= and =src/tui/window.rs= only if required; focused tests
+  and drawing/input and navigation/picker context documents.
 - Gate: =M-.= uses frame-owned shared panel geometry for drawing and mouse; a test; a
   tmux check over Org and source buffers.
 
@@ -47,4 +59,16 @@ do not wait for the entire domain migration or duplicate the fix on both cards.
 :ADDED:    [2026-09-29 Tue 12:28]
 :END:
 
-Move =M-.= onto the shared panel placement.
+Pass the resolved frame panel to both drawing and input. Current independent
+arithmetic agrees at normal heights but can put prompt/results beyond a tiny
+frame. Use the existing panel bounds and candidate count; do not add a second
+responsive policy or move picker data ownership.
+
+Cover heights with no candidate rows, one candidate row and a normal panel.
+Drawing, clicks, wheel movement and paging must agree on the visible rows;
+header, prompt, modeline and echo rows cannot select results. Check resize,
+acceptance and cancellation at desktop and phone widths. Verify the neighboring
+Org view behavior without inventing an Org-specific definition command.
+
+Review the no-allocation rule for new hot paths and preserve existing allocation
+ceilings. Run one affected-path comparison for the coherent geometry change.
