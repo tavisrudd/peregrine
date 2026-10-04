@@ -30,21 +30,52 @@ Use the shared minibuffer query painter to keep the cursor and nearby text
 visible without changing the query or selection. Long scope labels and narrow
 screens need one explicit fitting policy, not separate fixes in every picker.
 
+[[file-rev:150ebb0c:src/tui.rs][search_prompt]] formats the complete query and
+cursor before each caller adds its label. The common
+[[file-rev:150ebb0c:src/tui/search_ui.rs][draw_prompt]] then clips the combined
+row to its allocation. It cannot reserve space for the cursor because it
+receives only formatted text. A basename scope label can still consume the
+query's available columns; the existing scope-label policy alone is insufficient.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a105f8-185d-7629-9b1a-159d317c7a8d
 :ADDED: [2026-10-04 Sun 01:11]
 :END:
 
-Read [[file-rev:597ffd28:docs/context/drawing-and-input.org][drawing and input]] and
-[[file-rev:597ffd28:docs/context/navigation-and-pickers.org][picker contracts]].
-Refine the exact shared painter and responsive-policy paths before dispatch.
-Likely scope includes shared prompt/query painting, its callers and focused
-Unicode/cursor coverage. Preserve query editing, matching, selection, preview
-and frame geometry ownership.
+Read [[file-rev:150ebb0c:docs/context/drawing-and-input.org][drawing and input]] and
+[[file-rev:150ebb0c:docs/context/navigation-and-pickers.org][picker contracts]].
+
+Allowed paths:
+- [[file-rev:150ebb0c:src/tui/search_ui.rs][shared query painting]] and
+  [[file-rev:150ebb0c:src/tui.rs][query formatting]].
+- [[file-rev:150ebb0c:src/tui/window/responsive/presentation.rs][frame fitting policy]]
+  and its [[file-rev:150ebb0c:src/tui/window/responsive.rs][exports]].
+- Existing editable-query callers in
+  [[file-rev:150ebb0c:src/tui/document_view/paint.rs][document paint]] and
+  [[file-rev:150ebb0c:src/tui/source_view.rs][source view]].
+- [[file-rev:150ebb0c:src/tui/file_picker.rs][File]] and
+  [[file-rev:150ebb0c:src/tui/mark_picker.rs][mark picker]] prompts.
+- [[file-rev:150ebb0c:src/tui/command_palette.rs][Command]] and
+  [[file-rev:150ebb0c:src/tui/theme_picker.rs][theme picker]] prompts.
+- [[file-rev:150ebb0c:src/tui/xref.rs][Cross-reference]] prompts, focused tests,
+  [[file-rev:150ebb0c:README.md][user documentation]] and affected area contexts.
+
+Preserve query editing, matching, selection, preview and frame geometry
+ownership. Plain echo and confirmation rows retain their existing painter.
+
+Pass the label, query and cursor separately to the shared query painter. Let
+frame policy allocate label and query columns; one query viewport keeps the
+cursor visible within that allocation. Callers supply their labels and actual
+cursor positions, converting existing byte cursors at the boundary. Do not add
+screen-width branches, query scrolling or cursor fitting separately per picker.
+Keep text measurement bounded and review allocations in the changed draw path.
+Paint borrowed query slices rather than constructing the complete styled query
+before clipping it; cover the warm painter's allocation contract.
 
 Gate: at phone and narrower widths, every query movement or edit leaves the
-cursor visible, including the end of a long Unicode query. Prompt fitting must
+cursor visible when at least one column is available, including the end of a
+long Unicode query. Zero-width allocations must remain safe. Prompt fitting must
 not alter query contents or result selection; ordinary wide layouts stay legible.
 
 * TODO Visible query cursor
