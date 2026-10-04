@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fe74-813f-7740-ba6f-d902509824d3
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 13:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C307 — Complete source positions and visible cell mappings
 #+date: 2026-10-02
@@ -20,12 +27,15 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Read [[file:../C299/index.org][the global review]], its [[id:org:01a0fe6b-b36c-7d2b-9af3-2a15ed61241e][source evidence]],
-[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]], plus AGENTS,
-performance and the routed area contexts before editing. This card implements
-only its named step. Update documentation/context maps, plan status and related
-card evidence in the same commit as each change. Preserve all existing bug and
-feature gates; record unrelated discoveries on their own cards.
+The predecessor owners and native controller integration are on main. This card
+remains open until exact source positions, complete visible cell maps and real
+cursor commands pass their own gates. Existing row origins and the test-only
+window spike are foundations, not a complete position model.
+
+Read [[file:../C299/index.org][the global review]], its
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] and
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]]. The source-position requirements in the window plan
+remain binding through every batch.
 
 Predecessor gates: [[file:../C306/index.org][buffer/window owners]] and
 [[file:../C296/index.org][generic mode preparation/publication]] must both be complete.
@@ -61,6 +71,30 @@ need real-terminal screen and opened screenshot checks at desktop/phone widths;
 responsive changes also exercise tiny geometry. Keep complete-frame replay and
 input-order evidence. Existing harness limitations are recorded prerequisites,
 not passing checks. No speedup follows from a module move alone.
+
+** Delivery batches
+:PROPERTIES:
+:ID: org:01a108a0-d4c9-7374-a34f-d2dc7e26fa54
+:ADDED: [2026-10-04 Sun 13:35]
+:END:
+1. Establish validated prepared-text positions and producer-emitted row runs.
+   Compose them with immutable physical origins for exact joined-paragraph
+   search and editor landing. Preserve the current line interface until these
+   mappings pass; unsupported mappings remain explicit gaps.
+2. Complete maps for tables, hidden markup, inserted frames, substitutions,
+   tabs and Unicode clusters. Bind hit maps to the actually presented snapshot
+   and migrate saved marks, preview, search and link consumers to exact bytes.
+3. Move persistent point and preferred display column into the window owner.
+   Add generic character movement and the real cursor through named commands,
+   using the proven maps and shared geometry/content transfer.
+
+A prepared-text revision identifies occurrences within a buffer. Physical
+source identity is separate: one included range can occur twice, and query
+preparation can change while its raw host snapshot stays the same. A requested
+historical pin or opaque provider version cannot identify the prepared map.
+No second buffer registry or parser that reconstructs origins from rendered
+strings is allowed. Each batch has independent review and its affected-path
+comparison; the card stays active while later gates remain open.
 
 * TODO Source identity and rebasing
 :PROPERTIES:
