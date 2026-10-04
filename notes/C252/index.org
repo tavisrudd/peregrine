@@ -193,6 +193,25 @@ filesystem canonicalization and project scans. Keep that integration explicit;
 do not make it a dependency of basic duplex navigation. The persistent =c=
 controller and extension host remain separate tasks below.
 
+Current adaptation proceeds in two bounded batches:
+
+1. Connect the approved transport to current resource loading and named command
+   dispatch. Keep requested revision pins separate from backend-published
+   versions, retain authoritative immutable resource snapshots, and use current
+   buffer identities. Complete multi-buffer opens, links, history, cancellation
+   and readable snapshots after disconnect before admission.
+2. Add controller content refresh through the existing mode preparation and
+   guarded publication path. Preserve independent window state and retained
+   query provenance; do not introduce a second refresh loop.
+
+The =c252-current-owners= branch contains unconnected transport preparation,
+not a delivered frontend. Independent review and focused regressions cover
+bounded outstanding controller requests, cancellation before cached reads,
+rejection of older concurrent reads, and deadlines covering both initialization
+waits and resource requests. Full combined-tree admission remains open. Wire connection identity and virtual-resource retention
+authority remain part of the first batch. No CLI capability is advertised until
+its current-owner adapter and combined terminal gate pass.
+
 * TODO Connect c as the first persistent controller
 :PROPERTIES:
 :ID:       org:01a0f48b-f6b3-742f-8bbf-b8ecbb5ed3e7
