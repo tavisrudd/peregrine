@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C306
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -22,6 +22,12 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state WAITING → STARTED [2026-10-03 Sat 20:39]
+  Note: User resumed C306 after documentation cleanup.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C306 — Separate buffer and window state owners
 #+date: 2026-10-02
@@ -33,7 +39,8 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-- State: paused while the documentation cleanup is completed.
+- State: resumed after documentation cleanup. Review and integrate the retained
+  ownership implementation against current main.
 - Delivered on main: registered buffer identities, shared immutable resources
   and canonical fold state, with window projections kept separate.
 - Remaining: the broader ownership changes on branch =c306-owners= need final
@@ -48,14 +55,13 @@ cross-mode rebinding and shared source services remain the next batch. The
 renderer also contains the separately admitted [[file:../C317/index.org][property correction]]
 and [[file:../C220/index.org][syntax coverage]].
 
-Finish in coherent groups. First, establish canonical resource/interpretation
-applicability and shared document folds with independent width, zoom, search and
-section/stage maps. Next, implement session-managed attachments and active-mode
-rebinding, shared source facts/checkpoint service with independent window demand,
-and explicit window history/frame echo/minibuffer owners. Finally, audit every
-transfer/field boundary and complete the terminal/runtime gate. Apply the
-major/risky-step and hourly comparison cadence throughout continuous refactoring;
-no UI split commands or benchmark/deployment cycle per field is needed.
+Finish in one coherent integration group. Verify the retained managed attachment,
+active-mode rebinding, shared source service and session/frame state against
+current main. Adapt explicit reload and visible-file monitoring to those owners;
+preserve focus, open trees, freshness notices and preview cancellation. Complete
+actual shared-window and indirect-buffer lifecycle fixtures, then independent
+review, correctness, performance and terminal acceptance. C296 retains mode
+preparation and generic publication; this card adds no query or frontend runtime.
 
 One store in the UI session records buffer identities and where each live
 interpretation resides. A =BufferId= includes a generation, so closing and
@@ -146,10 +152,17 @@ responsive changes also exercise tiny geometry. Keep complete-frame replay and
 input-order evidence. Existing harness limitations are recorded prerequisites,
 not passing checks. No speedup follows from a module move alone.
 
-* TODO Identity and ownership ledger
+* STARTED Identity and ownership ledger
 :PROPERTIES:
 :ID: org:01a0fe74-800d-76d4-8ace-aa551fc0bc36
 :ADDED: [2026-10-02 Fri 14:10]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 20:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Write a field-by-field current-to-target ledger and transfer invariants from
