@@ -225,6 +225,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 02:18] [[file:../C72/index.org][C72]] — Shared paging keys landed in b2fe80fd.
 - [2026-10-04 Sun 03:31] [[file:../C333/index.org][C333]] — d1561b66
 - [2026-10-04 Sun 04:31] [[file:../C296/index.org][C296]] — Generic preparation and publication delivered through 4c5918ff; query adaptation proceeds on C278.
+- [2026-10-04 Sun 04:47] [[file:../C122/index.org][C122]] — Shared endpoint selection delivered; native pending search and desktop/phone picker checks pass.
 * meta
 :PROPERTIES:
 :LANE:     org-view
