@@ -149,6 +149,19 @@ impl Navigation {
             .as_ref()
             .map_or_else(|| &self.app.buffer.runtime, |view| &view.buffer.runtime)
     }
+    pub(in crate::tui) fn request_mode_update(&self) -> crate::mode::runtime::RequestUpdate {
+        let displayed = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime);
+        let Some(displayed) = displayed else {
+            return crate::mode::runtime::RequestUpdate::Inactive;
+        };
+        if self.selected_id != Some(displayed.buffer) || !self.store.is_active(displayed) {
+            return crate::mode::runtime::RequestUpdate::Inactive;
+        }
+        self.mode_runtime().request_update()
+    }
     pub(in crate::tui) fn mode_update_due(&self) -> Option<Instant> {
         let displayed = self
             .displayed_identity
@@ -266,6 +279,14 @@ impl Navigation {
                     .clone()
             } else {
                 read_resource(&link.path, permit)?
+            };
+            // Explicit disk reload prepares a new interpretation authority.
+            // Rejected work cannot mutate the installed host/provider. Derived
+            // updates retain the existing authority and its admission ticket.
+            let mode_runtime = if update.is_some() {
+                mode_runtime
+            } else {
+                mode.create_runtime(&link.path)
             };
             let (primary, peers) = if mode.document().is_some() {
                 let contents = if let Some(update) = &update {
@@ -434,6 +455,9 @@ impl Navigation {
         let next = self.mode_provider(next);
         let key = self.key();
         let old = self.take_reload_windows(&peers);
+        if guard.update.is_none() {
+            self.mode_runtime().suspend();
+        }
         drop(self.take_shown_with_runtime(true));
         self.show(key, next);
         self.install_reload_windows(old, peers);
@@ -1373,6 +1397,150 @@ mod tests {
     }
 
     #[test]
+    fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
+        use crate::mode::runtime::RequestUpdate;
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let root = PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join(".cache/org-view/scratch")
+            .join(format!("query-publication-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let file = File {
+            path: root.join("host.org"),
+            root,
+        };
+        let member_path = file.root.join("member.org");
+        let host = "* Start\nreturn body\n* Results\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format include\n#+END:\n* Peer\npeer body\n";
+        let member = "* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Member\nneedle old\n";
+        fs::write(&file.path, host).unwrap();
+        fs::write(&member_path, member).unwrap();
+        let mut nav = file.nav();
+        let resource = nav.app.buffer.resource.clone();
+        let runtime = nav.app.buffer.runtime.clone();
+        let results = nav.app.source.find("* Results").unwrap();
+        nav.app
+            .folded
+            .set(results, Some(crate::folds::Fold::Subtree));
+        nav.app.synchronize_buffer_state();
+        nav.app.reflow(100, 30);
+        nav.app.select_line_for_stage(2);
+        let returning = nav.app.current_mark().unwrap();
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "needle".into();
+        nav.app.search_mut().unwrap().input_cursor = 6;
+        nav.app.refresh_search();
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(8),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        fs::write(&member_path, member.replace("needle old", "needle updated")).unwrap();
+        assert_eq!(nav.request_mode_update(), RequestUpdate::Queued);
+        let pending = loop {
+            if let Some(Visit::Pending(pending)) = nav.poll_mode_update(100, 30) {
+                break pending;
+            }
+            std::thread::yield_now();
+        };
+        let opened = result(&pending).unwrap();
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer");
+        };
+        let peer_heading = peer
+            .app
+            .outline
+            .iter()
+            .find(|node| node.path == "Peer")
+            .unwrap()
+            .offset;
+        peer.app
+            .folded
+            .set(peer_heading, Some(crate::folds::Fold::Subtree));
+        peer.app.synchronize_buffer_state();
+        assert!(!nav.finish_reload(*pending.reload.unwrap(), opened));
+        // The provider emits once and waits for ack; generic ready retention
+        // retries current peer state without a second dependency evaluation.
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        assert!(nav.app.source.contains("needle updated"));
+        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert_eq!(nav.app.search().unwrap().query, "needle");
+        nav.app.cancel_search();
+        assert_eq!(
+            nav.app.current_mark().unwrap().source_line,
+            returning.source_line
+        );
+        assert!(nav.app.folded.contains(&results));
+        let peer_heading = nav
+            .app
+            .outline
+            .iter()
+            .find(|node| node.path == "Peer")
+            .unwrap()
+            .offset;
+        assert!(nav.app.folded.contains(&peer_heading));
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer");
+        };
+        assert!(runtime.same(&peer.app.buffer.runtime));
+        assert!(peer.app.source.contains("needle updated"));
+    }
+    #[test]
+    fn query_refresh_rejected_and_cancelled_disk_reload_keep_installed_host() {
+        use crate::mode::runtime::RequestUpdate;
+        let root = PathBuf::from(std::env::var_os("HOME").unwrap())
+            .join(".cache/org-view/scratch")
+            .join(format!("query-reload-retirement-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let file = File {
+            path: root.join("host.org"),
+            root,
+        };
+        let member_path = file.root.join("member.org");
+        let text = "* Start\noriginal host\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS \\\"C14\\\")\" :format table :columns \"@title\"\n#+END:\n* End\nend body\n";
+        let member = "#+title: Original member\n* COMMENT meta\n:PROPERTIES:\n:GROUPS: C14\n:END:\n* Content\n";
+        fs::write(&file.path, text).unwrap();
+        fs::write(&member_path, member).unwrap();
+        let mut nav = file.nav();
+        let resource = nav.app.buffer.resource.clone();
+        let runtime = nav.app.buffer.runtime.clone();
+        fs::write(
+            &file.path,
+            text.replace("original host", "uninstalled disk host"),
+        )
+        .unwrap();
+        let cancelled = pending(&mut nav);
+        drop(cancelled); // Cancellation cannot mint a ticket on the old runtime.
+        assert!(runtime.same(&nav.app.buffer.runtime));
+        let rejected = pending(&mut nav);
+        let opened = result(&rejected).unwrap();
+        nav.app.select_line_for_stage(2);
+        assert!(!nav.finish_reload(*rejected.reload.unwrap(), opened));
+        fs::write(
+            &member_path,
+            member.replace("Original member", "Updated member"),
+        )
+        .unwrap();
+        assert_eq!(nav.request_mode_update(), RequestUpdate::Queued);
+        let ready = loop {
+            if let Some(Visit::Pending(pending)) = nav.poll_mode_update(100, 30) {
+                break pending;
+            }
+            std::thread::yield_now();
+        };
+        assert!(finish(&mut nav, ready));
+        assert!(nav.app.source.contains("Updated member"));
+        assert!(nav.app.source.contains("original host"));
+        assert!(!nav.app.source.contains("uninstalled disk host"));
+        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(runtime.same(&nav.app.buffer.runtime));
+        let accepted = pending(&mut nav);
+        assert!(finish(&mut nav, accepted));
+        assert!(!runtime.same(&nav.app.buffer.runtime));
+        assert!(nav.app.source.contains("uninstalled disk host"));
+    }
+
+    #[test]
     fn mode_provider_updates_shared_host_and_managed_peers_without_feature_fields() {
         use crate::tui::window::{FrameId, WindowId, WindowRef};
         let file = File::new(
@@ -1463,6 +1631,54 @@ mod tests {
         fixture.send(failed_ticket, Err("Duplicate failure".to_owned()));
         assert!(nav.poll_mode_update(100, 30).is_none());
         assert!(nav.app.source.contains("changed body"));
+    }
+
+    #[test]
+    fn forced_update_rejects_preview_without_consuming_retained_owner_content() {
+        use crate::mode::runtime::RequestUpdate;
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        use crate::tui::FilePicker;
+        let file = File::new("provider-preview-ready.org", "* Alpha\nbody\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        nav.attach_window(
+            WindowRef {
+                frame: FrameId(0),
+                window: WindowId(8),
+            },
+            54,
+            12,
+        )
+        .unwrap();
+        fixture.send(
+            fixture.generation(),
+            Ok(effect(&nav, "* Updated\nnew body\n")),
+        );
+        let owner = nav.app.buffer.runtime.clone();
+        let pending = provider_pending(&mut nav);
+        let prepared = result(&pending).unwrap();
+        let other = File::new("provider-preview-other.org", "* Other\nother body\n");
+        let session = SessionData::with_log(Box::leak(Box::default()));
+        let mut picker =
+            FilePicker::marked_buffers(&file.path, std::slice::from_ref(&other.path), nav.key());
+        picker.show_selection(&mut nav, &session, 30);
+        picker.preview.settle(&mut nav);
+        let displayed = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
+        assert_ne!(nav.selected_id, Some(displayed.buffer));
+        assert_eq!(nav.request_mode_update(), RequestUpdate::Inactive);
+        assert!(pending
+            .reload
+            .as_ref()
+            .unwrap()
+            .update
+            .as_ref()
+            .unwrap()
+            .applicable(&owner));
+        assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
+        picker.preview.restore(&mut nav);
+        let retry = provider_pending(&mut nav);
+        assert!(finish(&mut nav, retry));
+        assert!(nav.app.source.contains("new body"));
+        assert!(nav.poll_mode_update(100, 30).is_none());
     }
 
     #[test]

@@ -6133,10 +6133,10 @@ fn run_core(
             // Nothing to draw: an input that changed nothing ends here.
             runtime.frame.display.timer = FrameTimer::default();
         }
-        if pending_visit.is_none()
+        let mut mode_updates_allowed = pending_visit.is_none()
             && runtime.frame.input.overlay.is_none()
-            && pending_source_open.is_none()
-        {
+            && pending_source_open.is_none();
+        if mode_updates_allowed {
             if let Some(visit) = runtime.navigation.poll_mode_update(
                 runtime.frame.display.requested.width,
                 runtime.frame.display.requested.height,
@@ -6144,6 +6144,7 @@ fn run_core(
                 runtime
                     .navigation
                     .settle(visit, Return::Reload, &mut pending_visit);
+                mode_updates_allowed = false;
             }
         }
         if early_event.is_none() && runtime.frame.input.deferred_event.is_none() {
@@ -6160,7 +6161,7 @@ fn run_core(
                     .as_ref()
                     .map(LinkPulse::next_deadline),
                 runtime.navigation.header().due(),
-                (pending_visit.is_none() && runtime.frame.input.overlay.is_none())
+                mode_updates_allowed
                     .then(|| runtime.navigation.mode_update_due())
                     .flatten(),
                 runtime.frame.input.overlay.due(),
@@ -7245,6 +7246,16 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::UpdateModeContent) => {
+                        let result = runtime.navigation.request_mode_update();
+                        set_echo(
+                            &mut runtime.navigation.app,
+                            runtime.navigation.source_view.as_mut(),
+                            Some(result.message().to_owned()),
+                        );
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ReloadBuffer) => {
                         if let Some(visit) = runtime.navigation.reload(
                             runtime.frame.display.requested.width,
@@ -7722,6 +7733,14 @@ fn run_core(
                         &session,
                         runtime.frame.display.requested.width,
                         runtime.frame.display.requested.height,
+                    );
+                }
+                PaletteAction::Run(ViewCommand::UpdateModeContent) => {
+                    let result = runtime.navigation.request_mode_update();
+                    set_echo(
+                        &mut runtime.navigation.app,
+                        runtime.navigation.source_view.as_mut(),
+                        Some(result.message().to_owned()),
                     );
                 }
                 PaletteAction::Run(ViewCommand::ReloadBuffer) => {

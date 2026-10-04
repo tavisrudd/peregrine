@@ -70,3 +70,102 @@ pub(super) fn sorted(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.sort_unstable_by(|left, right| left.as_os_str().cmp(right.as_os_str()));
     paths
 }
+
+/// Persistent dependency facts use packed paths. Dropping a published cache
+/// frees a fixed set of contiguous allocations, not one object per record/path.
+#[derive(Default)]
+pub(super) struct Fingerprint {
+    paths: Vec<u8>,
+    inputs: Vec<(Range<usize>, Option<Stamp>)>,
+    scopes: Vec<(Range<usize>, Range<usize>)>,
+    members: Vec<Range<usize>>,
+}
+fn path_bytes(path: &Path) -> Result<&[u8], String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Ok(path.as_os_str().as_bytes())
+    }
+    #[cfg(not(unix))]
+    {
+        path.to_str()
+            .map(str::as_bytes)
+            .ok_or_else(|| "Query dependency path is not UTF-8".into())
+    }
+}
+impl Fingerprint {
+    fn push(&mut self, path: &Path, permit: &WorkerPermit) -> Result<Range<usize>, String> {
+        let bytes = path_bytes(path)?;
+        let start = self.paths.len();
+        if start.saturating_add(bytes.len()) > MAX_BYTES {
+            return Err("query dependency path budget exceeded".into());
+        }
+        for chunk in bytes.chunks(65536) {
+            permit.check()?;
+            self.paths.extend_from_slice(chunk);
+        }
+        Ok(start..self.paths.len())
+    }
+    pub(super) fn from_index(index: QueryIndex, permit: &WorkerPermit) -> Result<Self, String> {
+        let mut value = Self::default();
+        for (path, stamp) in index.inputs {
+            permit.check()?;
+            let range = value.push(&path, permit)?;
+            value.inputs.push((range, stamp));
+        }
+        for (root, members) in index.scopes {
+            permit.check()?;
+            let root = value.push(&root, permit)?;
+            let start = value.members.len();
+            for member in members {
+                permit.check()?;
+                let range = value.push(&member, permit)?;
+                value.members.push(range);
+            }
+            value.scopes.push((root, start..value.members.len()));
+        }
+        // Remaining transient records and source snapshots retire on this worker.
+        Ok(value)
+    }
+    fn path(&self, range: Range<usize>) -> &Path {
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            Path::new(std::ffi::OsStr::from_bytes(&self.paths[range]))
+        }
+        #[cfg(not(unix))]
+        {
+            Path::new(std::str::from_utf8(&self.paths[range]).expect("validated dependency path"))
+        }
+    }
+    pub(super) fn changed(&self, permit: &WorkerPermit) -> Result<bool, String> {
+        for (range, previous) in &self.inputs {
+            permit.check()?;
+            if stamp(permit, self.path(range.clone())).ok().as_ref() != previous.as_ref() {
+                return Ok(true);
+            }
+        }
+        for (root, members) in &self.scopes {
+            permit.check()?;
+            let current = sorted(scan(permit, self.path(root.clone()))?);
+            if current.len() != members.len() {
+                return Ok(true);
+            }
+            for (current, previous) in current.iter().zip(&self.members[members.clone()]) {
+                permit.check()?;
+                let bytes = path_bytes(current)?;
+                let previous = &self.paths[previous.clone()];
+                if bytes.len() != previous.len() {
+                    return Ok(true);
+                }
+                for (left, right) in bytes.chunks(65536).zip(previous.chunks(65536)) {
+                    permit.check()?;
+                    if left != right {
+                        return Ok(true);
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+}

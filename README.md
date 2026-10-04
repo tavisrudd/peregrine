@@ -337,12 +337,21 @@ snapshots. Reindented heading prefixes point to their original heading; unchange
 text maps to exact source bytes. Host cycles are errors and nested included
 queries display a suppression diagnostic.
 
-Resizing, folding and scrolling reuse prepared content. `C-l` reloads the host
-file and reevaluates its queries. Automatic dependency refresh and a separate
-forced-update command are not implemented yet. Native queries in stdin require
-an original-document context that is not supported yet; they return an explicit
-preparation error. Ordinary stdin text, including literal query examples, remains
-supported.
+Resizing, folding and scrolling reuse prepared content. An active query buffer
+checks member stamps and directory membership every two seconds on a worker.
+Changed dependencies reevaluate against the retained host snapshot; they never
+replace the loaded host text from disk. Errors keep the last usable results.
+
+`M-x update-mode-content` (`core/update-mode-content`) forces the current mode's
+derived-content update, including queries whose dependency stamps are unchanged.
+It reports when the mode does not support updates or has no active derived content.
+`C-l` rereads the host file and reevaluates its queries. Both paths preserve usable
+window state; a ready dependency update waits while publication is temporarily
+ineligible, such as during another buffer's preview.
+
+Native queries in stdin require an original-document context that is not supported
+yet; they return an explicit preparation error. Ordinary stdin text, including
+literal query examples, remains supported.
 
 ### Displaying file contents
 

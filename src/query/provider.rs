@@ -5,55 +5,335 @@ use crate::mode::runtime::{self, Provider};
 use crate::resource::ResourceData;
 use std::sync::Mutex;
 
+const INTERVAL: Duration = Duration::from_secs(2);
+
 pub(crate) struct Preparation;
 impl runtime::Preparation for Preparation {
     fn create(
         &self,
         mode: &'static crate::mode::MajorMode,
-        _path: &Path,
+        path: &Path,
         context: runtime::Context,
     ) -> Box<dyn Provider> {
-        Box::new(Queries {
-            mode,
-            context,
-            cache: Mutex::new(None),
-        })
+        let mut queries = Queries::new(mode, context);
+        queries.path = path.to_owned();
+        Box::new(queries)
     }
+}
+struct Cache {
+    ticket: runtime::Ticket,
+    host: Arc<Source>,
+    escapes: Escapes,
+    dependencies: Arc<dependencies::Fingerprint>,
+    due: std::time::Instant,
+    active: bool,
+    force_next: bool,
+}
+struct PendingJob {
+    ticket: runtime::Ticket,
+    work: crate::worker::WorkerJob<Option<(Arc<Cache>, Projection<'static>)>>,
+}
+#[derive(Default)]
+struct Refresh {
+    job: Option<PendingJob>,
+    waiting: Option<runtime::Ticket>,
+    pending: Option<Arc<Cache>>,
+    due: Option<std::time::Instant>,
+    parked: Option<Arc<Cache>>,
+    seen: Option<runtime::Ticket>,
 }
 struct Queries {
     context: runtime::Context,
     mode: &'static crate::mode::MajorMode,
-    // Dependency facts stay with this buffer's feature authority. Publication
-    // and periodic refresh will consume these through the same provider.
-    cache: Mutex<Option<(runtime::Ticket, QueryIndex)>>,
+    // Initial worker admission only touches cache; expensive evaluation never
+    // holds either lock. Refresh is coordinated solely by nonblocking UI calls.
+    cache: Mutex<Option<Arc<Cache>>>,
+    refresh: Mutex<Refresh>,
+    acknowledged: std::sync::atomic::AtomicU64,
+    active: std::sync::atomic::AtomicBool,
+    enabled: std::sync::atomic::AtomicU64,
+    park_pending: std::sync::atomic::AtomicBool,
+    resume_pending: std::sync::atomic::AtomicBool,
+    retire_pending: std::sync::atomic::AtomicU64,
+    path: PathBuf,
+    input: Mutex<Option<Arc<ResourceData>>>,
+    initial_pending: std::sync::atomic::AtomicBool,
 }
 impl Queries {
-    fn admit_cache(&self, ticket: runtime::Ticket, index: QueryIndex) -> Result<(), String> {
+    fn new(mode: &'static crate::mode::MajorMode, context: runtime::Context) -> Self {
+        Self {
+            mode,
+            context,
+            cache: Mutex::new(None),
+            refresh: Mutex::new(Refresh::default()),
+            acknowledged: std::sync::atomic::AtomicU64::new(0),
+            active: std::sync::atomic::AtomicBool::new(true),
+            enabled: std::sync::atomic::AtomicU64::new(0),
+            park_pending: std::sync::atomic::AtomicBool::new(false),
+            resume_pending: std::sync::atomic::AtomicBool::new(false),
+            retire_pending: std::sync::atomic::AtomicU64::new(0),
+            path: PathBuf::new(),
+            input: Mutex::new(None),
+            initial_pending: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+    fn retire(&self, ticket: runtime::Ticket) {
+        if !self.context.current(ticket) {
+            return;
+        }
+        self.retire_pending
+            .fetch_max(ticket.sequence(), std::sync::atomic::Ordering::AcqRel);
+        self.retire_if_needed();
+    }
+    fn retire_if_needed(&self) {
+        use std::sync::atomic::Ordering;
+        let sequence = self.retire_pending.load(Ordering::Acquire);
+        if sequence == 0 {
+            return;
+        }
+        let Ok(cache) = self.cache.try_lock() else {
+            return;
+        };
+        let Ok(mut state) = self.refresh.try_lock() else {
+            return;
+        };
+        if sequence == self.context.latest_sequence() {
+            self.initial_pending.store(false, Ordering::Release);
+            if let Ok(mut input) = self.input.try_lock() {
+                input.take();
+            }
+            state.job = None;
+            state.pending = None;
+            state.waiting = None;
+            state.parked = None;
+            state.due = None;
+        }
+        drop(cache);
+        let _ =
+            self.retire_pending
+                .compare_exchange(sequence, 0, Ordering::AcqRel, Ordering::Acquire);
+    }
+    fn enabled(&self) -> bool {
+        let sequence = self.enabled.load(std::sync::atomic::Ordering::Acquire);
+        sequence != 0 && sequence == self.context.latest_sequence()
+    }
+    fn admit_cache(
+        &self,
+        ticket: runtime::Ticket,
+        index: QueryIndex,
+        host: Arc<Source>,
+        escapes: Escapes,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let next = if index.sources.is_empty() {
+            None
+        } else {
+            Some(Arc::new(Cache {
+                ticket,
+                host,
+                escapes,
+                dependencies: Arc::new(dependencies::Fingerprint::from_index(index, permit)?),
+                due: std::time::Instant::now() + INTERVAL,
+                active: true,
+                force_next: false,
+            }))
+        };
         let mut cache = self.cache.lock().map_err(|_| "Query cache poisoned")?;
         if !self.context.current(ticket) {
             return Err("Query preparation superseded".into());
         }
-        // The tag stays with the cache: request changes can race this write.
-        // Any subsequent scheduling must check this exact tag against Context.
-        *cache = Some((ticket, index));
+        self.initial_pending
+            .store(false, std::sync::atomic::Ordering::Release);
+        let previous_input = self
+            .input
+            .lock()
+            .map_err(|_| "Query input poisoned")?
+            .take();
+        drop(previous_input);
+        self.enabled.store(
+            if next.is_some() { ticket.sequence() } else { 0 },
+            std::sync::atomic::Ordering::Release,
+        );
+        let previous = std::mem::replace(&mut *cache, next);
+        drop(cache);
+        drop(previous);
         Ok(())
+    }
+    fn park(&self, cache: Option<Arc<Cache>>, state: &mut Refresh) {
+        let latest = state
+            .job
+            .as_ref()
+            .map(|job| job.ticket)
+            .or(state.waiting)
+            .or_else(|| cache.as_ref().map(|cache| cache.ticket));
+        let absent = cache.is_none();
+        state.parked =
+            if self.enabled() && latest.is_some_and(|ticket| self.context.latest_request(ticket)) {
+                cache
+            } else {
+                None
+            };
+        if absent && self.input.try_lock().is_ok_and(|input| input.is_some()) {
+            self.initial_pending
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+        state.job = None;
+        state.pending = None;
+        state.waiting = None;
+        state.due = None;
+    }
+    fn start_initial(&self, cached: &mut Option<Arc<Cache>>, state: &mut Refresh) {
+        let Some(resource) = self.input.try_lock().ok().and_then(|input| input.clone()) else {
+            return;
+        };
+        let ticket = self.context.request();
+        self.enabled
+            .store(ticket.sequence(), std::sync::atomic::Ordering::Release);
+        let context = self.context.clone();
+        let mode = self.mode;
+        let path = self.path.clone();
+        *cached = Some(Arc::new(Cache {
+            ticket,
+            host: Arc::new(Source {
+                path: path.clone(),
+                resource: resource.clone(),
+            }),
+            escapes: Escapes::Dropped,
+            dependencies: Arc::new(dependencies::Fingerprint::default()),
+            due: std::time::Instant::now() + INTERVAL,
+            active: true,
+            force_next: true,
+        }));
+        let work =
+            crate::worker::WorkerJob::spawn("Query interpretation adoption", move |permit| {
+                let result = (|| {
+                    permit.check()?;
+                    let path = path.canonicalize().map_err(|error| error.to_string())?;
+                    let host = Arc::new(Source { path, resource });
+                    let projection =
+                        mode.prepare_with(source_text(&host), Some(&host.path), Escapes::Dropped);
+                    let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
+                    if let Some(error) = index.errors.first() {
+                        return Err(error.clone());
+                    }
+                    permit.check()?;
+                    if !context.current(ticket) {
+                        return Err("Query adoption superseded".into());
+                    }
+                    let active = !index.sources.is_empty();
+                    let cache = Arc::new(Cache {
+                        ticket,
+                        host,
+                        escapes: Escapes::Dropped,
+                        dependencies: Arc::new(dependencies::Fingerprint::from_index(
+                            index, permit,
+                        )?),
+                        due: std::time::Instant::now() + INTERVAL,
+                        active,
+                        force_next: false,
+                    });
+                    Ok(Some((cache, projection)))
+                })();
+                context.wake();
+                result
+            });
+        state.job = Some(PendingJob { ticket, work });
+    }
+    fn live(&self, cache: &Cache, state: &Refresh) -> bool {
+        self.context.current(cache.ticket)
+            || state
+                .job
+                .as_ref()
+                .is_some_and(|job| self.context.current(job.ticket))
+            || state
+                .waiting
+                .is_some_and(|ticket| self.context.current(ticket))
+    }
+    fn start(&self, cache: Arc<Cache>, state: &mut Refresh, force: bool) {
+        // Eligibility/locks have already succeeded. Only accepted requests
+        // supersede queued content, and this exact ticket travels with the job.
+        let ticket = self.context.request();
+        self.enabled
+            .store(ticket.sequence(), std::sync::atomic::Ordering::Release);
+        state.job = None;
+        state.waiting = None;
+        state.pending = None;
+        state.due = None;
+        let mode = self.mode;
+        let context = self.context.clone();
+        let work = crate::worker::WorkerJob::spawn("Query dependency update", move |permit| {
+            let result = (|| {
+                permit.check()?;
+                if !force && !cache.force_next && !cache.dependencies.changed(permit)? {
+                    return Ok(None);
+                }
+                let host = Arc::new(Source {
+                    path: cache
+                        .host
+                        .path
+                        .canonicalize()
+                        .map_err(|error| error.to_string())?,
+                    resource: cache.host.resource.clone(),
+                });
+                let projection =
+                    mode.prepare_with(source_text(&host), Some(&host.path), cache.escapes);
+                let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
+                if let Some(error) = index.errors.first() {
+                    return Err(error.clone());
+                }
+                permit.check()?;
+                if !context.current(ticket) {
+                    return Err("Query update superseded".into());
+                }
+                let active = !index.sources.is_empty();
+                Ok(Some(Arc::new(Cache {
+                    ticket,
+                    host,
+                    escapes: cache.escapes,
+                    dependencies: Arc::new(dependencies::Fingerprint::from_index(index, permit)?),
+                    due: std::time::Instant::now() + INTERVAL,
+                    active,
+                    force_next: false,
+                }))
+                .map(|next| (next, projection)))
+            })();
+            // Projection stays with the worker result, never with a facade.
+            context.wake();
+            result
+        });
+        state.job = Some(PendingJob { ticket, work });
     }
 }
 impl Provider for Queries {
+    fn initialize(&self, resource: Arc<ResourceData>) {
+        // Already-prepared independent buffers need their own feature state.
+        // Small definite no-query input stays on the idle zero-work path.
+        let needs_worker = resource
+            .text()
+            .is_ok_and(|text| text.len() > 65536 || has_queries(text));
+        if let Ok(mut input) = self.input.try_lock() {
+            *input = needs_worker.then_some(resource);
+            self.initial_pending
+                .store(needs_worker, std::sync::atomic::Ordering::Release);
+        }
+    }
     fn prepare_immediate<'a>(
         &self,
         source: &'a str,
         _resource: &Arc<ResourceData>,
         path: &Path,
         escapes: Escapes,
-        _ticket: runtime::Ticket,
+        ticket: runtime::Ticket,
     ) -> Option<Result<Projection<'a>, String>> {
         // UI entry points only inspect a bounded small input. Large resources
         // use cancellable preparation even when they contain no native query.
         if source.len() > 64 * 1024 && WorkerPermit::current().is_none() {
             return None;
         }
-        (!has_queries(source)).then(|| Ok(self.mode.prepare_with(source, Some(path), escapes)))
+        (!has_queries(source)).then(|| {
+            self.retire(ticket);
+            Ok(self.mode.prepare_with(source, Some(path), escapes))
+        })
     }
     fn prepare<'a>(
         &self,
@@ -65,6 +345,7 @@ impl Provider for Queries {
         permit: &WorkerPermit,
     ) -> Result<Projection<'a>, String> {
         if !has_queries(source) {
+            self.retire(ticket);
             return Ok(self.mode.prepare_with(source, Some(path), escapes));
         }
         permit.check()?;
@@ -79,309 +360,198 @@ impl Provider for Queries {
             resource: resource.clone(),
         });
         let projection = self.mode.prepare_with(source, Some(&path), escapes);
-        let (projection, cache) = evaluate(permit, self.mode, projection, host)?;
+        let (projection, cache) = evaluate(permit, self.mode, projection, host.clone())?;
         permit.check()?;
-        self.admit_cache(ticket, cache)?;
+        self.admit_cache(ticket, cache, host, escapes, permit)?;
         Ok(projection)
+    }
+    fn poll(&self) -> Option<runtime::Effect> {
+        use std::sync::atomic::Ordering;
+        self.retire_if_needed();
+        if !self.active.load(Ordering::Acquire) {
+            return None;
+        }
+        if !self.enabled() && !self.initial_pending.load(Ordering::Acquire) {
+            return None;
+        }
+        let mut cached = self.cache.try_lock().ok()?;
+        let mut state = self.refresh.try_lock().ok()?;
+        if self.park_pending.swap(false, Ordering::AcqRel) {
+            self.park(cached.clone(), &mut state);
+        }
+        if self.resume_pending.swap(false, Ordering::AcqRel) {
+            if let Some(cache) = state.parked.take() {
+                self.start(cache, &mut state, true);
+            }
+        }
+        if self.initial_pending.swap(false, Ordering::AcqRel) && state.job.is_none() {
+            self.start_initial(&mut cached, &mut state);
+        }
+        let cache = cached.as_ref().cloned();
+        if let Some(ticket) = state.waiting {
+            if !self.context.current(ticket) {
+                state.waiting = None;
+                state.pending = None;
+            } else if self.acknowledged.load(Ordering::Acquire) == ticket.sequence() {
+                if let Some(next) = state.pending.take() {
+                    self.enabled.store(
+                        if next.active { ticket.sequence() } else { 0 },
+                        Ordering::Release,
+                    );
+                    *cached = Some(next);
+                } else if let Some(cache) = &cache {
+                    *cached = Some(Arc::new(Cache {
+                        ticket,
+                        host: cache.host.clone(),
+                        escapes: cache.escapes,
+                        dependencies: cache.dependencies.clone(),
+                        due: std::time::Instant::now() + INTERVAL,
+                        active: cache.active,
+                        force_next: cache.force_next,
+                    }));
+                }
+                if let Ok(mut input) = self.input.try_lock() {
+                    input.take();
+                }
+                state.waiting = None;
+                state.seen = Some(ticket);
+                state.due = Some(std::time::Instant::now() + INTERVAL);
+            } else {
+                return None;
+            }
+        }
+        if let Some(job) = state.job.as_ref() {
+            if !self.context.current(job.ticket) {
+                state.job = None;
+            } else if let Some(result) = job.work.poll() {
+                let ticket = job.ticket;
+                state.job = None;
+                match result {
+                    Ok(None) => {
+                        let cache = cache.as_ref()?;
+                        *cached = Some(Arc::new(Cache {
+                            ticket,
+                            host: cache.host.clone(),
+                            escapes: cache.escapes,
+                            dependencies: cache.dependencies.clone(),
+                            due: std::time::Instant::now() + INTERVAL,
+                            active: cache.active,
+                            force_next: cache.force_next,
+                        }));
+                        state.seen = Some(ticket);
+                        state.due = Some(std::time::Instant::now() + INTERVAL);
+                    }
+                    Ok(Some((next, projection))) => {
+                        state.pending = Some(next.clone());
+                        state.waiting = Some(ticket);
+                        return Some(runtime::Effect {
+                            generation: ticket,
+                            result: Ok(Arc::new(runtime::Content {
+                                resource: next.host.resource.clone(),
+                                projection,
+                                diagnostics: Vec::new(),
+                            })),
+                        });
+                    }
+                    Err(error) => {
+                        state.waiting = Some(ticket);
+                        return Some(runtime::Effect {
+                            generation: ticket,
+                            result: Err(Arc::from(error)),
+                        });
+                    }
+                }
+            } else {
+                return None;
+            }
+        }
+        let cache = cached.as_ref()?;
+        if !self.context.current(cache.ticket) {
+            return None;
+        }
+        if state.seen != Some(cache.ticket) {
+            state.seen = Some(cache.ticket);
+            state.due = Some(cache.due);
+        }
+        if state
+            .due
+            .is_some_and(|due| due <= std::time::Instant::now())
+        {
+            self.start(cache.clone(), &mut state, false);
+        }
+        None
+    }
+    fn due(&self) -> Option<std::time::Instant> {
+        use std::sync::atomic::Ordering;
+        if !self.active.load(Ordering::Acquire) {
+            return None;
+        }
+        if self.initial_pending.load(Ordering::Acquire) {
+            return Some(std::time::Instant::now());
+        }
+        if !self.enabled() {
+            return None;
+        }
+        let cache = self.cache.try_lock().ok()?;
+        let state = self.refresh.try_lock().ok()?;
+        if self.resume_pending.load(Ordering::Acquire) {
+            return Some(std::time::Instant::now());
+        }
+        if state.waiting.is_some() || state.job.is_some() {
+            return None;
+        }
+        let cache = cache.as_ref()?;
+        if !self.context.current(cache.ticket) {
+            return None;
+        }
+        Some(if state.seen == Some(cache.ticket) {
+            state.due?
+        } else {
+            cache.due
+        })
+    }
+    fn request_update(&self) -> runtime::RequestUpdate {
+        use std::sync::atomic::Ordering;
+        if !self.active.load(Ordering::Acquire) || !self.enabled() {
+            return runtime::RequestUpdate::Inactive;
+        }
+        let Ok(cache) = self.cache.try_lock() else {
+            return runtime::RequestUpdate::Busy;
+        };
+        let Ok(mut state) = self.refresh.try_lock() else {
+            return runtime::RequestUpdate::Busy;
+        };
+        let Some(cache) = cache.as_ref().filter(|cache| self.live(cache, &state)) else {
+            return runtime::RequestUpdate::Inactive;
+        };
+        self.start(cache.clone(), &mut state, true);
+        runtime::RequestUpdate::Queued
+    }
+    fn acknowledge(&self, ticket: runtime::Ticket) {
+        self.acknowledged
+            .fetch_max(ticket.sequence(), std::sync::atomic::Ordering::AcqRel);
+        self.context.wake();
+    }
+    fn suspend(&self) {
+        use std::sync::atomic::Ordering;
+        self.active.store(false, Ordering::Release);
+        self.park_pending.store(true, Ordering::Release);
+        // Workers never lock refresh state. If another nonblocking caller has
+        // it, the intent survives and is applied before any resumed delivery.
+        if let Ok(cache) = self.cache.try_lock() {
+            if let Ok(mut state) = self.refresh.try_lock() {
+                self.park(cache.clone(), &mut state);
+                self.park_pending.store(false, Ordering::Release);
+            }
+        }
+    }
+    fn resume(&self) {
+        use std::sync::atomic::Ordering;
+        self.resume_pending.store(true, Ordering::Release);
+        self.active.store(true, Ordering::Release);
+        self.context.wake();
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::document::OutlineDocument;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    struct Fixture(PathBuf);
-    impl Fixture {
-        fn new() -> Self {
-            let path = PathBuf::from(std::env::var_os("HOME").unwrap())
-                .join(".cache/org-view/scratch")
-                .join(format!(
-                    "query-provider-{}-{}",
-                    std::process::id(),
-                    NEXT.fetch_add(1, Ordering::Relaxed)
-                ));
-            std::fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-        fn write(&self, name: &str, text: &str) -> PathBuf {
-            let path = self.0.join(name);
-            std::fs::write(&path, text).unwrap();
-            path
-        }
-        fn prepare(&self, text: &str) -> (OutlineDocument, Arc<ResourceData>) {
-            let path = self.write("host.org", text);
-            let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-            let document =
-                OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource.clone(), &path)
-                    .unwrap();
-            (document, resource)
-        }
-    }
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
-    fn member(id: &str, groups: &str, title: &str) -> String {
-        format!("#+title: {title}\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: {id}\n:GROUPS: {groups}\n:END:\n* Content λ\n[[file:relative.org][member link]]\nBody\n")
-    }
-    fn host(format: &str) -> String {
-        format!("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Members\nBefore\n#+BEGIN: ov-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\" :format {format} :columns \"@title,CARD_ID\" :sort \"@title\"\nold rows\n#+END:\n* After\nTail\n")
-    }
-    #[test]
-    fn query_provider_prepares_tables_lists_empty_results_and_errors() {
-        let fixture = Fixture::new();
-        fixture.write("member.org", &member("C22", "C14 C99", "Selected"));
-        fixture.write("other.org", &member("C23", "C140", "Excluded"));
-        for format in ["table", "list"] {
-            let (document, _) = fixture.prepare(&host(format));
-            assert!(document.contains("Selected"), "{}", &*document);
-            assert!(!document.contains("Excluded"));
-            assert!(!document.contains("old rows"));
-            assert!(document.contains("Before") && document.contains("Tail"));
-        }
-        let (empty, _) = fixture.prepare(&host("table").replace("$CARD_ID", "\\\"C999\\\""));
-        assert!(empty.contains("No matches"), "{}", &*empty);
-        let (invalid, _) =
-            fixture.prepare(&host("table").replace("contains GROUPS", "unknown GROUPS"));
-        assert!(invalid.contains("Query error"), "{}", &*invalid);
-    }
-    #[test]
-    fn query_provider_includes_use_exact_generic_member_and_host_snapshots() {
-        let fixture = Fixture::new();
-        let member_text = member("C22", "C14", "Included");
-        let member_path = fixture.write("member.org", &member_text);
-        let (document, resource) = fixture.prepare(&host("include"));
-        assert!(document.contains("** Content λ"), "{}", &*document);
-        let heading = document.find("** Content λ").unwrap();
-        let suffix = document.origins().resolve(heading + 2).unwrap();
-        assert_eq!(suffix.source.path, member_path);
-        assert_eq!(suffix.offset, member_text.find("* Content λ").unwrap() + 1);
-        let target = document.find("file:relative.org").unwrap();
-        let link = document.origins().resolve(target).unwrap();
-        assert_eq!(link.offset, member_text.find("file:relative.org").unwrap());
-        std::fs::write(&member_path, "changed disk bytes").unwrap();
-        assert_eq!(source_text(&link.source), member_text);
-        let tail = document
-            .origins()
-            .resolve(document.find("Tail").unwrap())
-            .unwrap();
-        assert!(Arc::ptr_eq(&tail.source.resource, &resource));
-    }
-    #[test]
-    fn query_provider_sanitizes_host_and_members_without_changing_raw_origins() {
-        let fixture = Fixture::new();
-        let controls = "ESC \u{1b} C1 \u{85} bidi \u{202e} unchanged λ界";
-        let member_text = format!("{}{}\n", member("C22", "C14", "Included"), controls);
-        let member_path = fixture.write("member.org", &member_text);
-        let host_text = format!("{}{}\n", host("include"), controls);
-        let (document, host_resource) = fixture.prepare(&host_text);
-        let safe = crate::input_safety::sanitize_text(Cow::Borrowed(controls));
-        assert_eq!(document.matches(safe.as_ref()).count(), 2);
-        assert!(!document.contains(['\u{1b}', '\u{85}', '\u{202e}']));
-        let positions: Vec<_> = document
-            .match_indices(safe.as_ref())
-            .map(|(offset, _)| offset)
-            .collect();
-        for (index, position) in positions.into_iter().enumerate() {
-            let raw = if index == 0 { &member_text } else { &host_text };
-            let raw_start = raw.find(controls).unwrap();
-            for unsafe_text in ["\u{1b}", "\u{85}", "\u{202e}"] {
-                let offset = controls.find(unsafe_text).unwrap();
-                let origin = document.origins().resolve(position + offset).unwrap();
-                assert_eq!(origin.offset, raw_start + offset);
-                assert_eq!(source_text(&origin.source), raw);
-                if index == 0 {
-                    assert_eq!(origin.source.path, member_path);
-                } else {
-                    assert!(Arc::ptr_eq(&origin.source.resource, &host_resource));
-                }
-                // Both ASCII replacement bytes for one C1 scalar name its start.
-                if unsafe_text == "\u{85}" {
-                    assert_eq!(
-                        document
-                            .origins()
-                            .resolve(position + offset + 1)
-                            .unwrap()
-                            .offset,
-                        origin.offset
-                    );
-                }
-            }
-            let offset = controls.find("λ界").unwrap();
-            let origin = document.origins().resolve(position + offset).unwrap();
-            assert_eq!(origin.offset, raw_start + offset);
-        }
-        assert_eq!(std::fs::read_to_string(member_path).unwrap(), member_text);
-        assert_eq!(host_resource.text().unwrap(), host_text);
-    }
-
-    #[test]
-    fn query_provider_rejects_nonidentity_host_projection_before_slicing() {
-        let fixture = Fixture::new();
-        let text = host("table");
-        let path = fixture.write("host.org", &text);
-        let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-        let host = Arc::new(Source { path, resource });
-        let projection = Projection::plain(Cow::Owned(format!("prefix\n{text}")));
-        let job = crate::worker::WorkerJob::spawn("transformed host fixture", move |permit| {
-            evaluate(permit, &crate::mode::ORG_MODE, projection, host).map(|_| ())
-        });
-        let result = job.wait_result();
-        assert!(result.unwrap_err().contains("identity host projection"));
-    }
-
-    #[test]
-    fn query_provider_literals_cycles_and_repeated_includes_keep_distinct_semantics() {
-        let fixture = Fixture::new();
-        fixture.write("member.org", &member("C22", "C14", "Included"));
-        let example_host = host("table");
-        let envelope = &example_host[example_host.find("#+BEGIN:").unwrap()
-            ..example_host.find("#+END:").unwrap() + "#+END:\n".len()];
-        let literal = format!("#+begin_example\n{envelope}#+end_example\n* Outside\n");
-        let (document, _) = fixture.prepare(&literal);
-        assert_eq!(&*document, literal);
-        let cycle = host("include")
-            .replace(":scope \".\"", ":scope file")
-            .replace("(contains GROUPS $CARD_ID)", "(exists CARD_ID)");
-        let (document, _) = fixture.prepare(&cycle);
-        assert!(document.contains("include cycle"), "{}", &*document);
-        let text = host("include");
-        let block =
-            &text[text.find("#+BEGIN:").unwrap()..text.find("#+END:").unwrap() + "#+END:\n".len()];
-        let repeated = format!("{text}{block}");
-        let (document, _) = fixture.prepare(&repeated);
-        let target = document.find("file:relative.org").unwrap();
-        let origin = document.origins().resolve(target).unwrap();
-        assert!(document.origins().locate(&origin).is_none());
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..1024 {
-                let found = document.origins().resolve(target).unwrap();
-                assert_eq!(found.line_column(), origin.line_column());
-                assert!(document.origins().locate(&found).is_none());
-            }
-        });
-        assert_eq!(allocations, 0);
-    }
-
-    #[test]
-    fn query_provider_uses_active_org_mode_for_an_extensionless_host() {
-        let fixture = Fixture::new();
-        let text = host("table")
-            .replace(":scope \".\"", ":scope file")
-            .replace("(contains GROUPS $CARD_ID)", "(exists CARD_ID)");
-        let path = fixture.write("explicit-mode", &text);
-        let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-        let document =
-            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
-        assert!(document.contains("C14"), "{}", &*document);
-        assert!(!document.contains("Query error"), "{}", &*document);
-    }
-
-    #[test]
-    fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries() {
-        use crate::worker::WorkerJob;
-        let fixture = Fixture::new();
-        fixture.write("member.org", &member("C22", "C14", "Included"));
-        let text = host("table");
-        let path = fixture.write("host.org", &text).canonicalize().unwrap();
-        let old_resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-        let context = runtime::Context::for_test();
-        let queries = Arc::new(Queries {
-            mode: &crate::mode::ORG_MODE,
-            context: context.clone(),
-            cache: Mutex::new(None),
-        });
-        let old_ticket = context.request();
-        let (ready, prepared) = std::sync::mpsc::channel();
-        let (release, wait) = std::sync::mpsc::channel();
-        let older_queries = queries.clone();
-        let old_path = path.clone();
-        let job = WorkerJob::spawn("query overlap fixture", move |permit| {
-            let source = old_resource.text().unwrap();
-            let host = Arc::new(Source {
-                path: old_path.clone(),
-                resource: old_resource.clone(),
-            });
-            let (_, index) = evaluate(
-                permit,
-                &crate::mode::ORG_MODE,
-                Projection::plain(Cow::Borrowed(source)),
-                host,
-            )?;
-            ready.send(()).unwrap();
-            wait.recv().unwrap();
-            older_queries.admit_cache(old_ticket, index)
-        });
-        prepared.recv().unwrap();
-        let newer_ticket = context.request();
-        let newer_resource =
-            ResourceData::from_file(format!("{text}New host bytes\n").into_bytes(), None, &path);
-        queries
-            .prepare(
-                newer_resource.text().unwrap(),
-                &newer_resource,
-                &path,
-                Escapes::Dropped,
-                newer_ticket,
-                &WorkerPermit::for_test(),
-            )
-            .unwrap();
-        release.send(()).unwrap();
-        assert!(job.wait_result().unwrap_err().contains("superseded"));
-        {
-            let cache = queries.cache.lock().unwrap();
-            let (ticket, index) = cache.as_ref().unwrap();
-            assert_eq!(*ticket, newer_ticket);
-            assert!(context.current(*ticket));
-            assert!(Arc::ptr_eq(&index.sources[&path].resource, &newer_resource));
-        }
-        let removed = ResourceData::new(b"* Queries removed\n".to_vec(), None);
-        let removed_ticket = context.request();
-        queries
-            .prepare_immediate(
-                removed.text().unwrap(),
-                &removed,
-                &path,
-                Escapes::Dropped,
-                removed_ticket,
-            )
-            .unwrap()
-            .unwrap();
-        let cache = queries.cache.lock().unwrap();
-        assert!(!context.current(cache.as_ref().unwrap().0));
-        assert!(queries.poll().is_none() && queries.due().is_none());
-    }
-
-    #[test]
-    fn query_provider_no_marker_preparation_and_idle_poll_allocate_nothing() {
-        let path = Path::new("ordinary.org");
-        let resource = ResourceData::new(b"* Ordinary\nbody\n".to_vec(), None);
-        let provider = Queries {
-            mode: &crate::mode::ORG_MODE,
-            context: runtime::Context::for_test(),
-            cache: Mutex::new(None),
-        };
-        let text = resource.text().unwrap();
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
-            for _ in 0..1024 {
-                let projection = provider
-                    .prepare_immediate(
-                        text,
-                        &resource,
-                        path,
-                        Escapes::Dropped,
-                        provider.context.request(),
-                    )
-                    .unwrap()
-                    .unwrap();
-                assert!(matches!(projection.text, Cow::Borrowed(_)));
-                assert!(provider.poll().is_none());
-                assert!(provider.due().is_none());
-            }
-        });
-        assert_eq!(allocations, 0);
-    }
-}
+mod tests;

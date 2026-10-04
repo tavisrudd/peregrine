@@ -46,6 +46,13 @@ pub(crate) trait Provider: Send + Sync {
     fn poll(&self) -> Option<Effect> {
         None
     }
+    /// Request derived content without replacing the loaded host. Implementations
+    /// decide eligibility before minting their scheduling ticket.
+    fn request_update(&self) -> RequestUpdate {
+        RequestUpdate::Unsupported
+    }
+    /// Nonblocking notification after content installation or error reporting.
+    fn acknowledge(&self, _ticket: Ticket) {}
     /// Invalidate scheduled work when activation changes. Parked state may survive.
     fn suspend(&self) {}
     /// Resume retained feature state with a fresh activation generation.
@@ -53,6 +60,23 @@ pub(crate) trait Provider: Send + Sync {
     /// A provider schedules its next nonblocking delivery check, or has no work.
     fn due(&self) -> Option<std::time::Instant> {
         None
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RequestUpdate {
+    Queued,
+    Unsupported,
+    Inactive,
+    Busy,
+}
+impl RequestUpdate {
+    pub(crate) fn message(self) -> &'static str {
+        match self {
+            Self::Queued => "Mode update requested",
+            Self::Unsupported => "This mode has no derived-content update",
+            Self::Inactive => "No active derived content to update",
+            Self::Busy => "Mode update is busy; try again",
+        }
     }
 }
 /// Capture applicability before scheduling, rather than when dequeuing a result.
@@ -67,6 +91,11 @@ pub(crate) struct Ticket {
     activation: u64,
     request: u64,
 }
+impl Ticket {
+    pub(crate) fn sequence(self) -> u64 {
+        self.request
+    }
+}
 impl Context {
     #[cfg(test)]
     pub(crate) fn for_test() -> Self {
@@ -80,6 +109,14 @@ impl Context {
             activation: self.0.activation.load(Ordering::Acquire),
             request: self.0.latest.fetch_add(1, Ordering::AcqRel) + 1,
         }
+    }
+    pub(crate) fn latest_sequence(&self) -> u64 {
+        self.0.latest.load(Ordering::Acquire)
+    }
+    /// Parking may preserve the latest request across an activation boundary;
+    /// publication still requires the full current ticket.
+    pub(crate) fn latest_request(&self, ticket: Ticket) -> bool {
+        self.0.latest.load(Ordering::Acquire) == ticket.request
     }
     pub(crate) fn current(&self, ticket: Ticket) -> bool {
         self.0.activation.load(Ordering::Acquire) == ticket.activation
@@ -255,6 +292,17 @@ impl Runtime {
         self.0.context.wake();
         None
     }
+    pub(crate) fn request_update(&self) -> RequestUpdate {
+        if !self.0.active.load(Ordering::Acquire) {
+            return RequestUpdate::Inactive;
+        }
+        self.0
+            .provider
+            .as_ref()
+            .map_or(RequestUpdate::Unsupported, |provider| {
+                provider.request_update()
+            })
+    }
     pub(crate) fn suspend(&self) {
         if self.0.active.swap(false, Ordering::AcqRel) {
             self.0.context.0.activation.fetch_add(1, Ordering::AcqRel);
@@ -304,10 +352,16 @@ impl Update {
     /// Complete delivery only after all admitted windows have installed it.
     pub(crate) fn acknowledge(&self) {
         if self.applicable(&self.runtime) {
-            self.runtime
+            let previous = self
+                .runtime
                 .0
                 .acknowledged
-                .store(self.generation.request, Ordering::Release);
+                .fetch_max(self.generation.request, Ordering::AcqRel);
+            if previous < self.generation.request {
+                if let Some(provider) = &self.runtime.0.provider {
+                    provider.acknowledge(self.generation);
+                }
+            }
         }
     }
     pub(crate) fn prepare(

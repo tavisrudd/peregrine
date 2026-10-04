@@ -96,6 +96,7 @@ struct QueryIndex {
     scopes: BTreeMap<PathBuf, Vec<PathBuf>>,
     bytes: usize,
     entries: usize,
+    errors: Vec<String>,
 }
 impl QueryIndex {
     fn source(
@@ -223,6 +224,7 @@ fn evaluate(
             Ok(projection) => projection,
             Err(error) => {
                 let error = format!("Query error at line {}: {error}", block.line);
+                cache.errors.push(error.clone());
                 included_runs.clear();
                 status(&error)
             }

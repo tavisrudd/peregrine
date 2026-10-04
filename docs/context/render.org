@@ -25,6 +25,9 @@ owners. This changes hit geometry, not projection or source-position identity.
 - [[file-rev:9fc625be:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
   a mode by filename. Query records retain generic immutable source snapshots.
+  The provider uses the same evaluator for initial preparation, dependency
+  changes and forced updates. Records and indexing maps are transient worker
+  data; retained display origins and packed dependency facts have separate owners.
 - [[file-rev:9fc625be:src/query/parse.rs][src/query/parse.rs]]: bounded data grammar and stable serial ordering.
   Ordering polls worker cancellation between comparisons; long text comparisons
   check in chunks. No parallel executor is introduced.

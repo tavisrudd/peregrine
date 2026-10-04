@@ -73,6 +73,7 @@ const AREAS: &[Area] = &[
             Command::End,
             Command::Recenter,
             Command::ReloadBuffer,
+            Command::UpdateModeContent,
         ],
         mode: None,
     },

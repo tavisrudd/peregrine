@@ -122,8 +122,12 @@ geometry alone does not establish old painted candidate or buffer identity.
   state under that ticket; it receives immutable host bytes, never a viewer.
   Mapped display sanitation preserves raw resource identity, splitting changed
   controls into anchored spans while unchanged spans remain exact copies.
-  Initial queries are prepared on load and reload; automatic refresh, forced
-  updates, original-document stdin context and CLI failure diagnostics remain
+  Initial queries and dependency updates share the mode evaluator. The optional
+  =request_update= capability serves =core/update-mode-content= without rereading
+  the host. Displayed/selected identity and active lease checks precede automatic
+  polling and forced requests; an ineligible preview cannot mint an update ticket.
+  Unsupported, inactive and busy requests preserve retained ready content.
+  Original-document stdin context and initial CLI failure diagnostics remain
   [[file:../../notes/C278/index.org][query integration gates]].
 
   =document::Prepared= carries immutable document data and the runtime into
@@ -243,8 +247,12 @@ geometry alone does not establish old painted candidate or buffer identity.
   Emacs aliases share the existing window and result-list paging behavior.
 - =src/tui/navigation/reload.rs=: explicit file reload through the existing
   pending-visit worker/publication path. Preparation keeps the old provider
-  displayed, forces a file read and preserves its current major mode. A reload
-  return validates its initiating identity/resource/mode before replacing the
+  displayed, forces a file read and preserves its current major mode. Explicit
+  reload prepares a fresh candidate mode runtime; cancellation and rejection
+  leave the installed provider's host and scheduling state intact. Only accepted
+  installation suspends the old authority and shares the candidate across peers.
+  Dependency effects instead reuse the installed runtime and immutable host.
+  A reload return validates its initiating identity/resource/mode before replacing the
   interpretation under the same BufferId, without a file switch or history edit.
   Non-file, stdin and historical resources use the existing recenter behavior.
   Reload captures refreshed canonical buffer state once and independent peer

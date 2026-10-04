@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/dependencies.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -34,17 +34,23 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- [[file-rev:9fc625be:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation provider. It receives
-  the exact immutable host resource and the runtime's scheduling ticket. Only
-  current ticket-tagged evaluation can update dependency state; later consumers
-  must recheck the tag because a new request can race the cache assignment.
-  Query removal advances applicability, leaving old cache data ineligible.
-  Factory creation is immediate and initial evaluation runs under WorkerPermit.
-- [[file-rev:9fc625be:src/query/dependencies.rs][src/query/dependencies.rs]]: serial scope discovery and dependency stamps.
-  Scans use the shared =paths::file_listing_command= discovery policy and bounded
-  worker child processes. The evaluator in [[file-rev:9fc625be:src/query.rs][src/query.rs]] owns coherent member
-  reads and validates their file stamp across reads.
-  The loaded host is authoritative and is never reread during evaluation.
+- [[file-rev:9fc625be:src/query/provider.rs][src/query/provider.rs]]: Org's per-buffer preparation and refresh provider.
+  It retains the exact host resource, ticket-tagged dependency facts and one
+  cancellable =WorkerJob=. Initial preparation and later evaluation share the
+  serial evaluator. Automatic checks run at two-second deadlines; a forced
+  request bypasses the unchanged-dependency check. Neither path rereads the host.
+  Suspend cancels work and preserves usable accepted state; resume schedules a
+  fresh check. Independent-buffer initialization retains input cheaply and
+  evaluates on a worker before enabling dependency checks.
+- =src/query/provider/tests.rs=: provider lifecycle and dependency-state
+  regressions, including durable acknowledgement, stale preparation, parking,
+  independent initialization and allocation-free steady polling.
+- [[file-rev:9fc625be:src/query/dependencies.rs][src/query/dependencies.rs]]: serial scope discovery, dependency stamps and
+  a packed immutable fingerprint. Scans use the shared
+  =paths::file_listing_command= policy and bounded worker child processes.
+  Transient query records and member maps retire on the evaluation worker;
+  persistent fingerprints contain packed path bytes and plain ranges/stamps,
+  avoiding a per-record destructor loop during UI acknowledgement or disposal.
 
 Ordinary Org input without query markers can use pure immediate preparation.
 A non-worker caller inspects at most 64 KiB; larger inputs enter worker preparation
@@ -53,12 +59,23 @@ fixed ownership costs. No-marker preparation and idle provider polling allocate
 nothing when measured after initialization. Query evaluation and origin lookup
 have separate worker and warm-path contracts; this is not a cold-allocation claim.
 
-Initial loading is the implemented boundary. Periodic dependency refresh and
-forced mode updates remain [[file:../../notes/C278/index.org][C278]] gates. They
-must use retained host bytes and C296 publication, while C-l alone reloads the
-host. Existing Org scanner internals retain their parser cancellation debt;
-permit checks in the new evaluation loops do not make every scanner operation
-interruptible.
+Dependency results enter the existing generic mode publication path. The provider
+waits for a durable exact-ticket acknowledgement before starting its next timer
+check. Temporary window or preview ineligibility retains ready content; newer
+requests and activation replacement invalidate it. A forced request decides
+support, activity and lock availability before advancing its ticket, so a rejected
+request cannot supersede useful content. Errors report once per request and retain
+the installed display; unchanged failing dependencies may be checked again on a
+later request.
+
+Explicit C-l preparation creates a candidate mode runtime on the worker. The
+installed runtime remains untouched until the guarded primary/peer bundle lands;
+cancellation or rejection disposes only the candidate. Accepted replacement
+suspends the old authority. Dependency updates keep the installed runtime and host.
+Original-document stdin context and initial CLI diagnostic policy remain
+[[file:../../notes/C278/index.org][C278]] gates. Existing Org scanner internals
+retain their parser cancellation debt; permit checks in the new evaluation loops
+do not make every scanner operation interruptible.
 
 - [[file-rev:4c5918ff:src/tui/preparation/geometry.rs][src/tui/preparation/geometry.rs]]: window-owned staged layout preparation,
   compact native search restoration and guarded publication. Window changes retry
@@ -122,6 +139,9 @@ projection receiver -> provenance check -> compact window capture
   blocking dependency work belongs to the provider's cancellable jobs.
   Results carry both activation and request generations captured before work
   starts. An older request cannot replace a newer result within one activation.
+  =RequestUpdate= distinguishes queued, unsupported, inactive and busy requests.
+  Exact-ticket acknowledgement is nonblocking and durable; provider contention
+  cannot lose the acknowledgement that releases its next deadline.
 - =src/tui/file_monitor.rs=: a session service fed by the one live frame's
   actual displayed-resource demand. It observes shared resource snapshots and
   sends redraw and notice outcomes to that frame; selected buffer identity does

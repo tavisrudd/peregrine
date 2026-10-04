@@ -112,6 +112,21 @@ coupling is to the viewer's former session registry and refresh implementation.
    windows. A resize or temporary picker preview retries the current result;
    resource supersession, a retired buffer or a disconnected request discards it.
 
+The refresh batch needs a generic resource-update composition seam. The current
+[[file-rev:8d5466d8:src/mode.rs][mode loader]] selects one preparation provider; Org
+already supplies its query provider. Controller updates must not replace that
+capability or add a second publication loop to the viewer. Preserve both resource
+and mode responsibilities through the shared runtime and admission contract.
+
+A controller revision replaces the raw host snapshot, while a derived query
+update retains it. Route changed-host preparation through the
+[[file-rev:8d5466d8:src/tui/navigation/reload.rs][existing reload adapter]] with fresh
+provisional mode authority. Rejected or cancelled preparation must leave the
+installed provider and host untouched;
+accepted primary and attached views adopt the same new authority. Resolve this
+seam before implementing refresh. Transport and initial virtual navigation can
+land first, with revision refresh still an open card gate.
+
 Initial allowed source owners are =src/tui/frontend.rs= and focused extracted
 transport modules, =src/worker.rs=, =src/resource.rs=, =src/paths.rs=,
 =src/cli.rs=, =src/mode.rs= and =src/mode/runtime.rs=, plus the existing

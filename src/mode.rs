@@ -1620,6 +1620,7 @@ mod tests {
                 "src/mode.rs",
                 "src/alloc_count.rs",
                 "src/test_fixtures.rs",
+                "src/query/provider/tests.rs",
                 "src/tui/alloc_regression.rs",
                 "src/tui/window_model_spike.rs",
                 "src/tui/source_view/scroll_harness.rs",

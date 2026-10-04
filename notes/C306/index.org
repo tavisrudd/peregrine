@@ -137,6 +137,11 @@ runtime, resource and current interpretation before making returned state active
 disposal retires the identity only after its last live membership disappears.
 Resource locators, source revisions and screen geometry remain distinct identities.
 
+Explicit file reload prepares a fresh candidate mode runtime while the installed
+runtime remains authoritative. Cancellation or rejected publication disposes only
+the candidate. Guarded primary and peer installation replaces the runtime together;
+derived-content updates instead preserve the installed runtime and loaded host.
+
 | State                                                    | Authoritative owner                          | Transfer and lifetime rule                                                                                |
 |----------------------------------------------------------+----------------------------------------------+-----------------------------------------------------------------------------------------------------------|
 | Buffer identity and active interpretation                | Session BufferStore through Navigation       | Generational handles reject close/reopen; previews cannot steal ordinary membership.                      |

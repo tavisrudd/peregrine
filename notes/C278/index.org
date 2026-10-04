@@ -67,10 +67,11 @@
 
 Initial file-backed table, list and include preparation is admitted through
 Org's mode provider and the shared load/print contract. C-l reloads the host and
-its query results. Automatic member refresh, a generic forced-update command,
-stdin producer context and CLI error diagnostics remain open; this card is not
-complete. The initial batch passes independent review, workspace checks,
-retained comparison and desktop/phone terminal acceptance.
+its query results. Provider-owned member refresh and the generic forced-update
+command now pass independent review, combined workspace checks and desktop/phone
+terminal acceptance. The final combined comparison is accepted. Stdin producer context and CLI error diagnostics remain open, so this
+card is not complete. The initial batch passes workspace checks, retained
+comparison and desktop/phone terminal acceptance.
 
 The old retained branch still contains the refresh regression and private viewer
 ownership rejected by the [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][integration review]]. Its completed task headings below
@@ -332,6 +333,83 @@ a follow-up; ordinary loads without the marker keep their existing path.
 :ID: org:01a0fd95-d519-767d-874c-81fab08d8935
 :ADDED: [2026-10-02 Fri 10:07]
 :END:
+Refresh adaptation outcome: Org's provider now owns one cancellable serial job
+and checks dependency stamps and scope membership at two-second deadlines.
+Automatic and forced updates evaluate against the exact installed host snapshot;
+C-l alone reads a new host. The generic =core/update-mode-content= command returns
+queued, unsupported, inactive or busy without mode-specific viewer fields.
+Rejected requests leave ready content applicable, including while another buffer
+is displayed as a picker preview.
+
+Ready content stays in the existing publication owner until primary and peer
+installation acknowledge its exact ticket. The provider's acknowledgement is
+durable under contention; it cannot start a timer request that supersedes an
+unpublished result. Suspension cancels its job, and reactivation checks the
+retained host afresh. Independent buffers initialize their own provider from
+shared immutable input without indexing on the UI thread. Errors retain the last
+good display and report once per request; later requests may retry the same
+unchanged failure.
+
+The provider retains packed dependency facts rather than full query indexes.
+Transient records and member maps retire on the evaluation worker. Persistent
+path bytes, ranges and stamps avoid a proportional per-record UI destructor loop.
+Warm idle and awaiting-admission polling allocate nothing after initialization;
+job scheduling, evaluation and content preparation are outside that claim.
+
+Explicit reload uses a fresh candidate mode runtime. This prevents a rejected or
+cancelled host reload from changing the installed provider's cache or request
+eligibility. Only guarded installation replaces authority across primary and
+peers; dependency publication preserves the current authority. Focused checks
+cover member changes and membership, stale tickets, durable acknowledgement,
+parking, initialization errors, preview rejection and search cancellation with
+unrelated peer fold edits. Combined workspace checks pass with zero warnings.
+Desktop and phone terminal checks preserve point and companion state, retain host
+bytes until C-l, defer updates during another buffer's preview, and preserve search
+cancellation. Membership additions/removals, read errors and recovery work without
+replacing the last good display with an error. Included relative links open their
+own source after refresh without waiting for another input event.
+
+Pending opens exclude both refresh polling and refresh deadlines. Sharing that
+eligibility guard prevents an expired mode deadline from starving asynchronous
+link opening. Frame replay reports no findings among recognized Org rows at both
+widths; generated rows account for 4–11% unknown coverage, so this is incomplete
+frame-consistency evidence rather than an unconditional pass.
+
+The refresh-only retained comparison began at 07:03 PDT on October 4. Ordinary
+print instruction changes were small and showed no robust regression; all print
+and source-scroll outputs matched. The final combined comparison began at
+07:43 PDT, 40 minutes later, with Rust 1.93.1, six interleaved rounds and path
+layouts, widths 100 and 54, CPU 18, address randomization disabled and fully
+enabled counters. It includes the intervening mark-menu and paragraph-wrapping
+changes, so it does not isolate refresh cost. Paragraph-heavy documents use
+about 1–6% more instructions; that preparation cost is accepted for the bounded
+wrapping improvement. Source-heavy output stays within its observed path spread.
+All source-scroll outputs match, with no sampled candidate frame over 8 ms.
+Picker runs complete at both widths and overlap their null latency spread; no
+speed improvement is established. The only print difference is the intended
+review-report wrap: “line 1.” stays together, with identical visible characters
+and order after whitespace normalization.
+
+Remaining gates are original-document stdin context and generic initial
+preparation diagnostics/CLI exit policy. The next batch must keep the displayed
+stdin packet separate from its original containing-document snapshot. Accept
+only a bounded version-1 sidecar with one absolute document path; load that
+snapshot on a worker, reject absent or ambiguous query context, and never
+attribute rewritten packet rows to original file coordinates. Packet links keep
+the existing =--cwd=/=--as= base, while query metadata and scopes use the containing
+snapshot. Automatic and forced updates retain both inputs; stdin C-l remains
+recenter. Producer integration in agentic-workflow stays separate.
+
+Initial diagnostics should travel in the generic immutable preparation result,
+not through a query-specific CLI branch. Plain output must report query failures
+on stderr and exit unsuccessfully; the UI reports each preparation's diagnostics
+once through the common log/echo path. Section and peer views must share those
+facts rather than duplicate notices. Refresh failures retain their existing
+last-good-content behavior. Avoid introducing a severity hierarchy unless a
+concrete caller requires it. Existing per-block initial diagnostics
+still exit successfully. No private query restoration controller or parallel
+executor is introduced.
+
 Initial adaptation outcome: file-backed table, list and bounded include
 preparation now uses Org's mode provider and the common load/print envelope.
 Source files remain read-only. Independent review and combined source checks
@@ -387,12 +465,11 @@ resolution, using about 5.7–6.2 MiB peak resident memory. Output is repeatable
 sources remain unchanged. This is a bounded-load observation, not a cold-cache,
 refresh or relative-speed claim.
 
-Remaining implementation gates are provider-owned dependency refresh and generic
-forced-update dispatch, followed by the agreed stdin producer contract. Automatic
-updates must retain the loaded host; C-l owns disk host replacement. Future cache
-consumers must recheck ticket applicability, and publication must use C296's
-shared transfer. Rayon and the retained private viewer refresh controller remain
-excluded. Existing scanner internals retain their separate cancellation debt.
+The refresh adaptation above retains the loaded host and uses C296's shared
+transfer; C-l owns disk host replacement. Remaining implementation gates are the
+agreed stdin producer contract and generic initial diagnostics. Rayon and the
+retained private viewer refresh controller remain excluded. Existing scanner
+internals retain their separate cancellation debt.
 
 :LOGBOOK:
 - State "STARTED"       from "" [2026-10-02 Fri 10:30] \\
@@ -403,7 +480,7 @@ excluded. Existing scanner internals retain their separate cancellation debt.
 :END:
 
 
-*NOT READY FOR MERGE.* [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][The integration review]] records the findings and
+*Retained branch review.* [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][The integration review]] records the findings and
 reproduction evidence. The blocking concerns are:
 
 - Ownership: org-mode must own and contain query evaluation, caches,
