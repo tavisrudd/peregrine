@@ -28,11 +28,15 @@
 :ADDED:    [2026-09-29 Tue 17:12]
 :END:
 
-Document and source views each keep their own hover state and hover update
-(=App::update_hover= in =src/tui.rs=, =SourceView::update_hover= in
-=src/tui/source_view.rs=), found while C140 routed clicks through them.
-AGENTS.md wants one implementation per behaviour: hover is a window
-behaviour over the buffer's link positions.
+The implementation remains open under [[file:../C179/index.org][shared hover and link
+activation]]. This card duplicates that work and has no separate implementation
+scope. It originated in the C140 agent review, not a new user feature request.
+
+The duplication still exists: [[file-rev:bcf4e554:src/tui/document_view.rs][App]] and
+[[file-rev:bcf4e554:src/tui/source_view.rs][SourceView]] each store a hovered-link range.
+[[file-rev:bcf4e554:src/tui.rs][App::update_hover_in]] and SourceView::update_hover also
+maintain target echo separately, with different handling when the pointer leaves
+a link. Shared frame input geometry does not merge this state or behavior.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,12 +44,13 @@ behaviour over the buffer's link positions.
 :ADDED:    [2026-09-29 Tue 17:12]
 :END:
 
-Implementation ownership is transferred to [[file:notes/C179/index.org][C179]].
+Implementation ownership is transferred to [[file:../C179/index.org][C179]].
 Its contract preserves one window hover state and lifetime, one buffer-link-hit
 update, scroll clearing and click regression coverage.
 
-Keep this duplicate card waiting until merge/cancellation semantics
-are supported. The implementation task remains open; no completion is claimed.
+No additional code change belongs here. C179 retains the hover state, update,
+echo lifetime, scroll clearing and click regression gates. This transfer is not
+evidence that those gates have passed; do not report the behavior as implemented.
 
 * TODO Merge the hover copies
 :PROPERTIES:

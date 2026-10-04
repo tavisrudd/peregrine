@@ -36,8 +36,9 @@
 - Delivered: calendar/planning timestamps, braced scripts, center text/tables,
   metadata and literal lines, item/block folds, raw and inline Babel objects,
   footnotes, drawers and heading-display settings now have reference parity.
-- Paused: application work is waiting for report cleanup. The diary/CLOCK bundle
-  is committed as =b57cb1a= on =c220-fused-org= but is not yet integrated into main.
+- Next: resume after the remaining query integration batch, at the user's
+  request. Review and integrate the diary/CLOCK bundle committed as =b57cb1ad=
+  on =c220-fused-org=, then work the next eligible coverage family.
 - Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
   gate remain open. Current correctness does not complete the final runtime gate.
 
