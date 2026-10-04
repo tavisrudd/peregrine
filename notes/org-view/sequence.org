@@ -122,10 +122,10 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
+- [[file:../C80/index.org][C80]] — Specific link errors through shared resolution and activation.
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
-- [[file:../C80/index.org][C80]] — Silent link failures.
 - [[file:../C318/index.org][C318]] — Back navigation to deleted-file buffers; retained memory or a clear failure.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
 - [[file:../C92/index.org][C92]] — Buried symbol link disagrees.
