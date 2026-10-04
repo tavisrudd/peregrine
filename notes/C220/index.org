@@ -148,9 +148,9 @@ conversion output. Both render paths use the same glyph/fragment converter.
 Producer mappings represent transformed glyphs, removed delimiters, labels and
 wrap insertion according to C307's accepted affinity policy; they cannot be
 recovered by matching displayed text. Test Unicode entities, repeated fragment
-text, inline/display math, link labels, headings and tables through both paths
-at the required widths. Keep plain/decorated and highlighted/unhighlighted
-output policies distinct in parity and fallback tests.
+text, inline and display math, link labels, headings and tables through both
+paths at the required widths. Test plain and decorated output separately,
+including both highlighted and unhighlighted blocks.
 
 Completion of this renderer gate does not retire the reference parser/entity
 provider. [[file:../C221/index.org][Markdown and reference retirement]] must reconcile its remaining
