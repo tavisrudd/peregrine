@@ -47,14 +47,9 @@ during review, including ownership, invalidation, cancellation and bounded work.
 After each major card lands on main, the coordinator rebases those branches,
 reviews and tests the combined result, and integrates the ready fixes.
 
-At 05:00 on October 4, launch a sub for the final
-[[file:../C332/index.org][bounded cleanup passes]]. Search for duplication and
-clumsy code in the viewer, especially =tui.rs=, and renderer gaps whose closure
-would permit old code deletion. Include module/directory layout improvements
-and splitting oversized modules. Preserve the WIP and performance rules.
-Inspect test quality too; simplify useless or sloppy tests and strengthen weak
-behavior coverage without replacing it with implementation-shaped assertions.
-Add focused property-based tests when they close important coverage gaps.
+Finish the active [[file:../C332/index.org][cleanup pass]] with a safe extraction of query-editing helpers
+from =tui.rs= into the shared search interface. Review the combined tree before
+integration; preserve command behavior and the no-allocation rule.
 
 ** Streams and coordination
 :PROPERTIES:
