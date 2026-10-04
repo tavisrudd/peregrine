@@ -517,7 +517,8 @@ mod tests {
         let document = crate::document::OutlineDocument::from_projection(
             crate::mode::mode_for(path),
             log.org_source(),
-        );
+        )
+        .unwrap();
         super::super::App::from_document(&document, path, width, height)
     }
 

@@ -171,6 +171,22 @@ impl App {
         width: usize,
         height: usize,
     ) -> Self {
+        Self::from_document_with_runtime(
+            source,
+            path,
+            width,
+            height,
+            source.mode().create_runtime(path),
+        )
+    }
+    pub(in crate::tui) fn from_document_with_runtime(
+        source: &OutlineDocument,
+        path: &Path,
+        width: usize,
+        height: usize,
+        runtime: crate::mode::runtime::Runtime,
+    ) -> Self {
+        runtime.initialize(source.resource());
         let startup = source.mode().startup_visibility(source);
         let mut app = Self::with_literals(
             source.text_view(),
@@ -178,6 +194,7 @@ impl App {
             source.facts(),
             source.literals().clone(),
             source.mode(),
+            runtime,
             path,
             width,
             height,
@@ -191,8 +208,37 @@ impl App {
         app
     }
 
+    pub(in crate::tui) fn from_prepared(
+        prepared: &crate::document::Prepared,
+        path: &Path,
+        width: usize,
+        height: usize,
+    ) -> Self {
+        Self::from_document_with_runtime(
+            &prepared.document,
+            path,
+            width,
+            height,
+            prepared.runtime.clone(),
+        )
+    }
+    #[cfg(test)]
     pub(super) fn new(source: &str, path: &Path, width: usize, height: usize) -> Self {
-        let document = OutlineDocument::from_source(mode_for(path), source, path);
+        let prepared = OutlineDocument::prepare_resource(
+            mode_for(path),
+            crate::resource::ResourceData::from_file(source.as_bytes().to_vec(), None, path),
+            path,
+            crate::document::Escapes::Dropped,
+        )
+        .expect("static document preparation");
+        Self::from_prepared(&prepared, path, width, height)
+    }
+    pub(super) fn placeholder(path: &Path, width: usize, height: usize) -> Self {
+        let document = OutlineDocument::from_projection(
+            crate::mode::placeholder_mode(),
+            crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        )
+        .expect("empty projection has no source mappings");
         Self::from_document(&document, path, width, height)
     }
 
@@ -222,6 +268,7 @@ impl App {
             crate::document::DocumentFacts::new(source),
             crate::document::Literals::default(),
             major_mode,
+            major_mode.create_runtime(path),
             path,
             width,
             height,
@@ -239,6 +286,7 @@ impl App {
         facts: Arc<crate::document::DocumentFacts>,
         literals: crate::document::Literals,
         major_mode: &'static MajorMode,
+        runtime: crate::mode::runtime::Runtime,
         path: &Path,
         width: usize,
         height: usize,
@@ -251,6 +299,7 @@ impl App {
             frame_id: window::FrameId(0),
             window_id: window::WindowId(0),
             buffer: DocumentInterpretation {
+                runtime,
                 document: OutlineDocument::from_prepared(
                     major_mode,
                     resource.clone(),

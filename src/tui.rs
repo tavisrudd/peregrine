@@ -67,7 +67,7 @@ mod navigation;
 mod orderless;
 mod outline_tree;
 mod overlay;
-mod panic_report;
+use crate::panic_report;
 mod position_notice;
 mod preparation;
 mod presenter;
@@ -77,7 +77,7 @@ mod search_ui;
 mod source_view;
 mod theme_picker;
 mod visibility_dispatch;
-mod wake;
+use crate::wake;
 mod window;
 #[cfg(test)]
 mod window_model_spike;
@@ -377,6 +377,33 @@ fn file_location(
     if let Some(view) = source_view {
         let (path, revision) = view.mark_key();
         return FileMark::source(&path, revision.as_deref(), view.mark());
+    }
+    let mut mark = app.current_mark().unwrap_or(Mark {
+        heading_offset: None,
+        line_in_heading: 0,
+        source_line: 1,
+        source_column: 1,
+        visual_row: 0,
+        screen_offset: 0,
+    });
+    if let Some(origin) = app.source_origin(app.cursor) {
+        let (line, column) = origin.line_column();
+        mark.source_line = line;
+        mark.source_column = mark.source_column.saturating_add(column.saturating_sub(1));
+        if origin.source.path != path {
+            mark.heading_offset = None;
+            mark.line_in_heading = 0;
+            mark.visual_row = 0;
+        }
+        return FileMark {
+            path: origin.source.path.clone(),
+            revision: origin.source.resource.revision.clone().or_else(|| {
+                (origin.source.path == path)
+                    .then(|| revision.map(str::to_owned))
+                    .flatten()
+            }),
+            mark,
+        };
     }
     FileMark {
         path: path.to_owned(),
@@ -2845,8 +2872,50 @@ impl App {
             .collect()
     }
 
+    fn source_origin(&self, row: usize) -> Option<crate::document::origins::Origin> {
+        let line = self.mark_at(row, self.top)?.source_line;
+        let document = &self.buffer.document;
+        let offset = *document
+            .facts()
+            .source_line_offsets
+            .get(line.saturating_sub(1))?;
+        document.origins().resolve(offset)
+    }
+    fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
+        let (line, column) = self.editor_position(self.current_mark()?.source_line);
+        let document = &self.buffer.document;
+        let start = *document
+            .facts()
+            .source_line_offsets
+            .get(line.checked_sub(1)?)?;
+        let text = document.get(start..)?.lines().next().unwrap_or("");
+        let byte = text
+            .char_indices()
+            .nth(column.saturating_sub(1))
+            .map_or(text.len(), |(byte, _)| byte);
+        let offset = start + byte;
+        document.origins().resolve(offset).or_else(|| {
+            (offset == document.len())
+                .then(|| document.origins().end_position(offset))
+                .flatten()
+        })
+    }
     fn follow_link(&self, target: &str) -> io::Result<()> {
-        follow_link_from_path(&self.buffer.path, target)
+        let origin = self.source_origin(self.cursor);
+        if origin.is_none() && link_needs_source_base(target) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "This link has no source file position",
+            ));
+        }
+        follow_link_from_path(
+            origin
+                .as_ref()
+                .map_or(self.buffer.path.as_path(), |origin| {
+                    origin.source.path.as_path()
+                }),
+            target,
+        )
     }
 }
 
@@ -3802,7 +3871,7 @@ fn normalize_path(path: &Path) -> PathBuf {
     normalized
 }
 
-fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
+fn parsed_file_target(target: &str) -> Option<(Option<String>, &str, &str)> {
     let (revision, file) = if let Some(rest) = target.strip_prefix("file-rev:") {
         let (revision, file) = rest.split_once(':')?;
         if revision.len() < 4 || !revision.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -3816,6 +3885,26 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
     if filename.is_empty() {
         return None;
     }
+    Some((revision, filename, search))
+}
+
+fn link_needs_source_base(target: &str) -> bool {
+    if target.starts_with("file:") || target.starts_with("file-rev:") {
+        return parsed_file_target(target).is_none_or(|(_, filename, _)| {
+            !Path::new(filename).is_absolute() && !filename.starts_with("~/")
+        });
+    }
+    target.split_once(':').is_none_or(|(scheme, _)| {
+        matches!(scheme, "id" | "coderef" | "fuzzy" | "radio")
+            || scheme.is_empty()
+            || !scheme
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
+    })
+}
+
+fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
+    let (revision, filename, search) = parsed_file_target(target)?;
     let path = resolve_link_path(current, filename, revision.as_deref())?;
     let line = search
         .strip_prefix("line:")
@@ -4994,13 +5083,13 @@ fn open_org_file_link(
     height: usize,
 ) -> io::Result<(App, OutlineDocument, Option<String>)> {
     let (source, target) = navigation::load_document_goal(link, None)?;
-    let mut app = App::from_document(&source, &link.path, width, height);
+    let mut app = App::from_prepared(&source, &link.path, width, height);
     if let Some(target) = &target {
         app.reveal_link_target(target);
         app.apply_initial_target(target)?;
     }
     app.pulse_link_target(link.search.as_deref().unwrap_or(""));
-    Ok((app, source, link.revision.clone()))
+    Ok((app, source.document, link.revision.clone()))
 }
 
 /// What a `--zoom` view that holds only the zoomed section does once it
@@ -5066,7 +5155,13 @@ fn widen_from_partial_zoom(
     height: usize,
 ) -> io::Result<()> {
     // `--zoom` opens only the startup document, so its target applies.
-    let mut full = App::from_document(nav.document(startup), &nav.current_path, width, height);
+    let mut full = App::from_document_with_runtime(
+        nav.document(startup),
+        &nav.current_path,
+        width,
+        height,
+        nav.app.buffer.runtime.clone(),
+    );
     full.marks = nav.app.marks.clone();
     if let Some(target) = target {
         full.apply_initial_target(target)?;
@@ -5244,22 +5339,60 @@ fn activate_document_link(
         external,
         pointer,
     } = activation;
+    let origin_row = pointer
+        .and_then(|(mouse, body)| {
+            body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
+                .map(|(_, row)| nav.app.top + row)
+        })
+        .unwrap_or(nav.app.cursor);
+    let origin = nav.app.source_origin(origin_row);
+    // Relative resolution requires a known physical source. Generated text may
+    // still carry self-contained URLs and absolute file targets.
+    if origin.is_none() && link_needs_source_base(&link) {
+        nav.app.echo_message = Some("This link has no source file position".to_owned().into());
+        return None;
+    }
+    let origin_path = origin.as_ref().map_or_else(
+        || nav.current_path.clone(),
+        |origin| origin.source.path.clone(),
+    );
     if external {
         messages.push_link(&link, LinkEvent::Editor);
-        nav.app.echo_message = Some(Echo::from(match nav.app.follow_link(&link) {
-            Ok(()) => format!("Opened {link}"),
-            Err(error) => format!("Link failed: {error}"),
-        }));
+        nav.app.echo_message = Some(Echo::from(
+            match follow_link_from_path(&origin_path, &link) {
+                Ok(()) => format!("Opened {link}"),
+                Err(error) => format!("Link failed: {error}"),
+            },
+        ));
         return None;
     }
     let full_source = nav.document(startup);
-    let job = match internal_link(full_source, &nav.current_path, &link) {
+    let member_source = origin
+        .as_ref()
+        .filter(|origin| origin.source.path != nav.current_path)
+        .and_then(|origin| origin.source.resource.text().ok());
+    let job = match internal_link(member_source.unwrap_or(full_source), &origin_path, &link) {
+        Ok(Some(InternalLink::Here(target))) if origin_path != nav.current_path => {
+            messages.push_link(&link, LinkEvent::Follow);
+            Some(nav.follow_snapshot_link(
+                origin.as_ref().expect("member origin").source.clone(),
+                target,
+                link.clone(),
+                screen.width,
+                screen.height,
+            ))
+        }
         Ok(Some(InternalLink::Here(target))) => {
             messages.push_link(&link, LinkEvent::Follow);
             let before = nav.app.current_mark();
             if nav.app.source_byte_base != 0 || nav.app.source.len() != full_source.len() {
-                let mut full =
-                    App::from_document(full_source, &nav.current_path, screen.width, screen.height);
+                let mut full = App::from_document_with_runtime(
+                    full_source,
+                    &nav.current_path,
+                    screen.width,
+                    screen.height,
+                    nav.app.buffer.runtime.clone(),
+                );
                 full.marks = std::mem::take(&mut nav.app.marks);
                 nav.app = full;
                 nav.stage_rx = None;
@@ -5282,14 +5415,14 @@ fn activate_document_link(
         }
         Ok(Some(InternalLink::IdElsewhere(id))) => {
             messages.push_link(&link, LinkEvent::Follow);
-            Some(follow_id_elsewhere(&nav.current_path, &id))
+            Some(follow_id_elsewhere(&origin_path, &id))
         }
         Err(error) => {
             nav.app.echo_message = Some(format!("Link failed: {error}").into());
             None
         }
         Ok(None) => {
-            if let Some(file) = file_link_target(&nav.current_path, &link) {
+            if let Some(file) = file_link_target(&origin_path, &link) {
                 messages.push_link(&link, LinkEvent::Follow);
                 open_file_link(nav, messages, file, screen)
             } else {
@@ -5378,7 +5511,7 @@ fn run_heading_display_command(nav: &mut Navigation, command: ViewCommand) {
 }
 
 pub(super) fn run(
-    source: &OutlineDocument,
+    source: &crate::document::Prepared,
     path: &Path,
     target: Option<InitialTarget>,
     zoom: bool,
@@ -5391,6 +5524,7 @@ pub(super) fn run(
         target,
         zoom,
         Startup {
+            initial_mode_runtime: Some(source.runtime.clone()),
             duplicate,
             extra_files,
             ..Startup::default()
@@ -5407,7 +5541,11 @@ pub(super) fn take_terminal_input() -> io::Result<()> {
 
 pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
     let launcher = directory.join(crate::mode::LAUNCHER_NAME);
-    let empty = OutlineDocument::from_source(mode_for(&launcher), "", &launcher);
+    let empty = OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .expect("empty startup projection has no source mappings");
     run_interactive(
         &empty,
         &launcher,
@@ -5422,6 +5560,7 @@ pub(super) fn run_file_picker(directory: &Path) -> io::Result<()> {
 
 #[derive(Default)]
 struct Startup<'a> {
+    initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
     launch_from_directory: bool,
     duplicate: Option<&'a crate::paths::DuplicateId>,
@@ -5467,6 +5606,7 @@ fn run_core(
     startup: Startup<'_>,
 ) -> io::Result<()> {
     let Startup {
+        initial_mode_runtime,
         initial_source_job,
         launch_from_directory,
         duplicate,
@@ -5504,6 +5644,9 @@ fn run_core(
         stage_ends(source)
     };
     let first = stages[0];
+    let mode_runtime = initial_mode_runtime
+        .clone()
+        .unwrap_or_else(|| source.mode().create_runtime(path));
     let mut app = if zoom || fast_section.is_some() {
         let target = target
             .as_ref()
@@ -5514,11 +5657,12 @@ fn run_core(
             zoom_source_section(source, target)?
         };
         let start = section.as_ptr() as usize - source.as_ptr() as usize;
-        let mut app = App::from_document(
+        let mut app = App::from_document_with_runtime(
             &source.section(start..start + section.len()),
             path,
             width as usize,
             height as usize,
+            mode_runtime.clone(),
         );
         app.source_byte_base = start;
         app.source_line_base = source.as_bytes()[..start]
@@ -5540,11 +5684,12 @@ fn run_core(
         }
         app
     } else {
-        let mut app = App::from_document(
+        let mut app = App::from_document_with_runtime(
             &source.section(0..first),
             path,
             width as usize,
             height as usize,
+            mode_runtime.clone(),
         );
         if stages.len() > 1 {
             app.total_source_lines = 0;
@@ -5569,11 +5714,12 @@ fn run_core(
         let owned_path = path.to_owned();
         spawn_named("ov-stage-render", move || {
             for end in background_ends {
-                let mut prepared = App::from_document(
+                let mut prepared = App::from_document_with_runtime(
                     &owned_source.section(0..end),
                     &owned_path,
                     width as usize,
                     height as usize,
+                    mode_runtime.clone(),
                 );
                 prepared.loading = (end < owned_source.len()).then_some((end, owned_source.len()));
                 if tx.send(prepared).is_err() {
@@ -6410,6 +6556,19 @@ fn run_core(
             // Nothing to draw: an input that changed nothing ends here.
             runtime.frame.display.timer = FrameTimer::default();
         }
+        if pending_visit.is_none()
+            && runtime.frame.input.overlay.is_none()
+            && pending_source_open.is_none()
+        {
+            if let Some(visit) = runtime.navigation.poll_mode_update(
+                runtime.frame.display.requested.width,
+                runtime.frame.display.requested.height,
+            ) {
+                runtime
+                    .navigation
+                    .settle(visit, Return::Reload, &mut pending_visit);
+            }
+        }
         if early_event.is_none() && runtime.frame.input.deferred_event.is_none() {
             let pulse_due = runtime.navigation.source_view.as_ref().map_or_else(
                 || runtime.navigation.app.link_flash_deadline(),
@@ -6424,6 +6583,9 @@ fn run_core(
                     .as_ref()
                     .map(LinkPulse::next_deadline),
                 runtime.navigation.header().due(),
+                (pending_visit.is_none() && runtime.frame.input.overlay.is_none())
+                    .then(|| runtime.navigation.mode_update_due())
+                    .flatten(),
                 runtime.frame.input.overlay.due(),
             ]
             .into_iter()
@@ -6579,7 +6741,7 @@ fn run_core(
                         match result {
                             Ok(opened) => {
                                 if runtime.navigation.finish_reload(
-                                    reload.expect("reload publication guard"),
+                                    *reload.expect("reload publication guard"),
                                     opened,
                                 ) {
                                     fit_shown_document(
@@ -7393,22 +7555,43 @@ fn run_core(
                         | ViewCommand::FindFileToggleRoot),
                     ) => picker_command = Some(command),
                     KeyResolution::Command(ViewCommand::EditInEditor) => {
-                        let location = file_location(
+                        let mut location = file_location(
                             &runtime.navigation.app,
                             runtime.navigation.source_view.as_ref(),
                             &runtime.navigation.current_path,
                             runtime.navigation.current_revision.as_deref(),
                         );
+                        let editor_origin = runtime.navigation.app.editor_origin();
+                        if runtime.navigation.source_view.is_none() {
+                            if let Some(origin) = &editor_origin {
+                                location.path = origin.source.path.clone();
+                                location.revision = origin.source.resource.revision.clone();
+                                let (line, column) = origin.line_column();
+                                location.mark.source_line = line;
+                                location.mark.source_column = column;
+                            }
+                        }
                         let (line, column) = runtime.navigation.source_view.as_ref().map_or_else(
                             || {
-                                runtime
-                                    .navigation
-                                    .app
-                                    .editor_position(location.mark.source_line)
+                                if editor_origin.is_some() {
+                                    (location.mark.source_line, location.mark.source_column)
+                                } else {
+                                    runtime
+                                        .navigation
+                                        .app
+                                        .editor_position(location.mark.source_line)
+                                }
                             },
                             |view| (location.mark.source_line, view.editor_column()),
                         );
-                        let launch = if crate::paths::is_stdin_buffer(&location.path) {
+                        let launch = if runtime.navigation.source_view.is_none()
+                            && editor_origin.is_none()
+                        {
+                            Err(io::Error::new(
+                                io::ErrorKind::NotFound,
+                                "This row has no source file position",
+                            ))
+                        } else if crate::paths::is_stdin_buffer(&location.path) {
                             Err(io::Error::new(
                                 io::ErrorKind::NotFound,
                                 "standard input has no file to edit",
@@ -8480,7 +8663,11 @@ pub(super) fn run_source(
         None => {}
     }
     let job = prepare_initial_source(link, width as usize, height as usize);
-    let empty = OutlineDocument::from_source(mode_for(path), "", path);
+    let empty = OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .expect("empty startup projection has no source mappings");
     run_interactive(
         &empty,
         path,
@@ -19014,6 +19201,93 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 assert_eq!(nav.current_path, path);
             }
         }
+    }
+
+    /// Run this retained test executable in a private PTY, wait for the
+    /// "Delivered while idle" heading, then quit with q. No keyboard input
+    /// is needed for the scheduled provider deadline or shared publication.
+    #[test]
+    #[ignore = "interactive generic provider acceptance"]
+    fn mode_provider_idle_harness() {
+        use super::run;
+        use crate::document::{Literals, OutlineDocument};
+        use std::borrow::Cow;
+        let path = Path::new("__c296_idle.org");
+        let resource = crate::resource::ResourceData::new(b"* Waiting for update\n".to_vec(), None);
+        let prepared = OutlineDocument::prepare_resource(
+            &crate::mode::runtime::test_provider::MODE,
+            resource.clone(),
+            path,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let text = "* Delivered while idle\nNo key was needed to publish this update.\n";
+        let content = crate::mode::runtime::Content {
+            resource,
+            projection: crate::document::Projection {
+                text: Cow::Owned(text.to_owned()),
+                literals: Literals::default(),
+                origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
+            },
+            diagnostics: Vec::new(),
+        };
+        crate::mode::runtime::test_provider::fixture(path)
+            .schedule(Duration::from_millis(800), content);
+        run(&prepared, path, None, false, None, &[]).unwrap();
+    }
+
+    #[test]
+    fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
+        use super::file_location;
+        use crate::document::{Literals, OutlineDocument};
+        use crate::tui::buffer::LandOnMark;
+        use std::{borrow::Cow, io};
+        let path = Path::new("origin-gap.org");
+        let resource = crate::resource::ResourceData::new(b"* Host\nraw host\n".to_vec(), None);
+        let text = "* Generated\n[[file:relative.org][Relative]]\n";
+        let content = crate::mode::runtime::Content {
+            resource,
+            projection: crate::document::Projection {
+                text: Cow::Owned(text.to_owned()),
+                literals: Literals::default(),
+                origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
+            },
+            diagnostics: Vec::new(),
+        };
+        let document =
+            OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, path).unwrap();
+        let mut app = App::from_document(&document, path, 100, 30);
+        app.select_line_for_stage(2);
+        let saved = file_location(&app, None, path, None);
+        assert!(app.source_origin(app.cursor).is_none());
+        assert_eq!(
+            app.follow_link("file:relative.org").unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        assert!(!super::link_needs_source_base("file:~/absolute.org"));
+        assert!(!super::link_needs_source_base(
+            "file-rev:abc1234:/absolute.org"
+        ));
+        assert!(!super::link_needs_source_base("mailto:user@example.com"));
+        assert!(super::link_needs_source_base("id:target"));
+        app.cursor = 0;
+        app.restore_on_mark(&saved);
+        assert_eq!(app.current_mark().unwrap(), saved.mark);
+        assert!(app.source_origin(app.cursor).is_none());
+    }
+
+    #[test]
+    fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
+        let mut app = App::new("* Heading\nαβ", Path::new("unicode-end.org"), 100, 30);
+        app.select_line_for_stage(2);
+        app.point_column = Some((2, 2, 3));
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));
+        assert!(app
+            .buffer
+            .document
+            .origins()
+            .resolve(app.buffer.document.len())
+            .is_none());
     }
 
     /// What typing an isearch query costs per key on a large document: each

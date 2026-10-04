@@ -13,6 +13,8 @@
 //! and this module is the only code that names file types. Everything else
 //! asks the buffer's mode.
 
+pub(crate) mod runtime;
+
 use crate::commit_outline::CommitOutline;
 use crate::org_scan::StartupVisibility;
 use crate::source_outline::{self, Grammar, Symbol};
@@ -54,6 +56,7 @@ pub(crate) struct MajorMode {
     definitions: Option<&'static dyn Definitions>,
     keyword_faces: Option<&'static dyn KeywordFaces>,
     special: Option<&'static dyn Special>,
+    preparation: Option<&'static dyn runtime::Preparation>,
 }
 
 /// A mode's icon in the modeline and the file pickers.
@@ -81,7 +84,13 @@ impl MajorMode {
         definitions: None,
         keyword_faces: None,
         special: None,
+        preparation: None,
     };
+
+    /// The inherited factory is stateless; each interpretation owns its instance.
+    pub(crate) fn create_runtime(&'static self, path: &Path) -> runtime::Runtime {
+        runtime::Runtime::new(self, path, self.lineage().find_map(|mode| mode.preparation))
+    }
 
     /// This mode, then its parent, up to `fundamental-mode`.
     fn lineage(&'static self) -> impl Iterator<Item = &'static MajorMode> {
@@ -1165,6 +1174,12 @@ pub(crate) fn mode_for(path: &Path) -> &'static MajorMode {
         .map_or(&FUNDAMENTAL_MODE, |(_, mode)| *mode)
 }
 
+/// Inert empty storage used while a real buffer provider is moved. It never
+/// participates in mode loading or invokes a feature preparation capability.
+pub(crate) fn placeholder_mode() -> &'static MajorMode {
+    &FUNDAMENTAL_MODE
+}
+
 /// The other mode for the fundamental/standard toggle. File rules stay here.
 pub(crate) fn toggled_mode(current: &'static MajorMode, path: &Path) -> &'static MajorMode {
     if current == &FUNDAMENTAL_MODE {
@@ -1609,6 +1624,7 @@ mod tests {
     fn check_production_source(path: &str, text: &str) -> Result<(), String> {
         let production = text
             .find("#[cfg(test)]\nmod tests")
+            .or_else(|| text.find("#[cfg(test)]\npub(crate) mod test_provider"))
             .map_or(text, |end| &text[..end]);
         let extensions: Vec<_> = RULES
             .iter()

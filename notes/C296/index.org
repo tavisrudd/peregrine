@@ -27,8 +27,8 @@
 :ADDED: [2026-10-02 Fri 10:11]
 :END:
 
-State: active. The ownership foundation is integrated; this card supplies the
-remaining preparation and publication boundary before query adaptation.
+The ownership and preparation foundations are integrated. Query integration
+still requires the publication gates below.
 
 Finish in two coherent batches:
 
@@ -43,6 +43,18 @@ Independent review checks the contracts and retained query branch before source
 admission. Keep the existing reload transaction, provider leases and preview
 controller. Each major batch needs its affected-path performance comparison;
 continuous refactoring also follows the hourly cadence.
+
+The remaining work needs a bounded continuation after the reviewed foundation
+lands. Keep query integration waiting until all three issues are resolved:
+
+- Content replacement and geometry rebuilding need one state-transfer contract,
+  including folds changed by search and the return position when a companion
+  search is cancelled.
+- A ready provider result must survive a window-state change that requires new
+  geometry. Consuming and dropping a one-shot result can leave the old display
+  indefinitely, even when the provider has cached the new dependency state.
+- Link activation must resolve the prepared target byte. A displayed row can
+  join text from different source runs, so its start is insufficient provenance.
 
 The retained [[file:../C278/index.org][native query branch]] introduces query-specific
 state and refresh coordination into App and the event loop. The user requires
@@ -93,6 +105,7 @@ position modules, src/tui.rs, [[file-rev:fa4587c:src/tui/document_view.rs][the d
 src/tui/buffer.rs, src/tui/buffer_store.rs, src/tui/navigation.rs and its child modules,
 src/tui/source_view.rs and its interpretation/transfer adapters,
 src/tui/async_open.rs and extracted worker infrastructure,
+src/tui/help.rs and src/tui/message_log.rs generated-document adapters,
 new generic mode preparation/runtime/source-origin modules and their module registration, the shared
 window/companion interfaces, src/cli.rs, focused tests, README.md, AGENTS.md,
 routed context docs, the window plan, this card and lane files.
@@ -120,10 +133,17 @@ through content/geometry replacement. Run the required workspace checks,
 phone/desktop terminal checks, frame replay and retained control/candidate
 performance comparison. Retain control before runtime edits.
 
-* TODO Mode-owned preparation and lifecycle
+* DONE Mode-owned preparation and lifecycle
 :PROPERTIES:
 :ID: org:01a0fd99-a11e-7cfd-ac17-6e6d99439f27
 :ADDED: [2026-10-02 Fri 10:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-03 Sat 23:51] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Keep the static MajorMode descriptor stateless. Let its optional capabilities
@@ -133,6 +153,44 @@ refresh policy and diagnostics within it. A generic lifecycle interface may
 schedule work or receive update effects, but must not expose feature internals
 or special-case org-mode. Move reusable worker primitives below TUI-specific
 loading so providers need no App or Navigation dependency.
+
+Ownership decision: a mutable mode runtime belongs to the buffer interpretation,
+not the immutable prepared document. A preparation result carries both data and
+its runtime to that owner. Attached windows reuse the existing runtime; indirect
+buffers may share prepared facts but have separate feature state. Reflow must
+not create and immediately discard another provider.
+
+The runtime's instance identity and its work generation have different jobs.
+A retained runtime keeps its cached feature state, while deactivation invalidates
+work already scheduled. Results carry the generation captured at scheduling;
+reading a late result cannot make it current. UI lifecycle operations must stay
+nonblocking, including cancellation while preparation is busy.
+
+Delivered foundation: mode preparation returns immutable document data together
+with the runtime adopted by the buffer interpretation. Shared workers have no
+viewer dependency. Inherited providers receive immutable inputs, reject stale
+requests and suspend without blocking the UI. Real terminal checks demonstrate
+provider publication while idle and preserved ordinary mode, preview and history
+behavior at desktop and phone widths. Workspace checks and allocation coverage
+pass.
+Idle polling, deadline checks and stale-effect draining also have zero-allocation
+coverage. The frame comparison preserves the known Markdown mixed-offset
+observations and one control-only phone staging/header discrepancy. Those remain
+unresolved baseline findings; a clean candidate capture establishes neither a
+repair nor the cause.
+
+The October 3 comparison at 23:20 PDT used the clean pre-refactor control
+=c2b1ad9c= and Rust 1.93.1, about 72 minutes after implementation began.
+Cold Markdown print preparation uses 1.6–2.3% more instructions, above the
+control-versus-control range. This is an accepted tradeoff for the source-identity
+contract; individual cost contributors have not been isolated. Printed output and
+source scrolling agree with the control; warm scrolling remains well below the
+frame budget. Isolated cold
+page frames exceed 8 ms in candidate, control and null samples, so this does not
+prove a universal budget guarantee. Picker latency stays within the comparison's
+noise range. Repeat the comparison with the standard
+[[file-rev:c2b1ad9c:scripts/bench_ab.py][benchmark script]] and corpus frozen from
+the control revision, using both terminal widths and six interleaved rounds.
 
 * TODO Generic projection and source identity
 :PROPERTIES:
@@ -145,6 +203,17 @@ snapshots, source runs and origin resolution. Providers return data; generic
 link, mark, editor and landing behavior consumes it through shared interfaces.
 Keep this focused on preparation and source identity needed for includes;
 the full visible-cell cursor model remains on its existing plan.
+
+Source identity requires the actual immutable snapshot, not a path plus an
+optional historical Git revision. Current file snapshots all lack that Git
+revision; different bytes at one path must remain distinct. Copied ranges,
+generated anchors and UTF-8 boundaries are validated against the final prepared
+text. Reverse lookup rejects ambiguous repeated occurrences. Included content
+retains its source snapshot for links, marks and editor handoff.
+
+Remaining cancellation gap: origin rebasing scans complete old and new snapshots
+without checking the permit within each line scan. This runs on a worker, but a
+large snapshot can delay cancellation. Add bounded checkpoints in the next batch.
 
 * TODO Shared state transfer and publication
 :PROPERTIES:

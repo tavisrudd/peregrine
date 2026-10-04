@@ -5,6 +5,7 @@ use super::*;
 
 #[derive(Clone)]
 pub(in crate::tui) struct SourceInterpretation {
+    pub(in crate::tui) runtime: crate::mode::runtime::Runtime,
     pub(super) service: Arc<super::service::SourceService>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode.

@@ -15,6 +15,10 @@ the editor handoff, suspend, URL opening or the CLI output modes.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
   prepares a shared OutlineDocument; it does not keep a redundant raw String
   through the viewer session. Arguments, =--print=/=--plain=/=--pretty=/=--tree=/=--jump=/=--zoom= output; =output_style= is the one decision of destination (stdout or viewer), decorations and colour.
+  Viewer and printed documents use the mode preparation envelope. Source output
+  uses the same optional preparation contract. Source-mode preparation may add
+  metadata, but must preserve the loaded source text byte for byte. Terminal
+  sanitization remains a separate display step.
 - =src/tui/external.rs=: terminal enter/leave, the editor handoff and =C-z= suspend
   that share it, editor command parsing, and the URL opener.
 

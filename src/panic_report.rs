@@ -23,21 +23,21 @@ use std::{
 
 /// One recorded panic.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct PanicReport {
-    pub(super) thread: Option<String>,
-    pub(super) message: String,
+pub(crate) struct PanicReport {
+    pub(crate) thread: Option<String>,
+    pub(crate) message: String,
     /// `file:line:column` of the panic, when the runtime reports it.
-    pub(super) location: Option<String>,
+    pub(crate) location: Option<String>,
     /// Rendered backtrace, present only when backtraces are enabled.
-    pub(super) backtrace: Option<String>,
+    pub(crate) backtrace: Option<String>,
 }
 
 /// Result of running a body under [`capture_panics`].
-pub(super) struct Captured<T> {
+pub(crate) struct Captured<T> {
     /// The body's value, or the report of the panic that unwound it.
-    pub(super) outcome: Result<T, PanicReport>,
+    pub(crate) outcome: Result<T, PanicReport>,
     /// Panics recorded on other threads while the body ran.
-    pub(super) background: Vec<PanicReport>,
+    pub(crate) background: Vec<PanicReport>,
 }
 
 struct Inbox {
@@ -59,7 +59,7 @@ thread_local! {
 /// `WorkerJob` uses it so the job's error carries the panic's location and
 /// message instead of a generic "worker panicked", which would replace the
 /// detailed notice in the echo area.
-pub(super) fn take_thread_notice() -> Option<String> {
+pub(crate) fn take_thread_notice() -> Option<String> {
     THREAD_NOTICE.with(|notice| notice.borrow_mut().take())
 }
 /// Set when `unread` is non-empty, so the event loop can skip the lock.
@@ -70,7 +70,7 @@ static BACKGROUND_PENDING: AtomicBool = AtomicBool::new(false);
 /// A panic on this thread becomes an `io::Error` carrying the full report.
 /// Background panic reports are printed to stderr after `body` returns, when
 /// the terminal guard inside it has already restored the terminal.
-pub(super) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+pub(crate) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
     let captured = capture_panics(body);
     // Each background report carries the prefix `main` puts on the session
     // error, so every report in the output starts the same way.
@@ -98,7 +98,7 @@ pub(super) fn run_capturing<T>(body: impl FnOnce() -> io::Result<T>) -> io::Resu
 
 /// Runs `body` with a recording panic hook and restores the previous hook
 /// afterwards, whether or not `body` panicked.
-pub(super) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
+pub(crate) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
     *lock_inbox() = Some(Inbox {
         owner: thread::current().id(),
         owner_report: None,
@@ -132,7 +132,7 @@ pub(super) fn capture_panics<T>(body: impl FnOnce() -> T) -> Captured<T> {
 
 /// One-line summaries of background panics recorded since the last call,
 /// for the echo area and `*log*`. Cheap when nothing is pending.
-pub(super) fn take_background_notices() -> Vec<String> {
+pub(crate) fn take_background_notices() -> Vec<String> {
     // The relaxed load keeps the common case to a plain read of the flag.
     if !BACKGROUND_PENDING.load(Ordering::Relaxed)
         || !BACKGROUND_PENDING.swap(false, Ordering::AcqRel)
@@ -147,7 +147,7 @@ pub(super) fn take_background_notices() -> Vec<String> {
 }
 
 /// Formats a report for the terminal after the session ends.
-pub(super) fn format_report(report: &PanicReport) -> String {
+pub(crate) fn format_report(report: &PanicReport) -> String {
     let thread = report.thread.as_deref().unwrap_or("<unnamed>");
     let mut text = format!("internal error: thread '{thread}' panicked");
     if let Some(location) = &report.location {
@@ -177,7 +177,7 @@ const PANIC_MACHINERY_FRAMES: [&str; 3] = [
 /// frame up to the last one naming the panic machinery, plus the frame after
 /// it (`core::panicking::panic_fmt`), so the output starts at the code that
 /// panicked. Returns the backtrace unchanged when no marker frame is found.
-pub(super) fn trim_hook_frames(backtrace: &str) -> String {
+pub(crate) fn trim_hook_frames(backtrace: &str) -> String {
     let lines = backtrace.lines().collect::<Vec<_>>();
     let frame_starts = lines
         .iter()
@@ -254,7 +254,7 @@ fn record_panic(info: &PanicHookInfo<'_>) {
         inbox.unread.push(report);
         BACKGROUND_PENDING.store(true, Ordering::Release);
         // Show the notice now, not when the next key arrives.
-        super::wake::request();
+        crate::wake::request();
     }
 }
 
@@ -450,9 +450,8 @@ mod tests {
         let _guard = hook_guard();
         let captured = capture_panics(|| {
             let line = line!() + 2;
-            let job = super::super::async_open::WorkerJob::<()>::spawn("Panic test", |_| {
-                panic!("job exploded")
-            });
+            let job =
+                crate::worker::WorkerJob::<()>::spawn("Panic test", |_| panic!("job exploded"));
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             let error = loop {
                 if let Some(result) = job.poll() {

@@ -1528,6 +1528,7 @@ impl SourceView {
             picker,
             resource,
             loaded.styled.map(Arc::new),
+            None,
         )
     }
 
@@ -1545,10 +1546,38 @@ impl SourceView {
                 "resource revision does not match source view",
             ));
         }
-        Self::from_loaded_resource(link, major_mode, width, height, picker, resource, None)
+        Self::from_loaded_resource(
+            link, major_mode, width, height, picker, resource, None, None,
+        )
     }
 
-    #[allow(clippy::too_many_arguments)] // Loaded resource and its optional tool styling.
+    /// Literal preparation has already been admitted by the caller; preserve
+    /// the existing buffer's feature authority while building its projection.
+    pub(super) fn from_prepared_resource(
+        link: &FileLink,
+        major_mode: &'static MajorMode,
+        size: (usize, usize),
+        resource: Arc<crate::resource::ResourceData>,
+        runtime: crate::mode::runtime::Runtime,
+    ) -> io::Result<Self> {
+        if resource.revision != link.revision {
+            return Err(io::Error::other(
+                "resource revision does not match source view",
+            ));
+        }
+        Self::from_loaded_resource(
+            link,
+            major_mode,
+            size.0,
+            size.1,
+            None,
+            resource,
+            None,
+            Some(runtime),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)] // Loaded resource, optional tool styling, and explicit feature authority.
     fn from_loaded_resource(
         link: &FileLink,
         major_mode: &'static MajorMode,
@@ -1557,6 +1586,7 @@ impl SourceView {
         picker: Option<buffer::PickerRows>,
         resource: Arc<crate::resource::ResourceData>,
         delta_rows: Option<Arc<Vec<String>>>,
+        existing_runtime: Option<crate::mode::runtime::Runtime>,
     ) -> io::Result<Self> {
         let bytes = resource.display_bytes();
         let line_starts = Arc::clone(&resource.line_starts);
@@ -1652,7 +1682,19 @@ impl SourceView {
             Arc::clone(&worker_token),
             service::OutlineWork::new(outline_rx, outline_start),
         )?;
+        let runtime = match existing_runtime {
+            Some(runtime) => runtime,
+            None => {
+                let runtime = major_mode.create_runtime(&link.path);
+                runtime
+                    .prepare_literal(&resource, crate::document::Escapes::Dropped)
+                    .map_err(io::Error::other)?;
+                runtime
+            }
+        };
+        runtime.initialize(&resource);
         let buffer = SourceInterpretation {
+            runtime,
             service: request_tx.service(),
             resource,
             major_mode,
@@ -6611,7 +6653,7 @@ mod tests {
             panic!("reload");
         };
         let opened = pending.job.wait_result().unwrap();
-        assert!(nav.finish_reload(pending.reload.unwrap(), opened));
+        assert!(nav.finish_reload(*pending.reload.unwrap(), opened));
         let visibility = nav.source_view.as_ref().unwrap().buffer.visibility.clone();
         let marks = nav.source_view.as_ref().unwrap().marks.clone();
         let peer = nav.attached_window_mut(reference).unwrap();

@@ -191,7 +191,7 @@ impl MarkLabel {
     }
 }
 
-pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument> {
+pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::Prepared> {
     let link = FileLink {
         path: mark.path.clone(),
         revision: mark.revision.clone(),
@@ -200,7 +200,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument> {
     };
     let source = String::from_utf8(file_link_bytes(&link)?)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    OutlineDocument::from_resource(
+    OutlineDocument::prepare_resource(
         mode_for(&mark.path),
         crate::resource::ResourceData::from_file(
             source.into_bytes(),
@@ -208,6 +208,7 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<OutlineDocument> {
             &mark.path,
         ),
         &mark.path,
+        crate::document::Escapes::Dropped,
     )
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
@@ -471,12 +472,30 @@ pub(super) fn mark_picker_row_label(
     )
 }
 
+#[cfg(test)]
 pub(super) fn preview_mark(
     saved: &FileMark,
     source: &OutlineDocument,
     width: usize,
     height: usize,
     rows: usize,
+) -> App {
+    preview_mark_with_runtime(
+        saved,
+        source,
+        width,
+        height,
+        rows,
+        source.mode().create_runtime(&saved.path),
+    )
+}
+pub(super) fn preview_mark_with_runtime(
+    saved: &FileMark,
+    source: &OutlineDocument,
+    width: usize,
+    height: usize,
+    rows: usize,
+    runtime: crate::mode::runtime::Runtime,
 ) -> App {
     let section = zoom_source_section(
         source,
@@ -492,7 +511,13 @@ pub(super) fn preview_mark(
         line_base + newlines(section) + 1,
         saved.mark.source_line + 2 * height,
     );
-    let mut app = App::from_document(&source.section(start..end), &saved.path, width, height);
+    let mut app = App::from_document_with_runtime(
+        &source.section(start..end),
+        &saved.path,
+        width,
+        height,
+        runtime.clone(),
+    );
     app.source_byte_base = start;
     app.source_line_base = line_base;
     app.total_source_lines = source.lines().count();
@@ -500,7 +525,7 @@ pub(super) fn preview_mark(
     app.picker_rows = Some(rows);
     app.marks.push(saved.mark);
     if !app.pop_mark() {
-        app = App::from_document(source, &saved.path, width, height);
+        app = App::from_document_with_runtime(source, &saved.path, width, height, runtime.clone());
         app.picker_rows = Some(rows);
         app.marks.clear();
         app.marks.push(saved.mark);
@@ -527,15 +552,26 @@ fn preview_end(source: &str, section_end: usize, mut line: usize, fill_line: usi
     source.len()
 }
 
+#[cfg(test)]
 pub(super) fn spawn_full_mark_view(
     source: OutlineDocument,
     path: PathBuf,
     width: usize,
     height: usize,
 ) -> mpsc::Receiver<App> {
+    let runtime = source.mode().create_runtime(&path);
+    spawn_full_mark_view_with_runtime(source, path, width, height, runtime)
+}
+pub(super) fn spawn_full_mark_view_with_runtime(
+    source: OutlineDocument,
+    path: PathBuf,
+    width: usize,
+    height: usize,
+    runtime: crate::mode::runtime::Runtime,
+) -> mpsc::Receiver<App> {
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-mark-view", move || {
-        let prepared = App::from_document(&source, &path, width, height);
+        let prepared = App::from_document_with_runtime(&source, &path, width, height, runtime);
         let _ = tx.send(prepared);
     });
     rx
@@ -713,6 +749,7 @@ impl MarkPicker {
         // only the text in memory.
         let own_text = nav.is_virtual().then(|| {
             let text = Projection {
+                origins: None,
                 text: Cow::Owned(current_source.to_owned()),
                 literals: document.literals().clone(),
             };

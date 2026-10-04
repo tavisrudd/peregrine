@@ -1,10 +1,12 @@
 //! Outline documents for the shared outline and terminal renderer.
 //!
-//! A major mode with the document capability projects its text into a
-//! line-preserving Org document: Org text is its own projection, Markdown is
-//! rewritten here. The TUI owns navigation and search. Modes without the
+//! A document-capable mode projects its text for the shared outline renderer.
+//! Built-in Markdown keeps source lines; arbitrary provider transformations
+//! supply explicit immutable source origins. The TUI owns navigation and search. Modes without the
 //! capability show their raw text in the source view, with a tree-sitter
 //! outline and bat highlighting.
+
+pub(crate) mod origins;
 
 use crate::mode::{Document, MajorMode};
 use crate::org_scan::StartupVisibility;
@@ -159,9 +161,11 @@ impl<'a> LiteralView<'a> {
 
 /// A mode's projection of its text: the Org text the outline renderer
 /// reads, and the spans of it that are literal.
+#[derive(Clone)]
 pub(crate) struct Projection<'a> {
     pub(crate) text: Cow<'a, str>,
     pub(crate) literals: Literals,
+    pub(crate) origins: Option<origins::Origins>,
 }
 
 impl<'a> Projection<'a> {
@@ -170,6 +174,7 @@ impl<'a> Projection<'a> {
         Self {
             text,
             literals: Literals::default(),
+            origins: None,
         }
     }
 
@@ -194,6 +199,7 @@ impl Projection<'static> {
         Self {
             text: Cow::Owned(text),
             literals: Literals::new(spans),
+            origins: None,
         }
     }
 }
@@ -226,11 +232,24 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
+    origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
     literals: Literals,
 }
 
+/// Loading owns a mode runtime until the buffer interpretation adopts it.
+pub(crate) struct Prepared {
+    pub(crate) document: OutlineDocument,
+    pub(crate) runtime: crate::mode::runtime::Runtime,
+}
+
+impl Deref for Prepared {
+    type Target = OutlineDocument;
+    fn deref(&self) -> &Self::Target {
+        &self.document
+    }
+}
 #[derive(Clone)]
 pub(crate) struct OutlineDocument {
     prepared: Arc<PreparedDocument>,
@@ -264,11 +283,23 @@ impl OutlineDocument {
         Self::from_resource_with(mode, resource, path, escapes).expect("source is valid UTF-8")
     }
 
+    pub(crate) fn prepare_resource(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+        escapes: Escapes,
+    ) -> Result<Prepared, String> {
+        let runtime = mode.create_runtime(path);
+        let document = Self::from_runtime(mode, resource, path, runtime.clone(), escapes)?;
+        Ok(Prepared { document, runtime })
+    }
+
+    #[cfg(test)]
     pub(crate) fn from_resource(
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
-    ) -> Result<Self, std::str::Utf8Error> {
+    ) -> Result<Self, String> {
         Self::from_resource_with(mode, resource, path, Escapes::Dropped)
     }
 
@@ -277,14 +308,40 @@ impl OutlineDocument {
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
         escapes: Escapes,
-    ) -> Result<Self, std::str::Utf8Error> {
-        let Projection { text, literals } =
-            mode.prepare_with(resource.text()?, Some(path), escapes);
-        let text = crate::resource::SharedText::prepared(
-            crate::input_safety::sanitize_text(text),
-            resource.clone(),
-        );
-        Ok(Self::from_prepared(mode, resource, text, literals))
+    ) -> Result<Self, String> {
+        Self::from_runtime(mode, resource, path, mode.create_runtime(path), escapes)
+    }
+
+    pub(crate) fn from_runtime(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+        runtime: crate::mode::runtime::Runtime,
+        escapes: Escapes,
+    ) -> Result<Self, String> {
+        let Projection {
+            text,
+            literals,
+            origins,
+        } = runtime.prepare(
+            resource.text().map_err(|error| error.to_string())?,
+            &resource,
+            escapes,
+        )?;
+        let sanitized = crate::input_safety::sanitize_text(text.clone());
+        if origins.is_some() && sanitized != text {
+            return Err("Source mappings require sanitized prepared text".into());
+        }
+        let text = crate::resource::SharedText::prepared(sanitized, resource.clone());
+        let origins = match origins {
+            Some(origins) => origins,
+            None if runtime.has_provider() && &*text != resource.text().unwrap_or("") => {
+                return Err("Transformed mode content requires explicit source origins".into());
+            }
+            None => origins::Origins::identity(&text, path, resource.clone()),
+        };
+        origins.validate(&text)?;
+        Ok(Self::build(mode, resource, text, literals, origins))
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
@@ -301,16 +358,60 @@ impl OutlineDocument {
 
     /// Text that is already `mode`'s projection, such as a generated
     /// buffer's, with its literal spans.
-    pub(crate) fn from_projection(mode: &'static MajorMode, projection: Projection<'_>) -> Self {
-        let Projection { text, literals } = projection;
+    pub(crate) fn from_projection(
+        mode: &'static MajorMode,
+        projection: Projection<'_>,
+    ) -> Result<Self, String> {
+        let Projection {
+            text,
+            literals,
+            origins,
+        } = projection;
         let resource = crate::resource::ResourceData::new(text.into_owned().into_bytes(), None);
+        let raw = resource.text().expect("projection is UTF-8");
+        if origins.is_some() && crate::input_safety::sanitize_text(Cow::Borrowed(raw)) != raw {
+            return Err("Source mappings require sanitized prepared text".into());
+        }
         let text = crate::resource::SharedText::prepared(
             crate::input_safety::sanitize_text(Cow::Borrowed(
                 resource.text().expect("projection is UTF-8"),
             )),
             resource.clone(),
         );
-        Self::from_prepared(mode, resource, text, literals)
+        let origins = origins.unwrap_or_default();
+        origins.validate(&text)?;
+        Ok(Self::build(mode, resource, text, literals, origins))
+    }
+
+    pub(crate) fn from_content(
+        mode: &'static MajorMode,
+        content: &crate::mode::runtime::Content,
+        path: &Path,
+    ) -> Result<Self, String> {
+        let text = crate::input_safety::sanitize_text(content.projection.text.clone());
+        if text != content.projection.text {
+            return Err("prepared update contains terminal controls".into());
+        }
+        let text = crate::resource::SharedText::prepared(text, content.resource.clone());
+        let origins = match &content.projection.origins {
+            Some(origins) => origins.clone(),
+            None if &*text == content.resource.text().unwrap_or("") => {
+                origins::Origins::identity(&text, path, content.resource.clone())
+            }
+            None => return Err("Transformed mode content requires explicit source origins".into()),
+        };
+        origins.validate(&text)?;
+        Ok(Self::build(
+            mode,
+            content.resource.clone(),
+            text,
+            content.projection.literals.clone(),
+            origins,
+        ))
+    }
+
+    pub(crate) fn origins(&self) -> &origins::Origins {
+        &self.prepared.origins
     }
 
     pub(crate) fn from_prepared(
@@ -319,8 +420,19 @@ impl OutlineDocument {
         text: crate::resource::SharedText,
         literals: Literals,
     ) -> Self {
+        let origins = origins::Origins::default();
+        Self::build(mode, resource, text, literals, origins)
+    }
+    fn build(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        text: crate::resource::SharedText,
+        literals: Literals,
+        origins: origins::Origins,
+    ) -> Self {
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
+            origins,
             facts: facts.clone(),
             text: text.clone(),
             literals: literals.clone(),
@@ -415,6 +527,7 @@ impl Document for MarkdownDocument {
         Projection {
             text: Cow::Owned(text),
             literals: Literals::new(literals),
+            origins: None,
         }
     }
 

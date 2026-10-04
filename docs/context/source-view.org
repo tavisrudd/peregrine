@@ -43,6 +43,11 @@ The registry protocol is described in
   controls get a separate byte-preserving display representation.
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
   distinct from SourceView's window fields and worker demand.
+  It also owns the generic mode runtime, separately from the shared syntax
+  service. Literal-mode preparation uses the same provider contract as document
+  preparation, but must preserve source bytes; a transformed projection is
+  rejected. Reload and geometry rebuilding retain an existing runtime instead
+  of creating a temporary provider.
 - =src/tui/source_view/reload.rs=: source state capture and restoration during
   explicit reload. Capture refreshes canonical folds before recording state.
   The adapter restores shared folds and marks once, then independently rebases

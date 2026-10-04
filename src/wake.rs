@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// Ask the event loop to run one pass soon, even while it waits for input.
-pub(super) fn request() {
+pub(crate) fn request() {
     REQUESTED.store(true, Ordering::Release);
     #[cfg(unix)]
     // SAFETY: `kill` on this process's own id with a standard signal touches
@@ -28,13 +28,13 @@ pub(super) fn request() {
 /// terminal size has not changed. A real resize to a new size is never
 /// taken for a wake. Every resize clears the request, so a wake that
 /// crossterm merged into a real resize cannot swallow a later one.
-pub(super) fn is_wake(input: &Event, width: usize, height: usize) -> bool {
+pub(crate) fn is_wake(input: &Event, width: usize, height: usize) -> bool {
     take_wake(&REQUESTED, input, width, height)
 }
 
 /// Forget a pending wake whose resize a burst of resize events absorbed:
 /// the loop runs its pass for that burst anyway.
-pub(super) fn clear() {
+pub(crate) fn clear() {
     REQUESTED.store(false, Ordering::Release);
 }
 

@@ -559,7 +559,8 @@ mod tests {
         let document = crate::document::OutlineDocument::from_projection(
             mode_for(path),
             help_source(&Keymap::document_defaults(), mode_for(Path::new("a.org"))),
-        );
+        )
+        .unwrap();
         let app = super::super::App::from_document(&document, path, 300, 40);
         let text: Vec<String> = app
             .rows()

@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs
+#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -96,6 +96,21 @@ owners. This changes hit geometry, not projection or source-position identity.
   (=Literals=) preserve Markdown code spans, escaped characters and generated
   free text for rendering and link hits. Org and Markdown document capabilities
   retain the existing Markdown-to-Org projection.
+- =src/document/origins.rs=: prepared source ranges retain a shared immutable
+  resource snapshot and source path. Copied runs map matching bytes; generated
+  runs anchor to an explicit source position. Lookup checks range membership,
+  and reverse lookup rejects repeated ambiguous occurrences. Sections retain
+  the canonical map rather than becoming new source identities. This is
+  preparation metadata; it does not supply the full visible-cell cursor model.
+  Built-in Markdown retains line correspondence with its raw resource. A
+  provider that changes structure supplies explicit origins; an uncovered
+  prepared position has no physical source location. Buffer history can retain
+  that position, but editor handoff and source-relative links require a known
+  origin. Included local targets use their retained snapshot rather than
+  rereading potentially changed or deleted files.
+  Exact link-target byte provenance remains an open
+  [[file:../../notes/C296/index.org][publication gate]]; row-start mapping cannot
+  distinguish multiple source runs joined on one displayed line.
 - =src/org_node.rs=: =OrgNode=, a small Org tree for generated buffers whose text is
   typed (=OrgText=: free text or links), and its one serializer to Org text (all
   escaping; only a typed link becomes link syntax), which returns the text with its
@@ -157,7 +172,7 @@ owners. This changes hit geometry, not projection or source-position identity.
   (=a_warm_rerender_does_not_allocate=). On =--print= (plain) it runs
   0.33 of the reference's instructions and 0.23 of its cycles per copy of
   the 3.46 MB synthetic Org file, 0.52 and 0.32 on the window plan
-  (=~/.cache/org-view/ab/20260930T110453-c216-task1-plain/=). Text the
+  ([[file:../../notes/C216/index.org][fused renderer comparison]]). Text the
   pass does not cover (Markdown, literal spans, unproved nested folds,
   blocks highlighted as they render, which is coloured
   =--print=, and diary timestamps, clocks, entities, LaTeX, unproved script boundaries and

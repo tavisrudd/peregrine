@@ -1,5 +1,5 @@
 #+title: Navigation and pickers
-#+routes: src/tui/navigation.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs
+#+routes: src/tui/navigation.rs src/tui/navigation/* src/tui/buffer_store.rs src/tui/buffer_store/* src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/mark_picker.rs src/tui/preview.rs src/tui/buffer.rs src/tui/orderless.rs src/tui/overlay.rs src/tui/confirm.rs src/tui/message_log.rs src/paths.rs src/mode.rs src/tui/search_ui.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/tui/file_picker.rs src/tui/command_palette.rs src/tui/xref.rs src/tui/theme_picker.rs src/tui/frame_state.rs src/tui/mark_ring.rs src/tui/fold_state.rs src/mode/* src/document/origins.rs
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major
@@ -85,6 +85,26 @@ geometry alone does not establish old painted candidate or buffer identity.
   inherit wrapping; programming and special modes override it with clipping.
   Source marks carry a one-based character column through =SourceMark= and
   =Mark::source_column=, independently of a document's saved visual row.
+- =src/mode/runtime.rs=: the inherited =Preparation= capability creates a
+  buffer-local =Runtime=. Ordinary modes keep their existing pure document
+  projection. Providers return prepared data and diagnostics, with immutable
+  source snapshots; they have no App or Navigation access. Work captures its
+  generation before scheduling. Generic polling rejects old generations rather
+  than stamping late output as current. Wake and deadline signals make update
+  delivery independent of keyboard input.
+
+  =document::Prepared= carries immutable document data and the runtime into
+  =DocumentInterpretation=. =SourceInterpretation= owns its runtime directly.
+  Attached windows and geometry rebuilds reuse that owner; independent buffers
+  can share document facts while initializing their own provider from the exact
+  host snapshot. Inert navigation placeholders do not create providers.
+  Parking the last active attachment suspends work; a surviving attached window
+  keeps the interpretation active. Reactivation retains feature state while
+  rejecting results scheduled before suspension.
+  This mode =Runtime= owns feature state. The buffer registry's =RuntimeId=
+  separately identifies an interpretation for lease admission and replacement;
+  replacing a physical view does not itself create new feature state.
+
 - =buffer::LineLinks= supplies the first link on the displayed line at point,
   with an empty default for buffers without that capability. =core/org-enter=
   selects that link through =run_org_enter=; =activate_document_link= in

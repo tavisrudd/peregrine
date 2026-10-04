@@ -2,6 +2,7 @@
 use super::*;
 
 pub(in crate::tui) struct DocumentInterpretation {
+    pub(in crate::tui) runtime: crate::mode::runtime::Runtime,
     pub(in crate::tui) document: OutlineDocument,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode, which prepared `source`.

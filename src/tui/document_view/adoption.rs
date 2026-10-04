@@ -10,6 +10,7 @@ impl App {
         next.window_id = self.window_id;
         // The stage shares the loaded resource and its original modification time.
         next.buffer.marks = self.buffer.marks.clone();
+        next.buffer.runtime = self.buffer.runtime.clone();
         next.link_landing = self.link_landing;
         next.link_flash = self.link_flash.clone();
         // A picker opened while the buffer was still loading keeps its

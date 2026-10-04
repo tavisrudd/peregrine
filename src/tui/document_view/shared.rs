@@ -85,7 +85,13 @@ impl App {
             || self.buffer.document.clone(),
             |range| self.buffer.document.section(range.clone()),
         );
-        let mut view = Self::from_document(&document, &self.buffer.path, width, height);
+        let mut view = Self::from_document_with_runtime(
+            &document,
+            &self.buffer.path,
+            width,
+            height,
+            self.buffer.runtime.clone(),
+        );
         if let Some(range) = range {
             view.source_byte_base = range.start;
             view.source_line_base = self.buffer.document[..range.start]

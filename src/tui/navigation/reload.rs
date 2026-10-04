@@ -1,7 +1,7 @@
 //! Explicit disk refresh through the existing pending-visit transaction.
 use super::super::buffer_store::RuntimeId;
 use super::*;
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 pub(in crate::tui) struct ReloadGuard {
     runtime: RuntimeId,
@@ -9,6 +9,7 @@ pub(in crate::tui) struct ReloadGuard {
     mode: &'static MajorMode,
     state: WindowReloadState,
     peers: Vec<CapturedWindow>,
+    update: Option<crate::mode::runtime::Update>,
 }
 
 pub(in crate::tui) struct Reloaded {
@@ -23,8 +24,8 @@ pub(super) struct PreparedWindow {
 }
 #[derive(Clone)]
 enum WindowReloadState {
-    Document(super::super::document_view::reload::State),
-    Source(super::super::source_view::reload::State),
+    Document(Box<super::super::document_view::reload::State>),
+    Source(Box<super::super::source_view::reload::State>),
 }
 #[derive(Clone)]
 struct CapturedWindow {
@@ -247,11 +248,46 @@ fn read_resource(
 }
 
 impl Navigation {
+    pub(super) fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
+        self.source_view
+            .as_ref()
+            .map_or_else(|| &self.app.buffer.runtime, |view| &view.buffer.runtime)
+    }
+    pub(in crate::tui) fn mode_update_due(&self) -> Option<Instant> {
+        let displayed = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)?;
+        if self.selected_id != Some(displayed.buffer) || !self.store.is_active(displayed) {
+            return None;
+        }
+        self.mode_runtime().due()
+    }
+    pub(in crate::tui) fn poll_mode_update(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        let update = self.mode_runtime().poll()?;
+        self.prepare_replacement(width, height, Some(update))
+    }
     pub(in crate::tui) fn reload(&mut self, width: usize, height: usize) -> Option<Visit> {
+        self.prepare_replacement(width, height, None)
+    }
+    fn prepare_replacement(
+        &mut self,
+        width: usize,
+        height: usize,
+        update: Option<crate::mode::runtime::Update>,
+    ) -> Option<Visit> {
         let runtime = self.displayed_identity.as_ref()?.runtime()?;
         let resource = self.resource_snapshot()?.0;
-        let path = resource.backing_path.clone()?;
-        if resource.revision.is_some() || self.major_mode().is_special() {
+        let path = if update.is_some() {
+            self.current_path.clone()
+        } else {
+            resource.backing_path.clone()?
+        };
+        if update.is_none() && (resource.revision.is_some() || self.major_mode().is_special()) {
             return None;
         }
         let mode = self.major_mode();
@@ -272,15 +308,15 @@ impl Navigation {
                 }
                 let (width, height) = window.fitted();
                 let state = match &mut window.view {
-                    Buffer::Document(document) => WindowReloadState::Document(
+                    Buffer::Document(document) => WindowReloadState::Document(Box::new(
                         super::super::document_view::reload::State::capture(
                             &mut document.app,
                             document.partial_zoom,
                         ),
-                    ),
-                    Buffer::Source(view) => WindowReloadState::Source(
+                    )),
+                    Buffer::Source(view) => WindowReloadState::Source(Box::new(
                         super::super::source_view::reload::State::capture(view),
-                    ),
+                    )),
                 };
                 Some(CapturedWindow {
                     reference: *reference,
@@ -298,16 +334,18 @@ impl Navigation {
             mode,
             state: document_state.as_ref().map_or_else(
                 || {
-                    WindowReloadState::Source(
+                    WindowReloadState::Source(Box::new(
                         source_state.as_ref().expect("source reload state").clone(),
-                    )
+                    ))
                 },
-                |state| WindowReloadState::Document(state.clone()),
+                |state| WindowReloadState::Document(Box::new(state.clone())),
             ),
             peers: peers.clone(),
+            update: update.clone(),
         };
         let key = self.key();
-        let job = WorkerJob::spawn("Reload file", move |permit| {
+        let mode_runtime = self.mode_runtime().clone();
+        let job = WorkerJob::spawn("Replace buffer content", move |permit| {
             permit.check()?;
             let link = FileLink {
                 path,
@@ -315,12 +353,37 @@ impl Navigation {
                 line: None,
                 search: None,
             };
-            let resource = read_resource(&link.path, permit)?;
+            let resource = if let Some(update) = &update {
+                update
+                    .content
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .resource
+                    .clone()
+            } else {
+                read_resource(&link.path, permit)?
+            };
             let primary = if mode.document().is_some() {
-                let contents = OutlineDocument::from_resource(mode, resource, &link.path)
-                    .map_err(|error| error.to_string())?;
+                let contents = if let Some(update) = &update {
+                    update.prepare(mode, &link.path, permit)?
+                } else {
+                    OutlineDocument::from_runtime(
+                        mode,
+                        resource,
+                        &link.path,
+                        mode_runtime.clone(),
+                        crate::document::Escapes::Dropped,
+                    )
+                    .map_err(|error| error.to_string())?
+                };
                 permit.check()?;
-                let mut app = App::from_document(&contents, &link.path, width, height);
+                let mut app = App::from_document_with_runtime(
+                    &contents,
+                    &link.path,
+                    width,
+                    height,
+                    mode_runtime.clone(),
+                );
                 document_state
                     .expect("document state")
                     .restore(&mut app, permit)?;
@@ -331,9 +394,28 @@ impl Navigation {
                     duplicate: None,
                 }))
             } else {
-                let mut view =
-                    SourceView::from_resource(&link, mode, width, height, None, resource)
-                        .map_err(|error| error.to_string())?;
+                if let Some(update) = &update {
+                    let content = update.content.as_ref().map_err(Clone::clone)?;
+                    if content.projection.text
+                        != content.resource.text().map_err(|error| error.to_string())?
+                    {
+                        return Err("Literal mode update changed its source projection".into());
+                    }
+                    if let Some(origins) = &content.projection.origins {
+                        origins.validate(&content.projection.text)?;
+                    }
+                }
+                if update.is_none() {
+                    mode_runtime.prepare_literal(&resource, crate::document::Escapes::Dropped)?;
+                }
+                let mut view = SourceView::from_prepared_resource(
+                    &link,
+                    mode,
+                    (width, height),
+                    resource,
+                    mode_runtime.clone(),
+                )
+                .map_err(|error| error.to_string())?;
                 source_state
                     .expect("source state")
                     .restore(&mut view, permit)?;
@@ -354,11 +436,7 @@ impl Navigation {
         }))
     }
 
-    pub(in crate::tui) fn finish_reload(
-        &mut self,
-        guard: Box<ReloadGuard>,
-        opened: Opened,
-    ) -> bool {
+    pub(in crate::tui) fn finish_reload(&mut self, guard: ReloadGuard, opened: Opened) -> bool {
         let matches = self
             .displayed_identity
             .as_ref()
@@ -371,7 +449,12 @@ impl Navigation {
                 .store
                 .resource_data(guard.runtime.buffer)
                 .is_some_and(|resource| Arc::ptr_eq(&resource, &guard.resource));
-        if !matches {
+        if !matches
+            || guard
+                .update
+                .as_ref()
+                .is_some_and(|update| !update.applicable(self.mode_runtime()))
+        {
             return false;
         }
         let primary_current = match (&guard.state, self.source_view.as_mut()) {
@@ -416,10 +499,21 @@ impl Navigation {
         let next = self.mode_provider(next);
         let key = self.key();
         let old = self.take_reload_windows(&peers);
-        drop(self.take_shown());
+        drop(self.take_shown_with_runtime(true));
         self.show(key, next);
         self.install_reload_windows(old, peers);
-        self.echo("File reloaded".to_owned());
+        self.echo(guard.update.as_ref().map_or_else(
+            || "File reloaded".to_owned(),
+            |update| {
+                update
+                    .content
+                    .as_ref()
+                    .ok()
+                    .and_then(|content| content.diagnostics.first())
+                    .cloned()
+                    .unwrap_or_else(|| "Buffer updated".to_owned())
+            },
+        ));
         true
     }
 
@@ -440,6 +534,7 @@ impl Navigation {
 mod tests {
     use super::*;
     use crate::tui::outline_tree::TreeEntries;
+    use std::time::Duration;
     struct File {
         root: PathBuf,
         path: PathBuf,
@@ -462,7 +557,7 @@ mod tests {
             };
             let (document, _) = load_document_goal(&link, None).unwrap();
             Navigation::new(
-                App::from_document(&document, &self.path, 100, 30),
+                App::from_prepared(&document, &self.path, 100, 30),
                 None,
                 false,
                 self.path.clone(),
@@ -485,7 +580,7 @@ mod tests {
     }
     fn finish(nav: &mut Navigation, pending: PendingVisit) -> bool {
         let opened = result(&pending).unwrap();
-        nav.finish_reload(pending.reload.unwrap(), opened)
+        nav.finish_reload(*pending.reload.unwrap(), opened)
     }
 
     #[test]
@@ -514,7 +609,7 @@ mod tests {
         nav.attach_window(late, 60, 14).unwrap();
         let replaced = nav.attached_windows[&old].attachment.incarnation();
         assert_ne!(captured, replaced);
-        assert!(!nav.finish_reload(reload.reload.unwrap(), prepared));
+        assert!(!nav.finish_reload(*reload.reload.unwrap(), prepared));
         for (reference, size) in [(old, (40, 10)), (late, (60, 14))] {
             let peer = nav.attached_window_mut(reference).unwrap();
             let Buffer::Document(doc) = &peer.view else {
@@ -615,7 +710,7 @@ mod tests {
                 _ => unreachable!(),
             }
             let after = doc.app.current_mark();
-            assert!(!nav.finish_reload(reload.reload.unwrap(), prepared));
+            assert!(!nav.finish_reload(*reload.reload.unwrap(), prepared));
             assert!(Arc::ptr_eq(
                 &resource,
                 &nav.store.resource_data(nav.selected_id.unwrap()).unwrap()
@@ -674,7 +769,7 @@ mod tests {
         let resized = crate::tui::async_open::prepare_resized_reload(*prepared, 54, 20)
             .wait_result()
             .unwrap();
-        assert!(nav.finish_reload(reload.reload.unwrap(), resized));
+        assert!(nav.finish_reload(*reload.reload.unwrap(), resized));
         assert_eq!(nav.source_view.as_ref().unwrap().panel_geometry().0, 54);
         assert!(nav
             .source_view
@@ -854,7 +949,7 @@ mod tests {
         fs::write(&file.path, "* Second\nsecond body\n").unwrap();
         let second = pending(&mut nav);
         assert!(finish(&mut nav, second));
-        assert!(!nav.finish_reload(first.reload.unwrap(), first_result));
+        assert!(!nav.finish_reload(*first.reload.unwrap(), first_result));
         assert!(nav.app.source.contains("second body"));
         let resource = nav.store.resource_data(id).unwrap();
         fs::remove_file(&file.path).unwrap();
@@ -889,7 +984,7 @@ mod tests {
             })),
             Leave::STEP,
         );
-        assert!(!nav.finish_reload(reload.reload.unwrap(), opened));
+        assert!(!nav.finish_reload(*reload.reload.unwrap(), opened));
         assert!(Arc::ptr_eq(
             &old_resource,
             &nav.store.resource_data(old_id).unwrap()
@@ -1045,7 +1140,7 @@ mod tests {
         let next = nav.mode_provider(Buffer::Source(Box::new(view)).into_owned(&nav.key()));
         drop(nav.take_shown());
         nav.show(nav.key(), next);
-        assert!(!nav.finish_reload(reload.reload.unwrap(), opened));
+        assert!(!nav.finish_reload(*reload.reload.unwrap(), opened));
         assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
         assert!(Arc::ptr_eq(
             &resource,
@@ -1063,5 +1158,324 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, file.path.clone());
         assert!(nav.reload(100, 30).is_none());
         assert!(nav.app.source.contains("Generated text"));
+    }
+    fn provider_nav(
+        file: &File,
+    ) -> (
+        Navigation,
+        Arc<crate::mode::runtime::test_provider::Fixture>,
+    ) {
+        let resource = crate::resource::ResourceData::from_file(
+            fs::read(&file.path).unwrap(),
+            None,
+            &file.path,
+        );
+        let prepared = OutlineDocument::prepare_resource(
+            &crate::mode::runtime::test_provider::DERIVED,
+            resource,
+            &file.path,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let fixture = crate::mode::runtime::test_provider::fixture(&file.path);
+        let nav = Navigation::new(
+            App::from_prepared(&prepared, &file.path, 100, 30),
+            None,
+            false,
+            file.path.clone(),
+        );
+        (nav, fixture)
+    }
+    fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
+        crate::mode::runtime::Content {
+            resource: nav.app.buffer.resource.clone(),
+            projection: crate::document::Projection {
+                text: Cow::Owned(text.to_owned()),
+                literals: crate::document::Literals::default(),
+                origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
+            },
+            diagnostics: Vec::new(),
+        }
+    }
+    fn provider_pending(nav: &mut Navigation) -> PendingVisit {
+        let Some(Visit::Pending(pending)) = nav.poll_mode_update(100, 30) else {
+            panic!("provider update must use shared publication");
+        };
+        pending
+    }
+    #[test]
+    fn mode_provider_updates_shared_host_and_managed_peers_without_feature_fields() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new(
+            "provider-peers.org",
+            "* Alpha\nalpha body\n* Beta\nbeta body\n",
+        );
+        let (mut nav, fixture) = provider_nav(&file);
+        let resource = nav.app.buffer.resource.clone();
+        let runtime = nav.app.buffer.runtime.clone();
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        nav.app.select_line_for_stage(4);
+        let ticket = fixture.generation();
+        fixture.send(
+            ticket,
+            Ok(effect(
+                &nav,
+                "preamble\n* Alpha\nalpha body\n* Beta\nbeta body\n",
+            )),
+        );
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        assert!(Arc::ptr_eq(&resource, &nav.app.buffer.resource));
+        assert!(runtime.same(&nav.app.buffer.runtime));
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
+        let Buffer::Document(peer) = &nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer");
+        };
+        assert!(runtime.same(&peer.app.buffer.runtime));
+        assert!(peer.app.source.starts_with("preamble"));
+        assert_eq!(
+            fixture.suspended.load(std::sync::atomic::Ordering::Relaxed),
+            0
+        );
+    }
+    #[test]
+    fn provider_late_effects_and_changed_peer_state_cannot_replace_current_content() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new(
+            "provider-stale.org",
+            "* Alpha\nalpha body\n* Beta\nbeta body\n",
+        );
+        let (mut nav, fixture) = provider_nav(&file);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(3),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let older = fixture.generation();
+        let newer = fixture.generation();
+        fixture.send(newer, Ok(effect(&nav, "* Latest\nnew body\n")));
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        fixture.send(older, Ok(effect(&nav, "* Obsolete\nold body\n")));
+        assert!(nav.poll_mode_update(100, 30).is_none());
+        assert!(nav.app.source.starts_with("* Latest"));
+        let ticket = fixture.generation();
+        fixture.send(ticket, Ok(effect(&nav, "* Next\nnext body\n")));
+        let pending = provider_pending(&mut nav);
+        nav.attached_windows.remove(&reference);
+        assert!(!finish(&mut nav, pending));
+        assert!(nav.app.source.starts_with("* Latest"));
+        nav.attach_window(reference, 54, 12).unwrap();
+        let old_activation = fixture.generation();
+        let source = OutlineDocument::from_resource(
+            &crate::mode::FUNDAMENTAL_MODE,
+            nav.app.buffer.resource.clone(),
+            &file.path,
+        )
+        .unwrap();
+        let fundamental = App::from_document(&source, &file.path, 100, 30);
+        nav.exchange_mode(Buffer::Document(Box::new(DocumentBuffer::new(
+            fundamental,
+            source,
+        ))));
+        fixture.send(old_activation, Ok(effect(&nav, "* Old activation\n")));
+        let next = nav.mode_views.take(&nav.key()).unwrap();
+        nav.exchange_mode(next);
+        assert!(nav.poll_mode_update(100, 30).is_none());
+        assert_eq!(
+            fixture.suspended.load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
+        assert_eq!(
+            fixture.resumed.load(std::sync::atomic::Ordering::Relaxed),
+            1
+        );
+    }
+    #[test]
+    fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() {
+        use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+        let file = File::new("provider-includes.org", "* Host\n");
+        let (mut nav, _) = provider_nav(&file);
+        let first = Arc::new(Snapshot {
+            path: file.path.parent().unwrap().join("first/member.org"),
+            resource: crate::resource::ResourceData::new(b"* First\nfirst body\n".to_vec(), None),
+        });
+        let second = Arc::new(Snapshot {
+            path: file.path.parent().unwrap().join("second/member.org"),
+            resource: crate::resource::ResourceData::new(
+                "* Second\n:PROPERTIES:\n:ID: member-target\n:END:\nαβ body\n"
+                    .as_bytes()
+                    .to_vec(),
+                None,
+            ),
+        });
+        let first_text = first.resource.text().unwrap();
+        let second_text = second.resource.text().unwrap();
+        let text = format!("{first_text}{second_text}");
+        let origins = Origins::new(
+            &text,
+            vec![
+                Run {
+                    prepared: 0..first_text.len(),
+                    source: first.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+                Run {
+                    prepared: first_text.len()..text.len(),
+                    source: second.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+            ],
+        )
+        .unwrap();
+        let content = crate::mode::runtime::Content {
+            resource: nav.app.buffer.resource.clone(),
+            projection: crate::document::Projection {
+                text: Cow::Owned(text),
+                literals: crate::document::Literals::default(),
+                origins: Some(origins),
+            },
+            diagnostics: Vec::new(),
+        };
+        let document =
+            OutlineDocument::from_content(nav.app.major_mode, &content, &file.path).unwrap();
+        nav.app = App::from_document_with_runtime(
+            &document,
+            &file.path,
+            100,
+            30,
+            nav.app.buffer.runtime.clone(),
+        );
+        nav.app.select_line_for_stage(7);
+        let location = super::super::super::file_location(&nav.app, None, &file.path, None);
+        assert_eq!(location.path, second.path);
+        assert_eq!(location.mark.source_line, 5);
+        assert_eq!(location.mark.heading_offset, None);
+        nav.app.point_column = Some((7, 7, 3));
+        let clicked = nav.app.editor_origin().unwrap();
+        assert_eq!(clicked.source.path, second.path);
+        assert_eq!(clicked.line_column(), (5, 3));
+        fs::create_dir_all(first.path.parent().unwrap()).unwrap();
+        fs::create_dir_all(second.path.parent().unwrap()).unwrap();
+        assert_eq!(
+            super::super::super::link_directory(&first.path).unwrap(),
+            first.path.parent().unwrap()
+        );
+        assert_eq!(
+            super::super::super::link_directory(&second.path).unwrap(),
+            second.path.parent().unwrap()
+        );
+        // Neither member exists on disk. The named target must be resolved and
+        // rendered from the immutable member snapshot, not from a fresh read.
+        let target = InitialTarget::Jump(JumpTarget::Id("member-target".to_owned()));
+        let job = nav.follow_snapshot_link(
+            second.clone(),
+            target,
+            "id:member-target".to_owned(),
+            100,
+            30,
+        );
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let opened = loop {
+            if let Some(result) = job.poll() {
+                break result.unwrap();
+            }
+            assert!(Instant::now() < deadline, "snapshot open did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let Opened::Document(opened) = opened else {
+            panic!("member document expected");
+        };
+        assert!(Arc::ptr_eq(
+            &opened.buffer.app.buffer.resource,
+            &second.resource
+        ));
+        assert_eq!(opened.buffer.app.current_mark().unwrap().source_line, 1);
+        assert_eq!(opened.key.0, second.path);
+    }
+
+    #[test]
+    fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authorities() {
+        let file = File::new("provider-independent.org", "* Alpha\nbody\n");
+        let resource = crate::resource::ResourceData::from_file(
+            fs::read(&file.path).unwrap(),
+            None,
+            &file.path,
+        );
+        let prepared = OutlineDocument::prepare_resource(
+            &crate::mode::runtime::test_provider::MODE,
+            resource,
+            &file.path,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let first = App::from_prepared(&prepared, &file.path, 100, 30);
+        let first_provider = crate::mode::runtime::test_provider::fixture(&file.path);
+        let second = App::from_document(&prepared.document, &file.path, 54, 12);
+        let second_provider = crate::mode::runtime::test_provider::fixture(&file.path);
+        assert!(Arc::ptr_eq(
+            first_provider.input.get().unwrap(),
+            prepared.document.resource()
+        ));
+        assert!(Arc::ptr_eq(
+            second_provider.input.get().unwrap(),
+            prepared.document.resource()
+        ));
+        assert!(first
+            .buffer
+            .document
+            .shares_prepared(&second.buffer.document));
+        assert!(!first.buffer.runtime.same(&second.buffer.runtime));
+        let created = crate::mode::runtime::test_provider::created(&file.path);
+        let attached = first.attached_view(54, 12, Some(0..first.source.len()));
+        let prepared = crate::tui::preparation::spawn_view_update(&attached)
+            .recv()
+            .unwrap();
+        assert_eq!(
+            crate::mode::runtime::test_provider::created(&file.path),
+            created
+        );
+        assert!(first.buffer.runtime.same(&prepared.buffer.runtime));
+        assert!(first.buffer.runtime.same(&attached.buffer.runtime));
+        assert!(first
+            .buffer
+            .document
+            .shares_prepared(&attached.buffer.document));
+        let key = ResourceKey(file.path.clone(), None);
+        let mut store = BufferStore::default();
+        let ordinary = store
+            .register(
+                Provisional {
+                    key: key.clone(),
+                    payload: first,
+                },
+                &crate::mode::runtime::test_provider::MODE,
+            )
+            .unwrap();
+        store
+            .set_canonical(ordinary.lease.runtime().buffer)
+            .unwrap();
+        let indirect = store
+            .register(
+                Provisional {
+                    key,
+                    payload: second,
+                },
+                &crate::mode::runtime::test_provider::MODE,
+            )
+            .unwrap();
+        assert_ne!(
+            ordinary.lease.runtime().buffer,
+            indirect.lease.runtime().buffer
+        );
+        assert!(!ordinary
+            .payload
+            .buffer
+            .runtime
+            .same(&indirect.payload.buffer.runtime));
     }
 }

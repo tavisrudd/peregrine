@@ -551,10 +551,19 @@ pub(crate) fn run() {
             }
             return;
         }
-        let mut bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
+        let bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
+        let resource = crate::resource::ResourceData::from_file(bytes, None, &file);
+        let runtime = mode.create_runtime(&file);
+        runtime
+            .prepare_literal(&resource, document::Escapes::Dropped)
+            .unwrap_or_else(|error| {
+                eprintln!("{}: {error}", display_home_path(&file));
+                process::exit(1)
+            });
+        let mut bytes = resource.bytes.to_vec();
         input_safety::sanitize_bytes(&mut bytes);
         if args.tree {
             let symbols = source_outline::parse(mode, &bytes);
@@ -643,7 +652,7 @@ pub(crate) fn run() {
     } else {
         document::Escapes::Dropped
     };
-    let source = document::OutlineDocument::from_resource_with(mode, raw_source, &file, escapes)
+    let source = document::OutlineDocument::prepare_resource(mode, raw_source, &file, escapes)
         .unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);

@@ -24,7 +24,7 @@ use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
     display_home_path, file_link_bytes, file_location,
-    mark_picker::{file_mark_source, preview_mark, spawn_full_mark_view},
+    mark_picker::{file_mark_source, spawn_full_mark_view_with_runtime},
     motion::PointMotion,
     org_file_search_target,
     preview::{Landing, Request},
@@ -113,7 +113,13 @@ impl DocumentBuffer {
                 0
             };
             app.loading = Some((loaded, source.len()));
-            spawn_full_mark_view(source.clone(), path.to_owned(), width, height)
+            spawn_full_mark_view_with_runtime(
+                source.clone(),
+                path.to_owned(),
+                width,
+                height,
+                app.buffer.runtime.clone(),
+            )
         });
         Self {
             app,
@@ -491,6 +497,7 @@ struct IdGoal {
 
 /// Where a followed document link finds its buffer.
 enum DocumentFrom {
+    Snapshot(std::sync::Arc<crate::resource::ResourceData>, InitialTarget),
     /// The file on screen: only its text is read.
     Shown(super::buffer_store::IdentityWitness),
     /// A buffer of the file left earlier, taken from the buried list.
@@ -748,7 +755,13 @@ pub(super) fn refresh_generated_view(
     if !matches!(app.mode, ViewMode::Contents) || app.narrowed_to.is_some() {
         return false;
     }
-    let source = OutlineDocument::from_projection(app.major_mode, generate());
+    let source = match OutlineDocument::from_projection(app.major_mode, generate()) {
+        Ok(source) => source,
+        Err(error) => {
+            app.echo_message = Some(error.into());
+            return false;
+        }
+    };
     let folded = if source.starts_with(&*app.source) {
         std::mem::take(&mut app.folded)
     } else {
@@ -762,6 +775,7 @@ pub(super) fn refresh_generated_view(
         source.facts(),
         source.literals().clone(),
         app.major_mode,
+        app.buffer.runtime.clone(),
         &app.path,
         app.width,
         app.height,
@@ -1156,9 +1170,26 @@ impl Navigation {
     /// window's history of the buffers it showed (see the migration
     /// sequence in the window and position plan).
     fn take_shown(&mut self) -> Option<(BufferKey, OwnedBuffer)> {
+        self.take_shown_with_runtime(false)
+    }
+    fn take_shown_with_runtime(
+        &mut self,
+        preserve_runtime: bool,
+    ) -> Option<(BufferKey, OwnedBuffer)> {
         let key = self.key();
+        let has_peers = self
+            .attached_windows
+            .values()
+            .any(|window| window.state.selected_id == self.selected_id);
+        if !preserve_runtime && !has_peers {
+            if let Some(view) = &self.source_view {
+                view.buffer.runtime.suspend();
+            } else {
+                self.app.buffer.runtime.suspend();
+            }
+        }
         let transient = self.shows_transient();
-        let placeholder = App::new("", &self.current_path, self.app.width, self.app.height);
+        let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
         let mut app = std::mem::replace(&mut self.app, placeholder);
         let source = self.switched_source.take();
         let stage_rx = self.stage_rx.take();
@@ -1242,7 +1273,7 @@ impl Navigation {
             );
         }
         let placeholder = matches!(payload, Buffer::Source(_))
-            .then(|| App::new("", &key.0, self.app.width, self.app.height));
+            .then(|| App::placeholder(&key.0, self.app.width, self.app.height));
         match payload {
             Buffer::Document(document) => {
                 self.app = document.app;
@@ -1262,6 +1293,7 @@ impl Navigation {
             }
         }
         (self.current_path, self.current_revision) = key;
+        self.mode_runtime().activate();
         self.displayed_identity = Some(identity);
         if let Some(ProviderIdentity::Returned(_)) = &self.displayed_identity {
             let ProviderIdentity::Returned(lease) = self.displayed_identity.take().unwrap() else {
@@ -1315,11 +1347,12 @@ impl Navigation {
                     0
                 };
                 self.app.loading = Some((loaded, source.len()));
-                self.stage_rx = Some(spawn_full_mark_view(
+                self.stage_rx = Some(spawn_full_mark_view_with_runtime(
                     source.clone(),
                     self.current_path.clone(),
                     self.app.width,
                     self.app.height,
+                    self.app.buffer.runtime.clone(),
                 ));
                 self.fold_return = None;
             }
@@ -1392,6 +1425,7 @@ impl Navigation {
     }
 
     fn exchange_mode(&mut self, next: impl IntoOwnedBuffer) {
+        self.mode_runtime().suspend();
         let key = self.key();
         let next = self.mode_provider(next.into_owned(&key));
         if let Some((old_key, previous)) = self.take_shown() {
@@ -1460,12 +1494,15 @@ impl Navigation {
         Some((resource, modified))
     }
 
-    /// Document mode preparation already runs synchronously at this existing boundary.
-    fn resource_for_mode(
-        &self,
+    /// Resource validation happens on the mode preparation worker.
+    fn resource_for_mode_worker(
         link: &FileLink,
-    ) -> io::Result<std::sync::Arc<crate::resource::ResourceData>> {
-        if let Some((resource, modified)) = self.resource_snapshot() {
+        captured: Option<(
+            Arc<crate::resource::ResourceData>,
+            Option<std::time::SystemTime>,
+        )>,
+    ) -> Result<Arc<crate::resource::ResourceData>, String> {
+        if let Some((resource, modified)) = captured {
             let unchanged = link.revision.is_some()
                 || modified.is_some()
                     && fs::metadata(&link.path)
@@ -1476,9 +1513,11 @@ impl Navigation {
                 return Ok(resource);
             }
         }
-        super::file_link_bytes(link).map(|bytes| {
-            crate::resource::ResourceData::from_file(bytes, link.revision.clone(), &link.path)
-        })
+        super::file_link_bytes(link)
+            .map(|bytes| {
+                crate::resource::ResourceData::from_file(bytes, link.revision.clone(), &link.path)
+            })
+            .map_err(|error| error.to_string())
     }
 
     fn prepare_major_mode(
@@ -1488,7 +1527,27 @@ impl Navigation {
         height: usize,
         route: Return,
     ) -> Visit {
-        let saved = self.location();
+        let mut saved = self.location();
+        // A mode replacement interprets the host resource, not an included
+        // member or an unmapped generated row. Preserve only a physical host
+        // anchor; otherwise start conservatively at the beginning of the host.
+        if self.source_view.is_none()
+            && self
+                .app
+                .source_origin(self.app.cursor)
+                .is_none_or(|origin| origin.source.path != self.current_path)
+        {
+            saved.path = self.current_path.clone();
+            saved.revision = self.current_revision.clone();
+            saved.mark = Mark {
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: 1,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            };
+        }
         if self.major_mode().is_special() {
             let name = self.major_mode().name.render(NameDisplay::Qualified);
             return Visit::Failed(saved, format!("A {name} buffer keeps its mode"));
@@ -1517,33 +1576,45 @@ impl Navigation {
                 reload: None,
             });
         }
-        let resource = match self.resource_for_mode(&link) {
-            Ok(resource) => resource,
-            Err(error) => return Visit::Failed(saved, format!("Could not read file: {error}")),
-        };
-        let contents = match OutlineDocument::from_resource(mode, resource, &saved.path) {
-            Ok(contents) => contents,
-            Err(error) => return Visit::Failed(saved, format!("Could not read file: {error}")),
-        };
-        let mut app = App::from_document(&contents, &saved.path, width, height);
-        if route == Return::ModeToggle {
-            super::buffer::LandOnMark::restore_on_mark(&mut app, &saved);
-        } else {
-            super::buffer::LandOnMark::land_on_mark(&mut app, &saved);
-        }
-        let next = Buffer::Document(Box::new(DocumentBuffer::new(app, contents)));
-        if route == Return::ModeToggle {
-            self.exchange_mode(next);
-        } else {
-            self.replace_shown(next);
-        }
-        Visit::Shown
+        let captured = self.resource_snapshot();
+        let key = self.key();
+        let landing = saved.clone();
+        let job = WorkerJob::spawn("Prepare major mode", move |permit| {
+            permit.check()?;
+            let resource = Self::resource_for_mode_worker(&link, captured)?;
+            let prepared = OutlineDocument::prepare_resource(
+                mode,
+                resource,
+                &link.path,
+                crate::document::Escapes::Dropped,
+            )?;
+            permit.check()?;
+            let mut app = App::from_prepared(&prepared, &link.path, width, height);
+            let contents = prepared.document;
+            if route == Return::ModeToggle {
+                super::buffer::LandOnMark::restore_on_mark(&mut app, &landing);
+            } else {
+                super::buffer::LandOnMark::land_on_mark(&mut app, &landing);
+            }
+            Ok(Opened::Document(Box::new(OpenedDocument {
+                key: key.clone(),
+                buffer: Provider::provisional(key.into(), DocumentBuffer::new(app, contents)),
+                duplicate: None,
+            })))
+        });
+        Visit::Pending(PendingVisit {
+            saved,
+            route,
+            job,
+            reload: None,
+        })
     }
 
     /// Put `next` on screen in place of the buffer shown, as the same file:
     /// the buffer shown is dropped, not buried, and the history and buffer
     /// order stay as they are. Its marks move to the global ring.
     fn replace_shown(&mut self, next: impl IntoOwnedBuffer) {
+        self.mode_runtime().suspend();
         let key = self.key();
         let next = self.mode_provider(next.into_owned(&key));
         self.leave_marks(false);
@@ -1765,7 +1836,13 @@ impl Navigation {
             return;
         };
         let version = generator.version(session);
-        let contents = OutlineDocument::from_projection(mode, generator.generate(session));
+        let contents = match OutlineDocument::from_projection(mode, generator.generate(session)) {
+            Ok(contents) => contents,
+            Err(error) => {
+                self.echo(error);
+                return;
+            }
+        };
         self.generated_at.insert(path.to_owned(), version);
         let mut app = App::from_document(&contents, path, width, height);
         if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
@@ -1939,7 +2016,8 @@ impl Navigation {
         let job = WorkerJob::spawn("Document open", move |permit| {
             let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
             permit.check()?;
-            let mut app = App::from_document(&contents, &mark.path, width, height);
+            let mut app = App::from_prepared(&contents, &mark.path, width, height);
+            let contents = contents.document;
             permit.check()?;
             if !land_on_mark(&mut app, mark.mark) && to_mark {
                 return Err(MARK_LOST.to_owned());
@@ -1985,6 +2063,16 @@ impl Navigation {
 
     fn forget_killed_buffer(&mut self, key: &BufferKey) {
         if let Some(id) = self.store.canonical(&key.clone().into()) {
+            for window in self
+                .attached_windows
+                .values()
+                .filter(|window| window.state.selected_id == Some(id))
+            {
+                match &window.view {
+                    Buffer::Document(document) => document.app.buffer.runtime.suspend(),
+                    Buffer::Source(source) => source.buffer.runtime.suspend(),
+                }
+            }
             let _ = self.store.kill(id);
             self.attached_windows
                 .retain(|_, window| window.state.selected_id != Some(id));
@@ -2023,11 +2111,16 @@ impl Navigation {
     /// Show the document a pending visit prepared.
     pub(super) fn finish_visit_document(&mut self, route: Return, opened: OpenedDocument) {
         let OpenedDocument { key, buffer, .. } = opened;
-        self.switch_buffer(
-            key,
-            buffer.map(|doc| Buffer::Document(Box::new(doc))),
-            route.leave(),
-        );
+        let provider = buffer.map(|doc| Buffer::Document(Box::new(doc)));
+        if route == Return::ModeToggle {
+            self.exchange_mode(provider);
+            return;
+        }
+        if route == Return::ModeSwitch {
+            self.replace_shown(provider);
+            return;
+        }
+        self.switch_buffer(key, provider, route.leave());
     }
 
     /// Show the source view a pending visit prepared.
@@ -2170,6 +2263,36 @@ impl Navigation {
 
     /// The job that prepares the buffer of a followed document link: from
     /// the buried buffer when there is one, else from the file.
+    pub(super) fn follow_snapshot_link(
+        &mut self,
+        snapshot: std::sync::Arc<crate::document::origins::Snapshot>,
+        target: InitialTarget,
+        pulse: String,
+        width: usize,
+        height: usize,
+    ) -> OpenJob {
+        let link = FileLink {
+            path: snapshot.path.clone(),
+            revision: snapshot.resource.revision.clone(),
+            line: None,
+            search: Some(pulse),
+        };
+        OpenJob::spawn(
+            display_home_path(&link.path),
+            "Document snapshot open",
+            move |permit| {
+                prepare_document(
+                    permit,
+                    link,
+                    None,
+                    DocumentFrom::Snapshot(snapshot.resource.clone(), target),
+                    width,
+                    height,
+                )
+            },
+        )
+    }
+
     fn document_job(
         &mut self,
         link: FileLink,
@@ -2294,7 +2417,13 @@ impl Navigation {
             self.app.record_link_jump(before);
             return Ok(());
         }
-        let mut next = App::from_document(&contents, &path, width, height);
+        let mut next = App::from_document_with_runtime(
+            &contents,
+            &path,
+            width,
+            height,
+            self.app.buffer.runtime.clone(),
+        );
         land_on_link(&mut next, target.as_ref().map(|t| (t, true)), &pulse)?;
         next.marks = std::mem::take(&mut self.app.marks);
         next.record_link_jump(before);
@@ -2464,7 +2593,7 @@ impl PreviewedBuffer {
                 }
             }
             Buffer::Source(view) => {
-                let app = App::new("", &rest.key.0, view.panel_geometry().0, view.height);
+                let app = App::placeholder(&rest.key.0, view.panel_geometry().0, view.height);
                 DisplayedParts {
                     identity,
                     app,
@@ -2581,19 +2710,23 @@ fn load_buffer(
     // A newer selection cancels this request; stop between stages.
     let contents = match &target.text {
         // A generated buffer's text is already its mode's projection.
-        Some(text) => OutlineDocument::from_projection(
-            mode_for(path),
-            Projection {
-                text: Cow::Owned(text.text.to_string()),
-                literals: text.literals.clone(),
-            },
-        ),
+        Some(text) => crate::document::Prepared {
+            runtime: mode_for(path).create_runtime(path),
+            document: OutlineDocument::from_projection(
+                mode_for(path),
+                Projection {
+                    origins: None,
+                    text: Cow::Owned(text.text.to_string()),
+                    literals: text.literals.clone(),
+                },
+            )?,
+        },
         None => {
             let read =
                 String::from_utf8(file_link_bytes(&link).map_err(|error| error.to_string())?)
                     .map_err(|error| error.to_string())?;
             permit.check()?;
-            OutlineDocument::from_resource(
+            OutlineDocument::prepare_resource(
                 mode_for(path),
                 crate::resource::ResourceData::from_file(
                     read.into_bytes(),
@@ -2601,25 +2734,33 @@ fn load_buffer(
                     path,
                 ),
                 path,
+                crate::document::Escapes::Dropped,
             )
             .map_err(|error| error.to_string())?
         }
     };
     permit.check()?;
     let mut app = match &target.landing {
-        Landing::Mark(mark) => preview_mark(
+        Landing::Mark(mark) => super::mark_picker::preview_mark_with_runtime(
             mark,
             &contents,
             width,
             height,
             picker.map_or(0, |picker| picker.rows),
+            contents.runtime.clone(),
         ),
         Landing::Start => {
             let end = preview_end(&contents);
-            App::from_document(&contents.section(0..end), path, width, height)
+            App::from_document_with_runtime(
+                &contents.section(0..end),
+                path,
+                width,
+                height,
+                contents.runtime.clone(),
+            )
         }
         Landing::End => {
-            let mut app = App::from_document(&contents, path, width, height);
+            let mut app = App::from_prepared(&contents, path, width, height);
             app.set_picker(picker);
             app.cursor = app.content_range().1.saturating_sub(1);
             app.top = app
@@ -2631,7 +2772,7 @@ fn load_buffer(
     app.set_picker(picker);
     Ok(Buffer::Document(Box::new(DocumentBuffer {
         app,
-        source: Some(contents),
+        source: Some(contents.document),
         stage_rx: None,
         partial_zoom: false,
         fold_return: None,
@@ -2701,7 +2842,12 @@ fn prepare_document(
     };
     let wanted = id.as_ref().map(|goal| goal.id.as_str());
     let duplicate = id.as_ref().and_then(|goal| goal.duplicate.clone());
+    let mut snapshot = None;
     let buried = match from {
+        DocumentFrom::Snapshot(resource, target) => {
+            snapshot = Some((resource, target));
+            None
+        }
         DocumentFrom::Shown(expected) => {
             let loaded = load_document_goal(&link, wanted);
             permit.check()?;
@@ -2709,7 +2855,7 @@ fn prepare_document(
                 Ok((contents, target)) => Opened::Text(Box::new(LinkText {
                     expected,
                     path: link.path,
-                    contents,
+                    contents: contents.document,
                     target,
                     pulse,
                 })),
@@ -2737,12 +2883,24 @@ fn prepare_document(
         permit.check()?;
         rebuild_identity = Some(document.split().0);
     }
-    let (contents, target) = match load_document_goal(&link, wanted) {
-        Ok(loaded) => loaded,
-        Err(error) => return Ok(failed(error, None)),
+    let (contents, target) = match snapshot {
+        Some((resource, target)) => (
+            OutlineDocument::prepare_resource(
+                mode_for(&link.path),
+                resource,
+                &link.path,
+                crate::document::Escapes::Dropped,
+            )?,
+            Some(target),
+        ),
+        None => match load_document_goal(&link, wanted) {
+            Ok(loaded) => loaded,
+            Err(error) => return Ok(failed(error, None)),
+        },
     };
     permit.check()?;
-    let mut app = App::from_document(&contents, &link.path, width, height);
+    let mut app = App::from_prepared(&contents, &link.path, width, height);
+    let contents = contents.document;
     permit.check()?;
     if let Err(error) = land_on_link(&mut app, target.as_ref().map(|t| (t, true)), &pulse) {
         return Ok(failed(error, None));
@@ -2799,15 +2957,20 @@ fn land_buried(
 pub(super) fn load_document_goal(
     link: &FileLink,
     id: Option<&str>,
-) -> io::Result<(OutlineDocument, Option<InitialTarget>)> {
+) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
     let raw = read_raw(link)?;
     let resource = crate::resource::ResourceData::from_file(
         raw.into_bytes(),
         link.revision.clone(),
         &link.path,
     );
-    let source = OutlineDocument::from_resource(mode_for(&link.path), resource.clone(), &link.path)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let source = OutlineDocument::prepare_resource(
+        mode_for(&link.path),
+        resource.clone(),
+        &link.path,
+        crate::document::Escapes::Dropped,
+    )
+    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
     let raw = resource
         .text()
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
@@ -2859,6 +3022,7 @@ pub(super) fn lookup_id(permit: &WorkerPermit, root: &Path, id: &str) -> Result<
 
 #[cfg(test)]
 mod tests {
+    use super::super::mark_picker::spawn_full_mark_view;
     fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::FrameLayout {
         use crate::tui::window::{CandidateCapacity, FrameLayout, PanelRequest, ResponsivePolicy};
 
@@ -3618,7 +3782,10 @@ mod tests {
             .register(
                 Provisional {
                     key: key.clone(),
-                    payload: Buffer::Document(Box::new(DocumentBuffer::new(second, document))),
+                    payload: Buffer::Document(Box::new(DocumentBuffer::new(
+                        second,
+                        document.document,
+                    ))),
                 },
                 &crate::mode::ORG_MODE,
             )
@@ -4120,7 +4287,8 @@ mod tests {
         assert!(!nav.buffers.contains(&(files.b.clone(), None)));
         // And back: org-mode shows the document again.
         let visit = nav.set_major_mode(&crate::mode::ORG_MODE, WIDTH, HEIGHT);
-        assert!(matches!(visit, Visit::Shown));
+        assert!(matches!(visit, Visit::Pending(_)));
+        finish_pending_visit(&mut nav, visit);
         assert!(nav.source_view.is_none());
         assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
         assert_eq!(nav.location().mark.source_line, line);
@@ -4594,7 +4762,8 @@ mod tests {
         let mut log = crate::tui::message_log::MessageLog::default();
         log.push_opened(&files.b);
         let log_path = PathBuf::from(message_log::LOG_PATH);
-        let document = OutlineDocument::from_projection(mode_for(&log_path), log.org_source());
+        let document =
+            OutlineDocument::from_projection(mode_for(&log_path), log.org_source()).unwrap();
         let app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
         let link = app.link_hits()[0].target.clone();
         assert!(link.starts_with("file:/"), "{link}");
@@ -6589,9 +6758,9 @@ mod tests {
         let job = nav.document_job(files.link(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
         let result = wait_for_opened(&job);
         assert!(matches!(result, Opened::Text(_)));
-        let Visit::Shown = nav.set_major_mode(&crate::mode::MARKDOWN_MODE, WIDTH, HEIGHT) else {
-            panic!("document mode switch is ready")
-        };
+        let visit = nav.set_major_mode(&crate::mode::MARKDOWN_MODE, WIDTH, HEIGHT);
+        assert!(matches!(visit, Visit::Pending(_)));
+        finish_pending_visit(&mut nav, visit);
         let current = shown_runtime(&nav);
         assert_eq!(current.buffer, original.buffer);
         assert_ne!(current, original);

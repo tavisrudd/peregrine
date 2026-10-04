@@ -10,6 +10,7 @@ pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
     let facts = Arc::clone(&app.facts);
     let literals = app.literals.clone();
     let major_mode = app.major_mode;
+    let runtime = app.buffer.runtime.clone();
     let path = app.path.clone();
     let width = app.width;
     let height = app.height;
@@ -31,6 +32,7 @@ pub(super) fn spawn_view_update(app: &App) -> mpsc::Receiver<App> {
             facts,
             literals,
             major_mode,
+            runtime,
             &path,
             render_width,
             height,

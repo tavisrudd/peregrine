@@ -39,7 +39,6 @@ C11 + C13 -> C49 later full review
 
 The remaining architectural routes are:
 
-- [[file:../C306/index.org][Buffer and window ownership]].
 - [[file:../C296/index.org][Mode runtime and generic publication]].
 - [[file:../C278/index.org][Query adaptation and integration]].
 - [[file:../C252/index.org][Frontend adaptation and integration]].
@@ -136,8 +135,11 @@ Preview controller, worker system or object-specific navigation is introduced.
 
 [[file:../C296/index.org][C296]] uses the new ownership and identity interfaces to instantiate per-buffer mode runtime,
 expose generic snapshots/origins/diagnostics/effects and unify preparation for
-load, print, preview and refresh. It consolidates content replacement and view
-state retention, while geometry validity remains tied to the window request.
+load, print, preview and refresh. Its preparation foundation places mutable
+runtime in the buffer interpretation and immutable origin maps in the document.
+Shared content and geometry state transfer, ready-result retention and exact
+link-target provenance remain open gates before query integration.
+Geometry validity remains tied to the window request.
 Retain the existing test-provider isolation gate and stale/disposal/state scenarios.
 Distinguish selected target from displayed follow-run preview; a ready superseded
 candidate may be shown temporarily but cannot satisfy pending acceptance. Preserve

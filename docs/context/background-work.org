@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -56,8 +56,20 @@ The last successfully rendered rows remain until another layout is prepared.
   WorkerJob cancellation, deadlines, channels and staged App publication remain
   unchanged. The identity owner is described in
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
-- =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
-  =run_command=, which runs a child process under a deadline and a cancellation token.
+- =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
+  background jobs. =run_command= runs child processes under the same deadline
+  and cancellation token. The primitives do not depend on App or Navigation.
+- =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
+  requests. Providers and workers can report completion without depending on
+  the terminal viewer's state.
+- =src/tui/async_open.rs=: viewer-specific open, source readiness and resize
+  adapters. Its imports expose the same worker primitives to existing callers.
+- =src/mode/runtime.rs=: buffer interpretations own optional mode providers.
+  Preparation runs with an immutable resource and =WorkerPermit=. Provider
+  initialization, polling and activation changes must return immediately;
+  blocking dependency work belongs to the provider's cancellable jobs.
+  Results carry both activation and request generations captured before work
+  starts. An older request cannot replace a newer result within one activation.
 - =src/tui/file_monitor.rs=: a session service fed by the one live frame's
   actual displayed-resource demand. It observes shared resource snapshots and
   sends redraw and notice outcomes to that frame; selected buffer identity does
@@ -164,7 +176,7 @@ and readiness checks before publication.
   before animation waits and uses a bounded input wait while loading, so an
   echo pulse does not prevent startup results from arriving.
 
-- Background jobs (=WorkerJob=, =LatestWorker= in =src/tui/async_open.rs=)
+- Background jobs (=WorkerJob=, =LatestWorker= in =src/worker.rs=)
   run on named threads, carry a cancellation token, a generation and a
   deadline, and kill and reap the child processes they start when cancelled,
   dropped or out of time. Each child leads its own process group, which is

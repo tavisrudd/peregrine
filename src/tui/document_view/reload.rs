@@ -9,7 +9,7 @@ pub(in crate::tui) struct State {
     size: (usize, usize),
     search: Option<(String, usize, usize)>,
     tree_search: Option<(String, usize, usize)>,
-    source: crate::resource::SharedText,
+    source: OutlineDocument,
     folded: Folds,
     drawers: bool,
     mark: Mark,
@@ -37,7 +37,7 @@ impl State {
             tree_search: app
                 .tree_search()
                 .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
-            source: app.buffer.document.text_view(),
+            source: app.buffer.document.clone(),
             folded,
             drawers,
             mark: app.current_mark().unwrap_or(Mark {
@@ -186,7 +186,22 @@ impl State {
             }
         });
         let remap_mark = |mut mark: Mark| {
-            let mapped_line = map.mapped_line(mark.source_line);
+            let mapped_line = self
+                .source
+                .facts()
+                .source_line_offsets
+                .get(mark.source_line.saturating_sub(1))
+                .and_then(|offset| self.source.origins().resolve(*offset))
+                .and_then(|origin| {
+                    app.buffer
+                        .document
+                        .origins()
+                        .rebase(&origin, permit)
+                        .ok()
+                        .flatten()
+                })
+                .map(|offset| map.new_line(offset))
+                .or_else(|| map.mapped_line(mark.source_line));
             mark.heading_offset = if mapped_line.is_some() {
                 None
             } else {

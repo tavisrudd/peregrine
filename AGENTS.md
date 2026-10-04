@@ -94,6 +94,12 @@ implementation notes and recorded debt are in its context doc, routed below.
 
 ## Context docs
 
+Read Org documents through `ov FILE` or `ov peek TARGET [FILE]` for a specific
+heading or ID. Non-TTY output is detected automatically. Use `rg` to locate
+targets; do not use `cat` to read Org files.
+Read the forward sequence through `c next --limit N`, choosing a limit that
+shows the needed planning range together with live card status.
+
 Read the doc for your area before you change it, in addition to this file.
 A change that spans areas reads each one. Update the doc when the change makes
 a line in it untrue.
