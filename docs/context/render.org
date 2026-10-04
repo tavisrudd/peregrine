@@ -199,8 +199,8 @@ inputs count toward the query byte budget.
   keyword lines literally in the metadata face, preserving their source line
   positions. Heading folds still hide their contents. =entry_shows_text= uses
   the same visibility flag so keyword-only entries cycle consistently. The
-  fused renderer retains its existing hidden-metadata path and refuses when
-  drawers are shown. The parsed =OrgStructure.hidden_metadata= ranges remain
+  fused and reference renderers share hidden and shown metadata policies;
+  unproved nested element boundaries retain fallback. The parsed =OrgStructure.hidden_metadata= ranges remain
   separate from the merged exclusions; the mark picker uses them for source
   lines and context without treating ordinary folds or hidden drawers as
   metadata.
@@ -234,7 +234,7 @@ inputs count toward the query byte budget.
   ([[file:../../notes/C216/index.org][fused renderer comparison]]). Text the
   pass does not cover (Markdown, literal spans, unproved nested folds,
   blocks highlighted as they render, which is coloured
-  =--print=, and diary timestamps, clocks, entities, LaTeX, unproved script boundaries and
+  =--print=, and malformed temporal forms, entities, LaTeX, unproved script boundaries and
   the other objects =Unsupported= names) goes to the reference renderer; the
   refusal is kept in =RenderOutput::fallback= and a document window's
   refusal at a construct (not of the whole render) is logged to =*log*=
@@ -249,9 +249,22 @@ inputs count toward the query byte budget.
   active/inactive dates, optional Unicode day names and times, time/date ranges,
   repeaters and delays are scanned without constructing an AST. Complete
   uppercase planning lines directly after headings reuse this grammar; their
-  planning timestamps keep their source text. Clock elements remain on the
-  reference path because classification also depends on upstream marker masking.
-  Malformed or diary candidates keep reference fallback. The calendar parity
+  planning timestamps keep their source text. Diary objects follow bounded
+  first-closing-parenthesis grammar and keep opaque typed text without a date
+  face. CLOCK classification reuses =unclosed_marker_candidate= from the
+  reference masking pass; a bounded two-line closer query preserves duration
+  arrow classification without an AST or revision cache. Hidden clock elements
+  flush/exclude their source and following blanks, including quote/special and
+  center blocks. Shown elements reuse each block's existing formatting path;
+  source/example/verse blocks keep CLOCK lines literal. Masked arrows and
+  trailing text remain ordinary visible lines. Nested clock parity includes
+  outer folds, neighboring links and all source/hit/block maps; warm rerenders
+  allocate nothing. Drawer visibility and literal/greater-block policy select a
+  const-generic loop specialization before scanning; each walker keeps one loop
+  implementation. Links inside decorated quote blocks and other unproved
+  nested element boundaries still fall back. Top-level shown clocks retain
+  ordinary timestamp rendering and paragraph placement. Malformed or ambiguous temporal
+  boundaries keep reference fallback. The calendar parity
   tests cover wrapped headings, paragraphs, emphasis, literal code/verbatim,
   lists, tables, link labels, source maps and block extents at desktop and phone
   widths; =calendar_timestamp_rerenders_allocate_nothing= covers warm arenas.

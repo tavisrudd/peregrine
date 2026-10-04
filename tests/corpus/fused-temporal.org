@@ -1,0 +1,15 @@
+* Diary <%%(diary-float t 4 2)>
+Opaque <%%(*typed* `typed` x^{2})> and <%%()> [[https://example.org][Neighbor link]].
+CLOCK: [2026-10-03 Sat 09:15]
+
+Clock next paragraph.
+ CLOCK: <2026-10-03 09:15-10:15>
+CLOCK:[2026-10-03] =>123:456
+Next paragraph.
+CLOCK: [2026-10-03] => 1:00
+closing= later
+CLOCK: [2026-10-03 +1w]--[2026-10-04] => 2:00
+closing=
+
+* Next
+Body after clocks.

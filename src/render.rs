@@ -1514,6 +1514,24 @@ fn entity_glyph(utf8: &str) -> Option<Box<str>> {
         .map(String::into_boxed_str)
 }
 
+/// The shared marker-opening/closer decision; line exclusions remain with the
+/// caller. A closer can occur before the second following newline.
+fn unclosed_marker_candidate(
+    bytes: &[u8],
+    at: usize,
+    closers: [usize; 2],
+    second_newline: usize,
+) -> bool {
+    let prev_space = at == 0 || bytes[at - 1].is_ascii_whitespace();
+    let next_opens = bytes.get(at + 1).is_some_and(|next| {
+        !next.is_ascii_whitespace()
+            && !(bytes[at] == b'+' && (next.is_ascii_digit() || *next == b'+'))
+    });
+    let [nearest, next] = closers;
+    let closer = if nearest < at + 2 { next } else { nearest };
+    prev_space && next_opens && closer >= second_newline
+}
+
 /// Emphasis markers that orgize cannot close, as `x`, so the parse does not
 /// search for a closer it will not find. Orgize's `emphasis` tries each
 /// later occurrence of the marker up to the second newline, which makes a
@@ -1586,17 +1604,8 @@ fn mask_unclosed_markers(source: &str) -> Option<String> {
             class => usize::from(class - 1),
         };
         let prev_space = at == 0 || bytes[at - 1].is_ascii_whitespace();
-        let next_opens = bytes.get(at + 1).is_some_and(|next| {
-            // A timestamp's repeater mark, `+1w` or `++1w`, is not markup.
-            !next.is_ascii_whitespace()
-                && !(marker == 1 && (next.is_ascii_digit() || *next == b'+'))
-        });
-        if prev_space && next_opens {
-            let [nearest, next] = closers[marker];
-            let closer = if nearest < at + 2 { next } else { nearest };
-            if closer >= newlines[1] {
-                unclosed.push(at);
-            }
+        if unclosed_marker_candidate(bytes, at, closers[marker], newlines[1]) {
+            unclosed.push(at);
         }
         if !prev_space {
             closers[marker] = [at, closers[marker][0]];
@@ -7104,7 +7113,7 @@ mod tests {
     #[test]
     fn empty_properties_keep_faces_and_neighbor_source_mappings() {
         for opener in [":PROPERTIES:", ":properties:"] {
-            let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker <%%(diary-float t 4 2)>.\n");
+            let source = format!("* Card\n{opener}\n:original-file:\n:EMPTY:   \n:TEXT: retained value\n:LINK: [[https://example.invalid/c317][Neighbor link]] tail\n:DATE: [2026-10-03 Sat] tail\n:END:\nBody marker \\alpha.\n");
             for width in [100, 54] {
                 let mut shown = render_view(&source, width, true, &Folds::new(), true);
                 shown.index_rows();
@@ -7174,7 +7183,7 @@ mod tests {
                     "Neighbor link"
                 );
                 let hidden = render_view(&source, width, true, &Folds::new(), false);
-                assert_eq!(hidden.fallback.unwrap().what, "timestamp");
+                assert_eq!(hidden.fallback.unwrap().what, "entity, latex or line break");
                 assert!(
                     !hidden.text.contains("original-file")
                         && !hidden.text.contains("Neighbor link")

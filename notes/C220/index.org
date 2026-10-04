@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C220
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 5
 :CREATED_BY: opus-5.5-medium
@@ -27,6 +27,12 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state STARTED → WAITING [2026-10-04 Sun 10:26]
+  Note: Temporal coverage is integrated; remaining facts depend on C218 and C219, with broader fallback coverage still open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C220 — Complete fused Org renderer coverage
 #+date: 2026-09-30
@@ -41,16 +47,26 @@
 - Delivered: calendar/planning timestamps, braced scripts, center text/tables,
   metadata and literal lines, item/block folds, raw and inline Babel objects,
   footnotes, drawers and heading-display settings now have reference parity.
-- Next: query integration is complete. At the user's request, review and
-  integrate the diary/CLOCK bundle committed as =b57cb1ad=
-  on =c220-fused-org=, then work the next eligible coverage family.
-- Remaining gate: entities and LaTeX require [[file:../C219/index.org][shared parsed facts]]; unproved nested/malformed boundaries and the whole-corpus no-fallback
-  gate remain open. Current correctness does not complete the final runtime gate.
+- Delivered: diary timestamps and genuine CLOCK elements now use the fused
+  renderer, including CLOCK visibility inside quote and center blocks. Literal
+  blocks, opaque diary text and source mappings keep reference behavior.
+- Remaining: entities and LaTeX need [[file:../C218/index.org][source-revision facts]]
+  and [[file:../C219/index.org][shared parsed facts]]. Nested folds, multiline objects,
+  decorated block links and highlighted blocks still require fallback.
+- Route: the reviewed temporal bundle is admitted. Continue with
+  [[file:../C252/index.org][the approved frontend adaptation]]. The whole-corpus
+  and final runtime gates remain open; this card is not complete.
 
 This card extends the fused renderer's Org syntax coverage. The fused renderer
 reads supported constructs directly; unsupported syntax still uses the reference
 renderer. Removing that fallback requires equivalent text, colors, styles and
 mappings from displayed cells to source positions and clickable targets.
+
+This card originated in the agent-proposed fused-renderer migration. The user
+explicitly requested resuming its retained temporal work. The remaining syntax
+families are not bounded follow-ups: they need shared parsed facts or broader
+fold, source-map and highlighting integration. Do not add a private parser or
+entity table merely to keep this card active.
 
 The renderer work began at committed revision =1144774=. Its interfaces with modes and buffers
 remain unchanged. The [[file:../C306/index.org][ownership work]] is a separate stream. This
@@ -74,13 +90,13 @@ Current checked coverage includes calendar timestamps and planning, braced
 scripts through the shared converter, center text/tables, RESULTS metadata,
 indented fixed-width lines and exact hard breaks, item/non-center block folds,
 raw macros/export snippets, single-line inline Babel source/calls, footnotes,
-shown/folded drawers and shown metadata/COMMENT/heading options. Each
+shown/folded drawers, shown metadata/COMMENT/heading options and bounded
+diary/CLOCK semantics. Each
 family has full semantic/source/hit/block parity and warm allocation regressions;
 completed family evidence remains below. Do not restart these families.
 
 Next work covers unproved nested syntax/fold boundaries or the shared parsed
-facts dependency. Diary timestamps, clocks, entities, LaTeX and nested fold
-contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
+facts dependency. Entities, LaTeX and unproved nested fold contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
 fallback until their reference semantics are established. The private orgize
 entity table must not be duplicated. The broad no-fallback corpus gate remains
 open. The final joint runtime gate with C306 is separate from major/risky-step
@@ -178,8 +194,85 @@ used checkout-specific targets. The narrow fallback fixture change in
 [[file-rev:89134e2:src/tui/message_log.rs][the message-log regression]] preserves its log-once
 behavior without changing production TUI code.
 
+Diary timestamps retain opaque text without a date face and stop at the pinned
+parser's first closing parenthesis. Malformed, multiline and ambiguous emphasis
+boundaries retain fallback. CLOCK classification shares the reference's marker
+masking decision and examines only bounded neighboring lines. A masked duration
+arrow remains ordinary visible text; genuine CLOCK elements flush and disappear
+when drawers are hidden. Shown clocks retain paragraph placement. Reference
+parity covers all text, style, source, hit and block maps, with zero-allocation
+warm rerenders. Nested quote/center CLOCK coverage now uses the same classifier
+and existing block/center formatting paths. Hidden genuine clocks and their following blank
+lines disappear; masked arrows and trailing text remain visible. Outer folds,
+neighboring links and source/example/verse literals retain reference behavior.
+Links inside decorated quote blocks still require fallback; this family does not
+change that separate block-content boundary.
+
+The performance expectation is one bounded classifier query per eligible nested
+line in hidden-drawer mode, with no new allocation or cache owner. Visibility
+and literal/greater-block policy choose one const-generic loop before scanning.
+Supported nested clocks avoid the reference parse after an early fused refusal.
+The change makes no frame-latency claim. Desktop and phone terminal checks
+confirm hidden and shown CLOCK elements, opaque diary text, literal blocks,
+neighboring link navigation, folds, search and resize. Combined main-tree
+workspace tests and warnings-denied Clippy pass. Frame replay finds no
+inconsistencies at either width; scroll and jump observations leave a small
+share of rows unrecognized, so the full semantic oracle remains the mapping
+proof. The accepted runtime decision is below.
+
 The broad gate remains open. Entities and LaTeX depend on [[file:../C219/index.org][shared parsed facts]]; do not duplicate orgize's private entity table or parse an AST during every
-render. Unproved nested and malformed boundaries still need reference parity. The temporal
-bundle's committed source and integration status must be checked before treating diary and
-CLOCK support as current main behavior. Later families have correctness and allocation proof;
+render. Unproved nested and malformed boundaries still need reference parity.
+The rebased temporal bundle preserves the pinned diary grammar and shared CLOCK
+marker masking. Later families have correctness and allocation proof;
 the final combined runtime gate remains separate from the admitted calendar/script endpoint.
+
+The remaining coverage is explicit:
+- Entities and LaTeX need [[file:../C218/index.org][source-revision facts]] followed by
+  [[file:../C219/index.org][shared resolved glyph and fragment facts]].
+- Fused multiline links and objects, unproved nested folds, links inside
+  decorated blocks and highlighted blocks still require reference fallback.
+- The repository-corpus no-fallback gate and final runtime admission remain
+  open. This temporal/nested-CLOCK bundle does not complete the whole card.
+
+** Runtime admission
+:PROPERTIES:
+:ID: org:01a107f3-f316-787b-906f-71986497fbd7
+:ADDED: [2026-10-04 Sun 10:26]
+:END:
+The temporal fixture uses 0.302 and 0.320 of the control's per-copy instructions
+at widths 100 and 54, with matching output. The already-supported renderer design
+document increases by 0.88% and 0.83%; the review report increases by about 0.13%.
+This is an accepted scanner tradeoff for direct temporal rendering, not a blanket
+speed improvement. Warm rendering remains allocation-free on supported fixtures.
+Source scrolling has matching output, no replay failures and no new frame misses
+in the final comparison. Wall and cycle samples do not establish a latency gain.
+
+Earlier candidates increased design-document instructions by 1.3% and 2.5%.
+Profiling attributed the cost to unnecessary CLOCK classification and the inline
+object dispatcher. The admitted version skips classification without a CLOCK
+prefix and groups target, diary and calendar handling under one byte dispatch;
+it preserves grammar, styling and fallback boundaries. The larger-cost variants
+are rejected. No extra parser, cache owner or per-mode behavior is introduced.
+
+Comparisons use rustc 1.93.1, the shared release retention target, six interleaved
+rounds and path layouts, CPU 18, address randomization disabled, an A/A null and
+fully enabled counters. The initial major-step comparison began 18 minutes after
+the previous comparison; the following runs addressed the measured dispatch cost.
+
+To repeat the useful temporal comparison from Git, retain =110bfb35= and the
+commit that first adds the fixture. Set =CONTROL= and =CANDIDATE= to the executable
+paths printed by the retention commands. Check out the candidate when running
+the comparison so the committed fixture is available.
+
+#+begin_src sh
+# Use the same compiler for both retained source revisions.
+export RUSTUP_TOOLCHAIN=1.93.1
+scripts/retain-bin.sh 110bfb35 --tests
+# The fixture's addition identifies this integrated source bundle.
+candidate=$(git log -1 --diff-filter=A --format=%h -- tests/corpus/fused-temporal.org)
+scripts/retain-bin.sh "$candidate" --tests
+# CONTROL and CANDIDATE are the executable paths printed above.
+choom -n 1000 -- python3 scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
+  --doc tests/corpus/fused-temporal.org --synthetic-blocks 0 \
+  --rounds 6 --layouts 6 --widths 100,54 --cpu 18
+#+end_src

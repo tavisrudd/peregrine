@@ -571,9 +571,12 @@ mod tests {
     #[test]
     fn a_fallback_is_reported_once_by_the_relayout_that_made_it() {
         let path = Path::new("a.org");
-        let mut app = super::super::App::new("* H\na <%%(diary-float t 4 2)> b\n", path, 80, 20);
+        let mut app = super::super::App::new("* H\na \\alpha b\n", path, 80, 20);
         assert!(app.fallback_unreported, "the first layout fell back");
-        assert_eq!(app.take_render_fallback(), Some(("timestamp", Some(2))));
+        assert_eq!(
+            app.take_render_fallback(),
+            Some(("entity, latex or line break", Some(2)))
+        );
         // Idle loop passes find the flag down and look at nothing.
         for _ in 0..3 {
             assert!(!app.fallback_unreported);
@@ -581,7 +584,10 @@ mod tests {
         }
         // A relayout that falls back again reports again.
         app.reflow(60, 20);
-        assert_eq!(app.take_render_fallback(), Some(("timestamp", Some(2))));
+        assert_eq!(
+            app.take_render_fallback(),
+            Some(("entity, latex or line break", Some(2)))
+        );
         // One that does not fall back leaves nothing to report.
         let mut app = super::super::App::new("* H\nplain\n", path, 80, 20);
         assert!(!app.fallback_unreported);

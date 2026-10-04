@@ -607,7 +607,7 @@ fn element_start(line: &str) -> bool {
         b'\\' => trimmed.starts_with("\\begin{"),
         b'[' => footnote_definition(line),
         b':' => trimmed == ":" || trimmed.starts_with(": ") || drawer_begin(trimmed),
-        b'C' => trimmed.starts_with("CLOCK:"),
+
         b'-' | b'+' | b'*' | b'0'..=b'9' => {
             let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
             list_marker(line, false).is_some()
@@ -855,9 +855,90 @@ fn babel_object_end(source: &str, start: usize, end: usize) -> Option<usize> {
     Some(start + at)
 }
 
+fn diary_end(source: &str, start: usize, end: usize) -> Option<usize> {
+    let body = source.get(start..end)?.strip_prefix("<%%(")?;
+    let close = body
+        .bytes()
+        .position(|byte| matches!(byte, b')' | b'>' | b'\n'))?;
+    body[close..]
+        .starts_with(")>")
+        .then_some(start + 4 + close + 2)
+}
+
+/// orgize's CLOCK grammar, with the reference's shared unclosed-marker decision
+/// for its duration arrow. The closer query reads at most two source lines.
+fn clock_line(source: &str, start: usize, end: usize) -> bool {
+    let line = &source[start..end];
+    let trimmed = line.trim_start_matches([' ', '\t']);
+    let Some(rest) = trimmed.strip_prefix("CLOCK:") else {
+        return false;
+    };
+    let mut at = start + line.len() - rest.len();
+    let bytes = source.as_bytes();
+    let spaces = |at: usize| {
+        bytes[at..end]
+            .iter()
+            .take_while(|byte| matches!(byte, b' ' | b'\t'))
+            .count()
+    };
+    at += spaces(at);
+    if !matches!(bytes.get(at), Some(b'<' | b'[')) {
+        return false;
+    }
+    let Some(stop) = timestamp_end(source, at, end) else {
+        return false;
+    };
+    at = stop;
+    at += spaces(at);
+    if bytes.get(at..at + 2) == Some(b"=>") {
+        let arrow = at;
+        at += 2;
+        at += spaces(at);
+        let hours = bytes[at..end]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        at += hours;
+        if hours == 0 || bytes.get(at) != Some(&b':') {
+            return false;
+        }
+        at += 1;
+        let minutes = bytes[at..end]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        at += minutes;
+        if minutes == 0 {
+            return false;
+        }
+        let mut newline_count = 0;
+        let mut second_newline = usize::MAX;
+        let mut closers = [usize::MAX; 2];
+        let mut found = 0;
+        for index in arrow + 1..bytes.len() {
+            if bytes[index] == b'\n' {
+                newline_count += 1;
+                if newline_count == 2 {
+                    second_newline = index;
+                    break;
+                }
+            }
+            if bytes[index] == b'=' && !bytes[index - 1].is_ascii_whitespace() && found < 2 {
+                closers[found] = index;
+                found += 1;
+            }
+        }
+        if super::unclosed_marker_candidate(bytes, arrow, closers, second_newline) {
+            return false;
+        }
+    }
+    at += spaces(at);
+    at == end || at + 1 == end && bytes.get(at) == Some(&b'\r')
+}
+
 /// A calendar timestamp's source extent, following orgize's date, optional
 /// day name/time and repeater/delay grammar without building an AST. Diary
-/// timestamps and malformed calendar candidates remain on the reference path.
+/// objects use their separate scanner; malformed calendar candidates fall back.
 fn timestamp_end(source: &str, start: usize, limit: usize) -> Option<usize> {
     fn digits(bytes: &[u8], at: usize, count: usize) -> bool {
         bytes
@@ -1520,8 +1601,23 @@ impl Fused {
                 offset = skip_to;
                 continue;
             }
-            if trimmed.starts_with("CLOCK:") {
-                return unsupported(offset, "clock line");
+            if trimmed.starts_with("CLOCK:") && clock_line(source, offset, end) {
+                if !show_drawers {
+                    self.flush(fill_width);
+                    let skip_to = skip_blank_lines(source, next);
+                    line_no += newlines(&source[next..skip_to]);
+                    offset = skip_to;
+                    continue;
+                }
+                if offset >= scope_end {
+                    self.spans.clear();
+                    self.gaps.clear();
+                    self.masked.clear();
+                    self.objects(&ctx, offset, end, 0)?;
+                    self.render_text_line(&ctx, offset, line, line_no, current_level)?;
+                    offset = next;
+                    continue;
+                }
             }
             if let Some(key) = keyword_key(line) {
                 if show_drawers || key.eq_ignore_ascii_case("results") {
@@ -1839,8 +1935,19 @@ impl Fused {
                 }
                 Ok(None)
             }
-            b'<' if next == b'<' => Ok(self.target(src, p, end)),
-            b'<' if next == b'%' || next.is_ascii_digit() => {
+            b'<' => {
+                if next == b'<' {
+                    return Ok(self.target(src, p, end));
+                }
+                if next == b'%' {
+                    return diary_end(ctx.source, p, end).map(Some).ok_or(Unsupported {
+                        offset: Some(p),
+                        what: "diary timestamp",
+                    });
+                }
+                if !next.is_ascii_digit() {
+                    return Ok(None);
+                }
                 let Some(stop) = timestamp_end(ctx.source, p, end) else {
                     return unsupported(p, "timestamp");
                 };
@@ -2693,8 +2800,25 @@ impl Fused {
     }
 
     /// Center blocks use the ordinary inline and table converters; only
-    /// their row placement changes. Nested element semantics remain unproved.
+    /// their row placement changes. CLOCK visibility shares the ordinary classifier;
+    /// other nested element semantics remain unproved.
     fn render_center(
+        &mut self,
+        ctx: &Ctx<'_>,
+        start: usize,
+        end: usize,
+        after: usize,
+        line_no: usize,
+    ) -> Result<usize> {
+        // Drawer visibility is frame-constant; specialize the one loop once.
+        if ctx.show_drawers {
+            self.render_center_with::<false>(ctx, start, end, after, line_no)
+        } else {
+            self.render_center_with::<true>(ctx, start, end, after, line_no)
+        }
+    }
+
+    fn render_center_with<const HIDE_CLOCK: bool>(
         &mut self,
         ctx: &Ctx<'_>,
         start: usize,
@@ -2715,8 +2839,15 @@ impl Fused {
         while offset < end {
             let (stop, next) = line_bounds(ctx.source, offset);
             let line = ctx.source[offset..stop].trim_end_matches('\r');
+            let stop = offset + line.len();
             let trimmed = line.trim_start();
             line_no += 1;
+            if HIDE_CLOCK && clock_line(ctx.source, offset, stop) {
+                let skip_to = skip_blank_lines(ctx.source, next).min(end);
+                line_no += newlines(&ctx.source[next..skip_to]);
+                offset = skip_to;
+                continue;
+            }
             if trimmed.starts_with("#+")
                 || trimmed.starts_with("\\begin{")
                 || drawer_begin(trimmed)
@@ -3065,8 +3196,8 @@ impl Fused {
         if !folded && self.fold_inside(first_content, after) {
             return unsupported(begin, "fold inside block");
         }
-        // Blocks of elements (quote, special, center) hide the drawers and
-        // keywords inside them; not covered.
+        // Greater blocks classify CLOCK lines using the shared bounded scanner.
+        // Nested drawers and keywords remain on reference fallback.
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
         let indent = ctx.layout.body_indent(current_level);
         if folded && ctx.layout.decorations.is_plain() {
@@ -3146,21 +3277,29 @@ impl Fused {
         if folded {
             return Ok(line_no + newlines(&source[first_content..after]));
         }
-        let mut at = first_content;
-        while at < end_line {
-            let (end, next) = line_bounds(source, at);
-            line_no += 1;
-            let line = source[at..end].trim_end_matches('\r');
-            if greater
-                && (drawer_begin(line)
-                    || keyword_key(line).is_some()
-                    || line.trim_start().starts_with("CLOCK:"))
-            {
-                return unsupported(at, "element inside a greater block");
-            }
-            self.block_content(ctx, at, line, indent, block_width, line_no)?;
-            at = next;
-        }
+        // Choose visibility outside the line loop, including literal blocks.
+        line_no = if !greater {
+            self.render_block_contents::<false, false>(
+                ctx,
+                (first_content, end_line),
+                (indent, block_width),
+                line_no,
+            )?
+        } else if ctx.show_drawers {
+            self.render_block_contents::<true, false>(
+                ctx,
+                (first_content, end_line),
+                (indent, block_width),
+                line_no,
+            )?
+        } else {
+            self.render_block_contents::<true, true>(
+                ctx,
+                (first_content, end_line),
+                (indent, block_width),
+                line_no,
+            )?
+        };
         line_no += 1;
         push_spaces(&mut self.text, indent);
         if color {
@@ -3185,6 +3324,34 @@ impl Fused {
         Ok(line_no)
     }
 
+    fn render_block_contents<const GREATER: bool, const HIDE_CLOCK: bool>(
+        &mut self,
+        ctx: &Ctx<'_>,
+        (first_content, end_line): (usize, usize),
+        (indent, block_width): (usize, usize),
+        mut line_no: usize,
+    ) -> Result<usize> {
+        let source = ctx.source;
+        let mut at = first_content;
+        while at < end_line {
+            let (end, next) = line_bounds(source, at);
+            line_no += 1;
+            let line = source[at..end].trim_end_matches('\r');
+            if GREATER && (drawer_begin(line) || keyword_key(line).is_some()) {
+                return unsupported(at, "element inside a greater block");
+            }
+            if HIDE_CLOCK && clock_line(source, at, end) {
+                let skip_to = skip_blank_lines(source, next).min(end_line);
+                line_no += newlines(&source[next..skip_to]);
+                at = skip_to;
+                continue;
+            }
+            self.block_content(ctx, at, line, indent, block_width, line_no)?;
+            at = next;
+        }
+        Ok(line_no)
+    }
+
     /// A block in plain rows, as the reference draws it: its `#+begin_`
     /// line, its lines as typed and unwrapped, its `#+end_` line. Returns
     /// the number of the block's last line.
@@ -3193,6 +3360,37 @@ impl Fused {
         ctx: &Ctx<'_>,
         (begin, first_content, end_line): (usize, usize, usize),
         greater: bool,
+        indent: usize,
+        line_no: usize,
+    ) -> Result<usize> {
+        if !greater {
+            self.render_plain_block_with::<false, false>(
+                ctx,
+                (begin, first_content, end_line),
+                indent,
+                line_no,
+            )
+        } else if ctx.show_drawers {
+            self.render_plain_block_with::<true, false>(
+                ctx,
+                (begin, first_content, end_line),
+                indent,
+                line_no,
+            )
+        } else {
+            self.render_plain_block_with::<true, true>(
+                ctx,
+                (begin, first_content, end_line),
+                indent,
+                line_no,
+            )
+        }
+    }
+
+    fn render_plain_block_with<const GREATER: bool, const HIDE_CLOCK: bool>(
+        &mut self,
+        ctx: &Ctx<'_>,
+        (begin, first_content, end_line): (usize, usize, usize),
         indent: usize,
         mut line_no: usize,
     ) -> Result<usize> {
@@ -3204,12 +3402,14 @@ impl Fused {
             let (end, next) = line_bounds(source, at);
             line_no += 1;
             let line = source[at..end].trim_end();
-            if greater
-                && (drawer_begin(line)
-                    || keyword_key(line).is_some()
-                    || line.trim_start().starts_with("CLOCK:"))
-            {
+            if GREATER && (drawer_begin(line) || keyword_key(line).is_some()) {
                 return unsupported(at, "element inside a greater block");
+            }
+            if HIDE_CLOCK && clock_line(source, at, end) {
+                let skip_to = skip_blank_lines(source, next).min(end_line);
+                line_no += newlines(&source[next..skip_to]);
+                at = skip_to;
+                continue;
             }
             self.plain_row(indent, line, line_no);
             at = next;
@@ -4297,6 +4497,183 @@ mod tests {
         assert_eq!(actual.source_lines, expected.source_lines);
     }
 
+    #[test]
+    fn nested_clock_blocks_match_reference() {
+        for kind in ["quote", "center", "src", "example", "verse"] {
+            for clock in [
+                "CLOCK: [2026-10-03]",
+                "CLOCK: [2026-10-03] => 1:00",
+                "CLOCK: [2026-10-03] => 1:00\nclosing= later",
+                "CLOCK: [2026-10-03] => 1:00\nno closer\nclosing= too late",
+                "  CLOCK: <2026-10-03 09:00>\r",
+                "CLOCK:[2026-10-03] =>123:456",
+                "CLOCK: [2026-10-03] trailing",
+                "clock: [2026-10-03]",
+            ] {
+                let source = format!("* H\nBefore [[https://before.example][before]].\n#+begin_{kind}\nFirst line.\n{clock}\n\nAfter λ界.\n#+end_{kind}\nTail [[https://after.example][after]].\n");
+                for folded in [false, true] {
+                    let mut folds = Folds::new();
+                    if folded {
+                        if kind == "center" {
+                            folds.set(0, Some(Fold::Subtree));
+                        } else {
+                            folds.set(source.find("#+begin_").unwrap(), Some(Fold::Block));
+                        }
+                    }
+                    for shown in [false, true] {
+                        for width in [100, 54, 30] {
+                            for color in [false, true] {
+                                let mut request = input(&source, width, color, &folds);
+                                request.show_drawers = shown;
+                                assert_full_parity(request);
+                                request.layout = request
+                                    .layout
+                                    .with_decorations(super::super::Decorations::Plain);
+                                assert_full_parity(request);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nested_clock_rerenders_allocate_nothing() {
+        let source = "* H\nBefore [[https://before.example][before]].\n#+begin_quote\nFirst.\nCLOCK: [2026-10-03]\n\nAfter.\n#+end_quote\n#+begin_center\nCLOCK: [2026-10-03] => 1:00\nclosing= later\nCLOCK:[2026-10-03] =>123:456\n\nAfter λ界.\n#+end_center\nTail [[https://after.example][after]].\n".repeat(30);
+        let folds = Folds::new();
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for shown in [false, true] {
+            for width in [100, 54, 30, 100] {
+                let mut request = input(&source, width, true, &folds);
+                request.show_drawers = shown;
+                renderer.render(&request, &mut output);
+                assert!(output.fallback.is_none(), "{:?}", output.fallback);
+            }
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for shown in [false, true] {
+                for width in [100, 54, 30, 100] {
+                    let mut request = input(&source, width, true, &folds);
+                    request.show_drawers = shown;
+                    renderer.render(&request, &mut output);
+                    assert!(output.fallback.is_none());
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn diary_and_clock_objects_keep_reference_semantics() {
+        let source = "* H <%%(diary-float t 4 2)>\nOpaque <%%(*typed* `typed` x^{2})> and <%%()> [[https://example.org][Link]].\nCLOCK: [2026-10-03 Sat 09:15]\n\nClock next paragraph.\n CLOCK: <2026-10-03 09:15-10:15>\nCLOCK:[2026-10-03] =>123:456\nNext paragraph.\nCLOCK: [2026-10-03] => 1:00\nclosing= later\nCLOCK: [2026-10-03 +1w]--[2026-10-04] => 2:00\nclosing=\n\n* Next\nBody.\n";
+        let folds = Folds::new();
+        for shown in [false, true] {
+            for width in [100, 54, 30] {
+                for color in [true, false] {
+                    let mut request = input(source, width, color, &folds);
+                    request.show_drawers = shown;
+                    assert_full_parity(request);
+                    request.layout = request
+                        .layout
+                        .with_decorations(super::super::Decorations::Plain);
+                    assert_full_parity(request);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clock_element_boundaries_and_warm_temporal_rerenders() {
+        let folds = Folds::new();
+        for source in [
+            "* H\nCLOCK: [2026-10-03]\n\nBody.\n",
+            "CLOCK:[2026-10-03]=>123:456\n\nBody.\n",
+            "CLOCK: [2026-10-03] => 1:00\nclosing= later\n\nBody.\n",
+            "CLOCK: [2026-10-03] => 1:00\nno closer\nclosing= too late\n",
+            "CLOCK: [2026-10-03]\r\n\r\nBody.\r\n",
+            "* H\n  CLOCK: <2026-10-03 10:00>\n\nBody.\n",
+            "Before CLOCK\nCLOCK: [2026-10-03]\nAfter.\n",
+            "<%%(*typed* [[https://example.org][Link]])>\n",
+        ] {
+            for shown in [false, true] {
+                for width in [100, 54, 30] {
+                    for color in [true, false] {
+                        let mut request = input(source, width, color, &folds);
+                        request.show_drawers = shown;
+                        assert_full_parity(request);
+                        request.layout = request
+                            .layout
+                            .with_decorations(super::super::Decorations::Plain);
+                        assert_full_parity(request);
+                    }
+                }
+            }
+        }
+        let source = "* H\nCLOCK: [2026-10-03]\n\n<%%(*typed* `typed` x^{2})> Body.\nCLOCK:[2026-10-03] =>123:456\n\nCLOCK: [2026-10-03] => 1:00\nclosing= later\n".repeat(40);
+        let mut renderer = Renderer::default();
+        let mut output = RenderOutput::default();
+        for width in [30, 54, 100, 30, 54, 100] {
+            let mut request = input(&source, width, true, &folds);
+            request.show_drawers = true;
+            renderer.render(&request, &mut output);
+            assert!(output.fallback.is_none(), "{:?}", output.fallback);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for shown in [false, true] {
+                for width in [100, 54, 30, 100] {
+                    let mut request = input(&source, width, true, &folds);
+                    request.show_drawers = shown;
+                    renderer.render(&request, &mut output);
+                }
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn temporal_boundaries_preserve_raw_scope_and_masking() {
+        let folds = Folds::new();
+        for source in [
+            "* Diary <%%(漢字\t*typed*)>\n`<%%(literal)>` ~<%%(literal)>~ =<%%(literal)>= and [[https://example.org][<%%(label)>]].\n- <%%(item)>\n| <%%(cell)> | text |\n",
+            "CLOCK: [2026-10-03] => 1:00\n=too close=\n",
+            "CLOCK: [2026-10-03] => 1:00\n\nclosing= outside second newline\n",
+            "CLOCK: [2026-10-03] => 1:00\nclosing=\n",
+            "CLOCK: [2026-10-03] => 1:00\nclosing=",
+            "* H\nCLOCK: [2026-10-03 水曜日 09:00 ++1w -2d]\n\nBody.\n",
+            "CLOCK: [2026-10-03] => 1:00\n- item closing=\n",
+            "Text CLOCK: [2026-10-03]\nCLOCK: [2026-10-03] trailing\nclock: [2026-10-03]\n",
+        ] {
+            for shown in [false, true] {
+                for width in [100, 54, 30] {
+                    for color in [true, false] {
+                        let mut request = input(source, width, color, &folds);
+                        request.show_drawers = shown;
+                        assert_full_parity(request);
+                        request.layout = request.layout.with_decorations(super::super::Decorations::Plain);
+                        assert_full_parity(request);
+                    }
+                }
+            }
+        }
+        for source in [
+            "Text <%%(missing>\n",
+            "Text <%%(over\ntwo lines)>\n",
+            "Text <%%(x) >\n",
+            "*outer <%%(*inside*)> bold*\n",
+        ] {
+            let request = input(source, 54, true, &folds);
+            let mut actual = RenderOutput::default();
+            Renderer::default().render(&request, &mut actual);
+            assert!(actual.fallback.is_some(), "{source:?}");
+            assert_eq!(
+                crate::tui::strip_ansi(&actual.text),
+                crate::tui::strip_ansi(&render_reference(&request).text)
+            );
+        }
+    }
+
     fn assert_full_parity(request: RenderInput<'_>) {
         let mut expected = render_reference(&request);
         let mut renderer = Renderer::default();
@@ -4432,13 +4809,12 @@ mod tests {
     }
 
     #[test]
-    fn unproved_calendar_and_diary_forms_keep_fallback() {
+    fn malformed_calendar_and_diary_forms_keep_fallback() {
         for date in [
             "[2026-10-03 ??? +x]",
             "<2026-10-03 9:15>",
             "[2026-10-03]--[broken]",
-            "<%%(diary-float t 4 2)>",
-            "CLOCK:[2026-10-03] =>123:456",
+            "<%%(diary-float t 4 2>",
         ] {
             let source = format!("* Date\n{date}\n");
             let folds = Folds::new();
@@ -4731,7 +5107,7 @@ mod tests {
     fn org_outside_the_subset_stops_the_render() {
         for source in [
             "| a | b\n",
-            "text <%%(diary-float t 4 2)> more\n",
+            "text <%%(diary-float t 4 2> more\n",
             "a [2026-09-30 invalid +x] note\n",
             "costs $x$ here\n",
             "an \\alpha entity\n",
@@ -4934,8 +5310,8 @@ mod tests {
         }]);
         let cases = [
             (
-                input("a <%%(diary-float t 4 2)> b\n", 60, true, &none),
-                "timestamp",
+                input("a \\alpha b\n", 60, true, &none),
+                "entity, latex or line break",
             ),
             (print, "block highlighted in the render"),
             (

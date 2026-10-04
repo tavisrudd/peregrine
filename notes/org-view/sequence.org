@@ -53,7 +53,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C220, then C252                                     | Resume fused Org coverage, then adapt the controller frontend.                      |
+| Core architecture      | C252, then C307                                     | Adapt the controller frontend, then integrate source positions.                     |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -64,9 +64,10 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C220 resume: retained bundle and eligible coverage
-  -> C252 frontend adaptation and integration
+C252 frontend adaptation and integration
   -> C307 source positions and cell mappings
+
+C218 source facts -> C219 shared parsed facts -> C220 remaining renderer coverage
 
 Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
