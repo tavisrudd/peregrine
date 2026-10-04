@@ -108,9 +108,11 @@ owners. This changes hit geometry, not projection or source-position identity.
   that position, but editor handoff and source-relative links require a known
   origin. Included local targets use their retained snapshot rather than
   rereading potentially changed or deleted files.
-  Exact link-target byte provenance remains an open
-  [[file:../../notes/C296/index.org][publication gate]]; row-start mapping cannot
-  distinguish multiple source runs joined on one displayed line.
+  Rendered links carry their existing target byte range through selection and
+  activation, adjusted by the window section base. Origin resolution therefore
+  distinguishes included members joined on one displayed row; an uncovered
+  target remains unresolved. Worker rebasing checkpoints source-line equality,
+  Unicode column scans and run traversal, rejecting ambiguous reverse matches.
 - =src/org_node.rs=: =OrgNode=, a small Org tree for generated buffers whose text is
   typed (=OrgText=: free text or links), and its one serializer to Org text (all
   escaping; only a typed link becomes link syntax), which returns the text with its

@@ -528,6 +528,7 @@ struct LinkHit {
     start: usize,
     end: usize,
     target: String,
+    prepared_offset: Option<usize>,
 }
 
 struct ViewportPreview {
@@ -798,14 +799,17 @@ impl App {
 }
 
 impl buffer::LineLinks for App {
-    fn first_link_on_line(&self) -> Option<String> {
+    fn first_link_on_line(&self) -> Option<buffer::SelectedLink> {
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
         }
-        self.view
-            .links_on(self.cursor)
-            .first()
-            .map(|hit| self.link_hit(hit).target)
+        self.view.links_on(self.cursor).first().map(|hit| {
+            let hit = self.link_hit(hit);
+            buffer::SelectedLink {
+                target: hit.target,
+                prepared_offset: hit.prepared_offset,
+            }
+        })
     }
 }
 
@@ -2845,6 +2849,7 @@ impl App {
             start: hit.start,
             end: hit.end,
             target: hit.drawn.target_text(&self.source),
+            prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0),
         }
     }
 
@@ -5294,6 +5299,7 @@ fn open_file_link(
 /// One link activation, whether selected by point or by the pointer.
 struct LinkActivation {
     link: String,
+    prepared_offset: Option<usize>,
     external: bool,
     pointer: Option<(MouseEvent, Option<window::InputRegion>)>,
 }
@@ -5301,7 +5307,8 @@ struct LinkActivation {
 /// The first context-sensitive action of `core/org-enter`.
 fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivation> {
     view.first_link_on_line().map(|link| LinkActivation {
-        link,
+        link: link.target,
+        prepared_offset: link.prepared_offset,
         external: false,
         pointer: None,
     })
@@ -5325,7 +5332,8 @@ fn run_org_enter(
 }
 
 /// The document link command shared by clicking and `core/org-enter`.
-/// Selection only supplies the target; history, landing and opening live here.
+/// Selection supplies the target and its prepared source byte; history,
+/// landing and opening live here.
 fn activate_document_link(
     nav: &mut Navigation,
     startup: &OutlineDocument,
@@ -5338,14 +5346,10 @@ fn activate_document_link(
         link,
         external,
         pointer,
+        prepared_offset,
     } = activation;
-    let origin_row = pointer
-        .and_then(|(mouse, body)| {
-            body.and_then(|body| body.content_offset(mouse.column as usize, mouse.row as usize))
-                .map(|(_, row)| nav.app.top + row)
-        })
-        .unwrap_or(nav.app.cursor);
-    let origin = nav.app.source_origin(origin_row);
+    let origin =
+        prepared_offset.and_then(|offset| nav.app.buffer.document.origins().resolve(offset));
     // Relative resolution requires a known physical source. Generated text may
     // still carry self-contained URLs and absolute file targets.
     if origin.is_none() && link_needs_source_base(&link) {
@@ -8508,10 +8512,11 @@ fn run_core(
                     if let Some(link) = runtime
                         .navigation
                         .app
-                        .link_at_in(mouse, runtime.frame.display.presented.body_input(target))
+                        .link_hit_at_in(mouse, runtime.frame.display.presented.body_input(target))
                     {
                         let activation = LinkActivation {
-                            link,
+                            link: link.target,
+                            prepared_offset: link.prepared_offset,
                             external: mouse.modifiers.contains(KeyModifiers::ALT),
                             pointer: Some((
                                 mouse,
@@ -15529,6 +15534,185 @@ mod tests {
     }
 
     #[test]
+    fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
+        use super::{
+            activate_document_link, org_enter_link, LinkActivation, MessageLog, Navigation,
+            Overlay, ScreenSize,
+        };
+        use crate::document::{
+            origins::{Mapping, Origins, Run, Snapshot},
+            Literals, Projection,
+        };
+        let root = std::env::temp_dir().join(format!("ov-link-origins-{}", std::process::id()));
+        for member in ["first", "second"] {
+            std::fs::create_dir_all(root.join(member)).unwrap();
+            std::fs::write(
+                root.join(member).join("target.org"),
+                format!("* {member} destination\n"),
+            )
+            .unwrap();
+        }
+        let host = root.join("host.org");
+        for table in [false, true] {
+            let first = "[[file:target.org][first member link]]";
+            let second = "[[file:target.org][second member link]]";
+            let prefix = "* Earlier\nearlier text\n\n* Joined\n";
+            let body = if table {
+                format!("| {first} | {second} |\n")
+            } else {
+                format!("{first}\n{second}\n")
+            };
+            let text = format!("{prefix}{body}");
+            let ranges = [
+                text.find(first).unwrap()..text.find(first).unwrap() + first.len(),
+                text.find(second).unwrap()..text.find(second).unwrap() + second.len(),
+            ];
+            let runs = [first, second]
+                .into_iter()
+                .enumerate()
+                .map(|(index, fragment)| Run {
+                    prepared: ranges[index].clone(),
+                    source: std::sync::Arc::new(Snapshot {
+                        path: root
+                            .join(if index == 0 { "first" } else { "second" })
+                            .join("member.org"),
+                        resource: crate::resource::ResourceData::new(
+                            fragment.as_bytes().to_vec(),
+                            None,
+                        ),
+                    }),
+                    mapping: Mapping::Copied { start: 0 },
+                })
+                .collect::<Vec<_>>();
+            let document = crate::document::OutlineDocument::from_projection(
+                &crate::mode::ORG_MODE,
+                Projection {
+                    text: std::borrow::Cow::Borrowed(&text),
+                    literals: Literals::default(),
+                    origins: Some(Origins::new(&text, runs.clone()).unwrap()),
+                },
+            )
+            .unwrap();
+            for width in [100, 54, 18] {
+                if table && width == 18 {
+                    continue;
+                } // Both table cells must be visible to click.
+                for section in [false, true] {
+                    for member in [0, 1] {
+                        let whole = App::from_document(&document, &host, width, 30);
+                        let start = text.find("* Joined").unwrap();
+                        let mut app = if section {
+                            whole.attached_view(width, 30, Some(start..text.len()))
+                        } else {
+                            whole
+                        };
+                        let hits = app.link_hits();
+                        let expected = ranges[member].start + 2;
+                        let hit = hits
+                            .iter()
+                            .find(|hit| hit.prepared_offset == Some(expected))
+                            .unwrap()
+                            .clone();
+                        if !table && width == 100 && member == 1 {
+                            assert_eq!(
+                                hits[0].row, hit.row,
+                                "paragraph joins member links onto one row"
+                            );
+                        }
+                        app.cursor = if member == 0 { hit.row } else { 0 }; // Mouse must ignore point's origin.
+                        let mut nav = Navigation::new(app, None, false, host.clone());
+                        let activation = if member == 0 {
+                            org_enter_link(&nav.app).unwrap()
+                        } else {
+                            let body = nav.app.frame_layout().body_input(
+                                super::window::MouseTarget::Window(nav.app.frame_layout().window),
+                            );
+                            let mouse = MouseEvent {
+                                kind: MouseEventKind::Down(MouseButton::Left),
+                                column: hit.start as u16,
+                                row: (hit.row - nav.app.top + super::HEADER_ROWS) as u16,
+                                modifiers: KeyModifiers::NONE,
+                            };
+                            let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
+                            LinkActivation {
+                                link: selected.target,
+                                prepared_offset: selected.prepared_offset,
+                                external: false,
+                                pointer: Some((mouse, body)),
+                            }
+                        };
+                        assert_eq!(activation.prepared_offset, Some(expected));
+                        let mut messages = MessageLog::default();
+                        let mut overlay = Overlay::None;
+                        let job = activate_document_link(
+                            &mut nav,
+                            &document,
+                            activation,
+                            &mut messages,
+                            &mut overlay,
+                            ScreenSize { width, height: 30 },
+                        )
+                        .unwrap();
+                        let expected_path = root
+                            .join(if member == 0 { "first" } else { "second" })
+                            .join("target.org");
+                        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                        let opened = loop {
+                            if let Some(result) = job.poll() {
+                                break result.unwrap();
+                            }
+                            assert!(std::time::Instant::now() < deadline);
+                            std::thread::sleep(Duration::from_millis(1));
+                        };
+                        let super::navigation::Opened::Document(opened) = opened else {
+                            panic!("document target")
+                        };
+                        nav.finish_visit_document(super::navigation::Return::History, *opened);
+                        assert_eq!(nav.current_path, expected_path);
+                    }
+                }
+            }
+            // A valid rendered target in a mapping gap remains unknown; it must
+            // not borrow the first member's source merely because it shares a row.
+            let gap = crate::document::OutlineDocument::from_projection(
+                &crate::mode::ORG_MODE,
+                Projection {
+                    text: std::borrow::Cow::Borrowed(&text),
+                    literals: Literals::default(),
+                    origins: Some(Origins::new(&text, vec![runs[0].clone()]).unwrap()),
+                },
+            )
+            .unwrap();
+            let app = App::from_document(&gap, &host, 100, 30);
+            let hit = app
+                .link_hits()
+                .into_iter()
+                .find(|hit| hit.prepared_offset == Some(ranges[1].start + 2))
+                .unwrap();
+            let mut nav = Navigation::new(app, None, false, host.clone());
+            assert!(activate_document_link(
+                &mut nav,
+                &gap,
+                LinkActivation {
+                    link: hit.target,
+                    prepared_offset: hit.prepared_offset,
+                    external: false,
+                    pointer: None
+                },
+                &mut MessageLog::default(),
+                &mut Overlay::None,
+                ScreenSize {
+                    width: 100,
+                    height: 30
+                }
+            )
+            .is_none());
+            assert!(nav.app.echo_message.is_some());
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn org_enter_and_click_share_destination_marks_and_landing() {
         use super::{
             activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
@@ -15569,6 +15753,7 @@ mod tests {
                         &document,
                         LinkActivation {
                             link,
+                            prepared_offset: hit.prepared_offset,
                             external: false,
                             pointer: Some((mouse, pointer_body)),
                         },
@@ -15653,9 +15838,15 @@ mod tests {
         let mut app = App::new(source, Path::new("rows.org"), 54, 30);
         let hits = app.link_hits();
         app.cursor = hits[0].row;
-        assert_eq!(app.first_link_on_line().as_deref(), Some("* First"));
+        assert_eq!(
+            app.first_link_on_line().map(|link| link.target).as_deref(),
+            Some("* First")
+        );
         app.cursor = hits[1].row;
-        assert_eq!(app.first_link_on_line().as_deref(), Some("* Second"));
+        assert_eq!(
+            app.first_link_on_line().map(|link| link.target).as_deref(),
+            Some("* Second")
+        );
     }
 
     #[test]

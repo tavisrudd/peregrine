@@ -112,7 +112,9 @@ geometry alone does not establish old painted candidate or buffer identity.
 
 - =buffer::LineLinks= supplies the first link on the displayed line at point,
   with an empty default for buffers without that capability. =core/org-enter=
-  selects that link through =run_org_enter=; =activate_document_link= in
+  returns the target and its canonical prepared byte from the rendered link
+  range. Selection does not infer provenance from point or the displayed row.
+  =run_org_enter= selects that link; =activate_document_link= in
   =src/tui.rs= owns the activation shared with document clicks, including
   destination resolution, marks, widening, landing pulses and browser prompts.
   Org, Markdown and generated document buffers query their rendered row links.

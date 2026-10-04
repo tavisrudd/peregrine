@@ -44,6 +44,55 @@ impl Origin {
         (line, text[start..self.offset].chars().count() + 1)
     }
 }
+/// Worker-only unique-line lookup uses cached boundaries and checks cancellation
+/// during both long documents and very long individual line comparisons.
+fn unique_line<'a>(
+    resource: &'a ResourceData,
+    value: &str,
+    repeated_endings: bool,
+    permit: &crate::worker::WorkerPermit,
+) -> Result<Option<(usize, &'a str)>, String> {
+    let text = resource.text().map_err(|error| error.to_string())?;
+    let mut found = None;
+    for (index, start) in resource.line_starts.iter().copied().enumerate() {
+        permit.check()?;
+        let end = resource
+            .line_starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(text.len());
+        let mut line = &text[start..end];
+        if !repeated_endings {
+            line = line.strip_suffix('\n').unwrap_or(line);
+            line = line.strip_suffix('\r').unwrap_or(line);
+        }
+        while repeated_endings && line.ends_with(['\r', '\n']) {
+            if (end - start - line.len()) % 65536 == 0 {
+                permit.check()?;
+            }
+            line = &line[..line.len() - 1];
+        }
+        if line.len() != value.len() {
+            continue;
+        }
+        let mut equal = true;
+        for (left, right) in line
+            .as_bytes()
+            .chunks(65536)
+            .zip(value.as_bytes().chunks(65536))
+        {
+            permit.check()?;
+            if left != right {
+                equal = false;
+                break;
+            }
+        }
+        if equal && found.replace((start, line)).is_some() {
+            return Ok(None);
+        }
+    }
+    Ok(found)
+}
 impl Origins {
     /// Malformed, overlapping or out-of-bounds provider runs are rejected.
     pub(crate) fn new(text: &str, runs: Vec<Run>) -> Result<Self, String> {
@@ -135,58 +184,90 @@ impl Origins {
             .resource
             .text()
             .map_err(|error| error.to_string())?;
-        let (old_line, column) = origin.line_column();
-        let old_value = old_text.lines().nth(old_line - 1).unwrap_or("");
-        let old_unique = old_text.lines().filter(|line| *line == old_value).count() == 1;
-        let mut sources = Vec::new();
+        let old_line = origin
+            .source
+            .resource
+            .line_starts
+            .partition_point(|start| *start <= origin.offset)
+            .max(1)
+            - 1;
+        let old_start = origin
+            .source
+            .resource
+            .line_starts
+            .get(old_line)
+            .copied()
+            .unwrap_or(0);
+        let old_end = origin
+            .source
+            .resource
+            .line_starts
+            .get(old_line + 1)
+            .copied()
+            .unwrap_or(old_text.len());
+        let old_value = old_text[old_start..old_end]
+            .strip_suffix('\n')
+            .unwrap_or(&old_text[old_start..old_end]);
+        let old_value = old_value.strip_suffix('\r').unwrap_or(old_value);
+        let mut changed_anchor = None;
+        let mut sources = std::collections::HashSet::new();
         let mut found = None;
         for run in self.0.iter() {
             permit.check()?;
             if run.source.path != origin.source.path
                 || run.source.resource.revision != origin.source.resource.revision
-                || sources
-                    .iter()
-                    .any(|source| Arc::ptr_eq(source, &run.source))
+                || !sources.insert(Arc::as_ptr(&run.source))
             {
                 continue;
             }
-            sources.push(run.source.clone());
             let offset = if Arc::ptr_eq(&run.source.resource, &origin.source.resource) {
                 Some(origin.offset)
-            } else if old_unique {
-                let text = run
-                    .source
-                    .resource
-                    .text()
-                    .map_err(|error| error.to_string())?;
-                let mut matching = text
-                    .split_inclusive('\n')
-                    .scan(0, |offset, line| {
-                        let start = *offset;
-                        *offset += line.len();
-                        Some((start, line))
-                    })
-                    .filter(|(_, line)| line.trim_end_matches(['\r', '\n']) == old_value);
-                let next = matching.next();
-                if matching.next().is_some() {
-                    None
-                } else {
-                    next.map(|(start, line)| {
-                        start
-                            + line
-                                .char_indices()
-                                .nth(column - 1)
-                                .map_or(line.trim_end_matches(['\r', '\n']).len(), |(byte, _)| byte)
-                    })
-                }
             } else {
-                None
+                let (unique, column) = if let Some(anchor) = changed_anchor {
+                    anchor
+                } else {
+                    let unique =
+                        unique_line(&origin.source.resource, old_value, false, permit)?.is_some();
+                    let mut column = 0;
+                    for (index, _) in old_text[old_start..origin.offset].chars().enumerate() {
+                        if index % 1024 == 0 {
+                            permit.check()?;
+                        }
+                        column += 1;
+                    }
+                    changed_anchor = Some((unique, column));
+                    (unique, column)
+                };
+                if unique {
+                    if let Some((start, line)) =
+                        unique_line(&run.source.resource, old_value, true, permit)?
+                    {
+                        let mut offset = line.len();
+                        for (index, (byte, _)) in line.char_indices().enumerate() {
+                            if index % 1024 == 0 {
+                                permit.check()?;
+                            }
+                            if index == column {
+                                offset = byte;
+                                break;
+                            }
+                        }
+                        Some(start + offset)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
             };
             if let Some(offset) = offset {
-                let candidate = self.locate(&Origin {
-                    source: run.source.clone(),
-                    offset,
-                });
+                let candidate = self.locate_with(
+                    &Origin {
+                        source: run.source.clone(),
+                        offset,
+                    },
+                    || permit.check(),
+                )?;
                 if let Some(candidate) = candidate {
                     if found.replace(candidate).is_some() {
                         return Ok(None);
@@ -197,9 +278,21 @@ impl Origins {
         Ok(found)
     }
     /// Repeated occurrences are ambiguous and do not silently pick another include.
+    // Production rebasing uses checked lookup; this adapter pins the warm
+    // allocation contract without leaving an unused production entry point.
+    #[cfg(test)]
     pub(crate) fn locate(&self, origin: &Origin) -> Option<usize> {
+        self.locate_with(origin, || Ok(()))
+            .expect("unchecked source lookup cannot fail")
+    }
+    fn locate_with(
+        &self,
+        origin: &Origin,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<usize>, String> {
         let mut found = None;
         for run in self.0.iter() {
+            check()?;
             if run.source.path != origin.source.path
                 || !Arc::ptr_eq(&run.source.resource, &origin.source.resource)
             {
@@ -215,10 +308,10 @@ impl Origins {
                 _ => continue,
             };
             if found.replace(offset).is_some() {
-                return None;
+                return Ok(None);
             }
         }
-        found
+        Ok(found)
     }
     pub(crate) fn identity(
         text: &str,
@@ -261,13 +354,19 @@ impl Origins {
                 // A rewritten prefix (such as a Markdown heading marker)
                 // anchors to its source line; the unchanged suffix retains
                 // precise byte/column identity, including Unicode characters.
-                let common = line
-                    .chars()
+                let mut common = line
+                    .as_bytes()
+                    .iter()
                     .rev()
-                    .zip(raw_line.chars().rev())
+                    .zip(raw_line.as_bytes().iter().rev())
                     .take_while(|(a, b)| a == b)
-                    .map(|(character, _)| character.len_utf8())
-                    .sum::<usize>();
+                    .count();
+                // Equal continuation bytes can belong to different characters.
+                while !line.is_char_boundary(line.len() - common)
+                    || !raw_line.is_char_boundary(raw_line.len() - common)
+                {
+                    common -= 1;
+                }
                 let prefix = line.len() - common;
                 if prefix > 0 {
                     runs.push(Run {
@@ -296,6 +395,127 @@ impl Origins {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn changed_source_rebase_preserves_unique_unicode_anchors_and_ambiguity() {
+        let path = std::path::Path::new("member.org");
+        let original = "same\nunique αβ line\nsame\n";
+        let source = ResourceData::new(original.as_bytes().to_vec(), None);
+        let old = Origins::identity(original, path, source);
+        let origin = old.resolve(original.find('β').unwrap()).unwrap();
+        let changed = "inserted\nsame\nunique αβ line\nsame\n";
+        let new = Origins::identity(
+            changed,
+            path,
+            ResourceData::new(changed.as_bytes().to_vec(), None),
+        );
+        let permit = crate::worker::WorkerPermit::for_test();
+        let (_, scan_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(
+                    unique_line(&new.0[0].source.resource, "unique αβ line", true, &permit)
+                        .unwrap()
+                        .is_some()
+                );
+            }
+        });
+        assert_eq!(scan_allocations, 0);
+        assert_eq!(
+            new.rebase(&origin, &permit).unwrap(),
+            Some(changed.find('β').unwrap())
+        );
+        let repeated = "unique αβ line\nunique αβ line\n";
+        let ambiguous = Origins::identity(
+            repeated,
+            path,
+            ResourceData::new(repeated.as_bytes().to_vec(), None),
+        );
+        assert!(ambiguous.rebase(&origin, &permit).unwrap().is_none());
+        assert!(new
+            .rebase(&old.resolve(0).unwrap(), &permit)
+            .unwrap()
+            .is_none());
+        // Different characters sharing a final UTF-8 continuation byte must
+        // never produce a copied suffix starting inside either character.
+        let raw = ResourceData::new("é\n".as_bytes().to_vec(), None);
+        let rewritten = Origins::identity("Ω\n", path, raw);
+        assert!(matches!(rewritten.0[0].mapping, Mapping::Anchor { .. }));
+        assert_eq!(rewritten.0[1].prepared, "Ω".len().."Ω\n".len());
+    }
+
+    #[test]
+    fn large_run_lookup_checks_cancellation_without_changing_warm_lookup() {
+        let text = "x".repeat(4096);
+        let source = Arc::new(Snapshot {
+            path: "many-runs.org".into(),
+            resource: ResourceData::new(text.as_bytes().to_vec(), None),
+        });
+        let origins = Origins::new(
+            &text,
+            (0..text.len())
+                .map(|offset| Run {
+                    prepared: offset..offset + 1,
+                    source: source.clone(),
+                    mapping: Mapping::Copied { start: offset },
+                })
+                .collect(),
+        )
+        .unwrap();
+        let origin = origins.resolve(text.len() - 1).unwrap();
+        let mut checkpoints = 0;
+        let result = origins.locate_with(&origin, || {
+            checkpoints += 1;
+            if checkpoints == 512 {
+                Err("cancelled".to_owned())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result.unwrap_err(), "cancelled");
+        assert_eq!(checkpoints, 512);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            assert_eq!(origins.locate(&origin), Some(text.len() - 1));
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(
+            origins
+                .rebase(&origin, &crate::worker::WorkerPermit::for_test())
+                .unwrap(),
+            Some(text.len() - 1)
+        );
+    }
+
+    #[test]
+    fn worker_line_scans_stop_after_cancellation_even_with_long_equal_lines() {
+        use std::sync::mpsc;
+        let value = "α".repeat(4 * 1024 * 1024);
+        let resource = ResourceData::new(value.as_bytes().to_vec(), None);
+        let (started, start_rx) = mpsc::channel();
+        let (completed, complete_rx) = mpsc::channel();
+        let job = crate::worker::WorkerJob::spawn("Origin cancellation", move |permit| {
+            // First finish one real long-line scan; cancellation then races the
+            // next scan's bounded byte checks, never input construction.
+            assert!(unique_line(&resource, &value, true, permit)?.is_some());
+            started.send(()).unwrap();
+            let outcome = loop {
+                if let Err(error) = unique_line(&resource, &value, true, permit) {
+                    break error;
+                }
+            };
+            completed.send(outcome.clone()).unwrap();
+            Err::<(), _>(outcome)
+        });
+        start_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        drop(job);
+        assert_eq!(
+            complete_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap(),
+            "cancelled"
+        );
+    }
+
     #[test]
     fn rewritten_lines_share_one_snapshot_with_bounded_cold_allocations() {
         fn measured(lines: usize) -> (Origins, u64) {

@@ -468,6 +468,7 @@ impl CommentLinks {
             start: link.columns.start + shift,
             end: link.columns.end + shift,
             target: link.target.clone(),
+            prepared_offset: None,
         })
     }
 
@@ -9137,6 +9138,7 @@ mod tests {
             start: 10,
             end: 20,
             target: "file:y.org".to_owned(),
+            prepared_offset: None,
         };
         view.visible_links.push(second.clone());
         let at = |kind, column: usize, row: usize| {
@@ -9928,6 +9930,7 @@ mod tests {
                 start: 1,
                 end: 8,
                 target: "https://wrong.test/body".into(),
+                prepared_offset: None,
             });
             view.handle_in(
                 Event::Mouse(MouseEvent {

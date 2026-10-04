@@ -188,10 +188,17 @@ noise range. Repeat the comparison with the standard
 [[file-rev:c2b1ad9c:scripts/bench_ab.py][benchmark script]] and corpus frozen from
 the control revision, using both terminal widths and six interleaved rounds.
 
-* TODO Generic projection and source identity
+* DONE Generic projection and source identity
 :PROPERTIES:
 :ID: org:01a0fd9c-1dee-70b1-bb13-f640eea7b486
 :ADDED: [2026-10-02 Fri 10:14]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 01:21] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Provide a mode-independent prepared document/projection contract with source
@@ -207,9 +214,34 @@ generated anchors and UTF-8 boundaries are validated against the final prepared
 text. Reverse lookup rejects ambiguous repeated occurrences. Included content
 retains its source snapshot for links, marks and editor handoff.
 
-Remaining cancellation gap: origin rebasing scans complete old and new snapshots
-without checking the permit within each line scan. This runs on a worker, but a
-large snapshot can delay cancellation. Add bounded checkpoints in the next batch.
+Link selection carries the renderer's exact target byte through keyboard and
+pointer activation, including section bases. Links from different included
+members joined on one displayed row resolve independently; uncovered targets
+remain unresolved. Dispatch regressions cover wrapping, tables and sections.
+Worker rebasing checks cancellation during long-line comparisons, Unicode
+column scans and large run-map traversal. Ambiguous anchors remain rejected.
+The byte suffix scan preserves UTF-8 boundaries and avoids character decoding
+when identifying copied text; no measured speed improvement is claimed.
+
+Independent review and workspace checks pass. Terminal checks at desktop and
+phone widths cover keyboard and pointer activation, wrapped paragraph and table
+links, narrowed sections and editor handoff. Joined-member dispatch regressions
+verify distinct source origins on one displayed row; terminal checks use normal
+file-backed documents because query providers are not integrated yet.
+
+The combined comparison at 01:20 on October 4 includes this batch, the shared
+label extraction and word-key bindings. Decorated print and source output match
+the original control. Cold Markdown instruction increases remain close to the
+previously accepted boundary: about 2.2–2.4% for README and 1.7–1.8% for the
+agent guide. Separate original-control comparisons cannot isolate the small
+incremental differences. The architecture document retains about 0.26% extra
+instructions, above its tight null; this is not a universal noise claim.
+
+Warm source drawing remains within tens of microseconds. Occasional cold phone
+page and wheel frames exceed 8 ms in both arms. Picker paired ranges overlap
+the null, but elevated host load limits wall-time attribution. These results
+establish parity and preserve the accepted cost boundary; they do not establish
+a speed improvement or a guarantee that every frame meets budget.
 
 * TODO Shared state transfer and publication
 :PROPERTIES:
@@ -246,6 +278,29 @@ occasional misses in both candidate and control, so the budget remains unproved.
 Cold Markdown retains the accepted instruction increase; removing the owned-text
 copy does not establish a measurable gain in this comparison. Small Org increases
 also remain, without a claim that every result falls within measurement noise.
+
+The remaining implementation has two bounded batches, with review and admission
+between them:
+
+1. Consolidate typed state transfer and immutable rebase maps across geometry
+   adoption and content replacement. Build content maps once per old/new buffer
+   snapshot on the worker and reuse them across peers. Transfer shared folds and
+   marks once, then each window's point, viewport, zoom, companion return state
+   and highlight eligibility. Preserve wheel viewport and unmapped title rows
+   independently of point. Keep source resize's existing in-place projection
+   swap and syntax caches; it needs the common mapping policy, not a cloned view.
+2. Extend the same contract to contents search, tree search and symbol pickers.
+   Preserve direction, selected anchors and original cancellation positions.
+   Recompute changed-content matches on workers. Geometry keeps canonical undo
+   keys; content replacement maps them uniquely while retaining each fold edit's
+   before/produced values and conditional undo. Drop ambiguous undo entries so
+   cancellation cannot overwrite peer edits. Ancestor fallback is for restoring
+   scope, not selecting an arbitrary undo target.
+
+Keep adapters small and immutable. Do not introduce another mutable owner, a
+universal collection of optional state fields, or unified native search/render
+algorithms. Review each batch at roughly an hour against these concrete gates;
+keep expensive reconstruction out of UI installation.
 
 * TODO Query rebase handoff
 :PROPERTIES:
