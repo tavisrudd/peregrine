@@ -10,8 +10,10 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Continue [[file:../C307/index.org][source-position integration]] on the accepted query and native controller
-boundaries. [[file:../C252/index.org][The frontend card]] retains later extension design with
+Continue [[file:../C307/index.org][source-position integration]] with bounded maps
+for the actually presented frame, complete transformed-text correspondence and
+persistent window point. Build on the accepted prepared-position, query and native
+controller boundaries. [[file:../C252/index.org][The frontend card]] retains later extension design with
 [[file:../C49/index.org][the architecture review]]. [[file:../C220/index.org][Renderer coverage]] remains waiting
 on shared parsed facts and its broader gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
@@ -86,7 +88,6 @@ The dependent cards retain their own gates:
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-** 1. Frontend and source positions
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
