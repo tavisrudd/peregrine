@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C61
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 13:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 14:05]
+  Note: Direct-motion hover recipe verified at desktop and phone widths; no current code defect reproduced.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -27,11 +33,12 @@
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
 
-Pointer-motion events sent to a private tmux pane (SGR button 35) did not
-show link hover in either the control or the C46 build, so hover is checked
-only by unit tests. Either the recipe in docs/context/ui-testing.org is wrong (tmux may need
-mouse mode, or an any-event tracking mode reaches the pane differently) or
-hover handling misses these events.
+The old tmux checks reported that SGR button-35 motion did not show link
+hover. The deployed viewer does respond when one raw motion event targets the
+link using its 1-based pane column and row. This worked at 100 and 54 columns
+with tmux mouse mode off, so tmux mouse mode is not required for these directly
+injected pane events. The earlier checks did not preserve their exact
+coordinates or command, so their specific injection error cannot be identified.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,10 +51,26 @@ hover handling misses these events.
 - Gate: the cause is found; a tmux recipe that shows link hover, documented
   in docs/context/ui-testing.org, or a fix with a regression test.
 
-* TODO Hover visible in a tmux check
+* DONE Hover visible in a tmux check
 :PROPERTIES:
 :ID:       org:01a0ee18-ecfb-76fb-bdf9-dbac764d6dc3
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 14:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Find why injected motion events show no hover and fix the recipe or the code.
+A private tmux check with the deployed viewer showed the link hover face and
+its URL in the echo row after a single SGR button-35 motion. The check passed at
+100 and 54 columns with tmux mouse mode off; the external-tool logging stubs
+recorded no calls. Both screenshots were inspected.
+
+The UI-testing recipe now locates the target text in the captured pane and
+sends one 1-based button-35 motion event. Motion has no release event; the
+press-and-release pair remains for clicks. The old failing command and target
+coordinates were not retained, so the exact cause of those historical failures
+is unknown. No code defect reproduced.

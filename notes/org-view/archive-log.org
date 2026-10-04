@@ -236,6 +236,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 09:13] [[file:../C84/index.org][C84]] — Pre-crate retention and serialized artifact identity pass real-build and concurrency checks.
 - [2026-10-04 Sun 09:49] [[file:../C105/index.org][C105]] — Definition results use shared frame geometry; checks and terminal validation pass.
 - [2026-10-04 Sun 10:16] [[file:../C318/index.org][C318]] — Complete deleted-file buffers restore from memory; incomplete copies fail without losing the current view.
+- [2026-10-04 Sun 14:05] [[file:../C61/index.org][C61]] — Direct-motion hover recipe verified at desktop and phone widths; no current code defect reproduced.
 * meta
 :PROPERTIES:
 :LANE:     org-view

@@ -90,6 +90,20 @@ for row, line in enumerate(sys.stdin, 1):
   [ -n "$at" ] || { echo "click: '$2' not on screen" >&2; return 1; }
   $T send-keys -t "$1" -l $'\e[<'"${3:-0};$at"M $'\e[<'"${3:-0};$at"m
 }
+# hover PANE TEXT: send one motion event over the first on-screen TEXT
+hover() {
+  local at
+  at=$($T capture-pane -t "$1" -p | python3 -c '
+import sys
+for row, line in enumerate(sys.stdin, 1):
+    col = line.find(sys.argv[1])
+    if col >= 0:
+        print(f"{col + 1};{row}")
+        break' "$2")
+  [ -n "$at" ] || { echo "hover: '$2' not on screen" >&2; return 1; }
+  # Button 35 is motion; unlike a click, it has no release event.
+  $T send-keys -t "$1" -l $'\e[<35;'"$at"M
+}
 # wait_for PANE TEXT: poll the screen, dump it on timeout
 wait_for() {
   for _ in $(seq 100); do
@@ -107,12 +121,13 @@ chmod +x "$SCRATCH/bin/"*
 PANE=$($T new-session -d -s check -x 100 -y 30 -P -F '#{pane_id}' \
   "env PATH=$SCRATCH/bin:\$PATH target/debug/org-view $SCRATCH/links.org")
 wait_for "$PANE" 'example site'
+hover "$PANE" 'example site' && wait_for "$PANE" 'https://example.com/x'
 click "$PANE" 'example site' && wait_for "$PANE" 'browser'  # web link prompt
 $T send-keys -t "$PANE" y && wait_for "$PANE" 'Opened'     # open.log has the URL
 click "$PANE" 'far target heading' && wait_for "$PANE" 'Arrived'  # internal link
 #+end_src
 
-  =click= counts characters, so text after a wide character (CJK, some
-  emoji) on the same row lands one column early per wide character.
+  =click= and =hover= count characters, so text after a wide character (CJK,
+  some emoji) on the same row lands one column early per wide character.
 - =scripts/pane-shot=: tmux pane to PNG with default colours and full glyphs
   (=pane-shot SOCKET PANE OUT.png=); the recipe above uses it.
