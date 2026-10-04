@@ -19,21 +19,28 @@
 :ID:       org:01a0ee4a-af74-7c7d-9f0d-38f51934675e
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
+The older-revision failure is still present: [[file-rev:99ec42d5:scripts/retain-bin.sh][retain-bin.sh]]
+always cleans =org-view= and =ov-render=, even when the built revision predates
+the renderer crate. Discover the packages in the built tree and clean only
+those present. This is a tooling fix independent of mode publication.
 
-=scripts/retain-bin.sh= cannot build revisions from before the ov-render
-crate existed ("package ID specification =ov-render= did not match"), which
-blocks bisecting older history.
+The second gate comes from a QA observation during C153/C88/C67: a retained
+executable was associated with another checkout's revision. The current script
+already derives revision and dirty identity with explicit =git -C= calls;
+that observation does not establish a current naming bug.
 
+There is a concrete concurrent artifact risk to reproduce: retains share one
+target directory, but the guarded lock protects each Cargo invocation separately.
+Another retain can clean or replace the executable between a completed build
+and its copy. The per-revision lock does not serialize different revisions.
+Protect the complete shared-target build-and-copy transaction while preserving
+the host-wide guarded build rules; do not permit simultaneous heavy builds.
 
-Seen 2026-09-29 (C153/C88/C67 run): =retain-bin.sh --tree --tests= once
-named its binary after another checkout's revision (=41479c2=, the main
-checkout's HEAD) instead of this worktree's dirty tree, apparently racing
-another agent's retain; a rerun gave the right name. The script should
-derive the name from the tree it builds, not a shared location.
-
-Acceptance must also cover naming the binary from the exact worktree built,
-including simultaneous retains from distinct worktrees. Preserve the current
-older-revision package-set gate as an independent test case.
+Use deterministic script tests with temporary repositories and controlled
+Cargo/guard stubs for package discovery and interleaved callers. Assert executable
+contents as well as names and manifest identities. Then retain one compatible
+pre-crate revision with the normal guard. A historical compiler or lockfile
+failure is a separate compatibility limit, not proof that package discovery failed.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,7 +48,10 @@ older-revision package-set gate as an independent test case.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-- Allowed paths: =scripts/retain-bin.sh=, =docs/context/measurement.org= "Retained controls".
+- Allowed paths: =scripts/retain-bin.sh=, focused retention script tests under
+  =scripts/= or =tests/=, and =docs/context/measurement.org= "Retained controls".
+- Keep shared-target transaction protection local to =retain-bin.sh= if practical;
+  preserve the guarded build lock and report any necessary wider scope first.
 - Gate: it builds a revision from before ov-render and names each retained
   binary from the exact worktree it built, including simultaneous retains
   from distinct worktrees; separate regressions and documentation for both.
