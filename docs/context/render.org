@@ -144,7 +144,9 @@ inputs count toward the query byte budget.
   not reconstruct search matches or reflow rows.
 - =src/resource.rs=: immutable loaded bytes, revision, modification stamp, disk
   backing path and raw line starts. A loaded file stamp and shared freshness
-  status tie stale detection to that byte snapshot, not to a window. UTF-8
+  status tie stale detection to that byte snapshot, not to a window. The shared
+  loader validates ordinary disk bytes against the opened descriptor and current
+  path before constructing this snapshot. UTF-8
   validity is decided once; text access does not rescan bytes.
   =SharedText= borrows validated resource storage or moves owned prepared text
   into shared backing. Its sections retain a range without copying text.
@@ -152,6 +154,10 @@ inputs count toward the query byte budget.
   origin and weak connection authority. The requested pin remains distinct from
   the published version. Rendering consumes the immutable bytes and prepared
   mode facts; it does not branch on the resource scheme.
+- =src/input_safety.rs=: text reads reject binary samples and replace invalid
+  UTF-8 while preserving byte offsets. Worker-backed reads check cancellation
+  between bounded chunks; the shared loader validates file identity around that
+  read.
 
 - =src/document.rs=: owned shared =OutlineDocument= views, with lazy immutable
   =DocumentFacts= for prepared line offsets and block ranges. Clones share the

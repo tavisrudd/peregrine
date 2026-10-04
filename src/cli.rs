@@ -593,12 +593,35 @@ pub(crate) fn run() {
             }
             return;
         }
-        let bytes = input_safety::read_text_bytes(&file).unwrap_or_else(|error| {
+        let load_path = file.clone();
+        let envelope = crate::worker::WorkerJob::spawn("Initial source", move |permit| {
+            crate::loading::load(
+                &load_path,
+                None,
+                Some(mode),
+                120,
+                Some(permit),
+                |path, _, loaded_mode, width| {
+                    if let Some(loaded) = loaded_mode.load_special(path, width) {
+                        loaded
+                    } else {
+                        input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                            plain,
+                            styled: None,
+                        })
+                    }
+                },
+            )
+            .map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .unwrap_or_else(|error| {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
-        let resource = crate::resource::ResourceData::from_file(bytes, None, &file);
-        let runtime = mode.create_runtime(&file);
+        let resource = envelope.resource;
+        let file = envelope.path;
+        let runtime = envelope.mode.create_runtime(&file);
         let diagnostics = runtime
             .prepare_literal(&resource, document::Escapes::Dropped)
             .unwrap_or_else(|error| {

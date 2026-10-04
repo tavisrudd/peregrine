@@ -16,7 +16,12 @@ It does not own buffer interpretation, window state or command execution.
   session, frame, window and buffer registry. It does not keep a second registry.
 - =src/loading.rs= returns one resource envelope for CLI document loading,
   navigation and preview consumers. It selects the major mode from explicit mode metadata or ordinary
-  file-type rules at this boundary.
+  file-type rules at this boundary. Ordinary disk snapshots are read from one
+  opened descriptor and published only when descriptor-before, descriptor-after
+  and current-path stamps agree; the stamp retains inode and change-time
+  identity. Initial text loads apply the shared binary and UTF-8 policy during
+  that read. Pinned, generated, stdin and controller resources keep their own
+  authorities.
 
 * Resource authority
 A resource address differs from a buffer identity. Aliases resolve to a canonical

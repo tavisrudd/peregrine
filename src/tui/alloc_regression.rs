@@ -324,16 +324,11 @@ fn rust_source() -> String {
     source
 }
 
-/// Write the fixture under the temporary directory with a `.git` marker, so
-/// the view labels it `fixture.rs` whatever the checkout or temporary path:
-/// the label's length changes the allocation count.
-fn rust_fixture() -> PathBuf {
-    let root = std::env::temp_dir().join("ov-alloc-source-scroll");
+/// Atomically write the source fixture under `root`, with a `.git` marker so
+/// the view labels it `fixture.rs` whatever the checkout or temporary path.
+fn rust_fixture_at(root: &Path) -> PathBuf {
     std::fs::create_dir_all(root.join(".git")).unwrap();
     let path = root.join("fixture.rs");
-    // Tests run in parallel threads of one process: each stages under its
-    // own name, and the rename is atomic, so no test sees a half-written
-    // fixture or renames another's staged file.
     static STAGED: AtomicUsize = AtomicUsize::new(0);
     let staged = root.join(format!(
         "fixture.rs.{}.{}",
@@ -345,6 +340,22 @@ fn rust_fixture() -> PathBuf {
     path
 }
 
+/// Give each ordinary reader its own path so a test that intentionally
+/// replaces the shared fixture cannot look like a file changing mid-load.
+fn rust_fixture() -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "ov-alloc-source-scroll-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    rust_fixture_at(&root)
+}
+
+fn rust_fixture_shared() -> PathBuf {
+    rust_fixture_at(&std::env::temp_dir().join("ov-alloc-source-scroll-shared"))
+}
+
 #[test]
 fn the_fixture_is_whole_when_tests_stage_it_at_once() {
     let expected = rust_source();
@@ -352,7 +363,7 @@ fn the_fixture_is_whole_when_tests_stage_it_at_once() {
         .map(|_| {
             thread::spawn(|| {
                 for _ in 0..20 {
-                    let path = rust_fixture();
+                    let path = rust_fixture_shared();
                     assert_eq!(std::fs::read_to_string(path).unwrap(), rust_source());
                 }
             })
@@ -361,7 +372,10 @@ fn the_fixture_is_whole_when_tests_stage_it_at_once() {
     for thread in threads {
         thread.join().unwrap();
     }
-    assert_eq!(std::fs::read_to_string(rust_fixture()).unwrap(), expected);
+    assert_eq!(
+        std::fs::read_to_string(rust_fixture_shared()).unwrap(),
+        expected
+    );
 }
 
 #[test]

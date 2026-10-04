@@ -6,10 +6,99 @@ use crate::{
     worker::WorkerPermit,
 };
 use std::{
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+/// Capture ordinary disk text and the generation that supplied it. The
+/// opened descriptor, its final state and the path must all name one file
+/// generation before bytes can be published.
+pub(crate) fn read_file_snapshot(
+    path: &Path,
+    permit: &WorkerPermit,
+) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_after(path, permit, read_raw_checked, || {})
+}
+
+fn read_text_file_snapshot_after(
+    path: &Path,
+    permit: &WorkerPermit,
+    after_read: impl FnOnce(),
+) -> io::Result<Arc<ResourceData>> {
+    read_file_snapshot_after(
+        path,
+        permit,
+        |file, permit| {
+            crate::input_safety::read_text_checked(file, || {
+                permit.check().map_err(io::Error::other)
+            })
+        },
+        after_read,
+    )
+}
+
+fn read_file_snapshot_after(
+    path: &Path,
+    permit: &WorkerPermit,
+    read: impl FnOnce(&mut fs::File, &WorkerPermit) -> io::Result<Vec<u8>>,
+    after_read: impl FnOnce(),
+) -> io::Result<Arc<ResourceData>> {
+    permit.check().map_err(io::Error::other)?;
+    let mut file = open_candidate(path)?;
+    let before = file.metadata()?;
+    if !before.is_file() {
+        let message = if before.is_dir() {
+            format!("target is a directory: {}", path.display())
+        } else {
+            "not a regular file".to_owned()
+        };
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+    }
+    let bytes = read(&mut file, permit)?;
+    after_read();
+    let after = file.metadata()?;
+    let current = fs::metadata(path)?;
+    permit.check().map_err(io::Error::other)?;
+    let stamp = crate::resource::FileStamp::from_metadata(&after);
+    if stamp != crate::resource::FileStamp::from_metadata(&before)
+        || stamp != crate::resource::FileStamp::from_metadata(&current)
+    {
+        return Err(io::Error::other(
+            "File changed while loading; try C-l again",
+        ));
+    }
+    Ok(ResourceData::from_file_snapshot(bytes, path, stamp))
+}
+
+#[cfg(unix)]
+fn open_candidate(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn open_candidate(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+fn read_raw_checked(file: &mut fs::File, permit: &WorkerPermit) -> io::Result<Vec<u8>> {
+    use io::Read;
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        permit.check().map_err(io::Error::other)?;
+        let count = file.read(&mut chunk)?;
+        if count == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&chunk[..count]);
+    }
+}
+
 pub(crate) struct Envelope {
     pub resource: Arc<ResourceData>,
     pub mode: &'static MajorMode,
@@ -24,6 +113,19 @@ pub(crate) fn load(
     permit: Option<&WorkerPermit>,
     raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
 ) -> io::Result<Envelope> {
+    load_after_snapshot(path, pin, preferred, width, permit, || {}, raw)
+}
+
+pub(crate) fn load_after_snapshot(
+    path: &Path,
+    pin: Option<&str>,
+    preferred: Option<&'static MajorMode>,
+    width: usize,
+    permit: Option<&WorkerPermit>,
+    after_read: impl FnOnce(),
+    raw: impl FnOnce(&Path, Option<&str>, &'static MajorMode, usize) -> io::Result<LoadedText>,
+) -> io::Result<Envelope> {
+    let mode = preferred.unwrap_or_else(|| mode::mode_for(path));
     let (mut resource, styled) = if crate::frontend::is_virtual(path) {
         let permit =
             permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
@@ -31,8 +133,22 @@ pub(crate) fn load(
             crate::frontend::read(permit, path, pin, false).expect("registered resource")?,
             None,
         )
+    } else if pin.is_none() && !mode.is_special() && !crate::paths::is_stdin_buffer(path) {
+        let permit =
+            permit.ok_or_else(|| io::Error::other("resource loading requires a worker"))?;
+        let resource =
+            read_text_file_snapshot_after(path, permit, after_read).map_err(|error| {
+                let message = error.to_string();
+                let message = if message.starts_with("target is a directory: ") {
+                    message
+                } else {
+                    format!("{}: {message}", path.display())
+                };
+                io::Error::new(error.kind(), message)
+            })?;
+        (resource, None)
     } else {
-        let mode = preferred.unwrap_or_else(|| mode::mode_for(path));
+        let _ = after_read;
         let loaded = raw(path, pin, mode, width)?;
         (
             ResourceData::from_file(loaded.plain, pin.map(str::to_owned), path),
@@ -111,7 +227,188 @@ pub(crate) fn attach_origin(
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use std::fs::FileTimes;
     use std::os::unix::{ffi::OsStrExt, fs::symlink};
+
+    #[test]
+    fn ordinary_snapshot_keeps_bytes_and_stamp_from_one_generation() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Original\n")]);
+        let path = fixture.path().join("notes.org");
+        let load_path = path.clone();
+        let envelope = crate::worker::WorkerJob::spawn("Coherent load fixture", move |permit| {
+            load(&load_path, None, None, 80, Some(permit), |path, _, _, _| {
+                Ok(LoadedText {
+                    plain: std::fs::read(path)?,
+                    styled: None,
+                })
+            })
+            .map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .unwrap();
+        assert_eq!(envelope.resource.text().unwrap(), "* Original\n");
+        let current = crate::resource::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap());
+        assert_eq!(envelope.resource.file_stamp.as_ref(), Some(&current));
+        assert!(!envelope
+            .resource
+            .observe_disk(&crate::resource::DiskState::Present(current)));
+    }
+
+    #[test]
+    fn ordinary_disk_loading_requires_a_worker_permit() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* File\n")]);
+        let path = fixture.path().join("notes.org");
+        let result = load(&path, None, None, 80, None, |_, _, _, _| {
+            panic!("raw loader must not run without a worker")
+        });
+        assert!(matches!(
+            result,
+            Err(error) if error.to_string() == "resource loading requires a worker"
+        ));
+    }
+
+    #[test]
+    fn initial_text_loading_keeps_binary_and_invalid_utf8_policy() {
+        let mut invalid = vec![b'a'; 100];
+        invalid[50] = 0xff;
+        let fixture = crate::test_fixtures::FixtureDir::new(&[
+            ("source.rs", &invalid),
+            ("binary.rs", b"\0binary"),
+        ]);
+        let path = fixture.path().join("source.rs");
+        let load_path = path.clone();
+        let envelope = crate::worker::WorkerJob::spawn("Text policy fixture", move |permit| {
+            load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
+                unreachable!("ordinary files use the captured text reader")
+            })
+            .map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .unwrap();
+        let text = envelope.resource.text().unwrap();
+        assert_eq!(text.as_bytes()[50], b'?');
+
+        let binary_path = fixture.path().join("binary.rs");
+        let result = crate::worker::WorkerJob::spawn("Binary policy fixture", move |permit| {
+            load(&binary_path, None, None, 80, Some(permit), |_, _, _, _| {
+                unreachable!("ordinary files use the captured text reader")
+            })
+            .map_err(|error| error.to_string())
+        })
+        .wait_result();
+        let error = match result {
+            Err(error) => error,
+            Ok(_) => panic!("binary resource was admitted"),
+        };
+        assert!(error.contains("binary file"), "{error}");
+    }
+
+    #[test]
+    fn write_after_read_is_rejected_even_when_size_and_mtime_match() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Before\n")]);
+        let path = fixture.path().join("notes.org");
+        let old_modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let load_path = path.clone();
+        let result = crate::worker::WorkerJob::spawn("Coherent write race", move |permit| {
+            read_text_file_snapshot_after(&load_path, permit, || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&load_path)
+                    .unwrap();
+                use std::io::Write;
+                let mut file = file;
+                file.write_all(b"* After!\n").unwrap();
+                file.set_times(FileTimes::new().set_modified(old_modified))
+                    .unwrap();
+            })
+            .map_err(|error| error.to_string())
+        })
+        .wait_result();
+        assert!(result.is_err(), "mismatched bytes and stamp were admitted");
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            b"* Before\n".len() as u64
+        );
+    }
+
+    #[test]
+    fn atomic_replacement_with_equal_size_and_mtime_is_rejected() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Before\n")]);
+        let path = fixture.path().join("notes.org");
+        let old_modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let replacement = fixture.path().join("replacement.org");
+        let load_path = path.clone();
+        let result = crate::worker::WorkerJob::spawn("Coherent replacement race", move |permit| {
+            read_text_file_snapshot_after(&load_path, permit, || {
+                std::fs::write(&replacement, b"* After!\n").unwrap();
+                std::fs::File::open(&replacement)
+                    .unwrap()
+                    .set_times(FileTimes::new().set_modified(old_modified))
+                    .unwrap();
+                std::fs::rename(&replacement, &load_path).unwrap();
+            })
+            .map_err(|error| error.to_string())
+        })
+        .wait_result();
+        assert!(result.is_err(), "atomic replacement was admitted");
+        assert_eq!(std::fs::read(&path).unwrap(), b"* After!\n");
+    }
+
+    #[test]
+    fn nonregular_path_is_rejected_without_blocking_open() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        std::fs::create_dir_all(fixture.path()).unwrap();
+        let path = fixture.path().join("pipe");
+        let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: the path remains valid for the call and mode is restricted.
+        assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+        let read_path = path.clone();
+        let job = crate::worker::WorkerJob::spawn("Reject FIFO resource", move |permit| {
+            read_file_snapshot(&read_path, permit).map_err(|error| error.to_string())
+        });
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("ov-test-nonregular-reader-waiter".to_owned())
+            .spawn(move || {
+                let _ = send.send(job.wait_result());
+            })
+            .unwrap();
+        let result = receive
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("opening a nonregular path blocked the loading worker");
+        assert!(result.is_err(), "a FIFO was admitted as a file resource");
+    }
+
+    #[test]
+    fn ordinary_fifo_dispatch_uses_the_nonblocking_snapshot_reader() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[]);
+        std::fs::create_dir_all(fixture.path()).unwrap();
+        let path = fixture.path().join("pipe.org");
+        let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: the path remains valid for the call and mode is restricted.
+        assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+        let load_path = path.clone();
+        let job = crate::worker::WorkerJob::spawn("Reject ordinary FIFO", move |permit| {
+            load(&load_path, None, None, 80, Some(permit), |_, _, _, _| {
+                panic!("ordinary FIFO reached the raw loader")
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+        });
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("ov-test-ordinary-fifo-loader".to_owned())
+            .spawn(move || {
+                let _ = send.send(job.wait_result());
+            })
+            .unwrap();
+        let result = receive
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("ordinary FIFO dispatch blocked in a raw open");
+        assert!(result.is_err(), "a FIFO was admitted as an ordinary file");
+    }
+
     #[test]
     fn mounted_alias_load_keeps_physical_origin_and_canonical_link_namespace() {
         let fixture = crate::test_fixtures::FixtureDir::new(&[(

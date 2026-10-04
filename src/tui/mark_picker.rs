@@ -17,7 +17,7 @@ use super::window::{
 use super::{
     async_open::{spawn_named, WorkerJob, WorkerPermit},
     canvas::Canvas,
-    file_link_bytes, load_buffer_text, modeline_file_label,
+    load_buffer_text, load_resource_envelope, modeline_file_label,
     motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
@@ -266,16 +266,16 @@ pub(super) fn file_mark_source(mark: &FileMark) -> io::Result<crate::document::P
         line: None,
         search: None,
     };
-    let source = String::from_utf8(file_link_bytes(&link)?)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    prepare_file_mark_envelope(load_resource_envelope(&link, None, 120)?)
+}
+
+fn prepare_file_mark_envelope(
+    envelope: crate::loading::Envelope,
+) -> io::Result<crate::document::Prepared> {
     OutlineDocument::prepare_resource(
-        mode_for(&mark.path),
-        crate::resource::ResourceData::from_file(
-            source.into_bytes(),
-            mark.revision.clone(),
-            &mark.path,
-        ),
-        &mark.path,
+        envelope.mode,
+        envelope.resource,
+        &envelope.path,
         crate::document::Escapes::Dropped,
     )
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
@@ -1265,7 +1265,7 @@ pub(super) fn open_mark_picker(
 
 #[cfg(test)]
 mod tests {
-    use super::{FileMark, MarkPicker, MarkSource};
+    use super::{file_mark_source, FileMark, MarkPicker, MarkSource};
     use crate::tui::{navigation::Navigation, App, Mark};
     use std::path::PathBuf;
 
@@ -1282,6 +1282,70 @@ mod tests {
                 screen_offset: 0,
             },
         }
+    }
+
+    #[test]
+    fn file_mark_preview_retains_the_loaded_resource_snapshot() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Preview\n")]);
+        let path = fixture.path().join("notes.org");
+        let mark = mark_in(path.to_str().unwrap());
+        let actual_mark = mark.clone();
+        let actual = crate::worker::WorkerJob::spawn("Mark preview call site", move |_| {
+            file_mark_source(&actual_mark).map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .unwrap();
+        assert_eq!(actual.resource().text().unwrap(), "* Preview\n");
+        let prepared = crate::worker::WorkerJob::spawn("Mark preview load", move |_| {
+            let link = super::super::FileLink {
+                path: mark.path.clone(),
+                revision: mark.revision.clone(),
+                line: None,
+                search: None,
+            };
+            let envelope = super::super::load_resource_envelope(&link, None, 120)
+                .map_err(|error| error.to_string())?;
+            let captured = std::sync::Arc::clone(&envelope.resource);
+            let prepared =
+                super::prepare_file_mark_envelope(envelope).map_err(|error| error.to_string())?;
+            Ok((prepared, captured))
+        })
+        .wait_result()
+        .unwrap();
+        let (prepared, captured) = prepared;
+        let resource = prepared.resource();
+        assert!(std::sync::Arc::ptr_eq(resource, &captured));
+        assert_eq!(resource.text().unwrap(), "* Preview\n");
+        let stamp = crate::resource::FileStamp::from_metadata(&std::fs::metadata(&path).unwrap());
+        assert_eq!(resource.file_stamp.as_ref(), Some(&stamp));
+        assert!(!resource.observe_disk(&crate::resource::DiskState::Present(stamp)));
+    }
+
+    #[test]
+    fn mark_preview_rejects_a_file_changed_after_read() {
+        let fixture = crate::test_fixtures::FixtureDir::new(&[("notes.org", b"* Before\n")]);
+        let path = fixture.path().join("notes.org");
+        let mark = mark_in(path.to_str().unwrap());
+        let result = crate::worker::WorkerJob::spawn("Mark preview race", move |_| {
+            let link = super::super::FileLink {
+                path: mark.path.clone(),
+                revision: mark.revision.clone(),
+                line: None,
+                search: None,
+            };
+            super::super::load_resource_envelope_after(&link, None, 120, || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                std::fs::write(&link.path, b"* After!\n").unwrap();
+            })
+            .map(|envelope| envelope.resource.text().unwrap().to_owned())
+            .map_err(|error| error.to_string())
+        })
+        .wait_result();
+        assert!(
+            result.is_err(),
+            "mark preview admitted bytes from a stale generation"
+        );
+        assert_eq!(std::fs::read(path).unwrap(), b"* After!\n");
     }
 
     #[test]

@@ -109,38 +109,8 @@ fn read_resource(
     path: &Path,
     permit: &WorkerPermit,
 ) -> Result<Arc<crate::resource::ResourceData>, String> {
-    use std::io::Read;
-    fn same(left: &fs::Metadata, right: &fs::Metadata) -> bool {
-        crate::resource::FileStamp::from_metadata(left)
-            == crate::resource::FileStamp::from_metadata(right)
-    }
-    permit.check()?;
-    let mut file = fs::File::open(path).map_err(|error| error.to_string())?;
-    let before = file.metadata().map_err(|error| error.to_string())?;
-    if !before.is_file() {
-        return Err("not a regular file".to_owned());
-    }
-    let mut bytes = Vec::new();
-    let mut chunk = [0u8; 64 * 1024];
-    loop {
-        permit.check()?;
-        let count = file.read(&mut chunk).map_err(|error| error.to_string())?;
-        if count == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&chunk[..count]);
-    }
-    let after = file.metadata().map_err(|error| error.to_string())?;
-    let current = fs::metadata(path).map_err(|error| error.to_string())?;
-    permit.check()?;
-    if !same(&before, &after) || !same(&after, &current) {
-        return Err("File changed while reloading; try C-l again".to_owned());
-    }
-    let mut resource = crate::resource::ResourceData::from_file_snapshot(
-        bytes,
-        path,
-        crate::resource::FileStamp::from_metadata(&after),
-    );
+    let mut resource =
+        crate::loading::read_file_snapshot(path, permit).map_err(|error| error.to_string())?;
     crate::loading::attach_origin(&mut resource, path, Some(permit))
         .map_err(|error| error.to_string())?;
     Ok(resource)

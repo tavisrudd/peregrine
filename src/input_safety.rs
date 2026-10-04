@@ -64,6 +64,15 @@ pub(crate) fn read_text_bytes(path: &Path) -> io::Result<Vec<u8>> {
 /// All the text `reader` holds, refusing binary content and replacing
 /// invalid UTF-8 (see [`replace_invalid_utf8`]).
 pub(crate) fn read_text(mut file: impl Read) -> io::Result<Vec<u8>> {
+    read_text_checked(&mut file, || Ok(()))
+}
+
+/// Read text in bounded chunks, checking cancellation between each read.
+pub(crate) fn read_text_checked(
+    mut file: impl Read,
+    mut check: impl FnMut() -> io::Result<()>,
+) -> io::Result<Vec<u8>> {
+    check()?;
     let mut sample = [0_u8; TEXT_SAMPLE_BYTES];
     let sampled = file.read(&mut sample)?;
     if looks_binary(&sample[..sampled]) {
@@ -71,7 +80,15 @@ pub(crate) fn read_text(mut file: impl Read) -> io::Result<Vec<u8>> {
     }
     let mut bytes = Vec::with_capacity(sampled);
     bytes.extend_from_slice(&sample[..sampled]);
-    file.read_to_end(&mut bytes)?;
+    let mut chunk = [0_u8; 64 * 1024];
+    loop {
+        check()?;
+        let count = file.read(&mut chunk)?;
+        if count == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..count]);
+    }
     // The sample check already covered the first block unless the first read
     // came back short.
     if sampled < TEXT_SAMPLE_BYTES && bytes.len() > sampled && looks_binary(&bytes) {

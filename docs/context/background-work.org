@@ -174,10 +174,14 @@ projection receiver -> provenance check -> compact window capture
 - =src/tui/disk_log.rs=: the optional JSON Lines log of =*log*='s error and =PERF= entries
   (=config.toml= =[log]=), fed from =MessageLog=, written by a named thread.
 
-Initial open and preview resource construction still samples metadata after
-reading bytes. A concurrent write in that gap can associate old content with a
-new stamp; [[file:../../notes/C330/index.org][coherent initial loading]] owns this
-limitation. Explicit reload validates its read and stamp together.
+Initial disk opens, CLI source output and fresh file-mark previews capture bytes
+and file stamps on their existing worker. The shared loading transaction checks
+the opened descriptor before and after chunked reading, then checks the current
+path, retaining inode and change-time identity so equal-size/equal-mtime atomic
+replacement is rejected. Explicit reload uses the same transaction while
+preserving its raw-byte authority; initial text loading retains binary rejection
+and invalid-UTF-8 replacement. A changed generation leaves the installed
+provider usable.
 
 Explicit reload uses the existing pending-visit job and publication path.
 The worker rereads file-backed content in its current mode and restores usable

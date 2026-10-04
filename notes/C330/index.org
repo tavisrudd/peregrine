@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C330
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C328 review: initial open and preview read bytes before ResourceData::from_file samples metadata, so a concurrent replacement can associate old bytes with the new generation and evade initial stale detection.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 14:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 15:39]
+  Note: Disk opens and previews retain bytes and a validated matching file generation.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -27,13 +33,16 @@
 :ADDED: [2026-10-03 Sat 14:23]
 :END:
 
-Initial file opening and previews currently read bytes before
-[[file-rev:fcdd3844:src/resource.rs][ResourceData::from_file]] samples file metadata.
-A concurrent atomic replacement or write can therefore associate the displayed
-old bytes with the newer disk generation. The first stale check can miss the
-change until another write. This is a pre-existing loading race exposed by
-[[file:../C328/index.org][visible-file monitoring]]. Explicit =C-l= reload already
-validates bytes and metadata together on its worker.
+Ordinary disk opens, source-mode CLI output and fresh mark previews now retain
+bytes and a matching file stamp from one worker transaction. A concurrent write
+or atomic replacement is rejected before publication; the prior buffer remains
+usable. The first stale check therefore describes the loaded generation.
+
+The former loader sampled metadata after accepting bytes, so old contents could
+be associated with a newer disk generation. This pre-existing race was exposed
+by [[file:../C328/index.org][visible-file monitoring]]. Explicit =C-l= reload and
+initial loading now share descriptor/path validation, with separate raw-byte
+and initial text policies.
 
 Read the current checkout's contexts; committed fallback:
 
@@ -56,7 +65,8 @@ Allowed paths: =src/loading.rs=, =src/resource.rs= and =src/input_safety.rs=;
 loading helpers in =src/tui.rs= and =src/cli.rs=; the source loader in
 =src/tui/mark_picker.rs=; the reader in =src/tui/navigation/reload.rs=;
 =src/mode.rs= only if its loaded-text envelope needs the captured resource;
-focused regressions and routed context docs. No renderer or cell-map changes,
+focused regressions (including the test-only source fixture helper in
+=src/tui/alloc_regression.rs=) and routed context docs. No renderer or cell-map changes,
 per-mode watcher, ownership redesign or version-history feature.
 
 Gate: every ordinary disk-backed resource receives bytes and a matching file
@@ -66,10 +76,17 @@ matches disk. Stdin, generated and pinned revision resources stay distinct.
 Required checks, retained affected-path comparison and desktop/phone open,
 preview and reload checks pass.
 
-* TODO Coherent loading boundary
+* DONE Coherent loading boundary
 :PROPERTIES:
 :ID: org:01a103a6-fb95-70fc-a828-f858fe976b80
 :ADDED: [2026-10-03 Sat 14:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 15:39] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Audit callers of =ResourceData::from_file= and locate the shared read boundary.
@@ -108,3 +125,23 @@ bytes and stamp. Cover an ordinary open and fresh mark preview through the share
 boundary, proving neither discards the captured resource and resamples metadata.
 Cancellation leaves the installed provider usable. Keep slow work off the UI
 thread and reject stale results against current resource identity.
+
+The warm movement test shared a pathname with its deliberate concurrent
+atomic-staging test. Ordinary fixture reads now use unique directories; the
+atomic-staging regression retains its shared destination.
+
+Ordinary snapshot dispatch also routes FIFOs through the nonblocking
+descriptor check. The opened descriptor identifies directories and preserves
+their existing user-facing error; missing paths retain the loading error and
+path context. The regression exercises FIFO rejection through =loading::load=
+so future dispatch changes cannot send a FIFO back to a blocking reader.
+
+The accepted worker transaction keeps bytes, generation and cancellation together.
+Desktop and phone opening, mark preview and C-l reload checks passed. Combined
+workspace tests, formatting and warnings-denied clippy passed after C307 integration.
+The retained comparison against clean =7f8c9c74= completed at 15:40 PDT with
+rustc 1.93.1 and six interleaved rounds at widths 100 and 54. Output matched.
+Source-file instruction medians increased about 0.3%, with individual ratios
+up to 0.6%; the exact attribution between reading and heap-layout effects is
+unresolved. This is accepted for coherent loading, not presented as a speedup.
+The report workload stayed within its A/A noise band.

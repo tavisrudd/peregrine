@@ -189,6 +189,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   buffer follows its drawer setting; other Org files use their default hidden
   policy. Current parsed documents pass their retained text, mode and drawer
   setting to the label worker; other file candidates use their normal loader.
+  A fresh file-mark preview keeps the ResourceData returned by its coherent
+  loading envelope, so the displayed bytes and freshness stamp come from the
+  same accepted file generation.
   Unknown candidates stay out of search and preview until the worker confirms
   eligibility. On completion, the event loop previews the current selection
   through the existing idempotent Preview target check; unchanged targets do not

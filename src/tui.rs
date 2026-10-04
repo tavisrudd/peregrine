@@ -4580,13 +4580,44 @@ fn load_resource_envelope(
     preferred: Option<&'static MajorMode>,
     width: usize,
 ) -> io::Result<crate::loading::Envelope> {
+    #[cfg(test)]
+    if crate::worker::WorkerPermit::current().is_none() && !crate::frontend::is_virtual(&link.path)
+    {
+        let link = link.clone();
+        return crate::worker::WorkerJob::spawn("Test resource load", move |permit| {
+            load_resource_envelope_with_permit(&link, preferred, width, Some(permit), || {})
+                .map_err(|error| error.to_string())
+        })
+        .wait_result()
+        .map_err(io::Error::other);
+    }
+    load_resource_envelope_after(link, preferred, width, || {})
+}
+
+fn load_resource_envelope_after(
+    link: &FileLink,
+    preferred: Option<&'static MajorMode>,
+    width: usize,
+    after_read: impl FnOnce(),
+) -> io::Result<crate::loading::Envelope> {
     let permit = crate::worker::WorkerPermit::current();
-    crate::loading::load(
+    load_resource_envelope_with_permit(link, preferred, width, permit.as_ref(), after_read)
+}
+
+fn load_resource_envelope_with_permit(
+    link: &FileLink,
+    preferred: Option<&'static MajorMode>,
+    width: usize,
+    permit: Option<&crate::worker::WorkerPermit>,
+    after_read: impl FnOnce(),
+) -> io::Result<crate::loading::Envelope> {
+    crate::loading::load_after_snapshot(
         &link.path,
         link.revision.as_deref(),
         preferred,
         width,
-        permit.as_ref(),
+        permit,
+        after_read,
         |path, pin, mode, width| {
             load_buffer_text(
                 &FileLink {
