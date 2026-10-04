@@ -373,6 +373,43 @@ own independent mutable query state. The remaining C296 transfer batches must
 preserve ordinary geometry/content state and active search/picker cancellation
 before query publication uses that path.
 
+Initial integration must start from committed main after C296 admission, rather
+than rebasing the old viewer wholesale. The allowed =src/*= scope covers the
+provider and generic capability adapters; existing README, context and regression
+paths cover their contracts. Keep a coherent implementation/review checkpoint at
+roughly one hour.
+
+The first batch delivers file-backed initial table, list and include preparation
+through the mode provider and the existing print/load contract. Reuse the serial
+implementation at =9f0fd0fd=, before Rayon commit =c17b9ef5=:
+
+- [[file-rev:9f0fd0fd:src/query/parse.rs][Spec and Expr parsing, filtering and ordering]].
+- [[file-rev:9f0fd0fd:src/query.rs][QueryIndex, records, presentation and Org block/entry scanning]].
+- [[file-rev:9f0fd0fd:src/query/include.rs][Bounded include serialization]].
+- [[file-rev:9f0fd0fd:src/query/refresh.rs][Serial dependency stamps and scope scanning]].
+
+Adapt evaluation to immutable resource input and projected content. Keep query
+cache/dependency state in the provider. Do not transplant the old viewer refresh
+controller, private source maps, restoration lists or parallel executor. Replace
+private source descriptors with generic immutable snapshots. A copied origin run
+must match exact source bytes: reindented heading stars need an explicit anchor
+or an unresolved span, followed by a copied run for the unchanged suffix. Retain
+UTF-8 boundaries, repeated-include ambiguity and uncovered generated positions.
+
+Automatic refresh evaluates changed dependencies against the retained immutable
+host snapshot. It must not replace that host from disk: C-l remains the host reload
+and preserves C328's stale-buffer policy. A forced mode update reevaluates derived
+content/dependencies through a small optional generic runtime capability; it is
+distinct from host reload and must not introduce query fields in App. Its request
+must invalidate older effects before scheduling, and evaluation failures use the
+existing once-per-ticket error channel. Define unsupported/inactive request
+results explicitly. Initial preparation and later refresh use the same evaluator.
+
+The first batch does not certify stdin packet support or automatic refresh.
+Missing producer context remains an explicit error until the original-document
+contract is adapted separately. Subsequent publication uses C296's retained
+ready content and shared transfer; no separate query adoption path is permitted.
+
 Bounded adaptation after those gates:
 
 1. Retain the parser, scanner, evaluator and serial indexing behavior. Implement
