@@ -37,8 +37,8 @@ Read [[file:../C299/index.org][the global review]], its
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration contract]]. The source-position requirements in the window plan
 remain binding through every batch.
 
-Predecessor gates: [[file:../C306/index.org][buffer/window owners]] and
-[[file:../C296/index.org][generic mode preparation/publication]] must both be complete.
+Build on the completed [[file:../C306/index.org][buffer/window owners]] and
+[[file:../C296/index.org][generic mode preparation/publication]].
 Own the full source-position and visible-row mapping requirements in the window
 plan. C296 multi-resource origin runs are prerequisite data, not a complete
 cursor model. Buffer source revision and UTF-8 byte/affinity identify position;
@@ -102,9 +102,28 @@ comparison; the card stays active while later gates remain open.
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-Define resource/revision origins, BufferId source positions and UTF-8/affinity
-validation. Distinguish saved marks and rebasable markers; visual rows are hints.
-Specify includes, read-only reload rebasing, removed anchors and history fallbacks.
+A position identifies the buffer interpretation's canonical prepared snapshot,
+validated UTF-8 byte and before/after affinity. The UI attaches its existing
+generational BufferId; headless render and CLI preparation require no registry
+or placeholder buffer identity. Physical source identity remains a separate
+translation through [[file-rev:0d522779:src/document/origins.rs][Origins]]. A query
+refresh can replace prepared text without replacing the host resource, and two
+copies of an included range have different prepared positions.
+
+Use the shared canonical preparation as revision authority. In
+[[file-rev:0d522779:src/document.rs][OutlineDocument]], sections share the prepared
+owner but have separate section-local facts. Neither a section's facts Arc nor
+a requested Git pin is the canonical prepared revision. Give the existing owner
+an opaque typed revision instead of adding another registry or retaining raw
+pointer integers without their owner.
+
+The first batch extends [[file-rev:0d522779:src/position.rs][shared position types]]
+and the existing render/literal producers. Its acceptance covers invalid UTF-8
+boundaries, same-host changed preparation, repeated include occurrences,
+section-to-canonical offsets, repeated words, joined lines and stale map refusal.
+Use the existing worker line/node/origin maps for reload rebasing; distinguish
+saved marks from rebasable markers and keep visual rows as hints. Removed and
+ambiguous anchors need explicit fallback policies, not guessed physical offsets.
 
 Current row-based positions lose physical-line precision when a paragraph joins
 several source lines. The [[file:../C52/index.org][mark resize reproduction]] selects
@@ -122,7 +141,23 @@ column independently of the displayed row; these cases need round-trip coverage.
 
 Build bounded visible runs covering Org/Markdown/source/generated/includes,
 hidden markup, inserted sigils, wrapped tables, Babel frames, tabs, combining
-and grapheme/wide text. Verify cell/source round trips and old-map rejection.
+and grapheme/wide text. Preserve byte provenance while the existing converter
+writes output, then carry it through the shared wrapping/table writers. Do not
+recover source identity from ANSI faces, display-word searches or a second
+parser. The fused and reference renderers use the same mapping representation.
+
+A row's map records copied, transformed and inserted text, with explicit
+boundary/affinity rules for hidden delimiters and zero-width clusters. A gap
+has no physical origin. Do not report incomplete mapping coverage as a complete
+cursor map. Lookup and hit testing use retained dense row/run storage without
+warm allocations or full-document scans; construction and rebasing are bounded
+and cancelable. Rows, maps and cursor publish with one preparation/layout witness.
+
+The [[file-rev:0d522779:src/tui/window_model_spike.rs][window spike]] supplies test
+intent for wide and inserted cells, not production identity or Unicode policy.
+Its scalar-only map lacks grapheme/tab/hidden-markup coverage. Verify cell/source
+round trips, old-map rejection, exact included-member handoff and complete-frame
+replay at desktop, phone and tiny geometry before cursor admission.
 
 * TODO Persistent point and cursor
 :PROPERTIES:
