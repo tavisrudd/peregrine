@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C122
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: Home and End in picker menus jump to the first and last result
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0ef1a-4bb7-7f65-9ae5-1409d9f50b7e
 :ADDED:    [2026-09-29 Tue 14:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 03:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C122 — Home and End in pickers
 #+date: 2026-09-29
