@@ -5580,6 +5580,26 @@ fn run_core(
         } else if input_ready {
             runtime.frame.input.burst += 1;
         }
+        let diagnostics = runtime.navigation.source_view.as_ref().map_or_else(
+            || runtime.navigation.app.buffer.document.claim_diagnostics(),
+            |view| view.buffer.diagnostics.claim(),
+        );
+        if let Some(diagnostics) = diagnostics {
+            let first = diagnostics.first().cloned();
+            for diagnostic in diagnostics {
+                runtime.messages.push_warning(diagnostic.clone());
+            }
+            if let Some(first) = first {
+                runtime.messages.mark_echo_logged(&first);
+                set_echo(
+                    &mut runtime.navigation.app,
+                    runtime.navigation.source_view.as_mut(),
+                    Some(first),
+                );
+                runtime.frame.display.redraw = true;
+            }
+            continue;
+        }
         if let Some(startup) = &mut startup_buffers {
             if let Some(update) = startup.poll(
                 &mut runtime.navigation,
@@ -18805,7 +18825,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             "id:ov-link-local",
             "file:examples/link-test/other.org::*Remote target",
             "file:~/src/org-view/examples/link-test/other.org::*Remote target",
-            "file-rev:c18f65698:historical.org::archived-anchor",
+            "file-rev:c18f6569:historical.org::archived-anchor",
             "file:source.rs::line:7",
             "file:source.rs::*source_marker",
             "file:source.rs::symbol:graph/algorithms/shortest_route",
@@ -19638,7 +19658,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 literals: Literals::default(),
                 origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
             },
-            diagnostics: Vec::new(),
+            diagnostics: Default::default(),
         };
         crate::mode::runtime::test_provider::fixture(path)
             .schedule(Duration::from_millis(800), content);
@@ -19661,7 +19681,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 literals: Literals::default(),
                 origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
             },
-            diagnostics: Vec::new(),
+            diagnostics: Default::default(),
         };
         let document =
             OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, path).unwrap();

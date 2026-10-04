@@ -622,3 +622,85 @@ fn query_refresh_suspend_cancels_owned_job_before_resumed_work() {
         .projection
         .contains("After cancellation"));
 }
+
+#[test]
+fn producer_context_refresh_retains_packet_and_deleted_original() {
+    let fixture = Fixture::new();
+    let original_text = "#+title: Retained original\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n* Original\n";
+    let original = fixture.write("original.org", original_text);
+    let sidecar = fixture.write(
+        "context.json",
+        &serde_json::json!({"version":1,"document":original}).to_string(),
+    );
+    let context = crate::producer::load(&WorkerPermit::for_test(), &sidecar).unwrap();
+    let original_resource = context.document.resource.clone();
+    fixture.write("member.org", &member("C22", "C14", "Initial member"));
+    let text = host("include").replace("* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C14\n:END:\n", "");
+    let packet_path = fixture.0.join("virtual-C99.org");
+    let mut packet = ResourceData::from_file(text.as_bytes().to_vec(), None, &packet_path);
+    Arc::get_mut(&mut packet).unwrap().producer = Some(context.clone());
+    let provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let initial = provider
+        .prepare(
+            &text,
+            &packet,
+            &packet_path,
+            Escapes::Dropped,
+            provider.context.request(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    assert!(initial.contains("Initial member"));
+    let packet_origin = initial
+        .origins
+        .as_ref()
+        .unwrap()
+        .resolve(initial.find("Tail").unwrap())
+        .unwrap();
+    assert!(Arc::ptr_eq(&packet_origin.source.resource, &packet));
+    assert!(!Arc::ptr_eq(
+        &packet_origin.source.resource,
+        &original_resource
+    ));
+    std::fs::remove_file(&original).unwrap();
+    fixture.write("member.org", &member("C22", "C14", "Updated member"));
+    assert_eq!(provider.request_update(), runtime::RequestUpdate::Queued);
+    let effect = wait_effect(&provider);
+    let content = effect.result.unwrap();
+    assert!(content.projection.contains("Updated member"));
+    assert!(Arc::ptr_eq(&content.resource, &packet));
+    assert!(Arc::ptr_eq(
+        &content
+            .resource
+            .producer
+            .as_ref()
+            .unwrap()
+            .document
+            .resource,
+        &original_resource
+    ));
+    provider.acknowledge(effect.generation);
+    // File scope reads the retained containing snapshot after pathname deletion.
+    let file_packet = text
+        .replace(":scope \".\"", ":scope file")
+        .replace("(contains GROUPS $CARD_ID)", "(= CARD_ID $CARD_ID)")
+        .replace(":format include", ":format table");
+    let mut input = ResourceData::from_file(file_packet.as_bytes().to_vec(), None, &packet_path);
+    Arc::get_mut(&mut input).unwrap().producer = Some(context);
+    let prepared = provider
+        .prepare(
+            &file_packet,
+            &input,
+            &packet_path,
+            Escapes::Dropped,
+            provider.context.request(),
+            &WorkerPermit::for_test(),
+        )
+        .unwrap();
+    assert!(
+        prepared.contains("Retained original"),
+        "{}",
+        &*prepared.projection
+    );
+    assert!(prepared.diagnostics.is_empty());
+}

@@ -127,8 +127,11 @@ geometry alone does not establish old painted candidate or buffer identity.
   the host. Displayed/selected identity and active lease checks precede automatic
   polling and forced requests; an ineligible preview cannot mint an update ticket.
   Unsupported, inactive and busy requests preserve retained ready content.
-  Original-document stdin context and initial CLI failure diagnostics remain
-  [[file:../../notes/C278/index.org][query integration gates]].
+  Producer-backed resources retain distinct packet and original snapshots;
+  automatic and forced updates preserve both. Initial and content preparation
+  share immutable =Diagnostics= facts. Document sections and attached source
+  interpretations report them once, through the displayed owner; generic CLI
+  output writes initial errors to stderr and exits nonzero.
 
   =document::Prepared= carries immutable document data and the runtime into
   =DocumentInterpretation=. =SourceInterpretation= owns its runtime directly.

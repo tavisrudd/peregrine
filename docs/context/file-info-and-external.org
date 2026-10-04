@@ -1,5 +1,5 @@
 #+title: File information and external tools
-#+routes: src/main.rs src/cli.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs
+#+routes: src/main.rs src/cli.rs src/tui/external.rs src/tui/file_info.rs src/tui/file_info/* tests/query_output.rs src/producer.rs
 
 This document covers the command line, =x i= file information, and the handoffs to other
 programs (the editor, suspend and the URL opener). Read it before any change to =x i=,
@@ -15,13 +15,26 @@ the editor handoff, suspend, URL opening or the CLI output modes.
   consume the inherited mode preparation envelope, rather than invoking a
   separate print evaluator.
 
-Native Org queries currently evaluate at file load and explicit C-l host reload.
-Tables, lists and bounded includes share serial preparation and generic source
-origins. Block errors remain visible diagnostics in output; an empty result is
-successful content. Automatic refresh, a distinct forced-update command and
-original-document context for query-bearing stdin remain unimplemented. Ordinary
-stdin input continues through the existing path.
+Native Org queries evaluate at load, every two seconds when dependencies change,
+and through =core/update-mode-content=. Automatic and forced updates retain the
+loaded host; C-l explicitly replaces a file-backed host. Tables, lists and bounded
+includes share the mode preparation contract and generic source origins.
 
+Initial preparation messages travel through the same immutable =Diagnostics=
+fact as content updates. Document sections and attached source views share its
+once-reporting disposition. The viewer claims messages from the displayed
+interpretation, never from an offscreen placeholder App. CLI output renders the
+prepared content, writes initial messages to stderr and exits nonzero; empty
+query results succeed.
+
+=src/producer.rs= reads a bounded version-1 =--source-context= sidecar and its
+original document on a WorkerPermit. Descriptor metadata before/after and current
+path metadata must agree. ResourceData retains the resulting immutable context
+alongside the distinct stdin packet. Query metadata and scopes use the original;
+packet links keep their virtual base. Packet origins never acquire original-file
+coordinates. Automatic and forced updates retain both snapshots; stdin C-l only
+recenters. Version 1 asserts one original for every native block and cannot
+represent expanded blocks from several documents.
 
 - =src/main.rs=: module list and =main=, which calls =cli::run=.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
@@ -66,7 +79,7 @@ stdin input continues through the existing path.
   jump, search and zoom target only the first file. An interactive source file
   goes directly to its worker loader without a redundant CLI read.
 
-- Standard input (=-= or =--stdin=, with =--cwd=, =--mime=, =--name= and =--as=):
+- Standard input (=-= or =--stdin=, with =--cwd=, =--mime=, =--name=, =--as= and =--source-context=):
   =cli::read_stdin_buffer= reads it once
   through =input_safety::read_text= and keeps it as a =paths::StdinBuffer= (text,
   virtual path, name) in =paths::install_stdin_buffer=.
@@ -93,8 +106,7 @@ stdin input continues through the existing path.
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 7 (startup budget) in =performance.org=.
 
-Native query block diagnostics are visible generated results but currently retain
-successful CLI exit status. Structured generic preparation diagnostics and CLI
-exit policy remain an adaptation gate; the CLI has no query-specific error path.
-Literal query examples in stdin are ordinary text. Only active native blocks
-require the unsupported original-document producer context.
+Initial diagnostics are immutable preparation facts shared by generic document
+and source owners. CLI output writes these messages to stderr and exits nonzero;
+there is no query-specific error branch. Literal stdin examples remain ordinary
+text. Active native blocks require the explicit version-1 original context.

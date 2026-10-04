@@ -84,6 +84,7 @@ pub(crate) struct ResourceData {
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) backing_path: Option<std::path::PathBuf>,
     pub(crate) file_stamp: Option<FileStamp>,
+    pub(crate) producer: Option<Arc<crate::producer::Context>>,
     stale: std::sync::atomic::AtomicBool,
     observed: std::sync::Mutex<Option<DiskState>>,
 }
@@ -100,12 +101,15 @@ impl ResourceData {
         let stamp = std::fs::metadata(path)
             .ok()
             .map(|metadata| FileStamp::from_metadata(&metadata));
-        Self::with_stamp(
+        let mut resource = Self::with_stamp(
             bytes,
             revision,
             stamp,
             (!crate::paths::is_stdin_buffer(path)).then(|| path.to_owned()),
-        )
+        );
+        Arc::get_mut(&mut resource).expect("new resource").producer =
+            crate::paths::stdin_context(path);
+        resource
     }
     /// Bytes and metadata validated together by a disk-loading worker.
     pub(crate) fn from_file_snapshot(
@@ -136,6 +140,7 @@ impl ResourceData {
             observed: std::sync::Mutex::new(file_stamp.clone().map(DiskState::Present)),
             file_stamp,
             backing_path,
+            producer: None,
             stale: std::sync::atomic::AtomicBool::new(false),
         })
     }

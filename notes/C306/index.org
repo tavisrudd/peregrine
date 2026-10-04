@@ -157,6 +157,21 @@ derived-content updates instead preserve the installed runtime and loaded host.
 The window's =StageSlot= retains one projection receiver and one transfer job.
 Dropping it cancels the added job. Canonical immutable preparation identity and
 section coverage are distinct from raw resource identity; admission verifies both.
+Immutable initial diagnostics belong to canonical prepared documents or source
+interpretations. Sections and attached peers share their reporting disposition;
+the generic UI adapter claims the displayed owner's fact once, records warnings
+in the session log and puts the first notice in the frame echo area. A new
+preparation creates a new disposition. Repeated rendering, section projection
+and peer attachment do not reset it; retirement releases the shared fact.
+
+Producer-backed stdin resources retain an immutable original-document context
+separately from displayed packet bytes. Each snapshot has its own resource
+identity and revision. Only cold worker loading creates that context; query
+refresh retains it and explicit stdin recenter never rereads it. Neither the
+context nor its pathname gives rewritten packet positions original coordinates.
+Their shared resources retire when their last retained interpretation releases
+them. Mixed-document producer packets need a different context contract.
+
 Candidate folds are provisional until installation joins the live buffer authority.
 Window changes retry the candidate without creating another provider or owner.
 

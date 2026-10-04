@@ -14,6 +14,60 @@ use std::{
     },
 };
 
+/// Immutable messages with one disposition shared by a canonical preparation.
+#[derive(Clone, Default)]
+pub(crate) struct Diagnostics(Option<Arc<DiagnosticMessages>>);
+struct DiagnosticMessages {
+    messages: Vec<String>,
+    reported: AtomicBool,
+}
+impl From<Vec<String>> for Diagnostics {
+    fn from(messages: Vec<String>) -> Self {
+        if messages.is_empty() {
+            return Self::default();
+        }
+        Self(Some(Arc::new(DiagnosticMessages {
+            messages: messages
+                .into_iter()
+                .map(crate::input_safety::sanitize_label_owned)
+                .collect(),
+            reported: AtomicBool::new(false),
+        })))
+    }
+}
+impl std::ops::Deref for Diagnostics {
+    type Target = [String];
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().map_or(&[], |messages| &messages.messages)
+    }
+}
+impl Diagnostics {
+    pub(crate) fn claim(&self) -> Option<&[String]> {
+        let messages = self.0.as_ref()?;
+        (!messages.reported.swap(true, Ordering::AcqRel)).then_some(&messages.messages)
+    }
+}
+
+/// Initial and subsequent preparation use the same diagnostic handoff.
+pub(crate) struct PreparedProjection<'a> {
+    pub(crate) projection: Projection<'a>,
+    pub(crate) diagnostics: Diagnostics,
+}
+impl<'a> From<Projection<'a>> for PreparedProjection<'a> {
+    fn from(projection: Projection<'a>) -> Self {
+        Self {
+            projection,
+            diagnostics: Diagnostics::default(),
+        }
+    }
+}
+impl<'a> std::ops::Deref for PreparedProjection<'a> {
+    type Target = Projection<'a>;
+    fn deref(&self) -> &Self::Target {
+        &self.projection
+    }
+}
+
 pub(crate) trait Preparation: Sync {
     fn create(&self, mode: &'static MajorMode, path: &Path, context: Context) -> Box<dyn Provider>;
 }
@@ -30,7 +84,7 @@ pub(crate) trait Provider: Send + Sync {
         _path: &Path,
         _escapes: Escapes,
         _ticket: Ticket,
-    ) -> Option<Result<Projection<'a>, String>> {
+    ) -> Option<Result<PreparedProjection<'a>, String>> {
         None
     }
     fn prepare<'a>(
@@ -41,7 +95,7 @@ pub(crate) trait Provider: Send + Sync {
         escapes: Escapes,
         ticket: Ticket,
         permit: &WorkerPermit,
-    ) -> Result<Projection<'a>, String>;
+    ) -> Result<PreparedProjection<'a>, String>;
     /// Nonblocking delivery only. Blocking work belongs to a cancellable worker.
     fn poll(&self) -> Option<Effect> {
         None
@@ -184,13 +238,14 @@ impl Runtime {
         source: &'a str,
         resource: &Arc<ResourceData>,
         escapes: Escapes,
-    ) -> Result<Projection<'a>, String> {
+    ) -> Result<PreparedProjection<'a>, String> {
         self.initialize(resource);
         let Some(provider) = &self.0.provider else {
             return Ok(self
                 .0
                 .mode
-                .prepare_with(source, Some(&self.0.path), escapes));
+                .prepare_with(source, Some(&self.0.path), escapes)
+                .into());
         };
         let ticket = self.0.context.request();
         if let Some(projection) =
@@ -224,10 +279,13 @@ impl Runtime {
                 return Err("Mode preparation superseded".into());
             }
             runtime.0.context.wake();
-            Ok(Projection {
-                text: std::borrow::Cow::Owned(projection.text.into_owned()),
-                literals: projection.literals,
-                origins: projection.origins,
+            Ok(PreparedProjection {
+                projection: Projection {
+                    text: std::borrow::Cow::Owned(projection.projection.text.into_owned()),
+                    literals: projection.projection.literals,
+                    origins: projection.projection.origins,
+                },
+                diagnostics: projection.diagnostics,
             })
         })
         .wait_result()
@@ -237,9 +295,9 @@ impl Runtime {
         &self,
         resource: &Arc<ResourceData>,
         escapes: Escapes,
-    ) -> Result<(), String> {
+    ) -> Result<Diagnostics, String> {
         if self.0.provider.is_none() {
-            return Ok(());
+            return Ok(Diagnostics::default());
         }
         let text = resource.text().map_err(|error| error.to_string())?;
         let projection = self.prepare(text, resource, escapes)?;
@@ -249,7 +307,7 @@ impl Runtime {
         if let Some(origins) = &projection.origins {
             origins.validate(&projection.text)?;
         }
-        Ok(())
+        Ok(projection.diagnostics)
     }
     pub(crate) fn poll(&self) -> Option<Update> {
         if !self.0.active.load(Ordering::Acquire) {
@@ -334,7 +392,7 @@ impl Runtime {
 pub(crate) struct Content {
     pub(crate) resource: Arc<ResourceData>,
     pub(crate) projection: Projection<'static>,
-    pub(crate) diagnostics: Vec<String>,
+    pub(crate) diagnostics: Diagnostics,
 }
 #[derive(Clone)]
 pub(crate) struct Update {
@@ -474,10 +532,10 @@ pub(crate) mod test_provider {
             _: Escapes,
             _: Ticket,
             permit: &WorkerPermit,
-        ) -> Result<Projection<'a>, String> {
+        ) -> Result<PreparedProjection<'a>, String> {
             permit.check()?;
             assert_eq!(resource.text().unwrap(), source);
-            Ok(Projection::plain(std::borrow::Cow::Borrowed(source)))
+            Ok(Projection::plain(std::borrow::Cow::Borrowed(source)).into())
         }
         fn poll(&self) -> Option<Effect> {
             if let Some(effect) = self.0.effects.try_lock().ok()?.pop_front() {
@@ -532,7 +590,7 @@ pub(crate) mod test_provider {
         let content = Content {
             resource,
             projection: Projection::plain(Cow::Owned("* Prebuilt content\n".to_owned())),
-            diagnostics: vec!["Prebuilt diagnostic".to_owned()],
+            diagnostics: vec!["Prebuilt diagnostic".to_owned()].into(),
         };
         // Build the future deadline and all owned payloads before measurement.
         fixture.schedule(Duration::from_secs(60), content.clone());
@@ -605,5 +663,25 @@ pub(crate) mod test_provider {
             }
         });
         assert_eq!(applicability_allocations, 0);
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::Diagnostics;
+    #[test]
+    fn immutable_diagnostics_report_once_without_warm_allocations() {
+        let messages: Diagnostics = vec!["Problem\u{1b} in prepared input".into()].into();
+        let peer = messages.clone();
+        assert!(!messages[0].contains('\u{1b}'));
+        assert_eq!(peer.claim().unwrap().len(), 1);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                assert!(messages.claim().is_none());
+                assert!(Diagnostics::default().claim().is_none());
+                assert_eq!(messages.len(), 1);
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 }

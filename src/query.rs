@@ -105,6 +105,12 @@ impl QueryIndex {
         path: &Path,
         host: &Arc<Source>,
     ) -> Result<Arc<Source>, String> {
+        if path == host.path {
+            return Ok(host.clone());
+        }
+        if let Some(source) = self.sources.get(path) {
+            return Ok(source.clone());
+        }
         let path = path
             .canonicalize()
             .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -162,9 +168,14 @@ fn evaluate(
     if &*document != source_text(&host) || document.origins.is_some() {
         return Err("Native queries require an identity host projection".into());
     }
-    if crate::paths::is_stdin_buffer(&host.path) {
-        return Err("Native queries require an original-document context for stdin".into());
-    }
+    let containing_source = match &host.resource.producer {
+        Some(context) => context.document.clone(),
+        None if crate::paths::is_stdin_buffer(&host.path) => return Err(
+            "Native queries require an original-document context for stdin (use --source-context)"
+                .into(),
+        ),
+        None => host.clone(),
+    };
     if document.len() > MAX_FILE {
         return Err("host document exceeds 4 MiB query budget".into());
     }
@@ -176,10 +187,20 @@ fn evaluate(
     let mut runs = Vec::new();
     let mut last = 0;
     let mut cache = QueryIndex {
-        bytes: source_text(&host).len(),
+        bytes: source_text(&host).len()
+            + if Arc::ptr_eq(&host.resource, &containing_source.resource) {
+                0
+            } else {
+                source_text(&containing_source).len()
+            },
         ..QueryIndex::default()
     };
-    cache.sources.insert(host.path.clone(), host.clone());
+    if cache.bytes > MAX_BYTES {
+        return Err("Query input byte budget exceeded".into());
+    }
+    cache
+        .sources
+        .insert(containing_source.path.clone(), containing_source.clone());
     let mut generated_bytes = 0;
     for block in &blocks {
         permit.check()?;
@@ -191,9 +212,9 @@ fn evaluate(
         let result = block.error.as_ref().map_or_else(
             || {
                 let spec = Spec::parse(&block.header)?;
-                let containing = containing(permit, &host, &spec, mode)?;
+                let containing = containing(permit, &containing_source, &spec, mode)?;
                 let expr = spec.expr.bind(&containing.fields)?;
-                let records = records(permit, &host, &spec, &mut cache, mode)?;
+                let records = records(permit, &containing_source, &spec, &mut cache, mode)?;
                 let mut selected = Vec::new();
                 for record in records.iter() {
                     permit.check()?;
@@ -419,9 +440,12 @@ fn records(
     let mut entries = Vec::new();
     for path in paths {
         permit.check()?;
-        let canonical = path
-            .canonicalize()
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let canonical = if path == host.path {
+            host.path.clone()
+        } else {
+            path.canonicalize()
+                .map_err(|e| format!("{}: {e}", path.display()))?
+        };
         let member_mode = if canonical == host.path {
             mode
         } else {

@@ -208,7 +208,11 @@ impl Queries {
             crate::worker::WorkerJob::spawn("Query interpretation adoption", move |permit| {
                 let result = (|| {
                     permit.check()?;
-                    let path = path.canonicalize().map_err(|error| error.to_string())?;
+                    let path = if resource.producer.is_some() {
+                        path
+                    } else {
+                        path.canonicalize().map_err(|error| error.to_string())?
+                    };
                     let host = Arc::new(Source { path, resource });
                     let projection =
                         mode.prepare_with(source_text(&host), Some(&host.path), Escapes::Dropped);
@@ -267,14 +271,7 @@ impl Queries {
                 if !force && !cache.force_next && !cache.dependencies.changed(permit)? {
                     return Ok(None);
                 }
-                let host = Arc::new(Source {
-                    path: cache
-                        .host
-                        .path
-                        .canonicalize()
-                        .map_err(|error| error.to_string())?,
-                    resource: cache.host.resource.clone(),
-                });
+                let host = cache.host.clone();
                 let projection =
                     mode.prepare_with(source_text(&host), Some(&host.path), cache.escapes);
                 let (projection, index) = evaluate(permit, mode, projection, host.clone())?;
@@ -324,7 +321,7 @@ impl Provider for Queries {
         path: &Path,
         escapes: Escapes,
         ticket: runtime::Ticket,
-    ) -> Option<Result<Projection<'a>, String>> {
+    ) -> Option<Result<runtime::PreparedProjection<'a>, String>> {
         // UI entry points only inspect a bounded small input. Large resources
         // use cancellable preparation even when they contain no native query.
         if source.len() > 64 * 1024 && WorkerPermit::current().is_none() {
@@ -332,7 +329,7 @@ impl Provider for Queries {
         }
         (!has_queries(source)).then(|| {
             self.retire(ticket);
-            Ok(self.mode.prepare_with(source, Some(path), escapes))
+            Ok(self.mode.prepare_with(source, Some(path), escapes).into())
         })
     }
     fn prepare<'a>(
@@ -343,13 +340,13 @@ impl Provider for Queries {
         escapes: Escapes,
         ticket: runtime::Ticket,
         permit: &WorkerPermit,
-    ) -> Result<Projection<'a>, String> {
+    ) -> Result<runtime::PreparedProjection<'a>, String> {
         if !has_queries(source) {
             self.retire(ticket);
-            return Ok(self.mode.prepare_with(source, Some(path), escapes));
+            return Ok(self.mode.prepare_with(source, Some(path), escapes).into());
         }
         permit.check()?;
-        let path = if crate::paths::is_stdin_buffer(path) {
+        let path = if resource.producer.is_some() || crate::paths::is_stdin_buffer(path) {
             path.to_owned()
         } else {
             path.canonicalize()
@@ -362,8 +359,12 @@ impl Provider for Queries {
         let projection = self.mode.prepare_with(source, Some(&path), escapes);
         let (projection, cache) = evaluate(permit, self.mode, projection, host.clone())?;
         permit.check()?;
+        let diagnostics = cache.errors.clone().into();
         self.admit_cache(ticket, cache, host, escapes, permit)?;
-        Ok(projection)
+        Ok(runtime::PreparedProjection {
+            projection,
+            diagnostics,
+        })
     }
     fn poll(&self) -> Option<runtime::Effect> {
         use std::sync::atomic::Ordering;
@@ -449,7 +450,7 @@ impl Provider for Queries {
                             result: Ok(Arc::new(runtime::Content {
                                 resource: next.host.resource.clone(),
                                 projection,
-                                diagnostics: Vec::new(),
+                                diagnostics: Default::default(),
                             })),
                         });
                     }

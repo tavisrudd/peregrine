@@ -12,12 +12,15 @@ pub(super) fn present(
     selected: &[&Entry],
     total: usize,
 ) -> Result<(Projection<'static>, Vec<Run>), String> {
-    let host_path = host.path.clone();
-    let host_path = host_path.canonicalize().unwrap_or(host_path);
+    let host_path = host
+        .resource
+        .producer
+        .as_ref()
+        .map_or(&host.path, |context| &context.document.path);
     if selected
         .iter()
         .take(MAX_INCLUDE_ENTRIES)
-        .any(|entry| entry.source.path == host_path)
+        .any(|entry| entry.source.path == *host_path)
     {
         return Err("include cycle: query selected its containing document".into());
     }

@@ -232,6 +232,7 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
+    diagnostics: crate::mode::runtime::Diagnostics,
     origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
@@ -319,15 +320,20 @@ impl OutlineDocument {
         runtime: crate::mode::runtime::Runtime,
         escapes: Escapes,
     ) -> Result<Self, String> {
-        let Projection {
-            text,
-            literals,
-            origins,
-        } = runtime.prepare(
+        let preparation = runtime.prepare(
             resource.text().map_err(|error| error.to_string())?,
             &resource,
             escapes,
         )?;
+        let crate::mode::runtime::PreparedProjection {
+            projection,
+            diagnostics,
+        } = preparation;
+        let Projection {
+            text,
+            literals,
+            origins,
+        } = projection;
         // Provider transformation is distinct from the viewer's common safety
         // projection. An identity provider may still contain raw controls.
         if origins.is_none()
@@ -351,7 +357,14 @@ impl OutlineDocument {
             None => origins::Origins::identity(&text, path, resource.clone()),
         };
         origins.validate(&text)?;
-        Ok(Self::build(mode, resource, text, literals, origins))
+        Ok(Self::build(
+            mode,
+            resource,
+            text,
+            literals,
+            origins,
+            diagnostics,
+        ))
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
@@ -390,7 +403,14 @@ impl OutlineDocument {
         );
         let origins = origins.unwrap_or_default();
         origins.validate(&text)?;
-        Ok(Self::build(mode, resource, text, literals, origins))
+        Ok(Self::build(
+            mode,
+            resource,
+            text,
+            literals,
+            origins,
+            Default::default(),
+        ))
     }
 
     pub(crate) fn from_content(
@@ -417,7 +437,16 @@ impl OutlineDocument {
             text,
             content.projection.literals.clone(),
             origins,
+            content.diagnostics.clone(),
         ))
+    }
+
+    pub(crate) fn diagnostics(&self) -> &[String] {
+        &self.prepared.diagnostics
+    }
+    /// Section and peer clones report the canonical preparation only once.
+    pub(crate) fn claim_diagnostics(&self) -> Option<&[String]> {
+        self.prepared.diagnostics.claim()
     }
 
     pub(crate) fn origins(&self) -> &origins::Origins {
@@ -431,7 +460,7 @@ impl OutlineDocument {
         literals: Literals,
     ) -> Self {
         let origins = origins::Origins::default();
-        Self::build(mode, resource, text, literals, origins)
+        Self::build(mode, resource, text, literals, origins, Default::default())
     }
     fn build(
         mode: &'static MajorMode,
@@ -439,9 +468,11 @@ impl OutlineDocument {
         text: crate::resource::SharedText,
         literals: Literals,
         origins: origins::Origins,
+        diagnostics: crate::mode::runtime::Diagnostics,
     ) -> Self {
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
+            diagnostics,
             origins,
             facts: facts.clone(),
             text: text.clone(),
@@ -2058,5 +2089,37 @@ mod tests {
         assert!(view.contains("`20260928`"));
         assert!(!super::looks_like_commit("deadbeef"));
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod preparation_diagnostic_tests {
+    use super::*;
+    #[test]
+    fn canonical_content_diagnostics_survive_sections_and_report_once() {
+        let resource = crate::resource::ResourceData::new(b"* One\nBody\n* Two\n".to_vec(), None);
+        let content = crate::mode::runtime::Content {
+            resource: resource.clone(),
+            projection: Projection {
+                text: Cow::Owned(resource.text().unwrap().to_owned()),
+                literals: Literals::default(),
+                origins: None,
+            },
+            diagnostics: vec!["Prepared content warning".into()].into(),
+        };
+        let document = OutlineDocument::from_content(
+            &crate::mode::ORG_MODE,
+            &content,
+            Path::new("/immutable/diagnostics.org"),
+        )
+        .unwrap();
+        let section = document.section(0..6);
+        assert_eq!(
+            section.claim_diagnostics().unwrap(),
+            ["Prepared content warning"]
+        );
+        assert!(document.whole().claim_diagnostics().is_none());
+        assert!(content.diagnostics.claim().is_none());
+        assert_eq!(document.diagnostics().len(), 1);
     }
 }

@@ -75,6 +75,9 @@ struct Cli {
     /// Treat `-` as this file: its extension picks the type, its directory resolves links, its base name is the name
     #[arg(long = "as", value_name = "PATH")]
     as_path: Option<PathBuf>,
+    /// Version-1 sidecar identifying the original containing document of stdin
+    #[arg(long, value_name = "PATH")]
+    source_context: Option<PathBuf>,
     /// Write to stdout instead of opening the interactive explorer (the style defaults to pretty on a terminal)
     #[arg(long, conflicts_with = "tui")]
     print: bool,
@@ -204,6 +207,7 @@ impl Cli {
             (self.mime.is_some(), "--mime"),
             (self.name.is_some(), "--name"),
             (self.as_path.is_some(), "--as"),
+            (self.source_context.is_some(), "--source-context"),
         ]
         .into_iter()
         .find_map(|(given, name)| given.then_some(name))
@@ -314,6 +318,7 @@ struct StdinOptions<'a> {
     mime: Option<&'a str>,
     name: Option<&'a str>,
     as_path: Option<&'a Path>,
+    source_context: Option<&'a Path>,
 }
 
 /// Read standard input as a buffer with no file. `--as PATH` makes it stand
@@ -365,6 +370,15 @@ fn read_stdin_buffer(options: &StdinOptions) -> Result<Resolved, String> {
     let mut buffer = crate::paths::StdinBuffer::new(path.clone(), bytes);
     if let Some(name) = options.name.map(str::to_owned).or(as_name) {
         buffer.name = name;
+    }
+    if let Some(sidecar) = options.source_context {
+        let sidecar = sidecar.to_owned();
+        buffer.context = Some(
+            crate::worker::WorkerJob::spawn("Producer context", move |permit| {
+                crate::producer::load(permit, &sidecar)
+            })
+            .wait_result()?,
+        );
     }
     crate::paths::install_stdin_buffer(buffer);
     Ok(Resolved {
@@ -512,6 +526,7 @@ pub(crate) fn run() {
             mime: args.mime.as_deref(),
             name: args.name.as_deref(),
             as_path: args.as_path.as_deref(),
+            source_context: args.source_context.as_deref(),
         })
         .unwrap_or_else(|error| {
             eprintln!("org-view: {error}");
@@ -557,12 +572,15 @@ pub(crate) fn run() {
         });
         let resource = crate::resource::ResourceData::from_file(bytes, None, &file);
         let runtime = mode.create_runtime(&file);
-        runtime
+        let diagnostics = runtime
             .prepare_literal(&resource, document::Escapes::Dropped)
             .unwrap_or_else(|error| {
                 eprintln!("{}: {error}", display_home_path(&file));
                 process::exit(1)
             });
+        for diagnostic in diagnostics.iter() {
+            eprintln!("org-view: {diagnostic}");
+        }
         let mut bytes = resource.bytes.to_vec();
         input_safety::sanitize_bytes(&mut bytes);
         if args.tree {
@@ -638,6 +656,9 @@ pub(crate) fn run() {
                 process::exit(1);
             }
         }
+        if !diagnostics.is_empty() {
+            process::exit(1);
+        }
         return;
     }
     let raw_source = input_safety::read_text_bytes(&file)
@@ -657,6 +678,12 @@ pub(crate) fn run() {
             eprintln!("{}: {error}", display_home_path(&file));
             process::exit(1);
         });
+    let preparation_failed = !source.diagnostics().is_empty();
+    if !interactive {
+        for diagnostic in source.diagnostics() {
+            eprintln!("org-view: {diagnostic}");
+        }
+    }
     if print_view {
         // The tree is plain unless `--pretty` asks for the decorated one.
         let tree_decorations = if args.pretty {
@@ -723,6 +750,9 @@ pub(crate) fn run() {
             eprintln!("failed to write preview: {error}");
             process::exit(1);
         }
+    }
+    if !interactive && preparation_failed {
+        process::exit(1);
     }
 }
 

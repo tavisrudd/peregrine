@@ -22,6 +22,18 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+Initial preparation and mode Content share immutable =Diagnostics= facts. A
+canonical PreparedDocument retains them across whole/section projections, while
+source interpretations retain the same fact for literal preparation. Empty
+facts allocate no message owner. Claiming a previously reported fact is a
+constant-time atomic operation without warm allocations.
+
+Producer-backed query preparation keeps packet and original snapshots separate.
+The original supplies containing metadata and scopes; copied packet runs retain
+packet identity. Retained original lookup precedes filesystem canonicalization,
+so file scope continues after the original pathname disappears. Both distinct
+inputs count toward the query byte budget.
+
 - [[file-rev:78f05652:src/query.rs][src/query.rs]]: serial property indexing, evaluation and table/list projection.
   The active mode supplies host block/entry syntax; only member loading selects
   a mode by filename. Query records retain generic immutable source snapshots.

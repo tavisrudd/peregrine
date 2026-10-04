@@ -163,16 +163,17 @@ some-command | ov --stdin --plain
 git show HEAD:notes/a.org | ov --stdin --as notes/a.org
 ```
 
-| Option        | Meaning                                                                    |
-|---------------+----------------------------------------------------------------------------|
-| `--stdin`     | The same as `-` as the file; it cannot be combined with another file       |
-| `--cwd DIR`   | The directory relative links and the file pickers start from (default: the |
-|               | current directory)                                                         |
-| `--mime TYPE` | The document type (default: `text/x-org`): a MIME type or a short name     |
-| `--name NAME` | The buffer's name, shown wherever `*stdin*` would be: the modeline, `x b`, |
-|               | the marks, the header and the pretty style's name line                     |
-| `--as PATH`   | Treat the text as the file PATH: its name picks the type, its directory is |
-|               | where relative links resolve, its base name is the buffer's name           |
+| Option                  | Meaning                                                                    |
+|-------------------------+----------------------------------------------------------------------------|
+| `--stdin`               | The same as `-` as the file; it cannot be combined with another file       |
+| `--cwd DIR`             | The directory relative links and the file pickers start from (default: the |
+|                         | current directory)                                                         |
+| `--mime TYPE`           | The document type (default: `text/x-org`): a MIME type or a short name     |
+| `--name NAME`           | The buffer's name, shown wherever `*stdin*` would be: the modeline, `x b`, |
+|                         | the marks, the header and the pretty style's name line                     |
+| `--source-context PATH` | Original-document context for native queries (see Native Org queries)      |
+| `--as PATH`             | Treat the text as the file PATH: its name picks the type, its directory is |
+|                         | where relative links resolve, its base name is the buffer's name           |
 
 `--cwd`, `--mime` and `--name` win over what `--as` gives. The buffer never takes
 PATH itself as its path, so a link to the real PATH still reads the file on disk.
@@ -188,7 +189,7 @@ as `; charset=utf-8` are ignored. The short names are each mode's name without
 `-mode` (`org`, `markdown`, `text`, `rust`, `python`, `emacs-lisp`) and every file
 extension the mode loader maps to a mode (`md`, `txt`, `rs`, `py`, `ts`), in any
 case. An unknown type is an error that lists both forms. `--cwd`, `--mime`,
-`--name` and `--as` need `-` or `--stdin`. `--print`,
+`--name`, `--as` and `--source-context` need `-` or `--stdin`. `--print`,
 `--plain`, `--pretty`, `--tree` and the viewer all take it; in the viewer keys come from
 `/dev/tty`. `q` returns to the stdin buffer like any buffer, but `M-RET` (editor)
 and `x i` (file information) say there is no file.
@@ -326,7 +327,7 @@ values sort last. A present non-number in a numeric sort is an error. Groups sor
 by text before the requested sort, and limits apply after sorting. Limited results
 show a truncation notice. Empty results show `No matches`; block errors display a
 `Query error` diagnostic in the result, rather than masquerading as an empty set.
-These block diagnostics currently do not make `--print` exit unsuccessfully.
+For printed and tree output, initial block diagnostics also go to stderr and cause a nonzero exit.
 
 Directory scopes require `rg` and use the file picker's ignore rules. Evaluation
 is bounded by 10,000 files, 64 MiB of input, 4 MiB per queried file, 100,000
@@ -349,9 +350,30 @@ It reports when the mode does not support updates or has no active derived conte
 window state; a ready dependency update waits while publication is temporarily
 ineligible, such as during another buffer's preview.
 
-Native queries in stdin require an original-document context that is not supported
-yet; they return an explicit preparation error. Ordinary stdin text, including
-literal query examples, remains supported.
+Native queries in stdin require `--source-context PATH`, naming a JSON sidecar:
+
+```json
+{"version":1,"document":"/absolute/path/to/original.org"}
+```
+
+The sidecar identifies one original containing document for every native query
+block in the packet. Its metadata supplies variables such as `$CARD_ID`, and its
+directory supplies query scopes. The sidecar is limited to 16 KiB and the original
+document to 4 MiB; malformed, relative, missing or ambiguous context is rejected.
+Packets combining blocks from different original documents need a future context
+format and are outside version 1.
+
+The viewer retains separate immutable packet and original snapshots. Automatic
+and forced updates retain both, even if the original changes or disappears on
+disk. Packet links still use `--cwd` or `--as`; packet positions do not become
+original-file coordinates. Included rows retain their member-file origins.
+`C-l` recenters stdin without rereading either input. Ordinary stdin, including
+literal query examples, needs no context.
+
+Initial preparation errors remain visible in the output. Printed and tree output
+also writes these errors to stderr and exits nonzero; an empty result succeeds.
+The viewer reports each canonical preparation's messages once in the echo area
+and message log, including when attached windows share that preparation.
 
 ### Displaying file contents
 

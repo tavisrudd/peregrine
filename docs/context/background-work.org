@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -72,8 +72,12 @@ Explicit C-l preparation creates a candidate mode runtime on the worker. The
 installed runtime remains untouched until the guarded primary/peer bundle lands;
 cancellation or rejection disposes only the candidate. Accepted replacement
 suspends the old authority. Dependency updates keep the installed runtime and host.
-Original-document stdin context and initial CLI diagnostic policy remain
-[[file:../../notes/C278/index.org][C278]] gates. Existing Org scanner internals
+Producer context loading uses =src/producer.rs= on a WorkerPermit before initial
+preparation. The packet resource retains a distinct original-document snapshot;
+refresh preserves both inputs. Sidecar and document reads are bounded and require
+stable opened-descriptor and pathname metadata. Generic immutable =Diagnostics=
+facts share one reporting disposition across document sections and source peers;
+CLI policy and displayed-owner reporting consume the same preparation envelope. Existing Org scanner internals
 retain their parser cancellation debt; permit checks in the new evaluation loops
 do not make every scanner operation interruptible.
 

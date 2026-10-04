@@ -16,6 +16,7 @@ mod org_scan;
 mod panic_report;
 mod paths;
 mod position;
+mod producer;
 mod query;
 mod render;
 mod resource;

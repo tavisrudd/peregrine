@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C278
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: render group cards with live member listings using dynamic queries inspired by org-ql; support tables, lists and source-aware includes
 :CREATED_BY: gpt-6.1-sol-low
@@ -54,6 +54,12 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 09:11]
+  Note: Mode-owned queries, retained stdin context and generic diagnostics pass combined admission checks.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C278 — Support live Org query blocks for tables, lists and includes
 #+date: 2026-10-01
@@ -65,13 +71,13 @@
 :ADDED: [2026-10-01 Thu 21:39]
 :END:
 
-Initial file-backed table, list and include preparation is admitted through
-Org's mode provider and the shared load/print contract. C-l reloads the host and
-its query results. Provider-owned member refresh and the generic forced-update
-command now pass independent review, combined workspace checks and desktop/phone
-terminal acceptance. The final combined comparison is accepted. Stdin producer context and CLI error diagnostics remain open, so this
-card is not complete. The initial batch passes workspace checks, retained
-comparison and desktop/phone terminal acceptance.
+File-backed and stdin-backed queries now use Org's mode-owned preparation and
+refresh provider. Original-document stdin context and generic initial diagnostics pass independent
+review, desktop/phone terminal acceptance and the retained comparison. Final
+main-tree workspace checks pass with zero warnings.
+
+The viewer-side producer contract is implemented. The separate
+[[file:../../../agentic-workflow/notes/C148/index.org][c packet integration card]] will supply it from generated card views.
 
 The old retained branch still contains the refresh regression and private viewer
 ownership rejected by the [[id:org:01a0fd94-f072-7d95-986c-e47a56a32fd5][integration review]]. Its completed task headings below
@@ -328,7 +334,7 @@ query example is rejected. Moving that check behind actual-block detection is
 a follow-up; ordinary loads without the marker keep their existing path.
 
 
-* STARTED Merge readiness
+* DONE Merge readiness
 :PROPERTIES:
 :ID: org:01a0fd95-d519-767d-874c-81fab08d8935
 :ADDED: [2026-10-02 Fri 10:07]
@@ -390,25 +396,44 @@ speed improvement is established. The only print difference is the intended
 review-report wrap: “line 1.” stays together, with identical visible characters
 and order after whitespace normalization.
 
-Remaining gates are original-document stdin context and generic initial
-preparation diagnostics/CLI exit policy. The next batch must keep the displayed
-stdin packet separate from its original containing-document snapshot. Accept
-only a bounded version-1 sidecar with one absolute document path; load that
-snapshot on a worker, reject absent or ambiguous query context, and never
-attribute rewritten packet rows to original file coordinates. Packet links keep
-the existing =--cwd=/=--as= base, while query metadata and scopes use the containing
-snapshot. Automatic and forced updates retain both inputs; stdin C-l remains
-recenter. Producer integration in agentic-workflow stays separate.
+Final ordinary-Org frame replay at desktop and phone widths reports no findings
+for scrolling, folds and staged resize/input, with complete reference row
+recognition. This does not expand the earlier generated-query-row coverage.
 
-Initial diagnostics should travel in the generic immutable preparation result,
-not through a query-specific CLI branch. Plain output must report query failures
-on stderr and exit unsuccessfully; the UI reports each preparation's diagnostics
-once through the common log/echo path. Section and peer views must share those
-facts rather than duplicate notices. Refresh failures retain their existing
-last-good-content behavior. Avoid introducing a severity hierarchy unless a
-concrete caller requires it. Existing per-block initial diagnostics
-still exit successfully. No private query restoration controller or parallel
-executor is introduced.
+The final producer/diagnostic comparison began at 09:00 PDT on October 4,
+35 minutes after active work resumed. Both arms used Rust 1.93.1 and the same
+retention target, six interleaved rounds and path layouts, CPU 18, disabled address
+randomization and fully enabled counters. Every fixed-corpus print and source-scroll
+output matched. Median print instruction ratios ranged from 0.9966 to 1.0029;
+source-heavy changes remain within the observed layout spread, and no consistent
+regression or speed improvement is established. No sampled source-scroll frame
+exceeded 8 ms. Picker runs completed at both widths, with latency ranges
+overlapping their null. This ordinary-input comparison does not establish a
+query-load speed improvement or remove the generated-row frame coverage limit.
+
+Producer-backed stdin keeps the displayed packet and original document as
+distinct immutable snapshots. A bounded version 1 sidecar names one absolute
+document path. Worker reads validate the opened descriptor and current pathname
+stamps, reject nonregular or oversized files, and poll cancellation. The original
+supplies query metadata and scopes; packet links retain their existing base.
+Rewritten packet rows do not acquire original-file coordinates. Both distinct
+inputs count toward the query byte budget.
+
+Automatic and forced updates retain the exact packet and original snapshots.
+Retained original lookup precedes filesystem canonicalization, so file scope
+continues even if the original file disappears. Stdin C-l remains recenter.
+Desktop and phone terminal checks verify exact membership tokens, retained
+metadata after disk changes, automatic and forced refresh, both link bases,
+back navigation and C-l.
+
+Initial preparation carries immutable diagnostics through the generic result.
+Canonical documents, sections and peers share one reporting disposition; source
+interpretations own the same generic fact for literal preparation. The UI claims
+the displayed owner's messages once through the shared warning and echo path.
+Terminal checks show one warning without a duplicate echo information message.
+Printed and tree output report failures on stderr and exit unsuccessfully; valid
+empty results succeed. Repeated warm claims allocate nothing. Refresh errors
+retain the established last-good-content behavior.
 
 Initial adaptation outcome: file-backed table, list and bounded include
 preparation now uses Org's mode provider and the common load/print envelope.
@@ -426,8 +451,8 @@ member resources; safe display replacements carry explicit anchors to their
 original control start. Unchanged Unicode and link bytes remain exact copies.
 An active query requires an identity host projection; transformed input is
 rejected before raw ranges are sliced. Literal stdin examples remain ordinary
-input. Block diagnostics still produce successful CLI exit status; generic
-structured diagnostic propagation and CLI exit policy remain an open gate.
+input. Initial diagnostics now use the generic preparation result and unsuccessful
+CLI exit policy described above.
 
 Rewritten heading prefixes have
 explicit anchors and unchanged suffixes carry exact copied bytes. Included relative
@@ -466,8 +491,8 @@ sources remain unchanged. This is a bounded-load observation, not a cold-cache,
 refresh or relative-speed claim.
 
 The refresh adaptation above retains the loaded host and uses C296's shared
-transfer; C-l owns disk host replacement. Remaining implementation gates are the
-agreed stdin producer contract and generic initial diagnostics. Rayon and the
+transfer; C-l owns disk host replacement. The stdin producer contract and generic initial diagnostics are implemented
+as described above. Rayon and the
 retained private viewer refresh controller remain excluded. Existing scanner
 internals retain their separate cancellation debt.
 
@@ -475,6 +500,11 @@ internals retain their separate cancellation debt.
 - State "STARTED"       from "" [2026-10-02 Fri 10:30] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd23-8a32-7a81-8004-7ef928e52979
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-04 Sun 09:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
 :END:
@@ -611,5 +641,5 @@ whether they meet the requested live group listings and packet use before treati
 them as settled contracts. Parallel indexing remains a separate decision because
 it trades latency for CPU work and another executor. The initial integration batch passes its combined source, terminal and retained
 comparison checks. Refresh adaptation passes the current combined checks with the limits above.
-The remaining producer-context and initial-diagnostic batch still needs its own
-validation.
+The producer-context and initial-diagnostic batch passes source, terminal and
+retained comparison checks.

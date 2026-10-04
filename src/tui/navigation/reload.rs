@@ -347,15 +347,23 @@ impl Navigation {
                         origins.validate(&content.projection.text)?;
                     }
                 }
-                if update.is_none() {
-                    mode_runtime.prepare_literal(&resource, crate::document::Escapes::Dropped)?;
-                }
+                let diagnostics = if let Some(update) = &update {
+                    update
+                        .content
+                        .as_ref()
+                        .map_err(|error| error.to_string())?
+                        .diagnostics
+                        .clone()
+                } else {
+                    mode_runtime.prepare_literal(&resource, crate::document::Escapes::Dropped)?
+                };
                 let mut view = SourceView::from_prepared_resource(
                     &link,
                     mode,
                     (width, height),
                     resource,
                     mode_runtime.clone(),
+                    diagnostics,
                 )
                 .map_err(|error| error.to_string())?;
                 let state = source_state.expect("source state");
@@ -464,18 +472,14 @@ impl Navigation {
         if let Some(update) = &guard.update {
             update.acknowledge();
         }
-        self.echo(guard.update.as_ref().map_or_else(
-            || "File reloaded".to_owned(),
-            |update| {
-                update
-                    .content
-                    .as_ref()
-                    .ok()
-                    .and_then(|content| content.diagnostics.first())
-                    .cloned()
-                    .unwrap_or_else(|| "Buffer updated".to_owned())
-            },
-        ));
+        self.echo(
+            if guard.update.is_some() {
+                "Buffer updated"
+            } else {
+                "File reloaded"
+            }
+            .to_owned(),
+        );
         true
     }
 
@@ -1195,7 +1199,7 @@ mod tests {
                 literals: crate::document::Literals::default(),
                 origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
             },
-            diagnostics: Vec::new(),
+            diagnostics: Default::default(),
         }
     }
     fn provider_pending(nav: &mut Navigation) -> PendingVisit {
@@ -1819,7 +1823,7 @@ mod tests {
                 literals: crate::document::Literals::default(),
                 origins: Some(origins),
             },
-            diagnostics: Vec::new(),
+            diagnostics: Default::default(),
         };
         let document =
             OutlineDocument::from_content(nav.app.major_mode, &content, &file.path).unwrap();

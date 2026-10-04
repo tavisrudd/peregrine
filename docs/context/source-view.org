@@ -35,6 +35,12 @@ The registry protocol is described in
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+SourceInterpretation retains generic preparation =Diagnostics= alongside its
+mode runtime. Literal initial preparation and accepted content updates preserve
+this fact; attached windows share one reporting disposition. The event loop
+claims the displayed source interpretation's messages rather than the inactive
+document facade. Resize continues to retain source caches and native owners.
+
 
 - =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
   raw line starts, with explicit disk backing and a loaded file stamp for reload

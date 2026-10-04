@@ -161,10 +161,11 @@ another restoration list is insufficient.
 and cache inside the Org mode provider, using exact request tickets and immutable
 host/member snapshots. Shared mapped-display sanitation preserves raw bytes and
 source origins. File discovery uses the same policy as the file picker.
-Automatic refresh, named forced updates, original-document stdin context and
-nonzero CLI evaluation diagnostics remain open gates; initial error rows are
-displayed but do not make plain output exit unsuccessfully. Rayon/executor
-optimization remains separate. Integration requires combined-current-main
+Automatic refresh and named forced updates now use the retained host and shared
+publication contract. Original-document stdin context and nonzero CLI evaluation
+diagnostics pass independent review, main-tree checks and the final retained
+comparison. Generated c packets require the separate producer handoff.
+Rayon/executor optimization remains separate. Integration requires combined
 checks, terminal/frame and retained performance gates.
 This review authorizes planning and cards, not a merge of unadapted branch code.
 

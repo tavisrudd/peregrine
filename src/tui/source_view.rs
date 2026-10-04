@@ -1564,6 +1564,7 @@ impl SourceView {
         size: (usize, usize),
         resource: Arc<crate::resource::ResourceData>,
         runtime: crate::mode::runtime::Runtime,
+        diagnostics: crate::mode::runtime::Diagnostics,
     ) -> io::Result<Self> {
         if resource.revision != link.revision {
             return Err(io::Error::other(
@@ -1578,7 +1579,7 @@ impl SourceView {
             None,
             resource,
             None,
-            Some(runtime),
+            Some((runtime, diagnostics)),
         )
     }
 
@@ -1591,7 +1592,10 @@ impl SourceView {
         picker: Option<buffer::PickerRows>,
         resource: Arc<crate::resource::ResourceData>,
         delta_rows: Option<Arc<Vec<String>>>,
-        existing_runtime: Option<crate::mode::runtime::Runtime>,
+        existing_runtime: Option<(
+            crate::mode::runtime::Runtime,
+            crate::mode::runtime::Diagnostics,
+        )>,
     ) -> io::Result<Self> {
         let bytes = resource.display_bytes();
         let line_starts = Arc::clone(&resource.line_starts);
@@ -1687,19 +1691,20 @@ impl SourceView {
             Arc::clone(&worker_token),
             service::OutlineWork::new(outline_rx, outline_start),
         )?;
-        let runtime = match existing_runtime {
-            Some(runtime) => runtime,
+        let (runtime, diagnostics) = match existing_runtime {
+            Some(prepared) => prepared,
             None => {
                 let runtime = major_mode.create_runtime(&link.path);
-                runtime
+                let diagnostics = runtime
                     .prepare_literal(&resource, crate::document::Escapes::Dropped)
                     .map_err(io::Error::other)?;
-                runtime
+                (runtime, diagnostics)
             }
         };
         runtime.initialize(&resource);
         let buffer = SourceInterpretation {
             runtime,
+            diagnostics,
             service: request_tx.service(),
             resource,
             major_mode,
@@ -10448,5 +10453,42 @@ mod tests {
             "source tree wheel retains search stepping"
         );
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod preparation_diagnostic_tests {
+    use super::*;
+    #[test]
+    fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {
+        let path = PathBuf::from("/immutable/source-diagnostics.rs");
+        let link = FileLink {
+            path: path.clone(),
+            revision: Some("snapshot".into()),
+            line: None,
+            search: None,
+        };
+        let resource = crate::resource::ResourceData::new(
+            b"fn example() {}\n".to_vec(),
+            link.revision.clone(),
+        );
+        let diagnostics: crate::mode::runtime::Diagnostics =
+            vec!["Literal preparation warning".into()].into();
+        let view = SourceView::from_prepared_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            (100, 30),
+            resource,
+            crate::mode::RUST_MODE.create_runtime(&path),
+            diagnostics.clone(),
+        )
+        .unwrap();
+        let peer = view.attached_view(54, 30);
+        assert_eq!(
+            peer.buffer.diagnostics.claim().unwrap(),
+            ["Literal preparation warning"]
+        );
+        assert!(view.buffer.diagnostics.claim().is_none());
+        assert!(diagnostics.claim().is_none());
     }
 }

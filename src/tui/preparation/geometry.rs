@@ -316,7 +316,7 @@ mod tests {
                 literals: Literals::default(),
                 origins: Some(crate::document::origins::Origins::default()),
             },
-            diagnostics: Vec::new(),
+            diagnostics: Default::default(),
         };
         let document =
             OutlineDocument::from_content(&crate::mode::ORG_MODE, &content, &app.path).unwrap();

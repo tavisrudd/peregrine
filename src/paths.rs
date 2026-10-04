@@ -78,6 +78,7 @@ pub(crate) struct StdinBuffer {
     /// The buffer's name, which every place that names a buffer shows:
     /// `*stdin*` unless `--name` or `--as` gave one.
     pub(crate) name: String,
+    pub(crate) context: Option<std::sync::Arc<crate::producer::Context>>,
 }
 
 impl StdinBuffer {
@@ -86,6 +87,7 @@ impl StdinBuffer {
             path,
             bytes,
             name: crate::mode::STDIN_NAME.to_owned(),
+            context: None,
         }
     }
 }
@@ -105,6 +107,13 @@ pub(crate) fn stdin_bytes(path: &Path) -> Option<Vec<u8>> {
         .get()
         .filter(|buffer| buffer.path == path)
         .map(|buffer| buffer.bytes.clone())
+}
+
+pub(crate) fn stdin_context(path: &Path) -> Option<std::sync::Arc<crate::producer::Context>> {
+    STDIN_BUFFER
+        .get()
+        .filter(|buffer| buffer.path == path)
+        .and_then(|buffer| buffer.context.clone())
 }
 
 /// The name of the stdin buffer at `path`; `None` for any other path.
