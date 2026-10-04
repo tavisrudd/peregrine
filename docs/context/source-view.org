@@ -53,6 +53,10 @@ The registry protocol is described in
   The adapter restores shared folds and marks once, then independently rebases
   each peer window without replacing those shared owners. Outline preparation
   and anchor mapping run on the reload worker before the visible-syntax barrier.
+  Native text, symbol and tree searches retain compact captures of query/options,
+  selected anchors and cancellation layout. Candidate rebuilding and unique
+  selection mapping run on the worker. Cancellation restores its own point,
+  viewport and scope, with attributed fold undo that cannot replace peer edits.
   One prepared line/outline map serves the primary window and its peers.
   Geometry changes keep the existing source view and syntax caches, resolving
   wrapped viewport anchors through prepared source-column maps rather than

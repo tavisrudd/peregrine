@@ -9,6 +9,7 @@ mod paint;
 mod projection;
 pub(in crate::tui) mod reload;
 mod search;
+pub(in crate::tui) mod search_transfer;
 mod shared;
 use interpretation::DocumentInterpretation;
 

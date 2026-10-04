@@ -185,11 +185,14 @@ impl VisibleLines {
 }
 
 /// Folds and zoom saved when a preview starts, restored when it is cancelled.
+#[derive(Clone, PartialEq, Eq)]
 struct FoldLayout {
+    top: SourceMark,
     undo: super::fold_state::FoldUndo<()>,
     zoom: Option<usize>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct SymbolPicker {
     query: String,
     input_cursor: usize,
@@ -206,6 +209,7 @@ pub(super) struct SourceMark {
     pub(super) screen_offset: usize,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct SourceSearch {
     query: String,
     input_cursor: usize,
@@ -2014,6 +2018,20 @@ impl SourceView {
                 .map_or(0, |(_, part)| part)
     }
 
+    fn top_mark(&self) -> Option<SourceMark> {
+        let line = self.visible.line_at(self.top)?;
+        Some(SourceMark {
+            line,
+            column: self
+                .literal_columns
+                .get(line.saturating_sub(1))
+                .and_then(|columns| columns.get(self.visible.part_at(self.top)))
+                .copied()
+                .unwrap_or(1),
+            screen_offset: 0,
+        })
+    }
+
     /// Resolve a logical source column through the already prepared wrap map.
     /// No text parsing or projection work belongs in layout adoption.
     fn row_for_source_mark(&self, mark: SourceMark) -> Option<usize> {
@@ -2371,28 +2389,40 @@ impl SourceView {
     }
 
     fn refresh_tree_search(&mut self) {
+        self.refresh_tree_search_matches(true, None)
+            .expect("interactive tree search cannot be cancelled");
+    }
+
+    fn refresh_tree_search_matches(
+        &mut self,
+        preview: bool,
+        permit: Option<&super::async_open::WorkerPermit>,
+    ) -> Result<(), String> {
         let Some(search) = self.tree_search() else {
-            return;
+            return Ok(());
         };
         let origin = search.origin_cursor;
         let range = 0..self.tree_levels.len();
         let Some(search) = &mut self.tree.search else {
-            return;
+            return Ok(());
         };
-        search.refresh(
-            &SourceTreeEntries {
-                symbols: self.buffer.outline.as_ref(),
-                projection: &self.tree_projection,
-                lines: &self.tree_lines,
-                folded: &self.folded,
-            },
-            range,
-            origin,
-            true,
-        );
-        if let Some(&index) = search.matches.get(search.selected) {
-            self.select_tree_match(index);
+        let entries = SourceTreeEntries {
+            symbols: self.buffer.outline.as_ref(),
+            projection: &self.tree_projection,
+            lines: &self.tree_lines,
+            folded: &self.folded,
+        };
+        if let Some(permit) = permit {
+            search.refresh_checked(&entries, range, origin, true, || permit.check())?;
+        } else {
+            search.refresh(&entries, range, origin, true);
         }
+        if preview {
+            if let Some(&index) = search.matches.get(search.selected) {
+                self.select_tree_match(index);
+            }
+        }
+        Ok(())
     }
 
     fn step_tree_search(&mut self, amount: isize, wrap: bool) {
@@ -2588,6 +2618,7 @@ impl SourceView {
 
     fn fold_layout(&self) -> FoldLayout {
         FoldLayout {
+            top: self.top_mark().unwrap_or_else(|| self.mark()),
             undo: Default::default(),
             zoom: self.zoom,
         }
@@ -2603,6 +2634,10 @@ impl SourceView {
             self.rebuild_visibility(mark.screen_offset);
         }
         self.restore_mark(mark);
+        self.top = self
+            .row_for_source_mark(layout.top)
+            .unwrap_or(self.top)
+            .min(self.max_top());
     }
 
     fn restore_mark(&mut self, mark: SourceMark) {
@@ -2786,27 +2821,61 @@ impl SourceView {
         }
     }
 
-    fn refresh_search(&mut self) {
-        let Some(search) = self.search() else { return };
-        let query = search.query.clone();
-        let origin = search.anchor_line;
-        let reverse = search.reverse;
+    fn search_candidates(
+        &self,
+        query: &str,
+        permit: Option<&WorkerPermit>,
+    ) -> Result<Vec<usize>, String> {
         let mut matches = Vec::new();
         if !query.is_empty() {
-            let matcher = Orderless::new(&query);
+            let matcher = Orderless::new(query);
             let (from, to) = self
                 .zoom
                 .and_then(|index| self.buffer.outline.get(index))
                 .map_or((1, self.buffer.total), |symbol| {
                     (symbol.line, symbol.end_line)
                 });
-            matches = (from..=to.min(self.buffer.total))
-                .filter(|line| {
-                    let text = self.source_line_bytes(line - 1);
-                    matcher.matches(text.trim_end_matches(['\r', '\n']))
-                })
-                .collect();
+            for line in from..=to.min(self.buffer.total) {
+                if let Some(permit) = permit {
+                    permit.check()?;
+                }
+                if matcher.matches(
+                    self.source_line_bytes(line - 1)
+                        .trim_end_matches(['\r', '\n']),
+                ) {
+                    matches.push(line);
+                }
+            }
         }
+        Ok(matches)
+    }
+
+    fn symbol_candidates(
+        &self,
+        query: &str,
+        permit: Option<&WorkerPermit>,
+    ) -> Result<Vec<usize>, String> {
+        let matcher = Orderless::new(query);
+        let mut matches = Vec::new();
+        for (index, symbol) in self.buffer.outline.iter().enumerate() {
+            if let Some(permit) = permit {
+                permit.check()?;
+            }
+            if matcher.matches(&symbol.qualified) {
+                matches.push(index);
+            }
+        }
+        Ok(matches)
+    }
+
+    fn refresh_search(&mut self) {
+        let Some(search) = self.search() else { return };
+        let query = search.query.clone();
+        let origin = search.anchor_line;
+        let reverse = search.reverse;
+        let mut matches = self
+            .search_candidates(&query, None)
+            .expect("UI search has no cancelled worker");
         let selected = initial_search_selection(&matches, origin, reverse);
         let (selected, wrap_start) = rotate_line_matches(&mut matches, origin, selected, reverse);
         let origin = {
@@ -2928,15 +2997,12 @@ impl SourceView {
         let Some(picker) = &mut self.picker else {
             return;
         };
-        let matcher = Orderless::new(&picker.query);
-        picker.matches = self
-            .buffer
-            .outline
-            .iter()
-            .enumerate()
-            .filter(|(_, symbol)| matcher.matches(&symbol.qualified))
-            .map(|(index, _)| index)
-            .collect();
+        let query = picker.query.clone();
+        let matches = self
+            .symbol_candidates(&query, None)
+            .expect("UI picker has no cancelled worker");
+        let picker = self.picker.as_mut().unwrap();
+        picker.matches = matches;
         picker.selected = picker.selected.min(picker.matches.len().saturating_sub(1));
         self.preview_picker();
     }

@@ -6,14 +6,89 @@ use crate::position::{unique_matches, LineMap};
 pub(in crate::tui) struct State {
     fold_revision: u64,
     size: (usize, usize),
-    search: Option<(String, usize, usize)>,
-    tree_search: Option<(String, usize, usize)>,
-    picker: Option<(String, usize, usize)>,
+    search: Option<SearchCapture>,
+    tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
+    picker: Option<PickerCapture>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
     buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>,
     layout: super::super::state_transfer::Layout<SourceMark>,
 }
+#[derive(Clone)]
+struct SearchCapture {
+    native: SourceSearch,
+    selected: Option<usize>,
+    match_count: usize,
+}
+impl SearchCapture {
+    fn new(search: &SourceSearch) -> Self {
+        Self {
+            native: SourceSearch {
+                query: search.query.clone(),
+                input_cursor: search.input_cursor,
+                matches: Vec::new(),
+                selected: search.selected,
+                wrap_start: search.wrap_start,
+                origin: search.origin,
+                layout: search.layout.clone(),
+                anchor_line: search.anchor_line,
+                reverse: search.reverse,
+            },
+            selected: search.matches.get(search.selected).copied(),
+            match_count: search.matches.len(),
+        }
+    }
+    fn still_current(&self, current: &SourceSearch) -> bool {
+        let old = &self.native;
+        old.query == current.query
+            && old.input_cursor == current.input_cursor
+            && old.selected == current.selected
+            && old.wrap_start == current.wrap_start
+            && old.origin == current.origin
+            && old.anchor_line == current.anchor_line
+            && old.reverse == current.reverse
+            && old.layout.top == current.layout.top
+            && old.layout.zoom == current.layout.zoom
+            && old.layout.undo.same_snapshot(&current.layout.undo)
+            && self.match_count == current.matches.len()
+            && self.selected == current.matches.get(current.selected).copied()
+    }
+}
+#[derive(Clone)]
+struct PickerCapture {
+    native: SymbolPicker,
+    selected: Option<usize>,
+    match_count: usize,
+}
+impl PickerCapture {
+    fn new(picker: &SymbolPicker) -> Self {
+        Self {
+            native: SymbolPicker {
+                query: picker.query.clone(),
+                input_cursor: picker.input_cursor,
+                matches: Vec::new(),
+                selected: picker.selected,
+                origin: picker.origin,
+                layout: picker.layout.clone(),
+            },
+            selected: picker.matches.get(picker.selected).copied(),
+            match_count: picker.matches.len(),
+        }
+    }
+    fn still_current(&self, current: &SymbolPicker) -> bool {
+        let old = &self.native;
+        old.query == current.query
+            && old.input_cursor == current.input_cursor
+            && old.selected == current.selected
+            && old.origin == current.origin
+            && old.layout.top == current.layout.top
+            && old.layout.zoom == current.layout.zoom
+            && old.layout.undo.same_snapshot(&current.layout.undo)
+            && self.match_count == current.matches.len()
+            && self.selected == current.matches.get(current.selected).copied()
+    }
+}
+
 impl State {
     pub(in crate::tui) fn capture(view: &mut SourceView) -> Self {
         Self::capture_with(view, None)
@@ -32,16 +107,13 @@ impl State {
         Self {
             fold_revision: view.fold_generation,
             size: (view.width, view.height),
-            search: view
-                .search()
-                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
-            tree_search: view
-                .tree_search()
-                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
-            picker: view
-                .picker
-                .as_ref()
-                .map(|picker| (picker.query.clone(), picker.input_cursor, picker.selected)),
+            search: view.search().map(SearchCapture::new),
+            tree_search: view.tree_search().map(|search| {
+                super::super::state_transfer::TreeSearchCapture::new(search, |row| {
+                    view.tree_projection.node(row)
+                })
+            }),
+            picker: view.picker.as_ref().map(PickerCapture::new),
             resource: view.resource.clone(),
             mode: view.major_mode,
             buffer,
@@ -83,22 +155,29 @@ impl State {
                     )
                 })
             && self.layout.companion.origin == view.tree.origin.map(source_mark)
-            && self.search.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
-                == view
-                    .search()
-                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
+            && self
+                .search
+                .as_ref()
+                .map_or(view.search().is_none(), |capture| {
+                    view.search()
+                        .is_some_and(|search| capture.still_current(search))
+                })
             && self
                 .tree_search
                 .as_ref()
-                .map(|(q, c, s)| (q.as_str(), *c, *s))
-                == view
-                    .tree_search()
-                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
-            && self.picker.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
-                == view
-                    .picker
-                    .as_ref()
-                    .map(|picker| (picker.query.as_str(), picker.input_cursor, picker.selected))
+                .map_or(view.tree_search().is_none(), |capture| {
+                    view.tree_search().is_some_and(|search| {
+                        capture.still_current(search, |row| view.tree_projection.node(row))
+                    })
+                })
+            && self
+                .picker
+                .as_ref()
+                .map_or(view.picker.is_none(), |capture| {
+                    view.picker
+                        .as_ref()
+                        .is_some_and(|picker| capture.still_current(picker))
+                })
     }
     #[cfg(test)]
     pub(in crate::tui) fn restore(
@@ -165,7 +244,93 @@ impl State {
         view.tree.origin = layout.companion.origin.map(document_mark);
         view.tree.accepting = layout.companion.accepting;
         view.tree.hide_after_accept = layout.companion.hide_after_accept;
+        self.restore_search(view, map, permit)?;
         view.current_line_highlight = layout.highlight.carried_to(view.point_line());
+        permit.check()
+    }
+    fn restore_search(
+        &self,
+        view: &mut SourceView,
+        map: &Map<'_>,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let restore_layout = |layout: &FoldLayout| -> Result<FoldLayout, String> {
+            Ok(FoldLayout {
+                top: map.mark(layout.top, permit)?,
+                zoom: layout.zoom.and_then(|key| map.nodes.scope(key)),
+                undo: layout.undo.mapped(|key| Ok(map.nodes.node(key)), permit)?,
+            })
+        };
+        if let Some(capture) = &self.search {
+            let old = &capture.native;
+            let mut search = old.clone();
+            search.origin = map.mark(old.origin, permit)?;
+            search.layout = restore_layout(&old.layout)?;
+            search.anchor_line = map.lines.point(old.anchor_line);
+            let selected = capture
+                .selected
+                .and_then(|line| map.lines.mapped_line(line));
+            search.matches = view.search_candidates(&search.query, Some(permit))?;
+            search.selected = selected
+                .and_then(|line| {
+                    search
+                        .matches
+                        .iter()
+                        .position(|candidate| *candidate == line)
+                })
+                .unwrap_or_else(|| {
+                    initial_search_selection(&search.matches, search.anchor_line, search.reverse)
+                });
+            (search.selected, search.wrap_start) = rotate_line_matches(
+                &mut search.matches,
+                search.anchor_line,
+                search.selected,
+                search.reverse,
+            );
+            let selected = search.matches.get(search.selected).copied();
+            view.set_search(Some(search));
+            if selected.is_some_and(|line| line != view.point) {
+                view.preview_search();
+            }
+        }
+        if let Some(capture) = &self.picker {
+            let old = &capture.native;
+            let mut picker = old.clone();
+            picker.origin = map.mark(old.origin, permit)?;
+            picker.layout = restore_layout(&old.layout)?;
+            let selected = capture.selected.and_then(|key| map.nodes.node(key));
+            picker.matches = view.symbol_candidates(&picker.query, Some(permit))?;
+            picker.selected = selected
+                .and_then(|key| {
+                    picker
+                        .matches
+                        .iter()
+                        .position(|candidate| *candidate == key)
+                })
+                .unwrap_or_else(|| old.selected.min(picker.matches.len().saturating_sub(1)));
+            let selected = picker
+                .matches
+                .get(picker.selected)
+                .map(|index| view.outline[*index].line);
+            view.picker = Some(picker);
+            if selected.is_some_and(|line| line != view.point) {
+                view.preview_picker();
+            }
+        }
+        if let Some(capture) = &self.tree_search {
+            view.set_tree_search(Some(capture.restored(|key| {
+                map.nodes
+                    .node(key)
+                    .map(|key| view.tree_projection.entry(key))
+            })));
+            view.refresh_tree_search_matches(false, Some(permit))?;
+            let projection = &view.tree_projection;
+            if let Some(search) = &mut view.tree.search {
+                capture.select(search, |key| {
+                    map.nodes.node(key).map(|key| projection.entry(key))
+                });
+            }
+        }
         permit.check()
     }
 }
@@ -283,24 +448,11 @@ pub(super) fn capture_layout(
 ) -> super::super::state_transfer::Layout<SourceMark> {
     use super::super::state_transfer::{Companion, Layout, Point, Viewport};
     let point = view.mark();
-    let viewport =
-        view.visible
-            .line_at(view.top)
-            .map_or(Viewport::PointOffset(point.screen_offset), |line| {
-                Viewport::Source(
-                    SourceMark {
-                        line,
-                        column: view
-                            .literal_columns
-                            .get(line.saturating_sub(1))
-                            .and_then(|columns| columns.get(view.visible.part_at(view.top)))
-                            .copied()
-                            .unwrap_or(1),
-                        screen_offset: 0,
-                    },
-                    point.screen_offset,
-                )
-            });
+    let viewport = view
+        .top_mark()
+        .map_or(Viewport::PointOffset(point.screen_offset), |mark| {
+            Viewport::Source(mark, point.screen_offset)
+        });
     Layout {
         point: Point::Source(point),
         viewport,
@@ -336,6 +488,162 @@ impl SourceView {
 mod tests {
     use super::*;
     use crate::tui::async_open::WorkerJob;
+
+    #[test]
+    fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
+        let origin = SourceMark {
+            line: 4,
+            column: 2,
+            screen_offset: 1,
+        };
+        let before = (0..100_000).collect::<HashSet<_>>();
+        let mut undo = super::super::super::fold_state::FoldUndo::default();
+        undo.record(&before, &HashSet::new(), 0);
+        let layout = FoldLayout {
+            top: origin,
+            zoom: Some(3),
+            undo,
+        };
+        let search = SourceSearch {
+            query: "needle".into(),
+            input_cursor: 2,
+            matches: vec![4; 100_000],
+            selected: 7,
+            wrap_start: 2,
+            origin,
+            layout: layout.clone(),
+            anchor_line: 4,
+            reverse: true,
+        };
+        let (captured, allocations) =
+            crate::alloc_count::count_allocations(|| SearchCapture::new(&search));
+        assert_eq!(allocations, 1);
+        assert!(captured.native.matches.is_empty());
+        assert!(captured
+            .native
+            .layout
+            .undo
+            .same_snapshot(&search.layout.undo));
+        let picker = SymbolPicker {
+            query: "symbol".into(),
+            input_cursor: 3,
+            matches: vec![3; 100_000],
+            selected: 8,
+            origin,
+            layout,
+        };
+        let (picked, allocations) =
+            crate::alloc_count::count_allocations(|| PickerCapture::new(&picker));
+        assert_eq!(allocations, 1);
+        assert!(picked.native.matches.is_empty());
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                assert!(captured.still_current(&search));
+                assert!(picked.still_current(&picker));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
+        let job = WorkerJob::spawn("Source search transfer regression", |permit| {
+            let text = (0..20)
+                .map(|index| format!("fn symbol_{index}() {{\n // focused {index}\n}}\n"))
+                .collect::<String>();
+            let path = PathBuf::from("source-transfer.rs");
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: None,
+                search: None,
+            };
+            let build = |text: &str| {
+                SourceView::from_resource(
+                    &link,
+                    &crate::mode::RUST_MODE,
+                    54,
+                    12,
+                    None,
+                    crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
+                )
+                .unwrap()
+            };
+            for kind in 0..3 {
+                let mut old = build(&text);
+                ready_outline(&mut old, permit)?;
+                old.restore_external_mark(SourceMark {
+                    line: 20,
+                    column: 5,
+                    screen_offset: 4,
+                });
+                let returning = old.mark();
+                let returning_top = old.top_mark().unwrap();
+                if kind == 0 {
+                    old.start_search(true);
+                    let search = old.search_mut().unwrap();
+                    search.query = "focused 12".into();
+                    search.input_cursor = 7;
+                    old.refresh_search();
+                } else if kind == 1 {
+                    old.handle(Event::Key(KeyEvent::new(
+                        KeyCode::Char('t'),
+                        KeyModifiers::ALT,
+                    )));
+                    let picker = old.picker.as_mut().unwrap();
+                    picker.query = "symbol_12".into();
+                    picker.input_cursor = 6;
+                    old.refresh_picker();
+                } else {
+                    old.set_tree_only(true);
+                    old.tree.cursor = 8;
+                    old.tree.top = 3;
+                    old.start_tree_search(true);
+                    let search = old.tree_search_mut().unwrap();
+                    search.query = "symbol_12".into();
+                    search.input_cursor = 6;
+                    old.refresh_tree_search();
+                }
+                let state = State::capture(&mut old);
+                let changed = format!("fn inserted() {{}}\n{text}");
+                let mut new = build(&changed);
+                state.restore(&mut new, permit)?;
+                if kind == 0 {
+                    let search = new.search().unwrap();
+                    assert_eq!((search.input_cursor, search.reverse), (7, true));
+                    assert!(new
+                        .source_line_bytes(search.matches[search.selected] - 1)
+                        .contains("focused 12"));
+                } else if kind == 1 {
+                    let picker = new.picker.as_ref().unwrap();
+                    assert_eq!(picker.input_cursor, 6);
+                    assert_eq!(
+                        new.outline[picker.matches[picker.selected]].name,
+                        "symbol_12"
+                    );
+                } else {
+                    let search = new.tree_search().unwrap();
+                    assert_eq!((search.input_cursor, search.direction), (6, -1));
+                    assert_eq!((search.origin_cursor, search.origin_top), (9, 4));
+                }
+                new.handle(Event::Key(KeyEvent::new(
+                    KeyCode::Char('g'),
+                    KeyModifiers::CONTROL,
+                )));
+                if kind == 2 {
+                    assert_eq!((new.tree.cursor, new.tree.top), (9, 4));
+                } else {
+                    assert_eq!(
+                        (new.mark().line, new.mark().column),
+                        (returning.line + 1, returning.column)
+                    );
+                    assert_eq!(new.top_mark().unwrap().line, returning_top.line + 1);
+                }
+            }
+            Ok(())
+        });
+        job.wait_result().unwrap();
+    }
 
     #[test]
     fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {

@@ -108,6 +108,82 @@ impl<P: Copy> Layout<P> {
         (cursor, top)
     }
 }
+/// Tree search positions name outline nodes, independently of the current row.
+#[derive(Clone)]
+pub(super) struct TreeSearchCapture {
+    pub native: super::outline_tree::TreeSearch,
+    origin: Option<usize>,
+    top: Option<usize>,
+    selected: Option<usize>,
+    match_count: usize,
+}
+impl TreeSearchCapture {
+    pub(super) fn new(
+        native: &super::outline_tree::TreeSearch,
+        key: impl Fn(usize) -> Option<usize>,
+    ) -> Self {
+        Self {
+            native: super::outline_tree::TreeSearch {
+                query: native.query.clone(),
+                input_cursor: native.input_cursor,
+                matches: Vec::new(),
+                selected: native.selected,
+                origin_cursor: native.origin_cursor,
+                origin_top: native.origin_top,
+                direction: native.direction,
+            },
+            match_count: native.matches.len(),
+            origin: key(native.origin_cursor),
+            top: key(native.origin_top),
+            selected: native
+                .matches
+                .get(native.selected)
+                .and_then(|row| key(*row)),
+        }
+    }
+    pub(super) fn still_current(
+        &self,
+        current: &super::outline_tree::TreeSearch,
+        key: impl Fn(usize) -> Option<usize>,
+    ) -> bool {
+        let old = &self.native;
+        old.query == current.query
+            && old.input_cursor == current.input_cursor
+            && old.selected == current.selected
+            && old.origin_cursor == current.origin_cursor
+            && old.origin_top == current.origin_top
+            && old.direction == current.direction
+            && self.match_count == current.matches.len()
+            && self.selected
+                == current
+                    .matches
+                    .get(current.selected)
+                    .and_then(|row| key(*row))
+    }
+    pub(super) fn restored(
+        &self,
+        row: impl Fn(usize) -> Option<usize>,
+    ) -> super::outline_tree::TreeSearch {
+        let mut search = self.native.clone();
+        search.matches.clear();
+        search.origin_cursor = self.origin.and_then(&row).unwrap_or(0);
+        search.origin_top = self.top.and_then(row).unwrap_or(search.origin_cursor);
+        search.selected = 0;
+        search
+    }
+    pub(super) fn select(
+        &self,
+        search: &mut super::outline_tree::TreeSearch,
+        row: impl Fn(usize) -> Option<usize>,
+    ) {
+        if let Some(selected) = self.selected.and_then(row) {
+            if let Ok(index) = search.matches.binary_search(&selected) {
+                search.selected = index;
+            }
+        }
+    }
+}
+
 /// An immutable capture; the installed interpretation remains the authority.
 #[derive(Clone)]
 pub(super) struct BufferLayout<F, P> {

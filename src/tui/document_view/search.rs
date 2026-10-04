@@ -107,19 +107,8 @@ impl App {
 
     /// Rows matching `query`, within the narrowed subtree when narrowed.
     pub(in crate::tui) fn matches(&self, query: &str) -> Vec<usize> {
-        if query.is_empty() {
-            return Vec::new();
-        }
-        let (start, end) = self.content_range();
-        let matcher = Orderless::new(query);
-        self.view
-            .plain_rows()
-            .enumerate()
-            .take(end)
-            .skip(start)
-            .filter(|(_, line)| matcher.matches(*line))
-            .map(|(row, _)| row)
-            .collect()
+        self.checked_search_candidates(SearchMode::Lines, query, || Ok(()))
+            .expect("UI search cannot be cancelled")
     }
 
     /// [`App::matches`] for a search key: a query that only extends the last
@@ -167,21 +156,43 @@ impl App {
         false
     }
 
-    pub(in crate::tui) fn search_candidates(&self, mode: SearchMode, query: &str) -> Vec<usize> {
+    pub(in crate::tui) fn checked_search_candidates(
+        &self,
+        mode: SearchMode,
+        query: &str,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Vec<usize>, String> {
+        let mut matches = Vec::new();
+        if mode == SearchMode::Lines && query.is_empty() {
+            return Ok(matches);
+        }
+        let matcher = Orderless::new(query);
         match mode {
-            SearchMode::Lines if query.is_empty() => Vec::new(),
-            SearchMode::Lines => self.matches(query),
+            SearchMode::Lines => {
+                let (start, end) = self.content_range();
+                for (row, line) in self.view.plain_rows().enumerate().take(end).skip(start) {
+                    check()?;
+                    if matcher.matches(line) {
+                        matches.push(row);
+                    }
+                }
+            }
             SearchMode::Headings => {
-                let matcher = Orderless::new(query);
-                self.outline
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, _)| self.outline_item_in_narrowing(*index))
-                    .filter(|(_, item)| matcher.matches(item.path.as_str()))
-                    .map(|(index, _)| index)
-                    .collect()
+                for (index, item) in self.outline.iter().enumerate() {
+                    check()?;
+                    if self.outline_item_in_narrowing(index) && matcher.matches(item.path.as_str())
+                    {
+                        matches.push(index);
+                    }
+                }
             }
         }
+        Ok(matches)
+    }
+
+    pub(in crate::tui) fn search_candidates(&self, mode: SearchMode, query: &str) -> Vec<usize> {
+        self.checked_search_candidates(mode, query, || Ok(()))
+            .expect("UI search cannot be cancelled")
     }
 
     pub(in crate::tui) fn start_search(&mut self, direction: i8) {

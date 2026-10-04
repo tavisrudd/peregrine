@@ -171,6 +171,14 @@ impl PartialEq for Folds {
 impl Eq for Folds {}
 
 impl Folds {
+    /// Immutable snapshot identity, for bounded applicability checks.
+    pub(crate) fn same_snapshot(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            _ => false,
+        }
+    }
     fn from_map(map: FoldMap) -> Self {
         Self((!map.is_empty()).then(|| Arc::new(map)))
     }

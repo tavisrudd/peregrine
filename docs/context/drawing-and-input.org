@@ -43,6 +43,12 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/tui/document_view/search_transfer.rs=: compact native document search
+  captures and worker-side reconstruction. Captures retain query/options,
+  selected anchors and cancellation layout without copying cached result lists.
+  Changed-content restoration rebuilds candidates on the worker and follows a
+  selected anchor only when its source correspondence is unique. Conditional
+  fold undo keeps before/produced values and drops ambiguous mappings.
 - [[file-rev:96437754:src/tui/state_transfer.rs][src/tui/state_transfer.rs]]: typed logical point, viewport, scope and
   companion snapshots shared by reload and geometry adoption. Buffer folds and
   marks are captured once; each window retains its own presentation state.
@@ -50,6 +56,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   its captured screen offset when an anchor disappears. Leading title rows
   retain their position without inventing a source location. Highlight capture
   observes movement since the last draw before carrying the existing state.
+  Its shared tree-search capture retains direction, input position, selected
+  node and independent cancellation selection/top through immutable anchors.
+  Captures exclude cached match vectors; applicability uses query/options,
+  selected anchor, result count and the existing resource/fold/geometry guards.
 
 - =src/tui/frame_state.rs=: the existing loop's actual session/frame owners.
   SessionRuntime keeps Navigation, MessageLog and the file-monitor service.

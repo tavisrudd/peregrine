@@ -7,8 +7,8 @@ use crate::tui::async_open::WorkerPermit;
 pub(in crate::tui) struct State {
     fold_revision: u64,
     size: (usize, usize),
-    search: Option<(String, usize, usize)>,
-    tree_search: Option<(String, usize, usize)>,
+    search: Option<super::search_transfer::Capture>,
+    tree_search: Option<super::super::state_transfer::TreeSearchCapture>,
     source: OutlineDocument,
     buffer: Arc<super::super::state_transfer::BufferLayout<Folds, Mark>>,
     drawers: bool,
@@ -39,12 +39,16 @@ impl State {
         Self {
             fold_revision: app.fold_generation,
             size: (app.width, app.height),
-            search: app
-                .search()
-                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
-            tree_search: app
-                .tree_search()
-                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
+            search: super::search_transfer::Capture::new(app),
+            tree_search: app.tree_search().map(|search| {
+                super::super::state_transfer::TreeSearchCapture::new(search, |row| {
+                    app.tree_cache
+                        .as_ref()?
+                        .offsets
+                        .get(row)
+                        .map(|offset| offset + app.source_byte_base)
+                })
+            }),
             source: app.buffer.document.clone(),
             buffer,
             drawers,
@@ -68,16 +72,17 @@ impl State {
         let mark = app.current_mark().unwrap_or(point_mark(&self.layout));
         self.fold_revision == app.fold_generation
             && (!geometry || self.size == (app.width, app.height))
-            && (if geometry {
-                point_mark(&self.layout) == mark
-            } else {
-                point_mark(&self.layout).source_line == mark.source_line
-                    && point_mark(&self.layout).source_column == mark.source_column
-            })
-            && (match self.layout.point {
+            && match self.layout.point {
                 super::super::state_transfer::Point::Leading(row) => app.cursor == row,
-                _ => true,
-            })
+                super::super::state_transfer::Point::Source(saved) => {
+                    if geometry {
+                        saved == mark
+                    } else {
+                        saved.source_line == mark.source_line
+                            && saved.source_column == mark.source_column
+                    }
+                }
+            }
             && self.layout.viewport.matches(
                 &capture_layout(app, narrowed).viewport,
                 |left, right| {
@@ -109,19 +114,26 @@ impl State {
                 })
             && self.layout.companion.origin
                 == app.tree_cache.as_ref().and_then(|tree| tree.state.origin)
-            && self.search.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
-                == app
-                    .search()
-                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
+            && self
+                .search
+                .as_ref()
+                .map_or(app.search().is_none(), |capture| capture.still_current(app))
             && self
                 .tree_search
                 .as_ref()
-                .map(|(q, c, s)| (q.as_str(), *c, *s))
-                == app
-                    .tree_search()
-                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
+                .map_or(app.tree_search().is_none(), |capture| {
+                    app.tree_search().is_some_and(|search| {
+                        capture.still_current(search, |row| {
+                            app.tree_cache
+                                .as_ref()?
+                                .offsets
+                                .get(row)
+                                .map(|offset| offset + app.source_byte_base)
+                        })
+                    })
+                })
     }
-    fn positions(&self) -> impl Iterator<Item = Mark> {
+    fn positions(&self) -> impl Iterator<Item = Mark> + '_ {
         use super::super::state_transfer::{Point, Viewport};
         [
             match self.layout.point {
@@ -136,6 +148,7 @@ impl State {
         ]
         .into_iter()
         .flatten()
+        .chain(self.search.iter().flat_map(|capture| capture.positions()))
     }
     pub(in crate::tui) fn restore_with_map(
         &self,
@@ -230,6 +243,40 @@ impl State {
             tree.state.accepting = layout.companion.accepting;
             tree.state.hide_after_accept = layout.companion.hide_after_accept;
         }
+        if let Some(capture) = &self.search {
+            capture.restore(
+                app,
+                |mark| map.mark(mark, permit),
+                |mark| map.unique_mark(mark, permit),
+                |key| Ok(map.fold_key(key)),
+                permit,
+            )?;
+        }
+        if let Some(capture) = &self.tree_search {
+            let offsets = app
+                .tree_cache
+                .as_ref()
+                .map(|tree| tree.offsets.clone())
+                .unwrap_or_default();
+            let row = |key| {
+                map.nodes
+                    .node(key)
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
+                    .and_then(|key| offsets.binary_search(&key).ok())
+            };
+            app.set_tree_search(Some(capture.restored(row)));
+            app.refresh_tree_search_matches(false, Some(permit))?;
+            let base = app.source_byte_base;
+            if let Some(search) = app.tree_search_mut() {
+                capture.select(search, |key| {
+                    map.nodes
+                        .node(key)
+                        .and_then(|key| key.checked_sub(base))
+                        .and_then(|key| offsets.binary_search(&key).ok())
+                });
+            }
+            permit.check()?;
+        }
         app.tree_visible = layout.companion.focused && layout.companion.shown;
         app.current_line_highlight = layout.highlight.carried_to(app.cursor);
         Ok(())
@@ -310,6 +357,31 @@ impl<'a> Map<'a> {
             nodes,
             new_outline,
         })
+    }
+    fn fold_key(&self, key: usize) -> Option<usize> {
+        if self.nodes.contains(key) {
+            self.nodes.node(key)
+        } else {
+            self.lines
+                .mapped_line(self.lines.old_line(key))
+                .and_then(|line| self.lines.offset(line))
+        }
+    }
+    fn unique_mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Option<Mark>, String> {
+        permit.check()?;
+        let Some(line) = self
+            .origins
+            .get(&mark.source_line)
+            .copied()
+            .flatten()
+            .or_else(|| self.lines.mapped_line(mark.source_line))
+        else {
+            return Ok(None);
+        };
+        mark.heading_offset = None;
+        mark.source_line = line;
+        mark.source_column = self.lines.column(line, mark.source_column, permit)?;
+        Ok(Some(mark))
     }
     fn mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
         permit.check()?;
@@ -414,6 +486,52 @@ fn refresh_for_reload(app: &mut App) {
 mod tests {
     use super::*;
     use crate::worker::WorkerJob;
+
+    #[test]
+    fn search_transfer_section_to_whole_keeps_canonical_undo_and_return() {
+        let job = WorkerJob::spawn("Section search transfer", |permit| {
+            let raw =
+                "#+title: Whole\n* A\na body\n* B\n** B1\nb1 body\n** B2\nb2 body\n* C\nc body\n";
+            let path = Path::new("section-transfer.org");
+            let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+            let start = raw.find("* B\n").unwrap();
+            let end = raw.find("* C\n").unwrap();
+            let mut partial = App::from_document(&document.section(start..end), path, 80, 24);
+            partial.source_byte_base = start;
+            partial.source_line_base = raw[..start].lines().count();
+            partial.folded.set(0, Some(crate::folds::Fold::Subtree));
+            partial.synchronize_buffer_state();
+            partial.reflow(80, 24);
+            partial.start_outline_search();
+            partial.search_mut().unwrap().query = "B2".into();
+            partial.search_mut().unwrap().input_cursor = 1;
+            partial.refresh_search();
+            let state = State::capture(&mut partial, true);
+            let mut whole = App::from_document_with_runtime(
+                &document,
+                path,
+                80,
+                24,
+                partial.buffer.runtime.clone(),
+            );
+            let map = Map::new(&state, &document, &[], permit)?;
+            state.restore_with_map(&mut whole, &map, permit, true)?;
+            let search = whole.search().unwrap();
+            assert_eq!(search.input_cursor, 1);
+            assert_eq!(
+                search.origin_folded.as_ref().unwrap().get(start),
+                Some(crate::folds::Fold::Subtree)
+            );
+            assert!(whole.outline[search.matches[search.selected]]
+                .path
+                .ends_with("B2"));
+            whole.cancel_search();
+            assert_eq!(whole.folded.get(start), Some(crate::folds::Fold::Subtree));
+            assert_eq!(whole.current_mark().unwrap().source_line, 4);
+            Ok(())
+        });
+        job.wait_result().unwrap();
+    }
 
     #[test]
     fn layout_transfer_peers_share_one_buffer_capture_and_cancel_before_restore() {

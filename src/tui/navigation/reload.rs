@@ -493,6 +493,7 @@ mod tests {
     use super::*;
     use crate::position::LineMap;
     use crate::tui::outline_tree::TreeEntries;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::time::Duration;
     struct File {
         root: PathBuf,
@@ -1179,6 +1180,198 @@ mod tests {
         };
         pending
     }
+    #[test]
+    fn provider_search_transfer_cancel_preserves_return_and_peer_fold_edits() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        for direction in [1, -1] {
+            let text = "#+title: Search transfer\n* Start\norigin body\n* Hidden\nneedle body\n* Peer\npeer body\n";
+            let file = File::new(&format!("provider-search-{direction}.org"), text);
+            let (mut nav, fixture) = provider_nav(&file);
+            let hidden = nav
+                .app
+                .outline
+                .iter()
+                .find(|node| node.path == "Hidden")
+                .unwrap()
+                .offset;
+            nav.app
+                .folded
+                .set(hidden, Some(crate::folds::Fold::Subtree));
+            nav.app.synchronize_buffer_state();
+            nav.app.reflow(100, 30);
+            nav.app.select_line_for_stage(3);
+            let returning = nav.app.current_mark().unwrap();
+            nav.app.start_search(direction);
+            nav.app.search_mut().unwrap().query = "needle".into();
+            nav.app.search_mut().unwrap().input_cursor = 3;
+            nav.app.refresh_search();
+            assert!(!nav.app.folded.contains(&hidden));
+            let reference = WindowRef {
+                frame: FrameId(0),
+                window: WindowId(4),
+            };
+            nav.attach_window(reference, 54, 12).unwrap();
+            let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view
+            else {
+                panic!("document peer");
+            };
+            let peer_key = peer
+                .app
+                .outline
+                .iter()
+                .find(|node| node.path == "Peer")
+                .unwrap()
+                .offset;
+            peer.app
+                .folded
+                .set(peer_key, Some(crate::folds::Fold::Subtree));
+            peer.app.synchronize_buffer_state();
+            let changed = format!("inserted preamble\n{text}");
+            fixture.send(fixture.generation(), Ok(effect(&nav, &changed)));
+            let pending = provider_pending(&mut nav);
+            let guard = pending.reload.as_ref().unwrap();
+            let WindowReloadState::Document(state) = &guard.state else {
+                panic!("primary document");
+            };
+            assert!(
+                state.still_current(&mut nav.app, false, false),
+                "primary guard"
+            );
+            for capture in &guard.peers {
+                let peer = nav.attached_windows.get_mut(&capture.reference).unwrap();
+                assert!(capture.state.still_current(&mut peer.view), "peer guard");
+            }
+            assert!(finish(&mut nav, pending));
+            let search = nav.app.search().unwrap();
+            assert_eq!((search.input_cursor, search.direction), (3, direction));
+            assert!(nav
+                .app
+                .view
+                .plain_row(search.matches[search.selected])
+                .contains("needle"));
+            nav.app.cancel_search();
+            assert_eq!(
+                nav.app.current_mark().unwrap().source_line,
+                returning.source_line + 1
+            );
+            let hidden = nav
+                .app
+                .outline
+                .iter()
+                .find(|node| node.path == "Hidden")
+                .unwrap()
+                .offset;
+            let peer = nav
+                .app
+                .outline
+                .iter()
+                .find(|node| node.path == "Peer")
+                .unwrap()
+                .offset;
+            assert_eq!(
+                nav.app.folded.get(hidden),
+                Some(crate::folds::Fold::Subtree)
+            );
+            assert_eq!(nav.app.folded.get(peer), Some(crate::folds::Fold::Subtree));
+        }
+    }
+
+    #[test]
+    fn provider_search_deleted_selection_uses_direction_fallback() {
+        let text = "* Start\n- origin\n- needle first\n- needle doomed\n- needle later\n";
+        let file = File::new("deleted-selected.org", text);
+        let (mut nav, fixture) = provider_nav(&file);
+        nav.app.select_line_for_stage(2);
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "needle".into();
+        nav.app.refresh_search();
+        nav.app.search_mut().unwrap().selected = 1;
+        let row = nav.app.search().unwrap().matches[1];
+        nav.app
+            .preview_search_candidate(crate::tui::SearchMode::Lines, row);
+        assert!(nav.app.view.plain_row(nav.app.cursor).contains("doomed"));
+        let changed = "* Start\n- origin\n- needle first\n- needle substitute\n- needle later\n";
+        fixture.send(fixture.generation(), Ok(effect(&nav, changed)));
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        let search = nav.app.search().unwrap();
+        assert!(nav
+            .app
+            .view
+            .plain_row(search.matches[search.selected])
+            .contains("first"));
+        nav.app.cancel_search();
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
+    }
+
+    #[test]
+    fn provider_tree_search_keeps_input_direction_and_independent_return_nodes() {
+        let text = "* Alpha\nalpha body\n* Beta\nbeta body\n* Gamma\ngamma body\n";
+        let file = File::new("tree-search-return.org", text);
+        let (mut nav, fixture) = provider_nav(&file);
+        nav.app.enter_tree();
+        nav.app.tree_cache.as_mut().unwrap().cursor = 0;
+        nav.app.tree_cache.as_mut().unwrap().top = 0;
+        nav.app
+            .tree_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        let search = nav.app.tree_search_mut().unwrap();
+        search.query = "Beta".into();
+        search.input_cursor = 2;
+        nav.app.refresh_tree_search();
+        fixture.send(
+            fixture.generation(),
+            Ok(effect(&nav, &format!("inserted preamble\n{text}"))),
+        );
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        let search = nav.app.tree_search().unwrap();
+        assert_eq!((search.input_cursor, search.direction), (2, -1));
+        assert_eq!((search.origin_cursor, search.origin_top), (1, 1));
+        let selected = search.matches[search.selected];
+        let tree = nav.app.tree_cache.as_ref().unwrap();
+        let beta = nav
+            .app
+            .outline
+            .iter()
+            .find(|node| node.path == "Beta")
+            .unwrap()
+            .offset;
+        assert_eq!(tree.offsets[selected], beta);
+        nav.app
+            .tree_search_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        let tree = nav.app.tree_cache.as_ref().unwrap();
+        assert_eq!((tree.cursor, tree.top), (1, 1));
+        assert_eq!(tree.state.origin.unwrap().source_line, 2);
+    }
+
+    #[test]
+    fn provider_search_return_or_direction_change_retries_one_shot_content() {
+        let file = File::new(
+            "search-guard.org",
+            "* Alpha\nneedle body\n* Beta\nother body\n",
+        );
+        let (mut nav, fixture) = provider_nav(&file);
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "needle".into();
+        nav.app.refresh_search();
+        fixture.send(
+            fixture.generation(),
+            Ok(effect(
+                &nav,
+                "inserted\n* Alpha\nneedle body\n* Beta\nother body\n",
+            )),
+        );
+        let pending = provider_pending(&mut nav);
+        let opened = result(&pending).unwrap();
+        nav.app.search_mut().unwrap().direction = -1;
+        assert!(!nav.finish_reload(*pending.reload.unwrap(), opened));
+        let pending = provider_pending(&mut nav);
+        assert!(finish(&mut nav, pending));
+        assert_eq!(nav.app.search().unwrap().direction, -1);
+        nav.app.cancel_search();
+        assert!(nav.poll_mode_update(100, 30).is_none());
+    }
+
     #[test]
     fn mode_provider_updates_shared_host_and_managed_peers_without_feature_fields() {
         use crate::tui::window::{FrameId, WindowId, WindowRef};

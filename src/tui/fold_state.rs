@@ -79,9 +79,9 @@ pub(super) fn merge_edits<S: FoldSnapshot>(
 
 /// Reversible preview edits, expressed in canonical coordinates. Undo does not
 /// overwrite unrelated edits or a newer conflicting value from another window.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct FoldUndo<V: Copy + Eq> {
-    changes: Option<Box<UndoChanges<V>>>,
+    changes: Option<std::sync::Arc<UndoChanges<V>>>,
 }
 type UndoChanges<V> = std::collections::HashMap<usize, (Option<V>, Option<V>)>;
 impl<V: Copy + Eq> Default for FoldUndo<V> {
@@ -105,8 +105,10 @@ impl<V: Copy + Eq> FoldUndo<V> {
             };
             let changes = self
                 .changes
-                .get_or_insert_with(|| Box::new(UndoChanges::new()));
-            let change = changes.entry(key).or_insert((old, new));
+                .get_or_insert_with(|| std::sync::Arc::new(UndoChanges::new()));
+            let change = std::sync::Arc::make_mut(changes)
+                .entry(key)
+                .or_insert((old, new));
             if change.1 != old {
                 change.0 = old;
             }
@@ -119,6 +121,42 @@ impl<V: Copy + Eq> FoldUndo<V> {
             }
         });
     }
+    /// Remap attributable changes only through unique canonical keys. Before and
+    /// produced values survive; undo still checks the current value on return.
+    pub(super) fn same_snapshot(&self, other: &Self) -> bool {
+        match (&self.changes, &other.changes) {
+            (None, None) => true,
+            (Some(left), Some(right)) => std::sync::Arc::ptr_eq(left, right),
+            _ => false,
+        }
+    }
+    pub(super) fn mapped(
+        &self,
+        mut key: impl FnMut(usize) -> Result<Option<usize>, String>,
+        permit: &crate::worker::WorkerPermit,
+    ) -> Result<Self, String> {
+        let Some(changes) = &self.changes else {
+            return Ok(Self::default());
+        };
+        let mut mapped = UndoChanges::new();
+        let mut collisions = HashSet::new();
+        for (&old, &values) in &**changes {
+            permit.check()?;
+            if let Some(new) = key(old)? {
+                if collisions.contains(&new) {
+                    continue;
+                }
+                if mapped.insert(new, values).is_some() {
+                    mapped.remove(&new);
+                    collisions.insert(new);
+                }
+            }
+        }
+        Ok(Self {
+            changes: (!mapped.is_empty()).then(|| std::sync::Arc::new(mapped)),
+        })
+    }
+
     pub(super) fn apply<S: FoldSnapshot<Value = V>>(&self, current: &mut S, origin: usize) {
         let Some(changes) = &self.changes else {
             return;
@@ -135,7 +173,7 @@ impl<V: Copy + Eq> FoldUndo<V> {
         let Some(changes) = self.changes.take() else {
             return;
         };
-        for (key, (before, produced)) in *changes {
+        for (&key, &(before, produced)) in &*changes {
             if let Some(local) = key.checked_sub(origin) {
                 if current.value(local) == produced {
                     current.assign(local, before);
@@ -148,6 +186,56 @@ impl<V: Copy + Eq> FoldUndo<V> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fold_undo_capture_shares_an_immutable_snapshot_without_allocating() {
+        let before = (0..100_000).collect::<HashSet<_>>();
+        let mut undo = FoldUndo::default();
+        undo.record(&before, &HashSet::new(), 0);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                let snapshot = undo.clone();
+                assert!(undo.same_snapshot(&snapshot));
+            }
+        });
+        assert_eq!(allocations, 0);
+        let mut snapshot = undo.clone();
+        undo.record(&HashSet::from([100_001]), &HashSet::new(), 0);
+        assert!(!undo.same_snapshot(&snapshot));
+        let mut restored = HashSet::new();
+        snapshot.undo(&mut restored, 0);
+        assert_eq!(restored, before);
+    }
+
+    #[test]
+    fn mapped_fold_undo_keeps_conditional_values_and_drops_colliding_keys() {
+        let before = (0..4).collect::<HashSet<_>>();
+        let after = HashSet::new();
+        let mut undo = FoldUndo::default();
+        undo.record(&before, &after, 0);
+        let permit = crate::worker::WorkerPermit::for_test();
+        let mut mapped = undo
+            .mapped(
+                |key| {
+                    Ok(match key {
+                        0 => Some(10),
+                        1 | 2 => Some(20),
+                        _ => None,
+                    })
+                },
+                &permit,
+            )
+            .unwrap();
+        let mut current = HashSet::from([99]);
+        mapped.undo(&mut current, 0);
+        assert_eq!(current, HashSet::from([10, 99]));
+        let mut undo = undo
+            .mapped(|key| Ok((key == 0).then_some(10)), &permit)
+            .unwrap();
+        let mut conflicting = HashSet::from([10, 99]);
+        undo.undo(&mut conflicting, 0);
+        assert_eq!(conflicting, HashSet::from([10, 99]));
+    }
 
     #[test]
     fn fallible_fold_visitors_stop_at_the_first_error() {

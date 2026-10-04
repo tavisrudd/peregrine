@@ -441,6 +441,7 @@ impl OutlineTree {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct TreeSearch {
     pub query: String,
     pub input_cursor: usize,
@@ -471,31 +472,48 @@ impl TreeSearch {
         origin: usize,
         clamp: bool,
     ) {
+        self.refresh_checked(entries, range, origin, clamp, || Ok(()))
+            .expect("interactive tree search cannot be cancelled");
+    }
+
+    pub(super) fn refresh_checked<E: TreeEntries>(
+        &mut self,
+        entries: &E,
+        range: Range<usize>,
+        origin: usize,
+        clamp: bool,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
         let matcher = Orderless::new(&self.query);
         self.matches.clear();
         if !clamp || !self.query.is_empty() {
-            self.matches
-                .extend(range.filter(|&row| matcher.matches(&*entries.search_text(row))));
+            for row in range {
+                check()?;
+                if matcher.matches(&*entries.search_text(row)) {
+                    self.matches.push(row);
+                }
+            }
         }
         self.selected = if self.direction < 0 {
             self.matches
-                .iter()
-                .rposition(|&row| row <= origin)
+                .partition_point(|&row| row <= origin)
+                .checked_sub(1)
                 .unwrap_or(if clamp {
                     0
                 } else {
                     self.matches.len().saturating_sub(1)
                 })
         } else {
-            self.matches
-                .iter()
-                .position(|&row| row >= origin)
-                .unwrap_or(if clamp {
-                    self.matches.len().saturating_sub(1)
-                } else {
-                    0
-                })
+            let next = self.matches.partition_point(|&row| row < origin);
+            if next < self.matches.len() {
+                next
+            } else if clamp {
+                self.matches.len().saturating_sub(1)
+            } else {
+                0
+            }
         };
+        Ok(())
     }
 }
 
@@ -629,6 +647,51 @@ mod tests {
     use super::super::{App, ScreenPresenter};
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn checked_tree_refresh_stops_before_visiting_later_entries() {
+        use std::cell::Cell;
+        struct Entries(Cell<usize>);
+        impl OutlineLevels for Entries {
+            fn entry_count(&self) -> usize {
+                100_000
+            }
+            fn entry_level(&self, _: usize) -> usize {
+                0
+            }
+        }
+        impl TreeEntries for Entries {
+            fn styled_row(&self, _: usize) -> &str {
+                self.0.set(self.0.get() + 1);
+                "match"
+            }
+            fn source_anchor(&self, row: usize) -> Option<usize> {
+                Some(row)
+            }
+        }
+        let entries = Entries(Cell::new(0));
+        let mut search = TreeSearch {
+            query: "match".into(),
+            input_cursor: 5,
+            matches: Vec::new(),
+            selected: 0,
+            origin_cursor: 0,
+            origin_top: 0,
+            direction: 1,
+        };
+        let mut checks = 0;
+        let result = search.refresh_checked(&entries, 0..100_000, 0, false, || {
+            checks += 1;
+            if checks == 4 {
+                Err("cancelled".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Err("cancelled".into()));
+        assert_eq!(entries.0.get(), 3);
+        assert_eq!(search.matches, [0, 1, 2]);
+    }
 
     #[test]
     fn warm_document_tree_redraw_does_not_allocate() {

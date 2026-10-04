@@ -27,30 +27,27 @@
 :ADDED: [2026-10-02 Fri 10:11]
 :END:
 
-The ownership and preparation foundations are integrated. Query integration
-still requires the publication gates below.
+The ownership and preparation foundations are integrated. The final publication
+gate is worker-side search preparation during document geometry rebuilding.
+Query integration waits for that gate.
 
 Remaining finish plan:
 
-1. Resolve activated links from their exact prepared target bytes and bound
-   cancellation latency during origin rebasing.
-2. Use one validated content publication and state-transfer path for reload and
-   mode updates. Preserve buffer authorities and each attached window's state;
-   prove a test provider can publish without feature-specific App state.
+1. Prepare document geometry and native search restoration on the existing
+   staged worker path. Installation must validate the complete captured state
+   and must not scan the document or reflow it again on the UI thread.
+2. Verify the complete publication gate and refresh the retained query branch's
+   integration contract.
 
 Independent review checks the contracts and retained query branch before source
 admission. Keep the existing reload transaction, provider leases and preview
 controller. Each major batch needs its affected-path performance comparison;
 continuous refactoring also follows the hourly cadence.
 
-The reviewed foundation is committed on main. Keep query integration waiting
-until both remaining issues are resolved:
-
-- Content replacement and geometry rebuilding need one state-transfer contract,
-  including folds changed by search and the return position when a companion
-  search is cancelled.
-- Link activation must resolve the prepared target byte. A displayed row can
-  join text from different source runs, so its start is insufficient provenance.
+The reviewed foundation resolves links from their exact prepared target bytes.
+Content replacement restores native search selection, direction, cancellation
+positions and attributable fold undo. Geometry rebuilding must complete that
+same contract before query integration can proceed.
 
 The retained [[file:../C278/index.org][native query branch]] introduces query-specific
 state and refresh coordination into App and the event loop. The user requires
@@ -266,7 +263,41 @@ ready polling has zero-allocation coverage. Shared content/geometry transfer
 now uses typed point, viewport, scope and companion snapshots. Reload prepares
 one immutable line/outline map per buffer replacement and reuses it across
 attached windows. Shared folds and marks restore once; each window retains its
-own presentation. Search-return restoration remains open.
+own presentation.
+
+Content publication now rebuilds native contents, tree and symbol search matches
+on workers. Compact captures retain selected source or outline anchors and the
+independent cancellation point and viewport, without copying cached result lists.
+Only a unique surviving anchor overrides the native selection fallback. Search
+undo retains each edit's prior and produced values, so cancellation preserves
+later peer edits; ambiguous targets are dropped. Canonical coordinates preserve
+section-to-whole return positions and undo keys.
+
+Complete applicability includes direction, query cursor, selected anchor,
+cancellation state and shared undo snapshot identity. Worker candidate scans poll
+cancellation inside their loops. Captures copy the owned query once, share
+historical fold state, and omit cached matches; warm applicability allocates
+nothing. Editing a shared undo snapshot can allocate and is outside that claim.
+Independent review and workspace checks pass. Generic provider regressions cover
+state changes while publication waits, deleted selections and conditional undo.
+Terminal checks preserve point after reload and native search cancellation at
+desktop and phone widths. Active-search publication and peer fold preservation
+are verified through the generic provider regressions.
+
+The next combined comparison started at 03:10 PDT, 57 minutes after the preceding
+comparison completed, and finished at 03:16. It includes search restoration,
+the [[file:../C333/index.org][shared narrow-query painter]] and
+[[file:../C332/index.org][mark-ring extraction]], using the original
+=c2b1ad9c= control and fixed corpus with Rust 1.93.1. Decorated output and source
+scrolling preserve parity. Cold README preparation retains about 2.0–2.25%
+extra instructions; the review report and renderer design document retain small
+increases above their tight null ranges. Their individual causes remain
+unisolated. Admit this batch within the accepted preparation tradeoff, without
+calling these instruction increases noise or claiming a speed improvement.
+Sampled candidate source frames stay below 8 ms, while a null cold frame misses
+that budget; this does not establish a universal guarantee. Picker paired ranges
+overlap A/A variation at both widths. That result does not close the earlier
+phone picker finding.
 
 Geometry acceptance also found an existing highlight-state gap: resize, unfold
 and movement sent as a burst can lose the active current-line background while
@@ -302,21 +333,21 @@ a specific attribution hypothesis. The picker workload does not exercise
 worker-side multi-window reload maps, whose correctness and allocation contracts
 are covered separately.
 
-The remaining batch extends this contract to contents search, tree search and
-symbol pickers. Preserve direction, selected anchors and original cancellation
-positions. Recompute changed-content matches on workers. Geometry keeps
-canonical undo keys; content replacement maps them uniquely while retaining
-each fold edit's before/produced values and conditional undo. Drop ambiguous
-undo entries so cancellation cannot overwrite peer edits. Ancestor fallback
-restores scope, never an arbitrary undo target.
-Native search and picker objects retain their existing owners and algorithms.
-Capture selected source/node anchors, direction and cancellation layout rather
-than stale result indices. Applicability must compare the complete retained
-search state, including its return position and attributable undo, before
-installation. Document geometry search preparation belongs in the existing
-worker; a changed query must reject or requeue its prepared result rather than
-trigger a full-document scan during UI adoption. Source geometry can keep its
-native search objects in place because the source identity is unchanged.
+The final batch moves document geometry search preparation into the existing
+staged worker path. Keep one receiver and one retained candidate, with opaque
+readiness, applicability and installation interfaces below the event loop.
+Retain the loading receiver while a candidate is being prepared. A changed query,
+fold state, geometry or landing request rejects the prepared result and retries
+the newest available projection in that same slot. Preserve existing input
+priority and loading completion behavior.
+
+Reuse the compact native captures with identity and canonical-base mapping;
+geometry does not need a full content line map. A validated installation must
+not recompute search matches or reflow the candidate on the UI thread. Source
+geometry keeps its native search objects and caches because source identity is
+unchanged. The new preparation job must use the cancellable shared worker
+infrastructure. Provider acknowledgement remains after actual primary and peer
+installation.
 
 
 Keep adapters small and immutable. Do not introduce another mutable owner, a

@@ -275,7 +275,7 @@ fn heading_target(query: &str) -> Result<(Option<HeadingDepth>, &str), String> {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Search {
     mode: SearchMode,
     query: String,

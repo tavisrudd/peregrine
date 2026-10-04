@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs
+#+routes: src/render.rs src/render/* src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -22,6 +22,12 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/tui/document_view/search_transfer.rs=: compact native document search
+  captures and worker-side reconstruction. Captures retain query/options,
+  selected anchors and cancellation layout without copying cached result lists.
+  Changed-content restoration rebuilds candidates on the worker and follows a
+  selected anchor only when its source correspondence is unique. Conditional
+  fold undo keeps before/produced values and drops ambiguous mappings.
 - [[file-rev:96437754:src/position.rs][src/position.rs]]: immutable line and outline maps for content replacement.
   The reload worker builds each old/new map once and reuses it across attached
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a

@@ -710,6 +710,15 @@ impl App {
 
 impl App {
     pub(super) fn refresh_tree_search(&mut self) {
+        self.refresh_tree_search_matches(true, None)
+            .expect("interactive tree search cannot be cancelled");
+    }
+
+    pub(in crate::tui) fn refresh_tree_search_matches(
+        &mut self,
+        preview: bool,
+        permit: Option<&super::async_open::WorkerPermit>,
+    ) -> Result<(), String> {
         let layout = self.frame_layout();
         let width = layout
             .companion
@@ -721,10 +730,10 @@ impl App {
             .as_mut()
             .and_then(|tree| tree.state.search.take())
         else {
-            return;
+            return Ok(());
         };
         let Some(tree) = self.tree_cache.as_mut() else {
-            return;
+            return Ok(());
         };
         let mut search = search;
         let entries = DocumentTreeLabels {
@@ -736,17 +745,20 @@ impl App {
             show_ids: self.paragraph_layout.headings().tree_ids,
             keyword_markers: self.paragraph_layout.headings().keyword_markers,
         };
-        search.refresh(
-            &entries,
-            tree.range_start..tree.range_end,
-            tree.cursor,
-            false,
-        );
+        let range = tree.range_start..tree.range_end;
+        if let Some(permit) = permit {
+            search.refresh_checked(&entries, range, tree.cursor, false, || permit.check())?;
+        } else {
+            search.refresh(&entries, range, tree.cursor, false);
+        }
         let row = search.matches.get(search.selected).copied();
         tree.state.search = Some(search);
-        if let Some(row) = row {
-            self.select_tree_match(row);
+        if preview {
+            if let Some(row) = row {
+                self.select_tree_match(row);
+            }
         }
+        Ok(())
     }
 }
 
