@@ -523,6 +523,8 @@ impl Keymap {
             ("M-f", Command::InputForwardWord),
             ("C-<left>", Command::InputBackwardWord),
             ("C-<right>", Command::InputForwardWord),
+            ("C-v", Command::HalfPageDown),
+            ("M-v", Command::HalfPageUp),
             ("M-d", Command::InputDeleteWord),
             ("M-c", Command::InputCapitalizeWord),
             ("M-l", Command::InputLowercaseWord),
@@ -1290,8 +1292,6 @@ impl Command {
                 | Self::LineDown
                 | Self::LineUp
                 | Self::PageDown
-                | Self::HalfPageDown
-                | Self::HalfPageUp
         )
     }
 
@@ -2074,6 +2074,70 @@ mod tests {
     }
 
     #[test]
+    fn half_page_aliases_resolve_in_windows_and_minibuffers() {
+        let mut map = Keymap::document_defaults();
+        let aliases = [
+            (
+                Command::HalfPageDown,
+                KeyCode::Char('v'),
+                KeyModifiers::CONTROL,
+                KeyCode::PageDown,
+            ),
+            (
+                Command::HalfPageUp,
+                KeyCode::Char('v'),
+                KeyModifiers::ALT,
+                KeyCode::PageUp,
+            ),
+        ];
+        for major in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
+            map.set_modes(major, &[], &[]);
+            for (command, code, modifiers, page_code) in aliases {
+                assert_eq!(
+                    map.feed(KeyEvent::new(code, modifiers)),
+                    Resolution::Command(command),
+                    "{command:?} in {major:?}"
+                );
+                assert_eq!(
+                    map.feed(KeyEvent::new(page_code, KeyModifiers::NONE)),
+                    Resolution::Command(command),
+                    "{page_code:?} in {major:?}"
+                );
+                assert!(!command.passes_key_through());
+            }
+        }
+
+        for mode in [
+            Mode::Isearch,
+            Mode::HeadingSearch,
+            Mode::TreeSearch,
+            Mode::MarkSearch,
+            Mode::FindFile,
+            Mode::BufferSearch,
+            Mode::CommandPalette,
+            Mode::Xref,
+            Mode::ThemePicker,
+        ] {
+            map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
+            for (command, code, modifiers, _) in aliases {
+                assert_eq!(
+                    map.feed(KeyEvent::new(code, modifiers)),
+                    Resolution::Command(command),
+                    "{command:?} in {mode:?}"
+                );
+            }
+        }
+
+        map.bind_kbd_in(Scope::Minor(Mode::FindFile), "C-v", Command::MenuNext)
+            .unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL)),
+            Resolution::Command(Command::MenuNext)
+        );
+    }
+
+    #[test]
     fn alt_arrows_fold_children_in_document_modes_only() {
         let mut map = Keymap::document_defaults();
         for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE] {
@@ -2308,6 +2372,7 @@ mod tests {
                 };
                 assert!(
                     command.passes_key_through()
+                        || matches!(command, Command::HalfPageDown | Command::HalfPageUp)
                         || matches!(command, Command::OrgEnter | Command::ReloadBuffer),
                     "{key:?} -> {command:?}"
                 );

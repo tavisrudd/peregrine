@@ -439,14 +439,16 @@ the terminal, kills the child processes it started, and exits by that signal.
 
 ### Movement
 
-| Key                       | Action                                                                 |
-|---------------------------|------------------------------------------------------------------------|
-| `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                |
-| Space                     | Scroll a page; point keeps its row on screen                           |
-| `l` or `n`, `h` or `p`    | Next and previous sibling heading (Org and Markdown)                   |
-| `u`                       | The current heading, then its parent (Org and Markdown)                |
-| `g s`, `g e`              | Jump to the start and end                                              |
-| `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
+| Key                         | Action                                                                   |
+|-----------------------------|--------------------------------------------------------------------------|
+| `j`, `k`                    | Move; in Org and Markdown `k` and `j` move by list item                  |
+| Space                       | Scroll a page; point keeps its row on screen                             |
+| `C-v`, PageDown             | Move point down half a page                                              |
+| `M-v`, PageUp               | Move point up half a page                                                |
+| `l` or `n`, `h` or `p`      | Next and previous sibling heading (Org and Markdown)                     |
+| `u`                         | The current heading, then its parent (Org and Markdown)                  |
+| `g s`, `g e`                | Jump to the start and end                                                |
+| `M-x recenter-top-bottom`   | Cycle the current line through the center, top and bottom, and repaint   |
 
 A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 `g m`, a match of the tree's search) places it the same way in every view:
@@ -815,8 +817,9 @@ none, it says "No marks in this buffer" in the echo area.
 ### Pickers and the minibuffer
 
 In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-x`,
-the theme commands, text search and `M-t`), PageUp and PageDown move the
-selection half a page of the list on screen, stopping at the ends.
+the theme commands, text search and `M-t`), `C-v` and PageDown move the
+selection down half a page of the list on screen; `M-v` and PageUp move it up.
+Both stop at the ends.
 In their query fields, `C-<left>` and `C-<right>` move by a word, like `M-b`
 and `M-f`; plain arrows still move by one character.
 
@@ -841,16 +844,17 @@ can still be opened by path.
 Type [search terms](#searching) to filter paths. These keys work in the picker, which is
 `find-file-mode`; the commands of its own map are named after it:
 
-| Key                  | Action                                                                                                                        |
-|----------------------|-------------------------------------------------------------------------------------------------------------------------------|
-| Arrows, `C-n`, `C-p` | Move the selection                                                                                                            |
-| `M-<down>`, `M-<up>` | Move, wrapping around                                                                                                         |
-| PageUp, PageDown     | Move half a page of the list, stopping at the ends                                                                            |
-| `RET`                | Keep the previewed file                                                                                                       |
-| `C-l` (within `x f`) | Move to the parent directory (`find-file-parent-directory`)                                                                   |
-| `M-o`                | Move one directory toward the selected file (`find-file-child-directory`)                                                     |
-| `C-o`                | Start a new search in the selected file's directory (`find-file-file-directory`)                                              |
-| `M-.`                | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`) |
+| Key                    | Action                                                                                                                          |
+|------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| Arrows, `C-n`, `C-p`   | Move the selection                                                                                                              |
+| `M-<down>`, `M-<up>`   | Move, wrapping around                                                                                                           |
+| `C-v`, PageDown        | Move half a page down the list, stopping at the end                                                                             |
+| `M-v`, PageUp          | Move half a page up the list, stopping at the start                                                                             |
+| `RET`                  | Keep the previewed file                                                                                                         |
+| `C-l` (within `x f`)   | Move to the parent directory (`find-file-parent-directory`)                                                                     |
+| `M-o`                  | Move one directory toward the selected file (`find-file-child-directory`)                                                       |
+| `C-o`                  | Start a new search in the selected file's directory (`find-file-file-directory`)                                                |
+| `M-.`                  | Search from the directory `x f` was opened in, or the start directory; again, from the project root (`find-file-toggle-root`)   |
 
 #### Preview
 

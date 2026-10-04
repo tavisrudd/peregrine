@@ -321,7 +321,7 @@ mod tests {
 
     use super::{Action, CommandPalette, Entry, SearchSelection, ViewCommand};
     use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-    use crate::tui::keymap::{CommandName, Keymap, NameDisplay, Namespace};
+    use crate::tui::keymap::{CommandName, Keymap, Mode, NameDisplay, Namespace, Resolution};
     use crate::tui::App;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use std::path::Path;
@@ -487,14 +487,29 @@ mod tests {
         palette.adjust_viewport(&mut app, &mut view, 24);
         let half = crate::tui::half_page(palette.rows(24));
         assert!(half > 1 && palette.match_count() > 3 * half);
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::CommandPalette], &[]);
+        let mut alias_event = |code, modifiers, command| {
+            assert_eq!(
+                keymap.feed(KeyEvent::new(code, modifiers)),
+                Resolution::Command(command)
+            );
+            crate::tui::palette_event(command).unwrap()
+        };
+        let query = palette.query.clone();
         palette.handle(
-            key(KeyCode::PageDown),
+            alias_event(
+                KeyCode::Char('v'),
+                KeyModifiers::CONTROL,
+                ViewCommand::HalfPageDown,
+            ),
             &mut app,
             &mut view,
             24,
             test_layout(24),
         );
         assert_eq!(palette.selected, half);
+        assert_eq!(palette.query, query);
         palette.handle(
             key(KeyCode::PageDown),
             &mut app,
@@ -504,7 +519,11 @@ mod tests {
         );
         assert_eq!(palette.selected, 2 * half);
         palette.handle(
-            key(KeyCode::PageUp),
+            alias_event(
+                KeyCode::Char('v'),
+                KeyModifiers::ALT,
+                ViewCommand::HalfPageUp,
+            ),
             &mut app,
             &mut view,
             24,

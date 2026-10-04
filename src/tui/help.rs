@@ -617,6 +617,10 @@ mod tests {
         }
         assert!(org.contains("C-<left>"), "{org}");
         assert!(org.contains("C-<right>"), "{org}");
+        let down = org.lines().find(|line| line.contains("C-v")).unwrap();
+        assert!(down.contains("core/scroll-up-half-command"), "{down}");
+        let up = org.lines().find(|line| line.contains("M-v")).unwrap();
+        assert!(up.contains("core/scroll-down-half-command"), "{up}");
     }
 
     #[test]

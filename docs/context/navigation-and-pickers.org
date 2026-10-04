@@ -192,11 +192,13 @@ geometry alone does not establish old painted candidate or buffer identity.
   drawn over the window as an =Overlay=, with clickable buttons and a
   countdown to an automatic No that the event loop wakes for (=due=, =tick=).
 - =src/tui/preparation.rs=: unchanged stage preparation and shown/active-view
-  fitting adapters. =src/tui/visibility_dispatch.rs= contains unchanged fold/
-  cycle/visibility waiting-command and palette adapters, including temporary
+  fitting adapters. =src/tui/visibility_dispatch.rs= contains fold/cycle/visibility
+  waiting-command and palette adapters, including temporary
   companion focus restoration. Navigation retains stage receivers and wait
   state; the buffer owns canonical folds while App keeps search and pending projections. Parent aliases keep every
   caller path, while narrowing and heading-display dispatch stay in =src/tui.rs=.
+  Half-page commands adapt to canonical PageDown and PageUp events so their
+  Emacs aliases share the existing window and result-list paging behavior.
 - =src/tui/navigation/reload.rs=: explicit file reload through the existing
   pending-visit worker/publication path. Preparation keeps the old provider
   displayed, forces a file read and preserves its current major mode. A reload

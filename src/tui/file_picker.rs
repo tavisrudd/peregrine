@@ -1035,6 +1035,7 @@ mod tests {
 
     #[test]
     fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
         use crossterm::event::{
             Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers,
         };
@@ -1065,17 +1066,29 @@ mod tests {
                 state: KeyEventState::NONE,
             })
         };
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::FindFile],
+            &[],
+        );
+        let mut alias_event = |key, command| {
+            assert_eq!(keymap.feed(key), Resolution::Command(command));
+            crate::tui::palette_event(command).unwrap()
+        };
         let messages = MessageLog::default();
         let app = App::new("* Origin\n", &origin, 80, 24);
         let mut nav = Navigation::new(app, None, false, origin.clone());
         let mut picker = FilePicker::marked_buffers(&origin, &files, test_origin());
+        picker.query = "note".to_owned();
+        picker.refresh();
         let page = crate::tui::half_page(picker.visible_candidate_rows(screen.height));
         let last = picker.match_count() - 1;
         assert!(page > 1 && page * 2 < last, "page {page}, last {last}");
         let start = picker.selected;
-        let press = |picker: &mut FilePicker, nav: &mut Navigation, code, kind| {
+        let press_event = |picker: &mut FilePicker, nav: &mut Navigation, input: Event| {
             let action = picker.handle(
-                key(code, kind),
+                input,
                 None,
                 nav,
                 &SessionData::with_log(&messages),
@@ -1084,11 +1097,36 @@ mod tests {
             );
             assert_eq!(action, Action::Keep);
         };
+        let press = |picker: &mut FilePicker, nav: &mut Navigation, code, kind| {
+            press_event(picker, nav, key(code, kind));
+        };
+        let query = picker.query.clone();
+        let input_cursor = picker.input_cursor;
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+                Command::HalfPageDown,
+            ),
+        );
+        assert_eq!(picker.selected, start + page);
+        assert_eq!(picker.query, query, "paging leaves the query unchanged");
+        assert_eq!(picker.input_cursor, input_cursor);
         press(
             &mut picker,
             &mut nav,
             KeyCode::PageDown,
             KeyEventKind::Press,
+        );
+        assert_eq!(picker.selected, start + 2 * page);
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+                Command::HalfPageUp,
+            ),
         );
         assert_eq!(picker.selected, start + page);
         // A kitty-protocol release does not move it again; a repeat does.
@@ -1127,6 +1165,48 @@ mod tests {
             press(&mut picker, &mut nav, KeyCode::PageUp, KeyEventKind::Press);
         }
         assert_eq!(picker.selected, 0, "clamped at the start");
+        picker.query = "no-matching-file".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 0);
+        let empty_query = picker.query.clone();
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+                Command::HalfPageDown,
+            ),
+        );
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+                Command::HalfPageUp,
+            ),
+        );
+        assert_eq!(picker.selected, 0, "empty result lists stay at zero");
+        assert_eq!(picker.query, empty_query);
+        picker.query = "note-00".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 1);
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+                Command::HalfPageDown,
+            ),
+        );
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+                Command::HalfPageUp,
+            ),
+        );
+        assert_eq!(picker.selected, 0, "a one-result list stays selected");
         fs::remove_dir_all(dir).unwrap();
     }
 

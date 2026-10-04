@@ -8629,7 +8629,7 @@ mod tests {
     };
     use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
-    use crate::tui::keymap::Command as ViewCommand;
+    use crate::tui::keymap::{Command as ViewCommand, Keymap, Resolution};
     use crate::tui::motion::{OutlineMotion, PointMotion};
     use chrono::{Datelike, Local, TimeZone};
     use crossterm::event::{
@@ -12330,6 +12330,41 @@ mod tests {
         app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         app.key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
         assert_eq!(app.top, middle);
+    }
+
+    #[test]
+    fn window_half_page_aliases_reach_the_document_page_handler() {
+        let event_for = |key, command| {
+            let mut keymap = Keymap::document_defaults();
+            keymap.set_modes(&crate::mode::ORG_MODE, &[], &[]);
+            assert_eq!(keymap.feed(key), Resolution::Command(command));
+            let crossterm::event::Event::Key(key) = super::palette_event(command).unwrap() else {
+                panic!("half-page command did not adapt to a key event");
+            };
+            key
+        };
+        let source = (0..100)
+            .map(|index| format!("* Heading {index}\nBody {index}.\n"))
+            .collect::<String>();
+        let mut alias = App::new(&source, Path::new("paging.org"), 80, 20);
+        let mut page_key = App::new(&source, Path::new("paging.org"), 80, 20);
+        let down = event_for(
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            ViewCommand::HalfPageDown,
+        );
+        assert!(!alias.key(down));
+        assert!(!page_key.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE)));
+        assert_eq!((alias.cursor, alias.top), (page_key.cursor, page_key.top));
+        assert_eq!(alias.cursor, half_page(alias.viewport_height()));
+
+        let up = event_for(
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            ViewCommand::HalfPageUp,
+        );
+        assert!(!alias.key(up));
+        assert!(!page_key.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE)));
+        assert_eq!((alias.cursor, alias.top), (page_key.cursor, page_key.top));
+        assert_eq!((alias.cursor, alias.top), (0, 0));
     }
 
     #[test]

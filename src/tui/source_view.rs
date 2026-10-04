@@ -4946,7 +4946,10 @@ mod tests {
     use super::super::preview::PreviewOptions;
     use super::super::strip_ansi;
     use super::*;
-    use crate::tui::{keymap::Command, narrowing};
+    use crate::tui::{
+        keymap::{Command, Keymap, Mode, Resolution},
+        narrowing,
+    };
 
     #[test]
     fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows() {
@@ -8953,6 +8956,15 @@ mod tests {
     fn source_search_and_symbol_picker_page_half_the_list() {
         let source = "fn line() {}\n".repeat(60);
         let (mut view, path) = open_ready("page-keys", "rs", &source, Some(1));
+        let event_for = |minor, key, command| {
+            let mut keymap = Keymap::document_defaults();
+            keymap.set_modes(&crate::mode::RUST_MODE, &[Mode::Minibuffer, minor], &[]);
+            assert_eq!(keymap.feed(key), Resolution::Command(command));
+            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
+                panic!("half-page command did not adapt to a key event");
+            };
+            key
+        };
         view.start_search(false);
         for ch in "line".chars() {
             key(&mut view, KeyCode::Char(ch), KeyModifiers::NONE);
@@ -8964,6 +8976,22 @@ mod tests {
             search.selected
         };
         let start = search(&view);
+        let query = view.search().unwrap().query.clone();
+        let down = event_for(
+            Mode::Isearch,
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            Command::HalfPageDown,
+        );
+        view.handle(Event::Key(down));
+        assert_eq!(search(&view), start + half);
+        assert_eq!(view.search().unwrap().query, query);
+        let up = event_for(
+            Mode::Isearch,
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            Command::HalfPageUp,
+        );
+        view.handle(Event::Key(up));
+        assert_eq!(search(&view), start);
         key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
         assert_eq!(search(&view), start + half);
         key(&mut view, KeyCode::PageUp, KeyModifiers::NONE);
@@ -8972,6 +9000,22 @@ mod tests {
         key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
         let half = half_page(view.picker_rows());
         assert!(view.picker.as_ref().unwrap().matches.len() > 3 * half);
+        let query = view.picker.as_ref().unwrap().query.clone();
+        let down = event_for(
+            Mode::HeadingSearch,
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            Command::HalfPageDown,
+        );
+        view.handle(Event::Key(down));
+        assert_eq!(view.picker.as_ref().unwrap().selected, half);
+        assert_eq!(view.picker.as_ref().unwrap().query, query);
+        let up = event_for(
+            Mode::HeadingSearch,
+            KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+            Command::HalfPageUp,
+        );
+        view.handle(Event::Key(up));
+        assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
         assert_eq!(view.picker.as_ref().unwrap().selected, half);
         std::fs::remove_file(path).unwrap();

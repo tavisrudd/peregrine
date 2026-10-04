@@ -59,10 +59,17 @@ preview updates and point placement. No new movement or preview implementation.
 Follow [[file:../C114/index.org][the word-motion aliases]] on the same patch stream to avoid competing keymap/docs
 edits. This does not depend on [[file:../C296/index.org][content publication]] or C122 endpoints.
 
-* TODO Bind C-v and M-v
+* DONE Bind C-v and M-v
 :PROPERTIES:
 :ID:       org:01a0ee3c-d495-7b3b-8501-5c1492e2b372
 :ADDED:    [2026-09-29 Tue 10:35]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 02:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 Bind the aliases to the existing half-page commands in inherited window
 and shared minibuffer maps. Ensure those resolved commands use canonical
@@ -82,3 +89,16 @@ a companion, =x f= and =M-x=. Check query text is unchanged and local remapping
 wins. Reuse shared motion allocation coverage; normalization must add no hot
 allocation, parsing or I/O. Validate the affected dispatch path once against
 the retained control rather than repeating a benchmark for each alias.
+
+=C-v= and =M-v= now resolve to the existing half-page commands in inherited
+window and minibuffer maps. The shared command adapter supplies PageDown and
+PageUp to existing handlers, preserving local overrides and paging amounts.
+Terminal checks at desktop and phone widths match page keys in document/source
+bodies, companions, file previews and command results. Query text and preview
+selection remain intact. Generated help exposes the bindings.
+
+The combined tree passes formatting, workspace tests and warning-free clippy.
+Existing paging allocation coverage applies: command normalization introduces
+no row/frame work or allocation. The retained comparison measures unchanged
+paging/drawing paths; alias semantics are covered by dispatch tests and terminal
+checks rather than a command the older control does not contain.
