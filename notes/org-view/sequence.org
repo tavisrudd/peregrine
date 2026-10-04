@@ -167,7 +167,6 @@ remain binding.
 - [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
 - [[file:../C61/index.org][C61]] — Link hover in tmux checks.
 - [[file:../C62/index.org][C62]] — Pulse frames delay background results.
-- [[file:../C72/index.org][C72]] — Emacs paging keys, preserving existing paging amounts.
 - [[file:../C122/index.org][C122]] — Picker selection endpoints after the smaller bindings;
   refine the shared selection route before implementation.
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
