@@ -46,6 +46,7 @@ Allowed paths:
 - [[file-rev:bc804a2d:src/tui.rs][command resolution and FoldReturn bookkeeping]].
 - [[file-rev:bc804a2d:src/tui/visibility_dispatch.rs][visibility command execution and replay]].
 - [[file-rev:bc804a2d:src/tui/keymap.rs][PopMark command classification]], focused tests,
+  [[file-rev:77530100:src/tui/document_view/shared.rs][the canonical fold owner]],
   and affected =docs/context/drawing-and-input.org= and
   =docs/context/background-work.org= documentation.
 
@@ -74,3 +75,11 @@ At 100 and 54 columns, use a large document and fold/resize/=b= followed
 by movement. Compare with the same keys after each stage completes; inspect
 screen text and screenshots. Check that ordinary =RET= still follows links.
 Run the required checks and one affected-path retained comparison.
+
+The fold-return decision reads the shared buffer's canonical fold bit by source
+offset. It does not refresh or reflow the current window before a stage wait,
+which keeps its last painted point stable. Once resolved, the queued command
+keeps that action across adoption; an ordinary queued mark pop is not
+reinterpreted against adopted folds. The regression covers a peer opening and
+closing the entry while this window's fold projection is stale. The terminal
+matrix and retained comparison remain integration gates.

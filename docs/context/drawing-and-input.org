@@ -64,7 +64,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 - =src/tui/document_view.rs=: the document window facade and constructors.
   =document_view/interpretation.rs= owns the full prepared document, mode, file
   labels and local marks. =document_view/shared.rs= owns canonical document folds
-  and drawer visibility; window snapshots merge actual deltas at layout changes. App keeps section text/facts/literal maps and source bases, point, viewport,
+  and drawer visibility; window snapshots merge actual deltas at layout changes.
+  A scalar canonical-fold lookup lets fold-return eligibility use peer changes
+  without refreshing or moving the window's painted point. App keeps section
+  text/facts/literal maps and source bases, point, viewport,
   narrowing, search, renderer, projections, header/modeline and highlight demand. The same
   provider lease still moves the whole payload; Navigation now manages additional
   window memberships and actual independently projected views of the active

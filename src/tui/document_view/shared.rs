@@ -23,6 +23,14 @@ impl SharedDocumentState {
             }),
         })
     }
+
+    pub(in crate::tui) fn contains_fold(&self, offset: usize) -> bool {
+        self.state
+            .lock()
+            .expect("UI fold state is not poisoned")
+            .folded
+            .contains(&offset)
+    }
 }
 impl App {
     /// Publish actual fold edits, or refresh a stale projection before layout.

@@ -4413,10 +4413,15 @@ fn pop_mark_unfolds_fold(app: &App, saved: Option<FoldReturn>) -> bool {
     let Some(local_line) = saved.heading_line.checked_sub(app.source_line_base) else {
         return false;
     };
-    app.facts
+    let Some(offset) = app
+        .facts
         .source_line_offsets
         .get(local_line.saturating_sub(1))
-        .is_some_and(|offset| app.folded.contains(offset))
+        .and_then(|offset| offset.checked_add(app.source_byte_base))
+    else {
+        return false;
+    };
+    app.shared.contains_fold(offset)
 }
 
 fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
@@ -12765,6 +12770,12 @@ mod tests {
         };
         app.set_fold(Some(true));
         assert!(super::pop_mark_unfolds_fold(&app, Some(saved)));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                std::hint::black_box(super::pop_mark_unfolds_fold(&app, Some(saved)));
+            }
+        });
+        assert_eq!(allocations, 0, "canonical fold checks allocated");
         app.set_fold(Some(false));
         super::restore_fold_point(&mut app, saved);
         assert_eq!(app.current_mark(), Some(before));
@@ -12871,6 +12882,94 @@ mod tests {
         let Some(Event::Key(mark_key)) = mark_event else {
             panic!("ordinary mark pop should pass through to the window");
         };
+        assert!(!nav.app.key(mark_key));
+        assert!(nav.app.buffer.marks.is_empty());
+    }
+
+    #[test]
+    fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
+        use super::{
+            navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
+            Event, ScreenSize,
+        };
+        let source = format!(
+            "* Parent\n** Child\n{}\n* Later\n{}",
+            "word ".repeat(30),
+            "Later body. ".repeat(7000)
+        );
+        let path = Path::new("peer-fold-return.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let mut app = App::new(&source, path, 25, 12);
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
+            .collect();
+        assert!(wrapped.len() > 2);
+        app.cursor = wrapped[2];
+        app.top = app.cursor.saturating_sub(1);
+        let saved_point = app.current_mark().unwrap();
+        let child = outline_offset(&app, "Child");
+        let saved = super::FoldReturn {
+            heading_line: 2,
+            point_line: saved_point.source_line,
+            visual_row: saved_point.visual_row,
+            screen_offset: saved_point.screen_offset,
+        };
+        app.set_fold(Some(true));
+        let folded_point = app.current_mark().unwrap();
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        nav.fold_return = Some(saved);
+        nav.app.buffer.marks.push(saved_point);
+        let mut peer = nav.app.attached_view(25, 12, None);
+        assert!(peer.folded.contains(&child));
+
+        // A peer opening the entry changes canonical policy before this view
+        // has refreshed its old projection.
+        peer.folded.remove(&child);
+        peer.reflow(25, 12);
+        assert!(nav.app.folded.contains(&child));
+        assert!(!super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
+        assert_eq!(nav.app.current_mark(), Some(folded_point));
+
+        // A peer closing it makes the same saved fold return eligible again.
+        peer.folded.insert(child);
+        peer.reflow(25, 12);
+        assert!(super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
+        assert_eq!(nav.app.current_mark(), Some(folded_point));
+
+        // Resolve an ordinary pop while canonical folds show the entry open.
+        peer.folded.remove(&child);
+        peer.reflow(25, 12);
+        nav.app.record_resize(54, 12);
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        let marks = nav.app.buffer.marks.snapshot();
+        let screen = ScreenSize {
+            width: 54,
+            height: 12,
+        };
+        assert_eq!(
+            run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+            None
+        );
+        assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+        assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+        assert_eq!(nav.app.current_mark(), Some(folded_point));
+
+        // A later peer edit cannot reinterpret the already queued command.
+        peer.folded.insert(child);
+        peer.reflow(25, 12);
+        land_stage(&mut nav);
+        let (ran, event) = run_waiting_command(&mut nav, &document, None, screen);
+        assert!(ran);
+        let Some(Event::Key(mark_key)) = event else {
+            panic!("the resolved ordinary pop should replay its mark key");
+        };
+        assert_eq!(mark_key.code, KeyCode::Char('b'));
+        assert_eq!(nav.app.buffer.marks.snapshot(), marks);
         assert!(!nav.app.key(mark_key));
         assert!(nav.app.buffer.marks.is_empty());
     }
