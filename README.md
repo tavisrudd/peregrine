@@ -822,6 +822,8 @@ selection down half a page of the list on screen; `M-v` and PageUp move it up.
 Both stop at the ends.
 In their query fields, `C-<left>` and `C-<right>` move by a word, like `M-b`
 and `M-f`; plain arrows still move by one character.
+The query viewport follows the insertion point when the prompt is too narrow
+to show the full label and query.
 
 #### Project files
 

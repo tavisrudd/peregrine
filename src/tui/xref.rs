@@ -5,8 +5,8 @@ use super::async_open::{Ended, WorkerJob, WorkerPermit};
 use super::keymap::NameDisplay;
 use super::{
     canvas::Canvas,
-    first_visible_match, fixed_panel_rows, search_prompt,
-    search_ui::{self, draw_prompt, draw_result, SearchSelection},
+    first_visible_match, fixed_panel_rows,
+    search_ui::{self, draw_query_prompt, draw_result, SearchSelection},
     selection_counter, PanelRows, SourceView, SEARCH_PROMPT_STYLE,
 };
 use crate::document::project_root;
@@ -422,11 +422,17 @@ impl XrefPicker {
         let rows = self.rows(height);
         let panel = PanelRows::after_viewport(1, height.saturating_sub(3 + rows), height);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  Definition: \x1b[0m{}",
+            "{SEARCH_PROMPT_STYLE}{}  Definition: \x1b[0m",
             selection_counter(self.selected, self.results.len(), 99_999),
-            search_prompt(&self.query, self.query[..self.cursor].chars().count())
         );
-        draw_prompt(canvas, panel.prompt, &prompt, width);
+        draw_query_prompt(
+            canvas,
+            panel.prompt,
+            &prompt,
+            &self.query,
+            self.cursor,
+            width,
+        );
         let first = first_visible_match(self.results.len(), self.selected, rows);
         for row in 0..rows {
             let text = if let Some(candidate) = self.results.get(first + row) {

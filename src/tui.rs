@@ -144,7 +144,7 @@ use resize_events::{coalesce_ready_resizes, missed_resize, resize_on_size_change
 #[cfg(test)]
 use search_ui::line_result_rows as line_search_result_rows;
 use search_ui::{
-    contains_rotated_match, draw_line_result, draw_prompt, draw_result, first_visible_match,
+    contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, first_visible_match,
     fixed_panel_rows, initial_selection as initial_search_selection, line_indicator, match_patch,
     rebase_line_matches, rotate_line_matches, selection_counter, switch_line_match_direction,
     wheel_direction, MatchedRows, PanelRows, SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
@@ -3308,23 +3308,6 @@ pub(super) fn complete_search_word(
     let to = char_to_byte(query, end);
     query.replace_range(from..to, &replacement);
     Some(start + replacement.chars().count())
-}
-
-fn search_prompt(query: &str, cursor: usize) -> String {
-    let start = char_to_byte(query, cursor);
-    let end = char_to_byte(query, cursor + 1);
-    let current = if start == end {
-        " "
-    } else {
-        &query[start..end]
-    };
-    format!(
-        "{}{}{}\x1b[0m{}",
-        &query[..start],
-        faces::MINIBUFFER_CURSOR,
-        current,
-        &query[end..]
-    )
 }
 
 const LINK_PULSE_DURATION: Duration = Duration::from_millis(800);

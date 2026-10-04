@@ -21,10 +21,10 @@ use super::{
     motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
-    promote_mark, search_prompt,
+    promote_mark,
     search_ui::{
-        self, draw_prompt, draw_result, first_visible_match, selection_counter, SearchSelection,
-        PROMPT_STYLE as SEARCH_PROMPT_STYLE,
+        self, draw_query_prompt, draw_result, first_visible_match, selection_counter,
+        SearchSelection, PROMPT_STYLE as SEARCH_PROMPT_STYLE,
     },
     source_line_offsets, source_view, strip_ansi, wheel_direction, zoom_source_section, App,
     FileLink, FileMark, InitialTarget, JumpTarget, Orderless, ScreenSize,
@@ -1057,14 +1057,15 @@ impl MarkPicker {
             ""
         };
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  Marks:{label_status}\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}  Marks:{label_status}\x1b[0m ",
             selection_counter(self.selected, self.matches.len(), self.listed),
-            search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(
+        draw_query_prompt(
             &mut canvas.region(panel.prompt),
             0,
             &prompt,
+            &self.query,
+            self.input_cursor,
             panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);

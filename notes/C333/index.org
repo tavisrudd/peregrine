@@ -27,6 +27,9 @@
 :ADDED: [2026-10-04 Sun 01:11]
 :END:
 
+Delivered: one shared query viewport keeps the insertion point visible within
+its allocation, including long Unicode queries and long prompt labels.
+
 An agent found this while validating [[file:../C114/index.org][Ctrl-arrow word movement]].
 At 54 columns, the file-picker prompt =Find file (c114-root-ui):= leaves too
 little room for =alpha βeta gamma=. The final character and the query cursor
@@ -87,10 +90,17 @@ cursor visible when at least one column is available, including the end of a
 long Unicode query. Zero-width allocations must remain safe. Prompt fitting must
 not alter query contents or result selection; ordinary wide layouts stay legible.
 
-* TODO Visible query cursor
+* DONE Visible query cursor
 :PROPERTIES:
 :ID: org:01a105f8-185c-74c7-9d82-91cf6dbc31c4
 :ADDED: [2026-10-04 Sun 01:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 03:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Reproduce with a scope label of comparable length, then a query longer than
@@ -99,3 +109,25 @@ insert/delete and cancellation. Include wide characters and combining marks.
 Use one shared query viewport or fitting behavior; keep mode and picker
 adapters limited to explicit options. Validate in document/source search and
 representative pickers at 100 and 54 columns, plus a tiny-width edge case.
+
+The shared painter now receives label, query and insertion point separately.
+Frame policy reserves query space, and a borrowed viewport follows the cursor.
+The existing canvas mapping determines fit and cursor columns, including joined
+emoji and combining marks; End reserves a blank cursor cell. The painter stops
+at its row allocation rather than measuring the complete query. Query contents,
+editing, selection and preview ownership are unchanged.
+
+Review corrected clipping that could run beyond the query or split UTF-8, and
+cursor mapping inside joined glyphs. Regression coverage includes UTF-8 boundaries, exact-fit End,
+wide and combining text, joined emoji, and allocations of zero, one or two
+columns. The warmed painter allocates nothing for fitting and overflowing
+Unicode queries. Label formatting and matcher work remain existing separate
+costs; this is not a zero-allocation claim for complete search panels.
+
+Terminal checks cover document and source query editing, cancellation, the
+command palette and a long-label file picker at desktop and phone widths, plus
+a 40-column prompt. The application's existing undersized-terminal message
+remains at eight columns. Workspace checks pass with zero warnings. The combined
+03:10 PDT comparison preserves output and source parity, and picker latency
+ranges overlap the control-versus-control variation. No speed improvement is
+claimed; the earlier phone picker finding remains open.

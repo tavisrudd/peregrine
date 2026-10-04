@@ -6,8 +6,8 @@ use super::preview::{Landing, Preview, PreviewOptions, Target};
 use super::window::{FrameLayout, IconLabelRequest, LocationScope, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    faces, related_map, search_prompt,
-    search_ui::{begin_result, draw_prompt, end_result, match_patch, SearchSelection},
+    faces, related_map,
+    search_ui::{begin_result, draw_query_prompt, end_result, match_patch, SearchSelection},
     selection_counter, visible_width, Orderless, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view, ScreenSize, ViewCommand};
@@ -611,7 +611,7 @@ impl FilePicker {
         let rows = panel.candidates.height;
         let scope = self.scope_label(screen.width);
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}  {scope}:\x1b[0m ",
             selection_counter(
                 self.selected,
                 self.matches.len(),
@@ -621,12 +621,13 @@ impl FilePicker {
                     self.candidates.len()
                 }
             ),
-            search_prompt(&self.query, self.query[..self.input_cursor].chars().count()),
         );
-        draw_prompt(
+        draw_query_prompt(
             &mut canvas.region(panel.prompt),
             0,
             &prompt,
+            &self.query,
+            self.input_cursor,
             panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);

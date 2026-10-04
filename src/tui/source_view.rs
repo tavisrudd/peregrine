@@ -25,7 +25,7 @@ use super::outline_tree::{
 #[cfg(test)]
 use super::search_ui::PanelRows;
 use super::search_ui::{
-    contains_rotated_match, draw_line_result, draw_prompt, draw_result, line_indicator,
+    contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
     selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
     SearchSelection,
@@ -34,7 +34,7 @@ use super::window::{FrameLayout, MouseTarget};
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
     initial_search_selection, load_buffer_text, next_word_end, previous_char_boundary,
-    previous_word_start, search_line_in_bytes, search_prompt, CurrentLine, CurrentLineHighlight,
+    previous_word_start, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
     CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, WordCase,
     SEARCH_PROMPT_STYLE,
 };
@@ -4114,22 +4114,20 @@ impl SourceView {
                 let panel = layout.panel.rows();
                 debug_assert_eq!(panel.modeline, layout.rects.modeline.y);
                 let prompt = format!(
-                    "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m{}",
+                    "{SEARCH_PROMPT_STYLE}{} Tree search {}: \x1b[0m",
                     selection_counter(
                         search.selected,
                         search.matches.len(),
                         self.tree_levels.len()
                     ),
                     if search.direction < 0 { "←" } else { "→" },
-                    search_prompt(
-                        &search.query,
-                        search.query[..search.input_cursor].chars().count(),
-                    )
                 );
-                draw_prompt(
+                draw_query_prompt(
                     &mut canvas.region(layout.panel.prompt),
                     0,
                     &prompt,
+                    &search.query,
+                    search.input_cursor,
                     layout.panel.prompt.width,
                 );
             }
@@ -4330,21 +4328,19 @@ impl SourceView {
             .filter(|_| self.external_picker_rows.is_none())
         {
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}  Imenu: \x1b[0m{}",
+                "{SEARCH_PROMPT_STYLE}{}  Imenu: \x1b[0m",
                 selection_counter(
                     picker.selected,
                     picker.matches.len(),
                     self.buffer.outline.len()
                 ),
-                search_prompt(
-                    &picker.query,
-                    picker.query[..picker.input_cursor].chars().count()
-                )
             );
-            draw_prompt(
+            draw_query_prompt(
                 &mut canvas.region(layout.panel.prompt),
                 0,
                 &prompt,
+                &picker.query,
+                picker.input_cursor,
                 layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
@@ -4393,18 +4389,16 @@ impl SourceView {
             let first_row = layout.panel.candidates.y - layout.rects.total.y;
             let count = search.matches.len();
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m{}",
+                "{SEARCH_PROMPT_STYLE}{}  Isearch {}: \x1b[0m",
                 selection_counter(search.selected, count, self.buffer.total),
                 if search.reverse { "←" } else { "→" },
-                search_prompt(
-                    &search.query,
-                    search.query[..search.input_cursor].chars().count()
-                )
             );
-            draw_prompt(
+            draw_query_prompt(
                 &mut canvas.region(layout.panel.prompt),
                 0,
                 &prompt,
+                &search.query,
+                search.input_cursor,
                 layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);

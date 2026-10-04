@@ -178,6 +178,10 @@ geometry alone does not establish old painted candidate or buffer identity.
   =PanelRows::for_frame= helper is test-only. Built-in searches paint into the
   layout's prompt and candidate rectangles, including their supplied candidate
   budgets. Native hits use the last presented panel and explicit Frame target.
+  All query prompts use =search_ui::draw_query_prompt=: labels receive the
+  frame policy's responsive width, while a borrowed query viewport keeps the
+  insertion point visible without building a styled copy of the query. Plain
+  echo and confirmation rows continue through =draw_prompt=.
   Mark fallback passes that target/allocation to the existing wheel policy:
   external rows cannot select underlying native matches, native source fallback
   remains body-bounded, and ordinary document/source/tree wheels retain their

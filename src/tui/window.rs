@@ -21,8 +21,8 @@ mod responsive;
 pub(super) use responsive::{
     BodyMinimum, CandidateCapacity, DisplayRequirement, IconLabelRequest, LayoutRequest,
     LocationScope, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
-    MeasuredItems, ModalLayout, ModalRequest, PanelSpace, ResponsivePolicy, RightNoticeDecision,
-    RightNoticeRequest,
+    MeasuredItems, ModalLayout, ModalRequest, PanelSpace, QueryPromptRequest, ResponsivePolicy,
+    RightNoticeDecision, RightNoticeRequest,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

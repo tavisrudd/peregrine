@@ -8,8 +8,7 @@ use super::search_ui::SearchSelection;
 use super::window::{FrameLayout, ResponsivePolicy};
 use super::{
     canvas::Canvas,
-    search_prompt,
-    search_ui::{draw_prompt, draw_result},
+    search_ui::{draw_query_prompt, draw_result},
     selection_counter, App, Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use super::{search_ui, source_view};
@@ -242,14 +241,15 @@ impl CommandPalette {
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}  M-x:\x1b[0m ",
             selection_counter(self.selected, self.matches.len(), self.entries.len()),
-            search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(
+        draw_query_prompt(
             &mut canvas.region(panel.prompt),
             0,
             &prompt,
+            &self.query,
+            self.input_cursor,
             panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);

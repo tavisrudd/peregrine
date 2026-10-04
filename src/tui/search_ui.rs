@@ -3,7 +3,7 @@
 use super::{
     canvas::{Patch, RowCanvas},
     faces,
-    window::{CandidateCapacity, ResponsivePolicy},
+    window::{CandidateCapacity, QueryPromptRequest, ResponsivePolicy},
     Orderless,
 };
 #[cfg(test)]
@@ -12,6 +12,7 @@ use super::{
     ScreenSize,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
+use unicode_width::UnicodeWidthChar;
 
 pub(super) const PROMPT_STYLE: faces::FaceId = faces::SEARCH_PROMPT;
 
@@ -334,6 +335,155 @@ pub(super) fn draw_prompt(canvas: &mut impl RowCanvas, row: usize, text: &str, w
     canvas.text_mapped(row, 0, text, width);
 }
 
+/// Paint a query prompt with a borrowed query viewport. The cursor remains
+/// inside the query allocation even when the label or query exceeds the row.
+pub(super) fn draw_query_prompt(
+    canvas: &mut impl RowCanvas,
+    row: usize,
+    label: &str,
+    query: &str,
+    cursor_byte: usize,
+    width: usize,
+) {
+    canvas.clear_row(row);
+    let allocation = ResponsivePolicy::query_prompt(QueryPromptRequest {
+        allocated_columns: width,
+        label_columns: super::visible_width(label),
+    });
+    canvas.text_mapped(row, 0, label, allocation.label_columns);
+    let query_x = allocation.label_columns;
+    let query_width = allocation.query_columns;
+    if query_width == 0 {
+        return;
+    }
+
+    let cursor = floor_char_boundary(query, cursor_byte.min(query.len()));
+    let cursor_char = query[cursor..].chars().next();
+    let cursor_at_end = cursor_char.is_none();
+    let cursor_cells = if cursor_at_end {
+        1
+    } else {
+        cursor_char
+            .map(|ch| UnicodeWidthChar::width(ch).unwrap_or(0).max(1))
+            .unwrap_or(1)
+    };
+    let probe_width = query_width.saturating_sub(usize::from(cursor_at_end));
+    let mut rendered_end = canvas.text_mapped(row, query_x, query, probe_width);
+    let last_char_start = query.char_indices().next_back().map(|(byte, _)| byte);
+    let query_fits =
+        last_char_start.is_none_or(|start| canvas.byte_columns(start, query.len()).is_some());
+    let (start, end) = if query_fits {
+        (0, query.len())
+    } else {
+        canvas.clear_row(row);
+        canvas.text_mapped(row, 0, label, allocation.label_columns);
+        let (start, end) = query_viewport(query, cursor, query_width, cursor_cells, cursor_at_end);
+        rendered_end = canvas.text_mapped(row, query_x, &query[start..end], query_width);
+        (start, end)
+    };
+
+    if cursor_at_end {
+        if rendered_end < query_x + query_width {
+            canvas.text_face(row, rendered_end, " ", 1, &faces::MINIBUFFER_CURSOR);
+        } else {
+            canvas.patch(
+                row,
+                rendered_end.saturating_sub(1),
+                rendered_end,
+                Patch::face(&faces::MINIBUFFER_CURSOR),
+            );
+        }
+    } else {
+        let cursor_end = cursor + cursor_char.map_or(0, char::len_utf8);
+        let cursor_columns = (cursor >= start && cursor_end <= end)
+            .then(|| {
+                query_cursor_columns(
+                    canvas,
+                    &query[start..end],
+                    cursor - start,
+                    cursor_end - start,
+                )
+            })
+            .flatten();
+        if let Some((from, to)) = cursor_columns {
+            canvas.patch(row, from, to, Patch::face(&faces::MINIBUFFER_CURSOR));
+        } else {
+            canvas.text_face(row, query_x, " ", 1, &faces::MINIBUFFER_CURSOR);
+        }
+    }
+}
+
+fn query_cursor_columns(
+    canvas: &impl RowCanvas,
+    visible: &str,
+    cursor_start: usize,
+    cursor_end: usize,
+) -> Option<(usize, usize)> {
+    let (from, to) = canvas.byte_columns(cursor_start, cursor_end)?;
+    if from < to {
+        return Some((from, to));
+    }
+    for (byte, ch) in visible[..cursor_start].char_indices().rev() {
+        if let Some((from, to)) = canvas.byte_columns(byte, byte + ch.len_utf8()) {
+            if from < to {
+                return Some((from, to));
+            }
+        }
+    }
+    None
+}
+
+fn floor_char_boundary(text: &str, byte: usize) -> usize {
+    (0..=byte)
+        .rev()
+        .find(|&index| text.is_char_boundary(index))
+        .unwrap_or(0)
+}
+
+fn query_viewport(
+    query: &str,
+    cursor: usize,
+    width: usize,
+    cursor_cells: usize,
+    cursor_at_end: bool,
+) -> (usize, usize) {
+    let available = width.saturating_sub(cursor_cells.min(width));
+    let before_budget = if cursor_at_end {
+        available
+    } else {
+        available.div_ceil(2)
+    };
+    let after_budget = available.saturating_sub(before_budget);
+    let mut start = cursor;
+    let mut used_before = 0;
+    for (byte, ch) in query[..cursor].char_indices().rev() {
+        if used_before >= before_budget {
+            break;
+        }
+        let cells = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if cells == 0 {
+            continue;
+        }
+        if used_before + cells > before_budget {
+            break;
+        }
+        used_before += cells;
+        start = byte;
+    }
+    let mut end = cursor + query[cursor..].chars().next().map_or(0, char::len_utf8);
+    let mut used_after = cursor_cells.min(width);
+    let after_start = end;
+    for (offset, ch) in query[after_start..].char_indices() {
+        let cells = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if cells > 0 && used_after + cells > cursor_cells.min(width) + after_budget {
+            break;
+        }
+        end = after_start + offset + ch.len_utf8();
+        used_after += cells;
+    }
+    (start, end)
+}
+
 /// The search match face, for the selected result or line or another.
 pub(super) fn match_patch(selected: bool) -> Patch {
     Patch::face(if selected {
@@ -581,6 +731,158 @@ pub(super) fn check_resolved_panel_draw(
 mod tests {
     use super::*;
     use crate::tui::canvas::Canvas;
+
+    #[test]
+    fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
+        let mut canvas = Canvas::new(14, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", "abcde", 5, 14);
+        assert_eq!(canvas.row_text(0), "Q: abcde      ");
+        assert_cursor_cells(&canvas, 8, 9);
+
+        let exactly_full = "123456";
+        let mut canvas = Canvas::new(9, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", exactly_full, exactly_full.len(), 9);
+        assert_eq!(canvas.row_text(0), "Q: 23456 ");
+        assert_cursor_cells(&canvas, 8, 9);
+
+        let mut canvas = Canvas::new(14, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", "abcde", 0, 14);
+        assert_eq!(canvas.row_text(0), "Q: abcde      ");
+        assert_cursor_cells(&canvas, 3, 4);
+
+        let long = "x".repeat(30);
+        let mut canvas = Canvas::new(43, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", &long, long.len(), 43);
+        assert_eq!(canvas.row_text(0), format!("Q: {long}          "));
+        assert_cursor_cells(&canvas, 33, 34);
+
+        let wide = "ab漢cd";
+        let mut canvas = Canvas::new(9, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", wide, 2, 9);
+        assert_eq!(canvas.row_text(0), "Q: ab漢cd");
+        assert_cursor_cells(&canvas, 5, 7);
+
+        let joined = "👩\u{200d}💻";
+        let cursor = joined.find('💻').unwrap();
+        let mut canvas = Canvas::new(7, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", joined, cursor, 7);
+        assert_eq!(canvas.row_text(0), "Q: 👩\u{200d}💻  ");
+        assert_cursor_cells(&canvas, 3, 5);
+
+        let combining = "A e\u{301}B";
+        let mut canvas = Canvas::new(10, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", combining, 3, 10);
+        assert_eq!(canvas.row_text(0), "Q: A e\u{301}B   ");
+        assert_cursor_cells(&canvas, 5, 6);
+
+        let combining_at_end = "abc e\u{301}";
+        let mut canvas = Canvas::new(12, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", combining_at_end, 4, 12);
+        assert_eq!(canvas.row_text(0), "Q: abc e\u{301}    ");
+        assert_cursor_cells(&canvas, 7, 8);
+
+        let overflow = "0123456789ABCDEFGHIJ";
+        let cursor = overflow.char_indices().nth(10).unwrap().0;
+        let mut canvas = Canvas::new(10, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", overflow, cursor, 10);
+        assert_eq!(canvas.row_text(0), "Q: 789ABCD");
+        assert_cursor_cells(&canvas, 6, 7);
+
+        let overflow_wide = "aa漢bbcc";
+        let mut canvas = Canvas::new(8, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", overflow_wide, 2, 8);
+        assert_eq!(canvas.row_text(0), "Q: aa漢b");
+        assert_cursor_cells(&canvas, 5, 7);
+
+        let overflow_joined = "0123456789AB👩\u{200d}💻XYZ";
+        let cursor = overflow_joined.find('💻').unwrap();
+        let mut canvas = Canvas::new(11, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", overflow_joined, cursor, 11);
+        assert_eq!(canvas.row_text(0), "Q: B👩\u{200d}💻XYZ  ");
+        assert_cursor_cells(&canvas, 4, 6);
+
+        let overflow_wide_end = "0123456789abc漢";
+        let mut canvas = Canvas::new(10, 1);
+        draw_query_prompt(
+            &mut canvas,
+            0,
+            "Q: ",
+            overflow_wide_end,
+            overflow_wide_end.len(),
+            10,
+        );
+        assert_eq!(canvas.row_text(0), "Q: 9abc漢 ");
+        assert_cursor_cells(&canvas, 9, 10);
+
+        let overflow_combining = "0123456789e\u{301}ABCDEFGHIJ";
+        let cursor = overflow_combining.find('A').unwrap();
+        let mut canvas = Canvas::new(9, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", overflow_combining, cursor, 9);
+        assert_eq!(canvas.row_text(0), "Q: 89e\u{301}ABC");
+        assert_cursor_cells(&canvas, 6, 7);
+
+        let near_tail_unicode = "0123456789ABCDEFGHIJ漢e\u{301}";
+        let cursor = near_tail_unicode.find('J').unwrap();
+        let mut canvas = Canvas::new(12, 1);
+        draw_query_prompt(&mut canvas, 0, "Q: ", near_tail_unicode, cursor, 12);
+        assert_eq!(canvas.row_text(0), "Q: FGHIJ漢e\u{301} ");
+        assert_cursor_cells(&canvas, 7, 8);
+
+        let combining_cursor = "abcdefgh e\u{301}xyz";
+        let cursor = combining_cursor.find('\u{301}').unwrap();
+        for width in [1, 2] {
+            let mut canvas = Canvas::new(width, 1);
+            draw_query_prompt(&mut canvas, 0, "Q:", combining_cursor, cursor, width);
+            assert_eq!(canvas.row_text(0), if width == 1 { " " } else { "Q " });
+            assert!(canvas.row(0)[width - 1].bg != super::super::canvas::DEFAULT_COLOR);
+            assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
+        }
+
+        for width in [0, 1, 2] {
+            let mut canvas = Canvas::new(width, 1);
+            draw_query_prompt(&mut canvas, 0, "Long label:", "query", 5, width);
+            assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
+            if width > 0 {
+                assert!(canvas
+                    .row(0)
+                    .iter()
+                    .any(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR));
+            }
+        }
+    }
+
+    fn assert_cursor_cells(canvas: &Canvas, from: usize, to: usize) {
+        assert!(canvas.row(0)[from..to]
+            .iter()
+            .all(|cell| cell.bg != super::super::canvas::DEFAULT_COLOR));
+    }
+
+    #[test]
+    fn warm_query_prompt_paint_allocates_nothing() {
+        let mut canvas = Canvas::new(54, 1);
+        let fit_query = "café 漢 e\u{301}";
+        let overflow_query = "long query with 漢 and e\u{301} ".repeat(8);
+        let draw_queries = |canvas: &mut Canvas| {
+            canvas.begin_frame(54, 1);
+            draw_query_prompt(canvas, 0, "M-x: ", fit_query, fit_query.len(), 54);
+            canvas.begin_frame(54, 1);
+            draw_query_prompt(
+                canvas,
+                0,
+                "Search: ",
+                &overflow_query,
+                overflow_query.len(),
+                54,
+            );
+        };
+        draw_queries(&mut canvas);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                draw_queries(&mut canvas);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn a_longer_plain_query_matches_a_subset_of_the_lines_its_prefix_does() {

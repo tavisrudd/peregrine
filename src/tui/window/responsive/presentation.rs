@@ -60,12 +60,34 @@ pub(in crate::tui) struct RightNoticeRequest {
 }
 
 #[derive(Clone, Copy)]
+pub(in crate::tui) struct QueryPromptRequest {
+    pub allocated_columns: usize,
+    pub label_columns: usize,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::tui) struct QueryPromptAllocation {
+    pub label_columns: usize,
+    pub query_columns: usize,
+}
+
+#[derive(Clone, Copy)]
 pub(in crate::tui) enum RightNoticeDecision {
     LeftOnly { usable_cells: usize },
     Paired { gap_cells: usize },
 }
 
 impl ResponsivePolicy {
+    pub(in crate::tui) fn query_prompt(request: QueryPromptRequest) -> QueryPromptAllocation {
+        let label_columns = request
+            .label_columns
+            .min(request.allocated_columns.saturating_sub(1));
+        QueryPromptAllocation {
+            label_columns,
+            query_columns: request.allocated_columns - label_columns,
+        }
+    }
+
     pub(in crate::tui) fn allows_display(
         requirement: DisplayRequirement,
         frame_rows: usize,

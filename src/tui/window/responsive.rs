@@ -7,7 +7,8 @@ pub(in crate::tui) use fitting::{MeasuredItems, ModalLayout, ModalRequest};
 mod presentation;
 pub(in crate::tui) use presentation::{
     DisplayRequirement, IconLabelRequest, LocationScope, MarkContextRequest,
-    MarkLocationBudgetRequest, MarkLocationFitRequest, RightNoticeDecision, RightNoticeRequest,
+    MarkLocationBudgetRequest, MarkLocationFitRequest, QueryPromptRequest, RightNoticeDecision,
+    RightNoticeRequest,
 };
 
 use super::{

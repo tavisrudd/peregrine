@@ -546,9 +546,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
     the title row's text (=org_title_row=, then =prepend_org_title_row=)
     and the list of highlighted blocks again on every relayout.
   Paths the regressions do not enter are not held to zero: a frame with an
-  active search or tree search builds its prompt with =format!=, compiles
-  its matcher and collects each matching row's ranges, and picker panels
-  are not measured. A path brought under a regression asserts zero, or its
+  active search or tree search formats its label, compiles its matcher and
+  collects each matching row's ranges, and picker panels are not measured.
+  The shared borrowed query painter has a warm zero-allocation regression.
+  A path brought under a regression asserts zero, or its
   measured count as a ceiling recorded here as debt; never raise a ceiling
   to let a change pass.
 

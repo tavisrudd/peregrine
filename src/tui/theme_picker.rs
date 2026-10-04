@@ -14,11 +14,11 @@ use super::buffer::{PickerPanel, PickerRows};
 use super::faces::{self, FacesFile, ThemeStack};
 use super::keymap::NameDisplay;
 use super::orderless::Candidate;
-use super::search_ui::{self, draw_blank_results, draw_prompt, draw_result, SearchSelection};
+use super::search_ui::{self, draw_blank_results, draw_query_prompt, draw_result, SearchSelection};
 use super::window::FrameLayout;
 use super::{
-    canvas::Canvas, first_visible_match, search_prompt, selection_counter, source_view, App,
-    Orderless, ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
+    canvas::Canvas, first_visible_match, selection_counter, source_view, App, Orderless,
+    ScreenSize, SourceView, ViewCommand, SEARCH_PROMPT_STYLE,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
@@ -368,15 +368,16 @@ impl ThemePicker {
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  {}:\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}  {}:\x1b[0m ",
             selection_counter(self.selected, self.matches.len(), self.entries.len()),
             self.purpose.name(),
-            search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
-        draw_prompt(
+        draw_query_prompt(
             &mut canvas.region(panel.prompt),
             0,
             &prompt,
+            &self.query,
+            self.input_cursor,
             panel.prompt.width,
         );
         let mut candidates = canvas.region(panel.candidates);

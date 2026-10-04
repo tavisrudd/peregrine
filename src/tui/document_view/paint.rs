@@ -176,14 +176,17 @@ impl App {
         debug_assert_eq!(search_panel.modeline, layout.rects.modeline.y);
         if let Some(search) = self.tree_search().filter(|_| !external_menu) {
             let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m {}",
+                "{SEARCH_PROMPT_STYLE}Tree search {}:\x1b[0m ",
                 if search.direction >= 0 { "→" } else { "←" },
-                search_prompt(&search.query, search.query.chars().count())
             );
-            draw_prompt(
+            // Document tree search is append-only (its key handler passes
+            // editable=false), so its insertion point is always at the end.
+            draw_query_prompt(
                 &mut canvas.region(layout.panel.prompt),
                 0,
                 &prompt,
+                &search.query,
+                search.query.len(),
                 layout.panel.prompt.width,
             );
         }
@@ -200,14 +203,13 @@ impl App {
                     if search.direction >= 0 { "→" } else { "←" }
                 )
             };
-            let prompt = format!(
-                "{SEARCH_PROMPT_STYLE}{name}:\x1b[0m {}",
-                search_prompt(&search.query, search.input_cursor)
-            );
-            draw_prompt(
+            let prompt = format!("{SEARCH_PROMPT_STYLE}{name}:\x1b[0m ");
+            draw_query_prompt(
                 &mut canvas.region(layout.panel.prompt),
                 0,
                 &prompt,
+                &search.query,
+                char_to_byte(&search.query, search.input_cursor),
                 layout.panel.prompt.width,
             );
             let content_width = layout.panel.candidates.width.saturating_sub(1);
