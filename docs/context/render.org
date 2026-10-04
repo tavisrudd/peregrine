@@ -118,6 +118,9 @@ owners. This changes hit geometry, not projection or source-position identity.
   =DocumentFacts= for prepared line offsets and block ranges. Clones share the
   lazy cell even before initialization. A section keeps its resource and text
   backing and creates a range-relative facts cell; it does not copy the text.
+  The mode's =Document= capability may provide a parsed title and its physical
+  source line; Org delegates title text to the shared document-title parser,
+  and other modes default to no title.
   Canonical prepared-document identity survives clones, sections and whole-view
   restoration. Managed window rebinding checks that identity separately from
   raw resource backing, folds and marks before retaining an existing facade.

@@ -646,8 +646,27 @@ impl Preview {
     }
 
     /// The window resized to `width` by `height`.
-    pub(super) fn resize(&mut self, nav: &mut Navigation, width: usize, height: usize) {
+    pub(super) fn resize(
+        &mut self,
+        nav: &mut Navigation,
+        width: usize,
+        height: usize,
+        rows: usize,
+    ) {
+        self.set_picker_rows(nav, rows);
         nav.window_mut().fit(width, height);
+        let visible_target = self
+            .shown
+            .as_ref()
+            .map(|shown| &shown.target)
+            .or(self.local_target.as_ref());
+        if let Some(Target {
+            landing: Landing::Mark(mark),
+            ..
+        }) = visible_target
+        {
+            nav.window_mut().land_on_mark(mark);
+        }
     }
 }
 

@@ -358,6 +358,22 @@ entries remain available for reloading. A partial document uses
   preview renders at most the first 64 KiB of an Org or Markdown file; the
   whole file is still read, since accepting the preview keeps it. Candidate
   labels are computed once per candidate and root, not on every keystroke.
+  On resize, Preview installs the picker's new panel height before fitting the
+  visible view, then restores its visible mark landing; a pending candidate
+  never moves the displayed point.
+  The mark picker caches the match set's single-file and revision format and
+  widest line number when filtering changes, so drawing rows does not rescan
+  the candidates and same-file line labels remain right-aligned. Single-file
+  row formatting returns three owned strings (location, marked line and
+  context); its regression caps that path at three allocations per row. The
+  number is formatted directly into the returned location, with no temporary
+  number or revision strings. A mark on a document title uses the parsed title
+  from its actual =Document= capability and retains the original source line;
+  =MarkSource= caches that value once for its loaded interpretation. The first
+  draw copies the prepared title into the colored-row cache, so warm draws skip
+  source lookup and key construction. The full warmed picker draw currently
+  uses eleven allocations per frame in the title fixture for shared prompt and
+  row painting; the title cache adds none.
 
 * Directory launcher
 :PROPERTIES:

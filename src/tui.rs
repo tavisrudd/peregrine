@@ -17590,10 +17590,14 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             revision: None,
             mark: app.current_mark().unwrap(),
         };
-        let label =
-            super::mark_picker::mark_label(&saved, source, &super::source_line_offsets(source));
+        let label = super::mark_picker::mark_label(
+            &saved,
+            source,
+            &super::source_line_offsets(source),
+            &crate::mode::ORG_MODE,
+        );
         let (_, _, context) =
-            super::mark_picker::mark_picker_row_label(&saved, &label, 80, true, true);
+            super::mark_picker::mark_picker_row_label(&saved, &label, 80, true, true, 1);
         assert_eq!(context, "Top card");
     }
 
@@ -18311,15 +18315,19 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             revision: None,
             mark: app.current_mark().unwrap(),
         };
-        let label =
-            super::mark_picker::mark_label(&saved, source, &super::source_line_offsets(source));
+        let label = super::mark_picker::mark_label(
+            &saved,
+            source,
+            &super::source_line_offsets(source),
+            &crate::mode::ORG_MODE,
+        );
         let (location, line, context) =
-            super::mark_picker::mark_picker_row_label(&saved, &label, 28, true, true);
+            super::mark_picker::mark_picker_row_label(&saved, &label, 28, true, true, 1);
         assert_eq!(location, "1");
         assert_eq!(line, "* Target");
         assert!(context.is_empty());
         let (location, line, _) =
-            super::mark_picker::mark_picker_row_label(&saved, &label, 28, false, false);
+            super::mark_picker::mark_picker_row_label(&saved, &label, 28, false, false, 0);
         assert!(location.ends_with(":1"));
         assert!(!location.contains("/tmp/very/long/"));
         assert_eq!(line, "* Target");
@@ -18379,6 +18387,56 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         nav.app.draw(&mut drawn).unwrap();
         assert!(drawn.ansi().contains(super::faces::SELECTED_LINE.ansi));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mark_picker_resize_keeps_the_selected_mark_landed() {
+        let source = format!(
+            "* Root\n{}",
+            (2..=80)
+                .map(|line| format!("Line {line}\n\n"))
+                .collect::<String>()
+        );
+        let path = std::env::temp_dir().join(format!("ov-mark-resize-{}.org", std::process::id()));
+        std::fs::write(&path, &source).unwrap();
+        let app = App::new(&source, &path, 100, 30);
+        let mark = app.mark_for_line(40, 0, 0).unwrap();
+        app.buffer.marks.push(mark);
+        let document = crate::document::OutlineDocument::org(&source);
+        let mut nav = super::navigation::Navigation::new(app, None, false, path.clone());
+        let mut picker = super::mark_picker::MarkPicker::new(
+            &nav,
+            &document,
+            crate::tui::mark_picker::Ring::Global,
+        );
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, 30);
+        picker.preview.settle(&mut nav);
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 40);
+
+        picker.preview.resize(&mut nav, 30, 10, picker.rows(10));
+        picker.show_selection(&mut nav, 10);
+        assert_eq!(nav.app.current_mark().unwrap().source_line, 40);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn mark_picker_title_label_uses_org_metadata_and_keeps_its_source_line() {
+        let source = "#+title: Project *overview*\n\nBody\n";
+        let app = App::new(source, Path::new("title.org"), 80, 24);
+        let saved = super::FileMark {
+            path: Path::new("title.org").to_owned(),
+            revision: None,
+            mark: app.mark_for_line(1, 0, 0).unwrap(),
+        };
+        let label = super::mark_picker::mark_label(
+            &saved,
+            source,
+            &super::source_line_offsets(source),
+            &crate::mode::ORG_MODE,
+        );
+        assert_eq!(label.line, "Project overview");
+        assert_eq!(saved.mark.source_line, 1);
     }
 
     #[test]

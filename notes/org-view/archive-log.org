@@ -228,6 +228,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 04:47] [[file:../C122/index.org][C122]] — Shared endpoint selection delivered; native pending search and desktop/phone picker checks pass.
 - [2026-10-04 Sun 05:24] [[file:../C332/index.org][C332]] — Shared label, mark-ring and query-editing modules extracted; all three scheduled reviews are complete.
 - [2026-10-04 Sun 05:25] [[file:../C80/index.org][C80]] — RET and clicks report specific link failures at desktop and phone widths; custom Alt-click remains available.
+- [2026-10-04 Sun 07:00] [[file:../C52/index.org][C52]] — Aligned mark numbers, retained resized previews and parsed title labels.
 * meta
 :PROPERTIES:
 :LANE:     org-view

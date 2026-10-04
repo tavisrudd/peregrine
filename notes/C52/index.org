@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C52
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C41 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 05:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 07:00]
+  Note: Aligned mark numbers, retained resized previews and parsed title labels.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -29,18 +35,18 @@
 
 These agent findings came from [[file:../C41/index.org][history QA]] and later
 [[file:../C134/index.org][shared mark-picker work]]. Both =r= and =g m= now use
-one MarkPicker. Three cases need independent acceptance:
+one MarkPicker. The reported defects were:
 
-- [[file-rev:ee4afbed:src/tui/mark_picker.rs][mark_picker_row_label]] emits
-  unpadded line numbers for a single file, so =1=, =39= and =940= do not share a
-  column. This is a concrete small display fix.
-- [[file-rev:ee4afbed:src/tui/preview.rs][Preview::resize]] fits the displayed
+- [[file-rev:ee4afbed:src/tui/mark_picker.rs][mark_picker_row_label]] emitted
+  unpadded line numbers for a single file, so =1=, =39= and =940= did not share a
+  column.
+- [[file-rev:ee4afbed:src/tui/preview.rs][Preview::resize]] fitted the displayed
   view without explicitly re-landing the selected mark. The historical 30 × 10
-  case showed line 30 while the selected mark was on line 40. Reproduce against
-  current guarded geometry before changing shared placement.
-- =mark_label_with_visibility= takes the raw marked line, so an Org title label
-  retains =#+title:=. Decide its displayed label through existing document
-  metadata parsing, while preserving the mark's physical line and visibility.
+  case showed line 30 while the selected mark was on line 40. The fix keeps
+  the existing shared placement policy.
+- =mark_label_with_visibility= used the raw marked line, so an Org title label
+  retained =#+title:=. The shared document capability now supplies the parsed
+  title while preserving the mark's physical line and visibility.
 
 * Scope and gate
 :PROPERTIES:
@@ -57,38 +63,79 @@ one MarkPicker. Three cases need independent acceptance:
   a regression test; a tmux
   check at 100 and 54 columns.
 
-* TODO One line column rule
+* DONE One line column rule
 :PROPERTIES:
 :ID:       org:01a0edfc-e190-7395-b503-ed8c07c41151
 :ADDED:    [2026-09-29 Tue 09:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 07:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Start with alignment: cache the single-file number-column width when candidates
-change, then right-align numbers without rescanning the list during drawing.
-Keep revisions and multi-file location labels readable; compute match-span
-origins after padding. This bounded part is suitable for Luna.
+Single-file marks at the same revision share a right-aligned number column.
+The picker computes format and decimal width when matches change; drawing no
+longer scans the entire match set. Filtering recomputes the width, and match
+highlights account for padding. Mixed-file and mixed-revision locations keep
+their existing labels.
 
-Keep revision and multi-file labels unchanged. New row loops need warm allocation
-coverage; shared selection and query-highlight offsets must still identify the
-same visible text.
+Desktop and phone terminal checks cover numbers 1, 39 and 940 in both mark
+menus. Row formatting retains three allocations per nonempty row, recorded
+as existing drawing debt in the navigation context.
 
-* TODO Resize placement
+* DONE Resize placement
 :PROPERTIES:
 :ID: org:01a106bb-dc85-7cc6-bbeb-148714d2d448
 :ADDED: [2026-10-04 Sun 04:45]
 :END:
-Reproduce the historical tiny-window case through the shared preview controller.
-Exercise same-buffer and other-buffer previews, selected marks near EOF, wrapping
-and a one-row body. Resize must keep the selected mark visible without changing
-rings or repeating selection. Test both =r= and =g m= at 100, 54 and 30 × 10.
-Preserve cancellation origins and C296 publication guards. A preview behavior
-change needs the affected picker comparison.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 07:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-* TODO Title labels
+The shared preview controller installs the new panel height before fitting
+and restores the mark of the currently displayed preview. Pending selection
+cannot move the displayed point. Same-buffer checks preserve physical line 40
+through a resize to 30 × 10, acceptance and cancellation; other-buffer checks
+preserve their actual opening point and accept the selected target.
+
+Joined paragraphs still lose physical-line precision during reflow, as recorded
+on [[file:../C307/index.org][source positions]]. This card preserves the existing
+position model rather than adding a second one.
+
+The affected picker comparison began at 06:33 PDT on October 4, 2026, following
+the 05:40 query comparison. Six interleaved rounds at 100 × 30 and 54 × 30
+completed without missing selections or final previews. Candidate latency
+ranges overlap the control-versus-control variation; no speedup is claimed.
+The retained control predates intervening small fixes, so this comparison does
+not isolate their costs. It measures the shared file-picker preview path;
+mark-row behavior is covered by terminal and allocation checks.
+
+* DONE Title labels
 :PROPERTIES:
 :ID: org:01a106bb-dc81-7282-99ef-05a4f4432fd7
 :ADDED: [2026-10-04 Sun 04:45]
 :END:
-Render an Org title mark through existing document metadata rather than showing
-its raw keyword line. Preserve its physical source line, hidden metadata policy
-and acceptance/cancellation behavior. Check global and file-local mark lists.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 07:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+A title mark uses parsed metadata from its retained major mode and keeps its
+physical source line. Extensionless Org interprets the title, while fundamental
+mode keeps keyword text literal. Existing hidden-metadata policy still applies.
+
+Drawing warms the same row cache used for styled labels, including plain title
+labels. Warm frames no longer clone a path or probe source data for a title.
+Repeated full picker draws retain the measured ceiling of eleven allocations
+per frame for shared prompt and row painting; uncached drawing exceeds it.
+Both menus display the parsed Unicode title at desktop and phone widths.

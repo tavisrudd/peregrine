@@ -94,6 +94,10 @@ pub(super) struct MarkPicker {
     pub(super) selected: usize,
     pub(super) query: String,
     pub(super) input_cursor: usize,
+    /// Location format for the current match set, cached when it changes.
+    single_file: bool,
+    single_revision: bool,
+    number_width: usize,
     /// The selected mark's preview in the window.
     pub(super) preview: Preview,
     /// Labels for marks in other files, read off the UI thread.
@@ -172,6 +176,9 @@ pub(super) struct MarkSource {
     pub(super) blocks: Vec<(usize, usize)>,
     /// Metadata subtrees omitted by this source's drawer visibility policy.
     hidden_metadata: Vec<(usize, usize)>,
+    /// Parsed title and its physical source row, from this interpretation's
+    /// document capability.
+    title: Option<(usize, String)>,
 }
 
 impl MarkSource {
@@ -205,6 +212,10 @@ impl MarkSource {
         } else {
             Vec::new()
         };
+        let title = mode
+            .document()
+            .and_then(|document| document.title_with_line(&text))
+            .map(|(line, title)| (line, crate::render::plain_title_text(&title).into_owned()));
         Self {
             mode,
             text,
@@ -213,6 +224,7 @@ impl MarkSource {
             colored_lines: HashMap::new(),
             blocks,
             hidden_metadata,
+            title,
         }
     }
 
@@ -233,9 +245,12 @@ impl MarkSource {
 impl MarkLabel {
     /// The label shown until the mark's file has been read.
     fn loading(saved: &FileMark) -> Self {
-        let mut label = mark_label(saved, "", &[]);
-        label.line = "…".to_owned();
-        label
+        MarkLabel {
+            location: mark_location(saved),
+            line: "…".to_owned(),
+            context: String::new(),
+            colored: None,
+        }
     }
 
     /// What the row shows beside the line: its location and context.
@@ -424,6 +439,7 @@ fn load_mark_sources(
                                 &source.text,
                                 &source.line_offsets,
                                 &source.hidden_metadata,
+                                source.title.as_ref(),
                             ),
                         )
                     })
@@ -439,8 +455,18 @@ fn load_mark_sources(
         .collect()
 }
 
-pub(super) fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
-    mark_label_with_visibility(saved, source, offsets, &[])
+#[cfg(test)]
+pub(super) fn mark_label(
+    saved: &FileMark,
+    source: &str,
+    offsets: &[usize],
+    mode: &'static MajorMode,
+) -> MarkLabel {
+    let title = mode
+        .document()
+        .and_then(|document| document.title_with_line(source))
+        .map(|(line, title)| (line, crate::render::plain_title_text(&title).into_owned()));
+    mark_label_with_visibility(saved, source, offsets, &[], title.as_ref())
 }
 
 fn mark_label_with_visibility(
@@ -448,6 +474,7 @@ fn mark_label_with_visibility(
     source: &str,
     offsets: &[usize],
     hidden_metadata: &[(usize, usize)],
+    title: Option<&(usize, String)>,
 ) -> MarkLabel {
     let line = mark_source_line(source, offsets, saved.mark.source_line)
         .map(|line| {
@@ -466,6 +493,10 @@ fn mark_label_with_visibility(
         })
         .filter(|line| !line.is_empty())
         .unwrap_or_else(|| "⟨blank line⟩".to_owned());
+    let line = title
+        .filter(|(source_line, _)| *source_line == saved.mark.source_line)
+        .map(|(_, title)| title.clone())
+        .unwrap_or(line);
     let context = saved
         .mark
         .heading_offset
@@ -492,21 +523,25 @@ fn mark_label_with_visibility(
         .filter(|heading| !heading.is_empty() && *heading != line.trim())
         .map(|heading| crate::render::plain_title_text(heading).into_owned())
         .unwrap_or_default();
-    let revision = saved
-        .revision
-        .as_deref()
-        .map_or(String::new(), |revision| format!("@{revision}"));
     MarkLabel {
-        location: format!(
-            "{}{}:{}",
-            display_path(&saved.path),
-            revision,
-            saved.mark.source_line
-        ),
+        location: mark_location(saved),
         line,
         context,
         colored: None,
     }
+}
+
+fn mark_location(saved: &FileMark) -> String {
+    let revision = saved
+        .revision
+        .as_deref()
+        .map_or(String::new(), |revision| format!("@{revision}"));
+    format!(
+        "{}{}:{}",
+        display_path(&saved.path),
+        revision,
+        saved.mark.source_line
+    )
 }
 
 pub(super) fn mark_picker_row_label(
@@ -515,21 +550,15 @@ pub(super) fn mark_picker_row_label(
     width: usize,
     single_file: bool,
     single_revision: bool,
+    number_width: usize,
 ) -> (String, String, String) {
     if single_file {
-        let revision = if single_revision {
-            String::new()
-        } else {
-            saved
-                .revision
-                .as_deref()
-                .map_or(String::new(), |revision| format!("@{revision}:"))
+        let location = match (single_revision, saved.revision.as_deref()) {
+            (true, _) => format!("{:>width$}", saved.mark.source_line, width = number_width),
+            (false, Some(revision)) => format!("@{revision}:{}", saved.mark.source_line),
+            (false, None) => saved.mark.source_line.to_string(),
         };
-        return (
-            format!("{revision}{}", saved.mark.source_line),
-            label.line.clone(),
-            label.context.clone(),
-        );
+        return (location, label.line.clone(), label.context.clone());
     }
     if ResponsivePolicy::mark_location_fits(MarkLocationFitRequest {
         available_cells: width,
@@ -562,6 +591,15 @@ pub(super) fn mark_picker_row_label(
         label.line.clone(),
         label.context.clone(),
     )
+}
+
+fn decimal_width(mut value: usize) -> usize {
+    let mut width = 1;
+    while value >= 10 {
+        value /= 10;
+        width += 1;
+    }
+    width
 }
 
 #[cfg(test)]
@@ -752,7 +790,8 @@ impl MarkPicker {
                 for label in &mut self.labels {
                     label.colored = None;
                 }
-                self.preview.resize(nav, screen.width, screen.height);
+                self.preview
+                    .resize(nav, screen.width, screen.height, self.rows(screen.height));
                 refresh_preview = true;
             }
             Event::Mouse(mouse) => {
@@ -895,6 +934,7 @@ impl MarkPicker {
                             &source.text,
                             &source.line_offsets,
                             &source.hidden_metadata,
+                            source.title.as_ref(),
                         )
                     } else {
                         MarkLabel::loading(saved)
@@ -951,6 +991,9 @@ impl MarkPicker {
             label_error: false,
             listed,
             own_text,
+            single_file: false,
+            single_revision: false,
+            number_width: 0,
         };
         picker.refresh();
         picker
@@ -1039,6 +1082,26 @@ impl MarkPicker {
                 }
             })
             .collect();
+        let first = self.matches.first().copied();
+        self.single_file = first.is_some_and(|first| {
+            self.matches
+                .iter()
+                .all(|index| self.candidates[*index].path == self.candidates[first].path)
+        });
+        self.single_revision = first.is_some_and(|first| {
+            self.matches
+                .iter()
+                .all(|index| self.candidates[*index].revision == self.candidates[first].revision)
+        });
+        self.number_width = if self.single_file && self.single_revision {
+            self.matches
+                .iter()
+                .map(|index| decimal_width(self.candidates[*index].mark.source_line))
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
         self.selected = 0;
     }
 
@@ -1080,32 +1143,31 @@ impl MarkPicker {
             }
         }
         let matcher = Orderless::new(&self.query);
-        let single_file = self.matches.first().is_some_and(|first| {
-            self.matches
-                .iter()
-                .all(|index| self.candidates[*index].path == self.candidates[*first].path)
-        });
-        let single_revision = self.matches.first().is_some_and(|first| {
-            self.matches
-                .iter()
-                .all(|index| self.candidates[*index].revision == self.candidates[*first].revision)
-        });
         for (screen_row, &index) in self.matches[first..].iter().take(rows).enumerate() {
             if self.labels[index].colored.is_none() {
                 let saved = &self.candidates[index];
                 let key = (saved.path.clone(), saved.revision.clone());
-                self.labels[index].colored = self
+                let title_line = self
                     .sources
                     .get(&key)
-                    .and_then(|source| colored_mark_line(source, saved.mark.source_line, width));
+                    .and_then(|source| source.title.as_ref())
+                    .is_some_and(|(line, _)| *line == saved.mark.source_line);
+                self.labels[index].colored = if title_line {
+                    Some(self.labels[index].line.clone())
+                } else {
+                    self.sources
+                        .get(&key)
+                        .and_then(|source| colored_mark_line(source, saved.mark.source_line, width))
+                };
             }
             let label = &self.labels[index];
             let (location, line, context) = mark_picker_row_label(
                 &self.candidates[index],
                 label,
                 width.saturating_sub(1),
-                single_file,
-                single_revision,
+                self.single_file,
+                self.single_revision,
+                self.number_width,
             );
             let colored_line = label.colored.as_deref().unwrap_or(&line);
             let show_context = ResponsivePolicy::mark_context(MarkContextRequest {
@@ -1209,7 +1271,7 @@ pub(super) fn open_mark_picker(
 #[cfg(test)]
 mod tests {
     use super::{FileMark, MarkPicker, MarkSource};
-    use crate::tui::Mark;
+    use crate::tui::{navigation::Navigation, App, Mark};
     use std::path::PathBuf;
 
     fn mark_in(path: &str) -> FileMark {
@@ -1261,10 +1323,115 @@ mod tests {
             None,
             false,
         );
-        let label =
-            super::mark_label_with_visibility(&saved, source, &offsets, &hidden.hidden_metadata);
+        let label = super::mark_label_with_visibility(
+            &saved,
+            source,
+            &offsets,
+            &hidden.hidden_metadata,
+            hidden.title.as_ref(),
+        );
         assert_eq!(label.line, "visible text");
         assert!(label.context.is_empty());
+    }
+
+    #[test]
+    fn title_labels_follow_the_retained_mode_not_the_path_suffix() {
+        let source = "#+title: Project *overview*\n\nBody\n";
+        let offsets = crate::document::source_line_offsets(source);
+        let mut saved = mark_in("extensionless");
+        saved.mark.source_line = 1;
+        let org = MarkSource::new(&crate::mode::ORG_MODE, source.to_owned(), None);
+        let org_label = super::mark_label_with_visibility(
+            &saved,
+            source,
+            &offsets,
+            &org.hidden_metadata,
+            org.title.as_ref(),
+        );
+        assert_eq!(org_label.line, "Project overview");
+
+        saved.path = PathBuf::from("fundamental.org");
+        let fundamental = MarkSource::new(&crate::mode::FUNDAMENTAL_MODE, source.to_owned(), None);
+        let fundamental_label = super::mark_label_with_visibility(
+            &saved,
+            source,
+            &offsets,
+            &fundamental.hidden_metadata,
+            fundamental.title.as_ref(),
+        );
+        assert_eq!(fundamental_label.line, "#+title: Project *overview*");
+    }
+
+    #[test]
+    fn drawn_org_title_mark_uses_cached_display_title() {
+        use crate::tui::{
+            window::{FrameLayout, PanelRequest},
+            Canvas, ScreenSize,
+        };
+
+        let source = "#+title: Project *overview*\n\nBody\n";
+        let path = PathBuf::from("extensionless");
+        let document = crate::document::OutlineDocument::org(source);
+        let app = App::from_document(&document, &path, 80, 24);
+        app.buffer.marks.push(app.mark_for_line(1, 0, 0).unwrap());
+        let nav = Navigation::new(app, None, false, path);
+        let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
+        picker.wait_for_labels();
+
+        let size = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = FrameLayout::single(
+            size,
+            PanelRequest {
+                active: true,
+                rows: 3,
+            },
+            1,
+        );
+        let mut canvas = Canvas::new(size.width, size.height);
+        picker.draw(&mut canvas, size, layout).unwrap();
+        let row = crate::tui::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        assert!(row.contains("Project overview"), "{row:?}");
+        assert!(!row.contains("#+title:"), "{row:?}");
+        assert_eq!(
+            picker.labels[0].colored.as_deref(),
+            Some("Project overview")
+        );
+
+        let cached_title = picker.labels[0].colored.as_ref().unwrap();
+        let cached_title_ptr = cached_title.as_ptr();
+        picker.sources.clear();
+        const WARM_DRAWS: usize = 32;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..WARM_DRAWS {
+                picker.draw(&mut canvas, size, layout).unwrap();
+            }
+        });
+        let warm_row = crate::tui::strip_ansi(&canvas.row_text(layout.panel.candidates.y));
+        assert_eq!(warm_row, row);
+        assert_eq!(
+            picker.labels[0].colored.as_ref().unwrap().as_ptr(),
+            cached_title_ptr
+        );
+        // Shared prompt and row painting currently make eleven allocations
+        // per draw in this fixture; the title cache adds no lookup/key cost.
+        const WARM_DRAW_ALLOCATIONS: u64 = 11;
+        assert_eq!(
+            allocations,
+            WARM_DRAWS as u64 * WARM_DRAW_ALLOCATIONS,
+            "warm title-row draw allocations across {WARM_DRAWS} frames"
+        );
+
+        picker.labels[0].colored = None;
+        let (_, uncached_allocations) = crate::alloc_count::count_allocations(|| {
+            picker.draw(&mut canvas, size, layout).unwrap();
+        });
+        assert!(
+            uncached_allocations > WARM_DRAW_ALLOCATIONS,
+            "uncached title-row draw should include its source-key allocation"
+        );
     }
 
     #[test]
@@ -1663,16 +1830,95 @@ mod tests {
         };
         let boundary =
             crate::tui::visible_width(&label.location) + 2 + crate::tui::visible_width(&label.line);
-        let full = super::mark_picker_row_label(&saved, &label, boundary, false, false);
+        let full = super::mark_picker_row_label(&saved, &label, boundary, false, false, 0);
         assert_eq!(full.0, label.location);
-        let compact = super::mark_picker_row_label(&saved, &label, boundary - 1, false, false);
+        let compact = super::mark_picker_row_label(&saved, &label, boundary - 1, false, false, 0);
         assert_ne!(compact.0, label.location);
         assert_eq!(
             (compact.1, compact.2),
             (label.line.clone(), label.context.clone())
         );
-        let single = super::mark_picker_row_label(&saved, &label, 0, true, true);
-        assert_eq!(single.0, saved.mark.source_line.to_string());
+        let single = super::mark_picker_row_label(&saved, &label, 0, true, true, 3);
+        assert_eq!(single.0, format!("{:>3}", saved.mark.source_line));
+    }
+
+    #[test]
+    fn single_file_mark_lines_align_to_the_cached_number_width() {
+        let label = super::MarkLabel {
+            location: String::new(),
+            line: "line".into(),
+            context: String::new(),
+            colored: None,
+        };
+        let mut saved = FileMark {
+            path: PathBuf::from("marks.org").to_owned(),
+            revision: None,
+            mark: Mark {
+                heading_offset: None,
+                line_in_heading: 0,
+                source_line: 1,
+                source_column: 0,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        };
+        let labels: Vec<String> = [1, 39, 940]
+            .into_iter()
+            .map(|number| {
+                saved.mark.source_line = number;
+                super::mark_picker_row_label(&saved, &label, 0, true, true, 3).0
+            })
+            .collect();
+        assert_eq!(labels, ["  1", " 39", "940"]);
+        saved.revision = Some("old".into());
+        let revision = super::mark_picker_row_label(&saved, &label, 0, true, false, 3).0;
+        assert_eq!(revision, "@old:940");
+    }
+
+    #[test]
+    fn single_file_row_label_has_a_three_allocation_ceiling() {
+        const ROWS: usize = 32;
+        let saved = mark_in("marks.org");
+        let label = super::MarkLabel {
+            location: String::new(),
+            line: "A marked line".into(),
+            context: "A parent heading".into(),
+            colored: None,
+        };
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..ROWS {
+                std::hint::black_box(super::mark_picker_row_label(
+                    &saved, &label, 80, true, true, 3,
+                ));
+            }
+        });
+        assert_eq!(allocations, (ROWS * 3) as u64);
+    }
+
+    #[test]
+    fn filtering_recomputes_the_cached_single_file_number_width() {
+        let source: String = (1..=940)
+            .map(|line| {
+                let marker = if line == 39 { " ONLY" } else { "" };
+                format!("Line {line}{marker}\n")
+            })
+            .collect();
+        let path = PathBuf::from("marks.org");
+        let mut app = App::new(&source, &path, 80, 24);
+        let marks: Vec<Mark> = [1, 39, 940]
+            .into_iter()
+            .map(|line| app.mark_for_line(line, 0, 0).unwrap())
+            .collect();
+        app.buffer.marks = marks.into();
+        let nav = Navigation::new(app, None, false, PathBuf::from("marks.org"));
+        let document = crate::document::OutlineDocument::org(&source);
+        let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
+        picker.wait_for_labels();
+        assert_eq!(picker.number_width, 3);
+        picker.query = "ONLY".into();
+        picker.refresh();
+        assert_eq!(picker.matches.len(), 1);
+        assert_eq!(picker.number_width, 2);
     }
 
     #[test]

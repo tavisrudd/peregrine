@@ -199,7 +199,12 @@ impl FilePicker {
                 );
             }
             Event::Resize(width, height) => {
-                self.preview.resize(nav, width as usize, height as usize);
+                self.preview.resize(
+                    nav,
+                    width as usize,
+                    height as usize,
+                    self.panel_rows(height as usize),
+                );
                 changed = true;
             }
             _ => {}

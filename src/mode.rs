@@ -338,6 +338,12 @@ pub(crate) trait Document: Sync {
         None
     }
 
+    /// Parsed document title and the one-based source line that declares it.
+    /// Modes without a document-level title leave the default empty.
+    fn title_with_line(&self, _raw: &str) -> Option<(usize, String)> {
+        None
+    }
+
     /// Close the block that a text fragment starts inside, opened by the
     /// line `opener`, so the fragment renders as that block. An Org block
     /// by default.

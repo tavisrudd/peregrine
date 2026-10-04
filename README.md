@@ -864,6 +864,9 @@ and `*help*` (`g m` there still lists them). Its query takes the same editing
 keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so
 on), and the lines of marks in other files fill in as they are read. Enter on a
 source mark whose preview is still loading opens it once the preview is ready.
+An Org mark on the document-title line displays the parsed title while keeping
+the mark at its original source line. In a mark list for one file and revision,
+line numbers are right-aligned for easier scanning.
 
 Both menus omit marks inside hidden Org COMMENT subtrees and top-level `meta`
 subtrees, including their descendants and hidden context labels. Showing drawers

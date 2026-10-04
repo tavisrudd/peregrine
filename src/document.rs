@@ -524,6 +524,18 @@ impl Document for OrgDocument {
     fn startup_visibility(&self, text: &str) -> StartupVisibility {
         crate::org_scan::startup_visibility(text)
     }
+
+    fn title_with_line(&self, source: &str) -> Option<(usize, String)> {
+        let title = crate::render::document_title(source)?;
+        let line = crate::org_scan::structure(source)
+            .filter(|line| line.kind == crate::org_scan::LineKind::Text)
+            .find_map(|line| {
+                let (keyword, value) = line.text.trim_start().split_once(':')?;
+                (keyword.eq_ignore_ascii_case("#+title") && !value.trim().is_empty())
+                    .then_some(line.number)
+            })?;
+        Some((line, title))
+    }
 }
 
 impl Document for MarkdownDocument {
