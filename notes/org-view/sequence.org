@@ -10,10 +10,34 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Remaining window: October 3 evening through October 4, 2026, America/Los_Angeles.
+Execution ends at 08:00 on October 4, 2026, America/Los_Angeles.
 
-Start with [[file:../C296/index.org][mode runtime and generic publication]]. The
+Finish acceptance of the bounded [[file:../C296/index.org][preparation foundation]],
+then assess its remaining publication work against a bounded finish plan.
+Query and source-position integration wait for those gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
+
+The core stream works on one card at a time. Review and test each coherent change, integrate
+frequently, and use roughly an hour as a checkpoint against rabbit holes.
+Some redesign is expected. Move on when the redesign no longer makes sense,
+would worsen the codebase, or rests on stale prerequisites; record why on the card.
+Mark a card moved past as WAITING for the user's judgment, never DONE.
+For a questionable card, establish whether it came from an agent proposal,
+a specific user request, or a bug report. Include that origin and the concern
+when asking for judgment; do not treat an agent proposal as a user requirement.
+
+Luna may prepare patch branches for small bug fixes later in the sequence.
+Keep at most three cards active, with only one major card involving design.
+Refine cards before implementation. A Sol sub, or Astra for a particularly tricky
+case, may research later cards: verify origin, current behavior and dependencies,
+repair stale scope, and define a concrete implementation route and acceptance
+cases. Keep this preparation on the cards so implementation can start smoothly.
+Review new input, polling and drawing paths for the standing no-allocation rule;
+keep cold preparation and mapping work out of the hot loop.
+Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
+during review, including ownership, invalidation, cancellation and bounded work.
+After each major card lands on main, the coordinator rebases those branches,
+reviews and tests the combined result, and integrates the ready fixes.
 
 ** Streams and coordination
 :PROPERTIES:
@@ -50,12 +74,12 @@ The dependent cards retain their own gates:
 
 [[file:../C307/index.org][Source positions]] requires complete ownership and publication contracts.
 
-| Window                        | Objective                                                                                      | Finish condition                                                                 |
-|-------------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
-| Next core batch               | Complete C296 mode preparation and generic publication.                                        | Mode and publication gates pass; accepted changes are integrated.                |
-| Following core batch          | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
-| Remaining capacity            | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
-| Final four hours on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
+| Window                   | Objective                                                                                      | Finish condition                                                                 |
+|--------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
+| Next bounded batch       | Finish C296 publication if bounded; otherwise take the first eligible navigation card.         | The selected card's scope and acceptance gate are met.                            |
+| Following core batch     | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
+| Remaining capacity       | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
+| 04:00–08:00 on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
 
 * Forward priority order
 :PROPERTIES:

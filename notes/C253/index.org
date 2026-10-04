@@ -19,41 +19,63 @@
 :ID:       org:01a0f4c9-c973-798d-b7c7-fb198c6e5345
 :ADDED:    [2026-09-30 Wed 17:07]
 :END:
+The user's screenshot shows =notes/C252/index.org:1= labelled =COMMENT meta=
+in the marks menu while that subtree is hidden. The original sequence that
+created the mark remains unknown; an explicit mark at line 1 supplies a
+deterministic fixture. The [[file-rev:bc804a2d:notes/C253/marks-hidden-meta.png][screenshot]] is committed beside
+this card; the [[file:../C252/index.org][frontend card]] supplies the source example.
 
-The marks menu shows a hidden Org metadata heading. The supplied screenshot
-shows =notes/C252/index.org:1= with the label =COMMENT meta=, although the
-=* COMMENT meta= subtree is hidden in the document. The sequence that created
-the mark is not yet known.
-
-Example document: [[file-rev:520f52f:notes/C252/index.org][frontend card]].
-Screenshot evidence is preserved beside this card as =marks-hidden-meta.png=.
+The current picker labels raw source lines in =mark_label= and admits all
+in-scope candidates in =MarkPicker::refresh=. Neither consults metadata
+visibility. The renderer already owns the rule: drawers hidden also hides
+top-level =meta= and =COMMENT= subtrees. Reuse that parsed policy rather
+than matching heading text privately in the picker.
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f4c9-c97a-73ec-b264-469f2bfa7b72
 :ADDED:    [2026-09-30 Wed 17:07]
 :END:
+Allowed paths:
+- [[file-rev:bc804a2d:src/tui/mark_picker.rs][mark source facts, labels and candidate eligibility]].
+- [[file-rev:bc804a2d:src/render.rs][shared Org metadata visibility facts]], only if a small
+  reusable accessor is needed, focused tests, =docs/context/navigation-and-pickers.org=
+  and =docs/context/render.org=.
 
-Scope: marks candidate generation, source-position resolution and labels in
-the shared navigation/picker interfaces, their regression tests, and affected
-context documentation. Read [[file-rev:520f52f:docs/context/navigation-and-pickers.org][navigation and pickers]],
-[[file-rev:520f52f:docs/context/render.org][rendering]], and the required performance and UI testing context
-before implementation.
+Gate: hidden metadata marks cannot appear as destinations, line labels or
+context labels in either =r= or =g m=. Showing drawers intentionally makes
+those marks available. Preserve ring contents, ordinary folded-heading marks,
+ordinary mark navigation and literal source/fundamental-mode access.
 
-Gate: with metadata hidden, the marks menu does not expose =COMMENT meta=
-as a visible destination or label. Preserve ordinary mark navigation and
-intentional metadata access when revealed. Add a regression test and verify
-the marks menu at desktop and phone widths, with the required performance
-evidence for any affected input or drawing paths.
+Use the active document's drawer visibility for its candidates. Other file
+candidates use their normal hidden-metadata document policy; asynchronous
+labels must not expose hidden text before eligibility is known. Missing-file
+marks retain existing graceful behavior. Preserve candidate identity and
+selection when worker results remove an ineligible row.
+
+[[file:../C296/index.org][Mode preparation]] changed =file_mark_source=, not this label/eligibility
+policy. Do not replace that preparation contract or widen into origin mapping.
+If shared metadata facts require a new mode capability or broader owner changes,
+report the concern before expanding this small patch.
 
 * TODO Hidden metadata marks
 :PROPERTIES:
 :ID:       org:01a0f4c9-c980-7893-af18-b862858f4601
 :ADDED:    [2026-09-30 Wed 17:07]
 :END:
+Use a compact Org fixture with a COMMENT subtree, a top-level meta subtree,
+visible headings and a folded ordinary heading. Populate both rings directly
+with marks on metadata headings and descendants, plus a visible body whose
+saved context points at metadata. Assert hidden candidates and labels are
+absent, shown metadata is selectable and ordinary folded marks survive.
+Repeat through worker-loaded external-file labels and a source/fundamental
+view; test selection stability after asynchronous eligibility arrives.
 
-Reproduce the marks-menu entry using the example document. Trace how a mark
-at source line 1 becomes a candidate and receives its heading label. Apply
-the shared visibility policy, then check hidden and revealed metadata,
-ordinary headings, and mark selection. Record the reproduction and validation
-evidence here.
+=visible_source= supplies parsed exclusions and hidden heading offsets;
+=outline_items= already consumes those facts. Metadata subtree exclusion
+must remain distinct from ordinary folding and drawer/keyword exclusions.
+Compute facts once per loaded source, not per draw or match query.
+
+Check both menus at 100 and 54 columns: hidden and revealed metadata,
+ordinary selection, preview acceptance and cancellation. Inspect screen text
+and screenshots, run required checks and an affected-path comparison.

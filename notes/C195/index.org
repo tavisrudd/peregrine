@@ -19,32 +19,51 @@
 :ID:       org:01a0f10c-d9d9-7c00-81e8-f3223c473909
 :ADDED:    [2026-09-29 Tue 23:42]
 :END:
+Found by the [[file:../C177/index.org][staged visibility fix]] agent, rather than a new
+user request. The late =unfold_on_mark_key= path still rewrites =b= to
+=RET= after command dispatch. That bypasses the visibility command wait.
+The original description is stale: =RET= now names =core/org-enter=;
+the named =core/toggle-fold= action explicitly uses visibility dispatch.
 
-Found by the C177 agent. Since C177, commands that change folds,
-drawers or narrowing wait for a running background render
-(=Command::changes_visibility=, =Navigation::stage_wait=). But =b= on a
-folded heading is rewritten to =RET= after the keymap lookup
-(=unfold_on_mark_key=), so it skips the wait and toggles the fold
-directly during a render, redrawing the whole buffer on the UI thread.
-Rewriting a key after lookup is also outside the keymap model: the
-behaviour should be a command.
+The intended behavior is unchanged: =b= immediately after folding opens
+that entry and returns to the saved line and wrapped row without consuming
+a mark. Otherwise it pops the mark. Search, companion focus, modified keys
+and key releases must retain their current handling.
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f10c-d9de-7652-a6fd-8870280d7051
 :ADDED:    [2026-09-29 Tue 23:42]
 :END:
+Allowed paths:
+- [[file-rev:bc804a2d:src/tui.rs][command resolution and FoldReturn bookkeeping]].
+- [[file-rev:bc804a2d:src/tui/visibility_dispatch.rs][visibility command execution and replay]].
+- [[file-rev:bc804a2d:src/tui/keymap.rs][PopMark command classification]], focused tests,
+  and affected =docs/context/drawing-and-input.org= and
+  =docs/context/background-work.org= documentation.
 
-- Allowed paths: =unfold_on_mark_key= and the =b= binding in
-  =src/tui.rs= and =src/tui/keymap.rs=, tests.
-- Gate: =b= on a folded heading is a named command (or =pop-to-mark= asks
-  the fold question itself) that goes through the stage wait; a test
-  with a render running.
+Gate: the named pop-to-mark command resolves its fold-return action before
+visibility execution. During a stage it waits, then opens the intended
+entry and restores the saved point; subsequent input remains ordered.
+Remove the late key rewrite. Reuse the existing command and stage machinery;
+do not change =RET= or introduce another folding implementation.
+
+Coordinate edits to =src/tui.rs= with [[file:../C296/index.org][generic publication work]].
+This fix does not depend on its unfinished state-transfer consolidation.
 
 * TODO b through the keymap
 :PROPERTIES:
 :ID:       org:01a0f10c-d9e3-7eaf-a311-692d2efc4443
 :ADDED:    [2026-09-29 Tue 23:42]
 :END:
+Add a deterministic test with a held stage: establish a FoldReturn from a
+wrapped body line, fold its entry, start a resize stage, dispatch =PopMark=,
+and assert the fold and mark ring remain unchanged until adoption. Replay
+the queued command, then assert the entry opens, the saved point returns
+and the ring is unchanged. Cover ordinary mark popping and ineligible
+fold-return conditions. A helper-only eligibility test is insufficient.
 
-Replace the post-lookup rewrite with a command that respects the wait.
+At 100 and 54 columns, use a large document and fold/resize/=b= followed
+by movement. Compare with the same keys after each stage completes; inspect
+screen text and screenshots. Check that ordinary =RET= still follows links.
+Run the required checks and one affected-path retained comparison.
