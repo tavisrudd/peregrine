@@ -981,7 +981,7 @@ impl Command {
             Self::FoldChildren => "Fold every heading below this one, so only its direct children show; on a childless top heading, every heading.",
             Self::UnfoldChildren => "Unfold every heading below this one, at every depth; on a childless top heading, every heading.",
             Self::UpdateModeContent => "Update derived content through the current mode without rereading its host file.",
-            Self::ReloadBuffer => "Reread the current file while preserving its view; recenter and repaint buffers without a mutable file.",
+            Self::ReloadBuffer => "Request fresh resource contents while preserving the view; recenter and repaint buffers without a mutable resource.",
             Self::Recenter => "Put the current line at the center, then the top, then the bottom, and repaint the screen.",
             Self::MenuNext => "Select the next result.",
             Self::MenuPrevious => "Select the previous result.",
@@ -1168,7 +1168,7 @@ impl Command {
     }
 
     /// The commands `M-x` lists: the ones it can run.
-    fn named() -> impl Iterator<Item = Self> {
+    pub(super) fn named() -> impl Iterator<Item = Self> {
         Self::EXECUTABLE.iter().chain(Self::MODAL).copied()
     }
 

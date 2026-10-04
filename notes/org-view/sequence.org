@@ -10,8 +10,9 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Adapt [[file:../C252/index.org][the approved controller frontend]] to current buffer and mode owners,
-then continue source-position integration. [[file:../C220/index.org][Renderer coverage]] remains waiting
+Continue [[file:../C307/index.org][source-position integration]] on the accepted query and native controller
+boundaries. [[file:../C252/index.org][The frontend card]] retains later extension design with
+[[file:../C49/index.org][the architecture review]]. [[file:../C220/index.org][Renderer coverage]] remains waiting
 on shared parsed facts and its broader gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
@@ -52,7 +53,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C252, then C307                                     | Adapt the controller frontend, then integrate source positions.                     |
+| Core architecture      | C307                                                | Integrate complete source positions and cell mappings.                              |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -63,7 +64,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C252 frontend adaptation and integration
+Accepted query and native frontend owners
   -> C307 source positions and cell mappings
 
 C218 source facts -> C219 shared parsed facts -> C220 remaining renderer coverage
@@ -73,7 +74,7 @@ Eligible bounded fixes can proceed independently on disjoint paths.
 
 The dependent cards retain their own gates:
 
-[[file:../C252/index.org][Frontend integration]] adapts its reviewed implementation to current owners.
+[[file:../C252/index.org][The native frontend]] supplies the accepted controller and resource boundary.
 
 [[file:../C307/index.org][Source positions]] requires complete ownership and publication contracts.
 

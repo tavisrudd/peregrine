@@ -197,6 +197,31 @@ and `x i` (file information) say there is no file.
 The pretty style starts with the buffer's name line (`*stdin*`, or the name given); `--plain`
 leaves it and the blank line after it out, so its output starts with the text.
 
+#### Controller resources
+
+A parent process can supply read-only resources over an inherited Unix socket
+using `--frontend-fd FD URI` in the interactive viewer. This entry point takes
+one initial URI; the controller opens additional buffers after initialization.
+Printed output, jump/zoom/search and width/fill flags are unavailable on this
+entry point. The controller registers its URI schemes during the
+handshake; ov uses the supplied content and mode metadata through its ordinary
+buffer loading path. Resource addresses do not require a filesystem mount.
+
+The card CLI provides this launcher:
+
+```sh
+c fs view cards:C252 cards:waiting/
+```
+
+`cards:C252` opens the same card as `cards:C252/index.org`. There is no lane
+prefix. Card reports and directory views use the same backend as `c fs mount`,
+which optionally exposes a read-only FUSE filesystem. Changes to cards still go
+through `c`.
+
+Provider refreshes use the shared [reload behavior](#reloading-files). Retained
+snapshots remain readable after the controller disconnects, but fresh requests
+require a live provider.
+
 #### Jump targets
 
 `--jump` accepts a raw source line, `line:`, `id:`, an `org:...` ID, `heading:`,
@@ -557,7 +582,8 @@ fifth of the way down, so its start fills the window. Wrapped lines count as
 the rows they take. `l`, `n`, `h`, `p` and `u` (sibling and parent headings or
 symbols) place the window the same way, in documents, source views and trees.
 
-`C-l` reloads file-backed buffers as described under [Reloading files](#reloading-files)
+`C-l` reloads file-backed and provider-backed buffers as described under
+[Reloading files](#reloading-files)
 and repaints the whole screen, which also refreshes every tmux client showing
 the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus
 returning to the terminal and any input after a size-change signal also ask the
@@ -828,6 +854,12 @@ removed positions fall back to surviving content. A read error or cancellation k
 the old content available and reports the failure. A successful reload reports
 “File reloaded” in the echo area.
 
+For controller resources, `C-l` requests fresh contents from the provider. A
+provider can also push a change notification, which prepares a replacement
+through the same state transfer and guarded installation. Errors retain the
+accepted content; a later change or explicit `C-l` can retry. A pushed refresh
+does not switch the selected buffer or steal focus.
+
 Visible file-backed buffers, including file previews, are checked for disk
 changes in the background. A change briefly shows a C-l hint in the echo area
 and adds `(stale)` after the filename in the modeline. The displayed content
@@ -835,7 +867,7 @@ stays unchanged until you reload it. The indicator remains after a failed reload
 or file deletion, and clears when the current disk version is successfully loaded. Search and
 picker prompts keep their input; close the menu before using C-l to reload.
 
-Stdin, generated buffers and pinned historical versions use `C-l` to recenter
+Stdin, local generated buffers and pinned historical versions use `C-l` to recenter
 and repaint instead. Minibuffer and picker bindings keep their local meaning.
 `M-x recenter-top-bottom` remains available for recentering without a reload.
 

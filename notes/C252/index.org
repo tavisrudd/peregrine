@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C252
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request: ov as a duplex process frontend with multiple virtual buffers; dynamic command namespaces and WASM later. Design and card first.
 :CREATED_BY: gpt-6.1-sol-low
@@ -16,236 +16,176 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state STARTED → WAITING [2026-10-04 Sun 13:20]
+  Note: Native controller and filesystem delivery accepted; command namespaces and WASM await C49 design.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C252 — Duplex frontend with controller-backed virtual buffers
 #+date: 2026-09-30
 #+TODO: TODO STARTED WAITING | DONE
 
 * Context
+Delivered: the native controller adapter and shared provider refresh. Remaining
+work is extension design with the architecture review; it does not block card
+filesystem use.
+
 :PROPERTIES:
 :ID:       org:01a0f485-54cc-7c3f-b0ba-0568ffb1e42e
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
+The user wants a duplex controller mode with multiple read-only buffers,
+provider refresh on C-l, and provider-pushed updates. Controllers register
+extensible URI schemes. The c provider uses lane-free =cards:C252= and
+=cards:waiting/= resources; card discovery stays inside c.
 
-The user requests a duplex controller/frontend mode, including multiple buffers
-from the outset. ov requests virtual resources and emits semantic events; the
-parent supplies contents and can drive existing interactions. Dynamic command
-namespaces and a WASM extension host are later work.
+One c backend serves an optional normal-user FUSE mount and the mount-free
+socket adapter. [[file:~/src/agentic-workflow/notes/C149/index.org][The card filesystem card]] owns the backend and server adapters.
+This card owns the generic viewer client. Mutations remain c commands.
 
-The user also requires =C-l= to request fresh contents from a virtual filesystem
-provider and a means for that provider to push refreshes. The controller also
-registers an extensible list of URI schemes. The c provider uses lane-free
-=cards:C252=, =cards:C252/index.org= and =cards:active/= resources; ov contains
-no card-specific scheme or lane lookup. One c backend serves the optional
-read-only FUSE mount and the mount-free viewer connection. The
-[[file:~/src/agentic-workflow/notes/C149/index.org][card filesystem service]] owns
-that backend and both server adapters; this card owns the generic ov client.
-
-Current shared contract: [[file-rev:12299be4:notes/C252/report--card-filesystem.org][card filesystems and provider adapters]].
-
-The user chose design and a card first, before runtime implementation.
-See [[file-rev:79973719:notes/C252/report--frontend-design.org][the protocol design and integration notes]].
-Existing constraints: [[file-rev:79973719:performance.org][performance rules]] and the
-[[file-rev:79973719:docs/window-and-position-plan-2026-09-28.org][session/frame/window/buffer plan]].
+The [[id:org:01a10820-fc0c-7e2d-97b9-d0121fde2e58][filesystem contract]] records owners, address forms and acceptance.
+The [[file-rev:79973719:notes/C252/report--frontend-design.org][original protocol review]] is historical design context.
+The inherited socket, bounded JSONL and capability handshake were approved on
+branch =c252-frontend-spike= at =7d1d717=; the review is =92a16b3=.
+That branch's obsolete registry and refresh scheduler are not current owners.
 
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f485-54d2-7ecc-bcee-63a4139884fc
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
+Adapt the approved frontend through the existing
+[[file:../C306/index.org][buffer/window owners]] and
+[[file:../C296/index.org][mode preparation/publication contract]].
+[[file:../C278/index.org][Org query preparation]] remains mode-owned.
+Dynamic command namespaces and the WASM host are later work with
+[[file:../C49/index.org][the extension design]].
 
-Current routing: branch =c252-frontend-spike= at =7d1d717= contains the protocol review at
-=92a16b3= and approval recorded with the implemented V1 slice at =7d1d717=. Inspect the
-complete branch card and receipts, not only this older main contract. Approved V1 choices are
-not reopened solely because the main card was stale. The isolated runtime is not integrated
-into current main. This card owns its adaptation/integration gate and the still-open
-c-controller and later extension work. Preserve branch records without copying DONE into
-unproved main integration.
+Allowed paths: the frontend protocol/transport, shared loading, resource and
+worker contracts, and directly required CLI, mode, origin, navigation, buffer,
+window, command and picker adapters. Include focused regressions, README and
+routed context/design updates. Do not implement a second registry, per-mode
+navigation behavior or a parallel publication loop.
 
-Predecessors: [[file:../C306/index.org][buffer/window owners]] and
-[[file:../C296/index.org][generic mode preparation/publication]]. Consume their shared identity,
-snapshot, effect and state-retention contracts.
-[[file:../C278/index.org][Query integration]] now supplies retained producer context
-and shared initial diagnostics. Its completed gate no longer blocks adaptation.
-Controller resource registry,
-opaque revisions, connection epochs, bounded transport and disconnect behavior
-remain here. Window live point/viewport is distinct from buffer remembered state.
-Multiple virtual buffers are required; source/window identity must not be a path
-alias. WASM/injected namespaces retain a later gate and share
-[[file:../C49/index.org][the broader extension/registry design]].
+Gate: two controller-served buffers retain independent state; links and pinned
+reads work; named controller commands use existing dispatch; cancellation and
+obsolete results cannot steal focus or revive killed owners. Errors and
+disconnect preserve readable snapshots. Stalled/flooded controllers cannot
+block terminal input. Verify C-l and pushed refresh with folds, narrowing,
+point, search and active queries, plus both socket and mounted source origins.
+Complete independent review, desktop/phone terminal checks, allocation
+regressions and a retained current-main comparison before admission.
 
-Allowed integration paths: src/tui/frontend.rs and its extracted shared domain/
-provider/worker modules, CLI/paths/mode/document/buffer/navigation/window/preview/
-command adapters directly required by the reviewed contract, focused tests and
-fixtures, README and routed context/plan docs. This card now owns runtime adaptation and integration; the protocol design
-is already approved. Preserve required workspace, desktop/phone terminal,
-frame, allocation and retained current-main/candidate integration evidence.
-
-Implementation gate: two or more controller-served buffers retain independent
-state, links request resources over the duplex channel, controller commands
-use existing named dispatch, stale responses never steal focus, and stalled
-or flooded controllers cannot block input/drawing. Cite the required terminal,
-allocation and control/candidate performance evidence before landing.
-
-* TODO Review frontend protocol and implementation gate
+* DONE Review frontend protocol and implementation gate
 :PROPERTIES:
 :ID:       org:01a0f485-54d8-7f92-a8eb-131bbb1ba0b7
 :ADDED:    [2026-09-30 Wed 15:52]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 13:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Reconcile the approved V1 protocol with current identities and lifecycle.
+Wire targets wrap actual session, frame, window and generational buffer handles.
+Connection epochs, requested historical pins, opaque content versions and
+request generations remain distinct. Controller registration supplies schemes;
+ov contains no card-specific routing.
 
-Verify the previously reviewed V1 contract against the new shared main owners.
-The branch records approval with =7d1d717=; =92a16b3= is the earlier review.
-Reconcile combined-tree identity, disconnect, lifecycle and bounded transport
-against that approved contract instead of repeating the original choice request.
-The original alternatives were inherited socket-pair
-versus stdio, JSONL versus binary/length framing, content provider versus full
-filesystem capabilities, production frame/window/buffer identities, disconnect
-behavior and content-refresh position mapping. The report separates user
-requirements from recommendations; the protocol examples are illustrative.
+Review bounded records, request/cache limits, failure disposition, cancellation,
+shutdown and readable retained snapshots after disconnect. Capability replies
+must advertise only operations the current adapter implements. Subscriptions
+and injected command namespaces remain unsupported in this slice.
 
-* TODO Implement the multi-buffer duplex slice
+* DONE Implement the multi-buffer duplex slice
 :PROPERTIES:
 :ID:       org:01a0f48b-f6ac-7e10-8804-c15835bb91ce
 :ADDED:    [2026-09-30 Wed 16:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 13:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+The native adapter uses the current owners and shared preparation path.
+Resource reads and link resolution run on cancellable workers. Canonical
+aliases enter the existing buffer registry through immutable loading envelopes;
+mode metadata is consumed only by the loader. Requested pins remain resource
+keys, while accepted provider versions are separate snapshot facts.
 
-After the shared foundation and integration review gates, adapt the existing
-reviewed branch slice to main rather than rebuilding it. A controller serving
-two buffers must demonstrate opens, history, folds, link resolution, revision
-refresh and cancellation before any dynamic commands are added.
+C-l bypasses an unchanged client cache entry. =fs.changed= invalidates live
+unpinned resources and requests a bounded host replacement. Host-fetch tickets
+are separate from mode-feature tickets, but both feed the runtime's retained
+result and existing guarded reload transaction. A failed fetch preserves the
+installed host and Org query authority. Accepted host replacement installs a
+fresh runtime across the affected views; derived query updates keep the host.
+New changes revoke obsolete work and ready candidates before admission.
 
-Proposed adaptation: two batches, preserving the approved inherited socket,
-bounded JSONL, capability handshake and readable snapshots after disconnect.
-The retained implementation has no native query dependency. Its obsolete
-coupling is to the viewer's former session registry and refresh implementation.
-The design report's integration-gap section describes the earlier main; use
-the owners and gates below for current integration.
+Physical source origins are distinct from logical resource/link namespaces.
+Only explicit provider metadata supplies editor or filesystem query authority;
+generated views do not invent it. Socket and FUSE resources preserve the same
+notes/project link ancestry, including external notes stores.
 
-1. Adapt transport, virtual reads, resolution and listing from
-   [[file-rev:7d1d7175:src/tui/frontend.rs][the retained frontend]]. Use
-   [[file-rev:485d2ade:src/tui/buffer_store.rs][the current buffer registry]] and
-   [[file-rev:485d2ade:src/tui/window.rs][frame/window identities]] for protocol
-   targets. Do not introduce the branch's second session registry. Retain one
-   immutable resource snapshot and its opaque controller revision per accepted
-   response; virtual path encoding is a routing key, not a buffer handle.
-   Keep connection epoch, resource revision and buffer/runtime identity distinct.
-   Wire handles wrap current identities with a session discriminator; they do
-   not create a parallel registry. Bound response waits with =WorkerPermit=,
-   and perform remote reads, resolution and listing only on existing workers.
-   Remove cancelled requests from the pending table and reject late replies
-   before admitting a snapshot.
-   The first batch must open two controller-backed buffers, resolve links and
-   revision-pinned reads, preserve history and window state, reject cancelled or
-   late opens, and retain loaded contents after disconnect. A stalled or flooded
-   controller must not block input. Keep automatic revision refresh open until
-   the second batch; first-batch acceptance does not close this task.
-2. Replace the branch's =BufferRefresh= and =frontend::Refresh= scheduler with
-   [[file-rev:485d2ade:src/mode/runtime.rs][request tickets and retained results]]
-   feeding [[file-rev:485d2ade:src/tui/navigation/reload.rs][guarded publication]].
-   Reuse the shared state transfer for contents, search, folds, marks and attached
-   windows. A resize or temporary picker preview retries the current result;
-   resource supersession, a retired buffer or a disconnected request discards it.
+Independent review accepts controller completion, cancellation, bounded request
+bursts and drained shutdown. Desktop and phone checks preserve readable buffers
+after disconnect, initial mounted metadata and logical alias ancestry. Full Rust
+checks pass. Ownership regressions cover query survival after failed host fetches,
+activation revocation, superseded results and allocation-free warmed polling.
 
-Refresh acceptance includes both user-requested and provider-pushed updates:
+Reload now preserves a visible folded heading and clamps its viewport within
+the narrowed section. These fixes also apply to ordinary file-backed buffers.
+Host preparation publishes its result before waking the idle viewer, so pushed
+updates appear without a keypress. Desktop and phone checks preserve narrowing,
+folds, point and an open companion through pushed updates and C-l.
 
-- =C-l= requests current contents from the provider, bypassing an unchanged
-  local cache entry. It must not merely recenter a virtual filesystem buffer.
-- A provider refresh notification, using the approved =fs.changed= route,
-  invalidates the live resource and schedules a bounded refresh. Several changes
-  may coalesce; obsolete requests cannot replace newer contents or move focus.
-- Both routes prepare the new immutable host snapshot and publish through the
-  same shared path. A failed request or disconnect leaves the old view readable
-  and reports the provider failure. Pinned historical snapshots stay pinned.
-- Exercise both triggers with two buffers, retained folds and narrowing,
-  surviving focused lines and independent viewports, delayed replies, provider
-  errors, cancellation and disconnection. Test active-query resources without
-  replacing their mode-owned preparation capability.
+The final release comparison against clean main =12299be4= preserved decorated
+output and source-scroll parity at widths 100 and 54. Print instruction medians
+stayed within the observed layout variation; source-scroll frame p95 was at
+most 13 microseconds, with no frames over the 8 ms budget. This measures common
+paths, not provider latency. The comparison completed around 13:14 PDT on October 4,
+within an hour of the prior major-step comparison. The subsequent completion
+wake affects asynchronous refresh completion, not the measured steady paths.
 
-The refresh batch needs a generic resource-update composition seam. The current
-[[file-rev:8d5466d8:src/mode.rs][mode loader]] selects one preparation provider; Org
-already supplies its query provider. Controller updates must not replace that
-capability or add a second publication loop to the viewer. Preserve both resource
-and mode responsibilities through the shared runtime and admission contract.
-
-A controller revision replaces the raw host snapshot, while a derived query
-update retains it. Route changed-host preparation through the
-[[file-rev:78f05652:src/tui/navigation/reload.rs][existing reload adapter]] with fresh
-provisional mode authority. Rejected or cancelled preparation must leave the
-installed provider and host untouched;
-accepted primary and attached views adopt the same new authority. Resolve this
-seam before implementing refresh. Transport and initial virtual navigation can
-land first, with revision refresh still an open card gate.
-
-Preserve [[file-rev:1d6b46e4:src/mode/runtime.rs][shared preparation diagnostics]]
-for controller-loaded contents in both document and literal source modes.
-Attached windows and sections share the canonical preparation and its one-time
-notice; a displayed preview must not claim diagnostics from its selected origin.
-Protocol failures remain transport errors rather than invented query failures.
-Controller metadata is not the stdin producer sidecar: do not attach physical
-file coordinates or filesystem query scope unless the resource contract supplies
-that authority explicitly.
-
-Initial allowed source owners are =src/tui/frontend.rs= and focused extracted
-transport modules, =src/worker.rs=, =src/resource.rs=, =src/paths.rs=,
-=src/cli.rs=, =src/mode.rs= and =src/mode/runtime.rs=, plus the existing
-=src/tui/buffer_store.rs=, =src/tui/window.rs=, =src/tui/frame_state.rs=,
-=src/tui/navigation.rs=, =src/tui/navigation/reload.rs= and required open,
-command and picker adapters. Preserve the retained protocol/controller tests;
-update their assertions to current ownership rather than importing obsolete
-restoration helpers or event-loop pacing changes wholesale.
-
-Current =ResourceData.revision= is the requested file/Git pin: source constructors
-require it to match =FileLink.revision=. An unpinned controller response's
-published opaque revision needs a distinct generic snapshot-version fact. Keep
-resource lookup keyed by requested URI and pin, and report the accepted snapshot's
-version without turning an ordinary current resource into a pinned buffer.
-
-Current =WorkerJob= gives every job a deadline; the retained branch's persistent
-service helper is absent. Restore an owner-cancelled service capability for the
-socket pump, while each remote request still requires a WorkerPermit and its
-bounded deadline. Do not import the branch's obsolete async-open worker owner.
-
-Fresh acceptance must distinguish selected buffers from displayed previews,
-reject late replies after kill/replacement, retain revision-pinned snapshots,
-and preserve active-search cancellation and peer fold edits during refresh.
-Flood/disconnect tests must exercise bounded queues and cancellation in the real
-event loop. Disabled frontend polling and enabled idle polling need warm
-allocation coverage; the retained branch's measurements do not certify this
-combined tree.
-
-Native queries on virtual resources are not established by file-backed query
-preparation: controller-backed scopes need a resource capability instead of
-filesystem canonicalization and project scans. Keep that integration explicit;
-do not make it a dependency of basic duplex navigation. The persistent =c=
-controller and extension host remain separate tasks below.
-
-The =c252-current-owners= branch contains unconnected transport preparation,
-not a delivered frontend. Its source checkpoint is preserved in Git at
-=refs/preparations/c252-current-owners-20261004=, including new modules; it does
-not depend on keeping the temporary checkout. Independent review and focused
-regressions cover
-bounded outstanding controller requests, cancellation before cached reads,
-rejection of older concurrent reads, and deadlines covering both initialization
-waits and resource requests. Full combined-tree admission remains open. Wire connection identity and
-virtual-resource retention authority remain part of the first batch. No CLI capability is advertised until
-its current-owner adapter and combined terminal gate pass.
-
-* TODO Connect c as the first persistent controller
+* DONE Connect c as the first persistent controller
 :PROPERTIES:
 :ID:       org:01a0f48b-f6b3-742f-8bbf-b8ecbb5ed3e7
 :ADDED:    [2026-09-30 Wed 16:00]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 13:20] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+[[file:~/src/agentic-workflow/notes/C149/index.org][The card filesystem service]] supplies raw card/report resources, directory views,
+canonical links, immutable versions and change notifications. Keep ordinary
+plain work packets available for agents. The launcher waits for the first
+resource to be installed before opening additional buffers.
 
-Serve card/status/list/finding resources on demand rather than sending a single
-static packet. Preserve short labels and canonical source links. Keep existing
-plain packet output available for agents.
+Acceptance requires actual c/ov navigation and refresh, plus a normal-user
+read-only FUSE mount when host support exists. Source files retain their major
+mode, physical editor origins and historical-link fallback through both paths.
 
-* TODO Design injected command namespaces and WASM host later
+* WAITING Design injected command namespaces and WASM host later
 :PROPERTIES:
 :ID:       org:01a0f48b-f6b9-71f8-84e8-df35b8e12285
 :ADDED:    [2026-09-30 Wed 16:00]
 :END:
-
-Separate later design: namespaced command registration, keymap/M-x/help discovery,
-module lifecycle, bounded host calls and the shared mode capability interface.
-Do not make WASM a dependency of the first controller/VFS slice.
+:LOGBOOK:
+- State "WAITING"       from "TODO" [2026-10-04 Sun 13:13] \\
+  Later extension design depends on C49; native filesystem delivery does not.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Later design covers namespaced registration, keymap/M-x/help discovery,
+module lifecycle, bounded host calls and shared mode capabilities. Coordinate
+with [[file:../C49/index.org][the extension design]]; it is not a dependency of filesystem delivery.

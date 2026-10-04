@@ -265,10 +265,10 @@ impl FilePicker {
         origin: BufferKey,
         root: Option<PathBuf>,
     ) -> Self {
-        let project = project_root(current);
-        let home = current
-            .parent()
-            .map_or_else(|| PathBuf::from("."), Path::to_owned);
+        let project = crate::frontend::root(current).or_else(|| project_root(current));
+        let home = crate::frontend::directory(current)
+            .or_else(|| current.parent().map(Path::to_owned))
+            .unwrap_or_else(|| PathBuf::from("."));
         let root = root
             .or_else(|| related_map(current, &super::link_repo_roots(current)).alt_root)
             .or_else(|| project.clone())
@@ -325,7 +325,7 @@ impl FilePicker {
     }
 
     pub(super) fn marked_buffers(current: &Path, marks: &[PathBuf], origin: BufferKey) -> Self {
-        let project = project_root(current);
+        let project = crate::frontend::root(current).or_else(|| project_root(current));
         let home = current
             .parent()
             .map_or_else(|| PathBuf::from("."), Path::to_owned);
@@ -455,7 +455,9 @@ impl FilePicker {
         if !matches!(self.kind, PickerKind::ProjectFiles) {
             return false;
         }
-        let Some(parent) = self.root.parent().map(Path::to_owned) else {
+        let Some(parent) = crate::frontend::directory(&self.root)
+            .or_else(|| self.root.parent().map(Path::to_owned))
+        else {
             return false;
         };
         self.change_root(parent)
@@ -686,6 +688,9 @@ fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 fn candidate_label(root: &Path, path: &Path) -> String {
+    if let Some(uri) = crate::frontend::label(path) {
+        return uri;
+    }
     if let Some(name) = crate::paths::stdin_name(path) {
         return name;
     }
@@ -743,6 +748,16 @@ struct ScanResult {
 }
 
 fn scan_project(permit: &WorkerPermit, root: &Path) -> Result<ScanResult, String> {
+    if let Some(uri) = crate::frontend::uri(root) {
+        let client = crate::frontend::active().ok_or("controller disconnected")?;
+        return client
+            .list(permit, &uri)
+            .map(|files| ScanResult {
+                files,
+                notice: None,
+            })
+            .map_err(|error| error.to_string());
+    }
     let (mut files, timed_out) = rg_files(permit, root, &[], false)?;
     let mut notice = timed_out.then(|| "Project scan timed out; the list is partial".to_owned());
     let include_file = root.join(".fzfxinclude");

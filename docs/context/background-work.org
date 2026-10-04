@@ -68,6 +68,13 @@ request cannot supersede useful content. Errors report once per request and reta
 the installed display; unchanged failing dependencies may be checked again on a
 later request.
 
+Provider host changes use the mode runtime's retained ready-result path, with
+a bounded worker fetch per observed change. Host requests have separate tickets
+from derived mode requests. Ready host contents retain their fresh candidate
+runtime until guarded installation; failed generations report once and preserve
+the installed host and feature scheduling. Window-state rejection retries the
+retained contents.
+
 Explicit C-l preparation creates a candidate mode runtime on the worker. The
 installed runtime remains untouched until the guarded primary/peer bundle lands;
 cancellation or rejection disposes only the candidate. Accepted replacement
@@ -130,7 +137,11 @@ projection receiver -> provenance check -> compact window capture
   unchanged. The identity owner is described in
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 - =src/worker.rs=: =WorkerJob=, =LatestWorker= and =WorkerPermit= own cancellable
-  background jobs. =run_command= runs child processes under the same deadline
+  background jobs. A long-lived socket pump uses an owner-cancelled service job;
+  each resource operation still has a bounded deadline. Host refresh jobs opt into
+  =spawn_waking=, which wakes the viewer only after queuing their result, including
+  errors. Ordinary jobs keep their existing completion policy. =run_command= runs child
+  processes under the same deadline
   and cancellation token. The primitives do not depend on App or Navigation.
 - =src/panic_report.rs= and =src/wake.rs=: shared panic notices and input wake
   requests. Providers and workers can report completion without depending on

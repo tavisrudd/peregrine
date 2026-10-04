@@ -13,6 +13,7 @@ const AGENTS_GUIDE: &[u8] = fixture!("AGENTS.md").1;
 
 /// Every context doc, embedded so the test runs away from its checkout.
 const CONTEXT_DOCS: &[(&str, &[u8])] = &[
+    fixture!("docs/context/resource-providers.org"),
     fixture!("docs/context/background-work.org"),
     fixture!("docs/context/cards.org"),
     fixture!("docs/context/drawing-and-input.org"),

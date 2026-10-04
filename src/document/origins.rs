@@ -398,6 +398,13 @@ impl Origins {
         path: &std::path::Path,
         resource: Arc<ResourceData>,
     ) -> Self {
+        if resource.authority.is_some() && resource.origin.is_none() {
+            return Self::default();
+        }
+        let path = resource
+            .origin
+            .as_ref()
+            .map_or(path, |origin| origin.path.as_path());
         let source = Arc::new(Snapshot {
             path: path.to_owned(),
             resource,

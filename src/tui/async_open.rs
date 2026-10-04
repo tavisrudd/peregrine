@@ -16,6 +16,10 @@ pub(super) fn captured_resource_is_usable(
     resource: &crate::resource::ResourceData,
     modified: Option<std::time::SystemTime>,
 ) -> bool {
+    if let Some(authority) = &resource.authority {
+        return authority.matches(&link.path, link.revision.as_deref())
+            && authority.current() != Some(false);
+    }
     if resource.revision != link.revision
         || resource.backing_path.as_deref() != Some(link.path.as_path())
     {

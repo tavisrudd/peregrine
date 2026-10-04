@@ -258,13 +258,22 @@ geometry alone does not establish old painted candidate or buffer identity.
   leave the installed provider's host and scheduling state intact. Only accepted
   installation suspends the old authority and shares the candidate across peers.
   Dependency effects instead reuse the installed runtime and immutable host.
+  Controller host updates share this transaction, supplying immutable fetched
+  contents and fresh candidate mode authority from the runtime's retained effect.
+  Explicit C-l bypasses the provider cache. Backend failures keep accepted
+  contents and the installed mode provider usable.
   A reload return validates its initiating identity/resource/mode before replacing the
   interpretation under the same BufferId, without a file switch or history edit.
-  Non-file, stdin and historical resources use the existing recenter behavior.
+  Stdin, local generated buffers and historical file resources use the existing
+  recenter behavior.
   Reload captures refreshed canonical buffer state once and independent peer
   window states. The existing worker rebases peer point, zoom and companion state
   into shared new interpretations, returning one =Opened::Reload= bundle.
   Buffer folds and marks restore once; peer restoration changes only window state.
+  A focused heading that remains visible keeps its own folded body closed.
+  Restoration reveals a mapped point only when that point is hidden.
+  Content viewport clamping uses the narrowed row bounds, so a short subtree
+  cannot scroll back into preceding content after refresh.
   The publication guard validates canonical fold revision, local marks and each
   captured window's point, zoom, search and companion state. A newer state or
   changed attachment set rejects the whole bundle, leaves the current content

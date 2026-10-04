@@ -36,6 +36,8 @@ coordinates. Automatic and forced updates retain both snapshots; stdin C-l only
 recenters. Version 1 asserts one original for every native block and cannot
 represent expanded blocks from several documents.
 
+- =src/loading.rs=: the shared immutable resource envelope and metadata-driven
+  mode selection described in =docs/context/resource-providers.org=.
 - =src/main.rs=: module list and =main=, which calls =cli::run=.
 - =src/cli.rs=: reads document bytes into an owned ResourceData snapshot and
   prepares a shared OutlineDocument; it does not keep a redundant raw String

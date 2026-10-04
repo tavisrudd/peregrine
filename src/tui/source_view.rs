@@ -31,10 +31,9 @@ use super::search_ui::{
 use super::window::{FrameLayout, MouseTarget};
 use super::{
     change_next_word_case, char_to_byte, complete_search_word, first_visible_match,
-    initial_search_selection, load_buffer_text, next_word_end, previous_char_boundary,
-    previous_word_start, search_line_in_bytes, CurrentLine, CurrentLineHighlight,
-    CurrentLineOptions, FileLink, FileMark, LineContext, LinkHit, Orderless, WordCase,
-    SEARCH_PROMPT_STYLE,
+    initial_search_selection, next_word_end, previous_char_boundary, previous_word_start,
+    search_line_in_bytes, CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink,
+    FileMark, LineContext, LinkHit, Orderless, WordCase, SEARCH_PROMPT_STYLE,
 };
 use crate::mode::{mode_for, MajorMode};
 use crate::source_outline::{self, Symbol};
@@ -1517,12 +1516,7 @@ impl SourceView {
         height: usize,
         picker: Option<buffer::PickerRows>,
     ) -> io::Result<Self> {
-        let loaded = load_buffer_text(link, major_mode, width)?;
-        let resource = crate::resource::ResourceData::from_file(
-            loaded.plain,
-            link.revision.clone(),
-            &link.path,
-        );
+        let (resource, styled) = super::load_buffer_resource(link, major_mode, width)?;
         Self::from_loaded_resource(
             link,
             major_mode,
@@ -1530,7 +1524,7 @@ impl SourceView {
             height,
             picker,
             resource,
-            loaded.styled.map(Arc::new),
+            styled.map(Arc::new),
             None,
         )
     }
@@ -3164,7 +3158,7 @@ impl SourceView {
             if permit.cancelled() {
                 return Err("cancelled".to_owned());
             }
-            if Instant::now() >= permit.deadline() {
+            if permit.deadline().is_some_and(|due| Instant::now() >= due) {
                 return Err("initial syntax rendering timed out".to_owned());
             }
             thread::sleep(Duration::from_millis(1));

@@ -1,0 +1,56 @@
+//! Registered duplex resource providers. Transport and mode/window owners are
+//! separate; immutable resource reads enter the ordinary preparation pipeline.
+mod protocol;
+mod transport;
+use crate::{resource::ResourceData, worker::WorkerPermit};
+pub(crate) use protocol::{directory, is_virtual, root, uri, virtual_path};
+pub(crate) use protocol::{Control, Target};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, OnceLock, Weak},
+};
+pub(crate) use transport::{Client, Connection};
+static ACTIVE: OnceLock<Weak<Client>> = OnceLock::new();
+pub(crate) fn connect(fd: i32) -> io::Result<Connection> {
+    let connection = Connection::from_fd(fd)?;
+    ACTIVE
+        .set(Arc::downgrade(&connection.client))
+        .map_err(|_| io::Error::other("frontend already connected"))?;
+    Ok(connection)
+}
+pub(crate) fn active() -> Option<Arc<Client>> {
+    ACTIVE.get()?.upgrade()
+}
+pub(crate) fn accepts(target: &str) -> bool {
+    active().is_some_and(|client| client.accepts(target))
+}
+pub(crate) fn label(path: &Path) -> Option<String> {
+    is_virtual(path).then(|| uri(path)).flatten()
+}
+pub(crate) fn read(
+    permit: &WorkerPermit,
+    path: &Path,
+    pin: Option<&str>,
+    fresh: bool,
+) -> Option<io::Result<Arc<ResourceData>>> {
+    is_virtual(path).then(|| {
+        let client = active().ok_or_else(|| io::Error::other("controller disconnected"))?;
+        let uri = uri(path).ok_or_else(|| io::Error::other("invalid registered resource path"))?;
+        client.read_fresh(permit, &uri, pin, fresh)
+    })
+}
+
+/// A lifetime discriminator shared by transport and its controller adapter.
+pub(crate) fn discriminator(prefix: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let clock = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!(
+        "{prefix}{}-{clock:x}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    )
+}

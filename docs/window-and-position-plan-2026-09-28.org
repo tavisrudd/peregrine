@@ -128,7 +128,9 @@ Zoom is per window, including when two windows display the same buffer.
   filesystem buffer requests fresh contents from its provider. The provider can
   also push refresh notifications. Both routes use shared resource preparation,
   state transfer and guarded publication; provider refresh is distinct from
-  ordinary disk-change detection. [[file:../notes/C252/index.org][The frontend card]] owns delivery.
+  ordinary disk-change detection. The native adapter delivers both routes through
+  the existing mode runtime and guarded reload transaction.
+  [[file:../notes/C252/index.org][The frontend card]] records acceptance.
 - <<decision-buffer-reload>> User direction, 2026-10-03: =C-l= reloads the
   current file-backed buffer before visible-file monitoring is added. Preserve
   the surviving focused line and its screen position, and keep an already open
@@ -188,8 +190,9 @@ Zoom is per window, including when two windows display the same buffer.
   [[file:../notes/C252/index.org][C252]] owns the work and its
   [[file:../notes/C252/report--frontend-design.org][research and design options]].
   The isolated V1 review and runtime approval are recorded on the frontend
-  branch; integration into main remains open. Older design options remain
-  historical proposal evidence.
+  branch. The native adapter now consumes the current buffer/window owners and
+  shared mode preparation; command namespaces and WASM remain later design work.
+  Older design options remain historical proposal evidence.
 - <<decision-folds>> Folds are owned by the buffer, as in Emacs. Every window
   showing a buffer shows the same folds. A second, independent fold state
   comes from an indirect (virtual) buffer over the same source, as Emacs's

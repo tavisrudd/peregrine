@@ -19,11 +19,13 @@ pub(super) use reload::ReloadGuard;
 use super::buffer_store::{
     BufferId, BufferStore, Provider, ProviderIdentity, Provisional, ResourceKey,
 };
+#[cfg(test)]
+use super::file_link_bytes;
 use super::keymap::{Command, NameDisplay};
 use super::{
     async_open::{prepared_source, resume_buried_source, OpenJob, WorkerJob, WorkerPermit},
     buffer::{PickerPanel, PreviewView},
-    display_home_path, file_link_bytes, file_location,
+    display_home_path, file_location,
     mark_picker::{file_mark_source, spawn_full_mark_view_with_runtime},
     motion::PointMotion,
     org_file_search_target,
@@ -306,14 +308,17 @@ impl BufferList {
     pub(super) fn take(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
         let entry = self.buried.remove(index);
-        let reusable = match modified_now(key) {
-            Ok(modified) => entry.modified == modified,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                entry.buffer.payload().can_restore_missing(key)
+        let resource = entry.buffer.payload().resource_data();
+        let reusable = if let Some(authority) = &resource.authority {
+            authority.matches(&key.0, key.1.as_deref()) && authority.current() != Some(false)
+        } else {
+            match modified_now(key) {
+                Ok(modified) => entry.modified == modified,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    entry.buffer.payload().can_restore_missing(key)
+                }
+                Err(_) => false,
             }
-            // A permission or other metadata error is not evidence that the
-            // retained snapshot is current. Let the normal open report it.
-            Err(_) => false,
         };
         reusable.then_some(entry.buffer)
     }
@@ -460,6 +465,7 @@ impl IntoSourceProvider for Provider<Box<SourceView>> {
 pub(super) enum Opened {
     /// One reload transaction, including independently rebased peer windows.
     Reload(Box<reload::Reloaded>),
+    Resolved(Box<ResolvedResource>),
     /// A source view with the rows on screen highlighted.
     Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
@@ -485,6 +491,11 @@ impl Opened {
             _ => panic!("the job opened no source view"),
         }
     }
+}
+
+pub(super) struct ResolvedResource {
+    pub(super) link: FileLink,
+    envelope: crate::loading::Envelope,
 }
 
 pub(super) struct OpenedDocument {
@@ -537,6 +548,7 @@ enum DocumentFrom {
     /// A buffer of the file left earlier, taken from the buried list.
     Buried(Provider<Box<DocumentBuffer>>),
     Disk,
+    Loaded(crate::loading::Envelope),
 }
 
 /// The navigation state of the one window of the one frame.
@@ -842,6 +854,15 @@ fn marks_key(mark: &FileMark, key: &BufferKey) -> bool {
 }
 
 impl Navigation {
+    pub(super) fn input_mode(&self) -> Option<super::keymap::Mode> {
+        self.source_view.as_ref().map_or_else(
+            || {
+                (self.app.search().is_some() || self.app.tree_search().is_some())
+                    .then_some(super::keymap::Mode::Minibuffer)
+            },
+            |view| view.input_mode(),
+        )
+    }
     #[cfg(test)]
     pub(super) fn new(
         app: App,
@@ -1545,10 +1566,8 @@ impl Navigation {
                 return Ok(resource);
             }
         }
-        super::file_link_bytes(link)
-            .map(|bytes| {
-                crate::resource::ResourceData::from_file(bytes, link.revision.clone(), &link.path)
-            })
+        super::load_buffer_resource(link, mode_for(&link.path), 120)
+            .map(|(resource, _)| resource)
             .map_err(|error| error.to_string())
     }
 
@@ -2267,6 +2286,62 @@ impl Navigation {
         Follow::Open(self.document_job(link.clone(), None, width, height))
     }
 
+    pub(super) fn resolve_resource(
+        &self,
+        uri: String,
+        target: Option<String>,
+        revision: Option<String>,
+        search: Option<String>,
+        line: Option<usize>,
+        width: usize,
+    ) -> OpenJob {
+        OpenJob::spawn(uri.clone(), "Resource resolution", move |permit| {
+            let client = crate::frontend::active().ok_or("controller disconnected")?;
+            let answer = client
+                .resolve(permit, &uri, target.as_deref().unwrap_or(&uri))
+                .map_err(|error| error.to_string())?;
+            let canonical = answer["uri"].as_str().ok_or("resolve omitted URI")?;
+            let path = if let Some(path) = canonical.strip_prefix("file:") {
+                let path = PathBuf::from(path);
+                if !path.is_absolute() {
+                    return Err("resolved file path is not absolute".into());
+                }
+                path
+            } else {
+                crate::frontend::virtual_path(canonical).map_err(|error| error.to_string())?
+            };
+            let selected = &answer["target"];
+            let search = search
+                .or_else(|| selected["id"].as_str().map(|id| format!("id:{id}")))
+                .or_else(|| {
+                    selected["heading"]
+                        .as_str()
+                        .map(|heading| format!("*{heading}"))
+                })
+                .or_else(|| selected["anchor"].as_str().map(str::to_owned));
+            let link = FileLink {
+                path,
+                revision: revision.or_else(|| answer["revision"].as_str().map(str::to_owned)),
+                line: line.or_else(|| {
+                    selected["line"]
+                        .as_u64()
+                        .and_then(|line| usize::try_from(line).ok())
+                }),
+                search,
+            };
+            let envelope = super::load_resource_envelope(&link, None, width)
+                .map_err(|error| error.to_string())?;
+            let link = FileLink {
+                path: envelope.path.clone(),
+                ..link
+            };
+            Ok(Opened::Resolved(Box::new(ResolvedResource {
+                link,
+                envelope,
+            })))
+        })
+    }
+
     /// Follow an `id:` link to the Org file `file`, which holds `id`.
     pub(super) fn follow_id_link(
         &mut self,
@@ -2332,6 +2407,17 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> OpenJob {
+        self.document_job_loaded(link, id, width, height, None)
+    }
+
+    fn document_job_loaded(
+        &mut self,
+        link: FileLink,
+        id: Option<IdGoal>,
+        width: usize,
+        height: usize,
+        envelope: Option<crate::loading::Envelope>,
+    ) -> OpenJob {
         let key = (link.path.clone(), link.revision.clone());
         let from = if self.source_view.is_none() && self.shows(&key) {
             DocumentFrom::Shown(
@@ -2359,6 +2445,10 @@ impl Navigation {
                 None => DocumentFrom::Disk,
             }
         };
+        let from = match (from, envelope) {
+            (DocumentFrom::Disk, Some(envelope)) => DocumentFrom::Loaded(envelope),
+            (from, _) => from,
+        };
         OpenJob::spawn(
             display_home_path(&link.path),
             "Document open",
@@ -2375,6 +2465,36 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
+            Opened::Resolved(resolved) => {
+                let ResolvedResource { link, envelope } = *resolved;
+                if envelope.mode.document().is_some() {
+                    Ok(Finished::Next(self.document_job_loaded(
+                        link,
+                        None,
+                        width,
+                        height,
+                        Some(envelope),
+                    )))
+                } else {
+                    Ok(Finished::Next(OpenJob::spawn(
+                        display_home_path(&link.path),
+                        "Resource source",
+                        move |permit| {
+                            let mut view = SourceView::from_resource(
+                                &link,
+                                envelope.mode,
+                                width,
+                                height,
+                                None,
+                                envelope.resource,
+                            )
+                            .map_err(|error| error.to_string())?;
+                            view.wait_for_first_viewport(permit)?;
+                            Ok(Opened::source(view))
+                        },
+                    )))
+                }
+            }
             Opened::Reload(_) => Err(io::Error::other("Reload result cannot follow a link")),
             Opened::Source(view) => {
                 self.finish_source_open_at(view, width, height)?;
@@ -2730,9 +2850,19 @@ fn load_buffer(
         line: None,
         search: None,
     };
-    if target.text.is_none() && mode_for(path).document().is_none() {
-        let mut view = SourceView::open_in_window(&link, mode_for(path), width, height, picker)
-            .map_err(|error| error.to_string())?;
+    let mut envelope = if target.text.is_none() {
+        Some(super::load_resource_envelope(&link, None, width).map_err(|error| error.to_string())?)
+    } else {
+        None
+    };
+    let mode = envelope
+        .as_ref()
+        .map_or_else(|| mode_for(path), |envelope| envelope.mode);
+    if target.text.is_none() && mode.document().is_none() {
+        let loaded = envelope.take().expect("loaded source envelope");
+        let mut view =
+            SourceView::from_resource(&link, mode, width, height, picker, loaded.resource)
+                .map_err(|error| error.to_string())?;
         if let Landing::Mark(mark) = &target.landing {
             super::buffer::LandOnMark::land_on_mark(&mut view, mark);
         }
@@ -2754,17 +2884,11 @@ fn load_buffer(
             )?,
         },
         None => {
-            let read =
-                String::from_utf8(file_link_bytes(&link).map_err(|error| error.to_string())?)
-                    .map_err(|error| error.to_string())?;
+            let loaded = envelope.take().expect("loaded document envelope");
             permit.check()?;
             OutlineDocument::prepare_resource(
-                mode_for(path),
-                crate::resource::ResourceData::from_file(
-                    read.into_bytes(),
-                    link.revision.clone(),
-                    path,
-                ),
+                mode,
+                loaded.resource,
                 path,
                 crate::document::Escapes::Dropped,
             )
@@ -2875,6 +2999,7 @@ fn prepare_document(
     let wanted = id.as_ref().map(|goal| goal.id.as_str());
     let duplicate = id.as_ref().and_then(|goal| goal.duplicate.clone());
     let mut snapshot = None;
+    let mut loaded = None;
     let buried = match from {
         DocumentFrom::Snapshot(resource, target) => {
             snapshot = Some((resource, target));
@@ -2896,6 +3021,10 @@ fn prepare_document(
         }
         DocumentFrom::Buried(document) => Some(document),
         DocumentFrom::Disk => None,
+        DocumentFrom::Loaded(envelope) => {
+            loaded = Some(envelope);
+            None
+        }
     };
     let mut rebuild_identity = None;
     if let Some(mut document) = buried {
@@ -2925,7 +3054,10 @@ fn prepare_document(
             )?,
             Some(target),
         ),
-        None => match load_document_goal(&link, wanted) {
+        None => match loaded.map_or_else(
+            || load_document_goal(&link, wanted),
+            |envelope| document_goal_from_envelope(&link, wanted, envelope),
+        ) {
             Ok(loaded) => loaded,
             Err(error) => return Ok(failed(error, None)),
         },
@@ -2990,14 +3122,17 @@ pub(super) fn load_document_goal(
     link: &FileLink,
     id: Option<&str>,
 ) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
-    let raw = read_raw(link)?;
-    let resource = crate::resource::ResourceData::from_file(
-        raw.into_bytes(),
-        link.revision.clone(),
-        &link.path,
-    );
+    document_goal_from_envelope(link, id, super::load_resource_envelope(link, None, 120)?)
+}
+
+fn document_goal_from_envelope(
+    link: &FileLink,
+    id: Option<&str>,
+    envelope: crate::loading::Envelope,
+) -> io::Result<(crate::document::Prepared, Option<InitialTarget>)> {
+    let resource = envelope.resource;
     let source = OutlineDocument::prepare_resource(
-        mode_for(&link.path),
+        envelope.mode,
         resource.clone(),
         &link.path,
         crate::document::Escapes::Dropped,
@@ -6969,5 +7104,64 @@ mod tests {
         assert_eq!(nav.location(), before);
         assert_eq!(nav.app.source.as_ref(), text);
         assert!(nav.stage_rx.is_none());
+    }
+    #[test]
+    fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
+        use crate::resource::{OriginDescriptor, ResourceData, SnapshotAuthority};
+        struct Authority(PathBuf);
+        impl SnapshotAuthority for Authority {
+            fn path(&self) -> &Path {
+                &self.0
+            }
+            fn matches(&self, path: &Path, pin: Option<&str>) -> bool {
+                path == self.0 && pin.is_none()
+            }
+            fn current(&self) -> Option<bool> {
+                Some(true)
+            }
+            fn read(&self, _: &WorkerPermit, _: bool) -> io::Result<Arc<ResourceData>> {
+                Err(io::Error::other("retained history must not reread"))
+            }
+        }
+        let files = Files::new("provider-origin-history");
+        let address = crate::frontend::virtual_path("cards:C1/index.org").unwrap();
+        let mut resource = ResourceData::from_backend(
+            b"* Provider card\nBody\n".to_vec(),
+            None,
+            "version-one".into(),
+        );
+        let data = Arc::get_mut(&mut resource).unwrap();
+        data.authority = Some(Arc::new(Authority(address.clone())));
+        data.origin = Some(Arc::new(OriginDescriptor {
+            path: files.a.clone(),
+            cwd: files.root.clone(),
+            repository: None,
+            link_repository: Some(files.root.clone()),
+        }));
+        let prepared = OutlineDocument::prepare_resource(
+            &crate::mode::ORG_MODE,
+            resource.clone(),
+            &address,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let app = App::from_prepared(&prepared, &address, WIDTH, HEIGHT);
+        let mut nav = Navigation::new(app, None, false, address.clone());
+        let id = nav.selected_id;
+        assert_eq!(nav.location().path, address);
+        assert_eq!(
+            nav.app.source_origin(nav.app.cursor).unwrap().source.path,
+            files.a
+        );
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        assert_eq!(nav.file_history.last().unwrap().path, address);
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, address);
+        assert_eq!(nav.selected_id, id);
+        assert!(Arc::ptr_eq(nav.app.buffer.document.resource(), &resource));
+        assert_eq!(
+            nav.app.source_origin(nav.app.cursor).unwrap().source.path,
+            files.a
+        );
     }
 }

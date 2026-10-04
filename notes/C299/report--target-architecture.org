@@ -147,6 +147,21 @@ are not arbitrary callbacks with mutable access to the session.
 | RequestId                 | Specific pending operation                               | Supersession, cancellation or completion                                         |
 | LayoutGeneration          | Frame's resolved geometry/hit ownership                  | Relevant size, placement or focus-dependent change                               |
 
+The controller adapter keeps requested historical pins separate from opaque
+content versions. Each connection has its own epoch. Resource-change observations
+and host-fetch tickets are also distinct: an unsuccessful fetch cannot revoke
+installed mode-feature work. The buffer runtime composes both kinds of result
+through the same guarded publication contract.
+
+#+begin_example
+Resource authority --fresh host--> buffer runtime host ticket
+Mode capability ---derived data--> buffer runtime feature ticket
+                                    |
+                           retained eligible result
+                                    |
+                         guarded buffer/window install
+#+end_example
+
 Keys include only actual dependencies, with one cache owner. Parsed facts use
 source revision and parser/mode inputs. Layout uses content/fold revision,
 requested width and window zoom. Styling uses semantic spans and theme generation.

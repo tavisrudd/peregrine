@@ -53,6 +53,7 @@ mod file_monitor;
 mod file_picker;
 mod frame_state;
 mod frame_timing;
+mod frontend;
 mod header_line;
 pub(crate) mod help;
 mod input_orchestration;
@@ -3443,8 +3444,31 @@ fn link_needs_source_base(target: &str) -> bool {
 }
 
 fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
+    file_link_target_in(current, target, None)
+}
+fn file_link_target_in(
+    current: &Path,
+    target: &str,
+    origin: Option<&crate::resource::OriginDescriptor>,
+) -> Option<FileLink> {
     let (revision, filename, search) = parsed_file_target(target)?;
-    let path = resolve_link_path(current, filename, revision.as_deref())?;
+    // Mounted resources retain their presented namespace as the link base.
+    // The physical origin remains available for source-relative snapshots.
+    let physical_base = origin
+        .filter(|origin| current == origin.path)
+        .map(|origin| origin.cwd.join(origin.path.file_name().unwrap_or_default()));
+    let path = resolve_link_path_in(
+        physical_base.as_deref().unwrap_or(current),
+        filename,
+        revision.as_deref(),
+        origin.and_then(|origin| {
+            origin
+                .link_repository
+                .as_deref()
+                .or(origin.repository.as_deref())
+        }),
+    )?;
+
     let line = search
         .strip_prefix("line:")
         .unwrap_or(search)
@@ -3590,8 +3614,20 @@ fn related_map(current: &Path, roots: &[PathBuf]) -> RelatedMap {
     map
 }
 
+#[cfg(test)]
 fn resolve_link_path(current: &Path, filename: &str, revision: Option<&str>) -> Option<PathBuf> {
-    let roots = link_repo_roots(current);
+    resolve_link_path_in(current, filename, revision, None)
+}
+fn resolve_link_path_in(
+    current: &Path,
+    filename: &str,
+    revision: Option<&str>,
+    repository: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut roots = link_repo_roots(current);
+    if let Some(repository) = repository {
+        roots.insert(0, repository.to_owned());
+    }
     let related = related_map(current, &roots);
     let mut candidates = Vec::new();
     if filename.starts_with("~/") || Path::new(filename).is_absolute() {
@@ -4499,7 +4535,44 @@ pub(super) fn directory_link_error(path: &Path) -> io::Error {
 /// The text of the buffer `link` names, as its mode loads it.
 fn file_link_bytes(link: &FileLink) -> io::Result<Vec<u8>> {
     // The width only lays out a tool's text, such as a commit's stat.
-    load_buffer_text(link, mode_for(&link.path), 120).map(|text| text.plain)
+    load_buffer_resource(link, mode_for(&link.path), 120)
+        .map(|(resource, _)| resource.bytes.to_vec())
+}
+
+/// Shared immutable resource envelope; styled special text remains mode-owned.
+fn load_resource_envelope(
+    link: &FileLink,
+    preferred: Option<&'static MajorMode>,
+    width: usize,
+) -> io::Result<crate::loading::Envelope> {
+    let permit = crate::worker::WorkerPermit::current();
+    crate::loading::load(
+        &link.path,
+        link.revision.as_deref(),
+        preferred,
+        width,
+        permit.as_ref(),
+        |path, pin, mode, width| {
+            load_buffer_text(
+                &FileLink {
+                    path: path.to_owned(),
+                    revision: pin.map(str::to_owned),
+                    line: None,
+                    search: None,
+                },
+                mode,
+                width,
+            )
+        },
+    )
+}
+fn load_buffer_resource(
+    link: &FileLink,
+    mode: &'static MajorMode,
+    width: usize,
+) -> io::Result<(Arc<crate::resource::ResourceData>, Option<Vec<String>>)> {
+    let envelope = load_resource_envelope(link, Some(mode), width)?;
+    Ok((envelope.resource, envelope.styled))
 }
 
 /// The text of the buffer `link` names in `mode`, `width` columns wide:
@@ -4929,6 +5002,36 @@ fn activate_document_link(
     } = activation;
     let origin =
         prepared_offset.and_then(|offset| nav.app.buffer.document.origins().resolve(offset));
+    if !external {
+        let target_uri = crate::frontend::accepts(&link).then(|| link.clone());
+        let source_uri = origin
+            .as_ref()
+            .and_then(|origin| {
+                origin
+                    .source
+                    .resource
+                    .authority
+                    .as_ref()
+                    .and_then(|authority| crate::frontend::uri(authority.path()))
+            })
+            .or_else(|| {
+                origin
+                    .is_none()
+                    .then(|| crate::frontend::uri(&nav.current_path))
+                    .flatten()
+            });
+        if let Some(uri) = target_uri.or_else(|| source_uri.clone()) {
+            messages.push_link(&link, LinkEvent::Follow);
+            return Some(nav.resolve_resource(
+                uri,
+                source_uri.map(|_| link),
+                None,
+                None,
+                None,
+                screen.width,
+            ));
+        }
+    }
     // Relative resolution requires a known physical source. Generated text may
     // still carry self-contained URLs and absolute file targets.
     if origin.is_none() && link_needs_source_base(&link) {
@@ -5008,7 +5111,16 @@ fn activate_document_link(
             if empty_file_link_path(&link) {
                 nav.app.echo_message = Some("Link failed: file path is empty".to_owned().into());
                 None
-            } else if let Some(file) = file_link_target(&origin_path, &link) {
+            } else if let Some(file) = file_link_target_in(
+                origin
+                    .as_ref()
+                    .and_then(|origin| origin.source.resource.backing_path.as_deref())
+                    .unwrap_or(&origin_path),
+                &link,
+                origin
+                    .as_ref()
+                    .and_then(|origin| origin.source.resource.origin.as_deref()),
+            ) {
                 messages.push_link(&link, LinkEvent::Follow);
                 open_file_link(nav, messages, file, screen)
             } else {
@@ -5121,6 +5233,25 @@ pub(super) fn run(
     )
 }
 
+pub(crate) fn run_frontend(uri: String) -> io::Result<()> {
+    let path = Path::new("*frontend*");
+    let empty = OutlineDocument::from_projection(
+        crate::mode::placeholder_mode(),
+        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+    )
+    .expect("inert frontend placeholder");
+    run_interactive(
+        &empty,
+        path,
+        None,
+        false,
+        Startup {
+            frontend_uri: Some(uri),
+            ..Startup::default()
+        },
+    )
+}
+
 /// Make the controlling terminal the viewer's standard input, after
 /// standard input was read as the document: keys, the terminal checks and
 /// the hangup watcher all use descriptor 0.
@@ -5154,6 +5285,7 @@ struct Startup<'a> {
     launch_from_directory: bool,
     duplicate: Option<&'a crate::paths::DuplicateId>,
     extra_files: &'a [PathBuf],
+    frontend_uri: Option<String>,
 }
 
 fn run_interactive(
@@ -5200,6 +5332,7 @@ fn run_core(
         launch_from_directory,
         duplicate,
         extra_files,
+        mut frontend_uri,
     } = startup;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::new(
@@ -5414,6 +5547,7 @@ fn run_core(
     let frame_timer = FrameTimer::at_launch(Instant::now());
     let mut runtime = frame_state::SessionRuntime {
         navigation: nav,
+        frontend: crate::frontend::active().map(frontend::Service::new),
         messages,
         file_monitor,
         frame: frame_state::FrameRuntime {
@@ -6153,6 +6287,163 @@ fn run_core(
             // Nothing to draw: an input that changed nothing ends here.
             runtime.frame.display.timer = FrameTimer::default();
         }
+        if let Some(service) = &mut runtime.frontend {
+            if service.shutdown_deadline.is_some_and(|deadline| {
+                service.client.drained()
+                    || !service.client.connected()
+                    || Instant::now() >= deadline
+            }) {
+                return Ok(());
+            }
+            if !service.client.connected() && service.pending.is_some() {
+                pending_source_open = None;
+                pending_visit = None;
+                runtime.frame.input.deferred_command = None;
+                runtime.frame.input.deferred_event = None;
+                service.cancel();
+            }
+            if service.pending.is_some()
+                && pending_source_open.is_none()
+                && pending_visit.is_none()
+                && runtime.frame.input.deferred_event.is_none()
+                && runtime.frame.input.deferred_command.is_none()
+            {
+                service.finish(&runtime.navigation, &runtime.frame.selection);
+            }
+            if let Some(request) = service.client.take() {
+                use crate::frontend::Control;
+                match request.control {
+                    Control::Initialize(config) => {
+                        let mut snapshot =
+                            service.snapshot(&runtime.navigation, &runtime.frame.selection);
+                        snapshot["version"] = serde_json::json!(1);
+                        snapshot["busy"] = serde_json::json!(true);
+                        snapshot["capabilities"] = serde_json::json!([
+                            "snapshot", "open", "jump", "execute", "cancel", "shutdown"
+                        ]);
+                        match service.client.initialize(config, &request.id, snapshot) {
+                            Ok(()) => service.initialized = true,
+                            Err(error) => service.reply(&request.id, Err(error)),
+                        }
+                    }
+                    Control::Snapshot => {
+                        let mut snapshot =
+                            service.snapshot(&runtime.navigation, &runtime.frame.selection);
+                        snapshot["busy"] = serde_json::json!(
+                            pending_source_open.is_some() || pending_visit.is_some()
+                        );
+                        service.reply(&request.id, Ok(snapshot));
+                    }
+                    Control::Shutdown => {
+                        service.reply(&request.id, Ok(serde_json::json!({"status":"shutdown"})));
+                        service.shutdown_deadline = Some(Instant::now() + Duration::from_secs(2));
+                    }
+                    Control::Subscribe(names) => service.reply(
+                        &request.id,
+                        Err(format!(
+                            "subscriptions are not available: {}",
+                            names.join(", ")
+                        )),
+                    ),
+                    Control::Cancel(id) => {
+                        if service
+                            .pending
+                            .as_ref()
+                            .is_some_and(|pending| pending.id == id)
+                        {
+                            pending_source_open = None;
+                            pending_visit = None;
+                            runtime.frame.input.deferred_command = None;
+                            runtime.frame.input.deferred_event = None;
+                            service.cancel();
+                        }
+                        service.reply(&request.id, Ok(serde_json::json!({"status":"cancelled"})));
+                    }
+                    Control::Open {
+                        target,
+                        uri,
+                        revision,
+                        search,
+                        line,
+                    } => {
+                        let available = service.initialized
+                            && service.valid(
+                                &target,
+                                &runtime.navigation,
+                                &runtime.frame.selection,
+                            );
+                        if !available {
+                            service.reply(&request.id, Err("stale target".into()));
+                        } else if pending_source_open.is_some()
+                            || pending_visit.is_some()
+                            || service.pending.is_some()
+                            || runtime.frame.input.overlay.is_menu()
+                            || runtime.navigation.input_mode().is_some()
+                        {
+                            service.reply(&request.id, Err("viewer is busy".into()));
+                        } else {
+                            let uri = if uri.is_empty() {
+                                crate::frontend::label(&runtime.navigation.current_path)
+                                    .unwrap_or_default()
+                            } else {
+                                uri
+                            };
+                            pending_source_open = Some(runtime.navigation.resolve_resource(
+                                uri,
+                                None,
+                                revision,
+                                search,
+                                line,
+                                runtime.frame.display.requested.width,
+                            ));
+                            service.begin(request.id, true);
+                        }
+                    }
+                    Control::Execute { target, command } => {
+                        if !service.initialized
+                            || !service.valid(
+                                &target,
+                                &runtime.navigation,
+                                &runtime.frame.selection,
+                            )
+                        {
+                            service.reply(&request.id, Err("stale target".into()));
+                        } else if pending_source_open.is_some()
+                            || pending_visit.is_some()
+                            || runtime.navigation.input_mode().is_some()
+                            || runtime.frame.input.overlay.is_menu()
+                            || runtime.frame.input.deferred_event.is_some()
+                        {
+                            service.reply(&request.id, Err("viewer is busy".into()));
+                        } else if let Some(command) = keymap::Command::named()
+                            .chain(crate::mode::commands().map(keymap::Command::SetMajorMode))
+                            .find(|candidate| {
+                                candidate.identity().render(NameDisplay::Qualified) == command
+                            })
+                        {
+                            runtime.frame.input.deferred_command = Some(command);
+                            runtime.frame.input.deferred_event =
+                                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                            service.begin(request.id, false);
+                        } else {
+                            service.reply(&request.id, Err("unknown command".into()));
+                        }
+                    }
+                }
+            }
+            if service.initialized && pending_source_open.is_none() && service.pending.is_none() {
+                if let Some(uri) = frontend_uri.take() {
+                    pending_source_open = Some(runtime.navigation.resolve_resource(
+                        uri,
+                        None,
+                        None,
+                        None,
+                        None,
+                        runtime.frame.display.requested.width,
+                    ));
+                }
+            }
+        }
         let mut mode_updates_allowed = pending_visit.is_none()
             && runtime.frame.input.overlay.is_none()
             && pending_source_open.is_none();
@@ -6167,13 +6458,25 @@ fn run_core(
                 mode_updates_allowed = false;
             }
         }
-        if early_event.is_none() && runtime.frame.input.deferred_event.is_none() {
+        let controller_backlog = runtime
+            .frontend
+            .as_ref()
+            .is_some_and(|service| service.client.needs_poll());
+        if early_event.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+            && !controller_backlog
+        {
             let pulse_due = runtime.navigation.source_view.as_ref().map_or_else(
                 || runtime.navigation.app.link_flash_deadline(),
                 SourceView::link_flash_deadline,
             );
             let pulse_due = [
                 pulse_due,
+                runtime.frontend.as_ref().and_then(|service| {
+                    service
+                        .shutdown_deadline
+                        .map(|deadline| deadline.min(Instant::now() + Duration::from_millis(20)))
+                }),
                 runtime
                     .frame
                     .echo
@@ -6245,6 +6548,20 @@ fn run_core(
                     runtime.navigation.app.echo_message = None;
                     match opened {
                         Ok(opened) => {
+                            if let Some(service) = &mut runtime.frontend {
+                                if service.pending.is_some() {
+                                    match &opened {
+                                        Opened::Resolved(resolved) => service.resolved((
+                                            resolved.link.path.clone(),
+                                            resolved.link.revision.clone(),
+                                        )),
+                                        Opened::Failed(_) => {
+                                            service.fail("resource open failed".into())
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
                             // The switch to it is logged like any other open.
                             pending_source_open = finish_open(
                                 &mut runtime.navigation,
@@ -6258,6 +6575,11 @@ fn run_core(
                             runtime.frame.echo.notice = None;
                         }
                         Err(error) => {
+                            if let Some(service) = &mut runtime.frontend {
+                                if service.pending.is_some() {
+                                    service.fail(error.clone());
+                                }
+                            }
                             runtime.frame.echo.notice =
                                 Some((error, Some(Instant::now() + Duration::from_secs(5))));
                         }
@@ -6347,9 +6669,17 @@ fn run_core(
                                         runtime.frame.display.requested,
                                     );
                                     runtime.frame.echo.notice = None;
+                                } else if let Some(service) = &mut runtime.frontend {
+                                    service.visit_failed(
+                                        "prepared resource was superseded before installation"
+                                            .into(),
+                                    );
                                 }
                             }
                             Err(_) => {
+                                if let Some(service) = &mut runtime.frontend {
+                                    service.visit_failed(failure.clone().unwrap_or_default());
+                                }
                                 runtime.navigation.fail_reload(
                                     *reload.expect("reload publication guard"),
                                     failure.unwrap_or_default(),
@@ -6393,6 +6723,9 @@ fn run_core(
                             );
                         }
                         Ok(_) => {
+                            if let Some(service) = &mut runtime.frontend {
+                                service.visit_failed("Could not reopen file".into());
+                            }
                             runtime.navigation.return_failed(saved, route);
                             runtime.frame.echo.notice = Some((
                                 "Could not reopen file".to_owned(),
@@ -6400,6 +6733,9 @@ fn run_core(
                             ));
                         }
                         Err(_) => {
+                            if let Some(service) = &mut runtime.frontend {
+                                service.visit_failed(failure.clone().unwrap_or_default());
+                            }
                             runtime.navigation.return_failed(saved, route);
                             runtime.frame.echo.notice = Some((
                                 failure.unwrap_or_default(),
@@ -6603,6 +6939,19 @@ fn run_core(
         {
             continue;
         }
+        // Coalesced worker wakes are not a count of controller requests.
+        // Keep bounded one-request admission running while the queue is ready,
+        // while giving already available terminal input its normal turn.
+        if early_event.is_none()
+            && runtime.frame.input.deferred_event.is_none()
+            && runtime
+                .frontend
+                .as_ref()
+                .is_some_and(|service| service.client.needs_poll())
+            && !key_input::poll(Duration::ZERO)?
+        {
+            continue;
+        }
         let mut input = if let Some(input) =
             early_event.or_else(|| runtime.frame.input.deferred_event.take())
         {
@@ -6675,6 +7024,21 @@ fn run_core(
         // Override keys (`M--` quits) run before startup, overlays, pickers,
         // prompts and searches see the key. Returning drops every job and
         // runtime.frame.input.overlay and restores the terminal, exactly like `x q`.
+        if !matches!(
+            input,
+            Event::Key(KeyEvent {
+                code: KeyCode::Null,
+                ..
+            })
+        ) && matches!(input, Event::Key(_) | Event::Mouse(_))
+        {
+            if let Some(service) = &mut runtime.frontend {
+                if service.pending.is_some() && pending_source_open.is_some() {
+                    pending_source_open = None;
+                    service.fail("superseded by terminal input".into());
+                }
+            }
+        }
         if override_quits(&mut runtime.frame.input.keymap, &input) {
             return Ok(());
         }
@@ -7008,6 +7372,11 @@ fn run_core(
         let mut picker_command = None;
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release {
+                if runtime.frame.input.deferred_command.is_some() {
+                    if let Some(service) = &mut runtime.frontend {
+                        service.dispatched();
+                    }
+                }
                 let resolution = runtime.frame.input.deferred_command.take().map_or_else(
                     || runtime.frame.input.keymap.feed(key),
                     KeyResolution::Command,
@@ -7177,6 +7546,18 @@ fn run_core(
                             runtime.navigation.current_revision.as_deref(),
                         );
                         let editor_origin = runtime.navigation.app.editor_origin();
+                        let source_resource = runtime
+                            .navigation
+                            .source_view
+                            .as_ref()
+                            .map(|view| view.resource.clone());
+                        if let Some(origin) = source_resource
+                            .as_ref()
+                            .and_then(|resource| resource.origin.as_ref())
+                        {
+                            location.path = origin.path.clone();
+                        }
+
                         if runtime.navigation.source_view.is_none() {
                             if let Some(origin) = &editor_origin {
                                 location.path = origin.source.path.clone();
@@ -7199,9 +7580,11 @@ fn run_core(
                             },
                             |view| (location.mark.source_line, view.editor_column()),
                         );
-                        let launch = if runtime.navigation.source_view.is_none()
-                            && editor_origin.is_none()
-                        {
+                        let launch = if (runtime.navigation.source_view.is_none()
+                            && editor_origin.is_none())
+                            || source_resource.as_ref().is_some_and(|resource| {
+                                resource.authority.is_some() && resource.origin.is_none()
+                            }) {
                             Err(io::Error::new(
                                 io::ErrorKind::NotFound,
                                 "This row has no source file position",

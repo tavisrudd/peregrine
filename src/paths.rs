@@ -48,6 +48,9 @@ pub(crate) fn file_listing_command(root: &Path, no_ignore: bool) -> Command {
 }
 
 pub(crate) fn display_path(path: &Path) -> String {
+    if let Some(uri) = crate::frontend::label(path) {
+        return uri;
+    }
     if let Some(name) = stdin_name(path) {
         return name;
     }
@@ -134,6 +137,9 @@ pub(crate) fn is_stdin_buffer(path: &Path) -> bool {
 /// A path for display: relative to `$HOME` when below it, with terminal
 /// controls in file names replaced (see `input_safety::sanitize_label`).
 pub(crate) fn display_home_path(path: &Path) -> String {
+    if let Some(uri) = crate::frontend::label(path) {
+        return uri;
+    }
     input_safety::sanitize_label_owned(home_relative_path(path))
 }
 

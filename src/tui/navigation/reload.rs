@@ -136,11 +136,14 @@ fn read_resource(
     if !same(&before, &after) || !same(&after, &current) {
         return Err("File changed while reloading; try C-l again".to_owned());
     }
-    Ok(crate::resource::ResourceData::from_file_snapshot(
+    let mut resource = crate::resource::ResourceData::from_file_snapshot(
         bytes,
         path,
         crate::resource::FileStamp::from_metadata(&after),
-    ))
+    );
+    crate::loading::attach_origin(&mut resource, path, Some(permit))
+        .map_err(|error| error.to_string())?;
+    Ok(resource)
 }
 
 impl Navigation {
@@ -198,9 +201,16 @@ impl Navigation {
         let path = if update.is_some() {
             self.current_path.clone()
         } else {
-            resource.backing_path.clone()?
+            resource
+                .authority
+                .as_ref()
+                .map(|authority| authority.path().to_owned())
+                .or_else(|| resource.backing_path.clone())?
         };
-        if update.is_none() && (resource.revision.is_some() || self.major_mode().is_special()) {
+        if update.is_none()
+            && ((resource.revision.is_some() && resource.authority.is_none())
+                || self.major_mode().is_special())
+        {
             return None;
         }
         let mode = self.major_mode();
@@ -262,11 +272,13 @@ impl Navigation {
         };
         let key = self.key();
         let mode_runtime = self.mode_runtime().clone();
+        let authority = guard.resource.authority.clone();
+        let pin = guard.resource.revision.clone();
         let job = WorkerJob::spawn("Replace buffer content", move |permit| {
             permit.check()?;
             let link = FileLink {
                 path,
-                revision: None,
+                revision: pin,
                 line: None,
                 search: None,
             };
@@ -277,14 +289,18 @@ impl Navigation {
                     .map_err(|error| error.to_string())?
                     .resource
                     .clone()
+            } else if let Some(authority) = &authority {
+                authority
+                    .read(permit, true)
+                    .map_err(|error| error.to_string())?
             } else {
                 read_resource(&link.path, permit)?
             };
             // Explicit disk reload prepares a new interpretation authority.
             // Rejected work cannot mutate the installed host/provider. Derived
             // updates retain the existing authority and its admission ticket.
-            let mode_runtime = if update.is_some() {
-                mode_runtime
+            let mode_runtime = if let Some(update) = &update {
+                update.replacement_runtime().unwrap_or(mode_runtime)
             } else {
                 mode.create_runtime(&link.path)
             };
@@ -463,7 +479,11 @@ impl Navigation {
         let next = self.mode_provider(next);
         let key = self.key();
         let old = self.take_reload_windows(&peers);
-        if guard.update.is_none() {
+        if guard
+            .update
+            .as_ref()
+            .is_none_or(|update| update.replaces_host())
+        {
             self.mode_runtime().suspend();
         }
         drop(self.take_shown_with_runtime(true));

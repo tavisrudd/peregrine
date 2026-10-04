@@ -104,23 +104,24 @@ Read the doc for your area before you change it, in addition to this file.
 A change that spans areas reads each one. Update the doc when the change makes
 a line in it untrue.
 
-| Area you change                                                                                                              | Read                                                                                             |
-|------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| Renderer, documents, folds, Org scan, projections                                                                            | docs/context/render.org                                                                          |
-| Canvas, presenter, event loop, pacing, faces,                                                                                | docs/context/drawing-and-input.org                                                               |
-| header, modeline, movement, narrowing, keymap                                                                                |                                                                                                  |
-| Threads, child processes, worker holds, stages                                                                               | docs/context/background-work.org                                                                 |
-| Source views, tree-sitter outlines, highlighting                                                                             | docs/context/source-view.org                                                                     |
-| Pickers, preview, history, marks, overlays, modes                                                                            | docs/context/navigation-and-pickers.org                                                          |
-| File information, editor handoff, CLI output                                                                                 | docs/context/file-info-and-external.org                                                          |
+| Area you change                                        | Read                                                                                             |
+|--------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| Renderer, documents, folds, Org scan, projections      | docs/context/render.org                                                                          |
+| Canvas, presenter, event loop, pacing, faces,          | docs/context/drawing-and-input.org                                                               |
+| header, modeline, movement, narrowing, keymap          |                                                                                                  |
+| Threads, child processes, worker holds, stages         | docs/context/background-work.org                                                                 |
+| Source views, tree-sitter outlines, highlighting       | docs/context/source-view.org                                                                     |
+| Pickers, preview, history, marks, overlays, modes      | docs/context/navigation-and-pickers.org                                                          |
+| File information, editor handoff, CLI output           | docs/context/file-info-and-external.org                                                          |
+| Controller schemes, resource loading, socket providers | docs/context/resource-providers.org                                                              |
 | Any change to rendering, drawing, presenter, input, caches, reflow or background jobs (the comparison recipe); bench scripts | docs/context/measurement.org                                                                     |
-| Following links, link hover and pulse, `q`/`b` back                                                                          | docs/context/navigation-and-pickers.org, docs/context/source-view.org (restarts in source views) |
-| Any UI-visible change (before done)                                                                                          | docs/context/ui-testing.org                                                                      |
-| Cards, findings, lane files                                                                                                  | docs/context/cards.org                                                                           |
-| Writing or editing Org in notes/ or docs/                                                                                    | docs/context/org-links.org                                                                       |
-| Design intent and user decisions                                                                                             | docs/window-and-position-plan-2026-09-28.org,                                                    |
-|                                                                                                                              | docs/adr-0001-render-system.org,                                                                 |
-|                                                                                                                              | docs/architecture-review-2026-09-26.org                                                          |
+| Following links, link hover and pulse, `q`/`b` back    | docs/context/navigation-and-pickers.org, docs/context/source-view.org (restarts in source views) |
+| Any UI-visible change (before done)                    | docs/context/ui-testing.org                                                                      |
+| Cards, findings, lane files                            | docs/context/cards.org                                                                           |
+| Writing or editing Org in notes/ or docs/              | docs/context/org-links.org                                                                       |
+| Design intent and user decisions                       | docs/window-and-position-plan-2026-09-28.org,                                                    |
+|                                                        | docs/adr-0001-render-system.org,                                                                 |
+|                                                        | docs/architecture-review-2026-09-26.org                                                          |
 
 To find the doc for a file you will change: `rg -n '^#\+routes:' docs/context` — a route
 ending in `*` covers every path with that prefix. A file claimed by two docs reads both.

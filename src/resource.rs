@@ -77,10 +77,69 @@ pub(crate) enum DiskState {
     Unreadable(std::io::ErrorKind),
 }
 
+/// Optional backend ownership for an immutable snapshot. UI queries are
+/// nonblocking; currentness and retained readability are different facts.
+pub(crate) trait SnapshotAuthority: Send + Sync {
+    fn path(&self) -> &std::path::Path;
+    fn matches(&self, path: &std::path::Path, pin: Option<&str>) -> bool;
+    fn current(&self) -> Option<bool>;
+    fn change(&self) -> Option<u64> {
+        None
+    }
+    fn read(
+        &self,
+        permit: &crate::worker::WorkerPermit,
+        fresh: bool,
+    ) -> std::io::Result<Arc<ResourceData>>;
+}
+#[derive(Clone, Debug)]
+pub(crate) struct OriginDescriptor {
+    pub path: std::path::PathBuf,
+    pub cwd: std::path::PathBuf,
+    pub repository: Option<std::path::PathBuf>,
+    pub link_repository: Option<std::path::PathBuf>,
+}
+
+impl OriginDescriptor {
+    pub(crate) fn decode(value: &serde_json::Value) -> std::io::Result<Self> {
+        let path = |key| -> std::io::Result<std::path::PathBuf> {
+            let value = value[key]
+                .as_str()
+                .filter(|value| value.len() <= 8192)
+                .ok_or_else(|| std::io::Error::other("invalid resource origin"))?;
+            let path = std::path::PathBuf::from(value);
+            if !path.is_absolute() {
+                return Err(std::io::Error::other("origin paths must be absolute"));
+            }
+            Ok(path)
+        };
+        Ok(Self {
+            path: path("path")?,
+            cwd: path("cwd")?,
+            link_repository: value
+                .get("link_repository")
+                .filter(|value| !value.is_null())
+                .map(|_| path("link_repository"))
+                .transpose()?,
+            repository: value
+                .get("repository")
+                .filter(|value| !value.is_null())
+                .map(|_| path("repository"))
+                .transpose()?,
+        })
+    }
+}
+
 pub(crate) struct ResourceData {
     pub(crate) bytes: Arc<ResourceBytes>,
     pub(crate) line_starts: Arc<Vec<usize>>,
     pub(crate) revision: Option<String>,
+    /// Backend-published version of these bytes, distinct from a requested pin.
+    pub(crate) version: Option<Arc<str>>,
+    pub(crate) authority: Option<Arc<dyn SnapshotAuthority>>,
+    pub(crate) origin: Option<Arc<OriginDescriptor>>,
+    pub(crate) mime: Option<Arc<str>>,
+    pub(crate) name: Option<Arc<str>>,
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) backing_path: Option<std::path::PathBuf>,
     pub(crate) file_stamp: Option<FileStamp>,
@@ -93,6 +152,18 @@ impl ResourceData {
     pub(crate) fn new(bytes: Vec<u8>, revision: Option<String>) -> Arc<Self> {
         Self::with_stamp(bytes, revision, None, None)
     }
+    /// A controller snapshot has no filesystem or stdin provenance. Its
+    /// requested pin remains the resource key; the published version is a fact.
+    pub(crate) fn from_backend(
+        bytes: Vec<u8>,
+        requested: Option<String>,
+        version: Arc<str>,
+    ) -> Arc<Self> {
+        let mut resource = Self::new(bytes, requested);
+        Arc::get_mut(&mut resource).expect("new resource").version = Some(version);
+        resource
+    }
+
     pub(crate) fn from_file(
         bytes: Vec<u8>,
         revision: Option<String>,
@@ -136,6 +207,11 @@ impl ResourceData {
             bytes: Arc::new(ResourceBytes::new(bytes)),
             line_starts: Arc::new(line_starts),
             revision,
+            version: None,
+            authority: None,
+            origin: None,
+            mime: None,
+            name: None,
             modified: file_stamp.as_ref().and_then(|stamp| stamp.modified),
             observed: std::sync::Mutex::new(file_stamp.clone().map(DiskState::Present)),
             file_stamp,

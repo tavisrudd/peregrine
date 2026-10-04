@@ -170,8 +170,9 @@ checks, terminal/frame and retained performance gates.
 This review authorizes planning and cards, not a merge of unadapted branch code.
 
 [[file:../C252/index.org][C252]] consumes the same generic content and command boundary for its already
-reviewed V1 frontend. Preserve branch approval and evidence, but integration
-against the new owner model remains unproved. Provider registry, opaque revision,
+reviewed V1 frontend. The native adapter now uses the current buffer and mode
+owners, with independent lifecycle review and combined terminal acceptance.
+Provider registry, opaque revision,
 connection epoch, multiple-buffer resources, bounded transport, disconnect-readable
 snapshots and controller lifecycle stay on [[file:../C252/index.org][C252]]. New namespaces and extension host
 remain later [[file:../C49/index.org][C49]]/[[file:../C252/index.org][C252]] design work, not competing infrastructure.
@@ -230,7 +231,7 @@ branch. Publish the first ready card and any concrete remaining product choices.
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
 
-Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Continue with query adaptation;
-frontend adaptation and full source positions follow their predecessor gates. Each
+Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Continue with full source positions
+after the accepted query and native frontend integrations. Each
 linked card retains its full implementation and integration gate. Do not treat
 reviewed branch work as integrated or restart it as a new implementation.

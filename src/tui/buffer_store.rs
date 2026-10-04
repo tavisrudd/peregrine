@@ -25,6 +25,12 @@ pub(super) struct BufferId {
     generation: u64,
 }
 
+impl BufferId {
+    pub(super) fn wire(self) -> String {
+        format!("b{}:{}", self.slot, self.generation)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct RuntimeId {
     pub buffer: BufferId,
@@ -557,6 +563,19 @@ impl BufferStore {
         let nonce = record.active_nonce?;
         let runtime = RuntimeId { buffer: id, nonce };
         self.resource_applicable(runtime).then_some(runtime)
+    }
+
+    pub(super) fn entries(&self) -> impl Iterator<Item = (BufferId, &ResourceKey)> {
+        self.slots.iter().enumerate().filter_map(|(slot, entry)| {
+            let record = entry.record.as_ref()?;
+            Some((
+                BufferId {
+                    slot: slot as u32,
+                    generation: entry.generation,
+                },
+                &record.key,
+            ))
+        })
     }
 
     pub(super) fn resource_data(&self, id: BufferId) -> Option<Arc<crate::resource::ResourceData>> {

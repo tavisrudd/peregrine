@@ -33,7 +33,7 @@ static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
 struct JobControl {
     cancelled: AtomicBool,
     generation: u64,
-    deadline: Instant,
+    deadline: Option<Instant>,
 }
 
 impl JobControl {
@@ -41,7 +41,7 @@ impl JobControl {
         Arc::new(Self {
             cancelled: AtomicBool::new(false),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
-            deadline: Instant::now() + limit,
+            deadline: Some(Instant::now() + limit),
         })
     }
 
@@ -95,7 +95,7 @@ impl WorkerPermit {
         self.control.cancelled.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn deadline(&self) -> Instant {
+    pub(crate) fn deadline(&self) -> Option<Instant> {
         self.control.deadline
     }
 
@@ -103,7 +103,11 @@ impl WorkerPermit {
     pub(crate) fn check(&self) -> Result<(), String> {
         if self.cancelled() {
             Err("cancelled".to_owned())
-        } else if Instant::now() >= self.control.deadline {
+        } else if self
+            .control
+            .deadline
+            .is_some_and(|due| Instant::now() >= due)
+        {
             Err("timed out".to_owned())
         } else {
             Ok(())
@@ -125,7 +129,10 @@ impl WorkerPermit {
         limit: Duration,
         on_output: impl FnMut(&[u8]) -> bool,
     ) -> io::Result<ProcessOutput> {
-        let deadline = (Instant::now() + limit).min(self.control.deadline);
+        let deadline = self.control.deadline.map_or_else(
+            || Instant::now() + limit,
+            |due| (Instant::now() + limit).min(due),
+        );
         run_command(
             command,
             None,
@@ -323,7 +330,8 @@ pub(crate) fn run_command(
     let job = CURRENT_JOB.with(|job| job.borrow().clone());
     let deadline = job
         .as_ref()
-        .map_or(deadline, |job| deadline.min(job.deadline));
+        .and_then(|job| job.deadline)
+        .map_or(deadline, |due| deadline.min(due));
     let cancelled = || {
         cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
             || job
@@ -469,7 +477,7 @@ impl<T: Send + 'static> WorkerJob<T> {
                 control: Arc::new(JobControl {
                     cancelled: AtomicBool::new(false),
                     generation: 0,
-                    deadline: Instant::now() - DEADLINE_GRACE,
+                    deadline: Some(Instant::now() - DEADLINE_GRACE),
                 }),
                 label: "Source preview",
             },
@@ -488,12 +496,56 @@ impl<T: Send + 'static> WorkerJob<T> {
         Self::spawn_with_deadline(label, OPEN_DEADLINE, work)
     }
 
+    /// Publish completion before waking an idle consumer. Ordinary workers
+    /// keep their existing non-waking policy unless their owner opts in.
+    pub(crate) fn spawn_waking(
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(
+            label,
+            JobControl::new(OPEN_DEADLINE),
+            Some(crate::wake::request),
+            work,
+        )
+    }
+
     pub(crate) fn spawn_with_deadline(
         label: &'static str,
         limit: Duration,
         work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
     ) -> Self {
-        let control = JobControl::new(limit);
+        Self::spawn_control(label, JobControl::new(limit), work)
+    }
+
+    /// Persistent service lifetime belongs to its owner. Individual operations
+    /// still impose their own deadline; dropping this handle cancels the pump.
+    pub(crate) fn spawn_service(
+        label: &'static str,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        let control = Arc::new(JobControl {
+            cancelled: AtomicBool::new(false),
+            generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
+            deadline: None,
+        });
+        Self::spawn_control(label, control, work)
+    }
+
+    fn spawn_control(
+        label: &'static str,
+        control: Arc<JobControl>,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
+        Self::spawn_notifying(label, control, None, work)
+    }
+
+    fn spawn_notifying(
+        label: &'static str,
+        control: Arc<JobControl>,
+        notify: Option<fn()>,
+        work: impl FnOnce(&WorkerPermit) -> Result<T, String> + Send + 'static,
+    ) -> Self {
         let permit = WorkerPermit {
             control: Arc::clone(&control),
         };
@@ -502,11 +554,23 @@ impl<T: Send + 'static> WorkerJob<T> {
             .name(thread_name(label))
             .spawn(move || {
                 let result = with_job(&permit.control, || run_guarded(label, || work(&permit)));
-                let _ = send.send(result);
+                publish_result(&send, result, || {
+                    if let Some(notify) = notify {
+                        notify();
+                    }
+                });
             });
         if let Err(error) = spawned {
             let (send, failed) = mpsc::channel();
-            let _ = send.send(Err(format!("Could not start {label} worker: {error}")));
+            publish_result(
+                &send,
+                Err(format!("Could not start {label} worker: {error}")),
+                || {
+                    if let Some(notify) = notify {
+                        notify();
+                    }
+                },
+            );
             result = failed;
         }
         Self {
@@ -514,6 +578,17 @@ impl<T: Send + 'static> WorkerJob<T> {
             control,
             label,
         }
+    }
+}
+
+/// One publication ordering for successful, failed, panicked and unstarted jobs.
+fn publish_result<T>(
+    send: &mpsc::Sender<Result<T, String>>,
+    result: Result<T, String>,
+    notify: impl FnOnce(),
+) {
+    if send.send(result).is_ok() {
+        notify();
     }
 }
 
@@ -529,7 +604,10 @@ impl<T> WorkerJob<T> {
             Ok(result) => Some(result),
             Err(TryRecvError::Disconnected) => Some(Err(format!("{} worker stopped", self.label))),
             Err(TryRecvError::Empty)
-                if Instant::now() >= self.control.deadline + DEADLINE_GRACE =>
+                if self
+                    .control
+                    .deadline
+                    .is_some_and(|due| Instant::now() >= due + DEADLINE_GRACE) =>
             {
                 self.control.cancel();
                 Some(Err(format!("{} timed out", self.label)))
@@ -677,7 +755,10 @@ impl<R: Send + 'static, T: Send + 'static> LatestWorker<R, T> {
                     if let Some(value) = newest_stale {
                         return Some(Latest::Stale(value));
                     }
-                    if Instant::now() < current.deadline + DEADLINE_GRACE {
+                    if current
+                        .deadline
+                        .is_none_or(|due| Instant::now() < due + DEADLINE_GRACE)
+                    {
                         return None;
                     }
                     self.cancel();
@@ -740,8 +821,34 @@ mod tests {
         Arc::new(JobControl {
             cancelled: AtomicBool::new(false),
             generation: 0,
-            deadline: Instant::now() - DEADLINE_GRACE,
+            deadline: Some(Instant::now() - DEADLINE_GRACE),
         })
+    }
+
+    #[test]
+    fn persistent_service_has_owner_cancellation_without_a_job_deadline() {
+        let (ready, started) = mpsc::channel();
+        let (continue_work, continued) = mpsc::channel();
+        let (done, stopped) = mpsc::channel();
+        let service = WorkerJob::spawn_service("Fixture service", move |permit| {
+            assert_eq!(permit.deadline(), None);
+            assert!(permit.check().is_ok());
+            ready.send(()).unwrap();
+            continued.recv().unwrap();
+            assert_eq!(permit.check().unwrap_err(), "cancelled");
+            done.send(()).unwrap();
+            Ok(())
+        });
+        started.recv().unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1000 {
+                assert!(service.poll().is_none());
+            }
+        });
+        assert_eq!(allocations, 0);
+        drop(service);
+        continue_work.send(()).unwrap();
+        stopped.recv().unwrap();
     }
 
     #[test]
@@ -1268,5 +1375,30 @@ mod tests {
         worker.request(7);
         assert_eq!(next_latest(&mut worker), Latest::Current(Ok(7)));
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+    #[test]
+    fn completion_notification_observes_an_already_published_result() {
+        for result in [
+            Ok(7),
+            Err("worker failed".to_owned()),
+            run_guarded("Panic publication fixture", || -> Result<i32, String> {
+                panic!("caught fixture panic")
+            }),
+            Err("Could not start worker".to_owned()),
+        ] {
+            let (send, receive) = mpsc::channel();
+            let expected = result.clone();
+            let notifications = std::cell::Cell::new(0);
+            publish_result(&send, result, || {
+                notifications.set(notifications.get() + 1);
+                assert_eq!(receive.try_recv().unwrap(), expected);
+            });
+            assert_eq!(notifications.get(), 1);
+        }
+        let (send, receive) = mpsc::channel::<Result<i32, String>>();
+        drop(receive);
+        let notified = std::cell::Cell::new(false);
+        publish_result(&send, Ok(1), || notified.set(true));
+        assert!(!notified.get());
     }
 }

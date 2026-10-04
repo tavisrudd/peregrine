@@ -377,7 +377,9 @@ impl State {
             revision: None,
             mark,
         };
-        if mapping.reveal_point() {
+        // A surviving visible heading needs no reveal. Revealing it through the
+        // mark-ring path would open its own folded body during a reload.
+        if mapping.reveal_point() && app.row_for_mark(mark).is_none() {
             buffer::LandOnMark::restore_on_mark(app, &saved);
         }
         let leading = leading_unmapped_rows(&app.view.source_lines);
@@ -387,7 +389,8 @@ impl State {
             // Geometry retains the existing EOF padding and reveal policy.
             top
         } else {
-            top.min(app.view.row_count().saturating_sub(app.viewport_height()))
+            let rows = app.window_rows();
+            top.clamp(rows.start, rows.max_top(motion::EndRule::Flush))
         };
         if self.geometry_window {
             if self.geometry_wheel {
@@ -743,6 +746,63 @@ fn refresh_for_reload(app: &mut App) {
 mod tests {
     use super::*;
     use crate::worker::WorkerJob;
+
+    #[test]
+    fn changed_content_keeps_the_viewport_inside_narrowing() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("narrowed-reload.org");
+        for width in [100, 54] {
+            let old = "#+title: Before\n* Earlier\nearlier body\n* Focus\nfocus body\n** Child\nchild body\n* Later\nlater body\n";
+            let new = format!("inserted preamble\n{old}");
+            let mut previous = App::new(old, path, width, 30);
+            previous.select_heading(old.find("* Focus").unwrap());
+            previous.zoom_content().unwrap();
+            let state = State::capture(&mut previous, false);
+            let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &new, path);
+            let mut refreshed = App::from_document(&target, path, width, 30);
+            let map = Map::new(&state, &target, &[], &permit).unwrap();
+            state
+                .restore_with_map(&mut refreshed, &map, &permit, true)
+                .unwrap();
+            assert_eq!(refreshed.narrowed_to, Some(new.find("* Focus").unwrap()));
+            let rows = refreshed.window_rows();
+            assert!(rows.start > 0);
+            assert!(refreshed.top >= rows.start);
+            assert!(refreshed.top <= rows.max_top(motion::EndRule::Flush));
+            assert_eq!(refreshed.current_mark().unwrap().source_line, 5);
+        }
+    }
+
+    #[test]
+    fn changed_content_keeps_the_focused_heading_folded() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("folded-reload.org");
+        for width in [100, 54] {
+            let old = "* Before\nbody\n* Focus\nfocus body\n** Child\nchild body\n* After\nlast\n";
+            let new = "inserted preamble\n* Before\nbody\n* Focus\nfocus body\n** Child\nchild body\n* After\nlast\n";
+            let mut previous = App::new(old, path, width, 30);
+            let focused = old.find("* Focus").unwrap();
+            previous
+                .folded
+                .set(focused, Some(crate::folds::Fold::Subtree));
+            previous.synchronize_buffer_state();
+            previous.reflow(width, 30);
+            previous.cursor = previous.view.row_for_line(3).unwrap();
+            let state = State::capture(&mut previous, false);
+            let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
+            let mut refreshed = App::from_document(&target, path, width, 30);
+            let map = Map::new(&state, &target, &[], &permit).unwrap();
+            state
+                .restore_with_map(&mut refreshed, &map, &permit, true)
+                .unwrap();
+            assert_eq!(refreshed.current_mark().unwrap().source_line, 4);
+            assert_eq!(
+                refreshed.folded.get(new.find("* Focus").unwrap()),
+                Some(crate::folds::Fold::Subtree)
+            );
+            assert!(refreshed.view.row_for_line(5).is_none());
+        }
+    }
 
     #[test]
     fn search_transfer_section_to_whole_keeps_canonical_undo_and_return() {

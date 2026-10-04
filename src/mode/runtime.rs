@@ -139,6 +139,7 @@ pub(crate) struct Context(Arc<Applicability>);
 struct Applicability {
     activation: AtomicU64,
     latest: AtomicU64,
+    acknowledged: AtomicU64,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Ticket {
@@ -156,6 +157,7 @@ impl Context {
         Self(Arc::new(Applicability {
             activation: AtomicU64::new(0),
             latest: AtomicU64::new(0),
+            acknowledged: AtomicU64::new(0),
         }))
     }
     pub(crate) fn request(&self) -> Ticket {
@@ -186,8 +188,22 @@ pub(crate) struct Effect {
 }
 #[derive(Clone)]
 struct ReadyData {
+    host_change: Option<u64>,
     generation: Ticket,
     result: Result<Arc<Content>, Arc<str>>,
+    replacement: Option<Runtime>,
+    context: Context,
+}
+struct BackendOwner {
+    authority: Arc<dyn crate::resource::SnapshotAuthority>,
+    context: Context,
+    cancel_pending: AtomicBool,
+    work: Mutex<Backend>,
+}
+type HostPreparation = (Arc<Content>, Runtime);
+struct Backend {
+    attempted: Option<u64>,
+    job: Option<(Ticket, crate::worker::WorkerJob<HostPreparation>)>,
 }
 struct Owner {
     provider: Option<Box<dyn Provider>>,
@@ -195,7 +211,7 @@ struct Owner {
     active: AtomicBool,
     input: std::sync::OnceLock<()>,
     ready: Mutex<Option<ReadyData>>,
-    acknowledged: AtomicU64,
+    backend: std::sync::OnceLock<BackendOwner>,
     mode: &'static MajorMode,
     path: PathBuf,
 }
@@ -210,6 +226,7 @@ impl Runtime {
         let context = Context(Arc::new(Applicability {
             activation: AtomicU64::new(0),
             latest: AtomicU64::new(0),
+            acknowledged: AtomicU64::new(0),
         }));
         let provider = capability.map(|factory| factory.create(mode, path, context.clone()));
         Self(Arc::new(Owner {
@@ -218,13 +235,32 @@ impl Runtime {
             active: AtomicBool::new(true),
             input: std::sync::OnceLock::new(),
             ready: Mutex::new(None),
-            acknowledged: AtomicU64::new(0),
+            backend: std::sync::OnceLock::new(),
             mode,
             path: path.to_owned(),
         }))
     }
     pub(crate) fn initialize(&self, resource: &Arc<ResourceData>) {
         if self.0.input.set(()).is_ok() {
+            if let Some(authority) = &resource.authority {
+                let _ = self.0.backend.set(BackendOwner {
+                    authority: authority.clone(),
+                    context: Context(Arc::new(Applicability {
+                        activation: AtomicU64::new(0),
+                        latest: AtomicU64::new(0),
+                        acknowledged: AtomicU64::new(0),
+                    })),
+                    cancel_pending: AtomicBool::new(false),
+                    work: Mutex::new(Backend {
+                        attempted: if authority.current() == Some(false) {
+                            None
+                        } else {
+                            authority.change()
+                        },
+                        job: None,
+                    }),
+                });
+            }
             if let Some(provider) = &self.0.provider {
                 provider.initialize(resource.clone());
             }
@@ -309,40 +345,147 @@ impl Runtime {
         }
         Ok(projection.diagnostics)
     }
+    fn host_current(&self, change: Option<u64>) -> bool {
+        change.is_none_or(|change| {
+            self.0
+                .backend
+                .get()
+                .is_some_and(|owner| owner.authority.change() == Some(change))
+        })
+    }
     pub(crate) fn poll(&self) -> Option<Update> {
         if !self.0.active.load(Ordering::Acquire) {
             return None;
         }
-        let provider = self.0.provider.as_ref()?;
+        if self.0.provider.is_none() && self.0.backend.get().is_none() {
+            return None;
+        }
         let mut ready = self.0.ready.try_lock().ok()?;
         if ready.as_ref().is_some_and(|data| {
-            !self.0.context.current(data.generation)
-                || self.0.acknowledged.load(Ordering::Acquire) == data.generation.request
+            !self.host_current(data.host_change)
+                || !data.context.current(data.generation)
+                || data.context.0.acknowledged.load(Ordering::Acquire) == data.generation.request
         }) {
             *ready = None;
         }
         if let Some(data) = ready.as_ref() {
             return Some(Update {
+                host_change: data.host_change,
                 content: data.result.clone(),
                 generation: data.generation,
                 runtime: self.clone(),
+                replacement: data.replacement.clone(),
+                context: data.context.clone(),
             });
         }
+        if let Some(owner) = self.0.backend.get() {
+            let mut backend = owner.work.try_lock().ok()?;
+            if owner.cancel_pending.swap(false, Ordering::AcqRel) {
+                backend.job = None;
+                if owner.context.latest_sequence()
+                    > owner.context.0.acknowledged.load(Ordering::Acquire)
+                {
+                    backend.attempted = None;
+                }
+            }
+            if let Some((ticket, job)) = &backend.job {
+                if !owner.context.current(*ticket) || owner.authority.change() != backend.attempted
+                {
+                    backend.job = None;
+                } else if let Some(result) = job.poll() {
+                    let ticket = *ticket;
+                    backend.job = None;
+                    let (result, replacement) = match result {
+                        Ok((content, runtime)) => (Ok(content), Some(runtime)),
+                        Err(error) => (Err(Arc::from(error)), None),
+                    };
+                    let data = ReadyData {
+                        host_change: backend.attempted,
+                        generation: ticket,
+                        result,
+                        replacement,
+                        context: owner.context.clone(),
+                    };
+                    let update = Update {
+                        host_change: data.host_change,
+                        content: data.result.clone(),
+                        generation: ticket,
+                        runtime: self.clone(),
+                        replacement: data.replacement.clone(),
+                        context: data.context.clone(),
+                    };
+                    *ready = Some(data);
+                    return Some(update);
+                }
+            }
+            if backend.job.is_none() {
+                if let Some(change) = owner
+                    .authority
+                    .change()
+                    .filter(|change| Some(*change) != backend.attempted)
+                {
+                    backend.attempted = Some(change);
+                    let authority = owner.authority.clone();
+                    let ticket = owner.context.request();
+                    let mode = self.0.mode;
+                    let path = self.0.path.clone();
+                    backend.job = Some((
+                        ticket,
+                        crate::worker::WorkerJob::spawn_waking("Resource change", move |permit| {
+                            let resource = authority
+                                .read(permit, true)
+                                .map_err(|error| error.to_string())?;
+                            permit.check()?;
+                            let runtime = mode.create_runtime(&path);
+                            let prepared = runtime.prepare(
+                                resource.text().map_err(|error| error.to_string())?,
+                                &resource,
+                                Escapes::Dropped,
+                            )?;
+                            let PreparedProjection {
+                                projection,
+                                diagnostics,
+                            } = prepared;
+                            let projection = Projection {
+                                text: std::borrow::Cow::Owned(projection.text.into_owned()),
+                                literals: projection.literals,
+                                origins: projection.origins,
+                            };
+                            let content = Content {
+                                resource,
+                                projection,
+                                diagnostics,
+                            };
+                            permit.check()?;
+                            Ok((Arc::new(content), runtime))
+                        }),
+                    ));
+                }
+            }
+        }
+        let provider = self.0.provider.as_ref()?;
         for _ in 0..8 {
             let effect = provider.poll()?;
             if !self.0.context.current(effect.generation)
-                || self.0.acknowledged.load(Ordering::Acquire) == effect.generation.request
+                || self.0.context.0.acknowledged.load(Ordering::Acquire)
+                    == effect.generation.request
             {
                 continue;
             }
             let data = ReadyData {
+                host_change: None,
                 generation: effect.generation,
                 result: effect.result,
+                replacement: None,
+                context: self.0.context.clone(),
             };
             let update = Update {
+                host_change: data.host_change,
                 content: data.result.clone(),
                 generation: data.generation,
                 runtime: self.clone(),
+                replacement: None,
+                context: self.0.context.clone(),
             };
             *ready = Some(data);
             return Some(update);
@@ -364,6 +507,13 @@ impl Runtime {
     pub(crate) fn suspend(&self) {
         if self.0.active.swap(false, Ordering::AcqRel) {
             self.0.context.0.activation.fetch_add(1, Ordering::AcqRel);
+            if let Some(backend) = self.0.backend.get() {
+                backend.context.0.activation.fetch_add(1, Ordering::AcqRel);
+                backend.cancel_pending.store(true, Ordering::Release);
+                if let Ok(mut work) = backend.work.try_lock() {
+                    work.job = None;
+                }
+            }
             if let Some(provider) = &self.0.provider {
                 provider.suspend();
             }
@@ -396,26 +546,37 @@ pub(crate) struct Content {
 }
 #[derive(Clone)]
 pub(crate) struct Update {
+    host_change: Option<u64>,
     pub(crate) content: Result<Arc<Content>, Arc<str>>,
     generation: Ticket,
     runtime: Runtime,
+    replacement: Option<Runtime>,
+    context: Context,
 }
 impl Update {
+    pub(crate) fn replacement_runtime(&self) -> Option<Runtime> {
+        self.replacement.clone()
+    }
+    pub(crate) fn replaces_host(&self) -> bool {
+        self.replacement.is_some()
+    }
     pub(crate) fn applicable(&self, runtime: &Runtime) -> bool {
-        self.runtime.same(runtime) && runtime.0.context.current(self.generation)
+        self.runtime.same(runtime) && self.current()
     }
     pub(crate) fn current(&self) -> bool {
-        self.runtime.0.context.current(self.generation)
+        self.runtime.host_current(self.host_change) && self.context.current(self.generation)
     }
     /// Complete delivery only after all admitted windows have installed it.
     pub(crate) fn acknowledge(&self) {
         if self.applicable(&self.runtime) {
             let previous = self
-                .runtime
+                .context
                 .0
                 .acknowledged
                 .fetch_max(self.generation.request, Ordering::AcqRel);
-            if previous < self.generation.request {
+            if previous < self.generation.request
+                && Arc::ptr_eq(&self.context.0, &self.runtime.0.context.0)
+            {
                 if let Some(provider) = &self.runtime.0.provider {
                     provider.acknowledge(self.generation);
                 }
@@ -683,5 +844,183 @@ mod diagnostic_tests {
             }
         });
         assert_eq!(allocations, 0);
+    }
+}
+
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+    use crate::resource::SnapshotAuthority;
+    use std::sync::{atomic::AtomicUsize, Weak};
+    struct Authority {
+        own: Weak<Self>,
+        generation: AtomicU64,
+        reads: AtomicUsize,
+        fail: AtomicBool,
+        block_first: AtomicBool,
+        cancelled_first: AtomicBool,
+        path: PathBuf,
+    }
+    impl SnapshotAuthority for Authority {
+        fn path(&self) -> &Path {
+            &self.path
+        }
+        fn matches(&self, path: &Path, pin: Option<&str>) -> bool {
+            path == self.path && pin.is_none()
+        }
+        fn current(&self) -> Option<bool> {
+            Some(self.generation.load(Ordering::Acquire) == 0)
+        }
+        fn change(&self) -> Option<u64> {
+            Some(self.generation.load(Ordering::Acquire))
+        }
+        fn read(&self, permit: &WorkerPermit, _: bool) -> std::io::Result<Arc<ResourceData>> {
+            permit.check().map_err(std::io::Error::other)?;
+            let read = self.reads.fetch_add(1, Ordering::AcqRel);
+            while read == 0 && self.block_first.load(Ordering::Acquire) {
+                if let Err(error) = permit.check() {
+                    self.cancelled_first.store(true, Ordering::Release);
+                    return Err(std::io::Error::other(error));
+                }
+                std::thread::yield_now();
+            }
+            if self.fail.load(Ordering::Acquire) {
+                return Err(std::io::Error::other("read failed"));
+            }
+            let mut resource =
+                ResourceData::from_backend(b"Fresh immutable host\n".to_vec(), None, "v2".into());
+            Arc::get_mut(&mut resource).unwrap().authority = Some(self.own.upgrade().unwrap());
+            Ok(resource)
+        }
+    }
+    fn fixture() -> (Runtime, Arc<Authority>) {
+        let authority = Arc::new_cyclic(|own| Authority {
+            own: own.clone(),
+            generation: AtomicU64::new(0),
+            reads: AtomicUsize::new(0),
+            fail: AtomicBool::new(false),
+            block_first: AtomicBool::new(false),
+            cancelled_first: AtomicBool::new(false),
+            path: PathBuf::from("backend.txt"),
+        });
+        let runtime = crate::mode::TEXT_MODE.create_runtime(&authority.path);
+        let mut resource = ResourceData::from_backend(b"Old host\n".to_vec(), None, "v1".into());
+        Arc::get_mut(&mut resource).unwrap().authority = Some(authority.clone());
+        runtime.initialize(&resource);
+        (runtime, authority)
+    }
+    fn delivered(runtime: &Runtime) -> Update {
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            assert!(
+                std::time::Instant::now() < limit,
+                "backend delivery stalled: active={}, mode request={}",
+                runtime.0.active.load(Ordering::Acquire),
+                runtime.0.context.latest_sequence()
+            );
+            if let Some(update) = runtime.poll() {
+                return update;
+            }
+            std::thread::yield_now();
+        }
+    }
+    #[test]
+    fn backend_delivery_retains_one_host_and_reports_failure_once_per_change() {
+        let (runtime, authority) = fixture();
+        let (_, idle) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                assert!(runtime.poll().is_none());
+                assert!(runtime.due().is_none());
+            }
+        });
+        assert_eq!(idle, 0);
+        authority.generation.store(1, Ordering::Release);
+        let update = delivered(&runtime);
+        assert!(update.replaces_host());
+        assert!(!update.replacement_runtime().unwrap().same(&runtime));
+        let content = update.content.as_ref().unwrap();
+        assert_eq!(content.resource.version.as_deref(), Some("v2"));
+        let (_, retry) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                let again = runtime.poll().unwrap();
+                assert!(Arc::ptr_eq(again.content.as_ref().unwrap(), content));
+                assert!(again.current());
+            }
+        });
+        assert_eq!(retry, 0);
+        assert_eq!(authority.reads.load(Ordering::Acquire), 1);
+        update.acknowledge();
+        authority.fail.store(true, Ordering::Release);
+        authority.generation.store(2, Ordering::Release);
+        let failed = delivered(&runtime);
+        assert!(failed.content.is_err());
+        failed.acknowledge();
+        for _ in 0..1024 {
+            assert!(runtime.poll().is_none());
+        }
+        assert_eq!(authority.reads.load(Ordering::Acquire), 2);
+        authority.fail.store(false, Ordering::Release);
+        authority.generation.store(3, Ordering::Release);
+        assert!(delivered(&runtime).content.is_ok());
+    }
+    #[test]
+    fn newer_backend_notification_cancels_a_blocked_read() {
+        let (runtime, authority) = fixture();
+        authority.block_first.store(true, Ordering::Release);
+        authority.generation.store(1, Ordering::Release);
+        assert!(runtime.poll().is_none());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while authority.reads.load(Ordering::Acquire) == 0 {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        authority.generation.store(2, Ordering::Release);
+        assert!(delivered(&runtime).current());
+        while !authority.cancelled_first.load(Ordering::Acquire) {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert_eq!(authority.reads.load(Ordering::Acquire), 2);
+    }
+    #[test]
+    fn newer_backend_notification_revokes_a_ready_host_before_admission() {
+        let (runtime, authority) = fixture();
+        authority.generation.store(1, Ordering::Release);
+        let older = delivered(&runtime);
+        authority.generation.store(2, Ordering::Release);
+        assert!(!older.current());
+        assert!(!older.applicable(&runtime));
+        let newer = delivered(&runtime);
+        assert!(newer.current());
+        assert!(!Arc::ptr_eq(
+            older.content.as_ref().unwrap(),
+            newer.content.as_ref().unwrap()
+        ));
+        assert_eq!(authority.reads.load(Ordering::Acquire), 2);
+    }
+    #[test]
+    fn contended_backend_work_cannot_delay_activation_revocation() {
+        let (runtime, authority) = fixture();
+        authority.generation.store(1, Ordering::Release);
+        let older = delivered(&runtime);
+        let guard = runtime.0.backend.get().unwrap().work.lock().unwrap();
+        runtime.suspend();
+        assert!(!older.current());
+        runtime.activate();
+        assert!(!older.current());
+        drop(guard);
+        assert!(delivered(&runtime).current());
+        assert_eq!(authority.reads.load(Ordering::Acquire), 2);
+    }
+    #[test]
+    fn backend_queued_effect_cannot_cross_activation_boundary() {
+        let (runtime, authority) = fixture();
+        authority.generation.store(1, Ordering::Release);
+        let update = delivered(&runtime);
+        runtime.suspend();
+        assert!(!update.current());
+        assert!(runtime.poll().is_none());
+        runtime.activate();
+        assert!(!update.current());
     }
 }

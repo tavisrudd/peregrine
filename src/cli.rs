@@ -57,6 +57,9 @@ const HELP_STYLES: Styles = Styles::styled()
     after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Use ./peek to open a file named peek."
 )]
 struct Cli {
+    /// Inherited duplex JSONL controller socket; terminal input remains separate
+    #[arg(long, value_name = "FD", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"])]
+    frontend_fd: Option<i32>,
     /// Org, Markdown, or source files to open; the first is displayed, others open in the background
     #[arg(value_name = "FILE")]
     files: Vec<PathBuf>,
@@ -166,6 +169,10 @@ fn peek_search_root(directory: &Path) -> PathBuf {
 }
 
 impl Cli {
+    fn frontend_error(&self, peek: bool) -> Option<&'static str> {
+        (self.frontend_fd.is_some() && (peek || self.files.len() != 1))
+            .then_some("--frontend-fd requires exactly one initial URI and does not support peek")
+    }
     /// Standard input names one buffer, whether selected by flag or by `-`.
     fn normalize_stdin(&mut self) -> Result<(), String> {
         if self.stdin {
@@ -397,6 +404,26 @@ pub(crate) fn run() {
     if let Err(error) = args.normalize_stdin() {
         eprintln!("org-view: {error}");
         process::exit(2);
+    }
+    if let Some(fd) = args.frontend_fd {
+        if args.frontend_error(peek).is_some() {
+            eprintln!("org-view: --frontend-fd requires exactly one initial URI and does not support peek");
+            process::exit(2);
+        }
+        let result = crate::frontend::connect(fd).and_then(|_connection| {
+            let uri = args
+                .files
+                .first()
+                .and_then(|path| path.to_str())
+                .ok_or_else(|| io::Error::other("--frontend-fd needs an initial resource URI"))?;
+            tui::faces::load_user_faces();
+            tui::run_frontend(uri.to_owned())
+        });
+        if let Err(error) = result {
+            eprintln!("org-view: {error}");
+            process::exit(1);
+        }
+        return;
     }
     if peek {
         let directory = if args.files.is_empty() {
@@ -661,23 +688,42 @@ pub(crate) fn run() {
         }
         return;
     }
-    let raw_source = input_safety::read_text_bytes(&file)
-        .map(|bytes| crate::resource::ResourceData::from_file(bytes, None, &file))
-        .unwrap_or_else(|error| {
-            eprintln!("{}: {error}", display_home_path(&file));
-            process::exit(1);
-        });
     // Plain output prints a Markdown escape as typed; the rest drops its backslash.
     let escapes = if style.decorations == Decorations::Plain {
         document::Escapes::Typed
     } else {
         document::Escapes::Dropped
     };
-    let source = document::OutlineDocument::prepare_resource(mode, raw_source, &file, escapes)
-        .unwrap_or_else(|error| {
-            eprintln!("{}: {error}", display_home_path(&file));
-            process::exit(1);
-        });
+    let load_path = file.clone();
+    let prepared = crate::worker::WorkerJob::spawn("Initial document", move |permit| {
+        let envelope = crate::loading::load(
+            &load_path,
+            None,
+            Some(mode),
+            width,
+            Some(permit),
+            |path, _, _, _| {
+                input_safety::read_text_bytes(path).map(|plain| mode::LoadedText {
+                    plain,
+                    styled: None,
+                })
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        let prepared = document::OutlineDocument::prepare_resource(
+            envelope.mode,
+            envelope.resource,
+            &envelope.path,
+            escapes,
+        )?;
+        Ok((envelope.path, prepared))
+    })
+    .wait_result()
+    .unwrap_or_else(|error| {
+        eprintln!("{}: {error}", display_home_path(&file));
+        process::exit(1);
+    });
+    let (file, source) = prepared;
     let preparation_failed = !source.diagnostics().is_empty();
     if !interactive {
         for diagnostic in source.diagnostics() {
@@ -1129,5 +1175,25 @@ mod tests {
             (Some(90), Some(72))
         );
         assert!(Cli::try_parse_from(["ov", "example.org", "--org-fill-column", "19"]).is_err());
+    }
+    #[test]
+    fn frontend_arguments_reject_silently_ignored_options() {
+        for option in [
+            "--width",
+            "--fill-column",
+            "--org-fill-column",
+            "--markdown-fill-column",
+        ] {
+            assert!(
+                Cli::try_parse_from(["ov", "--frontend-fd", "3", option, "80", "cards:C1"])
+                    .is_err()
+            );
+        }
+        let args =
+            Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1", "cards:C2"]).unwrap();
+        assert!(args.frontend_error(false).is_some());
+        let args = Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1"]).unwrap();
+        assert!(args.frontend_error(true).is_some());
+        assert!(args.frontend_error(false).is_none());
     }
 }

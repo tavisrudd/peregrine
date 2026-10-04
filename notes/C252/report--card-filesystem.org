@@ -79,6 +79,12 @@ A shorthand URI must resolve to its canonical URI before buffer admission;
 Raw source responses may explicitly provide an =origin= descriptor with actual
 =path=, =cwd= and =repository= fields. The mounted adapter exposes the same
 metadata through =user.ov.origin=; generated views omit physical coordinates.
+An optional =link_repository= supplies the project repository for Git link
+fallback when an external notes store has a different owning repository.
+Physical source coordinates remain separate from the presented link namespace:
+socket links resolve from their resource URI, and mounted relative links resolve
+from the mounted backing path. Both reach the same logical notes and project
+files, even when the actual notes directory is elsewhere.
 The generic loader consumes metadata on a worker. It does not turn a remote
 snapshot into a file-backed resource or invent a file stamp. The FUSE namespace
 preserves the source =notes/= and =docs/= ancestry; root card shortcuts point

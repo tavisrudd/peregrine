@@ -45,6 +45,9 @@ document facade. Resize continues to retain source caches and native owners.
 - =src/resource.rs=: immutable loaded resource bytes/revision/mtime and shared
   raw line starts, with explicit disk backing and a loaded file stamp for reload
   and freshness checks. Stale status belongs to the shared resource snapshot.
+  Controller snapshots instead retain an opaque content version and generic
+  snapshot authority, with no invented disk stamp. Optional provider source
+  origins do not turn the immutable snapshot into a local file.
   Clean source views and workers share this byte backing; unsafe
   controls get a separate byte-preserving display representation.
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,

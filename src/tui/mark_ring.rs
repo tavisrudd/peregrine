@@ -157,6 +157,35 @@ pub(super) fn file_location(
         screen_offset: 0,
     });
     if let Some(origin) = app.source_origin(app.cursor) {
+        let resource_path = origin
+            .source
+            .resource
+            .authority
+            .as_ref()
+            .map(|authority| authority.path())
+            .or_else(|| {
+                origin
+                    .source
+                    .resource
+                    .origin
+                    .as_ref()
+                    .and(origin.source.resource.backing_path.as_deref())
+            })
+            .unwrap_or(&origin.source.path);
+        if Arc::ptr_eq(&origin.source.resource, app.buffer.document.resource())
+            && origin.source.resource.origin.is_some()
+        {
+            return FileMark {
+                path: resource_path.to_owned(),
+                revision: origin
+                    .source
+                    .resource
+                    .revision
+                    .clone()
+                    .or_else(|| revision.map(str::to_owned)),
+                mark,
+            };
+        }
         let (line, column) = origin.line_column();
         mark.source_line = line;
         mark.source_column = mark.source_column.saturating_add(column.saturating_sub(1));
@@ -166,7 +195,7 @@ pub(super) fn file_location(
             mark.visual_row = 0;
         }
         return FileMark {
-            path: origin.source.path.clone(),
+            path: resource_path.to_owned(),
             revision: origin.source.resource.revision.clone().or_else(|| {
                 (origin.source.path == path)
                     .then(|| revision.map(str::to_owned))

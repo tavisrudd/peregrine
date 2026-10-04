@@ -1370,6 +1370,18 @@ fn sniffed_binary(path: &Path) -> bool {
     crate::input_safety::looks_binary(&sample[..read])
 }
 
+/// Resource metadata is interpreted by the mode loader, never by a view.
+pub(crate) fn mode_for_resource(
+    path: &std::path::Path,
+    resource: &crate::resource::ResourceData,
+) -> std::io::Result<&'static MajorMode> {
+    if let Some(mime) = &resource.mime {
+        mode_for_type(mime).map_err(std::io::Error::other)
+    } else {
+        Ok(mode_for(path))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

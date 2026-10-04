@@ -5,6 +5,7 @@ use super::*;
 
 pub(super) struct SessionRuntime {
     pub navigation: Navigation,
+    pub frontend: Option<frontend::Service>,
     pub messages: MessageLog,
     pub file_monitor: file_monitor::FileMonitor,
     pub frame: FrameRuntime,

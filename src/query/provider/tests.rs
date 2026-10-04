@@ -1,6 +1,6 @@
 use super::*;
 use crate::document::OutlineDocument;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
@@ -703,4 +703,109 @@ fn producer_context_refresh_retains_packet_and_deleted_original() {
         &*prepared.projection
     );
     assert!(prepared.diagnostics.is_empty());
+}
+
+#[test]
+fn failed_backend_host_fetch_preserves_installed_query_authority_and_ready_effect() {
+    use crate::resource::{OriginDescriptor, SnapshotAuthority};
+    struct HostAuthority {
+        path: PathBuf,
+        change: AtomicU64,
+        reads: AtomicUsize,
+    }
+    impl SnapshotAuthority for HostAuthority {
+        fn path(&self) -> &Path {
+            &self.path
+        }
+        fn matches(&self, path: &Path, pin: Option<&str>) -> bool {
+            self.path == path && pin.is_none()
+        }
+        fn current(&self) -> Option<bool> {
+            Some(self.change.load(Ordering::Acquire) == 0)
+        }
+        fn change(&self) -> Option<u64> {
+            Some(self.change.load(Ordering::Acquire))
+        }
+        fn read(&self, permit: &WorkerPermit, _: bool) -> std::io::Result<Arc<ResourceData>> {
+            permit.check().map_err(std::io::Error::other)?;
+            self.reads.fetch_add(1, Ordering::AcqRel);
+            Err(std::io::Error::other("backend unavailable"))
+        }
+    }
+    let fixture = Fixture::new();
+    let text = host("table");
+    let path = fixture.write("host.org", &text);
+    fixture.write("member.org", &member("C22", "C14", "Selected"));
+    let authority = Arc::new(HostAuthority {
+        path: path.clone(),
+        change: AtomicU64::new(0),
+        reads: AtomicUsize::new(0),
+    });
+    let mut resource = ResourceData::from_backend(text.as_bytes().to_vec(), None, "host-v1".into());
+    let data = Arc::get_mut(&mut resource).unwrap();
+    data.authority = Some(authority.clone());
+    data.origin = Some(Arc::new(OriginDescriptor {
+        link_repository: None,
+        path: path.clone(),
+        cwd: fixture.0.clone(),
+        repository: None,
+    }));
+    let runtime = crate::mode::ORG_MODE.create_runtime(&path);
+    let initial = OutlineDocument::from_runtime(
+        &crate::mode::ORG_MODE,
+        resource.clone(),
+        &path,
+        runtime.clone(),
+        Escapes::Dropped,
+    )
+    .unwrap();
+    assert!(initial.contains("Selected"));
+    authority.change.store(1, Ordering::Release);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let failed = loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "first backend failure did not arrive"
+        );
+        if let Some(update) = runtime.poll() {
+            break update;
+        }
+        std::thread::yield_now();
+    };
+    assert!(failed.content.is_err());
+    failed.acknowledge();
+    fixture.write("member.org", &member("C22", "C14", "Still active"));
+    assert_eq!(runtime.request_update(), runtime::RequestUpdate::Queued);
+    let derived = loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "derived update did not arrive"
+        );
+        if let Some(update) = runtime.poll() {
+            break update;
+        }
+        std::thread::yield_now();
+    };
+    let content = derived.content.as_ref().unwrap();
+    assert!(content.projection.text.contains("Still active"));
+    assert!(Arc::ptr_eq(&content.resource, &resource));
+    assert_eq!(authority.reads.load(Ordering::Acquire), 1);
+    authority.change.store(2, Ordering::Release);
+    let still = runtime.poll().unwrap();
+    assert!(Arc::ptr_eq(still.content.as_ref().unwrap(), content));
+    assert_eq!(authority.reads.load(Ordering::Acquire), 1);
+    derived.acknowledge();
+    let second = loop {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "second backend failure did not arrive"
+        );
+        if let Some(update) = runtime.poll() {
+            break update;
+        }
+        std::thread::yield_now();
+    };
+    assert!(second.content.is_err());
+    second.acknowledge();
+    assert_eq!(runtime.request_update(), runtime::RequestUpdate::Queued);
 }

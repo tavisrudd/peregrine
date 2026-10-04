@@ -142,17 +142,19 @@ runtime remains authoritative. Cancellation or rejected publication disposes onl
 the candidate. Guarded primary and peer installation replaces the runtime together;
 derived-content updates instead preserve the installed runtime and loaded host.
 
-| State                                                    | Authoritative owner                          | Transfer and lifetime rule                                                                                |
-|----------------------------------------------------------+----------------------------------------------+-----------------------------------------------------------------------------------------------------------|
-| Buffer identity and active interpretation                | Session BufferStore through Navigation       | Generational handles reject close/reopen; previews cannot steal ordinary membership.                      |
-| Loaded bytes, revision and prepared facts                | Shared immutable resource and interpretation | Alternate modes reuse unchanged bytes; changed bytes create a new snapshot.                               |
-| Mode preparation and retained feature state              | Buffer interpretation's mode runtime         | Attached windows share it; independent buffers initialize separate runtimes from immutable host bytes.    |
-| Folds, drawer visibility and local marks                 | Buffer interpretation                        | Attached windows share canonical state; indirect buffers share facts but own independent folds and marks. |
-| Syntax and outline preparation                           | Source interpretation service                | One service owns the worker and cache; each window has an independent demand membership.                  |
-| Point, viewport, zoom, search and companion              | Window facade                                | Managed attachments preserve independent state and park their own retained mode facade.                   |
-| Visit history and remembered presentation                | WindowState and retained window facades      | Returning to a buffer restores that window's history and presentation, without consuming a peer's marks.  |
-| Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                               |
-| Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.              |
+| State                                                    | Authoritative owner                          | Transfer and lifetime rule                                                                                        |
+|----------------------------------------------------------+----------------------------------------------+-------------------------------------------------------------------------------------------------------------------|
+| Buffer identity and active interpretation                | Session BufferStore through Navigation       | Generational handles reject close/reopen; previews cannot steal ordinary membership.                              |
+| Loaded bytes, revision and prepared facts                | Shared immutable resource and interpretation | Alternate modes reuse unchanged bytes; changed bytes create a new snapshot.                                       |
+| Mode preparation and retained feature state              | Buffer interpretation's mode runtime         | Attached windows share it; independent buffers initialize separate runtimes from immutable host bytes.            |
+| Controller connection, schemes and snapshots             | Resource client and its owned socket service | Connection epochs scope routing; bounded immutable caches hold weak authority; disconnect preserves loaded bytes. |
+| Host refresh request and ready candidate                 | Buffer interpretation mode runtime           | Separate host tickets preserve installed feature tickets; shared guarded publication admits a fresh runtime.      |
+| Folds, drawer visibility and local marks                 | Buffer interpretation                        | Attached windows share canonical state; indirect buffers share facts but own independent folds and marks.         |
+| Syntax and outline preparation                           | Source interpretation service                | One service owns the worker and cache; each window has an independent demand membership.                          |
+| Point, viewport, zoom, search and companion              | Window facade                                | Managed attachments preserve independent state and park their own retained mode facade.                           |
+| Visit history and remembered presentation                | WindowState and retained window facades      | Returning to a buffer restores that window's history and presentation, without consuming a peer's marks.          |
+| Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                                       |
+| Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.                      |
 
 The window's =StageSlot= retains one projection receiver and one transfer job.
 Dropping it cancels the added job. Canonical immutable preparation identity and
@@ -171,6 +173,15 @@ refresh retains it and explicit stdin recenter never rereads it. Neither the
 context nor its pathname gives rewritten packet positions original coordinates.
 Their shared resources retire when their last retained interpretation releases
 them. Mixed-document producer packets need a different context contract.
+
+Controller resources retain a canonical address and requested historical pin
+separately from the provider's opaque snapshot version. A weak connection
+authority supplies change observations and bounded fresh reads. Physical source
+origins remain distinct from mounted or logical link namespaces; generated
+resources do not invent editor coordinates. Host-fetch tickets cannot revoke
+mode-feature tickets merely because a read fails. Accepted host replacement
+changes the shared resource and runtime together through the existing reload
+transaction; supersession and suspension reject obsolete candidates.
 
 Candidate folds are provisional until installation joins the live buffer authority.
 Window changes retry the candidate without creating another provider or owner.

@@ -65,6 +65,10 @@ impl Frame {
         }
     }
 
+    pub(super) fn id(&self) -> FrameId {
+        self.id
+    }
+
     pub(super) fn selected(&self) -> WindowId {
         self.selected
     }
