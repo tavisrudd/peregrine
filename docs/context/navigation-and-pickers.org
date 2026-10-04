@@ -104,6 +104,11 @@ geometry alone does not establish old painted candidate or buffer identity.
   This mode =Runtime= owns feature state. The buffer registry's =RuntimeId=
   separately identifies an interpretation for lease admission and replacement;
   replacing a physical view does not itself create new feature state.
+  Ready effects retain immutable content in that owner until exact-request
+  acknowledgement after primary and peer installation. Window-state rejection
+  retries from the retained content; temporary selection/display ineligibility
+  postpones delivery. Resource, interpretation and request supersession discard
+  obsolete effects. Current producer errors report once.
 
 - =buffer::LineLinks= supplies the first link on the displayed line at point,
   with an empty default for buffers without that capability. =core/org-enter=

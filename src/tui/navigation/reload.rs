@@ -268,6 +268,10 @@ impl Navigation {
         width: usize,
         height: usize,
     ) -> Option<Visit> {
+        let displayed = self.displayed_identity.as_ref()?.runtime()?;
+        if self.selected_id != Some(displayed.buffer) || !self.store.is_active(displayed) {
+            return None;
+        }
         let update = self.mode_runtime().poll()?;
         self.prepare_replacement(width, height, Some(update))
     }
@@ -357,7 +361,7 @@ impl Navigation {
                 update
                     .content
                     .as_ref()
-                    .map_err(Clone::clone)?
+                    .map_err(|error| error.to_string())?
                     .resource
                     .clone()
             } else {
@@ -395,7 +399,7 @@ impl Navigation {
                 }))
             } else {
                 if let Some(update) = &update {
-                    let content = update.content.as_ref().map_err(Clone::clone)?;
+                    let content = update.content.as_ref().map_err(|error| error.to_string())?;
                     if content.projection.text
                         != content.resource.text().map_err(|error| error.to_string())?
                     {
@@ -437,24 +441,28 @@ impl Navigation {
     }
 
     pub(in crate::tui) fn finish_reload(&mut self, guard: ReloadGuard, opened: Opened) -> bool {
-        let matches = self
+        // Registry/resource/request supersession invalidates the content itself.
+        // Merely showing a different buffer only postpones this owner's delivery.
+        let current = self.store.is_active(guard.runtime)
+            && self
+                .store
+                .resource_data(guard.runtime.buffer)
+                .is_some_and(|resource| Arc::ptr_eq(&resource, &guard.resource))
+            && guard.update.as_ref().is_none_or(|update| update.current());
+        if !current {
+            if let Some(update) = &guard.update {
+                update.acknowledge();
+            }
+            return false;
+        }
+        let eligible = self
             .displayed_identity
             .as_ref()
             .and_then(ProviderIdentity::runtime)
             == Some(guard.runtime)
             && self.selected_id == Some(guard.runtime.buffer)
-            && self.major_mode() == guard.mode
-            && self.store.is_active(guard.runtime)
-            && self
-                .store
-                .resource_data(guard.runtime.buffer)
-                .is_some_and(|resource| Arc::ptr_eq(&resource, &guard.resource));
-        if !matches
-            || guard
-                .update
-                .as_ref()
-                .is_some_and(|update| !update.applicable(self.mode_runtime()))
-        {
+            && self.major_mode() == guard.mode;
+        if !eligible {
             return false;
         }
         let primary_current = match (&guard.state, self.source_view.as_mut()) {
@@ -480,7 +488,11 @@ impl Navigation {
                     })
             });
         if !primary_current || !peers_current {
-            self.echo("Buffer or window state changed; press C-l again to reload".to_owned());
+            if guard.update.is_none() {
+                self.echo("Buffer or window state changed; press C-l again to reload".to_owned());
+            } else {
+                crate::wake::request();
+            }
             return false;
         }
         let (opened, peers) = match opened {
@@ -502,6 +514,9 @@ impl Navigation {
         drop(self.take_shown_with_runtime(true));
         self.show(key, next);
         self.install_reload_windows(old, peers);
+        if let Some(update) = &guard.update {
+            update.acknowledge();
+        }
         self.echo(guard.update.as_ref().map_or_else(
             || "File reloaded".to_owned(),
             |update| {
@@ -515,6 +530,26 @@ impl Navigation {
             },
         ));
         true
+    }
+
+    /// A current producer error is delivered once. Cancelled projection jobs are
+    /// dropped by the caller without this acknowledgement, retaining their input.
+    pub(in crate::tui) fn fail_reload(&mut self, guard: ReloadGuard, message: String) {
+        if let Some(update) = guard.update {
+            if !update.applicable(self.mode_runtime()) {
+                return;
+            }
+            if self
+                .displayed_identity
+                .as_ref()
+                .and_then(ProviderIdentity::runtime)
+                != Some(guard.runtime)
+            {
+                return;
+            }
+            update.acknowledge();
+        }
+        self.echo(message);
     }
 
     pub(in crate::tui) fn recenter_current(&mut self) {
@@ -1242,6 +1277,101 @@ mod tests {
             0
         );
     }
+    #[test]
+    fn one_shot_content_retries_changed_peer_and_reports_error_once() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new(
+            "provider-retry.org",
+            "* Alpha\nalpha body\n* Beta\nbeta body\n",
+        );
+        let (mut nav, fixture) = provider_nav(&file);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(7),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let ticket = fixture.generation();
+        fixture.send(
+            ticket,
+            Ok(effect(&nav, "* Alpha\nchanged body\n* Beta\nbeta body\n")),
+        );
+        let pending = provider_pending(&mut nav);
+        let prepared = result(&pending).unwrap();
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer")
+        };
+        peer.app.select_line_for_stage(4);
+        let point = peer.app.current_mark().unwrap();
+        assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
+        assert!(nav.app.source.contains("alpha body"));
+        // No second provider effect: retry the retained immutable content using
+        // the peer's current point rather than the obsolete worker capture.
+        let retry = provider_pending(&mut nav);
+        assert!(finish(&mut nav, retry));
+        assert!(nav.app.source.contains("changed body"));
+        let Buffer::Document(peer) = &nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer")
+        };
+        assert_eq!(
+            peer.app.current_mark().unwrap().source_line,
+            point.source_line
+        );
+        assert!(nav.poll_mode_update(100, 30).is_none());
+        let failed_ticket = fixture.generation();
+        fixture.send(
+            failed_ticket,
+            Err("Dependency could not be read".to_owned()),
+        );
+        let failed = provider_pending(&mut nav);
+        let failure = result(&failed).err().expect("producer error");
+        nav.fail_reload(*failed.reload.unwrap(), failure);
+        assert!(nav.poll_mode_update(100, 30).is_none());
+        fixture.send(failed_ticket, Err("Duplicate failure".to_owned()));
+        assert!(nav.poll_mode_update(100, 30).is_none());
+        assert!(nav.app.source.contains("changed body"));
+    }
+
+    #[test]
+    fn ready_content_survives_temporary_primary_display_change() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new("provider-buried-ready.org", "* Alpha\nbody\n");
+        let (mut nav, fixture) = provider_nav(&file);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(8),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let owner = nav.app.buffer.runtime.clone();
+        let saved = nav.location();
+        let ticket = fixture.generation();
+        fixture.send(ticket, Ok(effect(&nav, "* Updated\nnew body\n")));
+        let pending = provider_pending(&mut nav);
+        let prepared = result(&pending).unwrap();
+        let other = File::new("provider-other-display.org", "* Other\nother body\n");
+        let app = App::new("* Other\nother body\n", &other.path, 100, 30);
+        let document = app.buffer.document.clone();
+        nav.switch_buffer(
+            (other.path.clone(), None),
+            Buffer::Document(Box::new(DocumentBuffer::new(app, document))),
+            Leave::FORWARD,
+        );
+        assert!(!nav.finish_reload(*pending.reload.unwrap(), prepared));
+        assert!(nav.app.source.contains("other body"));
+        assert!(matches!(
+            nav.visit(saved, Return::History, 100, 30),
+            Visit::Shown
+        ));
+        assert!(owner.same(&nav.app.buffer.runtime));
+        let retry = provider_pending(&mut nav);
+        assert!(finish(&mut nav, retry));
+        assert!(nav.app.source.contains("new body"));
+        let Buffer::Document(peer) = &nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document peer")
+        };
+        assert!(peer.app.source.contains("new body"));
+        assert!(nav.poll_mode_update(100, 30).is_none());
+    }
+
     #[test]
     fn provider_late_effects_and_changed_peer_state_cannot_replace_current_content() {
         use crate::tui::window::{FrameId, WindowId, WindowRef};

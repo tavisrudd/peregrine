@@ -30,11 +30,10 @@
 The ownership and preparation foundations are integrated. Query integration
 still requires the publication gates below.
 
-Finish in two coherent batches:
+Remaining finish plan:
 
-1. Add inherited preparation capabilities, per-buffer runtime lifecycle and
-   prepared source origins. Route loading, printing and previews through that
-   data contract, with ordinary modes preserving their behavior.
+1. Resolve activated links from their exact prepared target bytes and bound
+   cancellation latency during origin rebasing.
 2. Use one validated content publication and state-transfer path for reload and
    mode updates. Preserve buffer authorities and each attached window's state;
    prove a test provider can publish without feature-specific App state.
@@ -44,15 +43,12 @@ admission. Keep the existing reload transaction, provider leases and preview
 controller. Each major batch needs its affected-path performance comparison;
 continuous refactoring also follows the hourly cadence.
 
-The remaining work needs a bounded continuation after the reviewed foundation
-lands. Keep query integration waiting until all three issues are resolved:
+The reviewed foundation is committed on main. Keep query integration waiting
+until both remaining issues are resolved:
 
 - Content replacement and geometry rebuilding need one state-transfer contract,
   including folds changed by search and the return position when a companion
   search is cancelled.
-- A ready provider result must survive a window-state change that requires new
-  geometry. Consuming and dropping a one-shot result can leave the old display
-  indefinitely, even when the provider has cached the new dependency state.
 - Link activation must resolve the prepared target byte. A displayed row can
   join text from different source runs, so its start is insufficient provenance.
 
@@ -226,6 +222,23 @@ and validity checks. Mode updates replace buffer content; shared window code
 preserves or rebases point, viewport, zoom, search and preview origins. Folds
 and mode runtime stay buffer-owned. Providers never create a replacement App.
 Preserve frame/window identity and discard stale work before publication.
+
+Ready provider content now belongs to the mode runtime until the exact request
+is acknowledged after primary and peer windows install it. Changed window state
+or temporary display ineligibility retains that immutable payload for a retry;
+resource, interpretation or request supersession invalidates it. A producer
+error reports once. Ordinary modes skip the ready-payload mutex, and repeated
+ready polling has zero-allocation coverage. Shared content/geometry transfer
+and search-return restoration remain open.
+
+The October 4 retained comparison began at 00:13 PDT, within an hour of the
+previous comparison. Output and source scrolling agree with the original
+=c2b1ad9c= control; picker runs and idle delivery at both widths pass.
+Warm source scrolling remains below the frame budget. Cold phone paging has
+occasional misses in both candidate and control, so the budget remains unproved.
+Cold Markdown retains the accepted instruction increase; removing the owned-text
+copy does not establish a measurable gain in this comparison. Small Org increases
+also remain, without a claim that every result falls within measurement noise.
 
 * TODO Query rebase handoff
 :PROPERTIES:

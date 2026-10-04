@@ -328,10 +328,15 @@ impl OutlineDocument {
             &resource,
             escapes,
         )?;
-        let sanitized = crate::input_safety::sanitize_text(text.clone());
+        let sanitized = crate::input_safety::sanitize_text(Cow::Borrowed(text.as_ref()));
         if origins.is_some() && sanitized != text {
             return Err("Source mappings require sanitized prepared text".into());
         }
+        // A clean owned projection can transfer its allocation directly.
+        let sanitized = match sanitized {
+            Cow::Borrowed(_) => text,
+            Cow::Owned(value) => Cow::Owned(value),
+        };
         let text = crate::resource::SharedText::prepared(sanitized, resource.clone());
         let origins = match origins {
             Some(origins) => origins,

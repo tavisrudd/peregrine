@@ -6752,7 +6752,10 @@ fn run_core(
                                 }
                             }
                             Err(_) => {
-                                runtime.navigation.echo(failure.unwrap_or_default());
+                                runtime.navigation.fail_reload(
+                                    *reload.expect("reload publication guard"),
+                                    failure.unwrap_or_default(),
+                                );
                                 runtime.frame.echo.notice = None;
                             }
                         }

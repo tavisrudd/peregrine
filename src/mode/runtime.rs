@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc,
+        Arc, Mutex,
     },
 };
 
@@ -71,13 +71,20 @@ impl Context {
 }
 pub(crate) struct Effect {
     pub(crate) generation: Ticket,
-    pub(crate) result: Result<Content, String>,
+    pub(crate) result: Result<Arc<Content>, Arc<str>>,
+}
+#[derive(Clone)]
+struct ReadyData {
+    generation: Ticket,
+    result: Result<Arc<Content>, Arc<str>>,
 }
 struct Owner {
     provider: Option<Box<dyn Provider>>,
     context: Context,
     active: AtomicBool,
     input: std::sync::OnceLock<()>,
+    ready: Mutex<Option<ReadyData>>,
+    acknowledged: AtomicU64,
     mode: &'static MajorMode,
     path: PathBuf,
 }
@@ -99,6 +106,8 @@ impl Runtime {
             context,
             active: AtomicBool::new(true),
             input: std::sync::OnceLock::new(),
+            ready: Mutex::new(None),
+            acknowledged: AtomicU64::new(0),
             mode,
             path: path.to_owned(),
         }))
@@ -180,16 +189,38 @@ impl Runtime {
             return None;
         }
         let provider = self.0.provider.as_ref()?;
-        for _ in 0..8 {
-            let effect = provider.poll()?;
-            if !self.0.context.current(effect.generation) {
-                continue;
-            }
+        let mut ready = self.0.ready.try_lock().ok()?;
+        if ready.as_ref().is_some_and(|data| {
+            !self.0.context.current(data.generation)
+                || self.0.acknowledged.load(Ordering::Acquire) == data.generation.request
+        }) {
+            *ready = None;
+        }
+        if let Some(data) = ready.as_ref() {
             return Some(Update {
-                content: effect.result,
-                generation: effect.generation,
+                content: data.result.clone(),
+                generation: data.generation,
                 runtime: self.clone(),
             });
+        }
+        for _ in 0..8 {
+            let effect = provider.poll()?;
+            if !self.0.context.current(effect.generation)
+                || self.0.acknowledged.load(Ordering::Acquire) == effect.generation.request
+            {
+                continue;
+            }
+            let data = ReadyData {
+                generation: effect.generation,
+                result: effect.result,
+            };
+            let update = Update {
+                content: data.result.clone(),
+                generation: data.generation,
+                runtime: self.clone(),
+            };
+            *ready = Some(data);
+            return Some(update);
         }
         self.0.context.wake();
         None
@@ -229,13 +260,25 @@ pub(crate) struct Content {
 }
 #[derive(Clone)]
 pub(crate) struct Update {
-    pub(crate) content: Result<Content, String>,
+    pub(crate) content: Result<Arc<Content>, Arc<str>>,
     generation: Ticket,
     runtime: Runtime,
 }
 impl Update {
     pub(crate) fn applicable(&self, runtime: &Runtime) -> bool {
         self.runtime.same(runtime) && runtime.0.context.current(self.generation)
+    }
+    pub(crate) fn current(&self) -> bool {
+        self.runtime.0.context.current(self.generation)
+    }
+    /// Complete delivery only after all admitted windows have installed it.
+    pub(crate) fn acknowledge(&self) {
+        if self.applicable(&self.runtime) {
+            self.runtime
+                .0
+                .acknowledged
+                .store(self.generation.request, Ordering::Release);
+        }
     }
     pub(crate) fn prepare(
         &self,
@@ -249,7 +292,7 @@ impl Update {
         }
         let document = crate::document::OutlineDocument::from_content(
             mode,
-            self.content.as_ref().map_err(Clone::clone)?,
+            self.content.as_ref().map_err(|error| error.to_string())?,
             path,
         )?;
         permit.check()?;
@@ -288,7 +331,7 @@ pub(crate) mod test_provider {
                 std::time::Instant::now() + after,
                 Effect {
                     generation,
-                    result: Ok(content),
+                    result: Ok(Arc::new(content)),
                 },
             ));
         }
@@ -296,10 +339,10 @@ pub(crate) mod test_provider {
             self.context.request()
         }
         pub(crate) fn send(&self, generation: Ticket, result: Result<Content, String>) {
-            self.effects
-                .lock()
-                .unwrap()
-                .push_back(Effect { generation, result });
+            self.effects.lock().unwrap().push_back(Effect {
+                generation,
+                result: result.map(Arc::new).map_err(Arc::from),
+            });
             self.context.wake();
         }
     }
@@ -441,6 +484,7 @@ pub(crate) mod test_provider {
             let mut accepted = None;
             for _ in 0..8 {
                 if let Some(update) = runtime.poll() {
+                    update.acknowledge();
                     assert!(accepted.is_none());
                     accepted = Some(update);
                 }
@@ -450,9 +494,27 @@ pub(crate) mod test_provider {
         });
         assert_eq!(drain_allocations, 0);
         let accepted = accepted.expect("current effect survives stale effects");
+        // Retrying a delivered effect clones only its immutable payload backing.
+        let retry_ticket = fixture.generation();
+        fixture.send(
+            retry_ticket,
+            Ok((*accepted.content.as_ref().unwrap()).as_ref().clone()),
+        );
+        let retry = runtime.poll().unwrap();
+        let (_, retry_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..1024 {
+                let repeated = runtime.poll().unwrap();
+                assert!(Arc::ptr_eq(
+                    retry.content.as_ref().unwrap(),
+                    repeated.content.as_ref().unwrap()
+                ));
+            }
+        });
+        assert_eq!(retry_allocations, 0);
+        retry.acknowledge();
         let (_, applicability_allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..1024 {
-                assert!(accepted.applicable(&runtime));
+                assert!(retry.applicable(&runtime));
                 assert!(runtime.poll().is_none());
                 assert!(runtime.due().is_some());
             }
