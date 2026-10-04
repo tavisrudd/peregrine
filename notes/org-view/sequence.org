@@ -10,9 +10,9 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Continue [[file:../C307/index.org][source-position integration]] with bounded maps
-for the actually presented frame, complete transformed-text correspondence and
-persistent window point. Build on the accepted prepared-position, query and native
+Continue [[file:../C307/index.org][source-position integration]] with complete
+transformed-text correspondence, bounded correspondence storage and persistent
+window point. Preserve the accepted presented-frame identity and copied-cell contracts. Build on the accepted prepared-position, query and native
 controller boundaries. [[file:../C252/index.org][The frontend card]] retains later extension design with
 [[file:../C49/index.org][the architecture review]]. [[file:../C220/index.org][Renderer coverage]] remains waiting
 on shared parsed facts and its broader gates. The
