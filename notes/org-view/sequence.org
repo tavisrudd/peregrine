@@ -10,10 +10,9 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Resume [[file:../C220/index.org][fused Org coverage]]: review and integrate
-its retained diary/CLOCK bundle, then select the next eligible coverage family.
-Entities and LaTeX retain their parsed-facts dependency. Frontend and
-source-position integration follow that renderer step. The
+Adapt [[file:../C252/index.org][the approved controller frontend]] to current buffer and mode owners,
+then continue source-position integration. [[file:../C220/index.org][Renderer coverage]] remains waiting
+on shared parsed facts and its broader gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
@@ -86,7 +85,7 @@ The dependent cards retain their own gates:
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-** 1. Renderer resumption and mode publication
+** 1. Frontend and source positions
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
@@ -102,7 +101,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
-- [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
+- [[file:../C311/index.org][C311]] — Investigate staged source-point divergence; verify current reproduction and event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
 - [[file:../C63/index.org][C63]] — Cancelled reload loses fold state.
