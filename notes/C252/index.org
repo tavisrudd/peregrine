@@ -205,7 +205,9 @@ Current adaptation proceeds in two bounded batches:
    query provenance; do not introduce a second refresh loop.
 
 The =c252-current-owners= branch contains unconnected transport preparation,
-not a delivered frontend. Independent review and focused regressions cover
+not a delivered frontend. Its source checkpoint is preserved in Git at
+=refs/preparations/c252-current-owners-20261004=, including new modules; it does
+not depend on keeping the temporary checkout. Independent review and focused regressions cover
 bounded outstanding controller requests, cancellation before cached reads,
 rejection of older concurrent reads, and deadlines covering both initialization
 waits and resource requests. Full combined-tree admission remains open. Wire connection identity and virtual-resource retention
