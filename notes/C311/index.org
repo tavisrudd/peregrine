@@ -20,8 +20,10 @@
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-- Status: the historical Markdown recipe ends at different source points (10 versus 9)
-  under burst and sequential schedules. Its dispatch/adoption cause remains unresolved.
+- Status: an agent replay during C302 acceptance captured different Markdown source
+  points (10 versus 9) under burst and sequential schedules. This is a document
+  staging finding, not a reported source-code-view bug. Its cause and continued
+  reproduction on current main remain unverified.
 - Current [[file:../C296/index.org][typed state transfer]] fixes highlight eligibility
   observed before adoption and explicitly preserves leading title rows. These fixes do not
   prove repair of the historical source-point difference or the later Org fold observations.
@@ -54,6 +56,11 @@ module map. The current
 [[file-rev:b2fe80fd:src/tui/document_view/adoption.rs][document adoption]],
 [[file-rev:b2fe80fd:src/tui/state_transfer.rs][typed layout transfer]] and
 [[file-rev:b2fe80fd:src/tui.rs][stage-wait/typeahead orchestration]] are the reduction boundary.
+Also inspect [[file-rev:1d6b46e4:src/tui/preparation/geometry.rs][the current StageSlot]]:
+it checks canonical preparation and captured window state before installation,
+retries changed window state, and rejects superseded preparations. The former
+=adopt_stage= body is now only a test adapter; trace actual =PreparedStage::install=
+and =install_prepared_stage= rather than patching that test entry point.
 No ownership/domain redesign or unrelated movement feature. Preserve the shared behavior/interface rules.
 
 Gate: resize/fold/narrow/depth bursts produce the same source point, visible current line and
@@ -148,8 +155,11 @@ point defect. Observe the actual depth command's source-line-9 landing before ad
 then compare it with the adopted mark. The typed transfer preserves incoming point and
 viewport intent; it does not itself establish which queued command supplied that intent.
 Assert command execution counts, pending queue/wait state, source mark, cursor row,
-folds and final geometry after each adoption. The existing =land_stage= test helper is a
-starting point. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
+folds and final geometry after each adoption. The existing =land_stage= test helper and visibility-command waiting regression
+are starting points, but neither asserts the original line-10 versus line-9
+sequence. Control receiver and transfer-job readiness separately, including a
+window change between preparation and installation. A single deterministic
+regression of that ordering should precede any source correction. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
 no findings and complete-frame parity. It validates the current C296 adoption boundary for that workload only: neither the
 historical RET-based Markdown recipe nor the intermittent genuine-fold observations are
 proven fixed. Preserve the full failing sequence before reducing it.

@@ -26,9 +26,9 @@ parent supplies contents and can drive existing interactions. Dynamic command
 namespaces and a WASM extension host are later work.
 
 The user chose design and a card first, before runtime implementation.
-See [[file:report--frontend-design.org][design options, primary-source research and the proposed protocol]].
-Existing constraints: [[file:../../performance.org][performance rules]] and the
-[[file:../../docs/window-and-position-plan-2026-09-28.org][session/frame/window/buffer plan]].
+See [[file-rev:79973719:notes/C252/report--frontend-design.org][the protocol design and integration notes]].
+Existing constraints: [[file-rev:79973719:performance.org][performance rules]] and the
+[[file-rev:79973719:docs/window-and-position-plan-2026-09-28.org][session/frame/window/buffer plan]].
 
 * Scope and gate
 :PROPERTIES:
@@ -59,8 +59,8 @@ alias. WASM/injected namespaces retain a later gate and share
 Allowed integration paths: src/tui/frontend.rs and its extracted shared domain/
 provider/worker modules, CLI/paths/mode/document/buffer/navigation/window/preview/
 command adapters directly required by the reviewed contract, focused tests and
-fixtures, README and routed context/plan docs. No runtime changes are made by
-this architectural review. Preserve required workspace, desktop/phone terminal,
+fixtures, README and routed context/plan docs. This card now owns runtime adaptation and integration; the protocol design
+is already approved. Preserve required workspace, desktop/phone terminal,
 frame, allocation and retained current-main/candidate integration evidence.
 
 Implementation gate: two or more controller-served buffers retain independent
@@ -160,6 +160,17 @@ transport modules, =src/worker.rs=, =src/resource.rs=, =src/paths.rs=,
 command and picker adapters. Preserve the retained protocol/controller tests;
 update their assertions to current ownership rather than importing obsolete
 restoration helpers or event-loop pacing changes wholesale.
+
+Current =ResourceData.revision= is the requested file/Git pin: source constructors
+require it to match =FileLink.revision=. An unpinned controller response's
+published opaque revision needs a distinct generic snapshot-version fact. Keep
+resource lookup keyed by requested URI and pin, and report the accepted snapshot's
+version without turning an ordinary current resource into a pinned buffer.
+
+Current =WorkerJob= gives every job a deadline; the retained branch's persistent
+service helper is absent. Restore an owner-cancelled service capability for the
+socket pump, while each remote request still requires a WorkerPermit and its
+bounded deadline. Do not import the branch's obsolete async-open worker owner.
 
 Fresh acceptance must distinguish selected buffers from displayed previews,
 reject late replies after kill/replacement, retain revision-pinned snapshots,
