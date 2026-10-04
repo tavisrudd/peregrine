@@ -134,7 +134,18 @@ geometry alone does not establish old painted candidate or buffer identity.
   compiled query (=ranges=, =ranges_from=).
 - =src/tui/mark_picker.rs=: the one mark picker, over the global ring (=r=) or the
   buffer on screen's marks (=g m=, the global ring's entries for the buffer and its
-  own, =buffer::BufferMarks=), and its labels.
+  own, =buffer::BufferMarks=), and its labels. For Org sources it uses the parsed
+  metadata ranges from [[file-rev:126d37ae:src/render.rs][the renderer]]: COMMENT subtrees at any depth and a
+  top-level =meta= subtree are withheld while drawers are hidden. The active
+  buffer follows its drawer setting; other Org files use their default hidden
+  policy. Current parsed documents pass their retained text, mode and drawer
+  setting to the label worker; other file candidates use their normal loader.
+  Unknown candidates stay out of search and preview until the worker confirms
+  eligibility. On completion, the event loop previews the current selection
+  through the existing idempotent Preview target check; unchanged targets do not
+  restart preview work. A failed label worker leaves unknown marks withheld and displays
+  a retry hint, without changing either ring. Current source and fundamental
+  views label from their retained raw resource text.
 - =src/tui/preview.rs=: the one preview pipeline of every picker (=x f=, =x b=, =*log*=,
   =r=, =g m=), with per-picker knobs in =PreviewOptions=; =src/tui/buffer.rs=: the small traits
   a view implements for it (styled rows, picker panel, fit, landing on a mark,

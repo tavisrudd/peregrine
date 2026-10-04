@@ -5445,13 +5445,15 @@ mod tests {
             },
         ));
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
-        let picker = open_mark_picker(
+        let mut picker = open_mark_picker(
             &mut nav,
             &startup,
             HEIGHT,
             crate::tui::mark_picker::Ring::Global,
         )
         .unwrap();
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, HEIGHT);
         // The document stays on screen while the source preview loads.
         assert!(picker.preview.waiting());
         assert!(!nav.app.source.is_empty());
@@ -5526,18 +5528,18 @@ mod tests {
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
 
         // `r` lists every mark; `g m` only this buffer's, newest first.
-        let global = crate::tui::mark_picker::MarkPicker::new(
+        let mut global = crate::tui::mark_picker::MarkPicker::new(
             &nav,
             &crate::document::OutlineDocument::org(""),
             Ring::Global,
         );
+        global.wait_for_labels();
         assert_eq!(global.matches.len(), 3);
         let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, HEIGHT);
         assert_eq!(picker.preview.options(), PreviewOptions::FILE_MARKS);
-        assert!(
-            picker.label_job.is_none(),
-            "an Org buffer labels from memory"
-        );
+        assert!(picker.label_job.is_none(), "retained Org labels are ready");
         let rows = picker_rows(&mut picker);
         assert!(
             rows[0].contains("1/2") && rows[0].contains("Marks:"),
@@ -5577,7 +5579,8 @@ mod tests {
         assert_eq!(nav.current_path, files.a);
         assert_eq!(nav.app.cursor, heading_row(&nav.app, "Beta"));
         assert!(nav.app.marks.is_empty(), "the global ring holds them now");
-        let again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        let mut again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
+        again.wait_for_labels();
         let lines: Vec<_> = again
             .matches
             .iter()
@@ -5761,7 +5764,12 @@ mod tests {
         );
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
         let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
-        assert!(picker.label_job.is_none(), "*log* has no file to read");
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, HEIGHT);
+        assert!(
+            picker.label_job.is_none(),
+            "retained *log* labels are ready"
+        );
         picker.preview.settle(&mut nav);
         assert_eq!(picker.preview.error, None);
         assert_eq!(nav.app.path, log_path);
@@ -5809,6 +5817,8 @@ mod tests {
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
         let mut picker =
             Box::new(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap());
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, HEIGHT);
         assert_eq!(picker.matches.len(), 128);
         let selected_label = |picker: &crate::tui::mark_picker::MarkPicker| {
             picker.labels[picker.matches[picker.selected]].line.clone()
@@ -5910,6 +5920,8 @@ mod tests {
             crate::tui::mark_picker::Ring::Global,
         )
         .unwrap();
+        picker.wait_for_labels();
+        picker.show_selection(&mut nav, HEIGHT);
         // The Org renderer never sees the Rust file: the document stays on
         // screen while the source preview is prepared.
         assert!(picker.preview.waiting());

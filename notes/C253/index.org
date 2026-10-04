@@ -44,10 +44,12 @@ than matching heading text privately in the picker.
 :ADDED:    [2026-09-30 Wed 17:07]
 :END:
 Allowed paths:
-- [[file-rev:bc804a2d:src/tui/mark_picker.rs][mark source facts, labels and candidate eligibility]].
-- [[file-rev:bc804a2d:src/render.rs][shared Org metadata visibility facts]], only if a small
-  reusable accessor is needed, focused tests, =docs/context/navigation-and-pickers.org=
-  and =docs/context/render.org=.
+- [[file-rev:126d37ae:src/tui/mark_picker.rs][mark source facts, labels and candidate eligibility]].
+- [[file-rev:126d37ae:src/tui.rs][event-loop handling when label eligibility arrives]].
+- [[file-rev:126d37ae:src/tui/navigation.rs][focused picker behavior tests]].
+- [[file-rev:126d37ae:src/render.rs][shared Org metadata visibility facts]], focused tests,
+  =docs/context/navigation-and-pickers.org=, =docs/context/drawing-and-input.org=
+  =docs/context/render.org= and =README.md=.
 
 Gate: hidden metadata marks cannot appear as destinations, line labels or
 context labels in either =r= or =g m=. Showing drawers intentionally makes
@@ -81,7 +83,11 @@ view; test selection stability after asynchronous eligibility arrives.
 =visible_source= supplies parsed exclusions and hidden heading offsets;
 =outline_items= already consumes those facts. Metadata subtree exclusion
 must remain distinct from ordinary folding and drawer/keyword exclusions.
-Compute facts once per loaded source, not per draw or match query.
+Compute facts once per loaded source, not per draw or match query. Parsing the
+active retained Org bytes for marks runs in the label worker; once eligibility
+arrives, the event loop asks the existing preview pipeline to select the now
+visible candidate. Its target identity check prevents label completion from
+restarting an unchanged preview.
 
 Check both menus at 100 and 54 columns: hidden and revealed metadata,
 ordinary selection, preview acceptance and cancellation. Inspect screen text

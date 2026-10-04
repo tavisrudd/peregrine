@@ -56,6 +56,9 @@ pub(crate) struct OrgStructure {
     /// Offsets of the headings the outline drops (`* meta`, `COMMENT`),
     /// sorted, so a property drawer resolves to its own heading.
     pub(crate) hidden_headings: Vec<usize>,
+    /// Source ranges of top-level `meta` and `COMMENT` subtrees hidden with
+    /// drawers, kept separate from folds and other excluded text.
+    pub(crate) hidden_metadata: Vec<Range>,
     /// Single-line inline objects, sorted by start then by descending end.
     pub(crate) inline: Vec<InlineSpan>,
     pub(crate) drawers: Vec<DrawerRange>,
@@ -1188,6 +1191,7 @@ fn scan_org(
     let mut excluded = Vec::new();
     let mut headings = HeadingArena::default();
     let mut hidden_headings = Vec::new();
+    let mut hidden_metadata = Vec::new();
     let mut inline = Vec::new();
     let mut drawers = Vec::new();
     let mut latex_environments = Vec::new();
@@ -1260,6 +1264,7 @@ fn scan_org(
             if !show_drawers && ((headline.level() == 1 && title == "meta") || is_comment) {
                 excluded.push((start, end));
                 hidden_headings.push(start);
+                hidden_metadata.push((start, end));
             } else {
                 let body_start = || source[start..end].find('\n').map_or(end, |n| start + n + 1);
                 let fold = match folded.get(start) {
@@ -1458,6 +1463,7 @@ fn scan_org(
         centers,
         headings,
         hidden_headings,
+        hidden_metadata,
         inline,
         drawers,
         folded_lines,
@@ -3790,6 +3796,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         entities,
         code_fences,
         hidden_headings: _,
+        hidden_metadata: _,
     } = structure;
     let inline = Markup::new(&inline, &entities, &code_fences).plain(layout.decorations.is_plain());
     let mut block_cursor = 0;

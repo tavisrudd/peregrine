@@ -100,6 +100,12 @@ pub(super) struct MarkPicker {
     pub(super) label_job: Option<WorkerJob<Vec<LoadedMarkSource>>>,
     /// Whether each candidate is in the listed ring, decided once.
     in_scope: Vec<bool>,
+    /// Org metadata visibility; external-file candidates remain unknown until
+    /// their source worker has parsed them.
+    eligible: Vec<Option<bool>>,
+    /// A failed source-label worker leaves unknown candidates withheld and
+    /// gives the user a visible reason rather than treating them as absent.
+    label_error: bool,
     /// How many candidates are listed before the query filters them.
     listed: usize,
     /// The text of the buffer on screen when it is no file on disk, such
@@ -107,8 +113,22 @@ pub(super) struct MarkPicker {
     own_text: Option<(BufferKey, Arc<Projection<'static>>)>,
 }
 
-/// Marks by file for the label worker: candidate index and mark.
-type PendingMarkFiles = HashMap<(PathBuf, Option<String>), Vec<(usize, FileMark)>>;
+/// One source group for the label worker.
+#[derive(Default)]
+struct PendingMarkFile {
+    marks: Vec<(usize, FileMark)>,
+    /// The source already retained by the active buffer. This keeps the worker
+    /// on the displayed revision and mode instead of reopening the path.
+    retained: Option<RetainedMarkSource>,
+}
+
+struct RetainedMarkSource {
+    mode: &'static MajorMode,
+    text: String,
+    show_drawers: bool,
+}
+
+type PendingMarkFiles = HashMap<(PathBuf, Option<String>), PendingMarkFile>;
 
 /// A marked file the label worker read, and the labels of its marks by
 /// candidate index.
@@ -116,6 +136,7 @@ pub(super) struct LoadedMarkSource {
     key: (PathBuf, Option<String>),
     source: MarkSource,
     labels: Vec<(usize, MarkLabel)>,
+    eligibility: Vec<(usize, bool)>,
 }
 
 impl SearchSelection for MarkPicker {
@@ -149,13 +170,25 @@ pub(super) struct MarkSource {
     colored_lines: HashMap<usize, String>,
     /// First and last line of each Org block or Markdown fence.
     pub(super) blocks: Vec<(usize, usize)>,
+    /// Metadata subtrees omitted by this source's drawer visibility policy.
+    hidden_metadata: Vec<(usize, usize)>,
 }
 
 impl MarkSource {
+    #[cfg(test)]
     pub(super) fn new(
         mode: &'static MajorMode,
         text: String,
         colored_rows: Option<Vec<String>>,
+    ) -> Self {
+        Self::new_with_drawers(mode, text, colored_rows, false)
+    }
+
+    fn new_with_drawers(
+        mode: &'static MajorMode,
+        text: String,
+        colored_rows: Option<Vec<String>>,
+        show_drawers: bool,
     ) -> Self {
         let line_offsets = source_line_offsets(&text);
         let byte_ranges = mode
@@ -166,6 +199,12 @@ impl MarkSource {
             .into_iter()
             .map(|(start, end)| (line_of(start), line_of(end.saturating_sub(1))))
             .collect();
+        let hidden_metadata = if mode.org_source() {
+            crate::render::visible_source(&text, &crate::folds::Folds::new(), show_drawers)
+                .hidden_metadata
+        } else {
+            Vec::new()
+        };
         Self {
             mode,
             text,
@@ -173,7 +212,21 @@ impl MarkSource {
             colored_rows,
             colored_lines: HashMap::new(),
             blocks,
+            hidden_metadata,
         }
+    }
+
+    fn mark_is_visible(&self, line: usize) -> bool {
+        let Some(offset) = line
+            .checked_sub(1)
+            .and_then(|line| self.line_offsets.get(line))
+        else {
+            return true;
+        };
+        !self
+            .hidden_metadata
+            .iter()
+            .any(|(start, end)| *start <= *offset && *offset < *end)
     }
 }
 
@@ -321,26 +374,33 @@ fn load_mark_sources(
 ) -> Vec<LoadedMarkSource> {
     pending
         .into_iter()
-        .map(|(key, marks)| {
+        .map(|(key, pending)| {
             let (path, revision) = &key;
-            let link = FileLink {
-                path: path.clone(),
-                revision: revision.clone(),
-                line: None,
-                search: None,
+            let (mode, text, colored_rows, show_drawers) = if let Some(retained) = pending.retained
+            {
+                (retained.mode, retained.text, None, retained.show_drawers)
+            } else {
+                let link = FileLink {
+                    path: path.clone(),
+                    revision: revision.clone(),
+                    line: None,
+                    search: None,
+                };
+                let mode = mode_for(path);
+                let (text, colored_rows) = load_buffer_text(&link, mode, width).ok().map_or(
+                    (String::new(), None),
+                    |loaded| {
+                        (
+                            String::from_utf8(loaded.plain).unwrap_or_default(),
+                            loaded.styled,
+                        )
+                    },
+                );
+                (mode, text, colored_rows, false)
             };
-            let (text, colored_rows) = load_buffer_text(&link, mode_for(path), width).ok().map_or(
-                (String::new(), None),
-                |loaded| {
-                    (
-                        String::from_utf8(loaded.plain).unwrap_or_default(),
-                        loaded.styled,
-                    )
-                },
-            );
-            let mut source = MarkSource::new(mode_for(path), text, colored_rows);
+            let mut source = MarkSource::new_with_drawers(mode, text, colored_rows, show_drawers);
             if source.mode.document().is_none() && source.colored_rows.is_none() {
-                for (_, saved) in &marks {
+                for (_, saved) in &pending.marks {
                     let line = saved.mark.source_line;
                     if let Some(colored) =
                         highlight_source_mark_line(permit, &source.text, path, line)
@@ -349,25 +409,46 @@ fn load_mark_sources(
                     }
                 }
             }
-            let labels = marks
+            let mut eligibility = Vec::with_capacity(pending.marks.len());
+            let labels = pending
+                .marks
                 .iter()
-                .map(|(index, saved)| {
-                    (
-                        *index,
-                        mark_label(saved, &source.text, &source.line_offsets),
-                    )
+                .filter_map(|(index, saved)| {
+                    let visible = source.mark_is_visible(saved.mark.source_line);
+                    eligibility.push((*index, visible));
+                    visible.then(|| {
+                        (
+                            *index,
+                            mark_label_with_visibility(
+                                saved,
+                                &source.text,
+                                &source.line_offsets,
+                                &source.hidden_metadata,
+                            ),
+                        )
+                    })
                 })
                 .collect();
             LoadedMarkSource {
                 key,
                 source,
                 labels,
+                eligibility,
             }
         })
         .collect()
 }
 
 pub(super) fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> MarkLabel {
+    mark_label_with_visibility(saved, source, offsets, &[])
+}
+
+fn mark_label_with_visibility(
+    saved: &FileMark,
+    source: &str,
+    offsets: &[usize],
+    hidden_metadata: &[(usize, usize)],
+) -> MarkLabel {
     let line = mark_source_line(source, offsets, saved.mark.source_line)
         .map(|line| {
             line.trim_end()
@@ -395,6 +476,17 @@ pub(super) fn mark_label(saved: &FileMark, source: &str, offsets: &[usize]) -> M
                 .checked_sub(saved.mark.line_in_heading)
         })
         .filter(|heading_line| *heading_line != saved.mark.source_line)
+        .filter(|heading_line| {
+            let Some(offset) = heading_line
+                .checked_sub(1)
+                .and_then(|line| offsets.get(line))
+            else {
+                return false;
+            };
+            !hidden_metadata
+                .iter()
+                .any(|(start, end)| *start <= *offset && *offset < *end)
+        })
         .and_then(|heading_line| mark_source_line(source, offsets, heading_line))
         .map(|heading| heading.trim().trim_start_matches(['*', '#']).trim())
         .filter(|heading| !heading.is_empty() && *heading != line.trim())
@@ -730,7 +822,14 @@ impl MarkPicker {
     /// on screen in `nav`, whose document is `document`, or only
     /// that buffer's marks.
     pub(super) fn new(nav: &Navigation, document: &OutlineDocument, ring: Ring) -> Self {
-        let current_source: &str = document;
+        let current_document: &str = document;
+        let current_source = if let Some(view) = &nav.source_view {
+            view.resource.text().unwrap_or(current_document)
+        } else if nav.major_mode().org_source() || nav.is_virtual() {
+            current_document
+        } else {
+            nav.app.buffer.resource.text().unwrap_or(current_document)
+        };
         let current = nav.key();
         let mut candidates = nav.global_marks.earlier_files.clone();
         candidates.extend(nav.window().own_marks().into_iter().map(|mark| FileMark {
@@ -744,7 +843,6 @@ impl MarkPicker {
             .iter()
             .map(|saved| Self::in_ring(scope.as_ref(), saved))
             .collect();
-        let listed = in_scope.iter().filter(|listed| **listed).count();
         // A buffer on screen that is no file on disk, such as `*log*`, has
         // only the text in memory.
         let own_text = nav.is_virtual().then(|| {
@@ -755,37 +853,80 @@ impl MarkPicker {
             };
             (current.clone(), Arc::new(text))
         });
-        // The Org document on screen, and a buffer that is no file, label
-        // their marks from memory; every other file is read by a worker, so
-        // the picker never waits for a disk read, `git show` or delta.
+        // Modes with no document parser can label current raw text directly.
+        // Parsed current documents go through the label worker with their
+        // retained text, mode and drawer policy, never a second file read.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        if (nav.major_mode().org_source() || own_text.is_some())
-            && candidates
-                .iter()
-                .any(|saved| Self::in_ring(Some(&current), saved))
-        {
-            sources.insert(
-                current.clone(),
-                MarkSource::new(nav.major_mode(), current_source.to_owned(), None),
-            );
-        }
+        let has_current_marks = candidates
+            .iter()
+            .enumerate()
+            .any(|(index, saved)| in_scope[index] && Self::in_ring(Some(&current), saved));
         let mut pending: PendingMarkFiles = HashMap::new();
+        if has_current_marks {
+            if nav.major_mode().document().is_none() {
+                sources.insert(
+                    current.clone(),
+                    MarkSource::new_with_drawers(
+                        nav.major_mode(),
+                        current_source.to_owned(),
+                        None,
+                        nav.app.show_drawers,
+                    ),
+                );
+            } else {
+                pending.entry(current.clone()).or_default().retained = Some(RetainedMarkSource {
+                    mode: nav.major_mode(),
+                    text: current_source.to_owned(),
+                    show_drawers: nav.app.show_drawers,
+                });
+            }
+        }
         let labels = candidates
             .iter()
             .enumerate()
             .map(|(index, saved)| {
                 let key = (saved.path.clone(), saved.revision.clone());
                 if let Some(source) = sources.get(&key) {
-                    mark_label(saved, &source.text, &source.line_offsets)
+                    if source.mark_is_visible(saved.mark.source_line) {
+                        mark_label_with_visibility(
+                            saved,
+                            &source.text,
+                            &source.line_offsets,
+                            &source.hidden_metadata,
+                        )
+                    } else {
+                        MarkLabel::loading(saved)
+                    }
                 } else {
                     // Marks this picker does not list are never read.
                     if in_scope[index] {
-                        pending.entry(key).or_default().push((index, saved.clone()));
+                        pending
+                            .entry(key)
+                            .or_default()
+                            .marks
+                            .push((index, saved.clone()));
                     }
                     MarkLabel::loading(saved)
                 }
             })
             .collect();
+        let eligible: Vec<Option<bool>> = candidates
+            .iter()
+            .enumerate()
+            .map(|(index, saved)| {
+                if !in_scope[index] {
+                    Some(false)
+                } else {
+                    sources
+                        .get(&(saved.path.clone(), saved.revision.clone()))
+                        .map(|source| source.mark_is_visible(saved.mark.source_line))
+                }
+            })
+            .collect();
+        let listed = eligible
+            .iter()
+            .filter(|visible| **visible == Some(true))
+            .count();
         let width = nav.app.width;
         let label_job = (!pending.is_empty()).then(|| {
             WorkerJob::spawn("Mark labels", move |permit| {
@@ -804,6 +945,8 @@ impl MarkPicker {
             preview: Preview::new(ring.preview_options(), current),
             label_job,
             in_scope,
+            eligible,
+            label_error: false,
             listed,
             own_text,
         };
@@ -817,12 +960,29 @@ impl MarkPicker {
             return false;
         };
         self.label_job = None;
-        for loaded in result.unwrap_or_default() {
+        let Ok(loaded_sources) = result else {
+            self.label_error = true;
+            return true;
+        };
+        for loaded in loaded_sources {
+            for (index, eligible) in loaded.eligibility {
+                self.eligible[index] = Some(eligible);
+            }
             for (index, label) in loaded.labels {
                 self.labels[index] = label;
             }
             self.sources.insert(loaded.key, loaded.source);
         }
+        self.label_error |= self
+            .eligible
+            .iter()
+            .zip(&self.in_scope)
+            .any(|(eligible, in_scope)| *in_scope && eligible.is_none());
+        self.listed = self
+            .eligible
+            .iter()
+            .filter(|eligible| **eligible == Some(true))
+            .count();
         let selected = self.matches.get(self.selected).copied();
         self.refresh();
         if let Some(position) =
@@ -868,7 +1028,7 @@ impl MarkPicker {
         self.matches = (0..self.candidates.len())
             .rev()
             .filter(|index| {
-                self.in_scope[*index] && {
+                self.in_scope[*index] && self.eligible[*index] == Some(true) && {
                     let label = &self.labels[*index];
                     matcher.matches(Candidate {
                         text: &label.line,
@@ -889,8 +1049,15 @@ impl MarkPicker {
         let panel = layout.panel;
         let width = panel.candidates.width;
         let rows = panel.candidates.height;
+        let label_status = if self.label_error {
+            " (labels unavailable; reopen to retry)"
+        } else if self.label_job.is_some() {
+            " (loading labels)"
+        } else {
+            ""
+        };
         let prompt = format!(
-            "{SEARCH_PROMPT_STYLE}{}  Marks:\x1b[0m {}",
+            "{SEARCH_PROMPT_STYLE}{}  Marks:{label_status}\x1b[0m {}",
             selection_counter(self.selected, self.matches.len(), self.listed),
             search_prompt(&self.query, self.query[..self.input_cursor].chars().count())
         );
@@ -1029,7 +1196,7 @@ pub(super) fn open_mark_picker(
     ring: Ring,
 ) -> Result<MarkPicker, String> {
     let mut picker = MarkPicker::new(nav, nav.document(startup), ring);
-    if picker.listed == 0 {
+    if picker.listed == 0 && picker.label_job.is_none() {
         return Err(ring.empty_message().to_owned());
     }
     picker.show_selection(nav, height);
@@ -1038,7 +1205,7 @@ pub(super) fn open_mark_picker(
 
 #[cfg(test)]
 mod tests {
-    use super::{FileMark, MarkPicker};
+    use super::{FileMark, MarkPicker, MarkSource};
     use crate::tui::Mark;
     use std::path::PathBuf;
 
@@ -1058,6 +1225,396 @@ mod tests {
     }
 
     #[test]
+    fn hidden_metadata_subtrees_are_separate_from_folds_and_revealed_drawers() {
+        let mode = crate::mode::mode_for(std::path::Path::new("test.org"));
+        let text = "* Parent\n** COMMENT private\nsecret\n*** Child\nsecret too\n** meta\nnested metadata remains visible\n* meta\ntop-level metadata hidden\n* Folded\nbody\n* Visible\nbody\n";
+        let hidden = MarkSource::new_with_drawers(mode, text.to_owned(), None, false);
+        assert!(!hidden.mark_is_visible(2));
+        assert!(!hidden.mark_is_visible(4));
+        assert!(hidden.mark_is_visible(6));
+        assert!(!hidden.mark_is_visible(8));
+        assert!(hidden.mark_is_visible(10));
+        assert!(hidden.mark_is_visible(12));
+
+        let revealed = MarkSource::new_with_drawers(mode, text.to_owned(), None, true);
+        assert!(revealed.hidden_metadata.is_empty());
+        assert!(revealed.mark_is_visible(2));
+        assert!(revealed.mark_is_visible(4));
+        assert!(revealed.mark_is_visible(8));
+    }
+
+    #[test]
+    fn visible_mark_does_not_label_its_hidden_metadata_context() {
+        let saved = mark_in("test.org");
+        let mut saved = saved;
+        saved.mark.source_line = 5;
+        saved.mark.heading_offset = Some(0);
+        saved.mark.line_in_heading = 4;
+        let source = "* COMMENT private\nsecret\n* Visible\nbody\nvisible text\n";
+        let offsets = crate::document::source_line_offsets(source);
+        let hidden = MarkSource::new_with_drawers(
+            crate::mode::mode_for(std::path::Path::new("test.org")),
+            source.to_owned(),
+            None,
+            false,
+        );
+        let label =
+            super::mark_label_with_visibility(&saved, source, &offsets, &hidden.hidden_metadata);
+        assert_eq!(label.line, "visible text");
+        assert!(label.context.is_empty());
+    }
+
+    #[test]
+    fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
+        use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("ov-c253-picker-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let current_path = root.join("current.org");
+        let external_path = root.join("external.org");
+        let current_text = "* COMMENT private\nsecret\n** Child\nsecret too\n* Current\ncurrent body\n* Folded\nordinary fold body\n";
+        let external_text = "* COMMENT private\nsecret\n** Child\nsecret too\n* Parent\n** meta\nnested meta\n* meta\ntop-level meta\n* Visible\nbody\nvisible line\n";
+        fs::write(&current_path, current_text).unwrap();
+        fs::write(&external_path, external_text).unwrap();
+
+        let current_doc = crate::document::OutlineDocument::from_source(
+            &crate::mode::FUNDAMENTAL_MODE,
+            current_text,
+            &current_path,
+        );
+        let mut app = App::from_document(&current_doc, &current_path, 100, 30);
+        let folded_heading = current_text.find("* Folded").unwrap();
+        app.folded
+            .set(folded_heading, Some(crate::folds::Fold::Subtree));
+        app.marks.push(Mark {
+            heading_offset: Some(0),
+            line_in_heading: 0,
+            source_line: 1,
+            source_column: 1,
+            visual_row: 0,
+            screen_offset: 0,
+        });
+        app.marks.push(Mark {
+            heading_offset: Some(folded_heading),
+            line_in_heading: 1,
+            source_line: 8,
+            source_column: 1,
+            visual_row: 0,
+            screen_offset: 0,
+        });
+        let mut nav = Navigation::new(app, None, false, current_path.clone());
+
+        let mark = |source_line, line_in_heading| FileMark {
+            path: external_path.clone(),
+            revision: None,
+            mark: Mark {
+                heading_offset: Some(0),
+                line_in_heading,
+                source_line,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        };
+        for saved in [mark(1, 0), mark(3, 1), mark(7, 1), mark(9, 0), mark(12, 11)] {
+            nav.global_marks.push(saved);
+        }
+        nav.global_marks.push(FileMark {
+            path: current_path.clone(),
+            revision: None,
+            mark: Mark {
+                heading_offset: Some(0),
+                line_in_heading: 2,
+                source_line: 3,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        });
+        let ring_before = nav.global_marks.earlier_files.clone();
+        let own_mark_count = nav.window().own_marks().len();
+
+        let mut picker = MarkPicker::new(&nav, &current_doc, Ring::Global);
+        assert!(picker.label_job.is_some());
+        assert_eq!(picker.listed, picker.matches.len());
+        let selected_identity = picker.candidates[picker.matches[picker.selected]].clone();
+        assert_eq!(selected_identity.path, current_path);
+
+        picker.wait_for_labels();
+        let matched_lines: Vec<usize> = picker
+            .matches
+            .iter()
+            .map(|index| picker.candidates[*index].mark.source_line)
+            .collect();
+        assert_eq!(matched_lines, [8, 1, 3, 12, 7]);
+        assert_eq!(picker.listed, 5);
+        assert_eq!(
+            picker.candidates[picker.matches[picker.selected]],
+            selected_identity
+        );
+        for hidden_line in [1, 3, 9] {
+            let index = picker
+                .candidates
+                .iter()
+                .position(|saved| {
+                    saved.path == external_path && saved.mark.source_line == hidden_line
+                })
+                .unwrap();
+            assert!(!picker.matches.contains(&index));
+            assert_eq!(picker.labels[index].line, "…");
+            assert!(picker.labels[index].context.is_empty());
+        }
+        let visible_with_hidden_context = picker
+            .candidates
+            .iter()
+            .position(|saved| saved.path == external_path && saved.mark.source_line == 12)
+            .unwrap();
+        assert!(picker.labels[visible_with_hidden_context]
+            .context
+            .is_empty());
+        assert_eq!(nav.global_marks.earlier_files, ring_before);
+        assert_eq!(nav.window().own_marks().len(), own_mark_count);
+
+        let buffer_picker = MarkPicker::new(&nav, &current_doc, Ring::Buffer);
+        assert_eq!(buffer_picker.matches.len(), 3);
+        assert_eq!(buffer_picker.listed, 3);
+        assert_eq!(
+            buffer_picker.candidates[buffer_picker.matches[0]]
+                .mark
+                .source_line,
+            8
+        );
+        assert_eq!(
+            buffer_picker.candidates[buffer_picker.matches[0]].path,
+            current_path
+        );
+        assert!(buffer_picker.label_job.is_none());
+        assert_eq!(nav.global_marks.earlier_files, ring_before);
+        assert_eq!(nav.window().own_marks().len(), own_mark_count);
+
+        picker.label_job.take();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
+        use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("ov-c253-current-org-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("current.org");
+        let raw = "* COMMENT private\nsecret\n** Child\nchild secret\n* Parent\n** meta\nnested metadata visible\n* meta\ntop-level metadata\n* Folded\nordinary fold body\n";
+        fs::write(&path, raw).unwrap();
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+        let mut app = App::from_document(&document, &path, 100, 30);
+        let folded_heading = raw.find("* Folded").unwrap();
+        app.folded
+            .set(folded_heading, Some(crate::folds::Fold::Subtree));
+        for (source_line, heading_offset, line_in_heading) in [
+            (1, 0, 0),
+            (4, 0, 3),
+            (7, 0, 1),
+            (9, 0, 0),
+            (11, folded_heading, 1),
+        ] {
+            app.marks.push(Mark {
+                heading_offset: Some(heading_offset),
+                line_in_heading,
+                source_line,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            });
+        }
+        let mut nav = Navigation::new(app, None, false, path.clone());
+        let ring_before = nav.window().own_marks();
+        fs::write(&path, "* Disk has changed\ndisk text\n").unwrap();
+
+        let mut hidden = MarkPicker::new(&nav, &document, Ring::Buffer);
+        assert!(hidden.label_job.is_some());
+        assert!(hidden.matches.is_empty());
+        assert_eq!(hidden.listed, 0);
+        assert!(hidden.labels.iter().all(|label| label.line == "…"));
+        hidden.wait_for_labels();
+        let visible_lines: Vec<usize> = hidden
+            .matches
+            .iter()
+            .map(|index| hidden.candidates[*index].mark.source_line)
+            .collect();
+        assert_eq!(visible_lines, [11, 7]);
+        assert!(hidden
+            .labels
+            .iter()
+            .any(|label| label.line == "nested metadata visible"));
+        assert!(hidden
+            .labels
+            .iter()
+            .all(|label| !label.line.contains("Disk has changed")));
+        assert_eq!(nav.window().own_marks(), ring_before);
+
+        nav.app.show_drawers = true;
+        let mut shown = MarkPicker::new(&nav, &document, Ring::Buffer);
+        shown.wait_for_labels();
+        assert_eq!(shown.matches.len(), 5);
+        assert!(shown
+            .labels
+            .iter()
+            .any(|label| label.line == "* COMMENT private"));
+        assert!(shown
+            .labels
+            .iter()
+            .any(|label| label.line == "top-level metadata"));
+        assert_eq!(nav.window().own_marks(), ring_before);
+        shown.label_job.take();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn failed_async_labels_stay_withheld_and_report_the_failure() {
+        use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+        use std::fs;
+
+        let root =
+            std::env::temp_dir().join(format!("ov-c253-worker-error-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let current_path = root.join("current.org");
+        let external_path = root.join("external.org");
+        let current_text = "* Current\nbody\n";
+        fs::write(&current_path, current_text).unwrap();
+        fs::write(
+            &external_path,
+            "* COMMENT private\nsecret\n* Visible\nbody\n",
+        )
+        .unwrap();
+        let current_doc = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            current_text,
+            &current_path,
+        );
+        let app = App::from_document(&current_doc, &current_path, 80, 24);
+        let mut nav = Navigation::new(app, None, false, current_path.clone());
+        nav.global_marks.push(FileMark {
+            path: external_path.clone(),
+            revision: None,
+            mark: Mark {
+                heading_offset: Some(0),
+                line_in_heading: 0,
+                source_line: 4,
+                source_column: 1,
+                visual_row: 0,
+                screen_offset: 0,
+            },
+        });
+        let mut picker = MarkPicker::new(&nav, &current_doc, Ring::Global);
+        let external_index = picker
+            .candidates
+            .iter()
+            .position(|saved| saved.path == external_path)
+            .unwrap();
+        picker.label_job = Some(super::super::async_open::WorkerJob::spawn(
+            "mark label error fixture",
+            |_permit| Err("fixture failure".to_owned()),
+        ));
+        picker.wait_for_labels();
+        assert!(picker.label_error);
+        assert_eq!(picker.eligible[external_index], None);
+        assert!(!picker.matches.contains(&external_index));
+        assert_eq!(picker.labels[external_index].line, "…");
+
+        let size = crate::tui::ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = crate::tui::window::FrameLayout::single(
+            size,
+            crate::tui::window::PanelRequest {
+                active: true,
+                rows: 2,
+            },
+            2,
+        );
+        let mut canvas = crate::tui::canvas::Canvas::new(size.width, size.height);
+        picker.draw(&mut canvas, size, layout).unwrap();
+        assert!(canvas
+            .row_text(layout.panel.prompt.y)
+            .contains("labels unavailable"));
+        picker.label_job.take();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn fundamental_mode_keeps_org_looking_mark_lines_literal() {
+        use crate::tui::{mark_picker::Ring, navigation::Navigation, App};
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("ov-c253-fundamental-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("literal.org");
+        let raw = "* COMMENT literal source\nsecret text\n";
+        fs::write(&path, raw).unwrap();
+        let doc = crate::document::OutlineDocument::from_source(
+            &crate::mode::FUNDAMENTAL_MODE,
+            raw,
+            &path,
+        );
+        let app = App::from_document(&doc, &path, 80, 24);
+        app.marks.push(app.mark_for_line(1, 0, 0).unwrap());
+        let nav = Navigation::new(app, None, false, path.clone());
+
+        let picker = MarkPicker::new(&nav, &doc, Ring::Buffer);
+        assert_eq!(picker.matches.len(), 1);
+        assert!(picker.label_job.is_none());
+        assert!(picker.labels[picker.matches[0]]
+            .line
+            .contains("COMMENT literal source"));
+        assert_eq!(picker.labels[picker.matches[0]].context, "");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn source_view_mark_picker_uses_the_retained_raw_resource() {
+        use crate::tui::{
+            mark_picker::Ring, navigation::Navigation, App, Event, FileLink, SourceView,
+        };
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use std::fs;
+
+        let root = std::env::temp_dir().join(format!("ov-c253-source-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("literal.org");
+        let raw = "* COMMENT literal source\nsecret text\n";
+        fs::write(&path, raw).unwrap();
+        let startup =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+        let app = App::from_document(&startup, &path, 80, 24);
+        let mut nav = Navigation::new(app, None, false, path.clone());
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view =
+            SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 80, 24).unwrap();
+        view.handle(Event::Key(KeyEvent::new(
+            KeyCode::Char('G'),
+            KeyModifiers::NONE,
+        )));
+        nav.install_initial_source(view);
+
+        let picker = MarkPicker::new(&nav, &startup, Ring::Buffer);
+        assert_eq!(picker.matches.len(), 1);
+        assert!(picker.label_job.is_none());
+        assert!(picker.labels[picker.matches[0]]
+            .line
+            .contains("COMMENT literal source"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn drawn_mark_context_uses_measured_line_and_inclusive_budget() {
         use crate::tui::window::{FrameLayout, PanelRequest};
         use crate::tui::{navigation::Navigation, App, Canvas, ScreenSize};
@@ -1068,6 +1625,7 @@ mod tests {
         let nav = Navigation::new(app, None, false, path);
         let document = crate::document::OutlineDocument::org(source);
         let mut picker = MarkPicker::new(&nav, &document, super::Ring::Buffer);
+        picker.wait_for_labels();
         picker.labels[0].line = "界".into();
         picker.labels[0].colored = Some("\x1b[31m界\x1b[0m".into());
         picker.labels[0].context = "Parent".into();
@@ -1132,6 +1690,7 @@ mod tests {
         let mut nav = Navigation::new(app, None, false, path);
         let document = OutlineDocument::org(&source);
         let mut picker = Some(Box::new(MarkPicker::new(&nav, &document, Ring::Buffer)));
+        picker.as_mut().unwrap().wait_for_labels();
         assert!(picker.as_ref().unwrap().matches.len() >= 30);
         let matches = picker.as_ref().unwrap().matches.clone();
         search_ui::check_presented_panel_mouse(

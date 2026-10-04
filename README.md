@@ -799,6 +799,14 @@ keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d` and so
 on), and the lines of marks in other files fill in as they are read. Enter on a
 source mark whose preview is still loading opens it once the preview is ready.
 
+Both menus omit marks inside hidden Org COMMENT subtrees and top-level `meta`
+subtrees, including their descendants and hidden context labels. Showing drawers
+makes those marks available. This filters the menus without deleting marks from
+either ring; ordinary folded entries remain available. Org candidates appear
+after their metadata visibility is checked in the background. The current buffer
+uses its retained text and drawer setting, and the prompt reports loading or a
+label-worker failure. Source and fundamental views keep literal mark access.
+
 `g m` opens the same picker over the marks of the buffer on screen only, in
 every buffer (Org, Markdown, source, a commit view, `*log*`): the marks set
 since it was shown and those it left in the global ring on earlier visits. With

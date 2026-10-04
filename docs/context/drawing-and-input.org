@@ -61,6 +61,9 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 - =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
   Static major-mode descriptors and loading belong to =src/mode.rs=.
+  Mark-label worker completion refreshes the selected mark through the shared
+  preview pipeline; Preview's target identity check keeps unchanged selections
+  from restarting work.
 - =src/tui/document_view.rs=: the document window facade and constructors.
   =document_view/interpretation.rs= owns the full prepared document, mode, file
   labels and local marks. =document_view/shared.rs= owns canonical document folds

@@ -145,12 +145,16 @@ owners. This changes hit geometry, not projection or source-position identity.
   shifted when the entry is inserted. Heading-specific title suppression and
   element cycling distinguish parsed headings from the preamble. Narrowed
   heading searches exclude the preamble outside their subtree.
-- Org drawer visibility also governs keyword lines, top-level =meta= and
-  =COMMENT= entries. The reference renderer reveals keyword lines literally
-  in the metadata face, preserving their source line positions. Heading folds
-  still hide their contents. =entry_shows_text= uses the same visibility flag
-  so keyword-only entries cycle consistently. The fused renderer retains its
-  existing hidden-metadata path and refuses when drawers are shown.
+- Org drawer visibility also governs keyword lines, =COMMENT= subtrees at any
+  depth, and the top-level =meta= subtree. The reference renderer reveals
+  keyword lines literally in the metadata face, preserving their source line
+  positions. Heading folds still hide their contents. =entry_shows_text= uses
+  the same visibility flag so keyword-only entries cycle consistently. The
+  fused renderer retains its existing hidden-metadata path and refuses when
+  drawers are shown. The parsed =OrgStructure.hidden_metadata= ranges remain
+  separate from the merged exclusions; the mark picker uses them for source
+  lines and context without treating ordinary folds or hidden drawers as
+  metadata.
 - Shown property drawers select their key/value faces from the declared
   =:PROPERTIES:= opener, case-insensitively, even when an empty value without
   trailing whitespace makes orgize classify the drawer as generic. Neighboring

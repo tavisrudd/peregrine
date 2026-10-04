@@ -6839,6 +6839,10 @@ fn run_core(
             }
             if let Overlay::MarkPicker(picker) = &mut runtime.frame.input.overlay {
                 if picker.poll_labels() {
+                    picker.show_selection(
+                        &mut runtime.navigation,
+                        runtime.frame.display.requested.height,
+                    );
                     runtime.frame.display.redraw = true;
                     continue;
                 }
@@ -18100,6 +18104,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             &crate::document::OutlineDocument::org(source),
             super::mark_picker::Ring::Global,
         );
+        picker.wait_for_labels();
         assert_eq!(picker.matches, vec![2, 1, 0]);
         assert_eq!(picker.labels[1].line, "* Second");
         picker.query = "Second".to_owned();
@@ -18139,6 +18144,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             &crate::document::OutlineDocument::org(source),
             super::mark_picker::Ring::Global,
         );
+        picker.wait_for_labels();
         let rows = picker.rows(24);
         let panel = picker.panel_rows(24);
         assert_eq!(panel.results, panel.prompt + 1);
@@ -18208,6 +18214,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             &crate::document::OutlineDocument::org(source),
             crate::tui::mark_picker::Ring::Global,
         );
+        picker.wait_for_labels();
         assert_eq!(picker.labels[0].line, "Second unique line");
         assert_eq!(picker.labels[0].context, "Child");
         picker.query = "unique".to_owned();
@@ -18254,16 +18261,14 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let path = std::env::temp_dir().join(format!("ov-mark-{}.md", std::process::id()));
         let raw = "# Parent\n## Child\nBody under child\n";
         std::fs::write(&path, raw).unwrap();
-        let source = crate::mode::MARKDOWN_MODE
-            .prepare(raw, None)
-            .text
-            .into_owned();
-        let app = App::new(&source, &path, 80, 24);
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, raw, &path);
+        let app = App::from_document(&document, &path, 80, 24);
         app.buffer.marks.push(app.mark_for_line(2, 0, 1).unwrap());
         let nav = super::navigation::Navigation::new(app, None, false, path.clone());
         let mut picker = super::mark_picker::MarkPicker::new(
             &nav,
-            &crate::document::OutlineDocument::org(&source),
+            &document,
             crate::tui::mark_picker::Ring::Global,
         );
         // The raw Markdown line is read off the UI thread.
@@ -18307,6 +18312,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             &crate::document::OutlineDocument::org(""),
             crate::tui::mark_picker::Ring::Global,
         );
+        picker.wait_for_labels();
         assert_eq!(picker.matches, vec![1, 0]);
         picker.show_selection(&mut nav, 24);
         assert!(nav.source_view.is_none(), "shown only once highlighted");
