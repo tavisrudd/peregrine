@@ -12,8 +12,9 @@ after every compaction.
 
 Execution ends at 08:00 on October 4, 2026, America/Los_Angeles.
 
-Finish acceptance of the bounded [[file:../C296/index.org][preparation foundation]],
-then assess its remaining publication work against a bounded finish plan.
+Finish the remaining [[file:../C296/index.org][shared state transfer and publication]]
+in its two reviewed batches: position/layout transfer, then search cancellation
+state. Preserve source resize caches and worker-side content mapping.
 Query and source-position integration wait for those gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
@@ -166,7 +167,6 @@ remain binding.
 - [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
 - [[file:../C61/index.org][C61]] — Link hover in tmux checks.
 - [[file:../C62/index.org][C62]] — Pulse frames delay background results.
-- [[file:../C114/index.org][C114]] — Minibuffer word keys, first in the serial command group.
 - [[file:../C72/index.org][C72]] — Emacs paging keys, preserving existing paging amounts.
 - [[file:../C122/index.org][C122]] — Picker selection endpoints after the smaller bindings;
   refine the shared selection route before implementation.
