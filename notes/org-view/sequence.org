@@ -121,7 +121,6 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
-- [[file:../C80/index.org][C80]] — Specific link errors through shared resolution and activation.
 - [[file:../C52/index.org][C52]] — Align mark-menu numbers first; reproduce resize and title-label cases separately.
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
