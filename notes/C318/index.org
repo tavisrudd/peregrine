@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C318
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: back navigation to buffers whose files were deleted should use retained memory or fail more gracefully
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 09:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 10:16]
+  Note: Complete deleted-file buffers restore from memory; incomplete copies fail without losing the current view.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -27,15 +33,15 @@
 :ADDED: [2026-10-02 Fri 19:25]
 :END:
 
-The user reports trouble navigating back to a buffer after its file is deleted.
-Restore the retained in-memory copy when it is sufficient, or handle the failure
-clearly and preserve the current usable view. Reproduce current behavior first;
-terminal reproduction has not yet established the exact user path.
+Complete retained Org, Markdown and source buffers now return from memory after
+their file is deleted. Their saved view state remains usable. If the retained
+copy is incomplete or has been evicted, the existing reopen error preserves the
+current view and older history remains available. This resolves the user's
+deleted-file navigation report without changing buffer ownership.
 
-One concrete source cause is visible in
-[[file-rev:d0bc2cd6:src/tui/navigation.rs][BufferList::take]]: it removes a retained
-buffer and accepts it only when its saved modification time equals current
-metadata. Deletion changes a saved time to =None=, so a complete retained copy
+The previous rejection is recorded in
+[[file-rev:d0bc2cd6:src/tui/navigation.rs][BufferList::take]]: it accepted a retained
+buffer only when its saved modification time equaled current metadata. Deletion changes a saved time to =None=, so a complete retained copy
 is discarded before reuse. =prepared_source= also rejects a retained resource
 when metadata is unavailable. Distinguish an absent file from permission or
 other metadata errors; do not treat every error as deletion.
@@ -77,10 +83,17 @@ usable after failure and late background work cannot replace a newer view.
 Exercise real desktop/phone terminals and the required code, documentation,
 card and applicable retained performance checks.
 
-* TODO Deleted-file restoration
+* DONE Deleted-file restoration
 :PROPERTIES:
 :ID: org:01a0ff94-a682-70db-9ba4-2f1006dcdc83
 :ADDED: [2026-10-02 Fri 19:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 10:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Reproduce deletion after leaving a fully loaded buffer and after its retention
@@ -91,3 +104,20 @@ may be incomplete. Identify which retained data and workers still require disk
 access. Prefer the existing in-memory content when it is complete; otherwise
 surface the shared restore error and preserve navigation state. Record the
 chosen behavior and actual regression/terminal evidence here.
+
+Complete snapshots require the exact retained path and requested revision. Only
+a missing-file error enables restoration; permission and other metadata failures
+continue through normal error handling. Source workers resume from the same
+retained bytes through existing publication guards. Generated buffers keep their
+existing mode capability; arbitrary resources without file backing do not gain
+missing-file reuse.
+
+Desktop and phone checks restore nondefault point and viewport in all three
+formats, plus document folds, narrowing and drawer visibility. Explicit C-l
+still attempts a disk reload and reports deletion while preserving the view.
+Mark restoration retains its existing viewport clamping near buffer ends.
+Regression coverage includes incomplete and evicted copies, older history after
+failure, other metadata errors and generated-buffer reuse. Combined workspace
+tests, warnings-denied Clippy and independent review pass. The change adds no
+filesystem query, polling loop or drawing loop; freshness checks reuse the
+existing metadata sample and worker paths.

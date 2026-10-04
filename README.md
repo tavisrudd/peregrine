@@ -854,6 +854,12 @@ its target. A file changed on disk since ov read it, such as one saved from
 `M-RET`, is read again, and so is one left longer ago than the last sixteen
 files.
 
+If a file is deleted while its complete buffer is retained, returning restores
+that in-memory copy with its saved state. An evicted buffer or incomplete copy
+cannot be restored fully from memory; the viewer reports the reopen error and
+keeps the current buffer usable. `C-l` still rereads the file and reports an
+error if it is gone.
+
 #### Stepping through buffers
 
 `[` and `]` step through Org, Markdown and source files and `*log*` alike,

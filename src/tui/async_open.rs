@@ -8,6 +8,29 @@ pub(crate) use crate::worker::{
 };
 use std::sync::Arc;
 
+/// Whether a captured resource still represents this path. A missing file can
+/// use the exact loaded bytes; other metadata failures must take the normal
+/// fallible disk path so they are reported to the caller.
+pub(super) fn captured_resource_is_usable(
+    link: &FileLink,
+    resource: &crate::resource::ResourceData,
+    modified: Option<std::time::SystemTime>,
+) -> bool {
+    if resource.revision != link.revision
+        || resource.backing_path.as_deref() != Some(link.path.as_path())
+    {
+        return false;
+    }
+    if link.revision.is_some() {
+        return true;
+    }
+    let key = (link.path.clone(), link.revision.clone());
+    match super::navigation::modified_now(&key) {
+        Ok(current) => modified.is_some() && current == modified,
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 /// A file opening off the UI thread for a followed link: a source view, a
 /// document buffer or a link's resolved target, as [`Opened`] says.
 pub(super) struct OpenJob {
@@ -82,15 +105,8 @@ pub(super) fn prepared_source(
 ) -> WorkerJob<Opened> {
     WorkerJob::spawn("Source preview", move |permit| {
         permit.check()?;
-        let resource = resource.filter(|(data, modified)| {
-            data.revision == link.revision
-                && (link.revision.is_some()
-                    || modified.is_some()
-                        && std::fs::metadata(&link.path)
-                            .and_then(|metadata| metadata.modified())
-                            .ok()
-                            == *modified)
-        });
+        let resource =
+            resource.filter(|(data, modified)| captured_resource_is_usable(&link, data, *modified));
         let mut view = match resource {
             Some((resource, _)) => {
                 SourceView::from_resource(&link, mode, width, height, None, resource)
@@ -305,6 +321,63 @@ mod tests {
         assert!(view.first_viewport_ready());
         assert!(view.first_viewport_has_syntax_color());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn prepared_source_uses_exact_captured_bytes_after_deletion() {
+        let path =
+            std::env::temp_dir().join(format!("ov-deleted-source-{}.rs", std::process::id()));
+        let text = "fn retained() {}\n";
+        std::fs::write(&path, text).unwrap();
+        let resource =
+            crate::resource::ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
+        let modified = resource.modified;
+        std::fs::remove_file(&path).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        assert!(captured_resource_is_usable(&link, &resource, modified));
+        let job = prepared_source(
+            link,
+            crate::mode::mode_for(&path),
+            SourceMark {
+                line: 1,
+                column: 1,
+                screen_offset: 0,
+            },
+            80,
+            24,
+            None,
+            Some((resource, modified)),
+        );
+        let view = job.wait_result().unwrap().into_source();
+        assert!(view.buffer.resource.text().unwrap().contains("fn retained"));
+    }
+
+    #[test]
+    fn captured_source_does_not_hide_other_metadata_errors() {
+        let root =
+            std::env::temp_dir().join(format!("ov-unreadable-source-{}", std::process::id()));
+        let parent = root.join("parent");
+        std::fs::create_dir_all(&parent).unwrap();
+        let path = parent.join("code.rs");
+        std::fs::write(&path, "fn retained() {}\n").unwrap();
+        let resource =
+            crate::resource::ResourceData::from_file(b"fn retained() {}\n".to_vec(), None, &path);
+        let modified = resource.modified;
+        std::fs::remove_dir_all(&parent).unwrap();
+        std::fs::write(&parent, "not a directory").unwrap();
+        let link = FileLink {
+            path,
+            revision: None,
+            line: None,
+            search: None,
+        };
+        assert!(!captured_resource_is_usable(&link, &resource, modified));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

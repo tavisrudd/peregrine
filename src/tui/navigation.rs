@@ -186,13 +186,13 @@ pub(super) const MAX_BURIED: usize = 16;
 
 /// The modification time of a working-tree file now. A revision never
 /// changes, so it has none.
-fn modified_now(key: &BufferKey) -> Option<SystemTime> {
+pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
     if key.1.is_some() {
-        return None;
+        return Ok(None);
     }
     fs::metadata(&key.0)
         .and_then(|metadata| metadata.modified())
-        .ok()
+        .map(Some)
 }
 
 impl Buffer {
@@ -251,6 +251,29 @@ impl Buffer {
             Buffer::Source(view) => view.modified(),
         }
     }
+
+    /// Whether the retained view can stand on its own if the working file is
+    /// gone. A partial zoom or unfinished preview still needs its source file.
+    fn can_restore_missing(&self, key: &BufferKey) -> bool {
+        let resource = self.resource_data();
+        let generated = resource.backing_path.is_none() && self.major_mode().generator().is_some();
+        if resource.revision != key.1
+            || (!generated && resource.backing_path.as_deref() != Some(&key.0))
+        {
+            return false;
+        }
+        match self {
+            Self::Source(_) => true,
+            Self::Document(document) => {
+                !document.partial_zoom
+                    && document.stage_rx.is_none()
+                    && document
+                        .source
+                        .as_ref()
+                        .is_none_or(|source| !holds_part(&document.app, source))
+            }
+        }
+    }
 }
 
 impl BufferList {
@@ -283,7 +306,16 @@ impl BufferList {
     pub(super) fn take(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let index = self.buried.iter().position(|entry| entry.key == *key)?;
         let entry = self.buried.remove(index);
-        (entry.modified == modified_now(key)).then_some(entry.buffer)
+        let reusable = match modified_now(key) {
+            Ok(modified) => entry.modified == modified,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                entry.buffer.payload().can_restore_missing(key)
+            }
+            // A permission or other metadata error is not evidence that the
+            // retained snapshot is current. Let the normal open report it.
+            Err(_) => false,
+        };
+        reusable.then_some(entry.buffer)
     }
 
     pub(super) fn contains(&self, key: &BufferKey) -> bool {
@@ -1509,13 +1541,7 @@ impl Navigation {
         )>,
     ) -> Result<Arc<crate::resource::ResourceData>, String> {
         if let Some((resource, modified)) = captured {
-            let unchanged = link.revision.is_some()
-                || modified.is_some()
-                    && fs::metadata(&link.path)
-                        .and_then(|metadata| metadata.modified())
-                        .ok()
-                        == modified;
-            if unchanged && resource.revision == link.revision {
+            if super::async_open::captured_resource_is_usable(link, &resource, modified) {
                 return Ok(resource);
             }
         }
@@ -4194,6 +4220,159 @@ mod tests {
     }
 
     #[test]
+    fn deleted_complete_org_and_markdown_buffers_return_from_memory() {
+        for open_first in [false, true] {
+            let files = Files::new(if open_first {
+                "deleted-markdown"
+            } else {
+                "deleted-org"
+            });
+            let markdown = files.root.join("notes.md");
+            let mut markdown_text = String::from("# Notes\nA retained Markdown paragraph.\n");
+            for line in 0..40 {
+                markdown_text.push_str(&format!("Paragraph {line}.\n"));
+            }
+            fs::write(&markdown, markdown_text).unwrap();
+            let path = if open_first { &markdown } else { &files.a };
+            let mut nav = navigation_at(&files.a);
+            if open_first {
+                nav.follow_now(&files.link(&markdown, None)).unwrap();
+                nav.app.cursor = nav.app.content_range().1.saturating_sub(2);
+                nav.app.keep_point_visible();
+                nav.app.top = nav.app.cursor.saturating_sub(4);
+            } else {
+                arrange_a(&mut nav.app);
+            }
+            let state = document_state(&nav.app);
+            nav.follow_now(&files.link(&files.b, None)).unwrap();
+            fs::remove_file(path).unwrap();
+
+            assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+            assert_eq!(nav.current_path, *path);
+            assert_eq!(document_state(&nav.app), state);
+            if open_first {
+                assert!(nav.app.source.contains("retained Markdown paragraph"));
+            } else {
+                assert!(nav.app.source.contains("Alpha"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
+        let files = Files::new("deleted-source");
+        let mut nav = navigation_at(&files.a);
+        let mut source = open_source(&files.rust);
+        source.restore_external_mark(crate::tui::SourceMark {
+            line: 40,
+            column: 1,
+            screen_offset: 3,
+        });
+        nav.switch_buffer(
+            (files.rust.clone(), None),
+            Buffer::Source(Box::new(source)),
+            Leave::FORWARD,
+        );
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        fs::remove_file(&files.rust).unwrap();
+
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        let Visit::Pending(pending) = visit else {
+            panic!("a buried source is prepared from its retained bytes");
+        };
+        let opened = pending.job.wait_result().unwrap();
+        let Opened::Source(view) = opened else {
+            panic!("the retained source worker returns a source view");
+        };
+        nav.finish_visit(pending.route, view);
+        let restored = nav.source_view.as_mut().unwrap();
+        assert_eq!(restored.mark().line, 40);
+        assert!(restored
+            .buffer
+            .resource
+            .text()
+            .unwrap()
+            .contains("fn first"));
+        assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
+        assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn incomplete_deleted_buffer_fails_without_replacing_the_current_view() {
+        let files = Files::new("deleted-incomplete");
+        let mut nav = navigation_at(&files.a);
+        nav.partial_zoom = true;
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+        fs::remove_file(&files.a).unwrap();
+
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        fail_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.app.source.contains("B1"));
+        assert!(nav
+            .app
+            .echo_message
+            .as_deref()
+            .is_some_and(
+                |message| message.contains("Could not reopen file") && message.contains("a.org")
+            ));
+    }
+
+    #[test]
+    fn an_evicted_deleted_buffer_fails_then_older_history_still_opens() {
+        let files = Files::new("deleted-evicted");
+        let markdown = files.root.join("older.md");
+        fs::write(
+            &markdown,
+            "# Older\nThis history entry remains available.\n",
+        )
+        .unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.follow_now(&files.link(&markdown, None)).unwrap();
+        nav.follow_now(&files.link(&files.a, None)).unwrap();
+        nav.follow_now(&files.link(&files.b, None)).unwrap();
+
+        for index in 0..MAX_BURIED {
+            let path = files.root.join(format!("filler-{index}.org"));
+            fs::write(&path, "* Filler\n").unwrap();
+            nav.buffers.bury(
+                (path.clone(), None),
+                Buffer::Document(Box::new(open_document(&path))),
+            );
+        }
+        assert!(!nav.buffers.contains(&(files.a.clone(), None)));
+        fs::remove_file(&files.a).unwrap();
+
+        let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        fail_pending_visit(&mut nav, visit);
+        assert_eq!(nav.current_path, files.b);
+        let next = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
+        finish_pending_visit(&mut nav, next);
+        assert_eq!(nav.current_path, markdown);
+        assert!(nav.app.source.contains("history entry remains available"));
+    }
+
+    #[test]
+    fn non_missing_metadata_errors_do_not_reuse_buried_memory() {
+        let files = Files::new("metadata-error");
+        let key = (files.rust.clone(), None);
+        let mut buffers = BufferList::default();
+        buffers.bury(
+            key.clone(),
+            Buffer::Source(Box::new(open_source(&files.rust))),
+        );
+        let moved_root = files.root.with_extension("moved");
+        fs::rename(&files.root, &moved_root).unwrap();
+        fs::write(&files.root, "not a directory").unwrap();
+
+        let error = modified_now(&key).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotADirectory);
+        assert!(buffers.take(&key).is_none());
+        fs::remove_file(&files.root).unwrap();
+        fs::rename(moved_root, &files.root).unwrap();
+    }
+
+    #[test]
     fn a_document_link_leaves_the_window_alone_until_its_job_lands() {
         let files = Files::new("follow-off-thread");
         let mut nav = navigation_at(&files.a);
@@ -4517,7 +4696,7 @@ mod tests {
     }
 
     #[test]
-    fn bury_drops_a_history_file_that_cannot_be_reopened() {
+    fn bury_restores_a_deleted_history_file_from_its_retained_copy() {
         let files = Files::new("history-gone");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -4525,16 +4704,16 @@ mod tests {
             .unwrap();
         fs::remove_file(&files.b).unwrap();
 
-        // `q` says why b.org cannot come back and stays in a.org.
+        // `q` returns to b.org from its retained document, even after deletion.
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
-        fail_pending_visit(&mut nav, visit);
-        assert_eq!(nav.current_path, files.a);
-        let echo = nav.app.echo_message.clone().unwrap();
-        assert!(echo.starts_with("Could not reopen file"), "{echo}");
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+        assert!(nav.app.source.contains("B1"));
 
         // The next `q` goes further back, and the one after quits.
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
         assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.a);
         assert!(nav.bury_buffer(WIDTH, HEIGHT).is_none());
     }
 
@@ -6324,7 +6503,7 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_that_cannot_be_read_again_drops_out_of_the_order() {
+    fn a_deleted_buffer_can_be_stepped_to_from_its_retained_copy() {
         let files = Files::new("step-gone");
         let mut nav = navigation_at(&files.a);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
@@ -6333,13 +6512,15 @@ mod tests {
         let visit = nav
             .step_buffer(false, None, &no_session(), WIDTH, HEIGHT)
             .unwrap();
-        fail_pending_visit(&mut nav, visit);
-        let message = nav.app.echo_message.clone().unwrap();
-        assert!(message.starts_with("Could not reopen file"), "{message}");
-        assert_eq!(window_order(&nav), vec![files.a.clone()]);
-        assert!(nav
-            .step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
-            .is_none());
+        assert!(matches!(visit, Visit::Shown));
+        assert_eq!(nav.current_path, files.b);
+        assert_eq!(window_order(&nav), vec![files.b.clone(), files.a.clone()]);
+        assert!(matches!(
+            nav.step_buffer(true, None, &no_session(), WIDTH, HEIGHT)
+                .unwrap(),
+            Visit::Shown
+        ));
+        assert_eq!(nav.current_path, files.a);
     }
     fn shown_runtime(nav: &Navigation) -> super::super::buffer_store::RuntimeId {
         nav.displayed_identity.as_ref().unwrap().runtime().unwrap()
