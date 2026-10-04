@@ -47,22 +47,36 @@ impl WindowReloadState {
         }
     }
 }
+#[derive(Clone, Copy)]
+enum Mapping<'a> {
+    Document(&'a super::super::document_view::reload::Map<'a>),
+    Source(&'a super::super::source_view::reload::Map<'a>),
+}
 impl CapturedWindow {
-    fn prepare(self, primary: &Opened, permit: &WorkerPermit) -> Result<PreparedWindow, String> {
-        let mut view = match (primary, self.state) {
-            (Opened::Document(primary), WindowReloadState::Document(state)) => {
+    fn prepare(
+        self,
+        primary: &Opened,
+        mapping: Mapping<'_>,
+        permit: &WorkerPermit,
+    ) -> Result<PreparedWindow, String> {
+        let mut view = match (primary, self.state, mapping) {
+            (
+                Opened::Document(primary),
+                WindowReloadState::Document(state),
+                Mapping::Document(map),
+            ) => {
                 let primary = primary.buffer.payload();
                 let mut app = primary.app.attached_view(self.width, self.height, None);
-                state.restore_window(&mut app, permit)?;
+                state.restore_with_map(&mut app, map, permit, false)?;
                 Buffer::Document(Box::new(DocumentBuffer::new(
                     app,
                     primary.app.buffer.document.clone(),
                 )))
             }
-            (Opened::Source(primary), WindowReloadState::Source(state)) => {
+            (Opened::Source(primary), WindowReloadState::Source(state), Mapping::Source(map)) => {
                 let mut view = primary.payload().attached_view(self.width, self.height);
                 view.prepare_worker_view();
-                state.restore_window(&mut view, permit)?;
+                state.restore_with_map(&mut view, map, permit, false)?;
                 view.wait_for_first_viewport(permit)?;
                 Buffer::Source(Box::new(view))
             }
@@ -86,124 +100,6 @@ impl CapturedWindow {
             view,
         })
     }
-}
-
-/// Unique source-line anchors, built only by the reload worker. Ambiguous or
-/// removed lines have no mapping; callers clamp point and discard stale folds.
-pub(in crate::tui) struct LineMap<'a> {
-    old: Vec<&'a str>,
-    new: Vec<&'a str>,
-    offsets: Vec<usize>,
-    old_offsets: Vec<usize>,
-    old_counts: HashMap<&'a str, usize>,
-    unique: HashMap<&'a str, Option<usize>>,
-    unchanged: bool,
-}
-impl<'a> LineMap<'a> {
-    pub(in crate::tui) fn new(
-        old: &'a str,
-        new: &'a str,
-        permit: &WorkerPermit,
-    ) -> Result<Self, String> {
-        let old_lines: Vec<_> = old.lines().collect();
-        let new_lines: Vec<_> = new.lines().collect();
-        let mut old_counts = HashMap::new();
-        let mut old_offsets = Vec::with_capacity(old_lines.len());
-        let mut old_offset = 0;
-        for line in old.split_inclusive('\n') {
-            permit.check()?;
-            old_offsets.push(old_offset);
-            old_offset += line.len();
-            *old_counts
-                .entry(line.trim_end_matches(['\r', '\n']))
-                .or_insert(0) += 1;
-        }
-        let mut unique = HashMap::new();
-        let mut offsets = Vec::with_capacity(new_lines.len());
-        let mut offset = 0;
-        for (index, line) in new.split_inclusive('\n').enumerate() {
-            permit.check()?;
-            offsets.push(offset);
-            offset += line.len();
-            let text = line.trim_end_matches(['\r', '\n']);
-            unique
-                .entry(text)
-                .and_modify(|value| *value = None)
-                .or_insert(Some(index + 1));
-        }
-        Ok(Self {
-            old: old_lines,
-            new: new_lines,
-            offsets,
-            old_offsets,
-            old_counts,
-            unique,
-            unchanged: old == new,
-        })
-    }
-    pub(in crate::tui) fn mapped_line(&self, line: usize) -> Option<usize> {
-        if self.unchanged {
-            return (line <= self.new.len()).then_some(line);
-        }
-        self.old
-            .get(line.checked_sub(1)?)
-            .filter(|text| self.old_counts.get(**text) == Some(&1))
-            .and_then(|text| self.unique.get(text).copied().flatten())
-    }
-    pub(in crate::tui) fn old_line(&self, offset: usize) -> usize {
-        self.old_offsets
-            .partition_point(|start| *start <= offset)
-            .max(1)
-    }
-    pub(in crate::tui) fn new_line(&self, offset: usize) -> usize {
-        self.offsets
-            .partition_point(|start| *start <= offset)
-            .max(1)
-    }
-    pub(in crate::tui) fn point(&self, line: usize) -> usize {
-        self.mapped_line(line)
-            .unwrap_or_else(|| line.clamp(1, self.new.len().max(1)))
-    }
-    pub(in crate::tui) fn offset(&self, line: usize) -> Option<usize> {
-        self.offsets.get(line.checked_sub(1)?).copied()
-    }
-    pub(in crate::tui) fn column(&self, line: usize, column: usize) -> usize {
-        column.clamp(
-            1,
-            self.new
-                .get(line.saturating_sub(1))
-                .map_or(1, |text| text.chars().count() + 1),
-        )
-    }
-}
-
-/// Only unique anchors on both snapshots may retain state across an edit.
-pub(in crate::tui) fn unique_matches<K: std::hash::Hash + Eq>(
-    old: &[K],
-    new: &[K],
-    permit: &WorkerPermit,
-) -> Result<Vec<Option<usize>>, String> {
-    let mut old_counts = HashMap::new();
-    let mut targets = HashMap::new();
-    for key in old {
-        permit.check()?;
-        *old_counts.entry(key).or_insert(0) += 1;
-    }
-    for (index, key) in new.iter().enumerate() {
-        permit.check()?;
-        targets
-            .entry(key)
-            .and_modify(|value| *value = None)
-            .or_insert(Some(index));
-    }
-    old.iter()
-        .map(|key| {
-            permit.check()?;
-            Ok((old_counts[key] == 1)
-                .then(|| targets.get(key).copied().flatten())
-                .flatten())
-        })
-        .collect()
 }
 
 /// A read is accepted only while its opened file and path retain one stamp.
@@ -313,13 +209,17 @@ impl Navigation {
                 let (width, height) = window.fitted();
                 let state = match &mut window.view {
                     Buffer::Document(document) => WindowReloadState::Document(Box::new(
-                        super::super::document_view::reload::State::capture(
+                        super::super::document_view::reload::State::capture_window(
                             &mut document.app,
                             document.partial_zoom,
+                            document_state.as_ref().expect("document primary"),
                         ),
                     )),
                     Buffer::Source(view) => WindowReloadState::Source(Box::new(
-                        super::super::source_view::reload::State::capture(view),
+                        super::super::source_view::reload::State::capture_window(
+                            view,
+                            source_state.as_ref().expect("source primary"),
+                        ),
                     )),
                 };
                 Some(CapturedWindow {
@@ -367,7 +267,7 @@ impl Navigation {
             } else {
                 read_resource(&link.path, permit)?
             };
-            let primary = if mode.document().is_some() {
+            let (primary, peers) = if mode.document().is_some() {
                 let contents = if let Some(update) = &update {
                     update.prepare(mode, &link.path, permit)?
                 } else {
@@ -388,15 +288,32 @@ impl Navigation {
                     height,
                     mode_runtime.clone(),
                 );
-                document_state
-                    .expect("document state")
-                    .restore(&mut app, permit)?;
+                let state = document_state.expect("document state");
+                let windows = peers
+                    .iter()
+                    .filter_map(|peer| match &peer.state {
+                        WindowReloadState::Document(state) => Some(state.as_ref()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                let mapping = super::super::document_view::reload::Map::new(
+                    &state, &contents, &windows, permit,
+                )?;
+                state.restore_with_map(&mut app, &mapping, permit, true)?;
                 permit.check()?;
-                Opened::Document(Box::new(OpenedDocument {
+                let primary = Opened::Document(Box::new(OpenedDocument {
                     key: key.clone(),
-                    buffer: Provider::provisional(key.into(), DocumentBuffer::new(app, contents)),
+                    buffer: Provider::provisional(
+                        key.into(),
+                        DocumentBuffer::new(app, contents.clone()),
+                    ),
                     duplicate: None,
-                }))
+                }));
+                let peers = peers
+                    .into_iter()
+                    .map(|peer| peer.prepare(&primary, Mapping::Document(&mapping), permit))
+                    .collect::<Result<Vec<_>, _>>()?;
+                (primary, peers)
             } else {
                 if let Some(update) = &update {
                     let content = update.content.as_ref().map_err(|error| error.to_string())?;
@@ -420,16 +337,22 @@ impl Navigation {
                     mode_runtime.clone(),
                 )
                 .map_err(|error| error.to_string())?;
-                source_state
-                    .expect("source state")
-                    .restore(&mut view, permit)?;
+                let state = source_state.expect("source state");
+                super::super::source_view::reload::ready_outline(&mut view, permit)?;
+                let new_resource = view.resource.clone();
+                let old = String::from_utf8_lossy(&state.resource.bytes);
+                let new = String::from_utf8_lossy(&new_resource.bytes);
+                let mapping =
+                    super::super::source_view::reload::Map::new(&state, &view, &old, &new, permit)?;
+                state.restore_with_map(&mut view, &mapping, permit, true)?;
                 view.wait_for_first_viewport(permit)?;
-                Opened::source(view)
+                let primary = Opened::source(view);
+                let peers = peers
+                    .into_iter()
+                    .map(|peer| peer.prepare(&primary, Mapping::Source(&mapping), permit))
+                    .collect::<Result<Vec<_>, _>>()?;
+                (primary, peers)
             };
-            let peers = peers
-                .into_iter()
-                .map(|peer| peer.prepare(&primary, permit))
-                .collect::<Result<Vec<_>, _>>()?;
             Ok(Opened::Reload(Box::new(Reloaded { primary, peers })))
         });
         Some(Visit::Pending(PendingVisit {
@@ -568,6 +491,7 @@ impl Navigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::position::LineMap;
     use crate::tui::outline_tree::TreeEntries;
     use std::time::Duration;
     struct File {
@@ -1055,6 +979,23 @@ mod tests {
         let map = LineMap::new("same\n", "same\nsame\n", &permit).unwrap();
         assert_eq!(map.mapped_line(1), None);
     }
+    #[test]
+    fn layout_transfer_reload_keeps_title_point_and_top() {
+        let file = File::new("title.org", "#+title: Selected title\n* Heading\nbody\n");
+        let mut nav = file.nav();
+        assert!(nav.app.view.source_lines[0].is_none());
+        nav.app.cursor = 0;
+        nav.app.top = 0;
+        fs::write(
+            &file.path,
+            "#+title: New title\n* Heading\ninserted\nbody\n",
+        )
+        .unwrap();
+        let reload = pending(&mut nav);
+        assert!(finish(&mut nav, reload));
+        assert_eq!((nav.app.cursor, nav.app.top), (0, 0));
+    }
+
     #[test]
     fn reload_keeps_the_selected_wrapped_row() {
         let text = format!(

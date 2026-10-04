@@ -1,6 +1,6 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
-use crate::tui::navigation::reload::{unique_matches, LineMap};
+use crate::position::{unique_matches, LineMap};
 
 #[derive(Clone)]
 pub(in crate::tui) struct State {
@@ -9,20 +9,26 @@ pub(in crate::tui) struct State {
     search: Option<(String, usize, usize)>,
     tree_search: Option<(String, usize, usize)>,
     picker: Option<(String, usize, usize)>,
-    resource: Arc<crate::resource::ResourceData>,
+    pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
-    folded: HashSet<usize>,
-    zoom: Option<usize>,
-    mark: SourceMark,
-    marks: Vec<SourceMark>,
-    shown: bool,
-    focused: bool,
-    tree_selection: Option<(usize, usize)>,
-    tree_origin: Option<crate::tui::Mark>,
+    buffer: Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>,
+    layout: super::super::state_transfer::Layout<SourceMark>,
 }
 impl State {
     pub(in crate::tui) fn capture(view: &mut SourceView) -> Self {
+        Self::capture_with(view, None)
+    }
+    fn capture_with(
+        view: &mut SourceView,
+        shared: Option<Arc<super::super::state_transfer::BufferLayout<HashSet<usize>, SourceMark>>>,
+    ) -> Self {
         view.refresh_buffer_state();
+        let buffer = shared.unwrap_or_else(|| {
+            Arc::new(super::super::state_transfer::BufferLayout {
+                folds: view.folded.clone(),
+                marks: view.marks.snapshot(),
+            })
+        });
         Self {
             fold_revision: view.fold_generation,
             size: (view.width, view.height),
@@ -38,34 +44,37 @@ impl State {
                 .map(|picker| (picker.query.clone(), picker.input_cursor, picker.selected)),
             resource: view.resource.clone(),
             mode: view.major_mode,
-            folded: view.folded.clone(),
-            zoom: view.zoom,
-            mark: view.mark(),
-            marks: view.marks.snapshot(),
-            shown: view.tree.shown,
-            focused: view.tree_only(),
-            tree_selection: view
-                .tree_projection
-                .node(view.tree.cursor)
-                .map(|node| (node, view.tree.cursor.saturating_sub(view.tree.top))),
-            tree_origin: view.tree.origin,
+            buffer,
+            layout: capture_layout(view),
         }
+    }
+    pub(in crate::tui) fn capture_window(view: &mut SourceView, primary: &Self) -> Self {
+        Self::capture_with(view, Some(primary.buffer.clone()))
     }
     pub(in crate::tui) fn still_current(&self, view: &mut SourceView, geometry: bool) -> bool {
         view.refresh_buffer_state();
         self.fold_revision == view.fold_generation
             && (!geometry || self.size == (view.width, view.height))
             && (if geometry {
-                self.mark == view.mark()
+                point_mark(&self.layout) == view.mark()
             } else {
-                self.mark.line == view.mark().line && self.mark.column == view.mark().column
+                point_mark(&self.layout).line == view.mark().line
+                    && point_mark(&self.layout).column == view.mark().column
             })
-            && self.marks == view.marks.snapshot()
-            && self.zoom == view.zoom
-            && self.shown == view.tree.shown
-            && self.focused == view.tree_only()
             && self
-                .tree_selection
+                .layout
+                .viewport
+                .matches(&capture_layout(view).viewport, |left, right| {
+                    left.line == right.line && left.column == right.column
+                })
+            && view.marks.matches(&self.buffer.marks)
+            && self.layout.scope == view.zoom
+            && self.layout.companion.shown == view.tree.shown
+            && self.layout.companion.focused == view.tree_only()
+            && self
+                .layout
+                .companion
+                .selection
                 .map(|(node, offset)| (node, geometry.then_some(offset)))
                 == view.tree_projection.node(view.tree.cursor).map(|node| {
                     (
@@ -73,7 +82,7 @@ impl State {
                         geometry.then_some(view.tree.cursor.saturating_sub(view.tree.top)),
                     )
                 })
-            && self.tree_origin == view.tree.origin
+            && self.layout.companion.origin == view.tree.origin.map(source_mark)
             && self.search.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
                 == view
                     .search()
@@ -91,42 +100,105 @@ impl State {
                     .as_ref()
                     .map(|picker| (picker.query.as_str(), picker.input_cursor, picker.selected))
     }
+    #[cfg(test)]
     pub(in crate::tui) fn restore(
-        self,
+        &self,
         view: &mut SourceView,
         permit: &WorkerPermit,
     ) -> Result<(), String> {
-        self.restore_with_buffer(view, permit, true)
+        ready_outline(view, permit)?;
+        let resource = view.resource.clone();
+        let old = String::from_utf8_lossy(&self.resource.bytes);
+        let new = String::from_utf8_lossy(&resource.bytes);
+        let map = Map::new(self, view, &old, &new, permit)?;
+        self.restore_with_map(view, &map, permit, true)
     }
-    pub(in crate::tui) fn restore_window(
-        self,
+    pub(in crate::tui) fn restore_with_map(
+        &self,
         view: &mut SourceView,
-        permit: &WorkerPermit,
-    ) -> Result<(), String> {
-        self.restore_with_buffer(view, permit, false)
-    }
-    fn restore_with_buffer(
-        self,
-        view: &mut SourceView,
+        map: &Map<'_>,
         permit: &WorkerPermit,
         buffer_state: bool,
     ) -> Result<(), String> {
-        view.start_outline();
-        while !view.outline_ready {
-            permit.check()?;
-            view.poll();
-            thread::sleep(Duration::from_millis(1));
-        }
         permit.check()?;
+        use super::super::state_transfer::mapped_folds;
+        let layout = self.layout.mapped(
+            |mark| map.mark(mark, permit),
+            |key| map.nodes.node(key),
+            |key| map.nodes.scope(key),
+        )?;
+        let mut mark = point_mark(&layout);
+        if let Some(index) = layout.scope {
+            let scope = &view.outline[index];
+            mark.line = mark.line.clamp(scope.line, scope.end_line.max(scope.line));
+            mark.column = map.lines.column(mark.line, mark.column, permit)?;
+        }
+        if buffer_state {
+            view.folded = mapped_folds(&self.buffer.folds, |key| map.nodes.node(key), permit)?;
+        }
+        view.zoom = layout.scope;
+        view.tree.shown = layout.companion.shown;
+        view.set_tree_only(layout.companion.focused);
+        view.point = mark.line;
+        view.rebuild_visibility(mark.screen_offset);
+        view.restore_external_mark(mark);
+        let (cursor, top) =
+            layout.rows(|mark| view.row_for_source_mark(mark), 0, view.visible_row());
+        let _ = cursor; // Point's source column/wrapped part was restored above.
+        view.top = top.min(view.max_top());
+        if buffer_state {
+            view.buffer.marks = self
+                .buffer
+                .marks
+                .iter()
+                .copied()
+                .map(|mark| map.mark(mark, permit))
+                .collect::<Result<Vec<_>, _>>()?
+                .into();
+        }
+        if let Some((index, screen)) = layout.companion.selection {
+            let entry = view.tree_projection.entry(index);
+            view.tree.cursor = entry;
+            view.tree.top = entry.saturating_sub(screen);
+            view.tree.previewed = Some(entry);
+        }
+        view.tree.origin = layout.companion.origin.map(document_mark);
+        view.tree.accepting = layout.companion.accepting;
+        view.tree.hide_after_accept = layout.companion.hide_after_accept;
+        view.current_line_highlight = layout.highlight.carried_to(view.point_line());
+        permit.check()
+    }
+}
+pub(in crate::tui) fn ready_outline(
+    view: &mut SourceView,
+    permit: &WorkerPermit,
+) -> Result<(), String> {
+    view.start_outline();
+    while !view.outline_ready {
+        permit.check()?;
+        view.poll();
+        thread::sleep(Duration::from_millis(1));
+    }
+    permit.check()
+}
+pub(in crate::tui) struct Map<'a> {
+    lines: LineMap<'a>,
+    nodes: crate::position::NodeMap,
+}
+impl<'a> Map<'a> {
+    pub(in crate::tui) fn new(
+        state: &State,
+        view: &SourceView,
+        old: &'a str,
+        new: &'a str,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
         let old_outline = prepare_outline(
-            source_outline::parse(self.mode, &self.resource.bytes),
-            self.resource.line_starts.len(),
-            self.mode,
+            source_outline::parse(state.mode, &state.resource.bytes),
+            state.resource.line_starts.len(),
+            state.mode,
         );
         permit.check()?;
-        let old_text = String::from_utf8_lossy(&self.resource.bytes);
-        let new_text = String::from_utf8_lossy(&view.resource.bytes);
-        let map = LineMap::new(&old_text, &new_text, permit)?;
         fn keys(
             symbols: &[Symbol],
             parents: &[usize],
@@ -136,75 +208,117 @@ impl State {
             for (index, entry) in symbols.iter().enumerate() {
                 permit.check()?;
                 let parent = keys.get(parents[index]).map_or("", String::as_str);
-                keys.push(format!("{parent}\x1f{}", entry.qualified));
+                let mut key = String::with_capacity(parent.len() + 1 + entry.qualified.len());
+                crate::position::append_label(&mut key, parent, permit)?;
+                key.push('\x1f');
+                crate::position::append_label(&mut key, &entry.qualified, permit)?;
+                keys.push(key);
             }
             Ok(keys)
         }
-        let indices = unique_matches(
-            &keys(&old_outline.symbols, &old_outline.parents, permit)?,
-            &keys(&view.outline, &view.outline_parents, permit)?,
+        let old_keys = keys(&old_outline.symbols, &old_outline.parents, permit)?;
+        let new_keys = keys(&view.outline, &view.outline_parents, permit)?;
+        let matches = unique_matches(
+            &old_keys
+                .iter()
+                .map(|key| (None, key.as_str(), false))
+                .collect::<Vec<_>>(),
+            &new_keys
+                .iter()
+                .map(|key| (None, key.as_str(), false))
+                .collect::<Vec<_>>(),
             permit,
         )?;
-        let symbol = |index: usize| indices.get(index).copied().flatten();
-        let folded = self.folded.into_iter().filter_map(symbol).collect();
-        let zoom = self.zoom.and_then(|mut index| loop {
-            if let Some(next) = symbol(index) {
-                break Some(next);
-            }
-            let depth = old_outline.symbols.get(index)?.depth;
-            match old_outline.symbols[..index]
+        let nodes = crate::position::NodeMap::new(
+            (0..old_outline.symbols.len()).collect(),
+            old_outline
+                .parents
                 .iter()
-                .rposition(|entry| entry.depth < depth)
-            {
-                Some(parent) => index = parent,
-                None => break None,
-            }
-        });
-        let remap = |mut mark: SourceMark| {
-            mark.line = map.point(mark.line);
-            mark.column = map.column(mark.line, mark.column);
-            mark
-        };
-        let mut mark = remap(self.mark);
-        if let Some(index) = zoom {
-            let scope = &view.outline[index];
-            mark.line = mark.line.clamp(scope.line, scope.end_line.max(scope.line));
-            mark.column = map.column(mark.line, mark.column);
+                .enumerate()
+                .map(|(index, &parent)| (parent < index).then_some(parent))
+                .collect(),
+            &(0..view.outline.len()).collect::<Vec<_>>(),
+            matches,
+            permit,
+        )?;
+        Ok(Self {
+            lines: LineMap::new(old, new, permit)?,
+            nodes,
+        })
+    }
+    fn mark(&self, mut mark: SourceMark, permit: &WorkerPermit) -> Result<SourceMark, String> {
+        permit.check()?;
+        mark.line = self.lines.point(mark.line);
+        mark.column = self.lines.column(mark.line, mark.column, permit)?;
+        Ok(mark)
+    }
+}
+fn point_mark(layout: &super::super::state_transfer::Layout<SourceMark>) -> SourceMark {
+    match layout.point {
+        super::super::state_transfer::Point::Source(mark) => mark,
+        super::super::state_transfer::Point::Leading(_) => {
+            unreachable!("source point is file-backed")
         }
-        let marks: Vec<_> = self.marks.into_iter().map(remap).collect();
-        let tree_selection = self
-            .tree_selection
-            .and_then(|(index, screen)| symbol(index).map(|index| (index, screen)));
-        let tree_origin = self.tree_origin.map(|mut origin| {
-            let mark = remap(SourceMark {
-                line: origin.source_line,
-                column: origin.source_column,
-                screen_offset: origin.screen_offset,
+    }
+}
+fn source_mark(mark: crate::tui::Mark) -> SourceMark {
+    SourceMark {
+        line: mark.source_line,
+        column: mark.source_column,
+        screen_offset: mark.screen_offset,
+    }
+}
+fn document_mark(mark: SourceMark) -> crate::tui::Mark {
+    crate::tui::Mark {
+        heading_offset: None,
+        line_in_heading: 0,
+        source_line: mark.line,
+        source_column: mark.column,
+        visual_row: 0,
+        screen_offset: mark.screen_offset,
+    }
+}
+pub(super) fn capture_layout(
+    view: &SourceView,
+) -> super::super::state_transfer::Layout<SourceMark> {
+    use super::super::state_transfer::{Companion, Layout, Point, Viewport};
+    let point = view.mark();
+    let viewport =
+        view.visible
+            .line_at(view.top)
+            .map_or(Viewport::PointOffset(point.screen_offset), |line| {
+                Viewport::Source(
+                    SourceMark {
+                        line,
+                        column: view
+                            .literal_columns
+                            .get(line.saturating_sub(1))
+                            .and_then(|columns| columns.get(view.visible.part_at(view.top)))
+                            .copied()
+                            .unwrap_or(1),
+                        screen_offset: 0,
+                    },
+                    point.screen_offset,
+                )
             });
-            origin.source_line = mark.line;
-            origin.source_column = mark.column;
-            origin
-        });
-        if buffer_state {
-            view.folded = folded;
-        }
-        view.zoom = zoom;
-        view.tree.shown = self.shown;
-        view.set_tree_only(self.focused);
-        view.point = mark.line;
-        view.rebuild_visibility(mark.screen_offset);
-        view.restore_external_mark(mark);
-        if buffer_state {
-            view.buffer.marks = marks.into();
-        }
-        if let Some((index, screen)) = tree_selection {
-            let entry = view.tree_projection.entry(index);
-            view.tree.cursor = entry;
-            view.tree.top = entry.saturating_sub(screen);
-            view.tree.previewed = Some(entry);
-        }
-        view.tree.origin = tree_origin;
-        permit.check()
+    Layout {
+        point: Point::Source(point),
+        viewport,
+        scope: view.zoom,
+        companion: Companion {
+            shown: view.tree.shown,
+            focused: view.tree_only(),
+            selection: view
+                .tree_projection
+                .node(view.tree.cursor)
+                .map(|node| (node, view.tree.cursor.saturating_sub(view.tree.top))),
+            origin: view.tree.origin.map(source_mark),
+            accepting: view.tree.accepting,
+            hide_after_accept: view.tree.hide_after_accept,
+        },
+        highlight: view
+            .current_line_highlight
+            .observed_at(view.point_line(), view.line_context()),
     }
 }
 

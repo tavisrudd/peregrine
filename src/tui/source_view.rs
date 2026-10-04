@@ -2014,6 +2014,21 @@ impl SourceView {
                 .map_or(0, |(_, part)| part)
     }
 
+    /// Resolve a logical source column through the already prepared wrap map.
+    /// No text parsing or projection work belongs in layout adoption.
+    fn row_for_source_mark(&self, mark: SourceMark) -> Option<usize> {
+        let first = self.visible.row_of(mark.line)?;
+        let part = self
+            .literal_columns
+            .get(mark.line.saturating_sub(1))
+            .map_or(0, |columns| {
+                columns
+                    .partition_point(|column| *column <= mark.column)
+                    .saturating_sub(1)
+            });
+        Some(first + part)
+    }
+
     fn sync_point_part(&mut self) {
         if !self.literal_lines.is_empty() {
             self.comment_link_line(self.point);
@@ -2069,7 +2084,7 @@ impl SourceView {
     }
 
     fn adopt_projection(&mut self, prepared: LiteralProjection) {
-        let offset = self.visible_row().saturating_sub(self.top);
+        let layout = reload::capture_layout(self);
         self.projection_width = prepared.width;
         self.literal_lines = prepared.lines;
         self.literal_columns = prepared.columns;
@@ -2078,10 +2093,9 @@ impl SourceView {
         self.literal_styled.resize(self.buffer.total, false);
         self.visible.project(&self.literal_lines);
         self.sync_point_part();
-        self.top = self
-            .visible_row()
-            .saturating_sub(offset)
-            .min(self.max_top());
+        let (_, top) = layout.rows(|mark| self.row_for_source_mark(mark), 0, self.visible_row());
+        self.top = top.min(self.max_top());
+        self.current_line_highlight = layout.highlight.carried_to(self.point_line());
         self.request_visible();
     }
 
@@ -9508,6 +9522,36 @@ mod tests {
         assert_eq!(view.point, 2);
         std::fs::remove_file(path).unwrap();
     }
+    #[test]
+    fn layout_transfer_keeps_wrapped_top_independent_of_point_and_observes_movement() {
+        let source = format!(
+            "{}\n{}",
+            "αβγδ0123456789".repeat(30),
+            "next line\n".repeat(40)
+        );
+        let (mut view, path) = open_ready("transfer-wrap", "txt", &source, None);
+        view.resize(12, 12);
+        view.draw(&mut Canvas::new(12, 12)).unwrap();
+        view.move_point(1);
+        view.top = 3;
+        let top = reload::capture_layout(&view);
+        let super::super::state_transfer::Viewport::Source(anchor, _) = top.viewport else {
+            panic!("missing wrapped top anchor");
+        };
+        assert!(anchor.column > 1);
+        let cache = view.cache.len();
+        view.resize(20, 12);
+        assert_eq!(view.top, view.row_for_source_mark(anchor).unwrap());
+        assert_eq!(view.cache.len(), cache);
+        assert_eq!(view.editor_column(), 12);
+        assert!(view
+            .current_line_highlight
+            .frame(view.point_line(), LineContext::Normal, false)
+            .background()
+            .is_some());
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn fundamental_wrapped_movement_marks_clicks_and_resize_keep_source_columns() {
         let source = "0123456789abcdefghij\nnext line\n";

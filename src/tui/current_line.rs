@@ -68,6 +68,7 @@ pub(super) enum LineContext {
 /// from where the view opened, and never in a view that only previews
 /// text, unless the picker previewing it asks for the line (`in_picker`,
 /// a preview knob).
+#[derive(Clone)]
 pub(super) struct CurrentLineHighlight {
     options: CurrentLineOptions,
     initial_point: Option<usize>,
@@ -113,6 +114,14 @@ impl CurrentLineHighlight {
             activated: false,
             in_picker: false,
         }
+    }
+
+    /// Observe pending movement before a projection can renumber its point.
+    /// Preview and hidden contexts retain the same eligibility rules as drawing.
+    pub(super) fn observed_at(&self, point: usize, context: LineContext) -> Self {
+        let mut snapshot = self.clone();
+        snapshot.visible(point, context);
+        snapshot
     }
 
     /// The same highlight state for a fresh render of the window's buffer,
@@ -285,6 +294,36 @@ mod tests {
         );
         let carried = highlight.carried_to(7);
         assert!(carried.activated);
+    }
+
+    #[test]
+    fn transfer_observes_movement_before_the_next_draw() {
+        let mut initial = CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT);
+        assert_eq!(
+            background(initial.frame(3, LineContext::Normal, false)),
+            None
+        );
+        let mut moved = initial.observed_at(4, LineContext::Normal).carried_to(9);
+        assert_eq!(
+            background(moved.frame(9, LineContext::Normal, false)),
+            faces::SELECTED_LINE.bg
+        );
+        for context in [
+            LineContext::Standin,
+            LineContext::Hidden,
+            LineContext::Picker,
+        ] {
+            let mut suppressed = initial.observed_at(4, context).carried_to(9);
+            assert_eq!(
+                background(suppressed.frame(9, LineContext::Normal, false)),
+                None
+            );
+        }
+        let mut untouched = initial.observed_at(3, LineContext::Normal).carried_to(9);
+        assert_eq!(
+            background(untouched.frame(9, LineContext::Normal, false)),
+            None
+        );
     }
 
     #[test]

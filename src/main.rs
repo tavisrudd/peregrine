@@ -15,6 +15,7 @@ mod org_node;
 mod org_scan;
 mod panic_report;
 mod paths;
+mod position;
 mod render;
 mod resource;
 mod source_outline;

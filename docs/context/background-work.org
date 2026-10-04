@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs src/worker.rs src/mode/runtime.rs src/panic_report.rs src/wake.rs src/position.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -34,6 +34,10 @@ The last successfully rendered rows remain until another layout is prepared.
 :ID:       org:01a0f3ca-737e-7fe5-9374-1ad6ed99f93f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/position.rs=: reusable content-position maps prepared under a
+  =WorkerPermit=. Line scanning, hashing, comparison and label copying check
+  cancellation in bounded chunks; fold traversal stops at the first error.
+  Reload builds these maps once per replacement and shares them across peers.
 
 - =src/tui/preparation.rs=: existing =spawn_view_update= snapshots App and sends
   a prepared App from the =ov-view-update= thread; =stage_view_change= and

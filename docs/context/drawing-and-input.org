@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/frame_state.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs
+#+routes: src/tui.rs src/tui/frame_state.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -43,6 +43,13 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+- =src/tui/state_transfer.rs=: typed logical point, viewport, scope and
+  companion snapshots shared by reload and geometry adoption. Buffer folds and
+  marks are captured once; each window retains its own presentation state.
+  Viewport anchors preserve scrolling independently of point and fall back to
+  its captured screen offset when an anchor disappears. Leading title rows
+  retain their position without inventing a source location. Highlight capture
+  observes movement since the last draw before carrying the existing state.
 
 - =src/tui/frame_state.rs=: the existing loop's actual session/frame owners.
   SessionRuntime keeps Navigation, MessageLog and the file-monitor service.
@@ -85,7 +92,8 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   shared helpers and trait implementations remain in =src/tui.rs=.
 - =src/tui/document_view/reload.rs=: document state capture and restoration for
   explicit reload, with outline anchors rather than old source byte offsets.
-- =src/tui/document_view/adoption.rs=: unchanged staged App adoption, rebasing,
+- =src/tui/document_view/adoption.rs=: staged App adoption using shared logical
+  layout transfer, rebasing,
   search landing and retained window state. Existing workers still publish App;
   request construction and worker launch live unchanged in =preparation.rs=.
   Result collection, adoption and publication order remain in run_core and

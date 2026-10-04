@@ -139,8 +139,12 @@ load, print, preview and refresh. Its preparation foundation places mutable
 runtime in the buffer interpretation and immutable origin maps in the document.
 Ready mode results survive temporary window ineligibility, and link activation
 uses the renderer's exact target byte to resolve immutable source origins.
-Shared content and geometry state transfer, including search cancellation,
-remain open gates before query integration.
+Typed layout transfer now shares logical point, viewport, scope and companion
+snapshots across content replacement and geometry adoption. Reload prepares
+position maps once per buffer replacement and reuses them across attached
+windows, while source resize retains its existing view and syntax caches.
+Contents search, tree search and picker cancellation restoration remain open
+gates before query integration.
 Geometry validity remains tied to the window request.
 Retain the existing test-provider isolation gate and stale/disposal/state scenarios.
 Distinguish selected target from displayed follow-run preview; a ready superseded

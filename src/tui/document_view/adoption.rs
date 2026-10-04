@@ -143,29 +143,61 @@ impl App {
                 .and_then(|line| next.view.first_row_at_or_after(line))
                 .unwrap_or(fallback.min(next.view.row_count().saturating_sub(1)))
         };
-        next.cursor = cursor_mark
+        use super::super::state_transfer::{Point, Viewport};
+        let mut layout = super::reload::capture_layout(self, self.narrowed_to);
+        layout.point = cursor_mark
             .filter(|_| search_landing.is_none())
-            .and_then(|mark| next.row_for_mark(mark))
-            .unwrap_or_else(|| row_for_line(cursor_line, self.cursor));
-        next.top = wheel_top_line
-            .and_then(|line| line.checked_sub(new_line_base))
-            .and_then(|line| next.view.first_row_at_or_after(line))
+            .map(Point::Source)
             .unwrap_or_else(|| {
-                next.cursor
-                    .saturating_sub(cursor_mark.map_or(screen_offset, |mark| mark.screen_offset))
+                Point::Source(Mark {
+                    heading_offset: None,
+                    line_in_heading: 0,
+                    source_line: cursor_line.unwrap_or(1),
+                    source_column: 1,
+                    visual_row: 0,
+                    screen_offset,
+                })
             });
+        layout.viewport =
+            Viewport::PointOffset(cursor_mark.map_or(screen_offset, |mark| mark.screen_offset));
+        if let Some(line) = wheel_top_line {
+            layout.viewport = Viewport::Source(
+                Mark {
+                    heading_offset: None,
+                    line_in_heading: 0,
+                    source_line: line,
+                    source_column: 1,
+                    visual_row: 0,
+                    screen_offset: 0,
+                },
+                screen_offset,
+            );
+        }
         let next_leading = if new_byte_base == old_byte_base {
             leading_unmapped_rows(&next.view.source_lines)
         } else {
             0
         };
-        if let Some(row) = cursor_leading_row.filter(|row| *row < next_leading) {
-            next.cursor = row;
-            next.top = row.saturating_sub(screen_offset);
+        if let Some(row) = cursor_leading_row {
+            layout.point = Point::Leading(row);
         }
-        if let Some(row) = top_leading_row.filter(|row| *row < next_leading) {
-            next.top = row;
+        if let Some(row) = top_leading_row {
+            layout.viewport = Viewport::Leading(row, screen_offset);
         }
+        let fallback = row_for_line(cursor_line, self.cursor);
+        let (cursor, top) = layout.rows(
+            |mark| {
+                next.row_for_mark(mark).or_else(|| {
+                    mark.source_line
+                        .checked_sub(new_line_base)
+                        .and_then(|line| next.view.first_row_at_or_after(line))
+                })
+            },
+            next_leading,
+            fallback,
+        );
+        next.cursor = cursor;
+        next.top = top;
         if let Some(mut search) = self.search().cloned() {
             search.origin = row_for_line(origin_line, search.origin);
             if let Some(mark) = search.origin_mark {
@@ -319,5 +351,28 @@ impl App {
         next.companion_preview = companion_preview;
         self.carry_current_line(&mut next);
         *self = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::current_line::CurrentLine;
+
+    #[test]
+    fn layout_transfer_stage_observes_movement_before_draw() {
+        let path = Path::new("transfer-highlight.org");
+        let mut app = App::new("* Heading\nfirst\nsecond\nthird\n", path, 100, 30);
+        assert!(app.current_line_frame().background().is_none());
+        app.cursor += 1;
+        let stage = App::from_document_with_runtime(
+            &app.buffer.document,
+            path,
+            54,
+            30,
+            app.buffer.runtime.clone(),
+        );
+        app.adopt_stage(stage);
+        assert!(app.current_line_frame().background().is_some());
     }
 }

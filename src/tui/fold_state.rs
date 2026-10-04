@@ -4,16 +4,27 @@ use std::collections::HashSet;
 
 pub(super) trait FoldSnapshot {
     type Value: Copy + Eq;
-    fn visit(&self, f: impl FnMut(usize, Self::Value));
+    fn try_visit<E>(&self, f: impl FnMut(usize, Self::Value) -> Result<(), E>) -> Result<(), E>;
+    fn visit(&self, mut f: impl FnMut(usize, Self::Value)) {
+        let result = self.try_visit(|key, value| {
+            f(key, value);
+            Ok::<(), std::convert::Infallible>(())
+        });
+        match result {
+            Ok(()) => (),
+            Err(impossible) => match impossible {},
+        }
+    }
     fn value(&self, key: usize) -> Option<Self::Value>;
     fn assign(&mut self, key: usize, value: Option<Self::Value>);
 }
 impl FoldSnapshot for Folds {
     type Value = Fold;
-    fn visit(&self, mut f: impl FnMut(usize, Fold)) {
+    fn try_visit<E>(&self, mut f: impl FnMut(usize, Fold) -> Result<(), E>) -> Result<(), E> {
         for (key, value) in self.iter() {
-            f(key, value);
+            f(key, value)?;
         }
+        Ok(())
     }
     fn value(&self, key: usize) -> Option<Fold> {
         self.get(key)
@@ -24,10 +35,11 @@ impl FoldSnapshot for Folds {
 }
 impl FoldSnapshot for HashSet<usize> {
     type Value = ();
-    fn visit(&self, mut f: impl FnMut(usize, ())) {
+    fn try_visit<E>(&self, mut f: impl FnMut(usize, ()) -> Result<(), E>) -> Result<(), E> {
         for &key in self {
-            f(key, ());
+            f(key, ())?;
         }
+        Ok(())
     }
     fn value(&self, key: usize) -> Option<()> {
         self.contains(&key).then_some(())
@@ -130,5 +142,37 @@ impl<V: Copy + Eq> FoldUndo<V> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallible_fold_visitors_stop_at_the_first_error() {
+        fn stopped<S: FoldSnapshot>(snapshot: &S) {
+            let mut visited = 0;
+            let result = snapshot.try_visit(|_, _| {
+                visited += 1;
+                if visited == 3 {
+                    Err("cancelled")
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(result, Err("cancelled"));
+            assert_eq!(visited, 3);
+            let mut total = 0;
+            snapshot.visit(|_, _| total += 1);
+            assert_eq!(total, 1024);
+        }
+        let keys = (0..1024).collect::<HashSet<_>>();
+        stopped(&keys);
+        let mut folds = Folds::default();
+        for key in 0..1024 {
+            folds.assign(key, Some(Fold::Subtree));
+        }
+        stopped(&folds);
     }
 }

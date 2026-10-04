@@ -1,7 +1,7 @@
 //! Snapshot restoration for a newly loaded document, off the UI thread.
 use super::*;
+use crate::position::{unique_matches, LineMap};
 use crate::tui::async_open::WorkerPermit;
-use crate::tui::navigation::reload::{unique_matches, LineMap};
 
 #[derive(Clone)]
 pub(in crate::tui) struct State {
@@ -10,20 +10,28 @@ pub(in crate::tui) struct State {
     search: Option<(String, usize, usize)>,
     tree_search: Option<(String, usize, usize)>,
     source: OutlineDocument,
-    folded: Folds,
+    buffer: Arc<super::super::state_transfer::BufferLayout<Folds, Mark>>,
     drawers: bool,
-    mark: Mark,
-    marks: Vec<Mark>,
-    narrowed: Option<usize>,
-    shown: bool,
-    focused: bool,
-    tree_selection: Option<(usize, usize)>,
-    tree_origin: Option<Mark>,
+    layout: super::super::state_transfer::Layout<Mark>,
 }
 impl State {
     pub(in crate::tui) fn capture(app: &mut App, partial: bool) -> Self {
+        Self::capture_with(app, partial, None)
+    }
+    fn capture_with(
+        app: &mut App,
+        partial: bool,
+        shared: Option<Arc<super::super::state_transfer::BufferLayout<Folds, Mark>>>,
+    ) -> Self {
         refresh_for_reload(app);
-        let (folded, drawers) = app.reload_fold_snapshot();
+        let drawers = app.show_drawers;
+        let buffer = shared.unwrap_or_else(|| {
+            let (folded, _) = app.reload_fold_snapshot();
+            Arc::new(super::super::state_transfer::BufferLayout {
+                folds: folded,
+                marks: app.buffer.marks.snapshot(),
+            })
+        });
         let narrowed = app
             .narrowed_to
             .map(|offset| offset + app.source_byte_base)
@@ -38,30 +46,13 @@ impl State {
                 .tree_search()
                 .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
             source: app.buffer.document.clone(),
-            folded,
+            buffer,
             drawers,
-            mark: app.current_mark().unwrap_or(Mark {
-                heading_offset: None,
-                line_in_heading: 0,
-                source_line: 1,
-                source_column: 1,
-                visual_row: 0,
-                screen_offset: 0,
-            }),
-            marks: app.buffer.marks.snapshot(),
-            narrowed,
-            shown: app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown),
-            focused: app.tree_visible,
-            tree_selection: app.tree_cache.as_ref().and_then(|tree| {
-                tree.offsets.get(tree.cursor).map(|offset| {
-                    (
-                        *offset + app.source_byte_base,
-                        tree.cursor.saturating_sub(tree.top),
-                    )
-                })
-            }),
-            tree_origin: app.tree_cache.as_ref().and_then(|tree| tree.state.origin),
+            layout: capture_layout(app, narrowed),
         }
+    }
+    pub(in crate::tui) fn capture_window(app: &mut App, partial: bool, primary: &Self) -> Self {
+        Self::capture_with(app, partial, Some(primary.buffer.clone()))
     }
     pub(in crate::tui) fn still_current(
         &self,
@@ -74,21 +65,39 @@ impl State {
             .narrowed_to
             .map(|offset| offset + app.source_byte_base)
             .or_else(|| partial.then_some(app.source_byte_base));
-        let mark = app.current_mark().unwrap_or(self.mark);
+        let mark = app.current_mark().unwrap_or(point_mark(&self.layout));
         self.fold_revision == app.fold_generation
             && (!geometry || self.size == (app.width, app.height))
             && (if geometry {
-                self.mark == mark
+                point_mark(&self.layout) == mark
             } else {
-                self.mark.source_line == mark.source_line
-                    && self.mark.source_column == mark.source_column
+                point_mark(&self.layout).source_line == mark.source_line
+                    && point_mark(&self.layout).source_column == mark.source_column
             })
-            && self.marks == app.buffer.marks.snapshot()
-            && self.narrowed == narrowed
-            && self.shown == app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown)
-            && self.focused == app.tree_visible
+            && (match self.layout.point {
+                super::super::state_transfer::Point::Leading(row) => app.cursor == row,
+                _ => true,
+            })
+            && self.layout.viewport.matches(
+                &capture_layout(app, narrowed).viewport,
+                |left, right| {
+                    if geometry {
+                        left == right
+                    } else {
+                        left.source_line == right.source_line
+                            && left.source_column == right.source_column
+                    }
+                },
+            )
+            && app.buffer.marks.matches(&self.buffer.marks)
+            && self.layout.scope == narrowed
+            && self.layout.companion.shown
+                == app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown)
+            && self.layout.companion.focused == app.tree_visible
             && self
-                .tree_selection
+                .layout
+                .companion
+                .selection
                 .map(|(node, offset)| (node, geometry.then_some(offset)))
                 == app.tree_cache.as_ref().and_then(|tree| {
                     tree.offsets.get(tree.cursor).map(|offset| {
@@ -98,7 +107,8 @@ impl State {
                         )
                     })
                 })
-            && self.tree_origin == app.tree_cache.as_ref().and_then(|tree| tree.state.origin)
+            && self.layout.companion.origin
+                == app.tree_cache.as_ref().and_then(|tree| tree.state.origin)
             && self.search.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
                 == app
                     .search()
@@ -111,143 +121,88 @@ impl State {
                     .tree_search()
                     .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
     }
-    pub(in crate::tui) fn restore(
-        self,
-        app: &mut App,
-        permit: &WorkerPermit,
-    ) -> Result<(), String> {
-        self.restore_with_buffer(app, permit, true)
+    fn positions(&self) -> impl Iterator<Item = Mark> {
+        use super::super::state_transfer::{Point, Viewport};
+        [
+            match self.layout.point {
+                Point::Source(mark) => Some(mark),
+                Point::Leading(_) => None,
+            },
+            match self.layout.viewport {
+                Viewport::Source(mark, _) => Some(mark),
+                _ => None,
+            },
+            self.layout.companion.origin,
+        ]
+        .into_iter()
+        .flatten()
     }
-    pub(in crate::tui) fn restore_window(
-        self,
+    pub(in crate::tui) fn restore_with_map(
+        &self,
         app: &mut App,
-        permit: &WorkerPermit,
-    ) -> Result<(), String> {
-        self.restore_with_buffer(app, permit, false)
-    }
-    fn restore_with_buffer(
-        self,
-        app: &mut App,
+        map: &Map<'_>,
         permit: &WorkerPermit,
         buffer_state: bool,
     ) -> Result<(), String> {
-        let map = LineMap::new(&self.source, &app.source, permit)?;
-        let old_outline = buffer_outline_items(&self.source, self.drawers, app.major_mode, true);
         permit.check()?;
-        let new_outline = buffer_outline_items(&app.source, self.drawers, app.major_mode, true);
-        permit.check()?;
-        fn key(entry: &OutlineItem) -> (Option<&str>, &str, bool) {
-            match entry.id.as_deref() {
-                Some(id) => (Some(id), "", false),
-                None => (None, &entry.path, entry.preamble),
-            }
-        }
-        let indices = unique_matches(
-            &old_outline.iter().map(key).collect::<Vec<_>>(),
-            &new_outline.iter().map(key).collect::<Vec<_>>(),
-            permit,
+        use super::super::state_transfer::{mapped_folds, Point};
+        let mut layout = self.layout.mapped(
+            |mark| map.mark(mark, permit),
+            |key| map.nodes.node(key),
+            |key| map.nodes.scope(key),
         )?;
-        let headings: std::collections::HashMap<_, _> = old_outline
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
-                (
-                    entry.offset,
-                    indices[index].map(|next| new_outline[next].offset),
-                )
-            })
-            .collect();
-        let heading = |offset: usize| headings.get(&offset).copied().flatten();
-        let mut folds = Folds::new();
-        for (offset, kind) in self.folded.iter() {
-            permit.check()?;
-            let mapped = if headings.contains_key(&offset) {
-                heading(offset)
-            } else {
-                map.mapped_line(map.old_line(offset))
-                    .and_then(|line| map.offset(line))
-            };
-            if let Some(offset) = mapped {
-                folds.set(offset, Some(kind));
-            }
-        }
-        let narrowed = self.narrowed.and_then(|offset| {
-            let mut index = old_outline
+        let mut mark = point_mark(&layout);
+        if let Some(offset) = layout.scope {
+            let index = map
+                .new_outline
                 .partition_point(|entry| entry.offset <= offset)
-                .checked_sub(1)?;
-            loop {
-                if let Some(offset) = heading(old_outline[index].offset) {
-                    break Some(offset);
-                }
-                match old_outline[index].parent {
-                    Some(parent) => index = parent,
-                    None => break None,
+                - 1;
+            let level = map.new_outline[index].level;
+            let mut end = app.source.len();
+            for entry in &map.new_outline[index + 1..] {
+                permit.check()?;
+                if entry.level <= level {
+                    end = entry.offset;
+                    break;
                 }
             }
-        });
-        let remap_mark = |mut mark: Mark| {
-            let mapped_line = self
-                .source
-                .facts()
-                .source_line_offsets
-                .get(mark.source_line.saturating_sub(1))
-                .and_then(|offset| self.source.origins().resolve(*offset))
-                .and_then(|origin| {
-                    app.buffer
-                        .document
-                        .origins()
-                        .rebase(&origin, permit)
-                        .ok()
-                        .flatten()
-                })
-                .map(|offset| map.new_line(offset))
-                .or_else(|| map.mapped_line(mark.source_line));
-            mark.heading_offset = if mapped_line.is_some() {
-                None
-            } else {
-                mark.heading_offset.and_then(heading)
-            };
-            mark.source_line = mapped_line.unwrap_or_else(|| map.point(mark.source_line));
-            mark.source_column = map.column(mark.source_line, mark.source_column);
-            if mapped_line.is_none() {
-                mark.visual_row = 0;
-            }
-            mark
-        };
-        let mut mark = remap_mark(self.mark);
-        if let Some(offset) = narrowed {
-            let index = new_outline.partition_point(|entry| entry.offset <= offset) - 1;
-            let level = new_outline[index].level;
-            let end = new_outline[index + 1..]
-                .iter()
-                .find(|entry| entry.level <= level)
-                .map_or(app.source.len(), |entry| entry.offset);
-            mark.source_line = mark
-                .source_line
-                .clamp(map.new_line(offset), map.new_line(end.saturating_sub(1)));
-            // Restore by the surviving source point, not the removed child.
+            mark.source_line = mark.source_line.clamp(
+                map.lines.new_line(offset),
+                map.lines.new_line(end.saturating_sub(1)),
+            );
             mark.heading_offset = None;
+            layout.point = Point::Source(mark);
         }
-        let mut marks = Vec::with_capacity(self.marks.len());
-        for previous in self.marks {
-            permit.check()?;
-            marks.push(remap_mark(previous));
-        }
-        let tree_selection = self
-            .tree_selection
-            .and_then(|(offset, screen)| heading(offset).map(|offset| (offset, screen)));
-        let tree_origin = self.tree_origin.map(remap_mark);
-        drop(map);
         if buffer_state {
-            app.folded = folds;
+            app.folded = mapped_folds(
+                &self.buffer.folds,
+                |offset| {
+                    if map.nodes.contains(offset) {
+                        map.nodes.node(offset)
+                    } else {
+                        map.lines
+                            .mapped_line(map.lines.old_line(offset))
+                            .and_then(|line| map.lines.offset(line))
+                    }
+                },
+                permit,
+            )?;
             app.show_drawers = self.drawers;
             app.buffer.shared = shared::SharedDocumentState::new(app.folded.clone(), self.drawers);
             app.fold_snapshot = app.folded.clone();
             app.drawer_snapshot = self.drawers;
+            let marks = self
+                .buffer
+                .marks
+                .iter()
+                .copied()
+                .map(|mark| map.mark(mark, permit))
+                .collect::<Result<Vec<_>, _>>()?;
+            app.buffer.marks = marks.into();
         }
-        app.narrowed_to = narrowed;
+        app.narrowed_to = layout.scope;
         app.narrow_range = None;
-        app.companion_preview = self.shown;
+        app.companion_preview = layout.companion.shown;
         app.reflow(app.width, app.height);
         permit.check()?;
         let saved = FileMark {
@@ -256,24 +211,191 @@ impl State {
             mark,
         };
         buffer::LandOnMark::restore_on_mark(app, &saved);
-        if buffer_state {
-            app.buffer.marks = marks.into();
-        }
-        if self.shown {
+        let leading = leading_unmapped_rows(&app.view.source_lines);
+        let (cursor, top) = layout.rows(|mark| app.row_for_mark(mark), leading, app.cursor);
+        app.cursor = cursor;
+        app.top = top.min(app.view.row_count().saturating_sub(app.viewport_height()));
+        if layout.companion.shown {
             app.enter_tree();
         }
         if let Some(tree) = app.tree_cache.as_mut() {
-            if let Some((offset, screen)) = tree_selection {
+            if let Some((offset, screen)) = layout.companion.selection {
                 if let Some(entry) = tree.offsets.iter().position(|found| *found == offset) {
                     tree.cursor = entry;
                     tree.top = entry.saturating_sub(screen);
                     tree.state.previewed = Some(entry);
                 }
             }
-            tree.state.origin = tree_origin;
+            tree.state.origin = layout.companion.origin;
+            tree.state.accepting = layout.companion.accepting;
+            tree.state.hide_after_accept = layout.companion.hide_after_accept;
         }
-        app.tree_visible = self.focused && self.shown;
+        app.tree_visible = layout.companion.focused && layout.companion.shown;
+        app.current_line_highlight = layout.highlight.carried_to(app.cursor);
         Ok(())
+    }
+}
+
+pub(in crate::tui) struct Map<'a> {
+    origins: std::collections::HashMap<usize, Option<usize>>,
+    lines: LineMap<'a>,
+    nodes: crate::position::NodeMap,
+    new_outline: Vec<OutlineItem>,
+}
+impl<'a> Map<'a> {
+    pub(in crate::tui) fn new(
+        state: &'a State,
+        target: &'a OutlineDocument,
+        windows: &[&State],
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        let source = &state.source;
+        let lines = LineMap::new(source, target, permit)?;
+        let old_outline = buffer_outline_items(source, state.drawers, target.mode(), true);
+        permit.check()?;
+        let new_outline = buffer_outline_items(target, state.drawers, target.mode(), true);
+        permit.check()?;
+        fn key(entry: &OutlineItem) -> (Option<&str>, &str, bool) {
+            match entry.id.as_deref() {
+                Some(id) => (Some(id), "", false),
+                None => (None, &entry.path, entry.preamble),
+            }
+        }
+        let matches = unique_matches(
+            &old_outline.iter().map(key).collect::<Vec<_>>(),
+            &new_outline.iter().map(key).collect::<Vec<_>>(),
+            permit,
+        )?;
+        let nodes = crate::position::NodeMap::new(
+            old_outline.iter().map(|entry| entry.offset).collect(),
+            old_outline.iter().map(|entry| entry.parent).collect(),
+            &new_outline
+                .iter()
+                .map(|entry| entry.offset)
+                .collect::<Vec<_>>(),
+            matches,
+            permit,
+        )?;
+        let mut origins = std::collections::HashMap::new();
+        let facts = source.facts();
+        for mark in state
+            .buffer
+            .marks
+            .iter()
+            .copied()
+            .chain(state.positions())
+            .chain(windows.iter().flat_map(|state| state.positions()))
+        {
+            permit.check()?;
+            if origins.contains_key(&mark.source_line) {
+                continue;
+            }
+            let origin = facts
+                .source_line_offsets
+                .get(mark.source_line.saturating_sub(1))
+                .and_then(|offset| source.origins().resolve(*offset));
+            let mapped = if let Some(origin) = origin {
+                target
+                    .origins()
+                    .rebase(&origin, permit)?
+                    .map(|offset| lines.new_line(offset))
+            } else {
+                lines.mapped_line(mark.source_line)
+            };
+            origins.insert(mark.source_line, mapped);
+        }
+        Ok(Self {
+            origins,
+            lines,
+            nodes,
+            new_outline,
+        })
+    }
+    fn mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
+        permit.check()?;
+        let mapped = self.origins.get(&mark.source_line).copied().flatten();
+        mark.heading_offset = if mapped.is_some() {
+            None
+        } else {
+            mark.heading_offset
+                .and_then(|offset| self.nodes.node(offset))
+        };
+        mark.source_line = mapped.unwrap_or_else(|| self.lines.point(mark.source_line));
+        mark.source_column = self
+            .lines
+            .column(mark.source_line, mark.source_column, permit)?;
+        if mapped.is_none() {
+            mark.visual_row = 0;
+        }
+        Ok(mark)
+    }
+}
+fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
+    match layout.point {
+        super::super::state_transfer::Point::Source(mark) => mark,
+        super::super::state_transfer::Point::Leading(_) => Mark {
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: 1,
+            source_column: 1,
+            visual_row: 0,
+            screen_offset: 0,
+        },
+    }
+}
+pub(super) fn capture_layout(
+    app: &App,
+    narrowed: Option<usize>,
+) -> super::super::state_transfer::Layout<Mark> {
+    use super::super::state_transfer::{Companion, Layout, Point, Viewport};
+    let mark = app.current_mark().unwrap_or(Mark {
+        heading_offset: None,
+        line_in_heading: 0,
+        source_line: 1,
+        source_column: 1,
+        visual_row: 0,
+        screen_offset: 0,
+    });
+    let viewport = if app.top < leading_unmapped_rows(&app.view.source_lines) {
+        Viewport::Leading(app.top, mark.screen_offset)
+    } else {
+        app.mark_at(app.top, app.top)
+            .map_or(Viewport::PointOffset(mark.screen_offset), |top| {
+                Viewport::Source(top, mark.screen_offset)
+            })
+    };
+    Layout {
+        point: if app.cursor < leading_unmapped_rows(&app.view.source_lines) {
+            Point::Leading(app.cursor)
+        } else {
+            Point::Source(mark)
+        },
+        viewport,
+        scope: narrowed,
+        companion: Companion {
+            shown: app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown),
+            focused: app.tree_visible,
+            selection: app.tree_cache.as_ref().and_then(|tree| {
+                tree.offsets.get(tree.cursor).map(|offset| {
+                    (
+                        *offset + app.source_byte_base,
+                        tree.cursor.saturating_sub(tree.top),
+                    )
+                })
+            }),
+            origin: app.tree_cache.as_ref().and_then(|tree| tree.state.origin),
+            accepting: app
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.accepting),
+            hide_after_accept: app
+                .tree_cache
+                .as_ref()
+                .is_some_and(|tree| tree.state.hide_after_accept),
+        },
+        highlight: app
+            .current_line_highlight
+            .observed_at(app.cursor, app.line_context()),
     }
 }
 
@@ -285,5 +407,47 @@ fn refresh_for_reload(app: &mut App) {
     if edited {
         app.synchronize_buffer_state();
         app.reflow(app.width, app.height);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worker::WorkerJob;
+
+    #[test]
+    fn layout_transfer_peers_share_one_buffer_capture_and_cancel_before_restore() {
+        let path = Path::new("transfer.org");
+        let mut primary = App::new("* First\nbody\n* Second\nother\n", path, 100, 30);
+        let mut peer = App::from_document_with_runtime(
+            &primary.buffer.document,
+            path,
+            54,
+            12,
+            primary.buffer.runtime.clone(),
+        );
+        let state = State::capture(&mut primary, false);
+        let peer_state = State::capture_window(&mut peer, false, &state);
+        assert!(Arc::ptr_eq(&state.buffer, &peer_state.buffer));
+        let permit = WorkerPermit::for_test();
+        let target = primary.buffer.document.clone();
+        let map = Map::new(&state, &target, &[&peer_state], &permit).unwrap();
+        let (send, recv) = std::sync::mpsc::channel();
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let job = WorkerJob::spawn("Transfer restore cancellation", move |_| {
+            send.send(WorkerPermit::current().unwrap()).unwrap();
+            let _ = wait.recv();
+            Ok(())
+        });
+        let cancelled = recv.recv().unwrap();
+        drop(job);
+        drop(release);
+        peer.cursor = 2;
+        let before = (peer.cursor, peer.top, peer.buffer.shared.clone());
+        assert!(peer_state
+            .restore_with_map(&mut peer, &map, &cancelled, false)
+            .is_err());
+        assert_eq!((peer.cursor, peer.top), (before.0, before.1));
+        assert!(Arc::ptr_eq(&peer.buffer.shared, &before.2));
     }
 }

@@ -53,6 +53,11 @@ The registry protocol is described in
   The adapter restores shared folds and marks once, then independently rebases
   each peer window without replacing those shared owners. Outline preparation
   and anchor mapping run on the reload worker before the visible-syntax barrier.
+  One prepared line/outline map serves the primary window and its peers.
+  Geometry changes keep the existing source view and syntax caches, resolving
+  wrapped viewport anchors through prepared source-column maps rather than
+  reparsing text. A missing viewport anchor falls back to the captured point
+  offset, while an unchanged anchor preserves independent wheel scrolling.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
   =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation worker.
   =src/tui/source_view/service.rs=: one worker, central result ingestion, shared

@@ -76,6 +76,7 @@ mod preview;
 mod resize_events;
 mod search_ui;
 mod source_view;
+mod state_transfer;
 mod theme_picker;
 mod visibility_dispatch;
 use crate::wake;

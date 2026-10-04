@@ -310,7 +310,10 @@ impl App {
     /// (a background render, a `*log*` refresh) calls this once `next.cursor`
     /// is placed: the current line is window state and survives the render.
     pub(in crate::tui) fn carry_current_line(&self, next: &mut App) {
-        next.current_line_highlight = self.current_line_highlight.carried_to(next.cursor);
+        next.current_line_highlight = self
+            .current_line_highlight
+            .observed_at(self.cursor, self.line_context())
+            .carried_to(next.cursor);
     }
 
     pub(in crate::tui) fn frame_layout(&self) -> window::FrameLayout {

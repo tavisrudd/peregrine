@@ -67,6 +67,15 @@ impl<M> MarkRing<M> {
             .any(predicate)
     }
 }
+impl<M: PartialEq> MarkRing<M> {
+    pub(super) fn matches(&self, expected: &[M]) -> bool {
+        self.marks
+            .lock()
+            .expect("mark ring is not poisoned")
+            .as_slice()
+            == expected
+    }
+}
 impl<M: Clone> MarkRing<M> {
     pub(super) fn last(&self) -> Option<M> {
         self.marks

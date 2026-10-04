@@ -263,41 +263,58 @@ or temporary display ineligibility retains that immutable payload for a retry;
 resource, interpretation or request supersession invalidates it. A producer
 error reports once. Ordinary modes skip the ready-payload mutex, and repeated
 ready polling has zero-allocation coverage. Shared content/geometry transfer
-and search-return restoration remain open.
+now uses typed point, viewport, scope and companion snapshots. Reload prepares
+one immutable line/outline map per buffer replacement and reuses it across
+attached windows. Shared folds and marks restore once; each window retains its
+own presentation. Search-return restoration remains open.
 
 Geometry acceptance also found an existing highlight-state gap: resize, unfold
 and movement sent as a burst can lose the active current-line background while
 the text and source-line echo match settled commands. The retained control
 reproduces it with the ordinary unfold command. A later movement exposes the
-same point in both runs. Inspect current-line activation in stage adoption;
-the shared transfer must preserve it without activating an untouched window.
+same point in both runs. Shared transfer now observes pending movement before
+carrying highlight state into the adopted layout, without activating an
+untouched window. Regression coverage includes title rows, independent wheel
+viewports, missing-anchor fallback and source cache retention. Review also
+corrected cancellation propagation through mark rebasing and fold traversal.
+Prepared-map lookups and Unicode column clamping allocate nothing when warm.
+Terminal checks at desktop and phone widths preserve the focused source line
+after inserting a preamble and reloading, retain the open tree, and preserve
+point across resize. Source frames retain syntax and current-line styling.
 
-The October 4 retained comparison began at 00:13 PDT, within an hour of the
-previous comparison. Output and source scrolling agree with the original
-=c2b1ad9c= control; picker runs and idle delivery at both widths pass.
-Warm source scrolling remains below the frame budget. Cold phone paging has
-occasional misses in both candidate and control, so the budget remains unproved.
-Cold Markdown retains the accepted instruction increase; removing the owned-text
-copy does not establish a measurable gain in this comparison. Small Org increases
-also remain, without a claim that every result falls within measurement noise.
+The October 4 comparison completed at 02:13 PDT, within an hour of the
+preceding 01:20 comparison. Decorated output and source scrolling preserve
+parity against =c2b1ad9c=. Warm source draw remains below the frame budget;
+sporadic cold misses in candidate and controls prevent a budget guarantee.
+Cold Markdown retains its accepted instruction cost, without a speed claim.
 
-The remaining implementation has two bounded batches, with review and admission
-between them:
+Phone file-picker latency was adverse against that older control: paired
+p95 median increased 22.6%, with every round slower. A targeted comparison
+against the preceding accepted =150ebb0c= source boundary has nearly equal
+aggregate p95 (20.05 versus 20.42 milliseconds) and paired ranges overlapping
+A/A variation. This does not establish a persistent latest-batch regression or
+erase the original adverse result. Shared-host load limits attribution. Admit
+this bounded batch with that uncertainty retained; further measurement needs
+a specific attribution hypothesis. The picker workload does not exercise
+worker-side multi-window reload maps, whose correctness and allocation contracts
+are covered separately.
 
-1. Consolidate typed state transfer and immutable rebase maps across geometry
-   adoption and content replacement. Build content maps once per old/new buffer
-   snapshot on the worker and reuse them across peers. Transfer shared folds and
-   marks once, then each window's point, viewport, zoom, companion return state
-   and highlight eligibility. Preserve wheel viewport and unmapped title rows
-   independently of point. Keep source resize's existing in-place projection
-   swap and syntax caches; it needs the common mapping policy, not a cloned view.
-2. Extend the same contract to contents search, tree search and symbol pickers.
-   Preserve direction, selected anchors and original cancellation positions.
-   Recompute changed-content matches on workers. Geometry keeps canonical undo
-   keys; content replacement maps them uniquely while retaining each fold edit's
-   before/produced values and conditional undo. Drop ambiguous undo entries so
-   cancellation cannot overwrite peer edits. Ancestor fallback is for restoring
-   scope, not selecting an arbitrary undo target.
+The remaining batch extends this contract to contents search, tree search and
+symbol pickers. Preserve direction, selected anchors and original cancellation
+positions. Recompute changed-content matches on workers. Geometry keeps
+canonical undo keys; content replacement maps them uniquely while retaining
+each fold edit's before/produced values and conditional undo. Drop ambiguous
+undo entries so cancellation cannot overwrite peer edits. Ancestor fallback
+restores scope, never an arbitrary undo target.
+Native search and picker objects retain their existing owners and algorithms.
+Capture selected source/node anchors, direction and cancellation layout rather
+than stale result indices. Applicability must compare the complete retained
+search state, including its return position and attributable undo, before
+installation. Document geometry search preparation belongs in the existing
+worker; a changed query must reject or requeue its prepared result rather than
+trigger a full-document scan during UI adoption. Source geometry can keep its
+native search objects in place because the source identity is unchanged.
+
 
 Keep adapters small and immutable. Do not introduce another mutable owner, a
 universal collection of optional state fields, or unified native search/render
