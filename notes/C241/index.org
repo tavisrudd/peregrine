@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C241
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   2026-09-30 tmux check of C43: same on the deployed build
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 13:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → WAITING [2026-10-04 Sun 13:54]
+  Note: Original fold accumulation is resolved; awaiting user judgment on the agent-proposed Enter policy.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -36,14 +42,15 @@ finding, rather than a recorded user decision about accepted fold policy.
 
 Current [[file-rev:d0bc2cd6:src/tui/document_view/search.rs][refresh_search]] undoes
 search-attributed fold changes before revealing the current query, preserving
-unrelated peer edits. An existing regression covers extending a matching query
-to no matches and shortening it again. The original accumulation defect must
-be reproduced against current main before assuming it remains.
+unrelated peer edits. Small-fixture and large staged terminal checks confirm
+that narrowing to =heading 2999= folds the earlier numeric headings again;
+the original accumulation defect no longer reproduces.
 
-RET currently retains all folds revealed by the final query. Retaining only the
-landing match's ancestors is a separate proposed behavior, not an established
-requirement from the original defect. Verify the Emacs reference and obtain a
-user decision if that changes the desired acceptance policy. [[file:../C296/index.org][Shared state transfer]] preserves
+RET retains the folds revealed for every match of the final query: accepting
+=heading 299= leaves all matching headings open, while accepting =heading 2999=
+leaves only that heading open. Whether acceptance should keep all final matches
+or only the landing match's ancestors remains a product-policy question, not a
+requirement established by the original defect. [[file:../C296/index.org][Shared state transfer]] preserves
 conditional fold undo and search cancellation state across publication; do not
 replace that with wholesale origin-fold assignment.
 
@@ -66,9 +73,17 @@ replace that with wholesale origin-fold assignment.
 :ID:       org:01a0f430-0e2f-7c1c-ad82-31eb7d0ebe91
 :ADDED:    [2026-09-30 Wed 14:19]
 :END:
-Use a small deterministic folded fixture with several numeric suffixes before
-trying the large staged case. Compare fold state after every query prefix, a
-no-match extension, backspace, cancellation and acceptance. If current behavior
-passes, record that the original defect is resolved and keep only the acceptance
-policy question for user judgment. Any remaining fix must use =FoldUndo= and the
-shared stage transfer, with no second search-restoration implementation.
+Current search restores the expected folds when the query narrows or stops
+matching. Small and staged documents agree at desktop and phone widths:
+=heading 2999= reveals that match without leaving neighboring headings open.
+Backspace restores matching folds, and cancellation restores the original view.
+The existing tests also cover stage replacement and preserving a peer's fold
+edits; these checks passed.
+
+Enter retains every match of the accepted query. A broad =heading 299= query
+therefore leaves several headings open; =heading 2999= leaves only its match
+open. This is a policy choice rather than the original accumulation defect.
+
+The original reveal-accumulation defect is resolved. Keep this task open only
+for user judgment on the RET policy above; do not change search restoration or
+replace =FoldUndo= with wholesale origin-fold assignment.
