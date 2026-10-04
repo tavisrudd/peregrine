@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C338
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent finding during C283 definition exclusion tests: candidate_from_json prepends a relative root to an rg path that already contains that root.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10940-deda-7388-a1d3-70791d4cb3d0
+:ADDED: [2026-10-04 Sun 16:30]
+:END:
+#+title: C338 — Resolve definition paths from relative search roots
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10940-ded9-7aed-89fd-dec4da7c3093
+:ADDED: [2026-10-04 Sun 16:30]
+:END:
+
+During [[file:../C283/index.org][the definition-exclusion fix]], actual ripgrep
+JSON exposed a separate path-decoding defect. With a relative search root
+=project=, ripgrep reports =project/ordinary.rs=. The candidate decoder prepends
+=project= again, producing =project/project/ordinary.rs=.
+
+This is an agent finding. Verify whether current picker callers can supply a
+relative root before changing behavior; the reproduction is confirmed at the
+search/decoder boundary, while interactive reachability remains unproved.
+Keep this separate from generated-directory exclusion ordering.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10940-ded9-7eb5-84cc-f74a2df9147c
+:ADDED: [2026-10-04 Sun 16:30]
+:END:
+
+Allowed paths: the search and candidate decoder in
+[[file-rev:0de1b718:src/tui/xref.rs][xref.rs]], focused tests and navigation context.
+
+Gate: actual searches with absolute and relative roots resolve candidates to the
+same physical files and retain their line/column targets. Preserve mode globs,
+worker deadlines, cancellation and notice behavior. Establish the ripgrep path
+contract without adding filesystem work to UI polling. If interactive callers
+already guarantee absolute roots, record that finding and assess whether the
+search helper still needs the stated relative-root contract.
+
+* TODO Relative-root candidate paths
+:PROPERTIES:
+:ID: org:01a10940-ded8-7d46-b243-b701f5d1f927
+:ADDED: [2026-10-04 Sun 16:30]
+:END:
+
+Cover =rg --json --glob=*.rs needle project= from a parent working directory:
+=path.text= is =project/ordinary.rs=, relative to ripgrep's working directory.
+The decoder must not prepend the searched root a second time. Check paths rather
+than only result filenames, and exercise the actual picker at desktop and phone
+widths if the public route accepts relative roots.
