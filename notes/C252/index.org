@@ -41,6 +41,8 @@ read-only FUSE mount and the mount-free viewer connection. The
 [[file:~/src/agentic-workflow/notes/C149/index.org][card filesystem service]] owns
 that backend and both server adapters; this card owns the generic ov client.
 
+Current shared contract: [[file-rev:12299be4:notes/C252/report--card-filesystem.org][card filesystems and provider adapters]].
+
 The user chose design and a card first, before runtime implementation.
 See [[file-rev:79973719:notes/C252/report--frontend-design.org][the protocol design and integration notes]].
 Existing constraints: [[file-rev:79973719:performance.org][performance rules]] and the

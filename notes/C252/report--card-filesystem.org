@@ -72,6 +72,18 @@ switches on =cards= or embeds c's lane policy.
 Filesystem requests use the existing =fs.read=, =fs.resolve= and =fs.list=
 operations. The controller supplies canonical URIs, content versions, mode
 metadata and link destinations. Relative Org links retain their source URI.
+A shorthand URI must resolve to its canonical URI before buffer admission;
+=cards:C252= and =cards:C252/index.org= share resource identity. A read may return
+=canonical_uri= alongside the requested =uri= for response correlation.
+
+Raw source responses may explicitly provide an =origin= descriptor with actual
+=path=, =cwd= and =repository= fields. The mounted adapter exposes the same
+metadata through =user.ov.origin=; generated views omit physical coordinates.
+The generic loader consumes metadata on a worker. It does not turn a remote
+snapshot into a file-backed resource or invent a file stamp. The FUSE namespace
+preserves the source =notes/= and =docs/= ancestry; root card shortcuts point
+into that hierarchy so ordinary relative path traversal remains meaningful.
+
 Card links and revision-pinned repository links must resolve to the same source
 through either adapter; unsafe traversal and unknown resources fail clearly.
 Inert routing paths inside ov never gain filesystem query or editor authority.
