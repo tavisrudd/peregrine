@@ -21,19 +21,22 @@
 :END:
 
 The user asks for =Home= and =End= in picker menus (=x f=, =x b=, =r=,
-=g m=, =M-x=, =M-t=, the tree search and the other result lists) to select
-the first and the last result. Today no keymap binding exists for them in
-the minibuffer scope; the Org search minibuffer handles them itself
-(=src/tui.rs=, the =KeyCode::Home= and =KeyCode::End= arms near the input
-cursor code) by moving the input cursor to the start or end of the query.
+=g m=, =M-x=, =M-t=, tree search and other result lists) to select the first
+and last result. The explicit decision is that these keys move selection;
+=C-a= and =C-e= continue to move the query cursor.
 
-Decision taken with the request: in a picker, =Home= and =End= move the
-selection; =C-a= and =C-e= keep moving the input cursor. Build it once, as a
-named command bound in the minibuffer scope and implemented on the shared
-=SearchSelection= trait in =src/tui/search_ui.rs= (next to =step= and
-=select_index=), so every picker gets it; remove the per-view =Home= and
-=End= input-cursor arms if they overlap. Consider binding =M-<= and =M->=
-to the same commands, as Emacs does.
+Current [[file-rev:b2fe80fd:src/tui/keymap.rs][minibuffer bindings]] have no Home/End commands. Native query editors
+still interpret those raw keys as query endpoints. The shared
+[[file-rev:b2fe80fd:src/tui/search_ui.rs][SearchSelection trait]] already owns stepping, paging, wrapping and mouse
+selection. Add result endpoints there and route named commands through the
+[[file-rev:b2fe80fd:src/tui/visibility_dispatch.rs][canonical command-event adapter]]. InputStart/InputEnd already become
+Ctrl-a/Ctrl-e events, so query editing and result endpoints can remain distinct.
+Do not add a separate first/last algorithm for each picker.
+
+[[file:../C333/index.org][Query cursor fitting]] changes presentation, not these selection semantics. Rebase this
+patch onto that delivered painter before implementation. Bind =M-<= and =M->=
+to the same endpoint commands if the existing key parser supports them cleanly;
+they are optional aliases, not a prerequisite for the requested Home/End behavior.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,8 +44,10 @@ to the same commands, as Emacs does.
 :ADDED:    [2026-09-29 Tue 14:37]
 :END:
 
-- Allowed paths: =src/tui/search_ui.rs=, =src/tui/keymap.rs=, the pickers'
-  input handlers, the help generator in =src/tui/help.rs=, =README.md=, tests.
+- Allowed paths: shared selection in =src/tui/search_ui.rs=, commands/maps in
+  =src/tui/keymap.rs=, canonical adaptation in =src/tui/visibility_dispatch.rs=,
+  existing native search and picker input adapters, generated help, README,
+  focused tests and routed input/navigation contexts.
 - Gate: =Home= and =End= select the first and last result in every picker,
   scrolling the list and updating the preview once; =C-a= and =C-e= still
   move the input cursor; a test on the shared trait and one per picker
@@ -55,5 +60,15 @@ to the same commands, as Emacs does.
 :ADDED:    [2026-09-29 Tue 14:37]
 :END:
 
-Add the two commands on =SearchSelection=, bind them in the minibuffer
-scope, and check every picker routes them through the trait.
+Add named endpoint commands and a single shared selection primitive. Bind
+Home/End in result-list/minibuffer scopes and dispatch before query editing.
+Keep ordinary window and confirmation behavior unchanged. Empty and single
+results must be safe; no-op endpoints must not restart preview work.
+
+Check actual keymap-to-handler dispatch in each distinct result-list family,
+including native document/source/tree searches and external preview pickers.
+Home/End must leave query contents/cursor unchanged; Ctrl-a/Ctrl-e must leave
+selection unchanged. Verify scrolling, preview, local overrides and cancellation.
+Reuse shared movement allocation coverage: this adds constant selection work,
+not a new per-row loop. Use phone and desktop terminal checks with a large file
+listing and command results, then review against performance rules.
