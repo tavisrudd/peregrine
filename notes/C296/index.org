@@ -287,7 +287,8 @@ are verified through the generic provider regressions.
 The next combined comparison started at 03:10 PDT, 57 minutes after the preceding
 comparison completed, and finished at 03:16. It includes search restoration,
 the [[file:../C333/index.org][shared narrow-query painter]] and
-[[file:../C332/index.org][mark-ring extraction]], using the original
+[[file:../C332/index.org][mark-ring extraction]]. The measured runtime matches
+[[file-rev:80aa37b1:src/tui.rs][the committed combined source]], using the original
 =c2b1ad9c= control and fixed corpus with Rust 1.93.1. Decorated output and source
 scrolling preserve parity. Cold README preparation retains about 2.0–2.25%
 extra instructions; the review report and renderer design document retain small

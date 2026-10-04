@@ -22,7 +22,7 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/tui/document_view/search_transfer.rs=: compact native document search
+- [[file-rev:ba08d5e2:src/tui/document_view/search_transfer.rs][src/tui/document_view/search_transfer.rs]]: compact native document search
   captures and worker-side reconstruction. Captures retain query/options,
   selected anchors and cancellation layout without copying cached result lists.
   Changed-content restoration rebuilds candidates on the worker and follows a

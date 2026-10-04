@@ -12,9 +12,9 @@ after every compaction.
 
 Execution ends at 08:00 on October 4, 2026, America/Los_Angeles.
 
-Finish [[file:../C296/index.org][search cancellation and picker return-state restoration]]
-using the shared layout transfer and worker-side position maps. Preserve source
-resize caches and the existing native search owners.
+Finish [[file:../C296/index.org][document geometry preparation and validated publication]]
+on workers, preserving native search state and source resize caches. Then adapt
+the retained query implementation to the completed ownership contracts.
 Query and source-position integration wait for those gates. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
@@ -37,9 +37,9 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
-The small command-binding group below is the reviewed candidate for the next
-free side stream. Historical revision retention is an independent alternative.
-These proposals do not activate additional work.
+Shared result endpoints are the next bounded side task. Historical revision
+retention is an independent alternative. Activation still follows the card gates
+and active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
 keep cold preparation and mapping work out of the hot loop.
 Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
@@ -47,7 +47,7 @@ during review, including ownership, invalidation, cancellation and bounded work.
 After each major card lands on main, the coordinator rebases those branches,
 reviews and tests the combined result, and integrates the ready fixes.
 
-At 01:00, 03:00 and 05:00 on October 4, launch a sub for the
+At 05:00 on October 4, launch a sub for the final
 [[file:../C332/index.org][bounded cleanup passes]]. Search for duplication and
 clumsy code in the viewer, especially =tui.rs=, and renderer gaps whose closure
 would permit old code deletion. Include module/directory layout improvements
@@ -122,6 +122,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 
 Fix bounded navigation defects without waiting for the whole architecture migration.
 
+- [[file:../C122/index.org][C122]] — Shared Home/End result endpoints; C-a/C-e retain query motion.
 - [[file:../C311/index.org][C311]] — Confirmed source-point divergence under staged key bursts; preserve event ordering.
 - [[file:../C309/index.org][C309]] — Classify staged title-row divergence against actual source positions.
 - [[file:../C310/index.org][C310]] — Classify baseline Markdown mixed-offset findings with independent frame mappings.
@@ -167,8 +168,6 @@ remain binding.
 - [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
 - [[file:../C61/index.org][C61]] — Link hover in tmux checks.
 - [[file:../C62/index.org][C62]] — Pulse frames delay background results.
-- [[file:../C122/index.org][C122]] — Picker selection endpoints after the smaller bindings;
-  refine the shared selection route before implementation.
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C83/index.org][C83]] — Viewport preview splits long blocks.
