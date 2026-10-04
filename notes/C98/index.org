@@ -272,7 +272,7 @@ instruction ratios candidate over control:
 | ADR render system         |     1.00097 |    1.00089 | 0.9976 to 1.0044          |
 | synthetic source-heavy    |     1.00179 |    1.00656 | 0.9940 to 1.0135          |
 
-A wash: the ratios sit inside the control's own spread over path lengths
+No measurable change: the ratios sit inside the control's own spread over path lengths
 (the layout effect in =performance.org=); the documents that repeat exactly
 show at most 0.1 per cent, the size of a layout shift. The scroll harness
 (=src/tui.rs=) matches: 100x30 arrow p50 10.5 / 11 / 11 us (control /

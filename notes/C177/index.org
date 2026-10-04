@@ -87,5 +87,5 @@ Evidence:
 - bench_ab:
   output parity on every document; instruction ratios 0.9988 to 1.0022
   (medians, inside the layout spread), scroll harness p50 and p95 equal
-  within a microsecond at 100x30 and 54x30. A wash, as expected: the change
+  within a microsecond at 100x30 and 54x30. No measurable change was expected because the change
   is on input dispatch, not on rendering or drawing.

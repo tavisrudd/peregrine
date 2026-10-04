@@ -24,7 +24,8 @@
 comparison while correcting two modeline mouse-click width arguments.
 
 The candidate measured maximum is 47.974599 ms at desktop width and
-104.967179 ms at phone width, versus null maxima 27.955874 and 27.737458 ms.
+104.967179 ms at phone width, versus same-build baseline maxima of 27.955874 and 27.737458 ms. This baseline
+measures variation when the implementation does not change.
 The candidate observations are measured samples, not discarded warmups.
 Desktop raw round =4= observes ten selections and coalesces twenty; phone observes
 nine and coalesces twenty-one. Aggregate candidate p95 remains 27.171264 /
@@ -65,7 +66,6 @@ Do not repeat benchmarks merely to obtain a passing result.
 :END:
 
 Use the measurements recorded above to map frame-arrival latency to input, coalescing and
-preview publication, and identify the smallest missing instrumentation. Compare
-candidate/control/null round distributions and host observations without inferring causation
-from maxima. Stop this task with a source-backed classification and a concrete next experiment
+preview publication, and identify the smallest missing instrumentation. Compare the control and candidate run distributions with the same-build
+variation baseline and host observations; do not infer causation from maxima. Stop this task with a source-backed classification and a concrete next experiment
 or remediation gate.

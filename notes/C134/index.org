@@ -89,6 +89,6 @@ set since it was shown behind =buffer::BufferMarks=; =g m= is the one
 picker unfiltered (=Ring::Global=), with one accept for both. A buffer
 that is no file (=*log*=) hands its text to the preview.
 
-Performance: =bench_ab.py= against 83676f1  shows a wash, output parity
+Performance: =bench_ab.py= against 83676f1 shows no measurable change, with output parity
 on every document, =--print= instruction ratios within the null's spread
 and the scroll harness unchanged at 100×30 and 54×30.

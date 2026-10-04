@@ -128,7 +128,7 @@ failure that keeps its =io::Error= (so =report_link_failure= and the
   source-heavy file at 100 and 54 columns, pinned to core 21): output
   parity ok; A/A null 1.0000 to 1.0000; candidate/control instruction
   medians 1.0002 to 1.0021, inside the control's own spread over corpus
-  paths (0.992 to 1.011). A wash, as expected: the change is off the
+  paths (0.992 to 1.011). No measurable change was expected because the change is off the
   render path.
 - tmux (private socket, debug build, 4.5 MB synthetic Org file): following
   a heading link, going back, following it again (buried), following an

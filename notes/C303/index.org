@@ -70,8 +70,9 @@ replacement, feature implementation or policy consolidation is mixed into a move
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
-Retain a release control before input/draw/render/cache/worker edits and follow
-the measurement context's interleaved comparison, A/A null, output parity,
+Retain a release control before changes to input, drawing, rendering, caches or
+workers. Follow the measurement context's interleaved comparison, same-build
+baseline for measuring benchmark variation, output parity,
 allocation and source-scroll/picker comparisons as applicable. UI-visible changes
 need real-terminal screen and opened screenshot checks at desktop/phone widths;
 responsive changes also exercise tiny geometry. Keep complete-frame replay and
@@ -167,7 +168,7 @@ search, folds, narrowing, companion origins, full-view caches and method orderin
 Verify existing retention, search, redraw and allocation regressions; no new
 restoration list or abstraction belongs in this phase.
 
-Frame admission must distinguish representative passing probes from existing
+Frame-check results must distinguish representative passing probes from existing
 findings: [[file:../C311/index.org][staged point ordering]] is a confirmed baseline
 bug, separate from [[file:../C309/index.org][title-stage diagnosis]] and
 [[file:../C310/index.org][Markdown offset observations]]. Extraction evidence does
@@ -188,19 +189,19 @@ Formatting, workspace tests and clippy with warnings denied passed, including
 existing draw, search, staged-retention and allocation regressions.
 
 The interleaved comparison preserved print output and source-scroll results.
-Instruction ratios of about 0.99997–1.00007 were consistent with the A/A null and
+Instruction ratios of about 0.99997–1.00007 were consistent with the same-build benchmark-variation baseline and
 layout spread. A supplementary desktop search/paint workload preserved query
 characters, matching-row counts and stage-request flags; whole-process instruction
 ratios were 0.99999784 and 1.00000429, with null ratios 0.99999655 and 1.00000739.
 Those counts include startup and opening, not isolated keystroke cost.
 Stage-request flags do not prove asynchronous adoption. Cold-scroll frame misses
-remained in every arm; no speedup or zero-miss claim follows.
+remained in every compared run; no speedup or zero-miss claim follows.
 
 The control document probe found an Org 54×30 staged-burst divergence: its final
 capture showed folded overview rows with literal =#+TODO= in row one, while the
 one-at-a-time comparator reported the remediation paragraph there. Seven other
 control document cases passed. Representative candidate document cases and both
-source scroll/jump arms passed; all cases had zero unknown reference rows.
+source scroll/jump runs passed; all cases had zero unknown reference rows.
 A separate bounded control comparison did not reproduce the body or background
 difference. That result proves neither repair nor completion of pending work:
 the observer had no stage/typeahead completion barrier, stopped after quiet or a

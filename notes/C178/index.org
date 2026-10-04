@@ -89,5 +89,5 @@ Measurement: =bench_ab.py= comparison:
 Control
 =073303e= against the working tree: output parity on every document; per-copy
 instruction ratios 0.997 to 1.001 against an A/A null of 0.9999 to 1.0000,
-a wash (folds apply only interactively, so =--print= does not reach the new
+no measurable change (folds apply only interactively, so =--print= does not reach the new
 branch).

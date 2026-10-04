@@ -116,7 +116,7 @@ Six interleaved rounds cover six input path lengths at both widths, with ASLR of
 pinned. Counters are 100 percent enabled; load averages are 1.94–2.11. Every measured output
 and scroll case has parity. Document tree instruction medians are 0.99991–1.00024 of control,
 inside its layout band. The source tree ratio is 1.02107, matching the control's own 1.02104
-layout spread; this is a wash. Warm source-frame p95 medians are 14.5–22.5 microseconds for the
+layout spread; the difference is within the observed measurement variation. Warm source-frame p95 medians are 14.5–22.5 microseconds for the
 three arms, with no warm frames over 8 ms. Cycle ratios vary with load and decide nothing
 alone.
 

@@ -106,7 +106,7 @@ All measured tree outputs and scroll cases have parity. Counters were
 rounds covered six path layouts, with load average 6.68. Org and Markdown
 instruction medians are 0.99992 to 1.00024 of control, with null near
 1.00000. The source tree median is 1.02104, equal to the control's own
-1.00000 to 1.02104 path-layout band. This is accepted as a wash, not a
+1.00000 to 1.02104 path-layout band. This is within the observed measurement variation, not a
 speed improvement. Cycle ratios vary with load and decide nothing alone.
 Source warm-frame p95 medians are 14–22 microseconds for control and
 candidate, with no warm frames over 8 ms. Cold-page outliers occur on

@@ -124,9 +124,9 @@ A private terminal at 80×24 confirmed Org and Rust round trips, rapid double
 =M-r= and the =M-x= command, with both screenshots inspected. The user owns
 width checks. Source frame replay found no scroll or jump inconsistencies.
 
-The release comparison is a wash: print and scroll output parity pass,
+The release comparison shows no measurable change: print and scroll output parity pass,
 instruction medians are 1.00024 for the renderer ADR and 0.99959 for the
-source-heavy fixture, within layout variation. The A/A null is effectively
+source-heavy fixture, within layout variation. The same-build baseline is effectively
 1.00000. Warm source frame medians differ by one microsecond; no measured
 frame exceeds 8 ms.
 The comparison used control =0fa5c8e42c9c= and the candidate working tree,

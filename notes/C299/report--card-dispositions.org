@@ -166,8 +166,9 @@ language, persistent store or compiled configuration image.
   faces; major and minor modes; prefix maps; declarative interactive specifications;
   hooks, minibuffer and changed-region redisplay.
 - Data-oriented storage: dense arrays and arenas, offsets and indices,
-  generation-owned caches, input/state/layout/render/present phases and zero warm
-  allocation. Record concrete ownership, type and migration trade-offs.
+  generation-owned caches, distinct input, state, layout, rendering and
+  presentation phases, and zero allocation during warm redraws. Record concrete
+  ownership, type and migration trade-offs.
 - Immutable values and effects: structural sharing, UI-thread succession of state
   values, read-only guest snapshots and returned effects. Keep persistent
   structures off the frame path.

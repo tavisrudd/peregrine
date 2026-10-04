@@ -126,8 +126,8 @@ candidate the working tree over fe53be6): =--print= instruction ratios
 0.997 to 1.002 with nulls within 0.0001, output parity on every document;
 scroll harness p50 within 1 µs of control. The harness code is unchanged
 by this work, so a second run with twelve scroll rounds
-(=20260929T220923-c47-confirm-scroll2=) checked that 1 µs: a wash in both
-directions.
+(=20260929T220923-c47-confirm-scroll2=) found no meaningful performance difference in either
+direction.
 
 * DONE Log the link being opened
 :PROPERTIES:

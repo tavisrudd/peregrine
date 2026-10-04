@@ -270,7 +270,7 @@ Performance: movement adds one trait call and a few comparisons per key or
 wheel step and no per-row work. =bench_ab.py= (control 30ddf69, candidate
 the working tree of this change:
 output parity on
-every document; =--print= instruction ratios are a wash, every median
+every document; =--print= instruction ratios show no measurable change, with every median
 inside the control's own layout band (the change touches no =--print=
 code). =source_scroll_harness= frame medians control / candidate / null:
 100×30 arrow cold 11 / 10 / 11 µs, warm 17 / 17 / 17; page cold

@@ -77,5 +77,5 @@ Candidate: none; the scroll and folds runs stay clean for Rust, Org and
 Markdown. =bench_ab.py= (cpu 21:
 =--print= instruction ratios
 within the null and layout band, output parity ok; =source_scroll_harness=
-a wash at 100x30 and 54x30 (the harness draws without the event loop, so it
+shows no meaningful performance difference at 100x30 and 54x30 (the harness draws without the event loop, so it
 does not see the hold).

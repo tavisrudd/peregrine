@@ -35,8 +35,9 @@
 
 - Complete and deployed: presentation choices (=1cb2b0d=), fitting/full-frame
   requests (=9a5c0f9=) and presented input bounds (=0f49a11=) share one frame policy.
-- Verified scope: code checks, source review, the combined terminal sweep and
-  installed smoke pass. Timing tails remain unresolved under
+- Verified scope: code checks, source review, terminal checks at affected screen
+  sizes and installed command checks pass. High-latency observations remain
+  unresolved under
   [[file:../C322/index.org][latency diagnostics]]; no general budget or isolated speedup is claimed.
 - Remaining architecture: geometry does not preserve the identity of previously
   painted data. [[file:../C306/index.org][Buffer/window ownership]] is the next route; staged-input and
@@ -105,8 +106,9 @@ Allowed paths: frame/window layout and extracted chrome, tui orchestration,
 search_ui, file/command/theme/mark picker policy consumers, source_view and file_info
 geometry adapters, existing affected tests, README when behavior descriptions
 need clarification, routed drawing/navigation/source/file-info/measurement docs,
-C299 migration status and this card. Gate: responsive placement/reservation/detail
-choices have one frame policy owner; input/draw consume the same presented layout;
+C299 migration status and this card. Gate: one frame policy owner decides where
+content appears, how many rows it reserves and which details fit; input and
+drawing use the same presented layout;
 local clipping/wrapping uses allocated dimensions; existing thresholds, focus,
 origin restoration, full-frame consistency and warm cost remain equivalent.
 C105 owns its xref-specific fix/acceptance; coordinate the common seam without
@@ -116,13 +118,15 @@ are silently introduced here. Output cadence remains shared scheduling policy.
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
-For the three remaining batches, retain one clean release/tests baseline before
-all edits and perform one final affected-path comparison with interleaved A/A,
+For the three remaining batches, retain one clean release-and-test baseline
+before all edits and perform one final affected-path comparison with interleaved
+runs that include a same-build baseline for measuring benchmark variation,
 output parity and appropriate allocation/source-scroll/picker evidence. Each
 batch receives full correctness checks and independent review. Additional
-measurements require a concrete cost concern. One final real-terminal sweep
-covers desktop, phone, tiny and affected complete-frame observations; unchanged
-paths reuse admitted evidence. Existing harness limitations remain recorded.
+measurements require a concrete cost concern. One final set of real-terminal
+checks covers desktop, phone, tiny and affected complete-frame observations;
+unchanged paths may reuse evidence already accepted in review. Existing harness
+limitations remain recorded.
 
 * DONE Responsive decision inventory
 :PROPERTIES:
@@ -234,7 +238,7 @@ Earlier committed increments supplied the geometry foundation:
   bound to the identity that painted an older row by this width correction.
 
 These increments passed source review, correctness checks, representative terminal
-comparisons and installed smoke. External-menu checks matched ordinary text;
+comparisons and installed command checks. External-menu checks matched ordinary text;
 six mark-heading color cells differed with landing-pulse timing. Four source tiny
 prompt differences were intentional. Validation uses settled saved origins and
 the actual preview faces, header eligibility and clipped filename labels. Theme
@@ -243,10 +247,11 @@ not test the delivered behavior.
 
 A control Org staged-burst probe differed from its sequential comparison despite
 other representative cases passing.
-[[id:org:01a10020-eca9-74bd-b26b-bc0a781380e4][The C311 observation]] remains unresolved. Candidate-only absence proves no
-repair, and quiet output proves no stage/typeahead completion. Cold timing tails
-also remain open. The modeline comparison observed measured picker maxima of
-104.967 ms phone and 47.975 ms desktop, tracked by
+[[id:org:01a10020-eca9-74bd-b26b-bc0a781380e4][The C311 observation]] remains unresolved. The issue's absence in a run of the
+candidate alone does not prove a repair, and quiet output does not prove that
+staged input or typeahead completed. Slow cold-start timing observations also
+remain open. The modeline comparison observed picker maxima of 104.967 ms at
+phone width and 47.975 ms at desktop width, tracked by
 [[file:../C322/index.org][the latency investigation]]. Instruction layout/control bands and paired
 min/max ranges are different measures, not confidence intervals; ADR paired
 ranges did not overlap the tight A/A ranges. No isolated gain, general budget or
@@ -300,14 +305,15 @@ Candidate aggregate picker key-arrival p95 is 27.714 ms desktop and 17.431 ms
 phone. Paired per-round p95 ratio medians are 1.0010 and 0.9380; observed paired
 ranges overlap their A/A ranges. Those ranges are not confidence intervals.
 Cold phone page exceeds 8 ms in two candidate rounds versus one control and
-one null round, with candidate maximum 8.477 ms. Phone cold wheel exceeds it
-in three control rounds and no candidate/null rounds. An unrelated Ergodis
+one same-build baseline round, with candidate maximum 8.477 ms. Phone cold wheel
+exceeds it in three control rounds and none of the candidate or same-build
+baseline rounds. An unrelated Ergodis
 release build overlapped this run; these are interleaved observations, not an
 isolated speedup, general budget or causal regression claim. Earlier C322 tails
 remain unresolved. Existing warm allocation regressions and the new shared
 input-query zero-allocation regression pass.
 
-The candidate-only terminal sweep passes twelve affected presentation/routing
+Terminal checks on the candidate build alone pass twelve affected presentation and routing
 states, with four exact saved-origin text/style cancellations, the real source
 Beta body click and compact-confirmation No outcome. All original screenshots
 were individually opened.

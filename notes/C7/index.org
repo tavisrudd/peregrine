@@ -91,7 +91,7 @@ Performance: =bench_ab.py= on core 15, six rounds, control =fa27118= against
 the candidate tree at =8648a1f= plus the delta fallback, both built by
 =retain-bin.sh= with rustc 1.93.1. =--print= output parity held on every
 document; per-copy instruction ratios were 0.993 to 1.002 with A/A nulls of
-0.998 to 1.002, a wash, as expected: nothing on the print or draw path
+0.998 to 1.002, showing no measurable change, as expected: nothing on the print or draw path
 changed. The =source_scroll_harness= frame medians and 95th percentiles
 matched the control at 100x30 and 54x30. The warm source-scroll allocation
 ceiling moved from 4,513 to 4,570 because that test scrolls =keymap.rs=,

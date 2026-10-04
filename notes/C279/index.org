@@ -102,7 +102,7 @@ screenshots were inspected. The installed Rust buffer also passed =M-r=
 round trips. The user retains general width checks; no terminal width sweep
 was run. Source frame replay found no scroll or jump inconsistencies.
 
-The release comparison is a wash. Print and scroll output parity pass; instruction medians are
+The release comparison shows no measurable change. Print and scroll output parity pass; instruction medians are
 1.00024 for the renderer ADR and 0.99959 for the source-heavy fixture, within layout variation,
 with exact A/A instruction nulls. Warm frame medians are unchanged; no measured frame exceeds 8
 ms. Control =3ff05dd56f77= was retained before editing with =scripts/retain-bin.sh --tests=.

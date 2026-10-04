@@ -20,7 +20,7 @@ context routes, affected plans and related card contracts true in the same commi
 Implement tasks in coherent, bounded batches with independent review and
 meaningful correctness checks. The [[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence integration and measurement rules]]
 govern batching, control reuse, major/risky-step and hourly comparisons; a field move
-does not require its own benchmark, terminal sweep or deployment cycle.
+does not require its own benchmark, a full set of terminal checks or deployment cycle.
 
 * Dependency order
 :PROPERTIES:
@@ -141,8 +141,8 @@ Shared allocation queries preserve original content origin separately from
 visible eligibility; formatting, measurement, caches and state owners remain
 local. One clean baseline and one final affected-path comparison covered the
 three coherent implementation batches. Code checks, independent review,
-terminal sweep and installed smoke pass. Observed cold tails and host contention
-remain qualified; no general budget or isolated speedup is claimed.
+terminal checks and installed command checks pass. Slow timings during cold
+starts and host contention remain unresolved; no general budget or isolated speedup is claimed.
 Concrete xref stays under [[file:../C105/index.org][C105]]. Data generations, identity and
 positions remain under the following cards:
 

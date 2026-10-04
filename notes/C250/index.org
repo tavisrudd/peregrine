@@ -99,7 +99,7 @@ source-scroll outputs match. Warm scroll p95 medians in us (control/candidate/nu
 14/14.5/14 at 54x30. Warm frames over 8 ms are zero. Document instruction median 0.99991 is
 within the null range 0.99881 to 1.00126; source median 1.00003 is within 0.99879 to 1.00124.
 These count the whole regressions, including setup, rather than isolating one frame.
-Instruction counts show a wash. The small wall-time differences are accepted for this routing
+Instruction counts show no measurable difference. The small wall-time differences are accepted for this routing
 change; no additional row work or allocation remains. It is superseded by the final receipt;
 the duplicate was removed to preserve the layout's existing stride.
 

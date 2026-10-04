@@ -153,13 +153,14 @@ per-frame work, so the estimate is no measurable change. =bench_ab.py=,
 control 35f97f7 clean, candidate 35f97f7 with this diff, rustc 1.93.1, core
 13 (scroll on 13,14), six rounds, load 2.9 to 8.7:
 - =--print= parity ok on every document; per-copy instruction ratios
-  0.997 to 1.001, inside the control's own spread over paths: a wash, as
+  0.997 to 1.001, inside the control's own spread over paths, showing no measurable change, as
   expected, since =--print= does not reach this code.
 - =source_scroll_harness= on =src/tui.rs=, frame p50/p95 µs control /
   candidate / null: 100x30 arrow 7/8, 7/9, 7/8; page 8/10, 9/10.5, 8/10;
   wheel 7/8, 7/8, 7/8. 54x30 arrow 6/6, 6/7, 6/6; page 7/8, 8/8, 7/8; wheel
   6/6, 6/7, 6/6. No frame over 8 ms on any arm. Differences are one
-  microsecond at the timer's resolution under a rising load: a wash.
+  microsecond at the timer's resolution under a rising load, consistent with
+  measurement variation.
 - Wheel parity differs by design: the harness reports the range of point
   lines, and the wheel no longer drags point along with the view.
 

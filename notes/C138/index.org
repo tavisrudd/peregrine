@@ -91,5 +91,5 @@ Findings:
   (row background at 0.3 s, gone by 2 s in both); no difference found.
 - Renderer comparison (=bench_ab.py=, README, C1 report, list-heavy
   synthetic Org): instructions per copy 1.001 to 1.004 of control at 100
-  and 54 columns, null 1.0000, cycles a wash; output differs only where a
+  and 54 columns, null 1.0000, cycles show no measurable difference; output differs only where a
   list item holds a path wider than a row.

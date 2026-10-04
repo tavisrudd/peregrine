@@ -74,7 +74,7 @@ Receipt, plain =--print=, instructions per copy against 033edd9:
 synthetic 3.46 MB 0.334 (cycles 0.23), window plan 0.52, =performance.org=
 0.61, README 1.00, the C1 report (refused a tenth of the way in) 1.006;
 coloured =--print= 1.001 to 1.007 before the up-front block refusal;
-scroll harness a wash.
+scroll-harness measurements show no measurable difference.
 and =20260930T110541-c216-task1-color/=).
 
 * DONE Fitting table cells taken whole

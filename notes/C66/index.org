@@ -98,7 +98,7 @@ result list.
 
 Performance (=bench_ab.py=, control 3958b8c, candidate the working tree,
 CPU 11, six rounds): =--print= instruction ratios 0.999 to 1.003 with the
-null at 1.0000, a wash.
+same-build baseline at 1.0000, showing no measurable change.
 =source_scroll_harness= on =src/tui.rs= at 100x30 and 54x30 and on a
 synthetic file with links on three of every four rows: frame p50 and p95
 within one microsecond of the control, no frames over 8 ms; warm output parity differs there
