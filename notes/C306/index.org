@@ -141,6 +141,7 @@ Resource locators, source revisions and screen geometry remain distinct identiti
 |----------------------------------------------------------+----------------------------------------------+-----------------------------------------------------------------------------------------------------------|
 | Buffer identity and active interpretation                | Session BufferStore through Navigation       | Generational handles reject close/reopen; previews cannot steal ordinary membership.                      |
 | Loaded bytes, revision and prepared facts                | Shared immutable resource and interpretation | Alternate modes reuse unchanged bytes; changed bytes create a new snapshot.                               |
+| Mode preparation and retained feature state              | Buffer interpretation's mode runtime         | Attached windows share it; independent buffers initialize separate runtimes from immutable host bytes.    |
 | Folds, drawer visibility and local marks                 | Buffer interpretation                        | Attached windows share canonical state; indirect buffers share facts but own independent folds and marks. |
 | Syntax and outline preparation                           | Source interpretation service                | One service owns the worker and cache; each window has an independent demand membership.                  |
 | Point, viewport, zoom, search and companion              | Window facade                                | Managed attachments preserve independent state and park their own retained mode facade.                   |
@@ -156,6 +157,13 @@ search, tree or point. Raw byte backing alone does not prove preparation identit
 Parked interpretations may remain physically owned but are ineligible for
 activation against a newer resource snapshot. C296 retains the generic mode
 preparation/publication work; C307 retains source positions and cell mappings.
+
+[[file:../C296/index.org][The mode preparation foundation]] now carries its runtime
+into the buffer interpretation alongside immutable prepared data. This feature
+runtime is distinct from the registry's interpretation identifier. Parking the
+last active attachment invalidates scheduled work without discarding retained
+feature state; reactivation cannot make old results current. Source origins refer
+to the actual immutable snapshots rather than identifying them by path alone.
 
 * DONE Buffer and window state separation
 :PROPERTIES:
