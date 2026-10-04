@@ -44,7 +44,7 @@ Implementation ownership is transferred to [[file:notes/C179/index.org][C179]].
 Its contract preserves one window hover state and lifetime, one buffer-link-hit
 update, scroll clearing and click regression coverage.
 
-Keep this duplicate as a waiting alias until merge/cancellation semantics
+Keep this duplicate card waiting until merge/cancellation semantics
 are supported. The implementation task remains open; no completion is claimed.
 
 * TODO Merge the hover copies

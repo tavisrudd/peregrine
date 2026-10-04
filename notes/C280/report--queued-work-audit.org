@@ -115,9 +115,9 @@ shows one pipe. Transfer C173's code-span case and example restoration; do not
 silently enforce its older all-output single-pipe expectation. C147 keeps
 literal labels/headings and cross-references the table owner.
 
-Current c has DONE but no shipped CANCELLED/merged state. Hold duplicate
-aliases with c set waiting and a canonical-card pointer instead of asserting
-that unfinished implementation is complete. Retire aliases when the workflow
+Current c has DONE but no shipped CANCELLED/merged state. Keep duplicate
+cards in WAITING with a canonical-card pointer instead of asserting that
+unfinished implementation is complete. Resolve them when the workflow
 terminal semantics are settled. Do not mark their implementation tasks DONE.
 
 ** Partial completion and evidence-only closure
@@ -248,7 +248,7 @@ titles; those recommendations are incorporated. C49 retains its intentional
 full-repository review and architecture-plan scope.
 
 Authorized application is limited to supported title/contract repairs,
-duplicate waiting aliases with transferred scope, verified C56 closure,
+duplicate waiting cards with transferred scope, verified C56 closure,
 a new C211 reconciliation contract and bounded forward-sequence edits.
 KEEP/VERIFY/DECISION dispositions leave implementation pending. Suggested
 future dependency relaxation (C237), product choices, container metadata and
@@ -269,8 +269,8 @@ review found no blocking issue. The primary agent also checked the final
 contracts, title references, sequence and original snapshot coverage.
 
 C56 is closed through c todo/c set with its already documented harness cause
-and current --tui recipe as evidence. C145 and C173 are WAITING duplicate
-aliases, with open implementation tasks transferred to C179 and C245.
+and current --tui recipe as evidence. C145 and C173 are duplicate cards in
+WAITING, with open implementation tasks transferred to C179 and C245.
 Renderer contracts C218–C223, C59 and C237 now name their implementation,
 consumers and gates directly. Other repaired titles/contracts distinguish
 completed baseline behavior, remaining work, design choices and validation.

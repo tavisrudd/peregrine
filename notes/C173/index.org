@@ -58,7 +58,7 @@ keeps typed backslashes; terminal and colored output show one pipe.
 
 The linked implementation proves this code-span case and restores the example.
 Its focused regressions, retained comparisons and desktop/phone checks are
-recorded on the implementation card. This alias closes with that evidence.
+recorded on the implementation card. This card closes with that evidence.
 
 * DONE Escaped pipes stay in the cell
 :PROPERTIES:

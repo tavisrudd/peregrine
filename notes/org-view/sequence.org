@@ -235,7 +235,7 @@ test function names. Describe meaningful coverage and any unresolved risks.
 
 At every handoff and wave boundary, check actual lifecycle state, predecessor
 gates, stranded started work, duplicate scopes and branch/integration status.
-Close cards only when their actual gates pass, including waiting aliases such
+Close cards only when their actual gates pass, including waiting cards such
 as C173; document blocked work with a named dependency or decision. Keep the
 sequence current and run c validation before card/lane commits. Results and
 completed-work history belong on task cards and in the archive.

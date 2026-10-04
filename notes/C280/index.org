@@ -17,7 +17,7 @@
   Model: gpt-6.1-sol
   Effort: medium
 - Card state STARTED → DONE [2026-10-01 Thu 23:31]
-  Note: Reviewed queue report and supported contract/sequence grooming; C56 closed, duplicate aliases held, C281 queued.
+  Note: Reviewed queue report and supported contract/sequence grooming; C56 closed, duplicate cards held, C281 queued.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
   Model: gpt-6.1-sol
@@ -75,7 +75,7 @@ Report: [[id:org:01a0fb42-74c4-7c53-9434-17737c19d749][queued-work audit and dis
 
 Independent review: audit_review reviewed the report and both updater diffs.
 Renderer and queue grooming corrections are resolved. C56 closed; C145/C173
-are waiting aliases; C281 owns C211 reconciliation. No runtime changes.
+are waiting cards; C281 owns C211 reconciliation. No runtime changes.
 Formatting, guarded workspace tests/clippy, card and whitespace checks pass.
 The reviewed card contracts, new cards and lane grooming are committed together.
 The user requested fast-forwarding main to the commit and checking it out.

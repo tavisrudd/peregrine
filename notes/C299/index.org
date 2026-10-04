@@ -142,7 +142,7 @@ implementations complete.
 
 Read the linked architectural work inventory and the complete contracts and
 linked findings of its cards. It records the handoff scan, not a frozen queue.
-Refresh it against every live lane state, including waiting aliases and started
+Refresh it against every live lane state, including waiting cards and started
 work, before deciding scope. Record newly found cards and requirements.
 
 Begin with a global baseline of the reviewed main revision, accepted decisions,
@@ -395,7 +395,8 @@ future architecture distinct from features required in the first migration.
 Do not merge or rewrite implementation branches as part of administrative disposition.
 
 Result: [[id:org:01a0fe70-3941-7ecf-8ae1-11b972917958][card dispositions]] accounts for canonical owners,
-original task gates, aliases, branch receipts and preserved future requirements.
+original task gates, duplicate-card relationships, branch receipts and
+preserved future requirements.
 
 * DONE Independent review and plan publication
 :PROPERTIES:

@@ -20,7 +20,7 @@ tasks inside still-open cards: they often hold approved contracts, unmerged rece
 unresolved integration requirements. Follow [[file:../C1/index.org][C1]] and [[file:../C211/index.org][C211]] finding links and the source-position
 plan as well as the card title. Compare the resulting inventory with all current open cards
 before publication; account for every requirement by canonical owner, disposition and acceptance
-scenario. Preserve waiting aliases and unresolved decisions explicitly.
+scenario. Preserve waiting cards and unresolved decisions explicitly.
 
 * Prior review requirements
 :PROPERTIES:
@@ -59,7 +59,8 @@ duplicate owner. Revalidate these hypotheses against the global review before ad
   validity; [[file:../C252/index.org][C252]] adds resource/controller transport, registry and reconnect epochs.
 - [[file:../C219/index.org][C219]] owns revision-keyed parsed facts and layout/style caches. Publication
   generations must coordinate with these identities without becoming a second cache.
-- [[file:../C179/index.org][C179]] owns generic activation and hover; [[file:../C145/index.org][C145]] remains its waiting alias.
+- [[file:../C179/index.org][C179]] owns generic activation and hover; [[file:../C145/index.org][C145]] remains a waiting duplicate card
+  with its implementation scope transferred to C179.
   [[file:../C296/index.org][C296]] origin data only supplies a consumer input, not completion of activation.
 - [[file:../C106/index.org][C106]] owns cooperative document-render interruption and [[file:../C291/index.org][C291]] outline/parser
   interruption. Runtime disposal signals cancellation and rejects stale results;
@@ -151,7 +152,7 @@ The complete card contracts are:
 Preserve named dispatch for keys, pointer input and M-x, independent command-group
 metadata, stage waits and one implementation per behavior. The related owners are:
 
-- [[file:../C145/index.org][C145]] is a waiting alias of [[file:../C179/index.org][C179]], not a second hover owner.
+- [[file:../C145/index.org][C145]] is a waiting duplicate card whose implementation scope is covered by [[file:../C179/index.org][C179]].
 - [[file:../C169/index.org][C169]] owns fold storage.
 - [[file:../C176/index.org][C176]] owns capability dispatch over the shared depth algorithm.
 - [[file:../C85/index.org][C85]] carries the complete scroll-burst header policy.

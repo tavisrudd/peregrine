@@ -5,6 +5,9 @@ This document holds the native =c= commands that change card and finding state,
 stamp heading properties, and load card context, plus the build targets. Read it
 when you create a card, change a finding or task state, or edit a card or lane file.
 
+Planning items are cards, including cards in WAITING state. Describe duplicate
+cards and transferred scope directly; do not call a card an alias.
+
 * Card commands
 :PROPERTIES:
 :ID:       org:01a0f3ca-74a9-7097-a92e-927040000c7f

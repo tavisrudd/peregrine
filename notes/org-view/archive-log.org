@@ -193,7 +193,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-01 Thu 22:33] [[file:../C24/index.org][C24]] — cdd959c adds M-r fundamental/standard mode round trips and retained companion state
 - [2026-10-01 Thu 22:55] [[file:../C279/index.org][C279]] — f705b42 focuses the tree on the first t when only one pane fits
 - [2026-10-01 Thu 23:27] [[file:../C56/index.org][C56]] — Retained executable-name detection is recorded; ui-testing recipe mandates --tui. No runtime fix claimed.
-- [2026-10-01 Thu 23:31] [[file:../C280/index.org][C280]] — Reviewed queue report and supported contract/sequence grooming; C56 closed, duplicate aliases held, C281 queued.
+- [2026-10-01 Thu 23:31] [[file:../C280/index.org][C280]] — Reviewed queue report and supported contract/sequence grooming; C56 closed, duplicate cards held, C281 queued.
 - [2026-10-02 Fri 07:39] [[file:../C281/index.org][C281]] — 9908082 revalidates all twelve C211 findings; R11 closed, C282–C292 own residual work
 - [2026-10-02 Fri 08:13] [[file:../C73/index.org][C73]] — b570465 adds interleaved picker latency and preview receipts; A/A, failure, parity and terminal checks passed
 - [2026-10-02 Fri 08:45] [[file:../C198/index.org][C198]] — Theme hash reproduction and isolation: fix commit recorded in card; all historical mismatches accounted for
