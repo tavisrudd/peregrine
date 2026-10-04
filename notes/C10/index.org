@@ -42,7 +42,7 @@ fixes are the exception.
 - Replace the independent mode flags in =App= with a mode enum.
 - Write one shared Org line scanner for headings, drawers and blocks.
 - Route all keys through the keymap before the per-window keymap split.
-- The ANSI source-row path retires on 2026-09-29 ([[file-rev:c11fef4:docs/window-and-position-plan-2026-09-28.org::decision-ansi-retirement][user decision]]): the
+- The ANSI source-row path retires on 2026-09-29 ([[file-rev:152edb97:docs/window-and-position-plan-2026-09-28.org::decision-ansi-retirement][user decision]]): the
   cell-diff presenter for all rows is the next render milestone, on its own
   card right after this one, and typed syntax does not widen to more
   languages before it lands. This card only puts the ANSI row path behind

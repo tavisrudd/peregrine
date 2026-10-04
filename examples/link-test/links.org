@@ -56,11 +56,11 @@ Source links open the embedded bat view; use b to return here.
 
 These two files were deleted after commit c18f65698. They exercise Git fallback.
 
-- Historical Org anchor: [[file-rev:c18f65698:historical.org::archived-anchor][deleted historical.org]]
-- Historical project-root-relative Org: [[file-rev:c18f65698:examples/link-test/historical.org::archived-anchor][deleted historical.org from project root]]
-- Historical source line: [[file-rev:c18f65698:historical.rs::line:2][deleted historical.rs]]
-- Historical source via tilde: [[file-rev:c18f65698:~/src/org-view/examples/link-test/historical.rs::archived_marker][deleted source via tilde]]
-- Existing file with a revision: [[file-rev:c18f65698:../../README.md::Install][latest README, revision fallback available]]
+- Historical Org anchor: [[file-rev:c18f6569:historical.org::archived-anchor][deleted historical.org]]
+- Historical project-root-relative Org: [[file-rev:c18f6569:examples/link-test/historical.org::archived-anchor][deleted historical.org from project root]]
+- Historical source line: [[file-rev:c18f6569:historical.rs::line:2][deleted historical.rs]]
+- Historical source via tilde: [[file-rev:c18f6569:~/src/org-view/examples/link-test/historical.rs::archived_marker][deleted source via tilde]]
+- Existing file with a revision: [[file-rev:c18f6569:../../README.md::Install][latest README, revision fallback available]]
 
 * Broken links
 :PROPERTIES:

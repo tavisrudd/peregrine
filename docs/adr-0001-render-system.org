@@ -336,7 +336,7 @@ with one face resolution path. The incremental sequence is:
    after output parity and perf gates pass.
 
 The ANSI row path is retired (user decision of 2026-09-29, recorded as
-[[file-rev:c11fef4:docs/window-and-position-plan-2026-09-28.org::decision-ansi-retirement][the ANSI retirement decision]]
+[[file-rev:152edb97:docs/window-and-position-plan-2026-09-28.org::decision-ansi-retirement][the ANSI retirement decision]]
 in the window and position plan; done in card C46). Every row kind, Org,
 Markdown and source rows, the header, modeline, echo area, pickers, help and
 the file information panel, is drawn into one frame canvas

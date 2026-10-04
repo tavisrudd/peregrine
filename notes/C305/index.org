@@ -258,7 +258,7 @@ ranges did not overlap the tight A/A ranges. No isolated gain, general budget or
 blanket no-regression claim follows from these samples.
 
 A separate stale comment in
-[[file-rev:afa684225b375495672ba7925a63704ac58016b6:src/tui/current_line.rs][the current-line module]] says search faces differ and C60 is open, although
+[[file-rev:afa68422:src/tui/current_line.rs][the current-line module]] says search faces differ and C60 is open, although
 both options use =SEARCH_SELECTED_RESULT= and [[file:../C60/index.org][C60 is DONE]]. This card did not
 change that module or treat the comment as a runtime difference.
 

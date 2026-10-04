@@ -47,7 +47,7 @@ on C305.
 :END:
 
 Classify the preserved observations before changing behavior. Allowed paths for bounded
-diagnostic instrumentation are [[file-rev:0c35fcf:scripts/bench_ab.py][the comparison harness]], [[file-rev:0c35fcf:scripts/bench_tui.py][the terminal benchmark]], their relevant
+diagnostic instrumentation are [[file-rev:0c35fcf:scripts/bench_ab.py][the comparison harness]], [[file-rev:0c35fcf4:bench_tui.py][the terminal benchmark]], their relevant
 tests, the measurement context and this card. Read the measurement, drawing/input and
 background-work contexts and performance rules before instrumentation. Any production
 correction requires a new explicit scope and causal acceptance gate on this card or its

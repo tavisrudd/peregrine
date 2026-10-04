@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C335
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: programmatically check every file-rev link SHA, repair broken rebased targets, and keep short SHAs.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10770-c2e8-72fa-b0a2-8580ec996ccb
+:ADDED: [2026-10-04 Sun 08:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 08:04]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 08:17]
+  Note: Repaired unreachable revision pins and incorrect paths; all authored links pass the programmatic audit.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+#+title: C335 — Repair revision-pinned links after rebasing
+#+date: 2026-10-04
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a10770-c2e7-772a-9d53-b55e8260aa95
+:ADDED: [2026-10-04 Sun 08:03]
+:END:
+
+The user requested a programmatic sweep of revision-pinned links after rebasing.
+Repair unavailable revisions or missing pinned targets, and keep abbreviated
+commit hashes. Valid historical evidence stays pinned to its historical revision.
+
+Use the [[file-rev:7298f706:docs/context/org-links.org][link forms and pinning rules]] and
+[[file-rev:7298f706:src/tui.rs][resolve_link_path]] when checking repository and target resolution.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10770-c2e6-7e7f-b296-80547d2a17ea
+:ADDED: [2026-10-04 Sun 08:03]
+:END:
+
+Allowed paths: authored documentation, cards and reports in this repository.
+Inspect tracked files for actual =file-rev:= links, checking repository ownership,
+commit resolution, pinned file existence and named anchors. Distinguish real links
+from template placeholders and intentional negative test fixtures; report those
+exclusions rather than changing test inputs. Adjacent repositories may supply
+link targets but are not an editing scope.
+
+Gate: every actual authored link resolves at its pinned revision, or an unresolved
+exception has a specific reason and next action. Choose replacement commits from
+history rather than indiscriminately pinning to HEAD. Use eight-character SHAs
+unless an abbreviation is ambiguous. Programmatic rerun, independent review,
+=c check= and =git diff --check= pass before admission.
+
+* DONE Revision-pinned links
+:PROPERTIES:
+:ID: org:01a10770-c2e4-7cca-9b1f-7f78d590a0c8
+:ADDED: [2026-10-04 Sun 08:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 08:17] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+
+The repairs restore five references to unreachable commits and two references
+with incorrect paths. Three replacement commits have matching stable patch IDs;
+the C9 measurement reference now points to its reachable historical closeout.
+The corrected paths preserve their original historical revisions.
+
+Long link hashes are shortened to eight characters. Valid historical references,
+template placeholders and intentional negative fixtures retain their meaning.
+Adjacent repository targets were checked without editing those repositories.
+
+The checker validates unique commit objects, reachability from Git refs and
+pinned file contents, independently of working-copy fallback. Named destinations
+receive a text-presence check; this audit does not prove interactive navigation
+or exact source-symbol resolution. The final rerun found no unresolved revisions,
+paths or named destinations among authored links; templates, negative fixtures
+and copied test corpus inputs were excluded. Independent history review and
+card validation passed.
+
+The repeatable command requested by the user is tracked separately in
+[[file:../C336/index.org][the Org link repair command card]].

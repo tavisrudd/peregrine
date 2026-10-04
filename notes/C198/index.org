@@ -93,7 +93,7 @@ The rerun’s different 2N hash is =62dcde3df308a415b6d81bd178be208622231faef0fb
 The first case has equal ANSI-stripped text; block backgrounds change from
 RGB 26,29,36 to 28,28,28.
 
-[[file-rev:b570465:scripts/bench_ab.py][The comparison harness]] now creates private built-in default face and state
+[[file-rev:284af786:scripts/bench_ab.py][The comparison harness]] now creates private built-in default face and state
 files, passes that environment to print and picker children, and records both
 configuration hashes. Its regression changes live face and state files between
 warm-up and measured arms while requiring every child to use the private files.
@@ -119,4 +119,4 @@ Verification:
 The current harness's decorated-output flag discrepancy is recorded separately
 in [[file:notes/C294/index.org][C294]].
 
-Fix commit: [[file-rev:54a7771:scripts/bench_ab.py][54a7771 — isolate benchmark faces]].
+Fix commit: [[file-rev:398808e5:scripts/bench_ab.py][398808e5 — isolate benchmark faces]].
