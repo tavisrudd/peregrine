@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C336
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: ov fix-org-links [--dry-run]; keep short SHAs.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a1077b-6182-7e9b-9aff-eaf8dcef973d
+:ADDED: [2026-10-04 Sun 08:14]
+:END:
+#+title: C336 — Repair Org revision links with ov fix-org-links
+#+date: 2026-10-04
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a1077b-6181-7baa-a1ad-71eec7ac61cd
+:ADDED: [2026-10-04 Sun 08:14]
+:END:
+
+The user requested =ov fix-org-links [--dry-run]=. The command should make
+revision-pinned link maintenance repeatable after rebasing, while keeping short
+commit hashes. The [[file:../C335/index.org][current link audit]] provides concrete
+cases: unreachable commits with rebased successors, wrong repository-relative
+paths, and unnecessarily long hashes.
+
+Follow the [[file-rev:7298f706:docs/context/org-links.org][link rules]]. Preserve
+valid historical pins, and distinguish real links from placeholders and
+intentional negative test fixtures.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1077b-6180-7b48-9147-f63d4dfa70e4
+:ADDED: [2026-10-04 Sun 08:14]
+:END:
+
+Allowed paths: CLI command dispatch, shared link parsing and repository
+resolution, focused tests, README and relevant context documents. Reuse the
+existing resolver contracts; do not create a competing interpretation of links.
+
+Gate: =ov fix-org-links --dry-run= reports proposed repairs without changing files.
+The normal command applies only unambiguous repairs and reports unresolved cases
+with useful reasons. It preserves unrelated content, link descriptions and valid
+historical revisions, and uses short unique SHAs. A second run makes no changes.
+
+Refinement must settle file/directory selection, default scope, output format and
+exit status before implementation. Never rewrite Git history. Never silently
+repin an ambiguous or unavailable historical reference to HEAD.
+
+* TODO Link repair command
+:PROPERTIES:
+:ID: org:01a1077b-617f-7e86-a4f7-976fd5e51a96
+:ADDED: [2026-10-04 Sun 08:14]
+:END:
+
+Define a bounded command contract from the audit findings, then implement and
+verify dry-run parity, unambiguous rebased successors, missing paths, ambiguous
+replacements, negative fixtures, short hashes and idempotence. Document the
+command and its limits for a reader arriving without this session's context.
