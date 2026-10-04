@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C286
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R5
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fd0a-0432-7581-90e1-967614980bd6
 :ADDED: [2026-10-02 Fri 07:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C286 — Decode byte-encoded definition snippets
 #+date: 2026-10-02
