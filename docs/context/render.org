@@ -64,6 +64,21 @@ inputs count toward the query byte budget.
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.
 
+- =src/render/provenance.rs=: merged copied-byte runs emitted by inline and
+  paragraph writers and composed through shared wrapping. Document windows use
+  the mapped renderer policy; ordinary headless rendering compiles the same
+  writers without recording runs. Both fused and reference paragraphs supply
+  correspondence for unchanged text and literal inline spans. Converted labels,
+  tables, block layouts and other unproved transformations leave explicit gaps.
+  The current map covers the rendered projection, not only the visible viewport.
+  Contiguous copies merge; reusable arenas and warm lookups allocate nothing.
+  Bounding maps to visible rows remains part of the source-position design.
+- =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,
+  shared by whole and section views. =PreparedPosition= validates a UTF-8 byte
+  and boundary affinity against that revision. Raw resource identity is separate:
+  derived preparations and repeated included occurrences can share raw bytes.
+  Physical locations are resolved only through the preparation's generic origins.
+
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
   ASCII tables and no =↳=; the fused pass and the reference both read it. Plain rows also

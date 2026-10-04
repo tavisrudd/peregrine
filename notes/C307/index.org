@@ -22,6 +22,11 @@
 #+TODO: TODO STARTED WAITING | DONE
 
 * Context
+Delivered in the first batch: validated prepared-text positions and copied-byte
+correspondence. Joined-paragraph search and clicks now preserve the included
+source line and column through staged resize. The complete cell map, saved-position
+transfer and persistent cursor gates remain open.
+
 :PROPERTIES:
 :ID: org:01a0fe74-813f-70e9-914f-dd1c722ea4ec
 :ADDED: [2026-10-02 Fri 14:10]
@@ -105,6 +110,61 @@ No second buffer registry or parser that reconstructs origins from rendered
 strings is allowed. Each batch has independent review and its affected-path
 comparison; the card stays active while later gates remain open.
 
+** First batch outcome
+:PROPERTIES:
+:ID: org:01a108de-8861-73d5-8735-c8dd4fe21af2
+:ADDED: [2026-10-04 Sun 14:42]
+:END:
+The prepared snapshot owns position identity. A position validates its UTF-8 byte
+and before/after affinity; physical origins remain a separate translation.
+Sections use the canonical prepared owner and their source byte base. Reusing a
+render output clears its old witness, so a stale preparation cannot supply an
+exact position. Ordinary headless rendering does not construct correspondence.
+
+Search records the earliest positive match while preparing the existing match
+cache. Selection uses that byte without compiling the query or allocating match
+ranges again. Copied spans carry it through paragraph joining and wrapping.
+Negative-only queries and unsupported transformations retain ordinary row landing.
+The temporary exact point hint applies only to its addressed row and revision;
+it does not replace persistent window point or revision-aware saved marks.
+
+Real terminal acceptance found a staged handoff that replaced the provisional
+document without rebinding its map. The producer now binds correspondence after
+installing the canonical preparation and section bases. Desktop-to-phone resize,
+a fresh click and a repeated search retain the included member location.
+
+** Cost and remaining bounds
+:PROPERTIES:
+:ID: org:01a108de-885f-7690-948a-027f386adc55
+:ADDED: [2026-10-04 Sun 14:42]
+:END:
+The retained control is clean main =0d522779=; both arms use rustc 1.93.1
+and release binaries retained through the repository script. The compared
+corpora are the review report and window plan from that control revision.
+The corrected batch supersedes the rejected draft whose staged resize lost
+the exact included-member column.
+
+Independent review accepts the added cost for improved source precision. The
+control/candidate comparison preserved rendered output and found no source-scroll
+frames over the 8 ms budget. Mapped document relayout increased instructions by
+about 2.4% for the review report and 4.0–4.3% for the window plan at widths 100
+and 54. Ordinary headless report rendering increased about 0.2%, without increased
+allocator growth in the profile. Other documents differed in the opposite
+direction; these results do not establish a general speedup.
+
+A roughly 1 MB markup document increased median peak resident memory from about
+29 to 31 MiB at width 100 and from 30 to 33 MiB at width 54. Contiguous copies
+merge, but construction still retains whole-render correspondence. The next
+batch must bound retained maps to presented rows and add cancellation to new
+construction work. Converted labels, tables, block layouts and hidden boundaries
+remain unproved gaps. Source-mode positions, saved marks and cursor commands are
+not delivered by this batch.
+
+The comparison completed around 14:28 PDT on October 4. The preceding major-step
+comparison was around 13:14; correcting the actual staged handoff extended this
+interval beyond an hour. Workspace tests, formatting, warnings-denied clippy and
+desktop/phone terminal acceptance pass for the corrected source.
+
 * TODO Source identity and rebasing
 :PROPERTIES:
 :ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
@@ -134,12 +194,13 @@ Use the existing worker line/node/origin maps for reload rebasing; distinguish
 saved marks from rebasable markers and keep visual rows as hints. Removed and
 ambiguous anchors need explicit fallback policies, not guessed physical offsets.
 
-Current row-based positions lose physical-line precision when a paragraph joins
-several source lines. The [[file:../C52/index.org][mark resize reproduction]] selects
+Row-only positions lose physical-line precision when a paragraph joins several
+source lines. The first batch retains exact copied-paragraph anchors, while
+saved-position transfer remains incomplete. The [[file:../C52/index.org][mark resize reproduction]] selects
 line 40 at wide geometry but lands on represented line 42 after narrow reflow.
 The [[file:../C278/index.org][included-content check]] resolves editor handoff to the
-correct member snapshot, while a search on its joined body row reports physical
-line 10 instead of the matching text's line 8. Preserve the source byte and
+correct member snapshot, and the first batch corrects joined-body search to the matching physical line
+and column. Preserve the source byte and
 column independently of the displayed row; these cases need round-trip coverage.
 
 * TODO Visible cell maps

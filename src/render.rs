@@ -5,6 +5,7 @@
 
 mod code;
 mod fused;
+mod provenance;
 mod table;
 
 use code::CodeBlock;
@@ -502,6 +503,8 @@ pub(crate) fn take_cell_drawn(
 
 #[derive(Default)]
 pub(crate) struct RenderOutput {
+    pub(crate) provenance: Vec<provenance::Run>,
+    map_revision: Option<(crate::document::PreparedRevision, usize)>,
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
@@ -518,6 +521,120 @@ pub(crate) struct RenderOutput {
 }
 
 impl RenderOutput {
+    pub(crate) fn bind_positions(
+        &mut self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+    ) {
+        self.map_revision = Some((document.revision(), base));
+    }
+    pub(crate) fn row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<usize> {
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if revision != position.revision() || *revision != document.revision() || *map_base != base
+        {
+            return None;
+        }
+        let byte = position.byte().checked_sub(base)?;
+        let index = self
+            .provenance
+            .partition_point(|run| run.source.end <= byte);
+        let previous = index
+            .checked_sub(1)
+            .and_then(|index| self.provenance.get(index))
+            .filter(|run| run.source.end == byte);
+        let run = if position.affinity() == crate::document::Affinity::After {
+            previous.or_else(|| {
+                self.provenance
+                    .get(index)
+                    .filter(|run| run.source.contains(&byte))
+            })
+        } else {
+            self.provenance
+                .get(index)
+                .filter(|run| run.source.contains(&byte))
+                .or(previous)
+        }?;
+        let rendered = run.rendered.start + byte - run.source.start;
+        let row = self.index.rows.partition_point(|(_, end)| {
+            if position.affinity() == crate::document::Affinity::After {
+                *end < rendered
+            } else {
+                *end <= rendered
+            }
+        });
+        self.index
+            .rows
+            .get(row)
+            .filter(|(start, end)| *start <= rendered && rendered <= *end)
+            .map(|_| row)
+    }
+    pub(crate) fn contains_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> bool {
+        self.row_for_position(document, base, position) == Some(row)
+    }
+    /// Read a producer-emitted source byte. ANSI faces consume no text bytes;
+    /// explicit unmapped output never borrows a neighboring run's source.
+    pub(crate) fn position_at_plain_byte(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        byte: usize,
+    ) -> Option<crate::document::PreparedPosition> {
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if *revision != document.revision() || *map_base != base {
+            return None;
+        }
+        let (start, end) = *self.index.rows.get(row)?;
+        let text = &self.text[start..end];
+        let mut rendered = start;
+        let mut plain = 0;
+        while rendered < end {
+            if self.text.as_bytes()[rendered] == 0x1b {
+                rendered = crate::input_safety::escape_end(self.text.as_bytes(), rendered).min(end);
+                continue;
+            }
+            if plain == byte {
+                break;
+            }
+            let ch = self.text[rendered..end].chars().next()?;
+            plain += ch.len_utf8();
+            rendered += ch.len_utf8();
+        }
+        if plain != byte || !text.is_char_boundary(rendered - start) {
+            return None;
+        }
+        let index = self
+            .provenance
+            .partition_point(|run| run.rendered.end <= rendered);
+        let run = self
+            .provenance
+            .get(index)
+            .filter(|run| run.rendered.contains(&rendered))
+            .or_else(|| {
+                self.provenance
+                    .get(index.checked_sub(1)?)
+                    .filter(|run| rendered == end && run.rendered.end == rendered)
+            })?;
+        document.position(
+            base + run.source.start + rendered - run.rendered.start,
+            if rendered == end {
+                crate::document::Affinity::After
+            } else {
+                crate::document::Affinity::Before
+            },
+        )
+    }
     /// Indexes the rendered rows in one pass over the text: each row's
     /// place, the rows without escapes, and the link hits, each link or
     /// anchor face matched to the next entry of [`RenderOutput::drawn`] of
@@ -2121,6 +2238,27 @@ fn inline_text(
     parent_style: &str,
     drawn: &mut Vec<Drawn>,
 ) -> String {
+    inline_text_mapped::<false>(
+        line,
+        offset,
+        markup,
+        color,
+        labels,
+        parent_style,
+        (drawn, &mut Vec::new()),
+    )
+}
+
+fn inline_text_mapped<const RECORD: bool>(
+    line: &str,
+    offset: usize,
+    markup: Markup<'_>,
+    color: bool,
+    labels: &StableHashMap<String, String>,
+    parent_style: &str,
+    output: (&mut Vec<Drawn>, &mut Vec<provenance::Run>),
+) -> String {
+    let (drawn, runs) = output;
     /// A marker of an Org emphasis or backtick span, in the marker face.
     /// An opening marker follows text in `parent_style`; a closing one
     /// follows the span's own style, which it clears first. `resume` is the
@@ -2149,7 +2287,7 @@ fn inline_text(
     }
     /// `markup.spans` holds this line's spans, rescanned links and math included.
     #[allow(clippy::too_many_arguments)] // `inline_text`'s inputs, and the range.
-    fn render_range(
+    fn render_range<const RECORD: bool>(
         line: &str,
         base: usize,
         range: std::ops::Range<usize>,
@@ -2158,6 +2296,7 @@ fn inline_text(
         labels: &StableHashMap<String, String>,
         parent_style: &str,
         drawn: &mut Vec<Drawn>,
+        runs: &mut Vec<provenance::Run>,
     ) -> String {
         let mut out = String::with_capacity(range.len());
         let mut cursor = range.start;
@@ -2177,10 +2316,15 @@ fn inline_text(
                 continue;
             }
             index += spans_in_range[index..].partition_point(|(start, _, _)| start < span_end);
-            out.push_str(&line[cursor - base..span_start - base]);
+            provenance::copy_if::<RECORD>(
+                &mut out,
+                runs,
+                &line[cursor - base..span_start - base],
+                cursor,
+            );
             let text = &line[span_start - base..span_end - base];
             if *kind == LITERAL_ESCAPED {
-                out.push_str(text);
+                provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
             } else if *kind == LITERAL_CODE {
                 let fences = markup.code_fences;
                 let (open, close) = fences
@@ -2194,7 +2338,12 @@ fn inline_text(
                 if color {
                     out.push_str(faces::ORG_CODE.ansi);
                 }
-                out.push_str(&text[open..text.len() - close]);
+                provenance::copy_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    &text[open..text.len() - close],
+                    span_start + open,
+                );
                 if color {
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
@@ -2219,7 +2368,7 @@ fn inline_text(
                     out.push_str(faces::LINK.ansi);
                     drawn.push(Drawn::link(*span_start, *span_end));
                 }
-                out.push_str(text);
+                provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 if color {
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
@@ -2238,7 +2387,7 @@ fn inline_text(
                 }
             } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
                 if markup.plain {
-                    out.push_str(text);
+                    provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 } else {
                     // The anchor's name as link following looks it up: the
                     // text after the first `<<`, up to the first `>>`.
@@ -2253,7 +2402,7 @@ fn inline_text(
                 if color {
                     out.push_str(ORG_DATE_COLOR.ansi);
                 }
-                out.push_str(text);
+                provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 if color {
                     out.push_str("\x1b[0m");
                     out.push_str(parent_style);
@@ -2320,7 +2469,9 @@ fn inline_text(
                             out.push_str(style.ansi);
                         }
                         let nested_style = format!("{parent_style}{style}");
-                        out.push_str(&render_range(
+                        append_range::<RECORD>(
+                            &mut out,
+                            runs,
                             line,
                             base,
                             inner,
@@ -2329,7 +2480,7 @@ fn inline_text(
                             labels,
                             &nested_style,
                             drawn,
-                        ));
+                        );
                         if color {
                             out.push_str("\x1b[0m");
                             out.push_str(parent_style);
@@ -2337,7 +2488,7 @@ fn inline_text(
                     }
                 }
             } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
-                out.push_str(text);
+                provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
             } else if span_end - span_start >= 2 {
                 let style = inline_style(*kind);
                 let markers = !markup.hide_markers;
@@ -2347,7 +2498,9 @@ fn inline_text(
                     out.push_str(style);
                 }
                 let nested_style = format!("{parent_style}{style}");
-                out.push_str(&render_range(
+                append_range::<RECORD>(
+                    &mut out,
+                    runs,
                     line,
                     base,
                     span_start + 1..span_end - 1,
@@ -2356,7 +2509,7 @@ fn inline_text(
                     labels,
                     &nested_style,
                     drawn,
-                ));
+                );
                 if markers {
                     push_marker(
                         &mut out,
@@ -2373,8 +2526,45 @@ fn inline_text(
             }
             cursor = *span_end;
         }
-        out.push_str(&line[cursor - base..range.end - base]);
+        provenance::copy_if::<RECORD>(
+            &mut out,
+            runs,
+            &line[cursor - base..range.end - base],
+            cursor,
+        );
         out
+    }
+    #[allow(clippy::too_many_arguments)] // The same immutable inline inputs plus the destination.
+    fn append_range<const RECORD: bool>(
+        out: &mut String,
+        runs: &mut Vec<provenance::Run>,
+        line: &str,
+        base: usize,
+        range: std::ops::Range<usize>,
+        markup: Markup<'_>,
+        color: bool,
+        labels: &StableHashMap<String, String>,
+        parent_style: &str,
+        drawn: &mut Vec<Drawn>,
+    ) {
+        let first = runs.len();
+        let text = render_range::<RECORD>(
+            line,
+            base,
+            range,
+            markup,
+            color,
+            labels,
+            parent_style,
+            drawn,
+            runs,
+        );
+        let shift = out.len();
+        for run in &mut runs[first..] {
+            run.rendered.start += shift;
+            run.rendered.end += shift;
+        }
+        out.push_str(&text);
     }
     let spans = markup.spans;
     let first = spans.partition_point(|(start, _, _)| *start < offset);
@@ -2477,7 +2667,7 @@ fn inline_text(
     if let Cow::Owned(owned) = &mut line_spans {
         owned.sort_unstable_by_key(|(start, end, _)| (*start, usize::MAX - *end));
     }
-    render_range(
+    render_range::<RECORD>(
         line,
         offset,
         offset..offset + line.len(),
@@ -2489,6 +2679,7 @@ fn inline_text(
         labels,
         parent_style,
         drawn,
+        runs,
     )
 }
 
@@ -3140,8 +3331,11 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
 /// as byte offsets into the line. A render keeps one and reuses it for every
 /// paragraph, so reflowing a document allocates only when a paragraph has
 /// more rows than any before it.
+type WrapRows = WrapArena<false>;
+
 #[derive(Default)]
-struct WrapRows {
+struct WrapArena<const MAPPED: bool> {
+    provenance: Vec<provenance::Run>,
     ranges: Vec<(usize, usize)>,
     /// A row holding no word start continues a word broken at the edge and
     /// names that word.
@@ -3152,7 +3346,7 @@ struct WrapRows {
     text: String,
 }
 
-impl WrapRows {
+impl<const MAPPED: bool> WrapArena<MAPPED> {
     /// Wraps `line` into the arena's own text; `rows` then reads the rows.
     fn wrap(
         &mut self,
@@ -3195,6 +3389,7 @@ impl WrapRows {
     ) {
         self.ranges.clear();
         self.words.clear();
+        self.provenance.clear();
         self.active_style.clear();
         // Display width never exceeds byte length (wide glyphs take 3 or 4
         // bytes for 2 columns, marks are 0 wide, SGR escapes only add bytes)
@@ -3286,14 +3481,18 @@ impl WrapRows {
             }
             match &mut row_words {
                 Some((_, last)) => {
-                    out.push(' ');
+                    if MAPPED && word.start > 0 && line.as_bytes()[word.start - 1] == b' ' {
+                        provenance::copy(out, &mut self.provenance, " ", word.start - 1);
+                    } else {
+                        out.push(' ');
+                    }
                     current_width += 1;
                     *last = word.start;
                 }
                 None => row_words = Some((word.start, word.start)),
             }
             current_width += word.width;
-            out.push_str(word.text);
+            provenance::copy_if::<MAPPED>(out, &mut self.provenance, word.text, word.start);
             if word.styled {
                 update_active_sgr(&mut self.active_style, word.text);
             }
@@ -3307,6 +3506,7 @@ impl WrapRows {
             out.truncate(start);
             self.ranges.clear();
             self.words.clear();
+            self.provenance.clear();
             self.push_whole(out, line);
         } else if row_words.is_some() {
             self.end_row(out, row_start, row_words);
@@ -3318,7 +3518,7 @@ impl WrapRows {
     /// `line` as one row, unchanged.
     fn push_whole(&mut self, out: &mut String, line: &str) {
         let start = out.len();
-        out.push_str(line);
+        provenance::copy_if::<MAPPED>(out, &mut self.provenance, line, 0);
         self.ranges.push((start, out.len()));
         self.words.push(word_bounds(line));
         out.push('\n');
@@ -3376,7 +3576,13 @@ impl WrapRows {
                 self.start_continuation(out, prefix);
                 *current_width = prefix;
             }
-            out.push(ch);
+            let source = word.start + word.text.len() - rest.len();
+            provenance::copy_if::<MAPPED>(
+                out,
+                &mut self.provenance,
+                &rest[..ch.len_utf8()],
+                source,
+            );
             *current_width += columns;
             rest = &rest[ch.len_utf8()..];
         }
@@ -3577,9 +3783,9 @@ pub(crate) fn glyph_len(text: &str) -> usize {
 }
 
 #[allow(clippy::too_many_arguments)] // Each is one input of the heading's rows.
-fn push_formatted(
+fn push_formatted<const MAPPED: bool>(
     out: &mut String,
-    rows: &mut WrapRows,
+    rows: &mut WrapArena<MAPPED>,
     text: &str,
     width: usize,
     preserve: bool,
@@ -3603,21 +3809,31 @@ fn push_formatted(
 }
 
 #[derive(Default)]
-struct Paragraph {
+struct ParagraphArena<const MAPPED: bool> {
+    provenance: Vec<provenance::Run>,
     text: String,
     /// Where each appended source line starts in `text`, with its number.
     line_starts: Vec<(usize, usize)>,
     /// The wrap arena, reused across flushes.
-    rows: WrapRows,
+    rows: WrapArena<MAPPED>,
     list_continuation_indent: Option<usize>,
     /// Plain rows: each appended source line stays its own row, unwrapped.
     per_line: bool,
 }
 
-impl Paragraph {
+impl<const MAPPED: bool> ParagraphArena<MAPPED> {
     /// Appends a source line: joined to the paragraph's text with a space,
     /// or in plain rows started on a row of its own after `indent` spaces.
     fn append(&mut self, text: &str, source_line: usize, indent: usize) {
+        self.append_mapped(text, source_line, indent, &[]);
+    }
+    fn append_mapped(
+        &mut self,
+        text: &str,
+        source_line: usize,
+        indent: usize,
+        runs: &[provenance::Run],
+    ) {
         if self.per_line {
             if !self.text.is_empty() {
                 self.text.push('\n');
@@ -3632,7 +3848,16 @@ impl Paragraph {
             }
             self.line_starts.push((self.text.len(), source_line));
         }
-        self.text.push_str(text.trim());
+        let trimmed = text.trim();
+        let from = text.len() - text.trim_start().len();
+        let copy = provenance::Run {
+            rendered: self.text.len()..self.text.len() + trimmed.len(),
+            source: from..from + trimmed.len(),
+        };
+        if MAPPED {
+            provenance::compose(&mut self.provenance, &[copy], runs);
+        }
+        self.text.push_str(trimmed);
     }
 
     fn flush(
@@ -3640,6 +3865,7 @@ impl Paragraph {
         out: &mut String,
         source_first_lines: &mut Vec<Option<usize>>,
         source_lines: &mut Vec<Option<usize>>,
+        output_runs: &mut Vec<provenance::Run>,
         width: usize,
     ) -> usize {
         // A list item kept open across a hard line break ends here too, even
@@ -3658,10 +3884,14 @@ impl Paragraph {
             }
             self.text.clear();
             self.line_starts.clear();
+            self.provenance.clear();
             return rows;
         }
         self.rows
             .wrap_into::<true>(out, &self.text, width, false, None, true);
+        if MAPPED {
+            provenance::compose(output_runs, &self.rows.provenance, &self.provenance);
+        }
         // Word offsets only grow from row to row, so one cursor over the
         // line starts maps them all to source lines.
         let starts = &self.line_starts;
@@ -3684,6 +3914,7 @@ impl Paragraph {
         }
         self.text.clear();
         self.line_starts.clear();
+        self.provenance.clear();
         self.rows.ranges.len()
     }
 }
@@ -3714,20 +3945,24 @@ pub(crate) struct RenderInput<'a> {
 /// renderer for text the pass refuses. Every render goes through here; a
 /// window keeps one, other callers use a fresh one through
 /// [`render_view_with_source_highlighting`].
+pub(crate) type Renderer = RendererImpl<false>;
+pub(crate) type PositionRenderer = RendererImpl<true>;
+
 #[derive(Default)]
-pub(crate) struct Renderer {
-    fused: fused::Fused,
+pub(crate) struct RendererImpl<const MAPPED: bool> {
+    fused: fused::FusedImpl<MAPPED>,
 }
 
-impl Renderer {
+impl<const MAPPED: bool> RendererImpl<MAPPED> {
     /// Renders `input` into `out`, reusing its buffers. When the fused pass
     /// refuses the text, the reference renderer draws it, the refusal is
     /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
+        out.map_revision = None;
         match self.fused.render(input) {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
-                *out = render_reference(input);
+                *out = render_reference_impl::<MAPPED>(input);
                 out.fallback = Some(refused);
             }
         }
@@ -3826,7 +4061,12 @@ pub(crate) fn render_view_with_source_highlighting(
 /// The reference renderer: orgize's parse, then the rows. It draws
 /// everything the fused pass refuses, and is what the pass is compared
 /// with.
+#[cfg(test)]
 fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
+    render_reference_impl::<false>(input)
+}
+
+fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderOutput {
     let RenderInput {
         source,
         width,
@@ -3878,6 +4118,8 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let mut rendered_headings = Vec::new();
     let mut source_first_lines = Vec::with_capacity(source_rows);
     let mut source_lines = Vec::with_capacity(source_rows);
+    let mut provenance = Vec::new();
+    let mut line_provenance = Vec::new();
     let mut code_blocks: Vec<CodeBlockSpan> = Vec::new();
     let mut drawn = Vec::new();
     let mut active_code_span: Option<usize> = None;
@@ -3895,9 +4137,9 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     let mut code: Option<CodeBlock> = None;
     // A plain block has no `CodeBlock`: its rows are its own lines.
     let mut plain_block = false;
-    let mut paragraph = Paragraph {
+    let mut paragraph = ParagraphArena::<MAPPED> {
         per_line: layout.decorations.is_plain(),
-        ..Paragraph::default()
+        ..ParagraphArena::<MAPPED>::default()
     };
     let mut heading_rows = WrapRows::default();
     let mut current_level = 0;
@@ -3930,6 +4172,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             row += count;
@@ -3948,6 +4191,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
+                    &mut provenance,
                     fill_width,
                 );
                 display_pending = false;
@@ -3978,16 +4222,23 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                     display_pending = true;
                 }
-                paragraph.append(&text, source_line, layout.body_indent(current_level));
+                paragraph.append_mapped(
+                    &text,
+                    source_line,
+                    layout.body_indent(current_level),
+                    &line_provenance,
+                );
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
                     row += paragraph.flush(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                 }
@@ -4022,6 +4273,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             in_center = offset == center.begin;
@@ -4043,6 +4295,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             row += count;
@@ -4109,6 +4362,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             row += count;
@@ -4203,6 +4457,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             let leading = line.len() - trimmed.len();
@@ -4451,6 +4706,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             row += count;
@@ -4458,16 +4714,32 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
             continue;
         } else {
             let body_line = &line[..line.len() - break_marker];
-            let (body, display) = org_text_with_display_math(
-                body_line,
-                line_offset,
-                inline,
-                color,
-                &labels,
-                &mut math,
-                &mut links,
-                &mut drawn,
-            );
+            line_provenance.clear();
+            let (body, display) = if math.ranges.is_empty() && links.ranges.is_empty() {
+                (
+                    inline_text_mapped::<MAPPED>(
+                        body_line,
+                        line_offset,
+                        inline,
+                        color,
+                        &labels,
+                        "",
+                        (&mut drawn, &mut line_provenance),
+                    ),
+                    false,
+                )
+            } else {
+                org_text_with_display_math(
+                    body_line,
+                    line_offset,
+                    inline,
+                    color,
+                    &labels,
+                    &mut math,
+                    &mut links,
+                    &mut drawn,
+                )
+            };
             if display {
                 // Display math gets its own row: end the paragraph before it
                 // now, and the one containing it at the fragment's last line.
@@ -4475,6 +4747,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
+                    &mut provenance,
                     fill_width,
                 );
                 display_pending = true;
@@ -4518,6 +4791,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
+                &mut provenance,
                 fill_width,
             );
             row += count;
@@ -4571,6 +4845,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
+                    &mut provenance,
                     fill_width,
                 );
                 if folded_lines.binary_search(&offset).is_ok() {
@@ -4587,6 +4862,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                     // The item goes on after a hard break: its next line
@@ -4605,6 +4881,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                     paragraph.list_continuation_indent = Some(needed);
@@ -4615,15 +4892,22 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                 }
-                paragraph.append(&text, source_line, layout.body_indent(current_level));
+                paragraph.append_mapped(
+                    &text,
+                    source_line,
+                    layout.body_indent(current_level),
+                    &line_provenance,
+                );
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
                     let count = paragraph.flush(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
+                        &mut provenance,
                         fill_width,
                     );
                     row += count;
@@ -4633,6 +4917,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
+                    &mut provenance,
                     fill_width,
                 );
                 row += count;
@@ -4675,6 +4960,7 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         &mut out,
         &mut source_first_lines,
         &mut source_lines,
+        &mut provenance,
         fill_width,
     );
     if let Some(index) = active_code_span {
@@ -4693,6 +4979,8 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
         headings: rendered_headings,
         source_first_lines,
         source_lines,
+        provenance,
+        map_revision: None,
         code_blocks,
         fallback: None,
         drawn,

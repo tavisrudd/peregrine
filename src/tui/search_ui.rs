@@ -44,6 +44,7 @@ pub(super) fn selection_counter(selected: usize, count: usize, capacity: usize) 
 pub(super) struct MatchedRows {
     query: String,
     rows: Vec<usize>,
+    positions: Vec<(usize, usize)>,
 }
 
 impl MatchedRows {
@@ -51,9 +52,27 @@ impl MatchedRows {
         Self {
             query: query.to_owned(),
             rows,
+            positions: Vec::new(),
         }
     }
 
+    pub(super) fn with_positions(
+        query: &str,
+        rows: Vec<usize>,
+        positions: Vec<(usize, usize)>,
+    ) -> Self {
+        Self {
+            query: query.to_owned(),
+            rows,
+            positions,
+        }
+    }
+    pub(super) fn position(&self, row: usize) -> Option<usize> {
+        self.positions
+            .binary_search_by_key(&row, |entry| entry.0)
+            .ok()
+            .map(|index| self.positions[index].1)
+    }
     /// The rows the matches of `query` are among, when this scan's query
     /// narrows to it.
     pub(super) fn candidates_for(&self, query: &str) -> Option<&[usize]> {

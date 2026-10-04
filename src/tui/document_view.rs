@@ -96,7 +96,7 @@ pub(super) struct App {
     fold_generation: u64,
     fold_range: std::ops::Range<usize>,
     /// The window's renderer, whose arenas every relayout reuses.
-    pub(super) renderer: crate::render::Renderer,
+    pub(super) renderer: crate::render::PositionRenderer,
     pub(super) view: RenderOutput,
     /// Whether the last relayout fell back at a construct and `*log*` has
     /// not been told (see `take_render_fallback`).
@@ -123,7 +123,7 @@ pub(super) struct App {
     /// A clicked position for the editor: the point's mark line, then the
     /// source line and column under the click, which differ from the mark
     /// line on a row that joins several source lines.
-    pub(super) point_column: Option<(usize, usize, usize)>,
+    pub(super) point_column: Option<(usize, crate::document::PreparedPosition)>,
     pub(super) top: usize,
     pub(super) link_landing: Option<Mark>,
     pub(super) link_flash: Option<LinkPulse>,
@@ -203,6 +203,8 @@ impl App {
             startup.folds,
         );
         app.buffer.document = source.whole();
+        app.view
+            .bind_positions(&app.buffer.document, app.source_byte_base);
         let canonical = source.mode().startup_visibility(&app.buffer.document);
         app.buffer.shared =
             shared::SharedDocumentState::new(canonical.folds, canonical.show_drawers);
@@ -333,7 +335,7 @@ impl App {
             source_line_base: 0,
             total_source_lines: source.lines().count(),
             outline_generation: 0,
-            renderer: crate::render::Renderer::default(),
+            renderer: crate::render::PositionRenderer::default(),
             view: RenderOutput::default(),
             fallback_unreported: false,
             theme_generation: faces::generation(),

@@ -97,7 +97,12 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   A scalar canonical-fold lookup lets fold-return eligibility use peer changes
   without refreshing or moving the window's painted point. App keeps section
   text/facts/literal maps and source bases, point, viewport,
-  narrowing, search, renderer, projections, header/modeline and highlight demand. The same
+  narrowing, search, renderer, projections, header/modeline and highlight demand.
+  A temporary exact point hint retains the validated prepared byte, affinity and
+  addressed rendered row. It is usable only while the current map and point
+  still contain it; movement to another wrap cannot reuse an old clicked byte.
+  Relayout carries a surviving exact position through producer correspondence.
+  This is not yet the persistent source cursor or a last-presented cell map. The same
   provider lease still moves the whole payload; Navigation now manages additional
   window memberships and actual independently projected views of the active
   interpretation. Frame interaction belongs to =frame_state.rs=.

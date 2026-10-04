@@ -385,6 +385,7 @@ impl State {
         let leading = leading_unmapped_rows(&app.view.source_lines);
         let (cursor, top) = layout.rows(|mark| app.row_for_mark(mark), leading, app.cursor);
         app.cursor = cursor;
+        app.retain_exact_mark(mark);
         app.top = if self.geometry_window {
             // Geometry retains the existing EOF padding and reveal policy.
             top

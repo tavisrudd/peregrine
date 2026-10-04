@@ -390,6 +390,7 @@ impl App {
     }
 
     pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
+        let precise_point = self.exact_point().cloned();
         self.synchronize_buffer_state();
         let body_width = self
             .layout_for_size(ScreenSize { width, height })
@@ -437,6 +438,8 @@ impl App {
             },
             &mut self.view,
         );
+        self.view
+            .bind_positions(&self.buffer.document, self.source_byte_base);
         self.fallback_unreported = self
             .view
             .fallback
@@ -498,6 +501,15 @@ impl App {
                 if let Some(heading) = self.view.headings.iter().find(|h| h.offset == offset) {
                     self.cursor = heading.row;
                 }
+            }
+        }
+        if let Some(position) = precise_point {
+            if let Some(row) =
+                self.view
+                    .row_for_position(&self.buffer.document, self.source_byte_base, &position)
+            {
+                self.cursor = row;
+                self.point_column = Some((row, position));
             }
         }
         self.update_narrow_range();

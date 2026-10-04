@@ -269,6 +269,62 @@ mod tests {
     }
 
     #[test]
+    fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
+        use crate::document::{
+            origins::{Mapping, Origins, Run, Snapshot},
+            Projection,
+        };
+        let member_text = "first physical line\nrepeat λ界 selected text\nlast physical line\n";
+        let member = Arc::new(Snapshot {
+            path: Path::new("members/member.org").to_path_buf(),
+            resource: crate::resource::ResourceData::new(member_text.as_bytes().to_vec(), None),
+        });
+        let prefix = "* Host\n";
+        let text = format!("{prefix}{member_text}");
+        let document = OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: Cow::Borrowed(&text),
+                literals: Literals::default(),
+                origins: Some(
+                    Origins::new(
+                        &text,
+                        vec![Run {
+                            prepared: prefix.len()..text.len(),
+                            source: member.clone(),
+                            mapping: Mapping::Copied { start: 0 },
+                        }],
+                    )
+                    .unwrap(),
+                ),
+            },
+        )
+        .unwrap();
+        let mut app = App::from_document(&document, Path::new("host.org"), 100, 30);
+        app.start_search(1);
+        app.search_mut().unwrap().query = "selected".into();
+        app.select_search_match(false);
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 11));
+        app.take_search();
+        app.record_resize(54, 30);
+        // Use the production producer, including its canonical document handoff.
+        let mut slot = super::spawn_view_update(&app);
+        assert!(install(&mut slot, &mut app));
+        let origin = app.editor_origin().unwrap();
+        assert!(Arc::ptr_eq(&origin.source.resource, &member.resource));
+        assert_eq!(origin.line_column(), (2, 11));
+        let row = app.cursor;
+        let byte = app.view.plain_row(row).find("selected").unwrap();
+        let column = visible_width(&app.view.plain_row(row)[..byte]);
+        app.set_editor_column_from_click(row, column);
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 11));
+        app.start_search(1);
+        app.search_mut().unwrap().query = "selected".into();
+        app.select_search_match(false);
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 11));
+    }
+
+    #[test]
     fn geometry_slot_retries_query_fold_and_resize_without_another_projection() {
         let path = Path::new("geometry-search.org");
         let mut app = App::new("* Start\nreturn here\n* Target\nneedle target one\nneedle target two\n* Peer\npeer body\n", path, 100, 30);

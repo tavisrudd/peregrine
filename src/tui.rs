@@ -1490,104 +1490,113 @@ impl App {
             .map_or(0, |(_, visual_row)| visual_row);
             return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
-        self.mark_at(self.cursor, self.top)
+        let mark = self.mark_at(self.cursor, self.top)?;
+        if let Some(position) = self.exact_point() {
+            let (line, column) = self.prepared_line_column(position.byte())?;
+            let mut exact = self.mark_for_line(
+                line.checked_sub(self.source_line_base)?,
+                mark.visual_row,
+                mark.screen_offset,
+            )?;
+            exact.source_column = column;
+            return Some(exact);
+        }
+        Some(mark)
     }
-
-    /// The source line and column `M-RET` opens: the clicked character when
-    /// point is still on the clicked row, else `line` at column 1.
+    fn exact_point(&self) -> Option<&crate::document::PreparedPosition> {
+        let (row, position) = self.point_column.as_ref()?;
+        (*row == self.cursor
+            && self.view.contains_position(
+                &self.buffer.document,
+                self.source_byte_base,
+                *row,
+                position,
+            ))
+        .then_some(position)
+    }
+    fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
+        let document = &self.buffer.document;
+        let line = document
+            .facts()
+            .source_line_offsets
+            .partition_point(|start| *start <= byte)
+            .max(1);
+        let start = document
+            .facts()
+            .source_line_offsets
+            .get(line - 1)
+            .copied()
+            .unwrap_or(0);
+        Some((line, document.get(start..byte)?.chars().count() + 1))
+    }
+    /// A mapped click or search retains its exact validated preparation byte.
     fn editor_position(&self, line: usize) -> (usize, usize) {
-        let mark_line = self.current_mark().map(|mark| mark.source_line);
-        self.point_column
-            .filter(|(clicked_mark_line, _, _)| Some(*clicked_mark_line) == mark_line)
-            .map_or((line, 1), |(_, line, column)| (line, column))
+        self.exact_point()
+            .and_then(|position| self.prepared_line_column(position.byte()))
+            .unwrap_or((line, 1))
     }
 
     fn set_editor_column_from_click(&mut self, row: usize, screen_column: usize) {
         self.point_column = None;
-        let Some(mark) = self.mark_at(row, self.top) else {
-            return;
-        };
-        if row >= self.view.row_count() {
-            return;
-        }
         let display = self.view.plain_row(row);
-        let fragment = display.trim();
-        if fragment.is_empty() {
-            return;
-        }
-        // The clicked character of the displayed row.
-        let leading_bytes = display.len() - display.trim_start().len();
-        let display_start = visible_width(&display[..leading_bytes]);
-        let clicked = screen_column.saturating_sub(display_start);
-        let mut width = 0;
-        let mut clicked_byte = fragment.len();
-        for (index, ch) in fragment.char_indices() {
-            if width >= clicked {
-                clicked_byte = index;
+        let mut column: usize = 0;
+        let mut byte = display.len();
+        for (at, ch) in display.char_indices() {
+            let width = ch.width().unwrap_or(0);
+            if column.saturating_add(width) > screen_column {
+                byte = at;
                 break;
             }
-            width += ch.width().unwrap_or(0);
+            column += width;
         }
-        // A reflowed row joins the lines from its first source line to the
-        // mark's line. Walk its words through those lines in order, so the
-        // clicked word names its own source line.
-        let last = mark.source_line.saturating_sub(self.source_line_base);
-        let first = self
-            .view
-            .source_first_lines
-            .get(row)
+        self.set_prepared_point_from_row_byte(row, byte);
+    }
+    fn set_prepared_point_from_row_byte(&mut self, row: usize, byte: usize) {
+        let Some(position) = self.view.position_at_plain_byte(
+            &self.buffer.document,
+            self.source_byte_base,
+            row,
+            byte,
+        ) else {
+            return;
+        };
+        self.point_column = Some((row, position));
+    }
+
+    fn retain_exact_mark(&mut self, mark: Mark) {
+        self.point_column = None;
+        let document = &self.buffer.document;
+        let Some(start) = document
+            .facts()
+            .source_line_offsets
+            .get(mark.source_line.saturating_sub(1))
             .copied()
-            .flatten()
-            .filter(|first| *first <= last)
-            .unwrap_or(last);
-        let raw_line = |local: usize| -> Option<&str> {
-            let start = *self.facts.source_line_offsets.get(local.checked_sub(1)?)?;
-            let end = self
-                .facts
-                .source_line_offsets
-                .get(local)
-                .copied()
-                .unwrap_or(self.source.len());
-            Some(self.source.get(start..end)?.trim_end_matches(['\r', '\n']))
+        else {
+            return;
         };
-        let mut line = first;
-        let mut searched_from = 0;
-        let mut found = None;
-        for (word_start, word) in fragment
-            .split_whitespace()
-            .map(|word| (word.as_ptr() as usize - fragment.as_ptr() as usize, word))
+        let Some(line) = document.get(start..).and_then(|text| text.lines().next()) else {
+            return;
+        };
+        let byte = start
+            + line
+                .char_indices()
+                .nth(mark.source_column.saturating_sub(1))
+                .map_or(line.len(), |(byte, _)| byte);
+        let Some(position) = document.position(byte, crate::document::Affinity::Before) else {
+            return;
+        };
+        if let Some(row) = self
+            .view
+            .row_for_position(document, self.source_byte_base, &position)
         {
-            let position = loop {
-                let Some(raw) = raw_line(line) else {
-                    break None;
-                };
-                if let Some(offset) = raw.get(searched_from..).and_then(|rest| rest.find(word)) {
-                    break Some(searched_from + offset);
-                }
-                if line >= last {
-                    break None;
-                }
-                line += 1;
-                searched_from = 0;
-            };
-            let Some(position) = position else {
+            // A legacy row mark has no exact byte authority. Its default
+            // column must not pull a later wrap back to the line's beginning.
+            if mark.source_column == 1 && row != self.cursor {
                 return;
-            };
-            searched_from = position + word.len();
-            if clicked_byte < word_start + word.len() {
-                found = Some((line, position + clicked_byte.saturating_sub(word_start)));
-                break;
             }
-            found = Some((line, position + word.len()));
+            self.cursor = row;
+            self.point_column = Some((row, position));
         }
-        let Some((line, byte)) = found else {
-            return;
-        };
-        let Some(raw) = raw_line(line) else {
-            return;
-        };
-        let column = raw.get(..byte).map_or(1, |text| text.chars().count() + 1);
-        self.point_column = Some((mark.source_line, line + self.source_line_base, column));
     }
 
     fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
@@ -1841,6 +1850,7 @@ impl App {
                 self.widen_content();
             }
             self.cursor = row;
+            self.retain_exact_mark(mark);
             self.top = self.clamp_top(
                 row.saturating_sub(
                     mark.screen_offset
@@ -2718,6 +2728,11 @@ impl App {
     }
 
     fn source_origin(&self, row: usize) -> Option<crate::document::origins::Origin> {
+        if row == self.cursor {
+            if let Some(position) = self.exact_point() {
+                return self.buffer.document.resolve_position(position);
+            }
+        }
         let line = self.mark_at(row, self.top)?.source_line;
         let document = &self.buffer.document;
         let offset = *document
@@ -2727,6 +2742,9 @@ impl App {
         document.origins().resolve(offset)
     }
     fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
+        if let Some(position) = self.exact_point() {
+            return self.buffer.document.resolve_position(position);
+        }
         let (line, column) = self.editor_position(self.current_mark()?.source_line);
         let document = &self.buffer.document;
         let start = *document
@@ -2739,11 +2757,7 @@ impl App {
             .nth(column.saturating_sub(1))
             .map_or(text.len(), |(byte, _)| byte);
         let offset = start + byte;
-        document.origins().resolve(offset).or_else(|| {
-            (offset == document.len())
-                .then(|| document.origins().end_position(offset))
-                .flatten()
-        })
+        document.resolve_position(&document.position(offset, crate::document::Affinity::Before)?)
     }
     fn follow_link(&self, target: &str) -> io::Result<()> {
         let origin = self.source_origin(self.cursor);
@@ -2914,6 +2928,11 @@ fn mark_line_and_visual_row(
 /// source line, so "first row at or after line N" lookups skip it and
 /// `source_lines` stays monotonic wherever `#+TITLE` sits in the file.
 fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
+    let shift = row.len() + 1;
+    for run in &mut rendered.provenance {
+        run.rendered.start += shift;
+        run.rendered.end += shift;
+    }
     rendered.text.insert_str(0, &format!("{row}\n"));
     rendered.source_first_lines.insert(0, None);
     rendered.source_lines.insert(0, None);
@@ -17733,6 +17752,116 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     }
 
     #[test]
+    fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wrap() {
+        use crate::document::{
+            origins::{Mapping, Origins, Run, Snapshot},
+            Literals, Projection,
+        };
+        let text = "* Host\nmember-selected λ界 body\nmember-selected λ界 body\n";
+        let raw = "ignored\nmember-selected λ界 body\n";
+        let member = std::sync::Arc::new(Snapshot {
+            path: std::path::PathBuf::from("member.org"),
+            resource: crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None),
+        });
+        let first = text.find("member-selected").unwrap();
+        let second = text.rfind("member-selected").unwrap();
+        let length = "member-selected λ界 body\n".len();
+        let origins = Origins::new(
+            text,
+            vec![
+                Run {
+                    prepared: first..first + length,
+                    source: member.clone(),
+                    mapping: Mapping::Copied { start: 8 },
+                },
+                Run {
+                    prepared: second..second + length,
+                    source: member.clone(),
+                    mapping: Mapping::Copied { start: 8 },
+                },
+            ],
+        )
+        .unwrap();
+        assert!(origins
+            .locate(&crate::document::origins::Origin {
+                source: member.clone(),
+                offset: 8
+            })
+            .is_none());
+        let document = crate::document::OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: std::borrow::Cow::Borrowed(text),
+                literals: Literals::default(),
+                origins: Some(origins),
+            },
+        )
+        .unwrap();
+        for width in [100, 54] {
+            let mut app = App::from_document(&document, Path::new("host.org"), width, 30);
+            app.start_search(1);
+            app.search_mut().unwrap().query = "member-selected".to_owned();
+            app.select_search_match(false);
+            let origin = app.editor_origin().unwrap();
+            assert!(std::sync::Arc::ptr_eq(
+                &origin.source.resource,
+                &member.resource
+            ));
+            assert_eq!(origin.line_column(), (2, 1));
+            let point = app.exact_point().unwrap();
+            assert_eq!(point.byte(), first);
+            assert_ne!(
+                point,
+                &document
+                    .position(second, crate::document::Affinity::Before)
+                    .unwrap()
+            );
+        }
+        let mut app = App::new(
+            "* H\naaaaa bbbbb ccccc selected ddddd eeeee fffff ggggg hhhhh iiiii jjjjj\n",
+            Path::new("wrap.org"),
+            24,
+            30,
+        );
+        app.start_search(1);
+        app.search_mut().unwrap().query = "selected".to_owned();
+        app.select_search_match(false);
+        let saved = app.editor_origin().unwrap().offset;
+        app.cursor += 1;
+        assert!(app.exact_point().is_none());
+        assert_ne!(app.editor_origin().unwrap().offset, saved);
+    }
+
+    #[test]
+    fn c307_joined_search_and_click_preserve_exact_physical_line() {
+        let source = "* Heading\nrepeat first line\nrepeat λ界 selected text\nrepeat final line\n";
+        for width in [100, 54] {
+            let mut app = App::new(source, std::path::Path::new("joined.org"), width, 30);
+            app.start_search(1);
+            app.search_mut().unwrap().query = "selected".to_owned();
+            app.select_search_match(false);
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+            assert_eq!(app.current_mark().unwrap().source_line, 3);
+            let candidate = app.cursor;
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    app.preview_search_candidate(SearchMode::Lines, candidate);
+                    assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+                }
+            });
+            assert_eq!(allocations, 0);
+            app.take_search();
+            app.reflow(if width == 100 { 54 } else { 100 }, 30);
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+            let row = app.cursor;
+            let byte = app.view.plain_row(row).find("selected").unwrap();
+            let column = super::visible_width(&app.view.plain_row(row)[..byte]);
+            app.set_editor_column_from_click(row, column);
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
+        }
+    }
+
+    #[test]
     fn source_position_agrees_with_heading_picker_and_wrapped_rows() {
         let app = App::new(
             "* Parent\nA long line with enough words to wrap across multiple display rows.\n** Child\n",
@@ -20181,7 +20310,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
         let mut app = App::new("* Heading\nαβ", Path::new("unicode-end.org"), 100, 30);
         app.select_line_for_stage(2);
-        app.point_column = Some((2, 2, 3));
+        app.point_column = Some((
+            app.cursor,
+            app.buffer
+                .document
+                .position(app.buffer.document.len(), crate::document::Affinity::After)
+                .unwrap(),
+        ));
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));
         assert!(app
             .buffer

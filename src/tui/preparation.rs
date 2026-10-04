@@ -47,6 +47,9 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.companion_preview = companion_preview || tree_shown;
         prepared.source_byte_base = source_byte_base;
         prepared.source_line_base = source_line_base;
+        prepared
+            .view
+            .bind_positions(&prepared.buffer.document, source_byte_base);
         prepared.total_source_lines = total_source_lines;
         prepared.title = title;
         prepared.path_label = path_label;

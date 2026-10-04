@@ -114,8 +114,10 @@ projection receiver -> provenance check -> compact window capture
   a prepared App from the =ov-view-update= thread; =stage_view_change= and
   =run_search_stage= retain pending/fold/landing and supersession/input-priority
   order. =fit_shown_document= and =fit_active_view= preserve restyle, companion
-  synchronization and resize/stage guards. The projection producer remains unchanged; the window-owned slot now prepares
-  transfer through WorkerJob before guarded publication.
+  synchronization and resize/stage guards. After replacing a provisional document
+  with the canonical preparation and section bases, the producer binds its
+  copied-byte map to that preparation before publication. The window-owned slot
+  prepares transfer through WorkerJob before guarded publication.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with fold/cycle and palette adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.

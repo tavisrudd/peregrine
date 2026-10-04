@@ -231,6 +231,13 @@ geometry alone does not establish old painted candidate or buffer identity.
   companions, folds and marks when adopting a prepared App. State fields,
   workers, parent adapters and shared matcher/search UI capabilities keep their
   current owners and invocation order.
+  Document line-search preparation caches the earliest positive match byte with
+  its rendered row, using the existing compiled Orderless matcher. Selection reads
+  that anchor without reparsing the query or allocating match ranges. Copied
+  producer spans resolve joined paragraphs to exact prepared bytes and then to
+  physical include origins. Negative-only queries and unproved map gaps retain
+  ordinary row landing. Accepted exact positions survive relayout when their
+  prepared revision remains current; full persistent-point transfer is still open.
 - =src/tui/message_log.rs=: =MessageLog=, the =*log*= ring buffer of typed entries, and
   its Org rendering (one heading per entry).
 - =src/tui/overlay.rs=: =Overlay=, the frame's one menu or panel, and the commands that

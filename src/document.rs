@@ -261,7 +261,78 @@ pub(crate) struct OutlineDocument {
     literals: Literals,
 }
 
+/// Opaque canonical preparation identity. Its owner stays alive while positions
+/// or maps refer to it; sections share it even when their local facts differ.
+#[derive(Clone)]
+pub(crate) struct PreparedRevision(Arc<PreparedDocument>);
+impl PartialEq for PreparedRevision {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for PreparedRevision {}
+impl std::fmt::Debug for PreparedRevision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreparedRevision")
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Affinity {
+    Before,
+    After,
+}
+/// A position in canonical prepared text, preserving an included occurrence.
+/// Physical source coordinates are resolved independently through Origins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PreparedPosition {
+    revision: PreparedRevision,
+    byte: usize,
+    affinity: Affinity,
+}
+impl PreparedPosition {
+    pub(crate) fn affinity(&self) -> Affinity {
+        self.affinity
+    }
+    pub(crate) fn revision(&self) -> &PreparedRevision {
+        &self.revision
+    }
+    pub(crate) fn byte(&self) -> usize {
+        self.byte
+    }
+}
 impl OutlineDocument {
+    pub(crate) fn revision(&self) -> PreparedRevision {
+        PreparedRevision(self.prepared.clone())
+    }
+    pub(crate) fn position(&self, byte: usize, affinity: Affinity) -> Option<PreparedPosition> {
+        let text = &self.prepared.text;
+        (byte <= text.len() && text.is_char_boundary(byte)).then(|| PreparedPosition {
+            revision: self.revision(),
+            byte,
+            affinity,
+        })
+    }
+    pub(crate) fn resolve_position(&self, position: &PreparedPosition) -> Option<origins::Origin> {
+        if self.revision() != position.revision
+            || position.byte > self.prepared.text.len()
+            || !self.prepared.text.is_char_boundary(position.byte)
+        {
+            return None;
+        }
+        let origin = if position.affinity == Affinity::After {
+            self.prepared
+                .origins
+                .before_boundary(position.byte)
+                .or_else(|| self.prepared.origins.resolve(position.byte))
+        } else {
+            self.prepared.origins.resolve(position.byte)
+        };
+        origin.or_else(|| {
+            (position.byte == self.prepared.text.len())
+                .then(|| self.prepared.origins.end_position(position.byte))
+                .flatten()
+        })
+    }
     /// Sections and whole views of one canonical preparation share this identity.
     pub(crate) fn shares_prepared(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.prepared, &other.prepared)
@@ -1559,6 +1630,90 @@ mod tests {
     use crate::render::StableHashMap;
     use pulldown_cmark::{Event, Parser};
     use std::path::Path;
+
+    #[test]
+    fn c307_affinity_distinguishes_adjacent_member_boundaries() {
+        use super::{
+            origins::{Mapping, Origins, Run, Snapshot},
+            Affinity, Literals, Projection,
+        };
+        let snapshot = |path, bytes: &str| {
+            std::sync::Arc::new(Snapshot {
+                path: std::path::PathBuf::from(path),
+                resource: crate::resource::ResourceData::new(bytes.as_bytes().to_vec(), None),
+            })
+        };
+        let left = snapshot("left.org", "a");
+        let right = snapshot("right.org", "b");
+        let origins = Origins::new(
+            "ab",
+            vec![
+                Run {
+                    prepared: 0..1,
+                    source: left.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+                Run {
+                    prepared: 1..2,
+                    source: right.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                },
+            ],
+        )
+        .unwrap();
+        let document = OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: std::borrow::Cow::Borrowed("ab"),
+                literals: Literals::default(),
+                origins: Some(origins),
+            },
+        )
+        .unwrap();
+        let before = document
+            .resolve_position(&document.position(1, Affinity::Before).unwrap())
+            .unwrap();
+        let after = document
+            .resolve_position(&document.position(1, Affinity::After).unwrap())
+            .unwrap();
+        assert!(std::sync::Arc::ptr_eq(
+            &before.source.resource,
+            &right.resource
+        ));
+        assert_eq!(before.offset, 0);
+        assert!(std::sync::Arc::ptr_eq(
+            &after.source.resource,
+            &left.resource
+        ));
+        assert_eq!(after.offset, 1);
+    }
+
+    #[test]
+    fn c307_prepared_positions_validate_boundaries_and_retain_section_identity() {
+        use super::Affinity;
+        let first = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* A\nλ界\n",
+            Path::new("pos.org"),
+        );
+        assert!(first.position(5, Affinity::Before).is_none());
+        assert!(first.position(first.len() + 1, Affinity::Before).is_none());
+        let point = first.position(4, Affinity::Before).unwrap();
+        let section = first.section(4..first.len());
+        assert_eq!(first.revision(), section.revision());
+        assert_eq!(
+            section.resolve_position(&point).unwrap().line_column(),
+            (2, 1)
+        );
+        let second = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* A\nλ界\n",
+            Path::new("pos.org"),
+        );
+        assert!(second.resolve_position(&point).is_none());
+        let forged = super::PreparedPosition { byte: 5, ..point };
+        assert!(first.resolve_position(&forged).is_none());
+    }
 
     #[test]
     fn resource_borrowed_projection_and_owned_text_preserve_loaded_storage() {

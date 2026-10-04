@@ -1859,7 +1859,17 @@ mod tests {
         assert_eq!(location.path, second.path);
         assert_eq!(location.mark.source_line, 5);
         assert_eq!(location.mark.heading_offset, None);
-        nav.app.point_column = Some((7, 7, 3));
+        nav.app.point_column = Some((
+            nav.app.cursor,
+            nav.app
+                .buffer
+                .document
+                .position(
+                    nav.app.buffer.document.facts().source_line_offsets[6] + "αβ".len(),
+                    crate::document::Affinity::Before,
+                )
+                .unwrap(),
+        ));
         let clicked = nav.app.editor_origin().unwrap();
         assert_eq!(clicked.source.path, second.path);
         assert_eq!(clicked.line_column(), (5, 3));

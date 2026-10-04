@@ -487,6 +487,13 @@ impl Orderless {
         self.ranges_from(text, 0)
     }
 
+    /// Reuse one scratch buffer while preparing match anchors for a query.
+    pub(super) fn ranges_into(&self, text: &str, out: &mut Vec<(usize, usize)>) {
+        out.clear();
+        for component in &self.components {
+            component.ranges(text, out);
+        }
+    }
     /// [`Orderless::ranges`] for `text` drawn `offset` characters into its
     /// row.
     pub(super) fn ranges_from(&self, text: &str, offset: usize) -> Vec<(usize, usize)> {

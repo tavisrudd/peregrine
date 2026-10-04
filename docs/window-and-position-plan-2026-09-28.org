@@ -55,8 +55,11 @@ viewport in each window.
   =App= for a split would duplicate document data and caches.
 - =RenderOutput::source_lines= maps a visual row to a source line. It cannot
   place point on a character, distinguish two links on one line, or map a
-  wrapped table cell back to its source offset. =point_column= is only an
-  optional mouse/editor column, not persistent point.
+  wrapped table cell back to its source offset. Copied paragraph runs now retain
+  validated prepared-text bytes for search and clicks, preserving included source
+  line and column through staged relayout. The exact hint is temporary and bound
+  to the addressed row and canonical preparation; =point_column= and this hint
+  are not persistent source point or complete presented-cell maps.
 - =App::draw_in= and =SourceView::draw_in= paint into clipped frame-layout
   rectangles. Built-in searches use prompt and candidate rectangles; external
   menus use the bottom panel's row API over that layout. Mouse input is routed
@@ -648,6 +651,11 @@ Zoom is per window, including when two windows display the same buffer.
   Other views keep their rate. Status: done in card C193.
 
 * Source position model
+The first [[file:../notes/C307/index.org][source-position batch]] supplies validated
+canonical prepared positions and copied-paragraph correspondence. Full visible
+cell semantics, bounded presented maps, revision-aware saved positions and
+persistent cursor commands remain requirements of this section.
+
 
 Use a stable buffer ID plus a validated UTF-8 byte offset and display
 affinity. The byte offset identifies read-only source text; a buffer generation

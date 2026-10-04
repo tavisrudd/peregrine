@@ -239,6 +239,25 @@ impl Origins {
             offset,
         })
     }
+    /// Resolve the left side of an exact copied-run boundary. Gaps remain
+    /// unresolved, and this never turns an arbitrary offset into an anchor.
+    pub(crate) fn before_boundary(&self, offset: usize) -> Option<Origin> {
+        let index = self
+            .0
+            .partition_point(|run| run.prepared.start < offset)
+            .checked_sub(1)?;
+        let run = &self.0[index];
+        if run.prepared.end != offset {
+            return None;
+        }
+        let Mapping::Copied { start } = run.mapping else {
+            return None;
+        };
+        Some(Origin {
+            source: run.source.clone(),
+            offset: start + run.prepared.len(),
+        })
+    }
     /// A cursor may stand just after the final copied character. This is a
     /// position boundary, not a glyph range; gaps and generated ends stay unknown.
     pub(crate) fn end_position(&self, prepared_end: usize) -> Option<Origin> {

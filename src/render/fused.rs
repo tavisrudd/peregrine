@@ -14,10 +14,10 @@
 use super::{
     bare_url_len, explicit_paragraph_break, heading_bullet, heading_style, inline_style,
     list_marker, looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
-    take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, Paragraph,
-    ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, WrapRows, BACKTICK_CODE, FRAME_BG,
-    FRAME_COLOR, LITERAL_CODE, LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR,
-    ORG_PRIORITY_COLOR, ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
+    take_cell_drawn, visible_width, CodeBlockSpan, Drawn, HeadingRow, InlineSpan, ParagraphLayout,
+    RenderInput, RenderOutput, TodoKeyword, BACKTICK_CODE, FRAME_BG, FRAME_COLOR, LITERAL_CODE,
+    LITERAL_ESCAPED, LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR,
+    ORG_TAG_COLOR, WRAP_SIGIL_COLOR,
 };
 use crate::folds::{Fold, Folds};
 use crate::tui::faces;
@@ -67,8 +67,13 @@ const DROPPED: SyntaxKind = SyntaxKind::FN_REF;
 /// The renderer's arenas. Output and scratch are kept between renders and
 /// cleared, never dropped, so a render of a document no larger than one
 /// rendered before allocates nothing.
+#[cfg(test)]
+pub(crate) type Fused = FusedImpl<false>;
+
 #[derive(Default)]
-pub(crate) struct Fused {
+pub(crate) struct FusedImpl<const MAPPED: bool> {
+    provenance: Vec<super::provenance::Run>,
+    line_provenance: Vec<super::provenance::Run>,
     pub(crate) text: String,
     pub(crate) first_lines: Vec<Option<usize>>,
     pub(crate) last_lines: Vec<Option<usize>>,
@@ -77,10 +82,10 @@ pub(crate) struct Fused {
     /// The links and anchors drawn, in order.
     pub(crate) drawn: Vec<Drawn>,
     /// The paragraph being filled and its wrap arena.
-    paragraph: Paragraph,
+    paragraph: super::ParagraphArena<MAPPED>,
     /// The wrap arena of rows written one line at a time (headings,
     /// comments, indented lines).
-    rows: WrapRows,
+    rows: super::WrapArena<MAPPED>,
     /// Objects of the current scope (a paragraph, a list item's paragraph
     /// or a heading title), in source order.
     spans: Vec<InlineSpan>,
@@ -1083,12 +1088,13 @@ fn planning_line(line: &str) -> bool {
 
 /// `inline_text`'s `render_range` with the open styles on a stack instead
 /// of a string per nesting level.
-fn render_range(
+fn render_range<const RECORD: bool>(
     out: &mut String,
     ctx: &Ctx<'_>,
     spans: &[InlineSpan],
     styles: &mut Vec<&'static str>,
     drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<super::provenance::Run>,
     range: (usize, usize),
 ) -> Result<()> {
     let source = ctx.source;
@@ -1107,7 +1113,7 @@ fn render_range(
             index += 1;
             continue;
         }
-        out.push_str(&source[cursor..start]);
+        super::provenance::copy_if::<RECORD>(out, runs, &source[cursor..start], cursor);
         let text = &source[start..end];
         if kind == SyntaxKind::LINK
             && !text.starts_with("[[")
@@ -1117,7 +1123,7 @@ fn render_range(
                 out.push_str(faces::LINK.ansi);
                 drawn.push(Drawn::link(start, end));
             }
-            out.push_str(text);
+            super::provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
                 out.push_str("\x1b[0m");
                 push_all(out, styles);
@@ -1134,7 +1140,7 @@ fn render_range(
             if color {
                 out.push_str(inline_style(kind));
             }
-            out.push_str(text);
+            super::provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
                 out.push_str("\x1b[0m");
                 push_all(out, styles);
@@ -1155,7 +1161,7 @@ fn render_range(
                     out.push_str(style);
                 }
                 styles.push(style);
-                render_range(out, ctx, nested, styles, drawn, inner)?;
+                render_range::<RECORD>(out, ctx, nested, styles, drawn, runs, inner)?;
                 styles.pop();
                 if color {
                     out.push_str("\x1b[0m");
@@ -1180,7 +1186,15 @@ fn render_range(
                     out.push_str(style);
                 }
                 styles.push(style);
-                render_range(out, ctx, nested, styles, drawn, (start + 1, end - 1))?;
+                render_range::<RECORD>(
+                    out,
+                    ctx,
+                    nested,
+                    styles,
+                    drawn,
+                    runs,
+                    (start + 1, end - 1),
+                )?;
                 styles.pop();
                 if markers {
                     push_marker(out, &text[text.len() - 1..], color, true, styles, "");
@@ -1192,7 +1206,7 @@ fn render_range(
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET)
             && ctx.layout.decorations.is_plain()
         {
-            out.push_str(text);
+            super::provenance::copy_if::<RECORD>(out, runs, text, start);
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
             if color {
                 out.push_str(super::ORG_ANCHOR_STYLE.ansi);
@@ -1213,7 +1227,7 @@ fn render_range(
         cursor = end;
         index = inside;
     }
-    out.push_str(&source[cursor..range.1]);
+    super::provenance::copy_if::<RECORD>(out, runs, &source[cursor..range.1], cursor);
     Ok(())
 }
 
@@ -1258,7 +1272,15 @@ fn link_labels(
                     let to = from + label.len();
                     let first = spans.partition_point(|span| span.0 < from);
                     let last = spans.partition_point(|span| span.0 < to);
-                    render_range(out, &plain, &spans[first..last], styles, drawn, (from, to))?;
+                    render_range::<false>(
+                        out,
+                        &plain,
+                        &spans[first..last],
+                        styles,
+                        drawn,
+                        &mut Vec::new(),
+                        (from, to),
+                    )?;
                 }
                 split => out.push_str(split.map_or(link, |(target, _)| target)),
             }
@@ -1283,7 +1305,15 @@ fn link_labels(
                 let first = spans.partition_point(|span| span.0 < from);
                 let last = spans.partition_point(|span| span.0 < to);
                 // Uncoloured, so the open styles are never written.
-                render_range(out, &plain, &spans[first..last], styles, drawn, (from, to))?;
+                render_range::<false>(
+                    out,
+                    &plain,
+                    &spans[first..last],
+                    styles,
+                    drawn,
+                    &mut Vec::new(),
+                    (from, to),
+                )?;
             }
             split => {
                 let target = split.map_or(link, |(target, _)| target);
@@ -1317,7 +1347,7 @@ fn hides_links(kind: SyntaxKind) -> bool {
     )
 }
 
-impl Fused {
+impl<const MAPPED: bool> FusedImpl<MAPPED> {
     fn clear(&mut self) {
         self.text.clear();
         self.first_lines.clear();
@@ -1325,6 +1355,9 @@ impl Fused {
         self.headings.clear();
         self.code_blocks.clear();
         self.drawn.clear();
+        self.provenance.clear();
+        self.line_provenance.clear();
+        self.paragraph.provenance.clear();
         self.spans.clear();
         self.lists.clear();
         self.fold_offsets.clear();
@@ -1353,6 +1386,7 @@ impl Fused {
         std::mem::swap(&mut self.last_lines, &mut out.source_lines);
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
         std::mem::swap(&mut self.drawn, &mut out.drawn);
+        std::mem::swap(&mut self.provenance, &mut out.provenance);
         out.headings.truncate(self.headings.len());
         for (index, heading) in self.headings.iter().enumerate() {
             let title = &source[heading.title.0..heading.title.1];
@@ -1393,6 +1427,7 @@ impl Fused {
             &mut self.text,
             &mut self.first_lines,
             &mut self.last_lines,
+            &mut self.provenance,
             fill_width,
         );
     }
@@ -2272,6 +2307,7 @@ impl Fused {
     /// `inline_text` of `source[start..end]` into `out`, in the styles on
     /// `self.styles`.
     fn inline(&mut self, ctx: &Ctx<'_>, out: &mut String, start: usize, end: usize) -> Result<()> {
+        self.line_provenance.clear();
         let line = &ctx.source[start..end];
         let first = self.spans.partition_point(|span| span.0 < start);
         let last = self.spans.partition_point(|span| span.0 < end);
@@ -2346,12 +2382,13 @@ impl Fused {
             self.line_spans
                 .sort_unstable_by_key(|(s, e, _)| (*s, usize::MAX - *e));
         }
-        render_range(
+        render_range::<MAPPED>(
             out,
             ctx,
             &self.line_spans,
             &mut self.styles,
             &mut self.drawn,
+            &mut self.line_provenance,
             (start, end),
         )
     }
@@ -2675,8 +2712,12 @@ impl Fused {
             if self.paragraph.list_continuation_indent.is_some() {
                 self.flush(fill_width);
             }
-            self.paragraph
-                .append(&text, line_no, ctx.layout.body_indent(current_level));
+            self.paragraph.append_mapped(
+                &text,
+                line_no,
+                ctx.layout.body_indent(current_level),
+                &self.line_provenance,
+            );
             if hard_break {
                 self.flush(fill_width);
             }

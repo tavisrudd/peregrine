@@ -106,6 +106,7 @@ impl App {
     }
 
     /// Rows matching `query`, within the narrowed subtree when narrowed.
+    #[cfg(test)]
     pub(in crate::tui) fn matches(&self, query: &str) -> Vec<usize> {
         self.checked_search_candidates(SearchMode::Lines, query, || Ok(()))
             .expect("UI search cannot be cancelled")
@@ -122,21 +123,44 @@ impl App {
             .layout_matches
             .take()
             .filter(|(scanned, _)| *scanned == range);
-        let rows = match previous
+        let matcher = Orderless::new(query);
+        fn collect<'a>(
+            candidates: impl Iterator<Item = (usize, &'a str)>,
+            matcher: &Orderless,
+        ) -> (Vec<usize>, Vec<(usize, usize)>) {
+            let mut rows = Vec::new();
+            let mut positions = Vec::new();
+            let mut scratch = Vec::new();
+            for (row, text) in candidates {
+                if matcher.matches(text) {
+                    rows.push(row);
+                    matcher.ranges_into(text, &mut scratch);
+                    if let Some(character) = scratch.iter().map(|range| range.0).min() {
+                        positions.push((row, char_to_byte(text, character)));
+                    }
+                }
+            }
+            (rows, positions)
+        }
+        let (rows, positions) = match previous
             .as_ref()
             .and_then(|(_, rows)| rows.candidates_for(query))
         {
-            Some(candidates) => {
-                let matcher = Orderless::new(query);
+            Some(candidates) => collect(
                 candidates
                     .iter()
-                    .copied()
-                    .filter(|row| matcher.matches(self.view.plain_row(*row)))
-                    .collect()
-            }
-            None => self.matches(query),
+                    .map(|row| (*row, self.view.plain_row(*row))),
+                &matcher,
+            ),
+            None => collect(
+                (range.0..range.1).map(|row| (row, self.view.plain_row(row))),
+                &matcher,
+            ),
         };
-        self.layout_matches = Some((range, MatchedRows::new(query, rows.clone())));
+        self.layout_matches = Some((
+            range,
+            MatchedRows::with_positions(query, rows.clone(), positions),
+        ));
         rows
     }
 
@@ -571,6 +595,14 @@ impl App {
         match mode {
             SearchMode::Lines => {
                 self.cursor = candidate;
+                self.point_column = None;
+                if let Some(byte) = self
+                    .layout_matches
+                    .as_ref()
+                    .and_then(|(_, matches)| matches.position(candidate))
+                {
+                    self.set_prepared_point_from_row_byte(candidate, byte);
+                }
                 self.center_search_match();
             }
             SearchMode::Headings => self.preview_outline_candidate(candidate),
