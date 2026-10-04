@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C337
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: support directory link targets by opening Find File on the target directory.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a1077d-d29e-7641-a721-1c3a775d4567
+:ADDED: [2026-10-04 Sun 08:17]
+:END:
+#+title: C337 — Open directory links in Find File
+#+date: 2026-10-04
+#+TODO: TODO STARTED WAITING | DONE
+
+* Context
+:PROPERTIES:
+:ID: org:01a1077d-d29e-75de-a99c-22b5e042faec
+:ADDED: [2026-10-04 Sun 08:17]
+:END:
+
+The user requested directory link targets to open Find File rooted at the target
+directory. Use the existing generic link resolution and Find File behavior.
+Directory destinations should not produce an error intended for unreadable files.
+
+Read the navigation and picker, source view, file information and external, and
+UI testing context documents before implementation. Inspect performance rules
+because following links and opening the picker touch input and background work.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1077d-d29d-71b4-aaae-3a2791462356
+:ADDED: [2026-10-04 Sun 08:17]
+:END:
+
+Allowed paths: shared link dispatch and resolution, existing Find File directory
+entry points, focused tests, README and relevant context documents.
+
+Gate: activating a link whose resolved target is an existing directory opens
+Find File at that directory, with normal selection, preview and cancellation
+behavior. File links keep their existing behavior. Missing or inaccessible
+directories produce a useful message. Verify relative, absolute and home-relative
+targets and both desktop and phone layouts.
+
+Refinement must explicitly decide how revision-pinned directory targets behave
+when the directory exists only in Git. Do not invent a historical directory
+browser as part of this small change.
+
+* TODO Directory link navigation
+:PROPERTIES:
+:ID: org:01a1077d-d29c-725e-aa1d-3734da1a36b2
+:ADDED: [2026-10-04 Sun 08:17]
+:END:
+
+Route resolved directory destinations through the existing Find File entry
+point. Keep the behavior shared across Org, Markdown and source buffers, and
+verify return navigation and cancellation around the opened picker.
