@@ -61,3 +61,10 @@ source bases, literal spans and origins intact. Do not begin parsing inside an
 unfinished Org element or create per-mode placement. Check desktop and phone
 context plus acceptance/cancellation; an expanded crop must remain bounded by
 actual viewport needs. Review the crop strategy before a Luna assignment.
+
+The [[file:../C307/index.org][source-position work]] also covers fresh preview
+mapping: [[file-rev:03745b21:src/tui/mark_picker.rs][preview_mark_with_runtime]]
+assigns section bases after constructing its rendered App. Exact copied-position
+maps need the same canonical owner and final section base; a range change must
+not leave a map bound to the provisional zero base. Coordinate that adapter
+with the source-position work rather than adding another preview mapping path.
