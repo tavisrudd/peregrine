@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C306
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -28,6 +28,12 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state STARTED → DONE [2026-10-03 Sat 21:51]
+  Note: Integrated bbca315f.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C306 — Separate buffer and window state owners
 #+date: 2026-10-02
@@ -39,8 +45,8 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-- State: ownership and integration gates pass, including careful independent
-  review and the provider-eviction correction. Ready to commit and deploy.
+- State: complete and integrated in =bbca315f=. Ownership and integration
+  gates pass, including independent review and the provider-eviction correction.
 - Outcome: explicit buffer interpretations, independent managed window state,
   shared source services and session/frame interaction owners.
 - Boundary: no live split or cursor commands are added. Generic mode preparation
@@ -265,8 +271,7 @@ Printing, source scrolling and picker results describe single-window paths, not
 measured multiwindow performance.
 
 To repeat the comparison, use the
-[[file-rev:a3bd0af:docs/context/measurement.org][committed comparison recipe]] with Rust 1.93.1, control =a3bd0af= and the integrated
-source commit. Freeze the README, C1 review, renderer ADR, window plan, performance
+[[file-rev:a3bd0af:docs/context/measurement.org][committed comparison recipe]] with Rust 1.93.1, control =a3bd0af= and candidate =bbca315f=. Freeze the README, C1 review, renderer ADR, window plan, performance
 rules, agent-guide corpus and source-view scroll input at the control revision;
 pass those copies through =--doc= and =--scroll-file=. Use =--synthetic-blocks 40=,
 =--rounds 6=, =--layouts 6=, =--picker= and the desktop/phone scroll sizes. This
