@@ -19,7 +19,8 @@
 # Cargo runs under `choom -n 1000` with CARGO_BUILD_JOBS defaulting to 6,
 # because several agents share this machine.
 # Runs for one revision serialize on ~/.cache/org-view/worktrees/retain-<sha>.lock;
-# the second finds the executable already retained.
+# the second finds the executable already retained. The host build lock remains
+# held across the shared-target build-and-copy transaction.
 set -euo pipefail
 guarded_cargo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guarded-cargo"
 
@@ -94,13 +95,29 @@ else
   build_dir="$cache/worktrees/retain-$sha"
 fi
 
-mkdir -p "$bin_dir" "$cache/worktrees"
+mkdir -p "$bin_dir" "$cache/worktrees" "$CARGO_TARGET_DIR"
 if ((tree == 0)); then
   # Serialize runs for one revision: they share the retain-<sha> worktree,
   # and one run must not remove it while another is building there.
   exec 8>"$build_dir.lock"
   flock 8
 fi
+
+# Hold the host-wide Cargo lock for the complete shared-target transaction.
+# guarded-cargo reuses this inherited descriptor while still applying its
+# memory, job-count and OOM-priority checks to each Cargo command.
+build_lock="${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}"
+mkdir -p "$(dirname "$build_lock")"
+exec 7>"$build_lock"
+wait_s="${OV_LOCK_WAIT_S:-3600}"
+if ! flock -n 7; then
+  echo "retain-bin: waiting for the build lock ($build_lock)" >&2
+  flock -w "$wait_s" 7 || {
+    echo "retain-bin: build lock wait timed out" >&2
+    exit 75
+  }
+fi
+export OV_BUILD_LOCK_FD=7
 
 # Non-release profiles get their own names, so a debug build is never reused
 # as a release control.
@@ -130,9 +147,24 @@ nice_cmd=("$guarded_cargo")
 cd "$build_dir"
 rustc_version="$(rustc -V)"
 # The shared target directory can treat a different tree's sources as fresh,
-# which silently retains a stale binary. Clean this workspace's own crates
-# first; dependencies stay cached, so only org-view and ov-render rebuild.
-"${nice_cmd[@]}" clean --profile "$profile" -p org-view -p ov-render
+# which silently retains a stale binary. Discover this revision's workspace
+# packages first; older revisions do not all contain ov-render. Dependencies
+# stay cached, so clean only the application packages present in this tree.
+metadata_json="$("${nice_cmd[@]}" metadata --no-deps --format-version 1 --locked)"
+package_names="$(python3 -c 'import json, sys
+for package in sorted(item["name"] for item in json.load(sys.stdin)["packages"]):
+    print(package)' <<<"$metadata_json")"
+if ! grep -Fxq org-view <<<"$package_names"; then
+  echo "workspace package org-view not found in $build_dir" >&2
+  exit 1
+fi
+clean_args=(clean --profile "$profile")
+for package in org-view ov-render; do
+  if grep -Fxq "$package" <<<"$package_names"; then
+    clean_args+=(-p "$package")
+  fi
+done
+"${nice_cmd[@]}" "${clean_args[@]}"
 "${nice_cmd[@]}" build --locked --profile "$profile" --bin org-view
 profile_dir="$profile"
 [[ "$profile" == dev ]] && profile_dir=debug

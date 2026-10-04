@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C84
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 08:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 09:13]
+  Note: Pre-crate retention and serialized artifact identity pass real-build and concurrency checks.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -26,10 +32,9 @@
 :ID:       org:01a0ee4a-af74-7c7d-9f0d-38f51934675e
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
-The older-revision failure is still present: [[file-rev:99ec42d5:scripts/retain-bin.sh][retain-bin.sh]]
-always cleans =org-view= and =ov-render=, even when the built revision predates
-the renderer crate. Discover the packages in the built tree and clean only
-those present. This is a tooling fix independent of mode publication.
+The older-revision failure is repaired: [[file-rev:99ec42d5:scripts/retain-bin.sh][retain-bin.sh]]
+discovers packages in the built revision and cleans only the application
+packages that exist. This is a tooling fix independent of mode publication.
 
 The second gate comes from a QA observation during C153/C88/C67: a retained
 executable was associated with another checkout's revision. The current script
@@ -66,20 +71,47 @@ failure is a separate compatibility limit, not proof that package discovery fail
   binary from the exact worktree it built, including simultaneous retains
   from distinct worktrees; separate regressions and documentation for both.
 
-* TODO Build pre-ov-render revisions
+* DONE Build pre-ov-render revisions
 :PROPERTIES:
 :ID:       org:01a0ee4a-af7d-740e-836a-8a4b40042904
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 09:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Build only the packages a revision has.
+The normal retained build succeeds for =0e0f167e=, immediately before the
+renderer crate was introduced, using Rust 1.93.1. Its retained executable and
+manifest identify that exact clean revision. Existing historical dead-code
+warnings remain historical; no source history was changed.
 
-* TODO Retained worktree identity
+* DONE Retained worktree identity
 :PROPERTIES:
 :ID: org:01a0fb4d-74c3-734a-a2a2-4b1b18a14273
 :ADDED: [2026-10-01 Thu 23:29]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 09:13] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Reproduce retains from distinct worktrees and derive each executable name
 from its actual built tree. Preserve the host-wide guarded build lock;
 concurrent callers must queue builds rather than build simultaneously.
+
+The retention transaction holds the host build lock from package discovery
+through artifact copy and manifest publication. Nested guarded calls reuse a
+verified descriptor for the same lock file while retaining memory checks, job
+limits and OOM priority. A boolean bypass is not used.
+
+Deterministic interleaving tests hold a copy barrier while another retain and an
+unrelated guarded build attempt to enter. Each caller retains its own executable
+bytes, revision name and manifest hash. Invalid inherited descriptors are rejected;
+inherited-lock calls still refuse work under memory pressure.

@@ -17,17 +17,32 @@
 #   shrinks it under memory pressure.
 #
 # Environment overrides: OV_BUILD_LOCK, OV_BUILD_JOBS, OV_MIN_AVAIL_GB,
-# OV_LOCK_WAIT_S (default 3600).
+# OV_LOCK_WAIT_S (default 3600). OV_BUILD_LOCK_FD may name an inherited,
+# open descriptor for OV_BUILD_LOCK; the wrapper verifies the file identity
+# and reuses that lock for a caller's larger transaction.
 
 set -euo pipefail
 
 lock="${OV_BUILD_LOCK:-$HOME/.cache/org-view/build.lock}"
+inherited_lock_fd="${OV_BUILD_LOCK_FD:-}"
 jobs="${OV_BUILD_JOBS:-8}"
 min_gb="${OV_MIN_AVAIL_GB:-6}"
 wait_s="${OV_LOCK_WAIT_S:-3600}"
 
 mkdir -p "$(dirname "$lock")"
-exec 9>"$lock"
+if [[ -n "$inherited_lock_fd" ]]; then
+  if [[ ! "$inherited_lock_fd" =~ ^[0-9]+$ ||
+        ! -e "/proc/$$/fd/$inherited_lock_fd" ||
+        ! "/proc/$$/fd/$inherited_lock_fd" -ef "$lock" ]]; then
+    echo "guarded-cargo: OV_BUILD_LOCK_FD must name the configured build lock" >&2
+    exit 2
+  fi
+  # Duplication keeps the caller's open file description, so its transaction
+  # lock remains held after this Cargo command exits.
+  exec 9>&"$inherited_lock_fd"
+else
+  exec 9>"$lock"
+fi
 if ! flock -n 9; then
   echo "guarded-cargo: waiting for the build lock ($lock)" >&2
   flock -w "$wait_s" 9 || { echo "guarded-cargo: build lock wait timed out" >&2; exit 75; }

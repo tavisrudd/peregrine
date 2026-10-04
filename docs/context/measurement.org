@@ -83,6 +83,17 @@ the working tree as it stands, named with a hash of its diff and marked dirty.
 =source_scroll_harness= can run from the control. A name already retained is
 not rebuilt.
 
+Before cleaning, the script reads the detached tree's workspace package list
+and cleans only =org-view= and =ov-render= when each package is present. This
+lets it retain revisions from before the renderer crate was added. It holds the
+configured host build lock from package discovery through copying the binary
+and writing the manifest row. Each Cargo command still goes through
+=guarded-cargo=, which validates and reuses the inherited lock descriptor while
+applying the normal memory, job-count and OOM-priority checks. This prevents
+another guarded build or retain from changing the shared target before the
+executable copy completes. The deterministic stub tests run with
+=python3 -m unittest scripts.test_retain_bin=.
+
 A retained executable is not named =ov=, so drive it in tmux with =--tui=
 (=org-view-<rev> --tui FILE=); without it the CLI prints instead of opening
 the viewer.
