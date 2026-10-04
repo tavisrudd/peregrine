@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C145
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: CANCELLED
 :MODE:     CONTRACT
 :ORIGIN:   C140 report 2026-09-29: App::update_hover and SourceView::update_hover each keep hover state and update code
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,12 @@
   Note: Duplicate implementation ownership transferred to C179; awaiting merge/cancellation semantics.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fb31-e6d5-77f2-bb8d-802452ed73d1
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state WAITING → CANCELLED [2026-10-04 Sun 09:07]
+  Note: Duplicate scope transferred to C179; shared hover implementation remains open there.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
 :END:

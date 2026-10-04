@@ -231,6 +231,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 07:00] [[file:../C52/index.org][C52]] — Aligned mark numbers, retained resized previews and parsed title labels.
 - [2026-10-04 Sun 07:52] [[file:../C55/index.org][C55]] — Shared wrapping, source handoff and performance gates pass.
 - [2026-10-04 Sun 08:17] [[file:../C335/index.org][C335]] — Repaired unreachable revision pins and incorrect paths; all authored links pass the programmatic audit.
+- [2026-10-04 Sun 09:07] [[file:../C145/index.org][C145]] — CANCELLED: Duplicate scope transferred to C179; shared hover implementation remains open there.
 * meta
 :PROPERTIES:
 :LANE:     org-view
