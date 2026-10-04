@@ -267,3 +267,20 @@ comparator's full stream/final screen, observed geometry, key/read timestamps or
 reason. It uses the same quiet/deadline heuristic without a stage-completion barrier. These are
 last captured frames, not proven settled runtime states. The helper extraction preserved
 the runtime behavior; mechanical equivalence does not repair or explain the discrepancy.
+
+* Current fold observation
+:PROPERTIES:
+:ID: org:01a1090b-ae31-7259-96e4-87e0482ab237
+:ADDED: [2026-10-04 Sun 15:32]
+:END:
+C307 frame acceptance on October 4 captured an Org width 100 burst whose final
+Item 0 remained folded, while sequential input left it expanded. Point remained
+on Item 0; the body differed. A targeted control replay passed. A further paired
+replay of clean main =ba8b6f72= and the candidate passed for both arms, with
+matching final body text, foreground and current-line background.
+
+This is an intermittent candidate observation, not a demonstrated baseline bug
+or deterministic mapping regression. The stage observer uses a quiet-output
+heuristic rather than an authoritative stage-completion witness. Investigate
+fold/adoption ordering with explicit completion tracing before assigning a cause.
+The C307 copied-cell batch does not claim to repair it.
