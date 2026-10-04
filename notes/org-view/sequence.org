@@ -37,9 +37,10 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
-Take specific link diagnostics as the next bounded side task, followed by mark-menu
-number alignment. Historical revision retention is an independent
-alternative. Activation still follows the card gates and active-card limit.
+Finish the active mark-menu fixes, starting with number alignment. Reproduce
+its resize and title-label cases before changing them. Historical revision
+retention is an independent alternative; activation follows card gates and
+the active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
 keep cold preparation and mapping work out of the hot loop.
 Inspect the design rules in [[file-rev:c2b1ad9c:performance.org][performance.org]]
@@ -83,7 +84,7 @@ The dependent cards retain their own gates:
 
 | Window                   | Objective                                                                                      | Finish condition                                                                 |
 |--------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
-| Next bounded batch       | Adapt serial query preparation; deliver specific link diagnostics.                             | The selected card's scope and acceptance gate are met.                           |
+| Next bounded batch       | Validate serial query preparation; deliver bounded mark-menu fixes.                            | The selected card's scope and acceptance gate are met.                           |
 | Following core batch     | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
 | Remaining capacity       | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
 | 04:00–08:00 on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |

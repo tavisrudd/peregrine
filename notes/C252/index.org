@@ -93,6 +93,48 @@ reviewed branch slice to main rather than rebuilding it. A controller serving
 two buffers must demonstrate opens, history, folds, link resolution, revision
 refresh and cancellation before any dynamic commands are added.
 
+Proposed adaptation: two batches, preserving the approved inherited socket,
+bounded JSONL, capability handshake and readable snapshots after disconnect.
+The retained implementation has no native query dependency. Its obsolete
+coupling is to the viewer's former session registry and refresh implementation.
+
+1. Adapt transport, virtual reads, resolution and listing from
+   [[file-rev:7d1d7175:src/tui/frontend.rs][the retained frontend]]. Use
+   [[file-rev:485d2ade:src/tui/buffer_store.rs][the current buffer registry]] and
+   [[file-rev:485d2ade:src/tui/window.rs][frame/window identities]] for protocol
+   targets. Do not introduce the branch's second session registry. Retain one
+   immutable resource snapshot and its opaque controller revision per accepted
+   response; virtual path encoding is a routing key, not a buffer handle.
+2. Replace the branch's =BufferRefresh= and =frontend::Refresh= scheduler with
+   [[file-rev:485d2ade:src/mode/runtime.rs][request tickets and retained results]]
+   feeding [[file-rev:485d2ade:src/tui/navigation/reload.rs][guarded publication]].
+   Reuse the shared state transfer for contents, search, folds, marks and attached
+   windows. A resize or temporary picker preview retries the current result;
+   resource supersession, a retired buffer or a disconnected request discards it.
+
+Initial allowed source owners are =src/tui/frontend.rs= and focused extracted
+transport modules, =src/worker.rs=, =src/resource.rs=, =src/paths.rs=,
+=src/cli.rs=, =src/mode.rs= and =src/mode/runtime.rs=, plus the existing
+=src/tui/buffer_store.rs=, =src/tui/window.rs=, =src/tui/frame_state.rs=,
+=src/tui/navigation.rs=, =src/tui/navigation/reload.rs= and required open,
+command and picker adapters. Preserve the retained protocol/controller tests;
+update their assertions to current ownership rather than importing obsolete
+restoration helpers or event-loop pacing changes wholesale.
+
+Fresh acceptance must distinguish selected buffers from displayed previews,
+reject late replies after kill/replacement, retain revision-pinned snapshots,
+and preserve active-search cancellation and peer fold edits during refresh.
+Flood/disconnect tests must exercise bounded queues and cancellation in the real
+event loop. Disabled frontend polling and enabled idle polling need warm
+allocation coverage; the retained branch's measurements do not certify this
+combined tree.
+
+Native queries on virtual resources are not established by file-backed query
+preparation: controller-backed scopes need a resource capability instead of
+filesystem canonicalization and project scans. Keep that integration explicit;
+do not make it a dependency of basic duplex navigation. The persistent =c=
+controller and extension host remain separate tasks below.
+
 * TODO Connect c as the first persistent controller
 :PROPERTIES:
 :ID:       org:01a0f48b-f6b3-742f-8bbf-b8ecbb5ed3e7
