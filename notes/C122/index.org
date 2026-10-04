@@ -100,5 +100,10 @@ the distinct picker/search families, local overrides, query-cursor motion and
 pending acceptance. Real-terminal checks at desktop and phone widths verify a
 large file list, command results, preview updates and cancellation. The shared
 selection primitive adds constant work and no per-row allocation loop. This
-small command addition does not require another full benchmark; the next hourly
-combined comparison covers the current main boundary.
+small command addition adds no new hot loop. The hourly comparison at 05:06
+on October 4 tested committed main =5bc6f467= against retained =c2b1ad9c=,
+52 minutes after the preceding comparison began. Decorated print and source
+scroll output agree at both widths; the candidate has no sampled frames over
+8 ms. The older preparation cost remains visible in print instructions, and
+picker latency ranges overlap the null. This combined boundary does not isolate
+a Home/End performance effect or establish a speed improvement.

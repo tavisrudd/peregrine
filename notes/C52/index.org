@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C52
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C41 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0edfc-e17e-7672-b5ad-5664ebc920df
 :ADDED:    [2026-09-29 Tue 09:26]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 05:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C52 — Mark menu alignment and preview edge cases
 #+date: 2026-09-29
