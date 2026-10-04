@@ -521,9 +521,9 @@ reproduction evidence. The blocking concerns are:
   execution path to maintain. Do not silently merge it under the colliding
   main card or treat its earlier measurements as combined-tree evidence.
 
-Current foundation: main =9fc625be= supplies
-[[file-rev:9fc625be:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
-[[file-rev:9fc625be:src/document/origins.rs][validated immutable source origins]].
+The admitted foundation supplies
+[[file-rev:78f05652:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
+[[file-rev:78f05652:src/document/origins.rs][validated immutable source origins]].
 Same-buffer windows share a runtime; indirect buffers share prepared facts but
 own independent mutable query state. The completed C296 transfer path preserves ordinary geometry/content state
 and active search/picker cancellation. Query publication must use that path.
@@ -610,5 +610,6 @@ are retained implementation choices, not additional user requirements. Review
 whether they meet the requested live group listings and packet use before treating
 them as settled contracts. Parallel indexing remains a separate decision because
 it trades latency for CPU work and another executor. The initial integration batch passes its combined source, terminal and retained
-comparison checks. Subsequent refresh and producer-context batches still need
-their own validation.
+comparison checks. Refresh adaptation passes the current combined checks with the limits above.
+The remaining producer-context and initial-diagnostic batch still needs its own
+validation.
