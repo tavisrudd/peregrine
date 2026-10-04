@@ -231,7 +231,9 @@ file-backed documents because query providers are not integrated yet.
 
 The combined comparison at 01:20 on October 4 includes this batch, the shared
 label extraction and word-key bindings. Decorated print and source output match
-the original control. Cold Markdown instruction increases remain close to the
+the original control. The measured source matches =150ebb0c= against control
+=c2b1ad9c=, both built with Rust 1.93.1 at 100 and 54 columns.
+Cold Markdown instruction increases remain close to the
 previously accepted boundary: about 2.2–2.4% for README and 1.7–1.8% for the
 agent guide. Separate original-control comparisons cannot isolate the small
 incremental differences. The architecture document retains about 0.26% extra
