@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C58
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C46 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 13:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 14:46]
+  Note: Unicode heading keywords align using terminal cell widths; original ASCII truncation no longer reproduces.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -28,14 +34,13 @@
 :END:
 
 An agent found truncated TODO/DONE badges while working
-[[file:../C46/index.org][renderer consolidation]]. The original repro was a
-heading search (=M-t=) showing =TO= or =DO= instead of the full keyword.
+[[file:../C46/index.org][renderer consolidation]]. The original ASCII repro no longer occurs:
+heading search (=M-t=) shows the full TODO and DONE keywords.
 
 Current [[file-rev:ee4afbed:src/tui/document_view/paint.rs][heading result painting]]
-subtracts =RESULT_INDENT= before budgeting the path and badge. The original
-missing-marker-width explanation is therefore stale; reproduce at current main
-before assigning a fix. Badge budgeting still uses byte length, which may affect
-custom non-ASCII keywords, but that does not prove the original ASCII defect.
+subtracts =RESULT_INDENT= before budgeting the path and badge. The remaining
+budget used UTF-8 byte length, which shortened paths and left custom wide or
+combining TODO badges short of the shared right edge.
 
 * Scope and gate
 :PROPERTIES:
@@ -50,16 +55,32 @@ custom non-ASCII keywords, but that does not prove the original ASCII defect.
 - Gate: keywords show in full; a regression test at 100 and 54 columns; a
   tmux check with screenshots.
 
-* TODO Full keywords in heading search
+* DONE Full keywords in heading search
 :PROPERTIES:
 :ID:       org:01a0ee18-e6f3-79df-be59-23b1862ba633
 :ADDED:    [2026-09-29 Tue 09:56]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 14:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Compare actual drawn rows for TODO, DONE and a long heading path at 100 and
-54 columns, including selected/unselected rows and search highlight spans.
-If the current layout passes, record that the historical defect no longer
-reproduces rather than changing its width formula. If a remaining defect is
-confirmed, fix the shared result budget; use display cells for badge width and
-avoid a second painter. Preserve the existing warm allocation ceiling or
-improve it; do not introduce new per-result temporary allocations.
+The original ASCII truncation did not reproduce: TODO and DONE appeared in full.
+The actual remaining defect was byte-based badge budgeting, which shortened
+custom Unicode heading paths and left their badges short of the common cell edge.
+The painter now uses the badge's display-cell width for both path and padding
+budgets. Its regression draws long paths with TODO, DONE, wide custom keywords
+and a combining keyword at 100, 54 and 30 columns; it checks the shared badge
+edge with selected and unselected rows.
+
+The focused regression passes. A private tmux check at 100 and 54 columns
+confirmed full badges, consistent right alignment, selected and unselected
+rows, and intact search highlighting. The width calculation adds no allocation.
+The actual warmed heading-search frame is covered by an allocation ceiling.
+At widths 100 and 54, counts match the pre-fix baseline: the cell-width
+calculation adds no allocations. Existing active-search formatting remains
+recorded debt in the [[file-rev:ba4d2b19:docs/context/drawing-and-input.org][drawing and input context]].
+Other active-search and tree-search paths remain outside this regression.

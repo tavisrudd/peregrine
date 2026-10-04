@@ -224,10 +224,11 @@ impl App {
                 if search.mode == SearchMode::Headings {
                     let item = &self.outline[candidate];
                     let badge = item.keyword.as_deref().unwrap_or("");
+                    let badge_width = visible_width(badge);
                     let available = content_width.saturating_sub(search_ui::RESULT_INDENT);
-                    let path_width = available.saturating_sub(badge.len() + 2);
+                    let path_width = available.saturating_sub(badge_width + 2);
                     let path = colored_outline_path(item, path_width);
-                    let padding = available.saturating_sub(visible_width(&path) + badge.len());
+                    let padding = available.saturating_sub(visible_width(&path) + badge_width);
                     let badge = if badge.is_empty() {
                         String::new()
                     } else {

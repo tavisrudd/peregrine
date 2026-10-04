@@ -124,7 +124,9 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   existing parent state.
 - =src/tui/document_view/paint.rs=: document leaf painting, its frame adapter and
   test wrapper. Existing header, current-line, search and modeline interfaces
-  retain their owners, rectangle inputs and drawing order.
+  retain their owners, rectangle inputs and drawing order. Heading-search path
+  and TODO badge budgets use terminal cells so custom Unicode keywords keep
+  the same right edge as ASCII keywords.
 - =src/tui/document_view/search.rs=: document matching, reveal, selection, search
   editing and staged landing. App retains search state and full-view caches;
   shared matching and search UI interfaces remain unchanged.
@@ -567,6 +569,11 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   Paths the regressions do not enter are not held to zero: a frame with an
   active search or tree search formats its label, compiles its matcher and
   collects each matching row's ranges, and picker panels are not measured.
+  Warm heading-search frames, including result rows and rendered TODO/custom
+  keyword badges, are held to ceilings of 1,720 allocations over 20 frames
+  at 100 columns and 2,260 over 20 frames at 54 columns. These counts match
+  the pre-fix baseline; computing badge widths in terminal cells adds no
+  allocation. Other active-search and tree-search paths remain unmeasured.
   The shared borrowed query painter has a warm zero-allocation regression.
   A path brought under a regression asserts zero, or its
   measured count as a ceiling recorded here as debt; never raise a ceiling

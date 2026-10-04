@@ -16434,23 +16434,48 @@ mod tests {
 
     #[test]
     fn heading_search_shows_the_whole_keyword_at_any_width() {
-        let source = "* TODO A rather long heading title that fills the whole picker row width\n\
-                      * DONE Another long heading title that fills the whole picker row width\n";
+        let source = "#+SEQ_TODO: 待办(t) | 已办(d) e\u{301}\n\
+                      * TODO A rather long heading title that fills the whole picker row width\n\
+                      ** DONE Another long heading title that fills the whole picker row width\n\
+                      ** 待办 Wide keyword heading path that fills the whole picker row width\n\
+                      ** 已办 Combining e\u{301} keyword heading path that fills the whole picker row width\n\
+                      ** e\u{301} Combining keyword badge path that fills the whole picker row width\n";
         for width in [100, 54, 30] {
             let mut app = App::new(source, Path::new("x.org"), width, 20);
             app.start_outline_search();
             for ch in "heading".chars() {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
             }
+            // Put the selected face on a child result while leaving the other
+            // badges unselected; every badge should share the same cell edge.
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
             let mut canvas = Canvas::new(width, 20);
             app.draw(&mut canvas).unwrap();
             let rows = canvas.text_rows();
-            for keyword in ["TODO", "DONE"] {
-                assert!(
-                    rows.iter().any(|row| row.trim_end().ends_with(keyword)),
-                    "{keyword} at {width}: {rows:#?}"
+            let mut badge_ends = Vec::new();
+            for keyword in ["TODO", "DONE", "待办", "已办", "e\u{301}"] {
+                let row = rows
+                    .iter()
+                    .find(|row| row.trim_end().ends_with(keyword))
+                    .unwrap_or_else(|| panic!("{keyword} at {width}: {rows:#?}"));
+                let trimmed = row.trim_end();
+                let badge_start = trimmed.len() - keyword.len();
+                badge_ends.push(
+                    super::visible_width(&trimmed[..badge_start]) + super::visible_width(keyword),
                 );
             }
+            let selected = rows
+                .iter()
+                .find(|row| row.contains('»'))
+                .unwrap_or_else(|| panic!("selected result at {width}: {rows:#?}"));
+            assert!(
+                selected.trim_end().ends_with("DONE"),
+                "selected result at {width}: {selected:?}"
+            );
+            assert!(
+                badge_ends.iter().all(|end| *end == badge_ends[0]),
+                "badge cell ends at {width}: {badge_ends:?}; {rows:#?}"
+            );
         }
     }
 

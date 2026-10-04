@@ -188,6 +188,57 @@ fn warm_document_redraw_does_not_allocate() {
     }
 }
 
+#[test]
+fn warm_heading_search_frame_allocation_ceiling() {
+    let source = "#+SEQ_TODO: 待办(t) | 已办(d) e\u{301}\n\
+                  * TODO heading result with a long title\n\
+                  ** DONE another heading result with a long title\n\
+                  ** 待办 wide keyword heading result\n\
+                  ** 已办 custom keyword heading result\n\
+                  ** e\u{301} combining keyword heading result\n";
+    for width in [100, 54] {
+        let mut app = App::new(
+            source,
+            Path::new("/ov-alloc-fixture/headings.org"),
+            width,
+            30,
+        );
+        app.start_outline_search();
+        for ch in "heading".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let mut presenter = ScreenPresenter::default();
+        let mut frame = Canvas::default();
+        let mut painted = Vec::with_capacity(64 * 1024);
+        frame.begin_frame(app.width, app.height);
+        app.draw(&mut frame).unwrap();
+        let rows = frame.text_rows();
+        for keyword in ["TODO", "DONE", "待办", "已办", "e\u{301}"] {
+            assert!(
+                rows.iter().any(|row| row.trim_end().ends_with(keyword)),
+                "{keyword} missing at {width}: {rows:#?}"
+            );
+        }
+        super::draw_echo_area(&mut frame, None, Some("echo"), None);
+        presenter.present(&mut painted, &mut frame).unwrap();
+        document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+        let ((), count) = count_allocations(|| {
+            for _ in 0..FRAMES {
+                document_frame(&mut app, &mut presenter, &mut frame, &mut painted);
+            }
+        });
+        let ceiling = match width {
+            100 => 1_720,
+            54 => 2_260,
+            _ => unreachable!(),
+        };
+        assert!(
+            count <= ceiling,
+            "heading search allocated {count} over {FRAMES} frames at width {width}, ceiling {ceiling}"
+        );
+    }
+}
+
 /// An Org document with links and anchors in paragraphs and in wrapped
 /// table cells, which the fused pass covers.
 fn linked_document() -> String {
