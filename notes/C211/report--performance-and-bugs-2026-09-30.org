@@ -106,6 +106,8 @@ No matching open remediation found.
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23bc-74d8-8970-b070a4ca0dcc][current evidence and ownership]];
 remaining work owned by [[file:notes/C283/index.org][C283]].
 
+Resolved by [[file:../C283/index.org][the definition-exclusion fix]].
+
 * TODO R3 — P2: Truncated navigation identity
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e

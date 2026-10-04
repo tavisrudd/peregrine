@@ -215,15 +215,19 @@ fn search(
             "--max-columns=400",
             "--max-columns-preview",
             "--max-filesize=2M",
-            "--glob=!target/**",
-            "--glob=!node_modules/**",
-            "--glob=!result/**",
         ])
         .args(
             crate::mode::file_globs(mode)
                 .iter()
                 .map(|glob| format!("--glob={glob}")),
         )
+        // Ripgrep's last matching glob wins, including over ignore files.
+        // Generated directories stay excluded after mode-specific inclusions.
+        .args([
+            "--glob=!**/target/**",
+            "--glob=!**/node_modules/**",
+            "--glob=!**/result/**",
+        ])
         .arg("--")
         .arg(pattern)
         .arg(root);
@@ -570,6 +574,92 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].path, definition);
         assert_eq!(found[0].line, 1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn definition_search_excludes_generated_directories_after_mode_globs() {
+        if Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ov-xref-exclusions-{}", std::process::id()));
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(
+            root.join(".gitignore"),
+            "target/\nnode_modules/\nresult/\nignored.rs\n",
+        )
+        .unwrap();
+        let paths = [
+            "ordinary.rs",
+            "ignored.rs",
+            "nested/ordinary_nested.rs",
+            "target/generated.rs",
+            "node_modules/dependency.rs",
+            "result/result.rs",
+            "nested/target/generated.rs",
+            "nested/node_modules/dependency.rs",
+            "nested/result/result.rs",
+            "nested/deeper/target/generated.rs",
+        ];
+        for path in paths {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "fn needle() {}\n").unwrap();
+        }
+        std::fs::write(root.join("not_rust.txt"), "fn needle() {}\n").unwrap();
+        let cwd = std::env::current_dir().unwrap();
+        let mut relative = PathBuf::new();
+        for component in cwd.components() {
+            if matches!(component, std::path::Component::Normal(_)) {
+                relative.push("..");
+            }
+        }
+        relative.push(root.strip_prefix("/").unwrap());
+        // Repeat without ignores: explicit exclusions must stand on their own.
+        for ignored in [true, false] {
+            if !ignored {
+                std::fs::remove_file(root.join(".gitignore")).unwrap();
+            }
+            for search_root in [&root, &relative] {
+                let search_root = search_root.clone();
+                let absolute_root = search_root.is_absolute();
+                let origin = root.join("ordinary.rs");
+                let found = WorkerJob::spawn_with_deadline(
+                    "Definition exclusion regression",
+                    SEARCH_DEADLINE,
+                    move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
+                )
+                .wait_result()
+                .unwrap();
+                if absolute_root {
+                    let mut paths: Vec<_> = found
+                        .iter()
+                        .map(|candidate| candidate.path.clone())
+                        .collect();
+                    paths.sort();
+                    let mut expected = vec![
+                        root.join("ordinary.rs"),
+                        root.join("ignored.rs"),
+                        root.join("nested/ordinary_nested.rs"),
+                    ];
+                    expected.sort();
+                    assert_eq!(paths, expected);
+                }
+                let mut names: Vec<_> = found
+                    .iter()
+                    .map(|candidate| {
+                        candidate
+                            .path
+                            .file_name()
+                            .unwrap()
+                            .to_string_lossy()
+                            .into_owned()
+                    })
+                    .collect();
+                names.sort();
+                assert_eq!(names, ["ignored.rs", "ordinary.rs", "ordinary_nested.rs"]);
+            }
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 

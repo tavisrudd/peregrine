@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C283
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R2
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 16:27]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-04 Sun 16:38]
+  Note: Definition searches exclude root and nested generated directories.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -42,8 +46,25 @@ and result directories. Exercise the actual search command with absolute and rel
 and non-ignored files; keep ordinary definitions. File-type inclusion remains in the mode loader.
 
 
-* TODO Definition search exclusions
+* DONE Definition search exclusions
 :PROPERTIES:
 :ID: org:01a0fd0a-003a-78bc-8503-aee42bd98a31
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Definition searches now retain ordinary source definitions while excluding root
+and nested generated directories. Mode inclusions are followed by shared
+exclusions, matching ripgrep's last-glob precedence without changing the loader
+or worker owners. Actual-search regressions cover absolute and relative roots,
+with and without ignore files; absolute candidates retain their full file paths.
+Explicit mode globs still override ordinary ignore entries as before.
+
+The desktop and phone definition pickers show only the ordinary fixture files.
+Workspace checks and review pass. A separate relative-root decoder defect is
+tracked on [[file:../C338/index.org][the relative-path card]]; it is outside this
+exclusion fix.

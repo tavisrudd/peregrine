@@ -413,6 +413,11 @@ entries remain available for reloading. A partial document uses
   source lookup and key construction. The full warmed picker draw currently
   uses eleven allocations per frame in the title fixture for shared prompt and
   row painting; the title cache adds none.
+- Definition search obtains inclusion globs from the mode loader, then applies
+  root and nested =target=, =node_modules= and =result= exclusions last. Ripgrep's
+  last matching glob wins. Explicit inclusions retain their existing ignore-file
+  override; generated-directory exclusions stand independently of ignore files.
+  Command execution, streaming and deadlines remain with the existing worker.
 - The xref picker paints and routes pointer/page input through the resolved
   frame panel. Its warmed draw uses eleven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame
