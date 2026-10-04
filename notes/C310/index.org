@@ -77,3 +77,10 @@ row-offset findings on the pre-change =04c1b0d= control and reload candidate,
 using the README frozen from that revision. Phone Markdown has no offset
 finding. This confirms the observation predates explicit reload; it does not
 classify the cause.
+
+[[file:../C306/index.org][Ownership integration]] reproduces identical desktop observations on clean main
+=a3bd0af= and its candidate: the same six frames and row-offset classifications.
+All other replay cases have no findings. For a fresh reproduction, use the README
+from =a3bd0af= and the committed frame checker at 100 × 30 with the Markdown scroll
+run. This observation establishes that the integration did not introduce the
+finding; it still does not classify the viewer versus observer cause.

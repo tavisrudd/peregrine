@@ -816,6 +816,7 @@ pub(super) fn resume_buried_source(
     let mut view = view
         .begin_work()
         .unwrap_or_else(|_| panic!("buried runtime is UI-owned"));
+    view.prepare_worker_view();
     WorkerJob::spawn("Source preview", move |permit| {
         if view.resume_highlighting() {
             if let Err(error) = view.wait_for_first_viewport(permit) {
@@ -855,11 +856,12 @@ pub(super) fn prepare_existing_source(
 /// [`prepare_existing_source`] for a pending visit, which hands back an
 /// [`Opened`] like every other job of the navigation.
 pub(super) fn prepare_resized_visit(
-    view: super::buffer_store::Provider<Box<SourceView>>,
+    mut view: super::buffer_store::Provider<Box<SourceView>>,
     mark: SourceMark,
     width: usize,
     height: usize,
 ) -> WorkerJob<Opened> {
+    view.prepare_worker_view();
     WorkerJob::spawn("Source preview", move |permit| {
         let (identity, payload) = view.split();
         resized_source(*payload, mark, width, height, None, permit).map(|view| {
@@ -868,6 +870,27 @@ pub(super) fn prepare_resized_visit(
                 Box::new(view),
             ))
         })
+    })
+}
+
+/// Keep all prepared reload windows in the same resize/readiness result.
+pub(super) fn prepare_resized_reload(
+    mut reload: super::navigation::reload::Reloaded,
+    width: usize,
+    height: usize,
+) -> WorkerJob<Opened> {
+    WorkerJob::spawn("Reload source resize", move |permit| {
+        let Opened::Source(view) = reload.primary else {
+            return Err("Reload resize requires a source view".to_owned());
+        };
+        let mark = view.mark();
+        let (identity, payload) = view.split();
+        let view = resized_source(*payload, mark, width, height, None, permit)?;
+        reload.primary = Opened::Source(super::buffer_store::Provider::join(
+            identity,
+            Box::new(view),
+        ));
+        Ok(Opened::Reload(Box::new(reload)))
     })
 }
 

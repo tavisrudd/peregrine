@@ -45,14 +45,15 @@ target and displayed follow-run preview differ too; a ready superseded candidate
 may be displayed temporarily but never satisfy pending acceptance. Full visible
 source/cell positions belong to [[file:../C307/index.org][the source-position card]].
 
-The integrated C306 foundation already supplies generation-checked buffer and
-runtime identities, physical provider leases, and immutable raw resources.
+[[file:../C306/index.org][The completed ownership foundation]] supplies generation-checked buffer and runtime
+identities, physical provider leases, immutable resources, managed attachments
+and shared source services. Window facades retain independent point, zoom, search
+and companion state; session and frame interaction owners are explicit.
 [[file-rev:f42b84b:src/resource.rs][ResourceData and SharedText]] separate loaded bytes from
 mode-prepared text; [[file-rev:f42b84b:src/document.rs][OutlineDocument]] shares lazy immutable
-facts across clones. DocumentInterpretation and SourceInterpretation group
-buffer fields, but this is partial implementation, not the predecessor gate.
-Resume from C306's final attachment and active-interpretation contracts when it
-closes. Extend those owners rather than creating a second resource store or
+facts across clones. DocumentInterpretation and SourceInterpretation own buffer
+fields. Build on the final attachment and active-interpretation contracts in
+[[id:org:01a0fe74-800d-76d4-8ace-aa551fc0bc36][the ownership ledger]]. Extend those owners rather than creating a second resource store or
 equating a physically live parked lease with an eligible active interpretation.
 Keep mutable per-buffer provider state separate from these immutable resources
 and from per-window projections.

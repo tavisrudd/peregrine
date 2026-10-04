@@ -8,6 +8,7 @@ use super::*;
 /// the change like the other fold commands. Source symbol nesting supplies
 /// levels to the shared plan; boundary symbols fold their whole contents.
 pub(super) fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
+    nav.refresh_buffer_state();
     if let Some(view) = nav.source_view.as_mut() {
         view.fold_depth(command);
     } else {
@@ -30,6 +31,7 @@ pub(super) fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
 /// fold change like the other fold commands, and the echo area names the
 /// state reached, as Org's does.
 pub(super) fn run_org_cycle(nav: &mut Navigation, command: ViewCommand) {
+    nav.refresh_buffer_state();
     if nav.source_view.is_some() {
         nav.echo("Cycling needs an Org or Markdown outline".to_owned());
         return;
@@ -78,6 +80,7 @@ pub(super) fn run_visibility_command(
         nav.stage_wait = Some(command);
         return None;
     }
+    nav.refresh_buffer_state();
     let companion = command.folds_contents() && companion_view(nav).tree_focused();
     if companion {
         companion_view(nav).set_tree_focus(false);

@@ -68,7 +68,13 @@ pub(super) fn fit_shown_document(nav: &mut Navigation, screen: ScreenSize) {
 /// Start the background update that shows a large buffer's staged fold
 /// (or drawer) change.
 pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Option<usize>)) {
-    let (show_drawers, folded, anchor) = change;
+    let plan = nav.app.plan_stage(change, false);
+    stage_planned_view_change(nav, plan);
+}
+
+pub(super) fn stage_planned_view_change(nav: &mut Navigation, plan: document_view::StagePlan) {
+    let (show_drawers, folded) = nav.app.resolve_stage_plan(&plan);
+    let anchor = plan.landing;
     // A search keeps its own keys: no quick preview takes them over.
     let searching = nav.app.search().is_some();
     let preview = if searching {
@@ -91,6 +97,18 @@ pub(super) fn stage_view_change(nav: &mut Navigation, change: (bool, Folds, Opti
     nav.stage_rx = Some(spawn_view_update(&nav.app));
 }
 
+/// A failed projection does not revoke the buffer command already admitted
+/// before rendering. Keep canonical state and peer edits; release only the
+/// failed window projection and retain its last successful rendered rows.
+pub(super) fn failed_view_stage(nav: &mut Navigation) {
+    nav.stage_rx = None;
+    nav.app.pending_view = None;
+    nav.app.viewport_preview = None;
+    nav.app.synchronize_buffer_state();
+    nav.app.loading = None;
+    nav.app.echo_message = Some("Could not finish loading this file".to_owned().into());
+}
+
 /// Start the stage a search key asked for, or drop the one it superseded
 /// ([`App::refresh_search`]). A key still waiting for input is handled
 /// first: a burst of keys starts one stage, for the last.
@@ -103,7 +121,7 @@ pub(super) fn run_search_stage(nav: &mut Navigation, input_waiting: bool) -> boo
     }
     match nav.app.stage_start.take() {
         Some(change) => {
-            stage_view_change(nav, change);
+            stage_planned_view_change(nav, change);
             true
         }
         None => false,

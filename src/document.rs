@@ -242,6 +242,11 @@ pub(crate) struct OutlineDocument {
 }
 
 impl OutlineDocument {
+    /// Sections and whole views of one canonical preparation share this identity.
+    pub(crate) fn shares_prepared(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.prepared, &other.prepared)
+    }
+
     pub(crate) fn from_source(mode: &'static MajorMode, source: &str, path: &Path) -> Self {
         Self::from_source_with(mode, source, path, Escapes::Dropped)
     }
@@ -1414,6 +1419,29 @@ mod tests {
             original,
             "owned prepared text moves without a second copy"
         );
+    }
+
+    #[test]
+    fn canonical_preparation_identity_survives_sections_but_not_repreparation() {
+        let resource = crate::resource::ResourceData::new(
+            b"* Heading\nbody\n** Child\nchild body\n".to_vec(),
+            None,
+        );
+        let first = OutlineDocument::from_resource(
+            &crate::mode::ORG_MODE,
+            resource.clone(),
+            Path::new("note.org"),
+        )
+        .unwrap();
+        let independent =
+            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, Path::new("note.org"))
+                .unwrap();
+        assert!(first.text_view().shares_backing(&independent.text_view()));
+        assert!(!first.shares_prepared(&independent));
+        let section = first.section(first.find("** Child").unwrap()..first.len());
+        assert!(first.shares_prepared(&section));
+        assert!(first.shares_prepared(&section.whole()));
+        assert!(first.shares_prepared(&first.clone()));
     }
 
     #[test]

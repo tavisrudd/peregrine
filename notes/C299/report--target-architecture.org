@@ -28,14 +28,16 @@ card contracts synchronized as ownership changes.
 :END:
 
 #+begin_example
-size/capabilities + window tree + focus + panel/companion requests
-        -> Frame ResponsivePolicy.resolve
-        -> LayoutSnapshot
-           { window/chrome/panel/echo rects, hit targets, presentation choices }
-                +-> fit/project using body width and height
-                +-> paint using clipped regions and allowed details
-                +-> route mouse using last presented snapshot
-resize/placement change -> resolve once -> invalidate affected windows only
+Session
+  + Buffer store: BufferId -> active and retained interpretations
+  |   + Shared immutable resource, prepared facts and source revision
+  |   + Buffer folds, local marks and mode-owned services
+  |       + Source syntax service -> independent window demand memberships
+  + Session services: global marks, message log and resource observation
+  + Frame: FrameId -> selection, input/minibuffer, layout, presenter and echo
+      + Window: WindowRef -> assigned BufferId
+          + Point, viewport, zoom, search and per-buffer view history
+          + Companion interaction and projected rows
 #+end_example
 
 Containment shows mutation authority, not mandatory nested allocations. Use dense
@@ -332,14 +334,14 @@ receipts.
 
 Names below are target vocabulary, not assertions that matching types exist.
 The referenced model/lifecycle sections specify relations and mutation authority;
-implementation cards record the final Rust names and aliases they replace.
+implementation cards record the final Rust names and existing types they replace.
 
 | Term                            | Definition and identity                                                 | Owner, lifetime and current-name relationship                                                     |
 |---------------------------------+-------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------|
-| Session                         | One running viewer's shared object/service domain                       | UI root; replaces run_core service locals as explicit owner                                       |
-| Frame                           | Window/layout/minibuffer container on a display surface                 | Session; FrameId; extends existing window::Frame                                                  |
+| Session                         | One running viewer's shared object/service domain                       | UI root; SessionRuntime coordinates shared services                                               |
+| Frame                           | Window/layout/minibuffer container on a display surface                 | Session; FrameRuntime keeps explicit FrameId and frame interaction state                          |
 | Display surface                 | Terminal or future frontend output endpoint                             | Frame references it; presenter state never buffer-global                                          |
-| Window / WindowRef              | Live view assignment with FrameId and WindowId                          | Frame; independent point/viewport; App/SourceView currently mix it in                             |
+| Window / WindowRef              | Live view assignment with FrameId and WindowId                          | Frame; independent state in WindowState and App/SourceView window adapters                        |
 | Buffer / BufferId               | Live mode interpretation of a resource                                  | Session store; folds/local marks/runtime; distinct from path and window                           |
 | Indirect buffer                 | Separate buffer interpretation sharing source facts                     | Independent BufferId/folds/runtime; future feature, not a copied App                              |
 | Companion                       | Owned relationship between contents and auxiliary view                  | Window group with buffer defaults; reuse Companion controller, separate target window/buffer/mode |

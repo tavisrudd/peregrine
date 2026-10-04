@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs
+#+routes: src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/source_view/service.rs
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -13,8 +13,21 @@ raw ResourceData and immutable prepared DocumentFacts while retaining their
 existing worker and publication sequence. Their canonical prepared document
 remains whole while source bases and section maps stay window-local. Adoption
 merges shared-fold deltas before relayout; worker return additionally checks raw
-snapshot applicability before installation. Window source demand and thread-affine
-syntax/checkpoints remain unique; they are not cloned to simulate another window.
+snapshot applicability before installation. SourceService owns the interpretation's
+unique thread-affine syntax/checkpoints,
+outline WorkerJob and central result ingestion. Attached windows retain independent
+demand membership and epochs; suspending or dropping one cannot cancel another's
+requests or steal its results. Immutable Arc chunks and outline readiness are
+shared, while width-dependent projection and rendered caches remain window-local.
+Borrowed source resize
+and mark preparation retain a local fold delta against their captured baseline.
+They cannot publish that delta before validated physical placement and lease
+return; cancelled or rejected prepared results publish nothing.
+
+A disconnected render stage releases its pending projection and reports failure.
+It retains the buffer command already admitted before preparation and unrelated
+peer fold/drawer edits, rather than restoring the window's old whole snapshot.
+The last successfully rendered rows remain until another layout is prepared.
 
 * Modules
 :PROPERTIES:
@@ -45,7 +58,11 @@ syntax/checkpoints remain unique; they are not cloned to simulate another window
   [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 - =src/tui/async_open.rs=: =WorkerJob= / =WorkerPermit= background primitives, and
   =run_command=, which runs a child process under a deadline and a cancellation token.
-- =src/tui/file_monitor.rs=: frame-visible file subscriptions, deduplicated by
+- =src/tui/file_monitor.rs=: a session service fed by the one live frame's
+  actual displayed-resource demand. It observes shared resource snapshots and
+  sends redraw and notice outcomes to that frame; selected buffer identity does
+  not replace displayed preview identity. Additional live frames will need a
+  FrameId-keyed demand union. Current file subscriptions are deduplicated by
   backing path, checked by a bounded worker every 500 milliseconds. Changed
   observations wake the input wait and are admitted only to matching displayed
   resource snapshots. Subscription replacement cancels old work; finite jobs
@@ -97,11 +114,15 @@ and readiness checks before publication.
   leaves =App::stage_start= (=App::refresh_search=), the loop starts it once no input
   waits (=run_search_stage=, so a burst of keys stages once, for its last key), and the
   layout shown stays until the stage lands. A newer key drops the stage in flight
-  (=App::stage_drop=) and shows again the folds it started from; the prompt, query and
-  the match list of the layout shown update at once. The stage lands with
+  (=App::stage_drop=) and undoes that search's reveal edits while retaining
+  unrelated peer changes; the prompt, query and match list update at once.
+  The existing =stage_start= slot carries a =StagePlan= with its captured fold/drawer
+  baseline and explicit search intent. Generic queued changes resolve their actual
+  delta before preview and worker preparation; a query does not reset a peer's
+  drawer choice merely because it captured an older value. The stage lands with
   =adopt_stage=, which puts point on the match the stage was started for
   (=SearchStage::landing=, a source line) and centres it. =Esc= and =C-g= drop the stage
-  and restore the origin folds and point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
+  and undo its attributable fold edits and restore its point; =RET=, =C-s=, =C-r=, =C-n=, =C-p= and the
   arrow keys land the pending layout once on the UI thread first
   (=App::land_search_stage=), because they act on the match list and point of the
   layout that shows the matches. A longer plain query scans only the rows the last one

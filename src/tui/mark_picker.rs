@@ -1026,7 +1026,7 @@ mod tests {
         use crate::tui::{navigation::Navigation, App, Canvas, ScreenSize};
         let source = "* Heading\nbody\n";
         let path = PathBuf::from("context.org");
-        let mut app = App::new(source, &path, 54, 30);
+        let app = App::new(source, &path, 54, 30);
         app.buffer.marks.push(app.mark_for_line(2, 0, 0).unwrap());
         let nav = Navigation::new(app, None, false, path);
         let document = crate::document::OutlineDocument::org(source);
@@ -1086,7 +1086,7 @@ mod tests {
             .map(|i| format!("* Heading {i}\nbody {i}\n"))
             .collect();
         let path = PathBuf::from("panel.org");
-        let mut app = App::new(&source, &path, 54, 30);
+        let app = App::new(&source, &path, 54, 30);
         for line in (1..64).step_by(2) {
             app.buffer
                 .marks

@@ -49,6 +49,29 @@ pub(super) struct SyntaxChunk {
 }
 
 impl SyntaxChunk {
+    /// Preserve typed readiness whenever partial ANSI chunk coverage is merged.
+    pub(super) fn merge_rows(
+        previous: Option<&Self>,
+        next: Option<&Self>,
+        offsets: &[usize],
+        rows: usize,
+    ) -> Self {
+        let mut builder = TypedChunkBuilder::new(rows);
+        for offset in 0..rows {
+            let row = if offsets.contains(&offset) {
+                next.and_then(|chunk| chunk.row(offset))
+            } else {
+                previous.and_then(|chunk| chunk.row(offset))
+            };
+            if let Some(row) = row {
+                builder.push_prepared(row);
+            } else {
+                builder.skip_row();
+            }
+        }
+        builder.finish()
+    }
+
     pub(super) fn row(&self, offset: usize) -> Option<SyntaxRow<'_>> {
         let row = self.rows.get(offset)?;
         if row.len == u32::MAX {
@@ -158,7 +181,11 @@ impl TypedChunkBuilder {
             style.foreground.g,
             style.foreground.b,
         ]);
-        let key = StyleKey { foreground, attrs };
+        self.insert_face(StyleKey { foreground, attrs })
+    }
+
+    fn insert_face(&mut self, key: StyleKey) -> Option<u16> {
+        let StyleKey { foreground, attrs } = key;
         if let Some(&face) = self.face_ids.get(&key) {
             return Some(face);
         }
@@ -177,6 +204,27 @@ impl TypedChunkBuilder {
         });
         self.face_ids.insert(key, face);
         Some(face)
+    }
+
+    fn push_prepared(&mut self, row: SyntaxRow<'_>) {
+        let first = self.runs.len();
+        for run in row.runs {
+            let face = row.faces[run.face as usize];
+            let foreground = (face.fg != Face::DEFAULT_COLOR).then(|| row.colors[face.fg as usize]);
+            let Some(id) = self.insert_face(StyleKey {
+                foreground,
+                attrs: face.attrs,
+            }) else {
+                self.runs.truncate(first);
+                self.skip_row();
+                return;
+            };
+            self.runs.push(SyntaxRun { face: id, ..*run });
+        }
+        self.rows.push(RowRuns {
+            first: first as u32,
+            len: (self.runs.len() - first) as u32,
+        });
     }
 
     pub(super) fn finish(self) -> SyntaxChunk {

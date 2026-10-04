@@ -12,9 +12,7 @@ after every compaction.
 
 Remaining window: October 3 evening through October 4, 2026, America/Los_Angeles.
 
-Start with [[file:../C306/index.org][buffer and window ownership]]. Reconcile its documentation-cleanup
-pause before resuming; finish its remaining ownership and integration gates.
-Then take [[file:../C296/index.org][mode runtime and generic publication]]. The
+Start with [[file:../C296/index.org][mode runtime and generic publication]]. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
 ** Streams and coordination
@@ -23,10 +21,10 @@ Then take [[file:../C296/index.org][mode runtime and generic publication]]. The
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-| Stream | Remaining route | Outcome |
-|--------+-----------------+---------|
-| Core architecture | [[file:../C306/index.org][C306]] → [[file:../C296/index.org][C296]] | Complete shared ownership, then one mode-owned preparation and publication path. |
-| Bounded fixes | First eligible navigation or renderer card below | Deliver an independent fix without competing for the core's files or interfaces. |
+| Stream                 | Remaining route                                     | Outcome                                                                             |
+|------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
+| Core architecture      | [[file:../C296/index.org][C296]]                    | Complete one mode-owned preparation and publication path using the shared owners.   |
+| Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
 ** Dependency waves
@@ -36,11 +34,10 @@ Then take [[file:../C296/index.org][mode runtime and generic publication]]. The
 :END:
 
 #+begin_example
-C306 remaining ownership and integration
-  -> C296 mode runtime and generic publication
-       -> C278 query adaptation and integration
-       -> C252 frontend adaptation and integration
-       -> C307 source positions and cell mappings
+C296 mode runtime and generic publication
+  -> C278 query adaptation and integration
+  -> C252 frontend adaptation and integration
+  -> C307 source positions and cell mappings
 
 Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
@@ -53,11 +50,11 @@ The dependent cards retain their own gates:
 
 [[file:../C307/index.org][Source positions]] requires complete ownership and publication contracts.
 
-| Window | Objective | Finish condition |
-|--------+-----------+------------------|
-| Next core batch | Reconcile the C306 pause, review its retained branch against current main, and finish remaining ownership work. | Ownership and lifecycle gates pass; accepted changes are integrated. |
-| Following core batch | Complete C296 after C306 closes. | Modes own preparation; one generic publication path preserves buffer and window state. |
-| Remaining capacity | Take the first eligible dependent card or a disjoint bounded fix. | Its own scope and acceptance gate are met. |
+| Window                        | Objective                                                                                      | Finish condition                                                                 |
+|-------------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
+| Next core batch               | Complete C296 mode preparation and generic publication.                                        | Mode and publication gates pass; accepted changes are integrated.                |
+| Following core batch          | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
+| Remaining capacity            | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
 | Final four hours on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
 
 * Forward priority order
@@ -74,8 +71,8 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
-- [[file:../C296/index.org][C296]] — Mode-owned preparation/publication after C306; query/frontend foundation.
-- [[file:../C307/index.org][C307]] — Full source/cell positions after C306 and C296.
+- [[file:../C296/index.org][C296]] — Mode-owned preparation/publication; query/frontend foundation.
+- [[file:../C307/index.org][C307]] — Full source/cell positions after C296.
 
 ** 2. Navigation correctness
 :PROPERTIES:

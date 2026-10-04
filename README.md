@@ -456,7 +456,8 @@ fifth of the way down, so its start fills the window. Wrapped lines count as
 the rows they take. `l`, `n`, `h`, `p` and `u` (sibling and parent headings or
 symbols) place the window the same way, in documents, source views and trees.
 
-`C-l` repaints the whole screen, which also refreshes every tmux client showing
+`C-l` reloads file-backed buffers as described under [Reloading files](#reloading-files)
+and repaints the whole screen, which also refreshes every tmux client showing
 the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus
 returning to the terminal and any input after a size-change signal also ask the
 terminal for its size, and redraw at that size when it changed (a tmux window
@@ -739,10 +740,12 @@ and repaint instead. Minibuffer and picker bindings keep their local meaning.
 
 #### Retained buffers
 
-The files you left most recently stay loaded, as Emacs buffers do. Source buffers
-retain bounded syntax checkpoints while their workers wait without parsing;
-highlighted rows are released and regenerated when shown again. Dropping a buffer
-releases its worker and checkpoints. Returning to a retained buffer by `b`, a
+The files you left most recently stay loaded, as Emacs buffers do. Windows showing
+the same source buffer share its syntax service and request their own visible rows.
+When its last window leaves, the service retains bounded syntax checkpoints while
+its worker waits without parsing; highlighted rows are released and regenerated
+when shown again. Dropping the last interpretation releases the service and its
+checkpoints. Returning to a retained buffer by `b`, a
 link, an `M-.` result, the `r` mark picker or `x f` shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
 and search. `b` and the mark picker then move point to the mark, and a link to

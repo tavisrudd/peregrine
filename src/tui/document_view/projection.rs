@@ -194,9 +194,10 @@ impl App {
     }
 
     pub(in crate::tui) fn viewport_change(
-        &self,
+        &mut self,
         key: KeyEvent,
     ) -> Option<(bool, Folds, Option<usize>)> {
+        self.refresh_buffer_state();
         if self.source.len() <= STAGED_FOLD_BYTES
             || self.search().is_some()
             || key.kind == KeyEventKind::Release
@@ -339,6 +340,7 @@ impl App {
         )
         .focused(self.tree_only());
         request.window = self.window_id;
+        request.frame = self.frame_id;
         window::ResponsivePolicy::resolve(request)
     }
 

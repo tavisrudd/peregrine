@@ -39,64 +39,28 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-- State: resumed after documentation cleanup. Review and integrate the retained
-  ownership implementation against current main.
-- Delivered on main: registered buffer identities, shared immutable resources
-  and canonical fold state, with window projections kept separate.
-- Remaining: the broader ownership changes on branch =c306-owners= need final
-  runtime review and performance acceptance before integration. Mode publication
-  remains the separate [[file:../C296/index.org][mode-preparation task]].
+- State: ownership and integration gates pass, including careful independent
+  review and the provider-eviction correction. Ready to commit and deploy.
+- Outcome: explicit buffer interpretations, independent managed window state,
+  shared source services and session/frame interaction owners.
+- Boundary: no live split or cursor commands are added. Generic mode preparation
+  and publication remain [[file:../C296/index.org][C296]].
 
-Current route: canonical document folds and window-local projection state after
-integrated =7c982f8= identity transfers and =f42b84b= immutable resource sharing.
-The shared-fold implementation is a partial boundary: actual registered-provider
-fixtures attach independent WindowIds, but production managed attachment,
-cross-mode rebinding and shared source services remain the next batch. The
-renderer also contains the separately admitted [[file:../C317/index.org][property correction]]
-and [[file:../C220/index.org][syntax coverage]].
+The retained =c306-owners= implementation is integrated with the current
+renderer, explicit reload and visible-file monitoring. Reload must preserve focus,
+open trees and freshness notices; preview cancellation and retained mode round
+trips must preserve each window's state. The task results below record the field
+owners and transfer decisions. Surviving peers retain their presentation through
+provider eviction. Terminal and corrected release checks pass. The accepted source-service cost
+and existing Markdown observer limit are recorded below.
 
-Finish in one coherent integration group. Verify the retained managed attachment,
-active-mode rebinding, shared source service and session/frame state against
-current main. Adapt explicit reload and visible-file monitoring to those owners;
-preserve focus, open trees, freshness notices and preview cancellation. Complete
-actual shared-window and indirect-buffer lifecycle fixtures, then independent
-review, correctness, performance and terminal acceptance. C296 retains mode
-preparation and generic publication; this card adds no query or frontend runtime.
-
-One store in the UI session records buffer identities and where each live
-interpretation resides. A =BufferId= includes a generation, so closing and
-reopening a buffer cannot make an old handle point at its replacement. A separate
-runtime number identifies one interpretation of that buffer.
-
-Each provider carries a noncopyable ownership token, called a lease. Its atomic
-state records whether the UI owns it, a worker has it, or it has been revoked or
-disposed. Sending a result does not make it active: the UI validates the result,
-installs it and only then records the returned ownership. Dropping the provider
-records disposal without requiring a callback or later result poll. The store
-retires the buffer identity after its last interpretation disappears.
-
-The store also distinguishes ordinary buffers from previews and indirect
-buffers. Registering a new preview must not replace the ordinary buffer selected
-for that resource. The selected buffer and the buffer currently displayed by a
-preview can differ.
-
-Moving displayed parts to a worker and joining the returned parts must preserve
-the same lease and validate its runtime number. Rebuilding a partial view into a
-whole-document view preserves that interpretation. A mode replacement registers
-the new interpretation on the live buffer before dropping the old one. Existing
-worker behavior, startup ordering, retention limits, reusable previews and exit
-on killing the final buffer remain required. Frame-layout and mouse-target values
-identify screen geometry; they do not identify a buffer.
-
-Use committed revision =0f49a1162688= with Rust 1.93.1 as the
-pre-edit runtime baseline. Subsequent C317/C220 renderer changes are separate
-from ownership costs; the final comparison must freeze inputs that avoid those
-new syntax cases. Reuse the control during an active comparison. Run meaningful
-actual lifecycle tests, full code checks and independent review per coherent
-batch. Measure major or performance-risky steps and at least hourly during
-continuous multi-refactor work; additional runs within a step require a concrete
-unresolved hypothesis or failure. The
-[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][sequence throughput rules]] apply.
+The resumed integration comparison uses committed main =a3bd0af= with Rust
+1.93.1, frozen inputs and identically built control and candidate executables.
+This isolates the remaining ownership work from reload, monitoring and renderer
+changes already on main. Measure major or performance-risky
+steps and at least hourly during continuous refactoring; additional runs need a
+concrete unresolved concern. The
+[[id:org:01a0fea0-3d97-7e04-b08a-14e9e0601ba5][integration and measurement rules]] apply.
 
 Read these design references before editing:
 
@@ -105,17 +69,9 @@ Read these design references before editing:
 - [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][The desired model and glossary]].
 - [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][The migration contract]].
 
-Also read the current agent guide, performance rules and contexts for the files
-you change. This card covers its named ownership step. Update module maps, plan
-status and related card evidence with each change. Existing bug and feature
-gates still apply; record unrelated findings on their own cards.
-
-Predecessor gate: [[file:../C304/index.org][safe orchestration extraction]] must be complete.
-Realize the reviewed session/buffer/window identity and state-ownership foundation.
-Resource, BufferId, FrameId/WindowRef and source revision are distinct. Buffer
-owns source/mode/folds/local marks/facts and bounded retained interpretations;
-window owns point/goal/viewport/zoom/search/history/presentation. This is the
-owner-changing phase; safe extractions must be verified before it starts.
+Predecessor: [[file:../C304/index.org][safe orchestration extraction]]. This card changes ownership after
+those extractions. Keep the current final-buffer kill behavior. Geometry validity,
+source positions and mode publication remain their existing separate gates.
 
 * Scope and gate
 :PROPERTIES:
@@ -141,8 +97,6 @@ kill exit. No query types, frontend protocol or new worker/preview/publication
 system is introduced. C296 remains the canonical generic preparation/publication
 owner; this card supplies identities, live state APIs and preservation contracts.
 
-Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
-with warnings denied before every commit. Card/lane edits also pass c validation.
 Use the shared clean pre-edit runtime baseline across the coherent batches and
 affected-path interleaved comparisons at major/risky steps and the hourly cadence,
 with an A/A null and output parity;
@@ -152,7 +106,7 @@ responsive changes also exercise tiny geometry. Keep complete-frame replay and
 input-order evidence. Existing harness limitations are recorded prerequisites,
 not passing checks. No speedup follows from a module move alone.
 
-* STARTED Identity and ownership ledger
+* DONE Identity and ownership ledger
 :PROPERTIES:
 :ID: org:01a0fe74-800d-76d4-8ace-aa551fc0bc36
 :ADDED: [2026-10-02 Fri 14:10]
@@ -163,169 +117,163 @@ not passing checks. No speedup follows from a module move alone.
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 21:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
-Write a field-by-field current-to-target ledger and transfer invariants from
-C299 evidence. Introduce generational handles/store without losing current path
-lookup/history semantics; stale close/reopen handles never alias new buffers.
+The session registry is the sole authority for generational BufferIds, runtime
+identities, canonical resource membership and live attachments. A provider's
+noncopyable lease moves between UI and worker ownership. Admission checks the
+runtime, resource and current interpretation before making returned state active;
+disposal retires the identity only after its last live membership disappears.
+Resource locators, source revisions and screen geometry remain distinct identities.
 
-The ownership work is assigned to branch =c306-owners=. Its committed release
-baseline is =0f49a1162688=, built with Rust 1.93.1. Compare major or performance-risky ownership changes and at least hourly
-during continuous refactoring, following the shared measurement rules.
+| State                                                    | Authoritative owner                          | Transfer and lifetime rule                                                                                |
+|----------------------------------------------------------+----------------------------------------------+-----------------------------------------------------------------------------------------------------------|
+| Buffer identity and active interpretation                | Session BufferStore through Navigation       | Generational handles reject close/reopen; previews cannot steal ordinary membership.                      |
+| Loaded bytes, revision and prepared facts                | Shared immutable resource and interpretation | Alternate modes reuse unchanged bytes; changed bytes create a new snapshot.                               |
+| Folds, drawer visibility and local marks                 | Buffer interpretation                        | Attached windows share canonical state; indirect buffers share facts but own independent folds and marks. |
+| Syntax and outline preparation                           | Source interpretation service                | One service owns the worker and cache; each window has an independent demand membership.                  |
+| Point, viewport, zoom, search and companion              | Window facade                                | Managed attachments preserve independent state and park their own retained mode facade.                   |
+| Visit history and remembered presentation                | WindowState and retained window facades      | Returning to a buffer restores that window's history and presentation, without consuming a peer's marks.  |
+| Prefix keys, minibuffer, echo and presented geometry     | FrameRuntime                                 | Input, display and echo state belong to the explicit frame.                                               |
+| Buffer retention, global marks, log and file observation | SessionRuntime                               | The visible frame supplies monitoring demand; notifications and redraw return to that frame.              |
 
-| Current field/group                   | Foundation owner and transfer                                      | Later target                                         |
-|---------------------------------------+--------------------------------------------------------------------+------------------------------------------------------|
-| Resource/identity/runtime metadata    | One BufferStore through Navigation's UI session gateway            | Session authority, never a separate store per window |
-| selected_id                           | Selected buffer; selected resource projects from the registry      | Window's current BufferId                            |
-| displayed_identity + App/source/stage | One physical provider lease moves with displayed parts             | Explicit buffer/window views after field separation  |
-| Ordinary and alternate retained lists | Ordered bounded provider envelopes, distinct interpretation leases | Session buffer retention and window history          |
-| Preview origin/pending/shown/kept     | Provisional or registered envelopes; same split/join lease         | Same identities with separated window presentation   |
-| Borrowed Opened/PendingVisit payloads | Checked-out envelope; installation commits UI disposition          | Shared generic preparation/publication under C296    |
-| Startup reservations/fresh results    | No live ID until actual admitted provider placement                | Session admission, preserving argument order         |
-| Source/mode/folds/local marks/facts   | Existing App/DocumentBuffer/SourceView payload owners              | Buffer-owned state and shared immutable facts        |
-| Point/goal/viewport/zoom/search/cache | Existing payload fields, unchanged in this foundation              | Window-owned state with independent views            |
+A surviving attached view keeps its BufferId alive after provider eviction.
+Revisiting it creates a new provider lease rather than reviving a disposed lease.
+The peer retains its actual facade when canonical preparation and shared
+authorities still match; replacing the physical lease cannot reset its zoom,
+search, tree or point. Raw byte backing alone does not prove preparation identity.
+Parked interpretations may remain physically owned but are ineligible for
+activation against a newer resource snapshot. C296 retains the generic mode
+preparation/publication work; C307 retains source positions and cell mappings.
 
-Each interpretation has a unique runtime nonce and atomic disposition cell.
-Ordinary canonical resource membership and many-ID associations are separate;
-first visible previews cannot steal canonical ordinary membership. Worker
-cancellation, panic, queued result disposal and receiver loss drop the physical
-lease without a UI callback. UI reconciliation retires the BufferId only after
-its last interpretation/worker/preview membership disappears. No payload lookup
-can dereference an empty checked-out record. Return validation precedes payload
-placement; commit precedes source demand or full-document work. Partial-to-whole
-rebuilding preserves the runtime, and fresh mode admission precedes last-old
-runtime disposal. Geometry, cache/candidate generations and source positions
-remain the separate C255/C256/C296/C307 gates.
-
-Focused actual Navigation/OpenJob tests exercise worker return phase/nonce,
-revoked late return rejection, partial rebuild identity, preview origin/display
-and canonical separation, provisional split mismatch recovery, mode admission,
-retention eviction with alternate survival and source placeholder admission.
-Supplementary WorkerJob transport tests cover delivery and disposal; real
-OpenJob and navigation tests cover provider ownership. The shown result carries
-a copied display identity without another physical provider lease. Isolated
-workspace tests, pinned formatting and warning-free Clippy pass. Independent
-review admits this partial foundation; the final runtime comparison remains
-pending until the ownership changes are complete.
-
-An initial shared-target build used a parallel checkout's source inventory.
-[[file:../C323/index.org][Fixture isolation]] tracks that build-provenance failure. Final checks use
-an isolated target. The lint correction boxes only a rejected preview join's
-recoverable ownership parts; successful joins keep their allocation behavior.
-
-* TODO Buffer and window state separation
+* DONE Buffer and window state separation
 :PROPERTIES:
 :ID: org:01a0fe76-6d47-731c-b24e-f68ca537b94b
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 21:30] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 21:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Move one coherent state group per commit, removing duplicate authoritative
-fields. Preserve all return routes, fold/zoom distinctions, window-local history
-and buffer remembered active defaults, companions, frame echo/minibuffer and marks.
-
-The current coherent group separates =DocumentInterpretation= and
-=SourceInterpretation= from their window facades. ResourceData owns loaded
-bytes, revision, modification stamp and immutable raw line starts. SharedText
-stores a view range over validated resource storage or an owned prepared String;
-UTF-8 is checked once, never on each dereference. OutlineDocument has no phantom
-borrow lifetime. Prepared DocumentFacts are a shared lazy cell, including clones
-made before initialization. Sections copy neither raw nor projected text: the
-text slice allocates nothing; an OutlineDocument section allocates its one small
-range-relative shared facts cell. The CLI consumes its loaded byte vector;
-borrowed Org projections reuse that storage and owned projections move their
-String without a second text copy.
+Buffer interpretations hold immutable text/facts and canonical folds and local
+marks. Window facades hold point, viewport, zoom, search, projections and companion
+state. The existing App and SourceView adapters remain, but neither is a separate
+identity authority.
 
 #+begin_example
-BufferStore: identity/association/disposition metadata
-Provider envelopes: physical lease + payload
-  Payload shares ResourceData: loaded bytes/revision/mtime/raw line facts
-  DocumentInterpretation: prepared text/facts + mode/folds/marks
-    App: point/viewport/narrowing/search/render/cache/header/modeline
-  SourceInterpretation: source/outline facts + mode/folds/marks
-    SourceView: point/viewport/zoom/search/projection + unique worker demand
+SessionRuntime
+  BufferStore -> buffer identity + active interpretation + memberships
+    ResourceData -> immutable bytes, revision and raw line facts
+    DocumentInterpretation -> prepared facts, folds, drawers and local marks
+    SourceInterpretation -> facts, folds, local marks and shared syntax service
+  Navigation -> retained providers, global marks and managed windows
+    WindowState + facade -> history, point, viewport, zoom, search and companion
+      SourceDemand -> this window's membership in the shared syntax service
+  FrameRuntime -> selection, input, display and echo
 #+end_example
 
-Actual load, mark preview, section and stage constructors carry the same
-resource; unchanged alternate modes reuse it. Source-mode mtime validation and
-reload happen on the existing worker, preserving Pending and cancellation.
-Changed bytes create a new immutable snapshot with their original load stamp.
-The session registry remains the sole identity authority. Indirect fixtures
-register distinct BufferIds and keep the ordinary canonical association while
-sharing raw/prepared facts and preserving independent fold, point, viewport,
-search and narrowing state. Source fixtures use the real resource constructor
-and separate highlight workers; they do not pretend worker-channel clones are
-independent windows.
+Canonical fold edits merge only changes relative to a window's snapshot.
+Preview cancellation undoes its own edits while preserving unrelated peer edits.
+Generic visibility commands refresh canonical state before planning. Full-document
+stage adoption preserves folds outside an earlier partial projection and applies
+startup defaults only to genuinely new text.
 
-Resource and alternate-mode lease tests pass. Full checks against integrated
-renderer main =2860a5a= pass with Rust 1.93.1. Independent review admits this
-partial source/field boundary: same-BufferId shared folds across attached WindowIds,
-window-local history, frame echo/minibuffer ownership and shared syntax-service
-versus per-window demand still require actual APIs and fixtures. Existing
-C255/C256/C296/C307 gates remain separate.
+Managed mode rebinding parks at most one actual facade per window. Returning to
+that interpretation restores its search, zoom and tree state only when both
+runtime and resource still match. New interpretations land at the old source
+position. If the bounded alternate provider expires, its parked facade is no
+longer a reusable interpretation and the next toggle prepares fresh content.
+That differs from provider eviction while a peer actively displays the buffer.
+Window demands are suspended independently; closing one window cannot
+cancel another window's syntax requests.
 
-The next coherent group keeps a full prepared OutlineDocument on the buffer
-interpretation and moves section text, literal maps, facts, source bases and
-outline projections to the window. Canonical fold offsets remain whole-prepared
-coordinates. Startup defaults apply only beyond previously known canonical text,
-not to existing text newly exposed by a partial window. SharedDocumentState owns folds and drawer visibility; each window
-keeps a copy-on-write snapshot. Layout transitions merge only edits relative to
-that snapshot, preserving another stale window's unrelated folds and drawer
-choice. No per-row lock or fold-map copy is introduced. Stage adoption projects
-canonical folds before rendering, including partial-to-whole rebuilds.
+Reload uses the existing pending-visit worker and one result bundle. It restores
+buffer folds and marks once, then maps each captured window's point and presentation
+independently. Attachment incarnations distinguish a captured window from a later
+replacement at the same WindowRef. Changed buffer or window state, including a
+changed attachment set, rejects the result and leaves the old content available
+with a C-l retry notice. Resize remains governed by the existing readiness path.
 
-BufferStore now holds the canonical immutable resource Arc and a snapshot epoch;
-its active runtime nonce is distinct from physical lease availability. A parked
-old snapshot may remain physically UI-owned while no longer eligible for
-activation or worker return. Fresh resource admission compares Arc identity,
-never scans bytes on UI. Actual changed-file mode preparation and toggle-back
-use the new snapshot rather than reviving the parked old bytes.
+Partial syntax results must preserve earlier typed rows as well as ANSI rows.
+The combined cache remaps palettes when merging disjoint coverage, avoiding a
+fallback to repeated ANSI decoding after another window's demand.
 
-Scoped borrowed-document fixtures validate a real registered provider before
-constructing independent WindowIds. They exercise width/search/zoom, stale edits
-before refresh and actual partial/whole stage adoption with rendered fold output.
-They do not implement production managed attachments or cross-mode two-window
-rebinding. That next gate must refresh canonical state before generic visibility
-command planning and viewport-change queries, not only App::key: a stale global
-open can otherwise plan a no-op that later fold-delta merging cannot recover.
-Physical lease liveness alone also cannot authorize a parked inactive major mode.
-
-The canonical-mode fixture distinguishes physical ownership from snapshot
-applicability. Adoption publishes startup folds for genuinely added text while
-preserving another window's opened fold outside the partial projection. A full
-stage fixture checks that the opened Beta heading remains painted. Workspace
-tests, pinned formatting and warning-free Clippy pass at =709dd73=, including
-the drawer and footnote allocation regression. Independent review admits this
-partial group. The final runtime gate remains pending.
-
-* TODO Lifecycle and shared-view evidence
+* DONE Lifecycle and shared-view evidence
 :PROPERTIES:
 :ID: org:01a0fe76-6d47-737d-81ab-5d11b07a7ea1
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-03 Sat 21:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- State "DONE"       from "STARTED" [2026-10-03 Sat 21:47] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
 
-Verify kill/bury/evict, retained modes and fundamental toggle, generated refresh,
-preview accept/cancel, alternate interpretation reuse, stale activation rejection
-and disposal of both interpretations on kill/eviction. Fixtures for multiple
-windows and indirect buffers exercise identities without new UI commands.
+Regression coverage proves actual managed windows on one buffer, indirect-buffer
+fold independence, retained mode round trips, shared syntax demand and cancellation,
+preview accept/cancel, stale worker rejection, attachment replacement and reload.
+Independent source review, workspace tests and warning-free Clippy pass. Warm
+source scrolling, drawing and movement retain their zero-allocation guarantees.
 
-A historical package comparison tested installed main =003c7e0a= against an
-uncommitted October 2 orchestration snapshot. The candidate used Rust 1.98.1
-and the control Rust 1.93.1. Compiler and packaging differences prevent
-attribution to source changes. The comparison covered decorated printing and
-picker latency at desktop and phone widths, with interleaved rounds and an A/A
-null. It did not cover the source-scroll draw harness.
+Real terminal checks pass for Org, Markdown and Rust at desktop and phone widths.
+Mode round trips, search and preview cancellation, return navigation, stale-file
+notices, focused tree reload and deleted-file errors preserve their behavior.
+Screenshots were opened to check the actual layouts. A 12 × 5 terminal keeps
+content usable; reload and a return to desktop width retain the open tree.
 
-The requested installed comparison completed October 3 at 08:35 PDT. Every
-print case matched; PMU coverage was 100 percent and instruction A/A nulls
-stayed near 1.000. Candidate per-copy instructions increased about 2.7–4.5
-percent on ordinary fixtures and 9.5–10.4 percent on the small ADR; synthetic
-source work increased about 3.1–3.2 percent while cycles improved about 2–3
-percent. These are package/toolchain comparisons, not isolated source effects.
+Performance acceptance compares current main =a3bd0af= and this integration with
+Rust 1.93.1 on identical frozen input bytes. Printing, source scrolling and picker
+latency check the affected single-window paths. Shared-window lifecycle and typed
+cache regressions establish correctness; the single-window measurements do not
+claim a measured multiwindow speedup.
 
-Picker runs completed at both sizes. Aggregate p95 arrival latency was
-19.41 → 19.72 ms at 100 columns and 19.02 → 21.34 ms at 54 columns. Paired
-phone p95 median ratio was 1.084 against null 1.071; ranges overlapped. Phone
-final-preview median was 53.01 → 55.39 ms. The adverse instruction and
-phone-tail results mean there is no blanket performance pass or claimed speedup.
-The uncommitted historical control prevents a source comparison reproducible
-from Git; future acceptance must use committed endpoints.
+The final matched comparison covers the remaining major ownership integration
+against =a3bd0af=, completed October 3 at 21:45 PDT, 30 minutes after the preceding
+comparison. Six interleaved rounds use an A/A null, rotating paths, widths 100 and
+54, and a 40-block synthetic source workload. All print and source-scroll outputs
+agree. Print instruction medians remain within about 0.3 percent of control,
+within the observed layout spread. Typical source frames add about 1 microsecond;
+no candidate frame exceeds 8 ms. Accept this small absolute cost for the shared
+service and independent window demands; do not claim a speedup.
+
+Picker p95 arrival latency is 20.04 → 21.00 ms at desktop width and
+19.47 → 20.86 ms at phone width. Paired p95 ratios are about 1.007 at both sizes
+and overlap the null spread; phone final-preview paired ratio is 1.022 against
+null 1.016. These measurements do not establish a material picker regression.
+Printing, source scrolling and picker results describe single-window paths, not
+measured multiwindow performance.
+
+To repeat the comparison, use the
+[[file-rev:a3bd0af:docs/context/measurement.org][committed comparison recipe]] with Rust 1.93.1, control =a3bd0af= and the integrated
+source commit. Freeze the README, C1 review, renderer ADR, window plan, performance
+rules, agent-guide corpus and source-view scroll input at the control revision;
+pass those copies through =--doc= and =--scroll-file=. Use =--synthetic-blocks 40=,
+=--rounds 6=, =--layouts 6=, =--picker= and the desktop/phone scroll sizes. This
+requires no retained local artifact from the original run.
+
+Frame replay finds no Rust or Org inconsistencies at either width, including
+staged Org input, and no phone-width Markdown inconsistencies. Wide Markdown
+reports the same six mixed-offset observations on control and candidate, at the
+same frames and row offsets. Their cause remains unclassified on
+[[file:../C310/index.org][the Markdown investigation]]; this is not a blanket frame-consistency pass.

@@ -1,8 +1,11 @@
 //! Source interpretation facts and buffer-local folds and marks.
-//! Window demand and thread-affine worker channels remain with SourceView.
+//! One service owns thread-affine syntax/checkpoints and outline readiness;
+//! windows retain their independent demand and width-dependent projections.
 use super::*;
 
+#[derive(Clone)]
 pub(in crate::tui) struct SourceInterpretation {
+    pub(super) service: Arc<super::service::SourceService>,
     pub(in crate::tui) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode.
     pub(in crate::tui) major_mode: &'static MajorMode,
@@ -12,12 +15,21 @@ pub(in crate::tui) struct SourceInterpretation {
     pub(in crate::tui) total: usize,
     pub(super) source: Arc<crate::resource::ResourceBytes>,
     pub(super) line_starts: Arc<Vec<usize>>,
-    pub(super) link_lines: HashSet<usize>,
-    pub(super) marks: Vec<SourceMark>,
-    pub(super) outline: Vec<Symbol>,
-    pub(super) outline_parents: Vec<usize>,
-    pub(super) outline_at_line: Vec<usize>,
-    pub(super) folded: HashSet<usize>,
-    pub(super) fold_markers: HashSet<usize>,
-    pub(super) outline_generation: u64,
+    pub(super) link_lines: Arc<HashSet<usize>>,
+    pub(super) marks: super::super::mark_ring::MarkRing<SourceMark>,
+    pub(super) outline: Arc<Vec<Symbol>>,
+    pub(super) outline_parents: Arc<Vec<usize>>,
+    pub(super) outline_at_line: Arc<Vec<usize>>,
+    pub(super) visibility: Arc<super::visibility::SourceVisibility>,
+}
+
+impl SourceInterpretation {
+    /// Resource/mode equality alone does not identify a retained interpretation.
+    pub(in crate::tui) fn shares_authorities(&self, other: &Self) -> bool {
+        std::ptr::eq(self.major_mode, other.major_mode)
+            && Arc::ptr_eq(&self.resource, &other.resource)
+            && Arc::ptr_eq(&self.service, &other.service)
+            && Arc::ptr_eq(&self.visibility, &other.visibility)
+            && self.marks.shares_storage(&other.marks)
+    }
 }

@@ -2,7 +2,13 @@
 use super::*;
 use crate::tui::navigation::reload::{unique_matches, LineMap};
 
+#[derive(Clone)]
 pub(in crate::tui) struct State {
+    fold_revision: u64,
+    size: (usize, usize),
+    search: Option<(String, usize, usize)>,
+    tree_search: Option<(String, usize, usize)>,
+    picker: Option<(String, usize, usize)>,
     resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
     folded: HashSet<usize>,
@@ -15,14 +21,27 @@ pub(in crate::tui) struct State {
     tree_origin: Option<crate::tui::Mark>,
 }
 impl State {
-    pub(in crate::tui) fn capture(view: &SourceView) -> Self {
+    pub(in crate::tui) fn capture(view: &mut SourceView) -> Self {
+        view.refresh_buffer_state();
         Self {
+            fold_revision: view.fold_generation,
+            size: (view.width, view.height),
+            search: view
+                .search()
+                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
+            tree_search: view
+                .tree_search()
+                .map(|search| (search.query.clone(), search.input_cursor, search.selected)),
+            picker: view
+                .picker
+                .as_ref()
+                .map(|picker| (picker.query.clone(), picker.input_cursor, picker.selected)),
             resource: view.resource.clone(),
             mode: view.major_mode,
             folded: view.folded.clone(),
             zoom: view.zoom,
             mark: view.mark(),
-            marks: view.marks.clone(),
+            marks: view.marks.snapshot(),
             shown: view.tree.shown,
             focused: view.tree_only(),
             tree_selection: view
@@ -32,10 +51,65 @@ impl State {
             tree_origin: view.tree.origin,
         }
     }
+    pub(in crate::tui) fn still_current(&self, view: &mut SourceView, geometry: bool) -> bool {
+        view.refresh_buffer_state();
+        self.fold_revision == view.fold_generation
+            && (!geometry || self.size == (view.width, view.height))
+            && (if geometry {
+                self.mark == view.mark()
+            } else {
+                self.mark.line == view.mark().line && self.mark.column == view.mark().column
+            })
+            && self.marks == view.marks.snapshot()
+            && self.zoom == view.zoom
+            && self.shown == view.tree.shown
+            && self.focused == view.tree_only()
+            && self
+                .tree_selection
+                .map(|(node, offset)| (node, geometry.then_some(offset)))
+                == view.tree_projection.node(view.tree.cursor).map(|node| {
+                    (
+                        node,
+                        geometry.then_some(view.tree.cursor.saturating_sub(view.tree.top)),
+                    )
+                })
+            && self.tree_origin == view.tree.origin
+            && self.search.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
+                == view
+                    .search()
+                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
+            && self
+                .tree_search
+                .as_ref()
+                .map(|(q, c, s)| (q.as_str(), *c, *s))
+                == view
+                    .tree_search()
+                    .map(|search| (search.query.as_str(), search.input_cursor, search.selected))
+            && self.picker.as_ref().map(|(q, c, s)| (q.as_str(), *c, *s))
+                == view
+                    .picker
+                    .as_ref()
+                    .map(|picker| (picker.query.as_str(), picker.input_cursor, picker.selected))
+    }
     pub(in crate::tui) fn restore(
         self,
         view: &mut SourceView,
         permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        self.restore_with_buffer(view, permit, true)
+    }
+    pub(in crate::tui) fn restore_window(
+        self,
+        view: &mut SourceView,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        self.restore_with_buffer(view, permit, false)
+    }
+    fn restore_with_buffer(
+        self,
+        view: &mut SourceView,
+        permit: &WorkerPermit,
+        buffer_state: bool,
     ) -> Result<(), String> {
         view.start_outline();
         while !view.outline_ready {
@@ -97,7 +171,7 @@ impl State {
             mark.line = mark.line.clamp(scope.line, scope.end_line.max(scope.line));
             mark.column = map.column(mark.line, mark.column);
         }
-        let marks = self.marks.into_iter().map(remap).collect();
+        let marks: Vec<_> = self.marks.into_iter().map(remap).collect();
         let tree_selection = self
             .tree_selection
             .and_then(|(index, screen)| symbol(index).map(|index| (index, screen)));
@@ -111,14 +185,18 @@ impl State {
             origin.source_column = mark.column;
             origin
         });
-        view.buffer.folded = folded;
+        if buffer_state {
+            view.folded = folded;
+        }
         view.zoom = zoom;
         view.tree.shown = self.shown;
         view.set_tree_only(self.focused);
         view.point = mark.line;
         view.rebuild_visibility(mark.screen_offset);
         view.restore_external_mark(mark);
-        view.buffer.marks = marks;
+        if buffer_state {
+            view.buffer.marks = marks.into();
+        }
         if let Some((index, screen)) = tree_selection {
             let entry = view.tree_projection.entry(index);
             view.tree.cursor = entry;
@@ -194,7 +272,7 @@ mod tests {
                 old.recenter_focused_window();
                 assert_eq!((old.point, old.top), contents);
                 let tree_screen = old.tree.cursor - old.tree.top;
-                let state = State::capture(&old);
+                let state = State::capture(&mut old);
                 let new_text = format!("// inserted\n{original}");
                 let resource = crate::resource::ResourceData::new(new_text.into_bytes(), None);
                 let mut new = SourceView::from_resource(
@@ -223,7 +301,7 @@ mod tests {
                 new.zoom = Some(scoped);
                 new.point = new.outline[scoped].line + 1;
                 new.rebuild_visibility(0);
-                let state = State::capture(&new);
+                let state = State::capture(&mut new);
                 // Delete the focused body and shorten the preceding text, so a
                 // raw line-number fallback would fall outside the surviving scope.
                 let resource = crate::resource::ResourceData::new(

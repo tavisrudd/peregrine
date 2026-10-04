@@ -10,6 +10,7 @@ impl App {
         if query.is_empty() || self.folded.is_empty() {
             return Vec::new();
         }
+        let before = self.folded.clone();
         if self.full_plain_lines.is_empty() {
             self.full_view = render_view_with_layout(
                 &self.source,
@@ -69,6 +70,7 @@ impl App {
         }
         self.full_matches = Some(MatchedRows::new(query, matched_rows));
         self.reveal_folded_elements(&matched_lines);
+        self.record_search_folds(&before);
         matched_lines
     }
 
@@ -195,6 +197,7 @@ impl App {
             origin_candidate: origin,
             line_anchor: origin,
             origin_folded: Some(self.folded.clone()),
+            fold_undo: Default::default(),
             direction,
             matches: self.search_candidates(SearchMode::Lines, ""),
             selected: 0,
@@ -227,6 +230,7 @@ impl App {
             origin_candidate: outline_index,
             line_anchor: origin,
             origin_folded: Some(self.folded.clone()),
+            fold_undo: Default::default(),
             direction: 1,
             matches,
             selected,
@@ -427,31 +431,35 @@ impl App {
             search.direction,
         );
         let mut staged = false;
-        if mode == SearchMode::Lines {
-            if let Some(original_folds) = self.search().and_then(|s| s.origin_folded.clone()) {
-                // A newer key supersedes the stage in flight: the layout
-                // shown is the one it started from.
-                if self.search_stage.take().is_some() {
-                    if let Some((show_drawers, displayed)) = self.pending_view.take() {
-                        self.stage_show_drawers(show_drawers);
-                        self.folded = displayed;
-                    }
-                    self.stage_drop = true;
-                }
-                self.stage_start = None;
-                let displayed = std::mem::replace(&mut self.folded, original_folds);
-                let matched_lines = self.reveal_line_matches(&query);
-                if self.folded != displayed {
-                    if self.source.len() > STAGED_FOLD_BYTES {
-                        // The new layout renders in the background; the
-                        // one shown stays until it lands.
-                        let revealed = std::mem::replace(&mut self.folded, displayed);
-                        let landing = self.landing_match_line(&matched_lines, origin, direction);
-                        self.stage_start = Some((self.show_drawers, revealed, landing));
-                        staged = true;
-                    } else {
-                        self.reflow(self.width, self.height);
-                    }
+        if mode == SearchMode::Lines && self.search().is_some_and(|s| s.origin_folded.is_some()) {
+            // A newer key supersedes the stage in flight: the layout
+            // shown is the one it started from.
+            let superseded = self.search_stage.take().is_some();
+            if superseded {
+                // The pending stage is a projection, not fold authority.
+                // Undo this search's edits below, retaining peer edits.
+                self.pending_view = None;
+                self.stage_drop = true;
+            }
+            self.stage_start = None;
+            self.refresh_buffer_state();
+            let mut displayed = self.folded.clone();
+            self.undo_search_folds();
+            if superseded {
+                displayed = self.folded.clone();
+            }
+            let matched_lines = self.reveal_line_matches(&query);
+            if self.folded != displayed {
+                if self.source.len() > STAGED_FOLD_BYTES {
+                    // The new layout renders in the background; the
+                    // one shown stays until it lands.
+                    let revealed = std::mem::replace(&mut self.folded, displayed);
+                    let landing = self.landing_match_line(&matched_lines, origin, direction);
+                    self.stage_start =
+                        Some(self.plan_stage((self.show_drawers, revealed, landing), true));
+                    staged = true;
+                } else {
+                    self.reflow(self.width, self.height);
                 }
             }
         }
@@ -538,8 +546,8 @@ impl App {
         if !started && queued.is_none() {
             return;
         }
-        if let Some((_, revealed, _)) = queued {
-            self.folded = revealed;
+        if let Some(plan) = queued {
+            self.apply_stage_plan(&plan);
         }
         self.pending_view = None;
         self.stage_drop = started;
@@ -563,6 +571,7 @@ impl App {
             self.place_jump();
             return;
         }
+        let before = self.folded.clone();
         let item_offset = self.outline[candidate].offset;
         let mut changed = false;
         let mut ancestor = self.outline[candidate].parent;
@@ -570,6 +579,7 @@ impl App {
             changed |= self.folded.reveal(self.outline[index].offset, false);
             ancestor = self.outline[index].parent;
         }
+        self.record_search_folds(&before);
         if changed {
             self.reflow(self.width, self.height);
         }
@@ -643,22 +653,36 @@ impl App {
         }
     }
 
+    fn record_search_folds(&mut self, before: &Folds) {
+        let origin = self.source_byte_base;
+        let after = self.folded.clone();
+        if let Some(search) = self.search_mut() {
+            search.fold_undo.record(before, &after, origin);
+        }
+    }
+
+    fn undo_search_folds(&mut self) {
+        let mut undo = self.search_mut().map(|s| std::mem::take(&mut s.fold_undo));
+        if let Some(undo) = &mut undo {
+            undo.undo(&mut self.folded, self.source_byte_base);
+        }
+    }
+
     pub(in crate::tui) fn cancel_search(&mut self) {
-        if let Some(search) = self.take_search() {
+        self.refresh_buffer_state();
+        if let Some(mut search) = self.take_search() {
             // The layout shown: the one a stage in flight started from.
             if self.search_stage.take().is_some() {
-                if let Some((show_drawers, displayed)) = self.pending_view.take() {
-                    self.stage_show_drawers(show_drawers);
-                    self.folded = displayed;
-                }
+                self.pending_view = None;
                 self.stage_drop = true;
             }
             self.stage_start = None;
-            if let Some(folded) = search.origin_folded {
-                if self.folded != folded {
-                    self.folded = folded;
-                    self.reflow(self.width, self.height);
-                }
+            let before = self.folded.clone();
+            search
+                .fold_undo
+                .undo(&mut self.folded, self.source_byte_base);
+            if self.folded != before {
+                self.reflow(self.width, self.height);
             }
             self.cursor = search.origin;
             self.top = search.origin_top;

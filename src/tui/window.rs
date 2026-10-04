@@ -25,11 +25,23 @@ pub(super) use responsive::{
     RightNoticeRequest,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct FrameId(pub usize);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(super) struct WindowId(pub usize);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub(super) struct WindowRef {
+    pub frame: FrameId,
+    pub window: WindowId,
+}
+impl WindowRef {
+    pub(super) const PRIMARY: Self = Self {
+        frame: FrameId(0),
+        window: WindowId(0),
+    };
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum FocusTarget {

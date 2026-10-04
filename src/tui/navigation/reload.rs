@@ -7,6 +7,84 @@ pub(in crate::tui) struct ReloadGuard {
     runtime: RuntimeId,
     resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
+    state: WindowReloadState,
+    peers: Vec<CapturedWindow>,
+}
+
+pub(in crate::tui) struct Reloaded {
+    pub(in crate::tui) primary: Opened,
+    pub(super) peers: Vec<PreparedWindow>,
+}
+pub(super) struct PreparedWindow {
+    pub(super) reference: super::super::window::WindowRef,
+    pub(super) runtime: RuntimeId,
+    pub(super) incarnation: u64,
+    pub(super) view: Buffer,
+}
+#[derive(Clone)]
+enum WindowReloadState {
+    Document(super::super::document_view::reload::State),
+    Source(super::super::source_view::reload::State),
+}
+#[derive(Clone)]
+struct CapturedWindow {
+    reference: super::super::window::WindowRef,
+    runtime: RuntimeId,
+    incarnation: u64,
+    width: usize,
+    height: usize,
+    state: WindowReloadState,
+}
+impl WindowReloadState {
+    fn still_current(&self, view: &mut Buffer) -> bool {
+        match (self, view) {
+            (Self::Document(state), Buffer::Document(doc)) => {
+                state.still_current(&mut doc.app, doc.partial_zoom, true)
+            }
+            (Self::Source(state), Buffer::Source(source)) => state.still_current(source, true),
+            _ => false,
+        }
+    }
+}
+impl CapturedWindow {
+    fn prepare(self, primary: &Opened, permit: &WorkerPermit) -> Result<PreparedWindow, String> {
+        let mut view = match (primary, self.state) {
+            (Opened::Document(primary), WindowReloadState::Document(state)) => {
+                let primary = primary.buffer.payload();
+                let mut app = primary.app.attached_view(self.width, self.height, None);
+                state.restore_window(&mut app, permit)?;
+                Buffer::Document(Box::new(DocumentBuffer::new(
+                    app,
+                    primary.app.buffer.document.clone(),
+                )))
+            }
+            (Opened::Source(primary), WindowReloadState::Source(state)) => {
+                let mut view = primary.payload().attached_view(self.width, self.height);
+                view.prepare_worker_view();
+                state.restore_window(&mut view, permit)?;
+                view.wait_for_first_viewport(permit)?;
+                Buffer::Source(Box::new(view))
+            }
+            _ => return Err("Reload peer has a different interpretation".to_owned()),
+        };
+        match &mut view {
+            Buffer::Document(document) => {
+                document.app.frame_id = self.reference.frame;
+                document.app.window_id = self.reference.window;
+            }
+            Buffer::Source(source) => {
+                source.frame_id = self.reference.frame;
+                source.window_id = self.reference.window;
+            }
+        }
+        permit.check()?;
+        Ok(PreparedWindow {
+            reference: self.reference,
+            runtime: self.runtime,
+            incarnation: self.incarnation,
+            view,
+        })
+    }
 }
 
 /// Unique source-line anchors, built only by the reload worker. Ambiguous or
@@ -183,12 +261,50 @@ impl Navigation {
         });
         let source_state = self
             .source_view
-            .as_ref()
+            .as_mut()
             .map(super::super::source_view::reload::State::capture);
+        let peers: Vec<_> = self
+            .attached_windows
+            .iter_mut()
+            .filter_map(|(reference, window)| {
+                if window.state.selected_id != Some(runtime.buffer) {
+                    return None;
+                }
+                let (width, height) = window.fitted();
+                let state = match &mut window.view {
+                    Buffer::Document(document) => WindowReloadState::Document(
+                        super::super::document_view::reload::State::capture(
+                            &mut document.app,
+                            document.partial_zoom,
+                        ),
+                    ),
+                    Buffer::Source(view) => WindowReloadState::Source(
+                        super::super::source_view::reload::State::capture(view),
+                    ),
+                };
+                Some(CapturedWindow {
+                    reference: *reference,
+                    runtime: window.attachment.runtime(),
+                    incarnation: window.attachment.incarnation(),
+                    width,
+                    height,
+                    state,
+                })
+            })
+            .collect();
         let guard = ReloadGuard {
             runtime,
             resource,
             mode,
+            state: document_state.as_ref().map_or_else(
+                || {
+                    WindowReloadState::Source(
+                        source_state.as_ref().expect("source reload state").clone(),
+                    )
+                },
+                |state| WindowReloadState::Document(state.clone()),
+            ),
+            peers: peers.clone(),
         };
         let key = self.key();
         let job = WorkerJob::spawn("Reload file", move |permit| {
@@ -200,7 +316,7 @@ impl Navigation {
                 search: None,
             };
             let resource = read_resource(&link.path, permit)?;
-            if mode.document().is_some() {
+            let primary = if mode.document().is_some() {
                 let contents = OutlineDocument::from_resource(mode, resource, &link.path)
                     .map_err(|error| error.to_string())?;
                 permit.check()?;
@@ -209,11 +325,11 @@ impl Navigation {
                     .expect("document state")
                     .restore(&mut app, permit)?;
                 permit.check()?;
-                Ok(Opened::Document(Box::new(OpenedDocument {
+                Opened::Document(Box::new(OpenedDocument {
                     key: key.clone(),
                     buffer: Provider::provisional(key.into(), DocumentBuffer::new(app, contents)),
                     duplicate: None,
-                })))
+                }))
             } else {
                 let mut view =
                     SourceView::from_resource(&link, mode, width, height, None, resource)
@@ -222,18 +338,27 @@ impl Navigation {
                     .expect("source state")
                     .restore(&mut view, permit)?;
                 view.wait_for_first_viewport(permit)?;
-                Ok(Opened::source(view))
-            }
+                Opened::source(view)
+            };
+            let peers = peers
+                .into_iter()
+                .map(|peer| peer.prepare(&primary, permit))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Opened::Reload(Box::new(Reloaded { primary, peers })))
         });
         Some(Visit::Pending(PendingVisit {
             saved,
             route: Return::Reload,
             job,
-            reload: Some(guard),
+            reload: Some(Box::new(guard)),
         }))
     }
 
-    pub(in crate::tui) fn finish_reload(&mut self, guard: ReloadGuard, opened: Opened) -> bool {
+    pub(in crate::tui) fn finish_reload(
+        &mut self,
+        guard: Box<ReloadGuard>,
+        opened: Opened,
+    ) -> bool {
         let matches = self
             .displayed_identity
             .as_ref()
@@ -249,6 +374,36 @@ impl Navigation {
         if !matches {
             return false;
         }
+        let primary_current = match (&guard.state, self.source_view.as_mut()) {
+            (WindowReloadState::Source(state), Some(view)) => state.still_current(view, false),
+            (WindowReloadState::Document(state), None) => {
+                state.still_current(&mut self.app, self.partial_zoom, false)
+            }
+            _ => false,
+        };
+        let peers_current = self
+            .attached_windows
+            .values()
+            .filter(|window| window.state.selected_id == Some(guard.runtime.buffer))
+            .count()
+            == guard.peers.len()
+            && guard.peers.iter().all(|capture| {
+                self.attached_windows
+                    .get_mut(&capture.reference)
+                    .is_some_and(|window| {
+                        window.attachment.runtime() == capture.runtime
+                            && window.attachment.incarnation() == capture.incarnation
+                            && capture.state.still_current(&mut window.view)
+                    })
+            });
+        if !primary_current || !peers_current {
+            self.echo("Buffer or window state changed; press C-l again to reload".to_owned());
+            return false;
+        }
+        let (opened, peers) = match opened {
+            Opened::Reload(reloaded) => (reloaded.primary, reloaded.peers),
+            other => (other, Vec::new()),
+        };
         let next = match opened {
             Opened::Document(document) => document
                 .buffer
@@ -260,8 +415,10 @@ impl Navigation {
         // unlike replace_shown it does not export marks or change history.
         let next = self.mode_provider(next);
         let key = self.key();
+        let old = self.take_reload_windows(&peers);
         drop(self.take_shown());
         self.show(key, next);
+        self.install_reload_windows(old, peers);
         self.echo("File reloaded".to_owned());
         true
     }
@@ -329,6 +486,262 @@ mod tests {
     fn finish(nav: &mut Navigation, pending: PendingVisit) -> bool {
         let opened = result(&pending).unwrap();
         nav.finish_reload(pending.reload.unwrap(), opened)
+    }
+
+    #[test]
+    fn reload_preserves_late_and_replaced_attachment_incarnations() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new(
+            "attachment-race.org",
+            "* Alpha\nalpha body\n* Beta\nbeta body\n",
+        );
+        let mut nav = file.nav();
+        let old = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        let late = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(3),
+        };
+        nav.attach_window(old, 54, 12).unwrap();
+        let captured = nav.attached_windows[&old].attachment.incarnation();
+        let reload = pending(&mut nav);
+        let prepared = result(&reload).unwrap();
+        // Reusing the same WindowRef and runtime cannot revive the captured
+        // attachment's state; a later attachment must also survive admission.
+        nav.attach_window(old, 40, 10).unwrap();
+        nav.attach_window(late, 60, 14).unwrap();
+        let replaced = nav.attached_windows[&old].attachment.incarnation();
+        assert_ne!(captured, replaced);
+        assert!(!nav.finish_reload(reload.reload.unwrap(), prepared));
+        for (reference, size) in [(old, (40, 10)), (late, (60, 14))] {
+            let peer = nav.attached_window_mut(reference).unwrap();
+            let Buffer::Document(doc) = &peer.view else {
+                panic!("document peer");
+            };
+            assert_eq!((doc.app.width, doc.app.height), size);
+        }
+    }
+
+    #[test]
+    fn reload_rebases_document_peer_without_replacing_shared_buffer_owners() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let text = "* Alpha\nalpha body\n* Beta\nbeta body\n";
+        let file = File::new("peer-anchors.org", text);
+        let mut nav = file.nav();
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut peer.view else {
+            panic!("document peer");
+        };
+        let beta = doc
+            .app
+            .outline
+            .iter()
+            .find(|entry| entry.path == "Beta")
+            .unwrap()
+            .offset;
+        doc.app.select_heading(beta);
+        doc.app.zoom_content().unwrap();
+        let point = doc.app.current_mark().unwrap();
+        fs::write(&file.path, format!("inserted preamble\n{text}")).unwrap();
+        let reload = pending(&mut nav);
+        assert!(finish(&mut nav, reload));
+        let shared = nav.app.buffer.shared.clone();
+        let primary_marks = nav.app.buffer.marks.clone();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut peer.view else {
+            panic!("reloaded document peer");
+        };
+        assert!(Arc::ptr_eq(&shared, &doc.app.buffer.shared));
+        assert_eq!(
+            doc.app.current_mark().unwrap().source_line,
+            point.source_line + 1
+        );
+        assert!(doc.app.narrowed_to.is_some());
+        doc.app.buffer.marks.push(point);
+        assert!(primary_marks.snapshot().contains(&point));
+    }
+
+    #[test]
+    fn reload_rejects_later_peer_navigation_folds_and_marks() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        for action in ["point", "fold", "mark"] {
+            let file = File::new(
+                &format!("pending-{action}.org"),
+                "* Alpha\nalpha body\n* Beta\nbeta body\n",
+            );
+            let mut nav = file.nav();
+            let reference = WindowRef {
+                frame: FrameId(0),
+                window: WindowId(2),
+            };
+            nav.attach_window(reference, 54, 12).unwrap();
+            let resource = nav.store.resource_data(nav.selected_id.unwrap()).unwrap();
+            fs::write(
+                &file.path,
+                "* Inserted\nnew body\n* Alpha\nalpha body\n* Beta\nbeta body\n",
+            )
+            .unwrap();
+            let reload = pending(&mut nav);
+            let prepared = result(&reload).unwrap();
+            let peer = nav.attached_window_mut(reference).unwrap();
+            let Buffer::Document(doc) = &mut peer.view else {
+                panic!("document peer");
+            };
+            let beta = doc
+                .app
+                .outline
+                .iter()
+                .find(|entry| entry.path == "Beta")
+                .unwrap()
+                .offset;
+            match action {
+                "point" => {
+                    doc.app.select_heading(beta);
+                }
+                "fold" => {
+                    doc.app.select_heading(beta);
+                    doc.app.set_fold(Some(true));
+                }
+                "mark" => {
+                    doc.app.buffer.marks.push(doc.app.current_mark().unwrap());
+                }
+                _ => unreachable!(),
+            }
+            let after = doc.app.current_mark();
+            assert!(!nav.finish_reload(reload.reload.unwrap(), prepared));
+            assert!(Arc::ptr_eq(
+                &resource,
+                &nav.store.resource_data(nav.selected_id.unwrap()).unwrap()
+            ));
+            let peer = nav.attached_window_mut(reference).unwrap();
+            let Buffer::Document(doc) = &peer.view else {
+                panic!("retained document peer");
+            };
+            assert_eq!(doc.app.current_mark(), after);
+            if action == "fold" {
+                assert!(
+                    !nav.app
+                        .view
+                        .plain_rows()
+                        .any(|row| row.contains("beta body")),
+                    "rejected reload must leave canonical folds and rendered rows coherent"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn source_reload_resize_keeps_peer_bundle_and_admits_latest_geometry() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new("resize-source.txt", "old first\nfocused line\nlast line\n");
+        let link = FileLink {
+            path: file.path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let view =
+            SourceView::open_in_mode(&link, &crate::mode::FUNDAMENTAL_MODE, 100, 30).unwrap();
+        let mut nav = Navigation::new(
+            App::new("", &file.path, 100, 30),
+            None,
+            false,
+            file.path.clone(),
+        );
+        nav.switch_buffer(
+            (file.path.clone(), None),
+            Buffer::Source(Box::new(view)),
+            Leave::FORWARD,
+        );
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        fs::write(&file.path, "inserted\nold first\nfocused line\nlast line\n").unwrap();
+        let reload = pending(&mut nav);
+        let Opened::Reload(prepared) = result(&reload).unwrap() else {
+            panic!("reload bundle");
+        };
+        nav.source_view.as_mut().unwrap().resize(54, 20);
+        let resized = crate::tui::async_open::prepare_resized_reload(*prepared, 54, 20)
+            .wait_result()
+            .unwrap();
+        assert!(nav.finish_reload(reload.reload.unwrap(), resized));
+        assert_eq!(nav.source_view.as_ref().unwrap().panel_geometry().0, 54);
+        assert!(nav
+            .source_view
+            .as_ref()
+            .unwrap()
+            .resource
+            .text()
+            .unwrap()
+            .contains("inserted"));
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Source(view) = &peer.view else {
+            panic!("source peer");
+        };
+        assert_eq!((view.panel_geometry().0, view.panel_geometry().1), (54, 12));
+    }
+
+    #[test]
+    fn reload_capture_reflows_overlapping_local_and_canonical_fold_edits() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let file = File::new(
+            "overlapping-fold.org",
+            "* Alpha\nalpha body\n* Beta\nbeta body\n",
+        );
+        let mut nav = file.nav();
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let beta = nav
+            .app
+            .outline
+            .iter()
+            .find(|entry| entry.path == "Beta")
+            .unwrap()
+            .offset;
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut peer.view else {
+            panic!("document peer");
+        };
+        doc.app.select_heading(beta);
+        doc.app.set_fold(Some(true));
+        // The primary's local edit agrees with the peer, but its previous
+        // rendered projection still contains Beta's body.
+        nav.app.folded.set(beta, Some(crate::folds::Fold::Subtree));
+        assert!(nav
+            .app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body")));
+        let reload = pending(&mut nav);
+        assert!(!nav
+            .app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("beta body")));
+        drop(reload);
+    }
+
+    #[test]
+    fn reload_empty_backed_document_accepts_new_content() {
+        let file = File::new("empty.org", "");
+        let mut nav = file.nav();
+        fs::write(&file.path, "* Loaded\nnew content\n").unwrap();
+        let reload = pending(&mut nav);
+        assert!(finish(&mut nav, reload));
+        assert!(nav.app.source.contains("new content"));
     }
 
     #[test]

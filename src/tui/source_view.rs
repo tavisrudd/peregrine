@@ -3,6 +3,9 @@ mod highlight;
 mod interpretation;
 mod projection;
 pub(in crate::tui) mod reload;
+mod service;
+mod visibility;
+use service::SourceDemand;
 mod typed_syntax;
 use super::buffer;
 use super::canvas::{self, Canvas, Patch, Style};
@@ -183,7 +186,7 @@ impl VisibleLines {
 
 /// Folds and zoom saved when a preview starts, restored when it is cancelled.
 struct FoldLayout {
-    folded: HashSet<usize>,
+    undo: super::fold_state::FoldUndo<()>,
     zoom: Option<usize>,
 }
 
@@ -656,6 +659,7 @@ pub(super) fn edit_query(query: &mut String, cursor: &mut usize, key: KeyEvent) 
     }
 }
 
+#[derive(Clone)]
 struct Request {
     epoch: usize,
     /// Chunks the view needs, most urgent first. A newer request replaces
@@ -671,6 +675,7 @@ struct Request {
 }
 
 /// A worker's answer, with the syntax colours it was highlighted in.
+#[derive(Clone)]
 enum HighlightResult {
     /// Rows depend only on the source and the syntax colours, never on the
     /// request that asked for them, so the view keeps every chunk it
@@ -679,8 +684,8 @@ enum HighlightResult {
         epoch: usize,
         chunk: usize,
         visible: Option<Vec<usize>>,
-        rows: Result<Vec<String>, String>,
-        typed: Option<SyntaxChunk>,
+        rows: Result<Arc<Vec<String>>, String>,
+        typed: Option<Arc<SyntaxChunk>>,
         syntax_theme: Option<SyntaxTheme>,
     },
     FullComplete(Result<(), String>, Option<SyntaxTheme>, usize),
@@ -778,7 +783,7 @@ fn highlight_worker(
                     epoch,
                     chunk,
                     visible,
-                    rows: Ok(rows),
+                    rows: Ok(Arc::new(rows)),
                     typed: None,
                     syntax_theme: request.syntax_theme,
                 };
@@ -944,8 +949,8 @@ fn highlight_worker(
                 epoch,
                 chunk,
                 visible: work.visible,
-                rows: Ok(highlighted.rows),
-                typed: highlighted.typed,
+                rows: Ok(Arc::new(highlighted.rows)),
+                typed: highlighted.typed.map(Arc::new),
                 syntax_theme,
             },
             Ok(None) => continue,
@@ -1010,10 +1015,11 @@ impl super::outline_tree::PreambleEntry for Symbol {
     }
 }
 
+#[derive(Clone)]
 struct PreparedOutline {
-    symbols: Vec<Symbol>,
-    parents: Vec<usize>,
-    at_line: Vec<usize>,
+    symbols: Arc<Vec<Symbol>>,
+    parents: Arc<Vec<usize>>,
+    at_line: Arc<Vec<usize>>,
 }
 
 fn prepare_outline(
@@ -1050,9 +1056,9 @@ fn prepare_outline(
         }
     }
     PreparedOutline {
-        symbols,
-        parents,
-        at_line,
+        symbols: Arc::new(symbols),
+        parents: Arc::new(parents),
+        at_line: Arc::new(at_line),
     }
 }
 
@@ -1075,8 +1081,26 @@ impl SourceMode {
     }
 }
 
+struct SourceWindowStart {
+    buffer: SourceInterpretation,
+    point: usize,
+    worker_setup: Box<WorkerSetup>,
+    request_tx: SourceDemand,
+    result_rx: mpsc::Receiver<HighlightResult>,
+    notice: Option<String>,
+    #[cfg(test)]
+    worker_token: Arc<()>,
+}
+
 pub(super) struct SourceView {
+    pub(super) frame_id: super::window::FrameId,
+    pub(super) window_id: super::window::WindowId,
     pub(super) buffer: SourceInterpretation,
+    pub(in crate::tui) folded: HashSet<usize>,
+    fold_snapshot: HashSet<usize>,
+    fold_generation: u64,
+    publish_folds: bool,
+    fold_markers: HashSet<usize>,
     top: usize,
     point: usize,
     current_line_highlight: CurrentLineHighlight,
@@ -1096,13 +1120,13 @@ pub(super) struct SourceView {
     mode: SourceMode,
     tree_visible: bool,
     pointer_tree: Option<bool>,
-    cache: HashMap<usize, Vec<String>>,
+    cache: HashMap<usize, Arc<Vec<String>>>,
     /// Ready row offsets of partially highlighted preview chunks. A missing
     /// entry means that every row of the cached chunk is ready.
     partial: HashMap<usize, [bool; CHUNK]>,
-    typed_cache: HashMap<usize, SyntaxChunk>,
+    typed_cache: HashMap<usize, Arc<SyntaxChunk>>,
     pending: HashSet<usize>,
-    request: mpsc::Sender<Request>,
+    request: SourceDemand,
     result: mpsc::Receiver<HighlightResult>,
     /// Results a test's blocking wait took off the channel before `poll`
     /// handles them.
@@ -1127,10 +1151,8 @@ pub(super) struct SourceView {
     full_eligible: bool,
     full_pending: bool,
     fully_cached: bool,
-    outline_result: mpsc::Receiver<PreparedOutline>,
-    outline_start: Option<mpsc::Sender<PreparedOutline>>,
-    outline_job: Option<WorkerJob<()>>,
     outline_ready: bool,
+    outline_generation: u64,
     zoom: Option<usize>,
     visible: VisibleLines,
     literal_lines: Vec<buffer::LiteralLine>,
@@ -1298,13 +1320,7 @@ impl SourceView {
         self.highlight_epoch = self.highlight_epoch.wrapping_add(1);
         // An empty viewport request cancels queued chunks and the idle full
         // pass at the next chunk boundary, then the worker blocks on recv.
-        let _ = self.request.send(Request {
-            epoch: self.highlight_epoch,
-            chunks: Vec::new(),
-            visible: Some(Vec::new()),
-            full_pass: false,
-            syntax_theme: self.worker_setup.syntax_theme,
-        });
+        self.request.suspend(self.highlight_epoch);
         self.cache = HashMap::new();
         self.literal_styled.fill(false);
         self.partial.clear();
@@ -1407,15 +1423,19 @@ impl SourceView {
         (self.outline_ready && self.buffer.outline.is_empty()).then_some("No outline for this file")
     }
 
+    pub(super) fn mark_snapshot(&self) -> Vec<SourceMark> {
+        self.buffer.marks.snapshot()
+    }
+
     pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
-        std::mem::take(&mut self.buffer.marks)
+        self.buffer.marks.take()
     }
 
     /// Point, top line, folds and zoom, for tests that check a view comes
     /// back as it was left.
     #[cfg(test)]
     pub(super) fn view_state(&self) -> (usize, usize, Vec<usize>, Option<usize>) {
-        let mut folded: Vec<_> = self.buffer.folded.iter().copied().collect();
+        let mut folded: Vec<_> = self.folded.iter().copied().collect();
         folded.sort_unstable();
         (self.point, self.top, folded, self.zoom)
     }
@@ -1440,21 +1460,28 @@ impl SourceView {
             if done(self) {
                 return;
             }
-            if !self.outline_ready && self.outline_start.is_none() {
-                let outline = self
-                    .outline_result
-                    .recv()
-                    .unwrap_or_else(|_| panic!("{what}: the outline worker ended"));
-                self.install_outline(outline);
+            if !self.outline_ready && self.request.outline_started() {
+                self.request.wait_outline();
+                if let Some(outline) = self.request.outline() {
+                    self.install_outline((*outline).clone());
+                } else {
+                    panic!("{what}: the outline worker ended");
+                }
             } else if self.results_backlog {
                 continue;
             } else if self.waiting() {
-                match self.result.recv() {
+                self.request.wait();
+                match self.result.try_recv() {
                     Ok(result) => self.held_results.push_back(result),
                     Err(_) => {
                         self.poll();
-                        assert!(done(self), "{what}: the highlight worker ended");
-                        return;
+                        if self.request.disconnected() {
+                            assert!(done(self), "{what}: the highlight worker ended");
+                            return;
+                        }
+                        // Central ingestion can consume an obsolete result or
+                        // one needed only by a different subscriber. It does
+                        // not imply this window's mailbox has a ready row.
                     }
                 }
             } else {
@@ -1605,8 +1632,6 @@ impl SourceView {
         let full_eligible =
             delta_rows.is_none() && full_cache_eligible(major_mode, bytes.len(), total);
         let typed_eligible = delta_rows.is_none() && major_mode.highlight().typed_rows();
-        let (request_tx, request_rx) = mpsc::channel::<Request>();
-        let (result_tx, result_rx) = mpsc::channel::<HighlightResult>();
         let setup = WorkerSetup {
             #[cfg(test)]
             parsed_lines: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -1622,26 +1647,84 @@ impl SourceView {
         };
         let worker_setup = Box::new(setup.clone());
         let worker_token = Arc::new(());
-        spawn_highlight_worker(setup, request_rx, result_tx, Arc::clone(&worker_token))?;
-        let mut view = Self {
-            buffer: SourceInterpretation {
-                resource,
-                major_mode,
-                path: link.path.clone(),
-                path_label,
-                modified_label,
-                total,
-                source: Arc::clone(&bytes),
-                line_starts,
-                link_lines,
-                marks: Vec::new(),
-                outline: Vec::new(),
-                outline_parents: Vec::new(),
-                outline_at_line: Vec::new(),
-                folded: HashSet::new(),
-                fold_markers: HashSet::new(),
-                outline_generation: 0,
+        let (request_tx, result_rx) = service::SourceService::start(
+            setup,
+            Arc::clone(&worker_token),
+            service::OutlineWork::new(outline_rx, outline_start),
+        )?;
+        let buffer = SourceInterpretation {
+            service: request_tx.service(),
+            resource,
+            major_mode,
+            path: link.path.clone(),
+            path_label,
+            modified_label,
+            total,
+            source: Arc::clone(&bytes),
+            line_starts,
+            link_lines: Arc::new(link_lines),
+            marks: super::mark_ring::MarkRing::default(),
+            outline: Arc::new(Vec::new()),
+            outline_parents: Arc::new(Vec::new()),
+            outline_at_line: Arc::new(Vec::new()),
+            visibility: visibility::SourceVisibility::new(),
+        };
+        let mut view = Self::new_window(
+            SourceWindowStart {
+                buffer,
+                point,
+                worker_setup,
+                request_tx,
+                result_rx,
+                notice,
+                #[cfg(test)]
+                worker_token,
             },
+            width,
+            height,
+            picker,
+            link.search.clone(),
+        );
+        view.project_rows(view.frame_layout().rects.body.width);
+        if link.line.is_some() || link.search.is_some() {
+            view.place_source_jump();
+        }
+        if picker.is_none() {
+            view.start_outline();
+        }
+        view.current_line_highlight.set_picker(picker);
+        view.request_visible();
+        Ok(view)
+    }
+
+    fn new_window(
+        start: SourceWindowStart,
+        width: usize,
+        height: usize,
+        picker: Option<buffer::PickerRows>,
+        landing_target: Option<String>,
+    ) -> Self {
+        let SourceWindowStart {
+            buffer,
+            point,
+            worker_setup,
+            request_tx,
+            result_rx,
+            notice,
+            #[cfg(test)]
+            worker_token,
+        } = start;
+        let total = buffer.total;
+        let full_eligible = worker_setup.full_eligible;
+        Self {
+            frame_id: super::window::FrameId(0),
+            window_id: super::window::WindowId(0),
+            buffer,
+            folded: HashSet::new(),
+            fold_snapshot: HashSet::new(),
+            fold_generation: u64::MAX,
+            publish_folds: true,
+            fold_markers: HashSet::new(),
             top: 0,
             point,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
@@ -1650,7 +1733,7 @@ impl SourceView {
             height,
             link_landing: None,
             link_flash: None,
-            landing_target: link.search.clone(),
+            landing_target,
             jump_awaiting_outline: None,
             external_picker_rows: picker.map(|picker| picker.rows),
             picker_contents_only: picker.is_none_or(|picker| picker.contents_only),
@@ -1677,10 +1760,8 @@ impl SourceView {
             full_eligible,
             full_pending: full_eligible && picker.is_none(),
             fully_cached: false,
-            outline_result: outline_rx,
-            outline_start,
-            outline_job: None,
             outline_ready: false,
+            outline_generation: 0,
             zoom: None,
             visible: VisibleLines::rebuild(total, &[], &HashSet::new(), None),
             literal_lines: Vec::new(),
@@ -1704,17 +1785,33 @@ impl SourceView {
             hovered_link: None,
             pending_link: None,
             echo_message: notice.map(Echo::from),
-        };
+        }
+    }
+
+    pub(super) fn attached_view(&self, width: usize, height: usize) -> Self {
+        let (request_tx, result_rx) = self.buffer.service.attach();
+        let mut view = Self::new_window(
+            SourceWindowStart {
+                buffer: self.buffer.clone(),
+                point: self.point,
+                worker_setup: self.worker_setup.clone(),
+                request_tx,
+                result_rx,
+                notice: None,
+                #[cfg(test)]
+                worker_token: self.worker_token.clone(),
+            },
+            width,
+            height,
+            None,
+            None,
+        );
+        view.outline_ready = self.outline_ready;
+        view.rebuild_visibility(0);
         view.project_rows(view.frame_layout().rects.body.width);
-        if link.line.is_some() || link.search.is_some() {
-            view.place_source_jump();
-        }
-        if picker.is_none() {
-            view.start_outline();
-        }
-        view.current_line_highlight.set_picker(picker);
+        view.start_outline();
         view.request_visible();
-        Ok(view)
+        view
     }
 
     pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
@@ -1727,32 +1824,33 @@ impl SourceView {
     fn layout_for_size(&self, size: super::ScreenSize) -> super::window::FrameLayout {
         let external_menu = self.external_picker_rows.is_some();
         let tree = self.tree_only();
-        super::window::ResponsivePolicy::resolve(
-            super::window::LayoutRequest::for_screen(
-                size,
-                super::window::PanelSpace {
-                    active: external_menu
-                        || if tree {
-                            self.tree_search().is_some()
+        let mut request = super::window::LayoutRequest::for_screen(
+            size,
+            super::window::PanelSpace {
+                active: external_menu
+                    || if tree {
+                        self.tree_search().is_some()
+                    } else {
+                        self.picker_rows_for_height(size.height) > 0 || self.search().is_some()
+                    },
+                capacity: self.external_picker_rows.map_or_else(
+                    || {
+                        if tree {
+                            super::window::CandidateCapacity::Exact(0)
                         } else {
-                            self.picker_rows_for_height(size.height) > 0 || self.search().is_some()
-                        },
-                    capacity: self.external_picker_rows.map_or_else(
-                        || {
-                            if tree {
-                                super::window::CandidateCapacity::Exact(0)
-                            } else {
-                                self.picker_capacity()
-                            }
-                        },
-                        super::window::CandidateCapacity::Exact,
-                    ),
-                },
-                super::window::BodyMinimum(usize::from(tree)),
-                !(external_menu && self.picker_contents_only) && self.tree.shown,
-            )
-            .focused(tree),
+                            self.picker_capacity()
+                        }
+                    },
+                    super::window::CandidateCapacity::Exact,
+                ),
+            },
+            super::window::BodyMinimum(usize::from(tree)),
+            !(external_menu && self.picker_contents_only) && self.tree.shown,
         )
+        .focused(tree);
+        request.window = self.window_id;
+        request.frame = self.frame_id;
+        super::window::ResponsivePolicy::resolve(request)
     }
 
     pub(super) fn viewport(&self) -> usize {
@@ -1760,21 +1858,11 @@ impl SourceView {
     }
 
     fn start_outline(&mut self) {
-        let Some(send) = self.outline_start.take() else {
-            return;
-        };
-        let bytes = Arc::clone(&self.buffer.source);
-        let mode = self.buffer.major_mode;
-        let total = self.buffer.total;
-        self.outline_job = Some(WorkerJob::spawn("Source outline", move |permit| {
-            permit.check()?;
-            let symbols = source_outline::parse(mode, &bytes);
-            permit.check()?;
-            let prepared = prepare_outline(symbols, total, mode);
-            permit.check()?;
-            let _ = send.send(prepared);
-            Ok(())
-        }));
+        self.request.start_outline(
+            self.buffer.source.clone(),
+            self.buffer.major_mode,
+            self.buffer.total,
+        );
     }
 
     pub(super) fn set_external_picker_rows(&mut self, rows: Option<usize>) {
@@ -1811,7 +1899,7 @@ impl SourceView {
     }
 
     pub(super) fn has_mark_at_point(&self) -> bool {
-        self.buffer.marks.iter().any(|mark| mark.line == self.point)
+        self.buffer.marks.any(|mark| mark.line == self.point)
     }
 
     pub(super) fn editor_column(&self) -> usize {
@@ -1982,15 +2070,16 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
-        self.buffer.fold_markers = self
+        self.synchronize_folds();
+        self.fold_markers = self
             .folded
             .iter()
             .filter_map(|index| self.buffer.outline.get(*index).map(|symbol| symbol.line))
             .collect();
         self.visible = VisibleLines::rebuild(
             self.buffer.total,
-            &self.buffer.outline,
-            &self.buffer.folded,
+            self.buffer.outline.as_ref(),
+            &self.folded,
             self.zoom,
         );
         if !self.literal_lines.is_empty() {
@@ -2018,9 +2107,11 @@ impl SourceView {
             .tree
             .previewed
             .and_then(|entry| self.tree_projection.node(entry));
-        let changed = self.tree_projection.rebuild(&self.buffer.outline, |node| {
-            self.buffer.folded.contains(&node)
-        });
+        let changed = self
+            .tree_projection
+            .rebuild(self.buffer.outline.as_ref(), |node| {
+                self.folded.contains(&node)
+            });
         self.tree_levels.clear();
         for entry in 0..self.tree_projection.count(self.buffer.outline.len()) {
             self.tree_levels
@@ -2034,7 +2125,7 @@ impl SourceView {
         self.tree.previewed = previewed.map(|node| self.tree_projection.entry(node));
         self.tree.top = self.tree.top.min(self.tree.cursor);
         if changed {
-            self.buffer.outline_generation += 1;
+            self.outline_generation += 1;
         }
         self.refresh_tree_search();
     }
@@ -2049,12 +2140,20 @@ impl SourceView {
                 self.zoom = None;
             }
         }
-        self.buffer.folded.retain(|index| {
+        let before = self.folded.clone();
+        self.folded.retain(|index| {
             self.buffer
                 .outline
                 .get(*index)
                 .is_none_or(|symbol| line <= symbol.line || line > symbol.end_line)
         });
+        let after = self.folded.clone();
+        if let Some(search) = self.search_mut() {
+            search.layout.undo.record(&before, &after, 0);
+        }
+        if let Some(picker) = &mut self.picker {
+            picker.layout.undo.record(&before, &after, 0);
+        }
         self.rebuild_visibility(0);
     }
 
@@ -2066,18 +2165,18 @@ impl SourceView {
             return;
         }
         let heading = symbol.line;
-        let should_fold = fold.unwrap_or(!self.buffer.folded.contains(&index));
-        if should_fold == self.buffer.folded.contains(&index) {
+        let should_fold = fold.unwrap_or(!self.folded.contains(&index));
+        if should_fold == self.folded.contains(&index) {
             return;
         }
         let screen_offset = self.visible_row().saturating_sub(self.top);
         if should_fold {
-            self.buffer.folded.insert(index);
+            self.folded.insert(index);
             if self.point > heading && self.point <= symbol.end_line {
                 self.point = heading;
             }
         } else {
-            self.buffer.folded.remove(&index);
+            self.folded.remove(&index);
         }
         self.rebuild_visibility(screen_offset);
     }
@@ -2094,19 +2193,16 @@ impl SourceView {
             .map(|node| (node, self.buffer.outline[node].depth - top + 1))
             .collect();
         let mut current = crate::folds::Folds::new();
-        for node in &self.buffer.folded {
+        for node in &self.folded {
             if range.contains(node) {
                 current.insert(*node);
             }
         }
         let folds = super::outline_tree::fold_depth_plan(&headings, &current, command);
-        self.buffer.folded.retain(|node| !range.contains(node));
-        self.buffer
-            .folded
-            .extend(folds.iter().filter_map(|(node, _)| {
-                (self.buffer.outline[node].end_line > self.buffer.outline[node].line)
-                    .then_some(node)
-            }));
+        self.folded.retain(|node| !range.contains(node));
+        self.folded.extend(folds.iter().filter_map(|(node, _)| {
+            (self.buffer.outline[node].end_line > self.buffer.outline[node].line).then_some(node)
+        }));
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
     }
 
@@ -2126,16 +2222,16 @@ impl SourceView {
             _ => (None, 0..self.buffer.outline.len()),
         };
         let screen_offset = self.visible_row().saturating_sub(self.top);
-        let mut changed = root.is_some_and(|root| self.buffer.folded.remove(&root));
+        let mut changed = root.is_some_and(|root| self.folded.remove(&root));
         for index in range {
             let symbol = &self.buffer.outline[index];
             if symbol.end_line <= symbol.line {
                 continue;
             }
             changed |= if fold {
-                self.buffer.folded.insert(index)
+                self.folded.insert(index)
             } else {
-                self.buffer.folded.remove(&index)
+                self.folded.remove(&index)
             };
         }
         if !changed {
@@ -2164,7 +2260,7 @@ impl SourceView {
             self.push_mark(self.current_mark());
             self.point = line;
             self.zoom = Some(index);
-            self.buffer.folded.retain(|folded| {
+            self.folded.retain(|folded| {
                 self.buffer
                     .outline
                     .get(*folded)
@@ -2228,10 +2324,10 @@ impl SourceView {
         };
         search.refresh(
             &SourceTreeEntries {
-                symbols: &self.buffer.outline,
+                symbols: self.buffer.outline.as_ref(),
                 projection: &self.tree_projection,
                 lines: &self.tree_lines,
-                folded: &self.buffer.folded,
+                folded: &self.folded,
             },
             range,
             origin,
@@ -2375,7 +2471,7 @@ impl SourceView {
     }
 
     fn push_mark(&mut self, mark: SourceMark) {
-        if self.buffer.marks.last() != Some(&mark) {
+        if self.buffer.marks.last() != Some(mark) {
             self.buffer.marks.push(mark);
             if self.buffer.marks.len() > 64 {
                 self.buffer.marks.remove(0);
@@ -2435,15 +2531,17 @@ impl SourceView {
 
     fn fold_layout(&self) -> FoldLayout {
         FoldLayout {
-            folded: self.buffer.folded.clone(),
+            undo: Default::default(),
             zoom: self.zoom,
         }
     }
 
     /// Undo a cancelled preview: the folds and zoom it opened, then point.
-    fn restore_origin(&mut self, layout: FoldLayout, mark: SourceMark) {
-        if layout.folded != self.buffer.folded || layout.zoom != self.zoom {
-            self.buffer.folded = layout.folded;
+    fn restore_origin(&mut self, mut layout: FoldLayout, mark: SourceMark) {
+        self.refresh_buffer_state();
+        let before = self.folded.clone();
+        layout.undo.undo(&mut self.folded, 0);
+        if before != self.folded || layout.zoom != self.zoom {
             self.zoom = layout.zoom;
             self.rebuild_visibility(mark.screen_offset);
         }
@@ -2929,7 +3027,7 @@ impl SourceView {
         self.tree_levels
             .extend(self.buffer.outline.iter().map(|symbol| symbol.depth));
         self.tree.range_end = self.tree_levels.len();
-        self.buffer.outline_generation += 1;
+        self.outline_generation += 1;
         self.buffer.outline_parents = outline.parents;
         self.buffer.outline_at_line = outline.at_line;
         self.outline_ready = true;
@@ -2950,10 +3048,17 @@ impl SourceView {
         if let Some(held) = self.held_results.pop_front() {
             return Ok(held);
         }
-        self.result.try_recv()
+        match self.result.try_recv() {
+            Err(mpsc::TryRecvError::Empty) if self.request.disconnected() => {
+                Err(mpsc::TryRecvError::Disconnected)
+            }
+            result => result,
+        }
     }
 
     pub(super) fn poll(&mut self) -> bool {
+        self.refresh_buffer_state();
+        self.request.poll();
         let mut changed = false;
         if let Some(result) = self.projection_job.as_ref().and_then(WorkerJob::poll) {
             self.projection_job = None;
@@ -2963,9 +3068,11 @@ impl SourceView {
             }
             changed = true;
         }
-        if let Ok(outline) = self.outline_result.try_recv() {
-            self.install_outline(outline);
-            changed = true;
+        if !self.outline_ready {
+            if let Some(outline) = self.request.outline() {
+                self.install_outline((*outline).clone());
+                changed = true;
+            }
         }
         // Take a bounded number of worker results per poll, so no producer
         // can keep the UI thread from drawing; the rest wait for the next
@@ -2987,7 +3094,7 @@ impl SourceView {
                             let first = chunk * CHUNK + 1;
                             let last = (first + CHUNK).min(self.buffer.total + 1);
                             let rows = (first..last).map(|line| self.source_line(line)).collect();
-                            self.cache.insert(chunk, rows);
+                            self.cache.insert(chunk, Arc::new(rows));
                             self.partial.remove(&chunk);
                         }
                         changed = true;
@@ -3048,7 +3155,7 @@ impl SourceView {
                             visible = None;
                             let first = chunk * CHUNK + 1;
                             let last = (first + CHUNK).min(self.buffer.total + 1);
-                            (first..last).map(|line| self.source_line(line)).collect()
+                            Arc::new((first..last).map(|line| self.source_line(line)).collect())
                         }
                     };
                     if let Some(offsets) = visible {
@@ -3058,10 +3165,11 @@ impl SourceView {
                         let cached = self
                             .cache
                             .entry(chunk)
-                            .or_insert_with(|| vec![String::new(); rows.len()]);
-                        for (index, row) in rows.into_iter().enumerate() {
+                            .or_insert_with(|| Arc::new(vec![String::new(); rows.len()]));
+                        let cached = Arc::make_mut(cached);
+                        for (index, row) in rows.iter().enumerate() {
                             if offsets.binary_search(&index).is_ok() {
-                                cached[index] = row;
+                                cached[index] = row.clone();
                                 ready[index] = true;
                             }
                         }
@@ -3154,6 +3262,7 @@ impl SourceView {
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
     ) -> bool {
+        self.refresh_buffer_state();
         let was_tree = self.tree_only();
         if let Event::Key(key) = input {
             if self.search().is_none()
@@ -3738,7 +3847,7 @@ impl SourceView {
                 return None;
             }
             return Some(
-                source_outline::resolve_target(&self.buffer.outline, search)
+                source_outline::resolve_target(self.buffer.outline.as_ref(), search)
                     .map_err(io::Error::other)
                     .and_then(|line| {
                         line.ok_or_else(|| {
@@ -3835,7 +3944,7 @@ impl SourceView {
             }
             self.tree_lines.configure(
                 self.tree_levels.len() * 2,
-                self.buffer.outline_generation,
+                self.outline_generation,
                 width,
                 faces::generation(),
                 None,
@@ -3864,10 +3973,10 @@ impl SourceView {
                 .filter(|_| self.external_picker_rows.is_none());
             self.tree.draw(
                 &SourceTreeEntries {
-                    symbols: &self.buffer.outline,
+                    symbols: self.buffer.outline.as_ref(),
                     projection: &self.tree_projection,
                     lines: &self.tree_lines,
-                    folded: &self.buffer.folded,
+                    folded: &self.folded,
                 },
                 &mut canvas.region(layout.rects.body),
                 TreeViewport {
@@ -3958,7 +4067,7 @@ impl SourceView {
                     .typed_cache
                     .get(&chunk)
                     .and_then(|rows| rows.row(offset));
-                let folded = self.buffer.fold_markers.contains(&line_number);
+                let folded = self.fold_markers.contains(&line_number);
                 let width = if folded {
                     width.saturating_sub(3)
                 } else {
@@ -4379,7 +4488,7 @@ impl PointMotion for SourceView {
 /// The tree-sitter symbols as the source window's outline.
 impl OutlineMotion for SourceView {
     fn outline_levels(&self) -> &dyn OutlineLevels {
-        &self.buffer.outline
+        self.buffer.outline.as_ref()
     }
 
     fn entry_at_point(&self) -> Option<usize> {
@@ -4518,7 +4627,11 @@ impl CurrentLine for SourceView {
 
 impl super::window::WindowPaint for SourceView {
     fn selected_window(&self) -> super::window::WindowId {
-        super::window::WindowId(usize::from(self.tree_visible))
+        if self.tree_visible {
+            super::window::WindowId(1)
+        } else {
+            self.window_id
+        }
     }
     fn paint_leaf(
         &mut self,
@@ -4583,16 +4696,16 @@ impl super::window::CompanionView for SourceView {
         (entry < self.tree_levels.len()).then(|| {
             SourceTreeEntries {
                 projection: &self.tree_projection,
-                symbols: &self.buffer.outline,
+                symbols: self.buffer.outline.as_ref(),
                 lines: &self.tree_lines,
-                folded: &self.buffer.folded,
+                folded: &self.folded,
             }
             .label_end(entry)
         })
     }
     fn contents_entry(&self) -> Option<usize> {
         super::outline_tree::following_entry(
-            &self.buffer.outline,
+            self.buffer.outline.as_ref(),
             self.point,
             self.current_symbol_index(),
         )
@@ -4649,7 +4762,12 @@ impl buffer::LandOnMark for SourceView {
 
 impl buffer::BufferMarks for SourceView {
     fn own_marks(&self) -> Vec<super::Mark> {
-        self.buffer.marks.iter().map(|&mark| mark.into()).collect()
+        self.buffer
+            .marks
+            .snapshot()
+            .into_iter()
+            .map(|mark| mark.into())
+            .collect()
     }
 
     fn clear_marks(&mut self) {
@@ -4803,10 +4921,10 @@ mod tests {
         second.point = 4;
         second.top = 2;
         second.zoom = Some(1);
-        second.buffer.folded.insert(0);
+        second.folded.insert(0);
         second.start_search(false);
         assert_eq!((first.point, first.top, first.zoom), (1, 0, None));
-        assert!(first.buffer.folded.is_empty());
+        assert!(first.folded.is_empty());
         assert!(first.search().is_none());
         assert_eq!(
             first.buffer.resource.revision.as_deref(),
@@ -4929,7 +5047,7 @@ mod tests {
         view.wait_for_outline();
         view.resize(80, 24);
         let mut text = String::with_capacity(512);
-        for symbol in &view.outline {
+        for symbol in view.outline.iter() {
             for qualified in [false, true] {
                 text.clear();
                 super::super::outline_tree::write_label(symbol, qualified, &mut text);
@@ -4961,7 +5079,7 @@ mod tests {
         }
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
-                for symbol in &view.outline {
+                for symbol in view.outline.iter() {
                     write_source_tree_row(&mut text, symbol, false, true);
                 }
             }
@@ -5963,9 +6081,12 @@ mod tests {
             }),
         )
         .unwrap();
-        assert!(view.outline_start.is_some(), "preview deferred its outline");
         assert!(
-            view.outline_job.is_none(),
+            !view.request.outline_started(),
+            "preview deferred its outline"
+        );
+        assert!(
+            !view.request.outline_started(),
             "no outline worker during preview"
         );
         view.wait_until("preview rows", |view| view.first_viewport_ready());
@@ -6016,14 +6137,14 @@ mod tests {
             panic!("source preview changed provider");
         };
         view = *candidate;
-        assert!(view.outline_start.is_some());
+        assert!(!view.request.outline_started());
         assert!(
-            view.outline_job.is_none(),
+            !view.request.outline_started(),
             "kept preview must not start outline work"
         );
         view.set_picker(None);
-        assert!(view.outline_start.is_none());
-        assert!(view.outline_job.is_some());
+        assert!(view.request.outline_started());
+        assert!(view.request.outline_started());
         view.wait_for_outline();
         assert!(!view.outline.is_empty());
         view.wait_until("accepted full cache", |view| view.fully_cached);
@@ -6103,7 +6224,7 @@ mod tests {
             epoch: view.highlight_epoch,
             chunk: 0,
             visible: None,
-            rows: Ok(vec!["old row".to_owned()]),
+            rows: Ok(Arc::new(vec!["old row".to_owned()])),
             typed: None,
             syntax_theme: view.worker_setup.syntax_theme,
         })
@@ -6217,6 +6338,430 @@ mod tests {
     }
 
     #[test]
+    fn partial_peer_demand_keeps_typed_rows_for_both_source_windows() {
+        let source = (0..128)
+            .map(|i| format!("fn symbol_{i}() {{ let value = {i}; }}\n"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!("ov-partial-peer-{}.rs", std::process::id()));
+        fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let picker = Some(buffer::PickerRows {
+            current_line: true,
+            rows: 0,
+            contents_only: true,
+        });
+        let mut first =
+            SourceView::open_in_window(&link, &crate::mode::RUST_MODE, 80, 8, picker).unwrap();
+        first.wait_until("first partial syntax", |view| view.first_viewport_ready());
+        assert!(first.typed_cache[&0].row(0).is_some());
+        let (request_tx, result_rx) = first.buffer.service.attach();
+        let mut second = SourceView::new_window(
+            SourceWindowStart {
+                buffer: first.buffer.clone(),
+                point: 70,
+                worker_setup: first.worker_setup.clone(),
+                request_tx,
+                result_rx,
+                notice: None,
+                worker_token: first.worker_token.clone(),
+            },
+            54,
+            8,
+            picker,
+            None,
+        );
+        second.project_rows(second.frame_layout().rects.body.width);
+        second.place_source_jump();
+        second.request_visible();
+        second.wait_until("second partial syntax", |view| view.first_viewport_ready());
+        first.poll();
+        assert!(!first.fully_cached && !second.fully_cached);
+        for view in [&first, &second] {
+            assert!(view.typed_cache[&0].row(0).is_some());
+            assert!(view.typed_cache[&0].row(69).is_some());
+        }
+        drop(first);
+        drop(second);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn managed_source_peer_preserves_facade_after_provider_eviction() {
+        use crate::tui::navigation::{Buffer, Follow, Leave, Navigation, Opened};
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let source = "fn alpha() {\n    let first = 1;\n}\nfn beta() {\n    let needle = 2;\n}\nfn gamma() {\n    let last = 3;\n}\n";
+        let (first, path) = open_ready("managed-peer-eviction", "rs", source, None);
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        // Equal resource/mode does not identify the buffer's service, folds or marks.
+        let independent = SourceView::from_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            100,
+            30,
+            None,
+            first.buffer.resource.clone(),
+        )
+        .unwrap();
+        assert!(!first.buffer.shares_authorities(&independent.buffer));
+        drop(independent);
+        let mut nav = Navigation::new(
+            crate::tui::App::new("", &path, 100, 30),
+            None,
+            false,
+            path.clone(),
+        );
+        nav.switch_buffer(
+            (path.clone(), None),
+            Buffer::Source(Box::new(first)),
+            Leave::FORWARD,
+        );
+        let old_runtime = nav.primary.runtime.unwrap();
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Source(view) = &mut peer.view else {
+            panic!("source peer");
+        };
+        let beta = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "beta")
+            .unwrap();
+        view.zoom = Some(beta);
+        view.rebuild_visibility(0);
+        view.restore_external_mark(SourceMark {
+            line: 5,
+            column: 9,
+            screen_offset: 1,
+        });
+        view.tree.shown = true;
+        view.tree.cursor = view.tree_projection.entry(beta);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        let state = view.view_state();
+        let point = view.mark();
+        let tree = (
+            view.tree.cursor,
+            view.tree.top,
+            view.tree.shown,
+            view.tree.origin,
+        );
+        let other = path.with_extension("org");
+        fs::write(&other, "* Other\nbody\n").unwrap();
+        let other_app = crate::tui::App::new("* Other\nbody\n", &other, 100, 30);
+        let other_document = other_app.buffer.document.clone();
+        nav.switch_buffer(
+            (other.clone(), None),
+            Buffer::Document(Box::new(crate::tui::navigation::DocumentBuffer::new(
+                other_app,
+                other_document,
+            ))),
+            Leave::FORWARD,
+        );
+        drop(nav.buffers.take(&(path.clone(), None)));
+        assert!(nav.store.validate(old_runtime).is_err());
+        let Follow::Open(job) = nav.follow_source_link(link, 100, 30).unwrap() else {
+            panic!("evicted source must prepare its surviving interpretation");
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let opened = loop {
+            if let Some(result) = job.poll() {
+                break result.unwrap();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "source resume completed"
+            );
+            std::thread::yield_now();
+        };
+        let Opened::Source(provider) = opened else {
+            panic!("source result");
+        };
+        nav.finish_source_open(provider);
+        assert_ne!(nav.primary.runtime.unwrap(), old_runtime);
+        assert!(nav.store.validate(old_runtime).is_err());
+        assert!(nav.source_view.as_ref().unwrap().zoom.is_none());
+        let new_runtime = nav.primary.runtime;
+        let peer = nav.attached_window_mut(reference).unwrap();
+        assert_eq!(peer.state.runtime, new_runtime);
+        let Buffer::Source(view) = &peer.view else {
+            panic!("surviving source peer");
+        };
+        assert_eq!(view.view_state(), state);
+        assert_eq!(view.mark(), point);
+        assert_eq!(view.search().unwrap().query, "needle");
+        assert_eq!(
+            (
+                view.tree.cursor,
+                view.tree.top,
+                view.tree.shown,
+                view.tree.origin
+            ),
+            tree
+        );
+        drop(nav);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(other).unwrap();
+    }
+
+    #[test]
+    fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
+        use crate::tui::navigation::{Buffer, Leave, Navigation, Opened, Return, Visit};
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let source = "fn alpha() {\n    let first = 1;\n}\nfn beta() {\n    let needle = 2;\n}\nfn gamma() {\n    let last = 3;\n}\n";
+        let (first, path) = open_ready("managed-peer-state", "rs", source, None);
+        let mut nav = Navigation::new(
+            crate::tui::App::new("", &path, 100, 30),
+            None,
+            false,
+            path.clone(),
+        );
+        nav.switch_buffer(
+            (path.clone(), None),
+            Buffer::Source(Box::new(first)),
+            Leave::FORWARD,
+        );
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Source(view) = &mut peer.view else {
+            panic!("source peer");
+        };
+        let beta = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "beta")
+            .unwrap();
+        view.zoom = Some(beta);
+        view.rebuild_visibility(0);
+        view.restore_external_mark(SourceMark {
+            line: 5,
+            column: 9,
+            screen_offset: 1,
+        });
+        view.tree.shown = true;
+        view.tree.cursor = view.tree_projection.entry(beta);
+        view.start_search(false);
+        view.search_mut().unwrap().query = "needle".to_owned();
+        view.refresh_search();
+        let state = view.view_state();
+        let point = view.mark();
+        let tree = (
+            view.tree.cursor,
+            view.tree.top,
+            view.tree.shown,
+            view.tree.origin,
+        );
+        for _ in 0..2 {
+            let visit = nav.toggle_fundamental_mode(100, 30);
+            if let Visit::Pending(pending) = visit {
+                let Opened::Source(view) = pending.job.wait_result().unwrap() else {
+                    panic!("source mode result");
+                };
+                nav.finish_visit(Return::ModeToggle, view);
+            }
+        }
+        assert!(nav.source_view.as_ref().unwrap().zoom.is_none());
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Source(view) = &mut peer.view else {
+            panic!("restored source peer");
+        };
+        assert_eq!(view.view_state(), state);
+        assert_eq!(view.mark(), point);
+        assert_eq!(view.search().unwrap().query, "needle");
+        assert_eq!(
+            (
+                view.tree.cursor,
+                view.tree.top,
+                view.tree.shown,
+                view.tree.origin
+            ),
+            tree
+        );
+        // A peer publishes a fold immediately before the primary captures its
+        // reload state. Primary's local snapshot has not yet refreshed.
+        view.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        let gamma = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "gamma")
+            .unwrap();
+        view.set_fold(gamma, Some(true));
+        let reload_point = view.mark();
+        assert!(!nav.source_view.as_ref().unwrap().folded.contains(&gamma));
+        fs::write(&path, format!("// inserted\n{source}")).unwrap();
+        let Some(Visit::Pending(pending)) = nav.reload(100, 30) else {
+            panic!("reload");
+        };
+        let opened = pending.job.wait_result().unwrap();
+        assert!(nav.finish_reload(pending.reload.unwrap(), opened));
+        let visibility = nav.source_view.as_ref().unwrap().buffer.visibility.clone();
+        let marks = nav.source_view.as_ref().unwrap().marks.clone();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Source(view) = &mut peer.view else {
+            panic!("reloaded source peer");
+        };
+        assert_eq!(view.mark().line, reload_point.line + 1);
+        assert_eq!(view.mark().column, reload_point.column);
+        let beta = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "beta")
+            .unwrap();
+        let gamma = view
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "gamma")
+            .unwrap();
+        assert_eq!(view.zoom, Some(beta));
+        assert!(view.search().is_none());
+        assert!(view.tree.shown);
+        assert!(view.folded.contains(&gamma));
+        assert!(Arc::ptr_eq(&view.buffer.visibility, &visibility));
+        assert_eq!(view.marks, marks);
+        drop(nav);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn attached_source_windows_share_worker_facts_but_keep_demand_and_projection() {
+        let source: String = (0..600)
+            .map(|i| format!("fn symbol_{i}() {{ let value = {i}; }}\n"))
+            .collect();
+        let (mut first, path) = open_ready("shared-worker", "rs", &source, None);
+        first.wait_until("shared outline", |view| view.outline_ready);
+        first.wait_until("shared full-cache readiness", |view| view.fully_cached);
+        let mut second = first.attached_view(54, 12);
+        assert!(Arc::ptr_eq(&first.buffer.resource, &second.buffer.resource));
+        assert!(Arc::ptr_eq(&first.buffer.outline, &second.buffer.outline));
+        assert!(Arc::ptr_eq(&first.worker_token, &second.worker_token));
+        second.wait_until("shared cached readiness", |view| {
+            view.first_viewport_ready()
+        });
+        assert!(Arc::ptr_eq(&first.cache[&0], &second.cache[&0]));
+        second.wait_until("attached complete-cache replay", |view| view.fully_cached);
+        assert!(second.error.is_none());
+        assert_eq!(second.cache.len(), first.cache.len());
+        second.land_on_link(500, None);
+        // Either view can ingest; delivery/readiness belongs to the service.
+        first.poll();
+        second.wait_until("second independent demand", |view| {
+            view.first_viewport_ready()
+        });
+        assert_eq!(second.point, 500);
+        assert_ne!(first.point, second.point);
+        assert_ne!(first.width, second.width);
+        first.wait_until("first independent demand", |view| {
+            view.first_viewport_ready()
+        });
+        let first_point = first.point;
+        first.suspend_highlighting();
+        second.land_on_link(300, None);
+        second.wait_until("surviving active demand", |view| {
+            view.first_viewport_ready()
+        });
+        assert_eq!(second.point, 300);
+        assert_eq!(first.point, first_point);
+        first.resume_highlighting();
+        first.wait_until("resumed own epoch", |view| view.first_viewport_ready());
+        assert_eq!(first.point, first_point);
+        drop(first);
+        second.land_on_link(550, None);
+        second.wait_until("surviving window", |view| view.first_viewport_ready());
+        assert_eq!(second.point, 550);
+        drop(second);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn attached_source_folds_merge_stale_edits_without_sharing_zoom() {
+        let source = "fn alpha() {\n    let a = 1;\n}\nfn beta() {\n    let b = 2;\n}\n";
+        let (mut first, path) = open_ready("shared-source-folds", "rs", source, None);
+        first.wait_until("shared source symbols", |view| view.outline_ready);
+        let mut stale = first.attached_view(54, 12);
+        let alpha = first
+            .buffer
+            .outline
+            .iter()
+            .position(|s| s.label.contains("alpha"))
+            .unwrap();
+        let beta = first
+            .buffer
+            .outline
+            .iter()
+            .position(|s| s.label.contains("beta"))
+            .unwrap();
+        first.set_fold(alpha, Some(true));
+        // A different edit before refreshing must not erase the first fold.
+        stale.folded.insert(beta);
+        stale.rebuild_visibility(0);
+        first.refresh_buffer_state();
+        assert!(first.folded.contains(&alpha));
+        assert!(first.folded.contains(&beta));
+        assert_eq!(first.folded, stale.folded);
+        assert!(first.visible.row_of(2).is_none());
+        assert!(stale.visible.row_of(5).is_none());
+        stale.zoom = Some(beta);
+        stale.rebuild_visibility(0);
+        assert!(first.zoom.is_none());
+        assert_eq!(stale.zoom, Some(beta));
+        drop(first);
+        stale.set_fold(beta, Some(false));
+        assert!(!stale.folded.contains(&beta));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn attached_source_search_cancel_preserves_other_window_edits() {
+        let source = "fn alpha() {\n    let needle = 1;\n}\nfn beta() {\n    let other = 2;\n}\n";
+        let (mut first, path) = open_ready("shared-source-cancel", "rs", source, None);
+        first.wait_until("shared symbols", |view| view.outline_ready);
+        let alpha = first
+            .buffer
+            .outline
+            .iter()
+            .position(|s| s.label.contains("alpha"))
+            .unwrap();
+        let beta = first
+            .buffer
+            .outline
+            .iter()
+            .position(|s| s.label.contains("beta"))
+            .unwrap();
+        first.set_fold(alpha, Some(true));
+        let mut second = first.attached_view(54, 12);
+        first.start_search(false);
+        first.search_mut().unwrap().query = "needle".to_owned();
+        first.refresh_search();
+        assert!(!first.folded.contains(&alpha));
+        second.refresh_buffer_state();
+        second.set_fold(beta, Some(true));
+        first.handle(Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(first.folded.contains(&alpha));
+        assert!(first.folded.contains(&beta));
+        drop(first);
+        drop(second);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn one_poll_installs_a_bounded_number_of_results() {
         let path = std::env::temp_dir()
             .join(format!("ov-bounded-poll-{}", std::process::id()))
@@ -6237,7 +6782,7 @@ mod tests {
                 epoch: 0,
                 chunk,
                 visible: None,
-                rows: Ok(vec![String::new()]),
+                rows: Ok(Arc::new(vec![String::new()])),
                 typed: None,
                 syntax_theme: None,
             })
@@ -6308,7 +6853,9 @@ mod tests {
             highlight::highlight_lines(source.as_bytes(), Path::new("many.rs"), 1, 1000, false)
                 .unwrap()
                 .rows;
-        let all: Vec<_> = (0..8).flat_map(|chunk| rows[&chunk].clone()).collect();
+        let all: Vec<_> = (0..8)
+            .flat_map(|chunk| rows[&chunk].iter().cloned())
+            .collect();
         assert_eq!(all, expected);
         drop(request_tx);
         worker.join().unwrap();
@@ -6414,7 +6961,7 @@ mod tests {
                 epoch: 0,
                 chunk: 0,
                 visible: None,
-                rows: Ok(vec![rows.to_owned()]),
+                rows: Ok(Arc::new(vec![rows.to_owned()])),
                 typed: None,
                 syntax_theme,
             })
@@ -6423,7 +6970,7 @@ mod tests {
         tx.send(HighlightResult::FullComplete(Ok(()), None, 0))
             .unwrap();
         view.poll();
-        assert_eq!(view.cache[&0], ["new colours"]);
+        assert_eq!(&**view.cache.get(&0).unwrap(), &["new colours"]);
         assert!(view.full_pending, "the old pass's end is not this one's");
         assert!(view.error.is_none(), "{:?}", view.error);
         std::fs::remove_file(path).unwrap();
@@ -6450,7 +6997,9 @@ mod tests {
             epoch: 0,
             chunk: 5,
             visible: None,
-            rows: Ok(vec!["\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()]),
+            rows: Ok(Arc::new(vec![
+                "\x1b[38;2;1;2;3mx640 = 640\x1b[0m".to_owned()
+            ])),
             typed: None,
             syntax_theme: None,
         })
@@ -6548,7 +7097,9 @@ mod tests {
 
         view.cache.insert(
             0,
-            vec!["\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned()],
+            Arc::new(vec![
+                "\x1b[38;2;125;200;125mlet sample = 42;\x1b[0m".to_owned()
+            ]),
         );
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
@@ -6802,7 +7353,7 @@ mod tests {
         };
         let mut view = SourceView::open(&link, 80, 12).unwrap();
         view.wait_until("first chunk", |view| view.cache.contains_key(&0));
-        assert_eq!(view.cache.get(&0).map(Vec::len), Some(3));
+        assert_eq!(view.cache.get(&0).map(|rows| rows.len()), Some(3));
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         let frame = frame.ansi();
@@ -8485,7 +9036,7 @@ mod tests {
         assert_eq!(tab_row.trim_end(), "        x(); // tab     x tail");
         assert_eq!(tab_row.rfind("x ").unwrap(), tabbed.links[0].columns.start);
 
-        view.cache.insert(0, vec![bat_row.clone()]);
+        view.cache.insert(0, Arc::new(vec![bat_row.clone()]));
         let mut frame = Canvas::new(200, 60);
         view.draw(&mut frame).unwrap();
         let rows = frame.text_rows();

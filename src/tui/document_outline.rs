@@ -222,8 +222,8 @@ impl window::CompanionView for App {
             parent = self.outline[index].parent;
         }
         if !hidden
-            || self.stage_start.as_ref().is_some_and(|(_, _, line)| {
-                *line == Some(heading_source_line(self, offset) - self.source_line_base)
+            || self.stage_start.as_ref().is_some_and(|plan| {
+                plan.landing == Some(heading_source_line(self, offset) - self.source_line_base)
             })
         {
             return None;
@@ -236,10 +236,13 @@ impl window::CompanionView for App {
             parent = self.outline[index].parent;
         }
         if changed {
-            self.stage_start = Some((
-                self.show_drawers,
-                folded,
-                Some(heading_source_line(self, offset) - self.source_line_base),
+            self.stage_start = Some(self.plan_stage(
+                (
+                    self.show_drawers,
+                    folded,
+                    Some(heading_source_line(self, offset) - self.source_line_base),
+                ),
+                false,
             ));
             return None;
         }
@@ -251,8 +254,8 @@ impl window::CompanionView for App {
     }
     fn cancel_companion_preview(&mut self) {
         self.viewport_preview = None;
-        if let Some((_, _, landing)) = &mut self.stage_start {
-            *landing = None;
+        if let Some(plan) = &mut self.stage_start {
+            plan.landing = None;
         }
         if let Some(stage) = &mut self.search_stage {
             stage.landing = None;
@@ -689,10 +692,13 @@ impl App {
                 if self.folded.contains(&offset) {
                     let mut folded = self.folded.clone();
                     folded.reveal(offset, false);
-                    self.stage_start = Some((
-                        self.show_drawers,
-                        folded,
-                        Some(heading_source_line(self, offset) - self.source_line_base),
+                    self.stage_start = Some(self.plan_stage(
+                        (
+                            self.show_drawers,
+                            folded,
+                            Some(heading_source_line(self, offset) - self.source_line_base),
+                        ),
+                        false,
                     ));
                 }
             }

@@ -833,34 +833,30 @@ instead of creating an invisible new pane.
 Architectural dependency contracts come from [[file:../notes/C299/index.org][the global review]] and its
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][reviewed migration plan]]. Live planning and status come from =c=;
 the [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][forward priority order]] supplies the ranked queue shown by =c next=.
-Finish [[file:../notes/C306/index.org][buffer/window ownership]] before [[file:../notes/C296/index.org][mode runtime and publication]], then
+Build on [[file:../notes/C306/index.org][completed buffer/window ownership]] for [[file:../notes/C296/index.org][mode runtime and publication]], then
 [[file:../notes/C307/index.org][source positions]]. Build on the current module and frame-policy interfaces.
 The requirements below describe remaining ownership, position and later window
 operations. Cards determine execution order and acceptance; live split commands
 are outside the current two-day window.
 
-1. Finish [[file:../notes/C306/index.org][buffer and window ownership]]. Keep folds and shared facts with the
-   buffer; move live point, scroll, zoom, search selection and per-window history
-   into the shared window interface. Complete managed attachments, active-mode
-   rebinding and shared source services while preserving single-window behavior.
-2. Complete [[file:../notes/C296/index.org][mode runtime and generic publication]]. Query and frontend branches
+1. Complete [[file:../notes/C296/index.org][mode runtime and generic publication]]. Query and frontend branches
    must consume the shared owners and state-transfer path; neither introduces a
    feature-specific App replacement path.
-3. Complete [[file:../notes/C307/index.org][source positions and visible-cell mappings]]. Promote the spike's
+2. Complete [[file:../notes/C307/index.org][source positions and visible-cell mappings]]. Promote the spike's
    mapping into production source-position and layout interfaces, with adapters
    from existing line marks. Test source-to-cell and cell-to-source mapping on
    Org, Markdown and source files before enabling character movement.
-4. Add a rectangle-aware leaf renderer for later window operations. It emits
+3. Add a rectangle-aware leaf renderer for later window operations. It emits
    header, body and modeline rows clipped to its rectangle. Frame composition
    reserves the frame's minibuffer before rendering its split tree. The presenter
    diffs a complete frame without process-global header or modeline assumptions.
    The initial one-frame TTY path remains the first client.
-5. Separate shared key binding definitions from per-window activation and prefix
+4. Separate shared key binding definitions from per-window activation and prefix
    state. Add split-below, split-right, focus-other-window, resize and delete as
    named commands; choose default bindings separately. Mouse focus and wheel
    events target the window under the pointer. Keys target the focused window or
    minibuffer. Preserve frame-local focus and minor-mode lookup.
-6. Migrate pickers, isearch, heading search, tree mode, xref, marks and link
+5. Migrate pickers, isearch, heading search, tree mode, xref, marks and link
    following to =WindowRef= and =SourcePos=. Opening a file affects the selected
    window of the selected frame by default; later display-buffer policies can
    select another window or frame. Keep the global mark ring and selected
@@ -868,13 +864,11 @@ are outside the current two-day window.
 
 Each step keeps =ov --print= independent of interactive window state.
 
-Zoom today is buried with its buffer: =Navigation= in =src/tui/navigation.rs=
-keeps a document's narrowing and =--zoom= section, and a source view's zoom,
-inside the buffer it buries. With one window this matches the decision that
-zoom belongs to the window. As [[file:../notes/C306/index.org][window ownership]] separates, zoom state
-moves to per-window history: each window remembers the zoom it last used for
-each buffer it showed, and the buried buffer keeps only buffer state such as
-folds.
+Zoom belongs to the window facade and its retained view state. =Navigation=
+keeps remembered narrowing and source zoom with that window's retained views;
+managed peers keep their own facades through mode round trips. Canonical buffer
+folds remain separate from window zoom. Later window operations extend these
+owners rather than adding zoom to shared buffer state.
 
 * Red-team and performance gates
 

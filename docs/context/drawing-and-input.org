@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/document_view.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/*
+#+routes: src/tui.rs src/tui/frame_state.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/wake.rs src/tui/panic_report.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -35,7 +35,8 @@ buffer identities. The live registry and noncloneable provider leases are
 owned through the UI session gateway described in
 [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]]. Frame routing and successful-presentation geometry
 are unchanged; buffer identity does not establish old painted row/candidate
-or source-position identity. App and SourceView state separation remains C306.
+or source-position identity. App and SourceView retain window facades over shared
+interpretations, while explicit session and frame owners coordinate their lifetimes.
 
 * Modules
 :PROPERTIES:
@@ -43,6 +44,20 @@ or source-position identity. App and SourceView state separation remains C306.
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
 
+- =src/tui/frame_state.rs=: the existing loop's actual session/frame owners.
+  SessionRuntime keeps Navigation, MessageLog and the file-monitor service.
+  The one live frame supplies displayed-resource subscriptions and receives
+  monitoring notices; multiple-frame subscription union remains future work.
+  FrameRuntime keeps explicit
+  focus plus separate input, display and echo state. FrameInput owns the one
+  overlay/minibuffer dispatch, keymap/prefix, held input and movement ramps.
+  FrameDisplay owns requested size, last-presented layout, canvas/presenter and
+  timing; only a successful present advances accepted mouse geometry. FrameEcho
+  owns the composed echo line and notices. App/SourceView still provide their
+  window-local search and message intents; those are not shared frame state.
+- =src/tui/fold_state.rs=: one reducer for canonical fold edits and reversible
+  preview deltas, preserving unrelated changes from peer windows.
+- =src/tui/mark_ring.rs=: shared buffer-local mark storage for attached views.
 - =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
   Static major-mode descriptors and loading belong to =src/mode.rs=.
@@ -51,8 +66,9 @@ or source-position identity. App and SourceView state separation remains C306.
   labels and local marks. =document_view/shared.rs= owns canonical document folds
   and drawer visibility; window snapshots merge actual deltas at layout changes. App keeps section text/facts/literal maps and source bases, point, viewport,
   narrowing, search, renderer, projections, header/modeline and highlight demand. The same
-  provider lease still moves the whole payload; session-level shared mutable
-  interpretation/window attachment remains C306 work.
+  provider lease still moves the whole payload; Navigation now manages additional
+  window memberships and actual independently projected views of the active
+  interpretation. Frame interaction belongs to =frame_state.rs=.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
   staged visibility requests, preview movement, layout requests, restyling,
   relayout and recorded resize geometry. These are unchanged App methods.
@@ -305,8 +321,8 @@ or source-position identity. App and SourceView state separation remains C306.
   nothing at desktop and phone widths. Document menu preamble label formatting
   retains an allocation ceiling of two allocations per label for its clipped
   text and styled result string.
-  =Companion= gives the buffer explicit ownership of its =OutlineTree= and
-  =TreeSearch=, including while hidden; visibility is a layout fact separate
+  =Companion= retains each window's =OutlineTree= and =TreeSearch=,
+  including while hidden; visibility is a layout fact separate
   from contents interaction modes. =TreeRows= prepares only visible entries
   and caches them by outline generation, window width, theme generation and
   optional heading-display settings. Contents folds and reflow leave these
@@ -416,7 +432,7 @@ or source-position identity. App and SourceView state separation remains C306.
   =plain_title_text= in =src/render.rs=, computed once per outline build
   (=document_outline::outline_items=) and never per frame: links show their label and emphasis
   markers follow the view. =--tree --plain= keeps link syntax.
-- The terminal's size, not the loop's cached =screen=, is the truth.
+- The terminal's size, not the frame's requested size, is the truth.
   crossterm 0.29 can drop a SIGWINCH that is ready in the same poll as
   terminal input, so =WinchFlag= (=src/tui/resize_events.rs=) records every
   SIGWINCH, and the loop queries the size (one =TIOCGWINSZ=) only after such
@@ -511,3 +527,15 @@ separating those reasons is measurement debt recorded under
 :END:
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 1, 2, 3 and 5 in =performance.org=.
+
+Managed document/source windows carry explicit FrameId and WindowId through layout
+requests and stage adoption. Their projections, point, zoom and search are local;
+folds and marks reconcile with the buffer interpretation before generic command
+planning. Geometry remains the last-presented FrameLayout contract; shared folds
+and runtime identity do not establish painted data generations. Navigation owns
+window history; frame input/echo/presentation belongs to FrameRuntime, and
+MessageLog belongs to its session. A failed view stage drops its pending projection
+without restoring an obsolete buffer-wide fold/drawer snapshot; already admitted
+commands and peer edits remain canonical. [[file:../../notes/C306/index.org][Ownership acceptance]] covers managed
+window lifetimes, reload and frame replay; the existing wide Markdown observer
+finding remains [[file:../../notes/C310/index.org][a separate investigation]].

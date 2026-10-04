@@ -11,8 +11,8 @@ This is the forward architectural contract for the remaining migration. Use the
 [[id:org:01a0fea0-3d9a-7a35-9900-5c7d482eef96][remaining execution window]] for scheduling and =c= for live card state.
 The [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired model and glossary]] constrain ownership and capability boundaries.
 
-Begin with the remaining [[file:../C306/index.org][buffer and window ownership]] gates, then
-[[file:../C296/index.org][mode runtime and generic publication]]. Build on the current module and frame-policy
+Begin with [[file:../C296/index.org][mode runtime and generic publication]], using the completed
+[[file:../C306/index.org][buffer and window ownership]]. Build on the current module and frame-policy
 interfaces rather than repeating their extraction. Cards own executable scope,
 validation and integration gates; this document defines dependencies and design
 constraints.
@@ -24,11 +24,10 @@ constraints.
 :END:
 
 #+begin_example
-C306 remaining buffer/window ownership
-  -> C296 mode runtime and generic publication
-       -> C278 query adaptation and integration
-       -> C252 frontend adaptation and integration
-       -> C307 source positions and visible cell mappings
+C296 mode runtime and generic publication
+  -> C278 query adaptation and integration
+  -> C252 frontend adaptation and integration
+  -> C307 source positions and visible cell mappings
 
 C218 -> C219 source facts and cache separation
 C59 -> typed document and style consumers
@@ -104,15 +103,15 @@ require explicit follow-up decisions and their own card scope.
 :ADDED: [2026-10-02 Fri 14:08]
 :END:
 
-Finish [[file:../C306/index.org][C306]] using the existing generational identities, resource sharing and
-fold authority. Verify its retained branch against current main, complete managed
-attachments, active-mode rebinding and shared source services, and separate
-buffer source/mode/folds/marks/facts from window live point,
-viewport/zoom/search/presentation and history. Keep FrameId explicit and preserve
-current visible UX and bounded retention. Migration tasks first record field-by-
-field ownership and each transfer invariant, then move one state group per commit.
-Existing App/SourceView adapters may remain during transition, but cannot become
-another registry or duplicate an authoritative field indefinitely.
+[[file:../C306/index.org][C306]] establishes generational identities, resource sharing, managed attachments,
+active-mode rebinding and shared source services. Buffer source, mode, folds,
+marks and facts have explicit owners; live point, viewport, zoom, search,
+companion interaction and history belong to window state and retained facades.
+Frame input, echo and presentation are explicit. The
+[[id:org:01a0fe74-800d-76d4-8ace-aa551fc0bc36][ownership ledger]] records the implemented owners and transfer invariants.
+Existing App/SourceView adapters remain for the mode-publication migration;
+extend their shared owners rather than adding another registry or authoritative
+field copy.
 
 Resource locators and source revisions are distinct from buffer identity.
 Multiple windows/indirect-buffer test fixtures verify sharing without implementing
@@ -215,7 +214,7 @@ branch. Publish the first ready card and any concrete remaining product choices.
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
 
-Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Finish C306 before C296;
+Use [[id:org:01a0eba3-e5cb-7616-8d24-a1644ab0ac6a][the forward priority order]] for dispatch. Continue with C296;
 query and frontend adaptation, and full source positions, follow both. Each
 linked card retains its full implementation and integration gate. Do not treat
 reviewed branch work as integrated or restart it as a new implementation.

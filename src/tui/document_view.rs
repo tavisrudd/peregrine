@@ -24,8 +24,59 @@ impl std::ops::DerefMut for App {
     }
 }
 
+/// A queued change carries its planning baseline, rather than granting a
+/// window's complete fold snapshot authority over peer edits.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct StagePlan {
+    pub(super) show_drawers: bool,
+    before_drawers: bool,
+    before: Folds,
+    pub(super) folded: Folds,
+    pub(super) landing: Option<usize>,
+    search_edit: bool,
+}
+impl App {
+    pub(in crate::tui) fn plan_stage(
+        &self,
+        change: (bool, Folds, Option<usize>),
+        search_edit: bool,
+    ) -> StagePlan {
+        StagePlan {
+            show_drawers: change.0,
+            before_drawers: self.show_drawers,
+            before: self.folded.clone(),
+            folded: change.1,
+            landing: change.2,
+            search_edit,
+        }
+    }
+    pub(in crate::tui) fn resolve_stage_plan(&mut self, plan: &StagePlan) -> (bool, Folds) {
+        self.refresh_buffer_state();
+        let mut folded = self.folded.clone();
+        if plan.search_edit {
+            if let Some(search) = self.search() {
+                search.fold_undo.apply(&mut folded, self.source_byte_base);
+            }
+        } else {
+            super::fold_state::merge_edits(&mut folded, &plan.before, &plan.folded, 0);
+        }
+        let drawers = if plan.show_drawers != plan.before_drawers {
+            plan.show_drawers
+        } else {
+            self.show_drawers
+        };
+        (drawers, folded)
+    }
+    pub(in crate::tui) fn apply_stage_plan(&mut self, plan: &StagePlan) {
+        let (drawers, folded) = self.resolve_stage_plan(plan);
+        self.stage_show_drawers(drawers);
+        self.folded = folded;
+    }
+}
+
 pub(super) struct App {
     pub(super) buffer: DocumentInterpretation,
+    pub(super) frame_id: super::window::FrameId,
     pub(super) window_id: window::WindowId,
     // Projection text and maps describe this window, including partial loads.
     pub(super) source: crate::resource::SharedText,
@@ -94,7 +145,7 @@ pub(super) struct App {
     pub(super) search_stage: Option<SearchStage>,
     /// A search key's fold change for the loop to stage in the background
     /// once no input waits ([`run_search_stage`]).
-    pub(super) stage_start: Option<(bool, Folds, Option<usize>)>,
+    pub(super) stage_start: Option<StagePlan>,
     /// A search key superseded or ended the stage in flight: the loop drops it.
     pub(super) stage_drop: bool,
     /// Whole-document layouts made on this thread, for tests.
@@ -197,6 +248,7 @@ impl App {
         let outline = buffer_outline_items(&source, show_drawers, major_mode, true);
         let modified = resource.modified;
         let mut app = Self {
+            frame_id: window::FrameId(0),
             window_id: window::WindowId(0),
             buffer: DocumentInterpretation {
                 document: OutlineDocument::from_prepared(
@@ -215,7 +267,7 @@ impl App {
                 }),
                 title: document_title(&source),
                 shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
-                marks: Vec::new(),
+                marks: super::mark_ring::MarkRing::default(),
             },
             folded: folded.clone(),
             show_drawers,

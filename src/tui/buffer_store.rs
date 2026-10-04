@@ -5,7 +5,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU8, Ordering},
+        atomic::{AtomicU8, AtomicUsize, Ordering},
         Arc,
     },
 };
@@ -56,6 +56,28 @@ enum Phase {
 
 struct RuntimeCell {
     phase: AtomicU8,
+    windows: AtomicUsize,
+}
+
+/// An attached window owns a real interpretation view, not another provider.
+/// Its independent disposition keeps that interpretation alive after eviction.
+pub(super) struct WindowAttachment {
+    incarnation: u64,
+    runtime: RuntimeId,
+    cell: Arc<RuntimeCell>,
+}
+impl WindowAttachment {
+    pub(super) fn incarnation(&self) -> u64 {
+        self.incarnation
+    }
+    pub(super) fn runtime(&self) -> RuntimeId {
+        self.runtime
+    }
+}
+impl Drop for WindowAttachment {
+    fn drop(&mut self) {
+        self.cell.windows.fetch_sub(1, Ordering::Release);
+    }
 }
 
 pub(super) struct ProviderLease {
@@ -333,7 +355,10 @@ impl BufferStore {
         let record = self.slots[id.slot as usize].record.as_mut().unwrap();
         record.runtimes.retain(|runtime| {
             let phase = runtime.cell.phase.load(Ordering::Acquire);
-            phase == Phase::Ui as u8 || phase == Phase::Worker as u8
+            phase == Phase::Ui as u8
+                || phase == Phase::Worker as u8
+                || (phase == Phase::Disposed as u8
+                    && runtime.cell.windows.load(Ordering::Acquire) > 0)
         });
         if record.runtimes.is_empty() {
             self.retire(id)?;
@@ -378,6 +403,7 @@ impl BufferStore {
         };
         let cell = Arc::new(RuntimeCell {
             phase: AtomicU8::new(Phase::Ui as u8),
+            windows: AtomicUsize::new(0),
         });
         self.associations
             .entry(provisional.key.clone())
@@ -413,6 +439,7 @@ impl BufferStore {
         let nonce = self.nonce()?;
         let cell = Arc::new(RuntimeCell {
             phase: AtomicU8::new(Phase::Ui as u8),
+            windows: AtomicUsize::new(0),
         });
         self.slots[id.slot as usize]
             .record
@@ -525,8 +552,44 @@ impl BufferStore {
                 .is_ok_and(|record| record.active_nonce == Some(runtime.nonce))
     }
 
+    pub(super) fn active_runtime(&self, id: BufferId) -> Option<RuntimeId> {
+        let record = self.record(id).ok()?;
+        let nonce = record.active_nonce?;
+        let runtime = RuntimeId { buffer: id, nonce };
+        self.resource_applicable(runtime).then_some(runtime)
+    }
+
     pub(super) fn resource_data(&self, id: BufferId) -> Option<Arc<crate::resource::ResourceData>> {
         self.record(id).ok()?.resource.clone()
+    }
+
+    pub(super) fn attach_window(
+        &mut self,
+        runtime: RuntimeId,
+    ) -> Result<WindowAttachment, IdentityError> {
+        if !self.is_active(runtime) {
+            return Err(IdentityError::Unavailable);
+        }
+        let incarnation = self.nonce()?;
+        let member = self
+            .record(runtime.buffer)?
+            .runtimes
+            .iter()
+            .find(|m| m.nonce == runtime.nonce)
+            .ok_or(IdentityError::InvalidRuntime)?;
+        member.cell.windows.fetch_add(1, Ordering::AcqRel);
+        Ok(WindowAttachment {
+            incarnation,
+            runtime,
+            cell: member.cell.clone(),
+        })
+    }
+    pub(super) fn window_applicable(&self, attachment: &WindowAttachment) -> bool {
+        self.resource_applicable(attachment.runtime)
+            && self
+                .record(attachment.runtime.buffer)
+                .is_ok_and(|record| record.active_nonce == Some(attachment.runtime.nonce))
+            && attachment.cell.phase.load(Ordering::Acquire) != Phase::Revoked as u8
     }
 
     pub(super) fn with_registered<T, R>(

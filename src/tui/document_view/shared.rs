@@ -41,23 +41,12 @@ impl App {
             .lock()
             .expect("UI fold state is not poisoned");
         if edited {
-            // Merge this window's actual edits, not its entire stale snapshot.
-            // Another view may have changed unrelated folds since it rendered.
-            for (offset, before) in self.fold_snapshot.iter() {
-                let after = self.folded.get(offset);
-                if after != Some(before) {
-                    if let Some(offset) = offset.checked_add(range.start) {
-                        state.folded.set(offset, after);
-                    }
-                }
-            }
-            for (offset, after) in self.folded.iter() {
-                if self.fold_snapshot.get(offset).is_none() {
-                    if let Some(offset) = offset.checked_add(range.start) {
-                        state.folded.set(offset, Some(after));
-                    }
-                }
-            }
+            super::super::fold_state::merge_edits(
+                &mut state.folded,
+                &self.fold_snapshot,
+                &self.folded,
+                range.start,
+            );
             if self.show_drawers != self.drawer_snapshot {
                 state.folded.open_drawers();
                 state.show_drawers = self.show_drawers;
@@ -86,7 +75,6 @@ impl App {
         }
     }
 
-    #[cfg(test)]
     pub(in crate::tui) fn attached_view(
         &self,
         width: usize,
@@ -107,6 +95,7 @@ impl App {
             view.total_source_lines = self.buffer.document.lines().count();
         }
         view.buffer.shared = self.buffer.shared.clone();
+        view.buffer.marks = self.buffer.marks.clone();
         view.fold_generation = u64::MAX;
         view.synchronize_buffer_state();
         view.reflow(width, height);

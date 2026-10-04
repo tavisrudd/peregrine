@@ -6,6 +6,8 @@ use super::*;
 impl App {
     pub(in crate::tui) fn adopt_stage(&mut self, mut next: App) {
         self.synchronize_buffer_state();
+        next.frame_id = self.frame_id;
+        next.window_id = self.window_id;
         // The stage shares the loaded resource and its original modification time.
         next.buffer.marks = self.buffer.marks.clone();
         next.link_landing = self.link_landing;

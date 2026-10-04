@@ -1,9 +1,9 @@
 #+title: Source view
 #+routes: src/tui/source_view* src/source_outline* src/resource.rs
 
-This document covers source views, their tree-sitter outlines and the per-view highlight
-worker. Read it before any change under =src/tui/source_view*= or =src/source_outline*=,
-or to source highlighting. The scroll harness that measures it is in
+This document covers source views, their tree-sitter outlines and the buffer
+interpretation's shared highlight service. Read it before any change under
+=src/tui/source_view*= or =src/source_outline*=, or to source highlighting. The scroll harness that measures it is in
 =docs/context/measurement.org=.
 
 Source header/tree/body mouse hits use last-presented allocation queries.
@@ -15,14 +15,19 @@ wheel remains unrestricted; only native-picker body fallback is bounded.
 Source payloads move through the shared provider lease envelopes when borrowed
 for reopening. The source startup placeholder is provisional; the real source
 provider registers when installed. Worker return commits after placement and
-before highlighting demand resumes. Ordinary same-resource/mode rebuilding
+before prepared fold edits publish and UI highlighting demand resumes. Borrowed
+resize/mark preparation may change its local projection, but preserves the
+original shared fold authority until installation; dropping its result leaves
+surviving windows' folds unchanged. Ordinary same-resource/mode rebuilding
 keeps its runtime; a changed interpretation admits a fresh nonce before old
 provider disposal. =source_view/interpretation.rs= groups immutable resource and
 source facts, mode/labels, outline facts, folds and local marks. SourceView keeps
 point, viewport, zoom, search, projected rows and highlight demand; its worker
-channels/checkpoints are still physically unique. Same-buffer shared mutable
-interpretation and independent window attachment remain C306 work. The registry
-protocol is described in
+service owns the single result receiver, thread-affine checkpoints and shared
+chunk/outline readiness. Each attached window has its own demand membership,
+mailbox epoch and width-dependent caches; one window cannot consume another
+window's results. Source folds and local marks belong to the shared interpretation.
+The registry protocol is described in
 [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].
 
 * Modules
@@ -39,10 +44,21 @@ protocol is described in
 - =src/tui/source_view/interpretation.rs=: buffer source/mode/facts/folds/marks,
   distinct from SourceView's window fields and worker demand.
 - =src/tui/source_view/reload.rs=: source state capture and restoration during
-  explicit reload. Outline preparation and anchor mapping run on the reload
-  worker before the visible-syntax readiness barrier.
+  explicit reload. Capture refreshes canonical folds before recording state.
+  The adapter restores shared folds and marks once, then independently rebases
+  each peer window without replacing those shared owners. Outline preparation
+  and anchor mapping run on the reload worker before the visible-syntax barrier.
 - =src/tui/source_view.rs=, =src/source_outline.rs=: source view, tree-sitter outlines.
-  =src/tui/source_view/highlight.rs=: the per-view highlight worker (checkpointed syntax state).
+  =src/tui/source_view/highlight.rs=: syntax operations used by the interpretation worker.
+  =src/tui/source_view/service.rs=: one worker, central result ingestion, shared
+  immutable chunk/outline readiness and independent window demand membership.
+  Partial chunk merging preserves both ANSI coverage and typed row palettes, so
+  another window's demand cannot discard previously prepared typed rows.
+  Replay satisfies the subscriber's requested rows; full-pass replay delivers all
+  complete chunks before cached completion. Window-local outline generation tracks
+  its projection, separately from immutable shared outline facts.
+  =src/tui/source_view/visibility.rs=: buffer-wide source folds, merged from
+  window-local edits before visibility is rebuilt.
   =src/tui/source_view/projection.rs=: literal-line geometry and source-column
   adaptation for the shared =buffer::LiteralLine= projector.
 
@@ -108,7 +124,8 @@ protocol is described in
   fundamental-mode drawing and row movement at zero allocations at desktop
   and phone widths. Cold geometry and syntax slicing allocate; active search
   and linked-row hit collection retain the existing allocation debt.
-- Each source view has one highlight worker. Workers share one immutable
+- Each source interpretation has one highlight worker shared by its windows.
+  Workers share one immutable
   syntax set and default theme, initialized off the UI thread for the process.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;
   each worker has its own parse and highlight state, and parsing takes no
@@ -119,12 +136,14 @@ protocol is described in
   costs its own lines, a few chunks back to its saved state, and any lines
   between the furthest parsed point and it. Forward progress resumes the
   exact line state; backward requests use the nearest saved checkpoint.
-  It reads new requests between chunks, and the view keeps every chunk it
-  receives, whichever request asked for it, taking a bounded number of
-  results per poll so a busy worker cannot starve drawing.
-  Its results carry a burial epoch: rows and full-pass completion queued
-  before burial are discarded, so they cannot repopulate released caches
-  or finish a later pass. Within an epoch immutable source rows remain valid
+  It reads aggregate requests between chunks. SourceService takes a bounded
+  number of results per poll, retains immutable Arc-backed readiness, and
+  delivers relevant results with each window's own epoch. A later demand can
+  replay readiness already ingested by another window.
+  Results carry the service epoch; each window separately discards answers from
+  before its burial epoch. Parking one window leaves another's demand active;
+  parking the final demand advances the service epoch and releases readiness.
+  Within an epoch immutable source rows remain valid
   across requests; a new file or revision opens a new view with a new worker. Rows are written the way bat's
   printer writes them (a parity test compares whole files against bat). For
   =.rs= and =.el= files up to 512 KiB with more than one syntax chunk,
@@ -146,12 +165,13 @@ protocol is described in
   =g e=, a mark, a link, far paging or a picker moving point in place. The
   worker is asked for the rows on screen first, so the hold lasts as long as
   those chunks take (parsing forward from the nearest saved state).
-  A buried source view drops highlighted rows and parks its worker, retaining
+  A buried source window drops its local rows and suspends its demand. When
+  no active window needs it, the service parks the worker, retaining
   bounded syntax checkpoints on that thread because syntect parser state is
   not Send. An empty viewport request cancels queued chunks and the idle
   full pass at the next chunk boundary, then the worker waits on its channel.
-  Dropping or evicting the buffer closes the channel and releases its worker
-  and checkpoints. A picker preview of it wakes the worker and shows it once its rows on screen
+  Dropping the final interpretation/view owner closes the channel and releases
+  its worker and checkpoints. A picker preview of it wakes the worker and shows it once its rows on screen
   are highlighted (see the preview pipeline in =docs/context/navigation-and-pickers.org=). A link, =q=
   or =b= back to it wakes the worker in a background job and shows the
   view only once the rows on screen are highlighted, so the previous screen

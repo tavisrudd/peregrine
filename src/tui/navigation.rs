@@ -31,6 +31,10 @@ use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, InitialTarget, JumpTarget, Mark,
     SourceMark, SourceView, ViewMode,
 };
+mod windows;
+use std::sync::Arc;
+use windows::{AttachedWindow, WindowState};
+
 use crate::document::{OutlineDocument, Projection};
 use crate::folds::Folds;
 use crate::mode::{mode_for, MajorMode, SessionData};
@@ -372,7 +376,7 @@ pub(super) struct PendingVisit {
     pub(super) saved: FileMark,
     pub(super) route: Return,
     pub(super) job: WorkerJob<Opened>,
-    pub(super) reload: Option<ReloadGuard>,
+    pub(super) reload: Option<Box<ReloadGuard>>,
 }
 
 impl PendingVisit {
@@ -414,6 +418,8 @@ impl IntoSourceProvider for Provider<Box<SourceView>> {
 
 /// What an [`OpenJob`] or a pending visit prepared off the UI thread.
 pub(super) enum Opened {
+    /// One reload transaction, including independently rebased peer windows.
+    Reload(Box<reload::Reloaded>),
     /// A source view with the rows on screen highlighted.
     Source(Provider<Box<SourceView>>),
     /// A document buffer that already lands on the link or mark, for `key`.
@@ -435,6 +441,7 @@ impl Opened {
     pub(super) fn into_source(self) -> SourceView {
         match self {
             Opened::Source(view) => *view.split().1,
+            Opened::Reload(reloaded) => reloaded.primary.into_source(),
             _ => panic!("the job opened no source view"),
         }
     }
@@ -501,7 +508,8 @@ pub(super) struct DisplayedParts {
 
 pub(super) struct Navigation {
     pub(super) store: BufferStore,
-    pub(super) selected_id: Option<BufferId>,
+    pub(super) primary: WindowState,
+    attached_windows: HashMap<super::window::WindowRef, AttachedWindow>,
     pub(super) displayed_identity: Option<ProviderIdentity>,
     /// The document on screen, or an empty placeholder while a source file
     /// is on screen.
@@ -519,23 +527,25 @@ pub(super) struct Navigation {
     pub(super) stage_wait: Option<Command>,
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
-    /// Where `q` returns to.
-    pub(super) file_history: Vec<FileMark>,
     pub(super) global_marks: GlobalMarkRing,
     pub(super) buffers: BufferList,
     /// Alternate major-mode providers, with the same bounded worker lifecycle.
     mode_views: BufferList,
-    /// Every buffer the window has shown, most recently shown first, each
-    /// at the location it was left; `[` and `]` step through it.
-    window_buffers: Vec<FileMark>,
-    /// Where the buffer on screen sits in `window_buffers`.
-    window_step: usize,
     /// The data version each generated buffer (shown or buried) was last
     /// generated at, by path (see [`Generator::version`]).
     generated_at: HashMap<PathBuf, u64>,
-    /// How fast input reaches the window, for everything that paces or
-    /// ramps with it.
-    pub(super) pace: super::input_pace::InputPace,
+}
+
+impl std::ops::Deref for Navigation {
+    type Target = WindowState;
+    fn deref(&self) -> &WindowState {
+        &self.primary
+    }
+}
+impl std::ops::DerefMut for Navigation {
+    fn deref_mut(&mut self) -> &mut WindowState {
+        &mut self.primary
+    }
 }
 
 /// Extra CLI files resolve only after the first usable frame. One loader at a
@@ -851,7 +861,11 @@ impl Navigation {
         };
         let mut nav = Self {
             store,
-            selected_id,
+            primary: WindowState {
+                selected_id,
+                ..WindowState::default()
+            },
+            attached_windows: HashMap::new(),
             displayed_identity: Some(displayed_identity),
             app,
             source_view: None,
@@ -862,15 +876,19 @@ impl Navigation {
             stage_wait: None,
             partial_zoom,
             fold_return: None,
-            file_history: Vec::new(),
             global_marks: GlobalMarkRing::default(),
             buffers: BufferList::default(),
             mode_views: BufferList::default(),
-            window_buffers: Vec::new(),
-            window_step: 0,
             generated_at: HashMap::new(),
-            pace: Default::default(),
         };
+        if nav.selected_id.is_some() {
+            nav.attach_window(
+                super::window::WindowRef::PRIMARY,
+                nav.app.width,
+                nav.app.height,
+            )
+            .expect("initial primary window witness");
+        }
         if !nav.shows_transient() {
             let shown = nav.location();
             nav.window_buffers.push(shown);
@@ -994,6 +1012,14 @@ impl Navigation {
         }
     }
 
+    pub(super) fn refresh_buffer_state(&mut self) {
+        if let Some(view) = self.source_view.as_mut() {
+            view.refresh_buffer_state();
+        } else {
+            self.app.refresh_buffer_state();
+        }
+    }
+
     /// The view on screen: the source view, or else the document.
     pub(super) fn window(&self) -> &dyn PreviewView {
         match &self.source_view {
@@ -1004,6 +1030,7 @@ impl Navigation {
 
     /// The view on screen, to change it.
     pub(super) fn window_mut(&mut self) -> &mut dyn PreviewView {
+        self.refresh_buffer_state();
         match &mut self.source_view {
             Some(view) => view,
             None => &mut self.app,
@@ -1084,18 +1111,25 @@ impl Navigation {
 
     /// Move the marks of the buffer on screen to the global ring, and with
     /// `point` its point too, unless a mark is already there.
+    pub(super) fn has_attached_current(&self) -> bool {
+        self.attached_windows
+            .values()
+            .any(|window| window.state.selected_id == self.selected_id)
+    }
+
     fn leave_marks(&mut self, point: bool) {
         if self.is_virtual() {
             return;
         }
+        let preserve = self.has_attached_current();
         if let Some(view) = &mut self.source_view {
             let point = point && !view.has_mark_at_point();
-            self.global_marks.leave_source(view, point);
+            self.global_marks.leave_source_with(view, point, preserve);
         } else {
             let marks = &self.app.marks;
             let current = self.app.current_mark().filter(|current| {
                 point
-                    && !marks.iter().any(|mark| {
+                    && !marks.any(|mark| {
                         mark.source_line == current.source_line
                             && mark.visual_row == current.visual_row
                     })
@@ -1103,7 +1137,11 @@ impl Navigation {
             self.global_marks.leave_file(
                 &self.current_path,
                 self.current_revision.as_deref(),
-                &mut self.app.marks,
+                if preserve {
+                    self.app.marks.snapshot()
+                } else {
+                    self.app.marks.take()
+                },
                 current,
             );
         }
@@ -1263,6 +1301,7 @@ impl Navigation {
             self.app.picker_rows = None;
         }
         if let Some(view) = &mut self.source_view {
+            view.commit_worker_view();
             view.resume_highlighting();
         } else if !self.partial_zoom && self.stage_rx.is_none() {
             if let Some(source) = self
@@ -1285,6 +1324,7 @@ impl Navigation {
                 self.fold_return = None;
             }
         }
+        self.rebind_attached_windows();
     }
 
     /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
@@ -1538,6 +1578,9 @@ impl Navigation {
                     .unwrap();
                 let mut entry = self.buffers.buried.remove(index);
                 entry.buffer = entry.buffer.returned_to_ui();
+                if let Buffer::Source(view) = &mut *entry.buffer {
+                    view.commit_worker_view();
+                }
                 entry.buffer.view_mut().pause_highlighting();
                 self.buffers.buried.insert(index, entry);
             }
@@ -1752,9 +1795,28 @@ impl Navigation {
 
     /// The buffer buried for `key`, exactly as it was left.
     pub(super) fn reuse(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
-        let provider = self.buffers.take(key)?;
+        let Some(provider) = self.buffers.take(key) else {
+            return self.reuse_attached_buffer(key);
+        };
+        if provider
+            .runtime()
+            .is_some_and(|runtime| !self.store.resource_applicable(runtime))
+        {
+            drop(provider);
+            return self.reuse_attached_buffer(key);
+        }
         let provider = self.admit_provider(provider);
-        let id = provider.runtime().unwrap().buffer;
+        let runtime = provider.runtime().unwrap();
+        let id = runtime.buffer;
+        if self
+            .attached_windows
+            .values()
+            .any(|window| window.state.selected_id == Some(id))
+            && self.store.active_runtime(id) != Some(runtime)
+        {
+            drop(provider);
+            return self.reuse_attached_buffer(key);
+        }
         match self.store.canonical(&key.clone().into()) {
             Some(canonical) if canonical != id => {
                 self.buffers.bury(key.clone(), provider);
@@ -1924,6 +1986,8 @@ impl Navigation {
     fn forget_killed_buffer(&mut self, key: &BufferKey) {
         if let Some(id) = self.store.canonical(&key.clone().into()) {
             let _ = self.store.kill(id);
+            self.attached_windows
+                .retain(|_, window| window.state.selected_id != Some(id));
         }
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);
@@ -2156,6 +2220,7 @@ impl Navigation {
         height: usize,
     ) -> io::Result<Finished> {
         match opened {
+            Opened::Reload(_) => Err(io::Error::other("Reload result cannot follow a link")),
             Opened::Source(view) => {
                 self.finish_source_open_at(view, width, height)?;
                 Ok(Finished::Done(None))
@@ -2256,6 +2321,7 @@ impl Navigation {
         }
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
+        let preserve = self.has_attached_current();
         if self.shows(&key) {
             if let Some(view) = &mut self.source_view {
                 if !has_target {
@@ -2264,7 +2330,7 @@ impl Navigation {
                 }
                 if let Some(line) = view.link_line(&link) {
                     let line = line?;
-                    self.global_marks.leave_source(view, true);
+                    self.global_marks.leave_source_with(view, true, preserve);
                     view.land_on_link(line, link.search.as_deref());
                     self.global_marks.source_landing(view);
                     return Ok(Follow::Shown);
@@ -3057,9 +3123,399 @@ mod tests {
     }
 
     #[test]
+    fn managed_view_survives_provider_eviction_and_returns_under_same_buffer() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-retention");
+        let mut nav = navigation_at(&files.a);
+        let independent = App::from_document(&nav.app.buffer.document, &files.a, 54, 12);
+        assert!(!nav.app.buffer.shares_authorities(&independent.buffer));
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(document) = &mut peer.view else {
+            panic!("document peer");
+        };
+        arrange_a(&mut document.app);
+        document.app.tree_cache = Some(document.app.build_tree());
+        document.app.tree_cache.as_mut().unwrap().state.shown = true;
+        document.app.start_search(1);
+        document.app.search_mut().unwrap().query = "beta paragraph 30".to_owned();
+        document.app.refresh_search();
+        let peer_state = document_state(&document.app);
+        let peer_mark = document.app.current_mark();
+        let peer_tree = document
+            .app
+            .tree_cache
+            .as_ref()
+            .map(|tree| (tree.cursor, tree.top, tree.state.shown, tree.state.origin));
+        let id = nav.selected_id.unwrap();
+        let old_runtime = nav.primary.runtime.unwrap();
+        nav.app.push_mark(nav.app.current_mark().unwrap());
+        let link = FileLink {
+            path: files.b.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        nav.follow_now(&link).unwrap();
+        let key = (files.a.clone(), None);
+        drop(nav.buffers.take(&key));
+        assert!(nav.store.validate(old_runtime).is_err());
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut window.view else {
+            panic!("document")
+        };
+        assert_eq!(
+            doc.app.marks.len(),
+            1,
+            "leaving one window retains local marks"
+        );
+
+        nav.follow_now(&FileLink {
+            path: files.a.clone(),
+            revision: None,
+            line: None,
+            search: None,
+        })
+        .unwrap();
+        assert_eq!(nav.selected_id, Some(id));
+        assert_ne!(
+            nav.primary.runtime.unwrap(),
+            old_runtime,
+            "never revive a disposed lease"
+        );
+        assert!(nav.store.validate(old_runtime).is_err());
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(document) = &peer.view else {
+            panic!("surviving document peer");
+        };
+        assert_eq!(document_state(&document.app), peer_state);
+        assert_eq!(document.app.current_mark(), peer_mark);
+        assert_eq!(
+            document.app.tree_cache.as_ref().map(|tree| (
+                tree.cursor,
+                tree.top,
+                tree.state.shown,
+                tree.state.origin
+            )),
+            peer_tree
+        );
+        assert!(nav.app.folded.contains(&0));
+        assert_eq!(nav.app.marks.len(), 1);
+        nav.store.kill(id).unwrap();
+        assert!(nav.attached_window_mut(reference).is_err());
+    }
+
+    #[test]
+    fn managed_document_search_cancel_preserves_other_window_edits() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-search-cancel");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.app.folded.insert(0);
+        nav.app.reflow(100, 30);
+        nav.attach_window(reference, 54, 12).unwrap();
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "alpha body".to_owned();
+        nav.app.refresh_search();
+        assert!(!nav.app.folded.contains(&0));
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut window.view else {
+            panic!("document")
+        };
+        let beta = doc.app.source.find("* Beta").unwrap();
+        doc.app.folded.insert(beta);
+        doc.app.reflow(54, 12);
+        nav.app.cancel_search();
+        assert!(nav.app.folded.contains(&0), "search reveal is undone");
+        assert!(nav.app.folded.contains(&beta), "other window edit survives");
+    }
+
+    #[test]
+    fn managed_pending_search_cancel_preserves_peer_fold_and_drawers() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-staged-search-cancel");
+        let text = format!(
+            "* Alpha\n{}* Beta\nbeta body\n",
+            "alpha body\n".repeat(7000)
+        );
+        fs::write(&files.a, text).unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.app.folded.insert(0);
+        nav.app.reflow(100, 30);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "alpha body".to_owned();
+        nav.app.refresh_search();
+        assert!(super::super::preparation::run_search_stage(&mut nav, false));
+        assert!(nav.app.search_stage.is_some());
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut window.view else {
+            panic!("document")
+        };
+        let beta = doc.app.source.find("* Beta").unwrap();
+        doc.app.folded.insert(beta);
+        doc.app.set_show_drawers(true);
+        nav.app.cancel_search();
+        assert!(nav.app.folded.contains(&0));
+        assert!(nav.app.folded.contains(&beta));
+        assert!(nav.app.show_drawers);
+        assert!(nav.app.search_stage.is_none());
+        assert!(!super::super::preparation::run_search_stage(
+            &mut nav, false
+        ));
+        assert!(nav.stage_rx.is_none());
+    }
+
+    #[test]
+    fn managed_queued_search_preserves_peer_changes_and_generic_stage_intent() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-queued-stage-intent");
+        fs::write(
+            &files.a,
+            format!(
+                "* Alpha\n{}* Beta\nbeta body\n",
+                "alpha body\n".repeat(7000)
+            ),
+        )
+        .unwrap();
+        let mut nav = navigation_at(&files.a);
+        nav.app.folded.insert(0);
+        nav.app.reflow(100, 30);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        nav.app.start_search(1);
+        nav.app.search_mut().unwrap().query = "alpha body".to_owned();
+        nav.app.refresh_search();
+        assert!(nav.app.stage_start.is_some());
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document")
+        };
+        let beta = peer.app.source.find("* Beta").unwrap();
+        peer.app.folded.insert(beta);
+        peer.app.set_show_drawers(true);
+        assert!(super::super::preparation::run_search_stage(&mut nav, false));
+        assert!(!nav.app.folded.contains(&0));
+        assert!(nav.app.folded.contains(&beta));
+        assert!(
+            nav.app.show_drawers,
+            "queued query does not restore its stale drawer snapshot"
+        );
+        nav.stage_rx.take();
+        // An explicit visibility change is not replaced with the search's
+        // reveal ledger merely because native search remains active.
+        let mut changed = nav.app.folded.clone();
+        changed.insert(0);
+        super::super::preparation::stage_view_change(&mut nav, (false, changed, None));
+        assert!(nav.app.folded.contains(&0));
+        assert!(nav.app.folded.contains(&beta));
+        assert!(!nav.app.show_drawers);
+        assert!(nav.app.search().is_some());
+    }
+
+    #[test]
+    fn managed_queued_tree_preview_uses_resolved_peer_state() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-queued-tree-preview");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let mut planned = nav.app.folded.clone();
+        planned.insert(0);
+        let plan = nav
+            .app
+            .plan_stage((nav.app.show_drawers, planned, None), false);
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document")
+        };
+        let beta = peer.app.source.find("* Beta").unwrap();
+        peer.app.folded.insert(beta);
+        peer.app.set_show_drawers(true);
+        super::super::preparation::stage_planned_view_change(&mut nav, plan);
+        let preview = nav.app.viewport_preview.as_ref().expect("bounded preview");
+        assert!(
+            !preview.lines.iter().any(|line| line.contains("beta body")),
+            "preview retains peer fold"
+        );
+        let (drawers, shown) = nav.app.pending_view.as_ref().unwrap();
+        assert!(*drawers);
+        assert!(
+            shown.contains(&beta),
+            "pending baseline is refreshed pre-change state"
+        );
+        assert!(nav.app.folded.contains(&0));
+        assert!(nav.app.folded.contains(&beta));
+        assert!(nav.app.show_drawers);
+    }
+
+    #[test]
+    fn managed_failed_stage_does_not_revoke_admitted_or_peer_edits() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-stage-failure");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let mut folded = nav.app.folded.clone();
+        folded.insert(0);
+        super::super::preparation::stage_view_change(&mut nav, (false, folded, None));
+        // Finish the actual preparation without installing it, then exercise
+        // the real disconnected-result recovery route deterministically.
+        drop(nav.stage_rx.take().unwrap().recv().unwrap());
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document")
+        };
+        let beta = peer.app.source.find("* Beta").unwrap();
+        peer.app.folded.insert(beta);
+        peer.app.set_show_drawers(true);
+        let (send, receive) = mpsc::channel();
+        nav.stage_rx = Some(receive);
+        drop(send);
+        assert!(matches!(
+            nav.stage_rx.as_ref().unwrap().try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        super::super::preparation::failed_view_stage(&mut nav);
+        assert!(nav.stage_rx.is_none());
+        assert!(nav.app.pending_view.is_none());
+        assert!(nav.app.viewport_preview.is_none());
+        assert!(nav.app.folded.contains(&0), "command was already admitted");
+        assert!(
+            nav.app.folded.contains(&beta),
+            "peer edit survives failed rendering"
+        );
+        assert!(nav.app.show_drawers);
+        let Buffer::Document(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+            panic!("document")
+        };
+        peer.app.refresh_buffer_state();
+        assert!(peer.app.folded.contains(&0));
+        assert!(peer.app.folded.contains(&beta));
+        assert!(peer.app.show_drawers);
+    }
+
+    #[test]
+    fn managed_visibility_plans_after_refreshing_another_windows_folds() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-fold-planning");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut window.view else {
+            panic!("document window")
+        };
+        doc.app.folded.insert(0);
+        doc.app.reflow(54, 12);
+        assert!(nav.app.folded.is_empty(), "primary has not refreshed yet");
+        super::super::visibility_dispatch::run_fold_depth(
+            &mut nav,
+            super::super::ViewCommand::FoldLevel(0),
+        );
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &window.view else {
+            panic!("document window")
+        };
+        assert!(doc.app.folded.is_empty());
+        assert!(doc
+            .app
+            .view
+            .plain_rows()
+            .any(|row| row.contains("alpha body")));
+    }
+
+    #[test]
+    fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-window-mode");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let buffer = nav.selected_id;
+        let original = nav.primary.runtime.unwrap();
+        let independent_mark = nav.location();
+        nav.attached_window_mut(reference)
+            .unwrap()
+            .state
+            .file_history
+            .push(independent_mark);
+        assert!(nav.file_history.is_empty());
+        let pending = nav.set_major_mode(&crate::mode::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
+        assert!(matches!(pending, Visit::Pending(_)));
+        // Cancellation has not admitted another interpretation.
+        drop(pending);
+        assert_eq!(
+            nav.attached_window_mut(reference).unwrap().state.runtime,
+            Some(original)
+        );
+        let visit = nav.set_major_mode(&crate::mode::FUNDAMENTAL_MODE, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let active = nav.primary.runtime.unwrap();
+        assert_ne!(active, original);
+        assert_eq!(active.buffer, original.buffer);
+        let window = nav.attached_window_mut(reference).unwrap();
+        assert_eq!(window.state.selected_id, buffer);
+        assert_eq!(window.state.runtime, Some(active));
+        assert_eq!(window.state.file_history.len(), 1);
+        let Buffer::Source(view) = &window.view else {
+            panic!("mode rebind must change the actual view")
+        };
+        assert_eq!(view.buffer.major_mode, &crate::mode::FUNDAMENTAL_MODE);
+        assert_eq!(view.frame_layout().window, WindowId(2));
+        assert_eq!(view.panel_geometry().0, 54);
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let window = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &window.view else {
+            panic!("return to the buffer's active Org mode")
+        };
+        assert_eq!(doc.app.buffer.major_mode, &crate::mode::ORG_MODE);
+        assert_eq!(doc.app.frame_layout().window, WindowId(2));
+        assert_eq!(window.state.file_history.len(), 1);
+    }
+
+    #[test]
     fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
         let files = Files::new("resource-mode-reload");
         let mut nav = navigation_at(&files.a);
+        let reference = super::super::window::WindowRef {
+            frame: super::super::window::FrameId(0),
+            window: super::super::window::WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let old_view = Buffer::Document(Box::new(DocumentBuffer::new(
+            nav.app.attached_view(WIDTH, HEIGHT, None),
+            nav.app.buffer.document.clone(),
+        )));
+        let stale = nav
+            .store
+            .add_interpretation(nav.selected_id.unwrap(), old_view, &crate::mode::ORG_MODE)
+            .unwrap();
+        let stale = nav.admit_provider(Provider::Registered(stale));
         let original = nav.app.buffer.resource.clone();
         let original_runtime = nav.displayed_identity.as_ref().unwrap().runtime().unwrap();
         let replacement = "* Changed\nnew raw bytes\n";
@@ -3091,6 +3547,15 @@ mod tests {
         assert!(!nav.store.is_active(original_runtime));
         let canonical = nav.store.resource_data(nav.selected_id.unwrap()).unwrap();
         assert!(std::sync::Arc::ptr_eq(&canonical, fresh));
+        let key = (files.a.clone(), None);
+        nav.buffers.bury(key.clone(), stale);
+        let reused = nav
+            .reuse(&key)
+            .expect("current attached interpretation remains reusable");
+        assert_eq!(reused.runtime().unwrap().buffer, original_runtime.buffer);
+        assert_eq!(reused.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
+        assert!(Arc::ptr_eq(&reused.resource_data(), &canonical));
+        drop(reused);
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
         assert_eq!(&*nav.app.buffer.document, replacement);
@@ -3664,6 +4129,41 @@ mod tests {
         // `q` still goes back to the file before.
         assert!(matches!(nav.bury_buffer(WIDTH, HEIGHT), Some(Visit::Shown)));
         assert_eq!(nav.current_path, files.a);
+    }
+
+    #[test]
+    fn managed_document_peer_restores_its_independent_mode_view() {
+        use crate::tui::window::{FrameId, WindowId, WindowRef};
+        let files = Files::new("managed-document-mode-state");
+        let mut nav = navigation_at(&files.a);
+        let reference = WindowRef {
+            frame: FrameId(0),
+            window: WindowId(2),
+        };
+        nav.attach_window(reference, 54, 12).unwrap();
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut peer.view else {
+            panic!("document peer");
+        };
+        arrange_a(&mut doc.app);
+        doc.app.start_search(1);
+        doc.app.search_mut().unwrap().query = "body".to_owned();
+        doc.app.refresh_search();
+        let state = document_state(&doc.app);
+        let mark = doc.app.current_mark();
+        let primary_narrowing = nav.app.narrowed_to;
+        for _ in 0..2 {
+            let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+            finish_pending_visit(&mut nav, visit);
+        }
+        let peer = nav.attached_window_mut(reference).unwrap();
+        let Buffer::Document(doc) = &mut peer.view else {
+            panic!("restored document peer");
+        };
+        assert_eq!(document_state(&doc.app), state);
+        assert_eq!(doc.app.current_mark(), mark);
+        assert_eq!((doc.app.width, doc.app.height), (54, 12));
+        assert_eq!(nav.app.narrowed_to, primary_narrowing);
     }
 
     #[test]
@@ -5657,6 +6157,88 @@ mod tests {
     }
     fn shown_runtime(nav: &Navigation) -> super::super::buffer_store::RuntimeId {
         nav.displayed_identity.as_ref().unwrap().runtime().unwrap()
+    }
+
+    #[test]
+    fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
+        use super::super::buffer_store::Availability;
+        use super::super::window::{FrameId, WindowId, WindowRef};
+        for install in [false, true] {
+            let files = Files::new(if install {
+                "resize-fold-return"
+            } else {
+                "resize-fold-cancel"
+            });
+            let mut nav = navigation_at(&files.a);
+            nav.switch_buffer(
+                (files.rust.clone(), None),
+                Buffer::Source(Box::new(open_source(&files.rust))),
+                Leave::FORWARD,
+            );
+            let runtime = shown_runtime(&nav);
+            let source = nav.source_view.as_mut().unwrap();
+            source.handle(press(KeyCode::Left, KeyModifiers::NONE));
+            assert!(source.folded.contains(&0));
+            let reference = WindowRef {
+                frame: FrameId(0),
+                window: WindowId(2),
+            };
+            nav.attach_window(reference, 54, 12).unwrap();
+            let (key, provider) = nav.take_shown().unwrap();
+            let provider = provider
+                .map(|buffer| match buffer {
+                    Buffer::Source(view) => view,
+                    _ => panic!("source"),
+                })
+                .begin_work()
+                .unwrap_or_else(|_| panic!("UI provider"));
+            let job = super::super::async_open::prepare_resized_visit(
+                provider,
+                crate::tui::SourceMark {
+                    line: 40,
+                    column: 1,
+                    screen_offset: 2,
+                },
+                54,
+                12,
+            );
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let result = loop {
+                if let Some(result) = job.poll() {
+                    break result.unwrap();
+                }
+                assert!(Instant::now() < deadline, "resize worker completed");
+                std::thread::yield_now();
+            };
+            assert_eq!(nav.store.validate(runtime), Ok(Availability::CheckedOut));
+            let Buffer::Source(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+                panic!("source peer")
+            };
+            peer.refresh_buffer_state();
+            assert!(
+                peer.folded.contains(&0),
+                "prepared reveal is not buffer authority"
+            );
+            if install {
+                let Opened::Source(provider) = result else {
+                    panic!("source result")
+                };
+                assert!(
+                    !provider.folded.contains(&0),
+                    "local mark preparation revealed its target"
+                );
+                nav.show(key, provider.map(Buffer::Source));
+                assert_eq!(nav.store.validate(runtime), Ok(Availability::Ui));
+            } else {
+                drop(result);
+            }
+            drop(job);
+            let Buffer::Source(peer) = &mut nav.attached_window_mut(reference).unwrap().view else {
+                panic!("source peer")
+            };
+            peer.refresh_buffer_state();
+            assert_eq!(peer.folded.contains(&0), !install);
+        }
     }
 
     #[test]
