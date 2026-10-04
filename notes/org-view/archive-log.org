@@ -220,6 +220,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-03 Sat 14:56] [[file:../C328/index.org][C328]] — Reload 06edc08; visible-file monitoring and stale hints fcdd3844.
 - [2026-10-03 Sat 21:51] [[file:../C306/index.org][C306]] — Integrated bbca315f.
 - [2026-10-04 Sun 00:48] [[file:../C195/index.org][C195]] — Fold return admitted through named visibility commands; a97dc29c and f2be5c48.
+- [2026-10-04 Sun 00:58] [[file:../C253/index.org][C253]] — Hidden metadata filtered from both mark menus; 2b22838d.
 * meta
 :PROPERTIES:
 :LANE:     org-view

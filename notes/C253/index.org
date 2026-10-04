@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C253
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User report with screenshot: hidden * COMMENT meta node appears in the marks menu for notes/C252/index.org:1.
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-03 Sat 23:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 00:58]
+  Note: Hidden metadata filtered from both mark menus; 2b22838d.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -32,11 +38,12 @@ created the mark remains unknown; an explicit mark at line 1 supplies a
 deterministic fixture. The [[file-rev:bc804a2d:notes/C253/marks-hidden-meta.png][screenshot]] is committed beside
 this card; the [[file:../C252/index.org][frontend card]] supplies the source example.
 
-The current picker labels raw source lines in =mark_label= and admits all
-in-scope candidates in =MarkPicker::refresh=. Neither consults metadata
-visibility. The renderer already owns the rule: hiding drawers also hides
-top-level =meta= subtrees and =COMMENT= subtrees at any depth. Reuse that parsed policy rather
-than matching heading text privately in the picker.
+The picker uses the renderer's parsed metadata ranges: hidden COMMENT subtrees
+at any depth and top-level =meta= subtrees are unavailable in both menus.
+Unknown candidates wait for background eligibility checks; hidden text never
+appears as a destination, line label or context label. The active Org buffer
+uses its retained prepared text and drawer setting; literal source access
+remains available.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,7 +55,7 @@ Allowed paths:
 - [[file-rev:126d37ae:src/tui.rs][event-loop handling when label eligibility arrives]].
 - [[file-rev:126d37ae:src/tui/navigation.rs][focused picker behavior tests]].
 - [[file-rev:126d37ae:src/render.rs][shared Org metadata visibility facts]], focused tests,
-  =docs/context/navigation-and-pickers.org=, =docs/context/drawing-and-input.org=
+  =docs/context/navigation-and-pickers.org=, =docs/context/drawing-and-input.org=,
   =docs/context/render.org= and =README.md=.
 
 Gate: hidden metadata marks cannot appear as destinations, line labels or
@@ -67,10 +74,17 @@ policy. Do not replace that preparation contract or widen into origin mapping.
 If shared metadata facts require a new mode capability or broader owner changes,
 report the concern before expanding this small patch.
 
-* TODO Hidden metadata marks
+* DONE Hidden metadata marks
 :PROPERTIES:
 :ID:       org:01a0f4c9-c980-7893-af18-b862858f4601
 :ADDED:    [2026-09-30 Wed 17:07]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 00:58] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 Use a compact Org fixture with top-level and nested COMMENT subtrees, a meta subtree,
 visible headings and a folded ordinary heading. Populate both rings directly
@@ -92,3 +106,16 @@ restarting an unchanged preview.
 Check both menus at 100 and 54 columns: hidden and revealed metadata,
 ordinary selection, preview acceptance and cancellation. Inspect screen text
 and screenshots, run required checks and an affected-path comparison.
+
+Delivered in =2b22838d=: both menus filter hidden metadata while preserving
+ring contents, ordinary folded marks and literal source access. Background
+eligibility preserves selection identity and uses the shared preview pipeline.
+Showing drawers reveals the filtered marks. Workspace checks and terminal
+query, preview acceptance and cancellation pass at 100 and 54 columns.
+
+The retained comparison began at 00:55 PDT on October 4 with Rust 1.93.1.
+Decorated output matches the retained fold-return control. The affected
+reference-renderer fixture shows no resolved material instruction-cost change;
+its small median increases overlap baseline path variation. Generic picker
+latency ranges overlap the null comparison; that workload measures common
+picker delivery, not mark-eligibility throughput. No speed improvement is claimed.
