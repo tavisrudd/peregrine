@@ -394,6 +394,7 @@ implementation cards record the final Rust names and existing types they replace
 | Layout snapshot                 | Resolved rectangles, hit ownership and presentation choices             | Frame; last presented snapshot authoritative for input                                            |
 | Render / paint / present        | Prepare rows / write cells / commit output diff                         | Mode/window preparation, window painter, frame presenter respectively                             |
 | Frame snapshot                  | Coherent rows, state, chrome and hit maps for output                    | Frame sealed before presenter; excludes stale pending state                                       |
+| Presented cell map              | Copied byte boundaries for the successfully displayed terminal cells    | Frame Canvas pending/accepted arenas; presenter commits after flush; Witness retains window, buffer and snapshot |
 | Configuration / variable        | Typed registry value with scoped managed updates                        | Session registry and explicit buffer/window overrides                                             |
 | Extension                       | Sandboxed in-process component returning typed effects                  | Session host; capability/time/memory limits; future [[file:../C49/index.org][C49]] design         |
 | Diagnostic / echo / log         | Structured result / transient frame notice / durable typed entry        | Producer data, frame echo, session MessageLog respectively                                        |

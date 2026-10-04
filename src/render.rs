@@ -5,7 +5,7 @@
 
 mod code;
 mod fused;
-mod provenance;
+pub(crate) mod provenance;
 mod table;
 
 use code::CodeBlock;
@@ -460,6 +460,7 @@ pub(crate) struct RowIndex {
     rows: Vec<(usize, usize)>,
     plain: String,
     plain_rows: Vec<(usize, usize)>,
+    position_runs: Vec<provenance::Run>,
     links: Vec<RowLink>,
     /// The link each table cell of the current table line drew last, which
     /// that cell's continuation rows go on.
@@ -505,6 +506,7 @@ pub(crate) fn take_cell_drawn(
 pub(crate) struct RenderOutput {
     pub(crate) provenance: Vec<provenance::Run>,
     map_revision: Option<(crate::document::PreparedRevision, usize)>,
+    map_layout: u64,
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
@@ -527,6 +529,52 @@ impl RenderOutput {
         base: usize,
     ) {
         self.map_revision = Some((document.revision(), base));
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    pub(crate) fn position_layout(&self) -> u64 {
+        self.map_layout
+    }
+    /// Convert producer runs into plain byte runs for just the addressed row.
+    /// Source order is irrelevant: lookup follows the rendered order.
+    pub(crate) fn row_position_runs(
+        &self,
+        document: &crate::document::OutlineDocument,
+        row: usize,
+        base: usize,
+        runs: &mut Vec<provenance::Run>,
+    ) {
+        runs.clear();
+        if !self
+            .map_revision
+            .as_ref()
+            .is_some_and(|(revision, map_base)| {
+                *revision == document.revision() && *map_base == base
+            })
+        {
+            return;
+        }
+        let Some(&(start, end)) = self.index.plain_rows.get(row) else {
+            return;
+        };
+        let first = self
+            .index
+            .position_runs
+            .partition_point(|run| run.rendered.end <= start);
+        for source in self.index.position_runs[first..]
+            .iter()
+            .take_while(|run| run.rendered.start < end)
+        {
+            let from = source.rendered.start.max(start);
+            let to = source.rendered.end.min(end);
+            if from < to {
+                runs.push(provenance::Run {
+                    rendered: from - start..to - start,
+                    source: base + source.source.start + from - source.rendered.start
+                        ..base + source.source.start + to - source.rendered.start,
+                });
+            }
+        }
     }
     pub(crate) fn row_for_position(
         &self,
@@ -654,6 +702,7 @@ impl RenderOutput {
             source_lines,
             drawn,
             index,
+            provenance: source_positions,
             ..
         } = self;
         let RowIndex {
@@ -662,8 +711,10 @@ impl RenderOutput {
             plain_rows,
             links,
             cell_links,
+            position_runs,
         } = index;
         rows.clear();
+        position_runs.clear();
         plain.clear();
         plain_rows.clear();
         links.clear();
@@ -704,6 +755,12 @@ impl RenderOutput {
         while at < bytes.len() {
             match bytes[at] {
                 b'\n' => {
+                    provenance::index_segment(
+                        position_runs,
+                        source_positions,
+                        plain_from..at,
+                        plain.len(),
+                    );
                     plain.push_str(&text[plain_from..at]);
                     plain_from = at + 1;
                     if let (Some(target), Some(from)) = (active, start) {
@@ -727,6 +784,12 @@ impl RenderOutput {
                     at += 1;
                 }
                 0x1b => {
+                    provenance::index_segment(
+                        position_runs,
+                        source_positions,
+                        plain_from..at,
+                        plain.len(),
+                    );
                     plain.push_str(&text[plain_from..at]);
                     // An escape ends at its row's end at the latest.
                     let end = crate::input_safety::escape_end(bytes, at);
@@ -790,6 +853,12 @@ impl RenderOutput {
             }
         }
         if row_start < bytes.len() {
+            provenance::index_segment(
+                position_runs,
+                source_positions,
+                plain_from..text.len(),
+                plain.len(),
+            );
             plain.push_str(&text[plain_from..]);
             if let (Some(target), Some(from)) = (active, start) {
                 if column > from {
@@ -4981,6 +5050,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
         source_lines,
         provenance,
         map_revision: None,
+        map_layout: 0,
         code_blocks,
         fallback: None,
         drawn,

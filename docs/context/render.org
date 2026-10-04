@@ -72,7 +72,11 @@ inputs count toward the query byte budget.
   tables, block layouts and other unproved transformations leave explicit gaps.
   The current map covers the rendered projection, not only the visible viewport.
   Contiguous copies merge; reusable arenas and warm lookups allocate nothing.
-  Bounding maps to visible rows remains part of the source-position design.
+  Existing row indexing composes copied runs into plain-byte coordinates while
+  it strips ANSI; drawing reads indexed slices without another escape or Unicode
+  scan. This cache still covers the whole rendered projection. Frame cell maps
+  are bounded to the visible terminal image, but whole-projection cache storage
+  and cooperative renderer/index cancellation remain source-position work.
 - =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,
   shared by whole and section views. =PreparedPosition= validates a UTF-8 byte
   and boundary affinity against that revision. Raw resource identity is separate:

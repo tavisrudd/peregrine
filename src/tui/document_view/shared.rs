@@ -33,6 +33,26 @@ impl SharedDocumentState {
     }
 }
 impl App {
+    pub(in crate::tui) fn position_witness(
+        &self,
+        buffer: buffer_store::BufferId,
+        layout: window::FrameLayout,
+    ) -> cell_map::Witness {
+        cell_map::Witness {
+            window: window::WindowRef {
+                frame: layout.frame,
+                window: layout.window,
+            },
+            buffer,
+            snapshot: cell_map::Snapshot::Prepared(self.buffer.document.revision()),
+            body: layout.rects.body,
+            top: self.top,
+            layout: self.view.position_layout(),
+            folds: self.fold_generation,
+            scope: self.narrowed_to,
+        }
+    }
+
     /// Publish actual fold edits, or refresh a stale projection before layout.
     /// Only changes relative to its last snapshot are merged in canonical coordinates.
     pub(in crate::tui) fn synchronize_buffer_state(&mut self) -> bool {

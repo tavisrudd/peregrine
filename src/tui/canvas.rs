@@ -212,6 +212,7 @@ impl Patch {
 }
 
 pub(super) struct Canvas {
+    pub(super) positions: super::cell_map::PresentedCells,
     surface: WindowSurface,
     /// Every distinct cluster drawn since the arena was last reset, each
     /// stored once, so the same cluster keeps the same offset from frame
@@ -425,6 +426,15 @@ impl CanvasRegion<'_> {
     pub(super) fn plain(&self) -> &str {
         self.canvas.plain()
     }
+    pub(super) fn capture_positions(
+        &mut self,
+        row: usize,
+        witness: &super::cell_map::Witness,
+        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+    ) {
+        self.canvas
+            .capture_positions(self.rect.y + row, witness, fill);
+    }
 
     fn local_columns(&self, columns: Option<(usize, usize)>) -> Option<(usize, usize)> {
         let (from, to) = columns?;
@@ -509,6 +519,7 @@ impl Canvas {
 
     pub(super) fn new(width: usize, height: usize) -> Self {
         let mut canvas = Self {
+            positions: Default::default(),
             surface: WindowSurface::new(0, 0).expect("empty surface"),
             clusters: String::new(),
             cluster_index: HashMap::default(),
@@ -545,6 +556,7 @@ impl Canvas {
     /// Clear every cell for a new frame of `width` by `height`. Allocates
     /// only when the size changes.
     pub(super) fn begin_frame(&mut self, width: usize, height: usize) {
+        self.positions.begin(width, height);
         if self.surface.width() != width || self.surface.height() != height {
             self.surface = WindowSurface::new(width, height)
                 .unwrap_or_else(|_| WindowSurface::new(0, 0).expect("empty surface"));
@@ -706,6 +718,7 @@ impl Canvas {
     ) -> (usize, bool) {
         self.plain.clear();
         self.columns.clear();
+        self.positions.erase(y, x..x.saturating_add(max));
         let width = self.width();
         if y >= self.height() || x >= width || x >= bounds.end || max == 0 {
             return (x, false);
@@ -970,6 +983,48 @@ impl Canvas {
         offset
     }
 
+    pub(super) fn capture_positions(
+        &mut self,
+        row: usize,
+        witness: &super::cell_map::Witness,
+        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+    ) {
+        let mut runs = std::mem::take(&mut self.positions.scratch);
+        runs.clear();
+        fill(&mut runs);
+        let owner = self.positions.owner(witness);
+        let mut group: Option<(usize, usize, usize, usize)> = None;
+        for (index, character) in self.columns.iter().enumerate() {
+            let from = character.byte as usize;
+            let to = self
+                .columns
+                .get(index + 1)
+                .map_or(self.plain.len(), |next| next.byte as usize);
+            let start = usize::from(character.start);
+            let end = usize::from(character.end);
+            if let Some((_, last_end, _, last_byte)) = group
+                .as_mut()
+                .filter(|(_, last_end, _, _)| start < *last_end || start == end)
+            {
+                *last_end = (*last_end).max(end);
+                *last_byte = to;
+                continue;
+            }
+            if let Some((start, end, from, to)) = group.take() {
+                if let Some((before, after)) = super::cell_map::copied_range(&runs, from..to) {
+                    self.positions.glyph(owner, row, start..end, before, after);
+                }
+            }
+            group = (start < end).then_some((start, end, from, to));
+        }
+        if let Some((start, end, from, to)) = group {
+            if let Some((before, after)) = super::cell_map::copied_range(&runs, from..to) {
+                self.positions.glyph(owner, row, start..end, before, after);
+            }
+        }
+        self.positions.scratch = runs;
+    }
+
     /// The plain text of the last `text` call, up to where it was clipped.
     pub(super) fn plain(&self) -> &str {
         &self.plain
@@ -1004,6 +1059,7 @@ impl Canvas {
     }
 
     fn clear_row_in(&mut self, y: usize, bounds: std::ops::Range<usize>) {
+        self.positions.erase(y, bounds.clone());
         if y >= self.height() {
             return;
         }

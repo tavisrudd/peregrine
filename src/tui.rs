@@ -35,6 +35,7 @@ mod async_open;
 mod buffer;
 mod buffer_store;
 mod canvas;
+mod cell_map;
 mod command_palette;
 mod confirm;
 mod current_line;
@@ -2515,6 +2516,16 @@ impl App {
         layout: window::FrameLayout,
         target: window::MouseTarget,
     ) -> bool {
+        self.mouse_in_with_position(mouse, layout, target, None)
+    }
+
+    fn mouse_in_with_position(
+        &mut self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+        hit: Option<cell_map::Hit>,
+    ) -> bool {
         if layout.panel_input(target) {
             if self.tree_only() {
                 if wheel_direction(mouse.kind).is_some() {
@@ -2630,6 +2641,11 @@ impl App {
                             self.cursor = row;
                             self.keep_point_visible();
                             self.set_editor_column_from_click(row, column);
+                            if let Some(position) = hit.and_then(|hit| {
+                                self.buffer.document.position(hit.byte, hit.affinity)
+                            }) {
+                                self.point_column = Some((row, position));
+                            }
                             self.push_mark_if_point_changed(before);
                         }
                     }
@@ -6163,6 +6179,14 @@ fn run_core(
                     .display
                     .canvas
                     .begin_frame(screen_width, screen_height);
+                if !menu_active {
+                    runtime.frame.display.canvas.positions.buffer = runtime
+                        .navigation
+                        .displayed_identity
+                        .as_ref()
+                        .and_then(|identity| identity.runtime())
+                        .map(|runtime| runtime.buffer);
+                }
                 if let Overlay::FileInfo(info) = &mut runtime.frame.input.overlay {
                     runtime
                         .frame
@@ -7111,6 +7135,7 @@ fn run_core(
         }
         if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
             runtime.frame.display.presenter.invalidate();
+            runtime.frame.display.canvas.positions.failed();
             runtime.frame.display.redraw = true;
         }
         if pending_initial_source.is_some()
@@ -7153,6 +7178,27 @@ fn run_core(
                 .frame
                 .selection
                 .owns(runtime.frame.display.presented));
+            if routed.target == window::MouseTarget::Window(window::WindowId(0))
+                && runtime
+                    .frame
+                    .display
+                    .presented
+                    .body_input(routed.target)
+                    .is_some_and(|body| body.contains(mouse.column as usize, mouse.row as usize))
+                && runtime.navigation.app.viewport_preview.is_none()
+                && !runtime.frame.display.presented.tree
+                && !runtime.frame.input.overlay.is_menu()
+            {
+                if let Some(witness) = runtime
+                    .navigation
+                    .position_witness(runtime.frame.display.presented)
+                {
+                    if !runtime.frame.display.canvas.positions.current(&witness) {
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
+                }
+            }
             if routed.target == window::MouseTarget::Window(window::WindowId(1))
                 && !runtime.frame.input.overlay.is_menu()
             {
@@ -8045,11 +8091,27 @@ fn run_core(
                     }
                 }
             }
+            let hit = match &input {
+                Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
+                    runtime
+                        .navigation
+                        .position_witness(runtime.frame.display.presented)
+                        .and_then(|witness| {
+                            runtime.frame.display.canvas.positions.hit(
+                                &witness,
+                                mouse.row as usize,
+                                mouse.column as usize,
+                            )
+                        })
+                }
+                _ => None,
+            };
             let (close, clicked) = {
                 let view = runtime.navigation.source_view.as_mut().unwrap();
-                let close = view.handle_in(
+                let close = view.handle_in_with_position(
                     input,
                     mouse_target.map(|target| (runtime.frame.display.presented, target)),
+                    hit,
                 );
                 let clicked = view
                     .take_pending_link()
@@ -8512,6 +8574,16 @@ fn run_core(
             Event::Mouse(mouse) => {
                 let target =
                     mouse_target.expect("mouse input was routed against the presented frame");
+                let hit = runtime
+                    .navigation
+                    .position_witness(runtime.frame.display.presented)
+                    .and_then(|witness| {
+                        runtime.frame.display.canvas.positions.hit(
+                            &witness,
+                            mouse.row as usize,
+                            mouse.column as usize,
+                        )
+                    });
                 let panel_input = runtime.frame.display.presented.panel_input(target);
                 if !panel_input
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -8563,10 +8635,12 @@ fn run_core(
                 runtime.frame.display.redraw = if handled {
                     header_redraw
                 } else if panel_input {
-                    runtime
-                        .navigation
-                        .app
-                        .mouse_in(mouse, runtime.frame.display.presented, target)
+                    runtime.navigation.app.mouse_in_with_position(
+                        mouse,
+                        runtime.frame.display.presented,
+                        target,
+                        hit,
+                    )
                 } else if runtime.navigation.app.tree_only() {
                     let changed = runtime
                         .navigation
@@ -8581,11 +8655,12 @@ fn run_core(
                         .preview_mouse_in(mouse, runtime.frame.display.presented.body_input(target))
                         || header_redraw
                 } else {
-                    runtime
-                        .navigation
-                        .app
-                        .mouse_in(mouse, runtime.frame.display.presented, target)
-                        || header_redraw
+                    runtime.navigation.app.mouse_in_with_position(
+                        mouse,
+                        runtime.frame.display.presented,
+                        target,
+                        hit,
+                    ) || header_redraw
                 };
             }
             Event::Resize(width, height) => {

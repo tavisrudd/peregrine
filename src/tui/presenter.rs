@@ -111,6 +111,7 @@ impl ScreenPresenter {
         output: &mut impl Write,
         canvas: &mut Canvas,
     ) -> io::Result<()> {
+        canvas.positions.failed();
         let (width, height) = (canvas.width(), canvas.height());
         let composer = match &mut self.composer {
             Some(composer) if composer.size() == (width, height) => composer,
@@ -140,11 +141,13 @@ impl ScreenPresenter {
             &mut self.written,
         );
         if written.is_err() {
+            canvas.positions.failed();
             composer.discard_pending();
             composer.terminal_state_unknown();
             return written;
         }
         composer.commit();
+        canvas.positions.completed();
         self.initialized = true;
         self.front_clusters.clear();
         self.front_clusters

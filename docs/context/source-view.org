@@ -35,6 +35,12 @@ The registry protocol is described in
 :ID:       org:01a0f3ca-7cc3-759d-b30a-b6c91cef0850
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+Visible copied source cells use the shared frame arena and Canvas glyph geometry.
+The witness retains both raw ResourceData and sanitized display storage. Unchanged
+storage is exact by identity; sanitized rows validate only the painted prefix.
+Wrapped literal rows and transformed link labels remain explicitly unmapped.
+Physical offsets are validated against raw UTF-8 boundaries before handoff.
+
 SourceInterpretation retains generic preparation =Diagnostics= alongside its
 mode runtime. Literal initial preparation and accepted content updates preserve
 this fact; attached windows share one reporting disposition. The event loop

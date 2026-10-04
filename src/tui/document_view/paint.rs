@@ -44,6 +44,10 @@ impl App {
             self.with_header(|header, app| header.draw(app, canvas, layout.rects.header, now));
         }
         let content_width = cols.saturating_sub(1);
+        let position_witness = canvas
+            .positions
+            .buffer
+            .map(|buffer| self.position_witness(buffer, layout));
         let body_start = 0;
         let viewport = layout.rects.body.height;
         let now = Instant::now();
@@ -140,13 +144,25 @@ impl App {
                         } else {
                             Vec::new()
                         };
-                        if line_search || pulse.is_some() {
+                        if position_witness.is_some() || line_search || pulse.is_some() {
                             canvas.text_mapped(y, 0, text, content_width);
                         } else {
                             canvas.text(y, 0, text, content_width);
                         }
                         matches
                     };
+                    if self.viewport_preview.is_none() {
+                        if let Some(witness) = &position_witness {
+                            canvas.capture_positions(y, witness, |runs| {
+                                self.view.row_position_runs(
+                                    &self.buffer.document,
+                                    row,
+                                    self.source_byte_base,
+                                    runs,
+                                )
+                            });
+                        }
+                    }
                     canvas.patch_chars(y, &matches, match_patch(searching && row == self.cursor));
                     let pulse_columns = pulse.and_then(|pulse| canvas.pulse_columns(&pulse.needle));
                     let under = if selected {

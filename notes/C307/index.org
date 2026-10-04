@@ -22,15 +22,14 @@
 #+TODO: TODO STARTED WAITING | DONE
 
 * Context
-Delivered in the first batch: validated prepared-text positions and copied-byte
-correspondence. Joined-paragraph search and clicks now preserve the included
-source line and column through staged resize. The complete cell map, saved-position
-transfer and persistent cursor gates remain open.
-
 :PROPERTIES:
 :ID: org:01a0fe74-813f-70e9-914f-dd1c722ea4ec
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
+Delivered in the first batch: validated prepared-text positions and copied-byte
+correspondence. Joined-paragraph search and clicks now preserve the included
+source line and column through staged resize. The complete cell map, saved-position
+transfer and persistent cursor gates remain open.
 
 The predecessor owners and native controller integration are on main. This card
 remains open until exact source positions, complete visible cell maps and real
@@ -92,6 +91,19 @@ not passing checks. No speedup follows from a module move alone.
 3. Move persistent point and preferred display column into the window owner.
    Add generic character movement and the real cursor through named commands,
    using the proven maps and shared geometry/content transfer.
+
+The next implementation slice extends the existing correspondence runs with
+explicit transformed, inserted and hidden-boundary semantics. Start with the
+shared inline and wrapping writers, covering link descriptions, emphasis markers
+and heading prefixes in both renderer paths. Canvas consumes this representation;
+there is no second parser or mapping owner. Table wrapping needs a source-order
+index because emitted cell rows reorder source spans.
+
+A separate storage slice replaces duplicate whole-projection correspondence with
+retention for requested visible rows and exact anchors, and threads cancellation
+through worker composition and indexing. A visible arena alone does not meet
+that gate. Source wrapping, control replacements, tables and block substitutions
+remain open until their producers supply the same semantics.
 
 The first batch's cost model keeps ordinary headless rendering unmapped.
 Document windows record contiguous byte runs through the existing writers;
@@ -164,6 +176,58 @@ The comparison completed around 14:28 PDT on October 4. The preceding major-step
 comparison was around 13:14; correcting the actual staged handoff extended this
 interval beyond an hour. Workspace tests, formatting, warnings-denied clippy and
 desktop/phone terminal acceptance pass for the corrected source.
+
+** Presented-cell outcome
+:PROPERTIES:
+:ID: org:01a10902-cb1a-72df-b829-47d6a38e8e21
+:ADDED: [2026-10-04 Sun 15:22]
+:END:
+The frame owns pending and accepted cell maps. A successful terminal write and
+flush commits the map with the displayed image; failure invalidates hit authority
+until repaint. Overwritten text loses its source authority, while face changes
+preserve it. Each witness retains the window and buffer identities, source
+snapshot, geometry, viewport, folds and narrowing. A changed witness rejects
+stale clicks rather than reinterpreting old screen coordinates.
+
+Canvas reuses its existing Unicode cluster geometry. Copied clusters provide
+validated before/after byte boundaries, including wide trailing cells. Source
+views retain raw and sanitized snapshots separately and inspect only the painted
+prefix when identity cannot prove correspondence. Document row indexing composes
+producer runs during the existing ANSI removal pass; drawing reads cached slices.
+Warm bound document and source draw/present paths allocate nothing in regression
+coverage. Included-member clicks and search retain exact editor coordinates
+through desktop-to-phone staged resize. Source clicks after wide and combining
+characters retain the source character column at both widths; tiny geometry
+remains responsive.
+
+Complete-frame replay found one intermittent Org burst fold-state difference at
+width 100. The targeted control replay and a later paired replay passed. The
+[[file:../C311/index.org][staged-order investigation]] retains the original
+candidate observation without claiming a baseline defect or repair. Other
+captured scroll, fold, jump and narrowing checks passed; jump references retain
+the observer's small unknown-row coverage.
+
+The corrected retained comparison completed at 15:30 PDT against clean main
+=ba8b6f72=, using rustc 1.93.1, six interleaved rounds and widths 100 and 54.
+Print parity held; instruction medians for the review report and renderer ADR
+were within the A/A noise band. Source scroll now exercises actual mapped cells.
+At width 100, median p95 frame times rose from 11–14 microseconds to 25–27;
+at width 54 they rose from 8–11 to 19–22. No measured frame exceeded 8 ms.
+This is an accepted draw cost for exact presented-cell authority, not a speedup.
+The earlier draft's scroll figures used candidate-only warmup and do not prove
+cold behavior; its print results remain applicable because runtime bytes match.
+
+Reproduce the affected comparison from Git using the repository retention and
+comparison scripts: control =ba8b6f72= and the commit containing this outcome,
+=src/tui.rs= as the scroll file, six rounds at 100 by 30 and 54 by 30, and
+both retained test executables. Compare the review report and renderer ADR with
+six corpus layouts, CPU 18, and the script's default A/A and parity checks.
+
+The two visible arenas use approximately 101 KiB at 54 by 30 and 338 KiB at
+100 by 54, at 32 bytes per cell per arena, plus witnesses and reusable scratch.
+This bounds screen authority, not the entire mapping pipeline: the producer and
+plain-row index still retain whole-projection runs. Construction cancellation,
+transformed text, saved-position transfer and persistent point remain open.
 
 * TODO Source identity and rebasing
 :PROPERTIES:

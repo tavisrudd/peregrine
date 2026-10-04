@@ -1946,6 +1946,57 @@ impl SourceView {
         self.buffer.marks.any(|mark| mark.line == self.point)
     }
 
+    pub(in crate::tui) fn position_witness(
+        &self,
+        buffer: super::buffer_store::BufferId,
+        layout: super::window::FrameLayout,
+    ) -> super::cell_map::Witness {
+        super::cell_map::Witness {
+            window: super::window::WindowRef {
+                frame: layout.frame,
+                window: layout.window,
+            },
+            buffer,
+            snapshot: super::cell_map::Snapshot::Literal {
+                display: self.buffer.source.clone(),
+                raw: self.buffer.resource.clone(),
+            },
+            body: layout.rects.body,
+            top: self.top,
+            layout: self.projection_width as u64,
+            folds: self.fold_generation,
+            scope: self.zoom,
+        }
+    }
+    pub(in crate::tui) fn accept_cell_position(&mut self, hit: super::cell_map::Hit) {
+        if !self
+            .buffer
+            .resource
+            .text()
+            .is_ok_and(|text| hit.byte <= text.len() && text.is_char_boundary(hit.byte))
+        {
+            return;
+        }
+        let line = self
+            .buffer
+            .line_starts
+            .partition_point(|start| *start <= hit.byte)
+            .max(1);
+        if line != self.point {
+            return;
+        }
+        let start = self.buffer.line_starts[line - 1];
+        let Some(text) = self
+            .buffer
+            .source
+            .get(start..hit.byte)
+            .and_then(|text| std::str::from_utf8(text).ok())
+        else {
+            return;
+        };
+        self.point_column = Some((line, text.chars().count() + 1));
+    }
+
     pub(super) fn editor_column(&self) -> usize {
         self.point_column
             .filter(|(line, _)| *line == self.point)
@@ -3409,6 +3460,15 @@ impl SourceView {
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
     ) -> bool {
+        self.handle_in_with_position(input, presented_mouse, None)
+    }
+
+    pub(super) fn handle_in_with_position(
+        &mut self,
+        input: Event,
+        presented_mouse: Option<(FrameLayout, MouseTarget)>,
+        hit: Option<super::cell_map::Hit>,
+    ) -> bool {
         self.refresh_buffer_state();
         let was_tree = self.tree_only();
         if let Event::Key(key) = input {
@@ -3421,6 +3481,9 @@ impl SourceView {
             }
         }
         let close = self.handle_input(input, presented_mouse);
+        if let Some(hit) = hit {
+            self.accept_cell_position(hit);
+        }
         super::window::synchronize_companion(self);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
@@ -4165,6 +4228,10 @@ impl SourceView {
             self.draw_footer(canvas, layout.rects.modeline);
             return Ok(());
         }
+        let position_witness = canvas
+            .positions
+            .buffer
+            .map(|buffer| self.position_witness(buffer, layout));
         // One matcher per frame, not one per row.
         let search_matcher = self
             .mode
@@ -4234,7 +4301,7 @@ impl SourceView {
                     .as_ref()
                     .filter(|pulse| pulse.line == line_number && pulse.active(now));
                 // Only a row with matches or the pulse needs its character map.
-                let write = if matched.is_some() || pulse.is_some() {
+                let write = if position_witness.is_some() || matched.is_some() || pulse.is_some() {
                     canvas::CanvasRegion::text_mapped
                 } else {
                     canvas::CanvasRegion::text
@@ -4305,6 +4372,44 @@ impl SourceView {
                     }?;
                     Some((pulse, columns))
                 });
+                if let Some(witness) = &position_witness {
+                    let source_start = self.buffer.line_starts[index];
+                    let end = self
+                        .buffer
+                        .line_starts
+                        .get(index + 1)
+                        .copied()
+                        .unwrap_or(self.buffer.source.len());
+                    let raw = self
+                        .buffer
+                        .source
+                        .text()
+                        .ok()
+                        .and_then(|text| text.get(source_start..end))
+                        .unwrap_or("");
+                    // Unmodified display storage is exact by immutable identity.
+                    // Sanitized storage checks only the already painted prefix;
+                    // clipped offscreen bytes never enter the draw-path comparison.
+                    let painted = canvas.plain().len().min(raw.len());
+                    let exact = literal.is_none()
+                        && links.is_none()
+                        && (Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes)
+                            || self
+                                .buffer
+                                .resource
+                                .bytes
+                                .get(source_start..source_start + painted)
+                                .is_some_and(|bytes| bytes == &raw.as_bytes()[..painted]));
+                    canvas.capture_positions(screen_row, witness, |runs| {
+                        runs.clear();
+                        if exact {
+                            runs.push(crate::render::provenance::Run {
+                                rendered: 0..painted,
+                                source: source_start..source_start + painted,
+                            });
+                        }
+                    });
+                }
                 if folded {
                     let column = canvas.text(screen_row, end, " ", 1);
                     canvas.text_face(screen_row, column, "…", 1, &faces::FOLD_MARKER);

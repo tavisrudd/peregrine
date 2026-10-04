@@ -652,9 +652,11 @@ Zoom is per window, including when two windows display the same buffer.
 
 * Source position model
 The first [[file:../notes/C307/index.org][source-position batch]] supplies validated
-canonical prepared positions and copied-paragraph correspondence. Full visible
-cell semantics, bounded presented maps, revision-aware saved positions and
-persistent cursor commands remain requirements of this section.
+canonical prepared positions and copied-paragraph correspondence. Frame-owned
+cell maps now commit copied-cluster coordinates only after successful terminal
+presentation. Full visible cell semantics, bounded whole-pipeline storage,
+revision-aware saved positions and persistent cursor commands remain requirements
+of this section.
 
 
 Use a stable buffer ID plus a validated UTF-8 byte offset and display

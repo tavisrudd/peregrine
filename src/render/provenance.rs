@@ -15,6 +15,32 @@ pub(super) fn push(runs: &mut Vec<Run>, run: Run) {
         runs.push(run);
     }
 }
+/// Compose a plain output segment with the colored producer map while indexing.
+pub(super) fn index_segment(
+    out: &mut Vec<Run>,
+    sources: &[Run],
+    rendered: Range<usize>,
+    plain: usize,
+) {
+    let first = sources.partition_point(|run| run.rendered.end <= rendered.start);
+    for source in sources[first..]
+        .iter()
+        .take_while(|run| run.rendered.start < rendered.end)
+    {
+        let start = source.rendered.start.max(rendered.start);
+        let end = source.rendered.end.min(rendered.end);
+        if start < end {
+            push(
+                out,
+                Run {
+                    rendered: plain + start - rendered.start..plain + end - rendered.start,
+                    source: source.source.start + start - source.rendered.start
+                        ..source.source.start + end - source.rendered.start,
+                },
+            );
+        }
+    }
+}
 pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: usize) {
     let start = out.len();
     out.push_str(text);

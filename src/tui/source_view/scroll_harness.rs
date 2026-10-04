@@ -91,6 +91,23 @@ fn run_scroll(
     };
     let sweep = sweep_mode != Sweep::Off;
     let mut view = SourceView::open(&link, width, height).expect("open source file");
+    // Use the real registry authority, as run_core does, so this benchmark
+    // includes visible copied-cell construction rather than the unbound path.
+    let mut store = super::super::buffer_store::BufferStore::default();
+    let registered = store
+        .register(
+            super::super::buffer_store::Provisional {
+                key: (path.to_owned(), None).into(),
+                payload: (),
+            },
+            view.buffer.major_mode,
+        )
+        .expect("register source fixture");
+    let runtime = registered.lease.runtime();
+    store
+        .admit_resource(runtime, view.buffer.resource.clone())
+        .unwrap();
+    store.activate(runtime).unwrap();
     if sweep {
         let middle = view.total / 2;
         view.go_to(middle);
@@ -137,6 +154,7 @@ fn run_scroll(
         lowest_line = lowest_line.min(view.point);
         highest_line = highest_line.max(view.point);
         frame.begin_frame(width, height);
+        frame.positions.buffer = Some(runtime.buffer);
         view.draw(&mut frame).expect("draw source frame");
         super::super::draw_echo_area(&mut frame, None, None, None);
         let drawn = Instant::now();
@@ -159,6 +177,18 @@ fn run_scroll(
         samples.push(total);
         misses += missing_visible_chunks(&view);
     }
+    let witness = view.position_witness(runtime.buffer, view.frame_layout());
+    assert!(
+        frame.positions.current(&witness),
+        "source map authority missing"
+    );
+    assert!(
+        (witness.body.y..witness.body.y + witness.body.height).any(|row| {
+            (witness.body.x..witness.body.x + witness.body.width)
+                .any(|column| frame.positions.hit(&witness, row, column).is_some())
+        }),
+        "mapped source benchmark has no copied cells"
+    );
     assert!(
         highest_line > initial_line,
         "scroll input did not move down"

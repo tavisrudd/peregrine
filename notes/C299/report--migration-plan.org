@@ -182,9 +182,12 @@ remain later [[file:../C49/index.org][C49]]/[[file:../C252/index.org][C252]] des
 * Full source positions
 The first batch establishes canonical prepared-position identity and exact
 copied-paragraph search/click anchors through staged relayout. It retains
-whole-render correspondence and a temporary exact point hint. Bounded presented
-maps, transformation coverage, saved-position transfer and persistent cursor
-commands remain open; this partial delivery does not satisfy the full gate.
+whole-render correspondence and a temporary exact point hint. The next batch
+adds frame-owned cell authority committed only after successful presentation,
+using copied clusters from the existing Canvas geometry. Whole-projection map
+storage, cancellation, transformation coverage, saved-position transfer and
+persistent cursor commands remain open; this partial delivery does not satisfy
+the full gate.
 
 :PROPERTIES:
 :ID: org:01a0fe72-6b12-79d8-854a-b32d3ca23c54
