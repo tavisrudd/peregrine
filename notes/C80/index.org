@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C80
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   QA and C64 discoveries 2026-09-29
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 04:47]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 05:25]
+  Note: RET and clicks report specific link failures at desktop and phone widths; custom Alt-click remains available.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
@@ -32,12 +38,10 @@ The original QA finding came from [[file:../C64/index.org][first-render QA]]. Th
 missing local anchor, an empty file path, an unsupported scheme and an invalid
 source regular expression.
 
-Current [[file-rev:d0bc2cd6:src/tui.rs][activate_document_link]] already displays
-an external-opening hint for unresolved targets. This is no longer silent, but
-it does not distinguish those first three cases. =search_line_in_bytes= still
-discards a regular-expression compilation error and searches for the literal
-invalid expression instead. These are source findings; terminal reproduction
-remains part of the gate.
+Shared document activation reports missing anchors, empty file paths and
+unsupported link types distinctly. File-link regular expressions compile
+fallibly, with a concise single-line reason when malformed. Both RET and clicks
+use these diagnostics; explicit external handling remains available.
 
 Keep explicit Alt-click external opening available for custom link types. The
 ordinary follow command should identify an unsupported type without claiming
@@ -57,10 +61,17 @@ and shared click/RET activation; do not infer the source from point.
 - Gate: each of the four links reports a specific reason in the echo area;
   regression tests; a tmux click check on the example.
 
-* TODO A reason for every failed link
+* DONE A reason for every failed link
 :PROPERTIES:
 :ID:       org:01a0ee4a-a701-7b8f-b4db-52b66665a48e
 :ADDED:    [2026-09-29 Tue 10:51]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 05:25] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Give the four example targets distinct failures through both RET and clicks.
@@ -69,3 +80,11 @@ malformed expression must not become a literal search. Preserve plain-text,
 valid-regex, same-file and external-opening behavior. Check desktop and phone
 terminals with external handlers stubbed. Add no whole-file scan or subprocess
 to error display; resolution work keeps its existing worker boundary.
+
+The four error cases pass through RET and clicks at desktop and phone widths,
+including the committed broken-link example. Valid local and source-regex links
+still open, and the external-handler stub confirms custom Alt-click behavior.
+The terminal check exposed multiline regex errors losing their useful cause
+in the echo row; the shared resolver now returns that cause on one line.
+Combined workspace checks pass with zero warnings. No new drawing loop, file
+scan or UI-thread I/O is introduced.

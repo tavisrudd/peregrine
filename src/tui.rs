@@ -3439,13 +3439,7 @@ fn link_needs_source_base(target: &str) -> bool {
             !Path::new(filename).is_absolute() && !filename.starts_with("~/")
         });
     }
-    target.split_once(':').is_none_or(|(scheme, _)| {
-        matches!(scheme, "id" | "coderef" | "fuzzy" | "radio")
-            || scheme.is_empty()
-            || !scheme
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
-    })
+    link_scheme(target).is_none_or(|scheme| matches!(scheme, "id" | "coderef" | "fuzzy" | "radio"))
 }
 
 fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
@@ -3465,6 +3459,38 @@ fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
         line,
         search: (!search.is_empty()).then(|| search.to_owned()),
     })
+}
+
+fn empty_file_link_path(target: &str) -> bool {
+    let file = if let Some(file) = target.strip_prefix("file:") {
+        file
+    } else if let Some(revision_and_file) = target.strip_prefix("file-rev:") {
+        let Some((_, file)) = revision_and_file.split_once(':') else {
+            return false;
+        };
+        file
+    } else {
+        return false;
+    };
+    file.split_once("::").unwrap_or((file, "")).0.is_empty()
+}
+
+fn unsupported_link_scheme(target: &str) -> Option<&str> {
+    let scheme = link_scheme(target)?;
+    (!matches!(
+        scheme,
+        "file" | "file-rev" | "id" | "line" | "coderef" | "http" | "https"
+    ))
+    .then_some(scheme)
+}
+
+fn link_scheme(target: &str) -> Option<&str> {
+    let (scheme, _) = target.split_once(':')?;
+    (!scheme.is_empty()
+        && scheme
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.')))
+    .then_some(scheme)
 }
 
 #[derive(Default)]
@@ -3745,7 +3771,20 @@ fn search_line_in_bytes(content: &[u8], search: &str) -> io::Result<usize> {
     let expression = search
         .strip_prefix('/')
         .and_then(|value| value.strip_suffix('/'))
-        .and_then(|pattern| Regex::new(pattern).ok());
+        .map(Regex::new)
+        .transpose()
+        .map_err(|error| {
+            let detail = error.to_string();
+            let reason = detail
+                .lines()
+                .last()
+                .unwrap_or(&detail)
+                .trim_start_matches("error: ");
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("invalid link regular expression: {reason}"),
+            )
+        })?;
     let found = content
         .split(|byte| *byte == b'\n')
         .enumerate()
@@ -4966,12 +5005,18 @@ fn activate_document_link(
             None
         }
         Ok(None) => {
-            if let Some(file) = file_link_target(&origin_path, &link) {
+            if empty_file_link_path(&link) {
+                nav.app.echo_message = Some("Link failed: file path is empty".to_owned().into());
+                None
+            } else if let Some(file) = file_link_target(&origin_path, &link) {
                 messages.push_link(&link, LinkEvent::Follow);
                 open_file_link(nav, messages, file, screen)
             } else {
                 if is_web_link(&link) {
                     ask_to_open_url(nav, overlay, messages, link);
+                } else if let Some(scheme) = unsupported_link_scheme(&link) {
+                    nav.app.echo_message =
+                        Some(format!("Link failed: unsupported link type {scheme:?}").into());
                 } else {
                     nav.app.echo_message =
                         Some("Alt-click to open link externally".to_owned().into());
@@ -17621,6 +17666,178 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             Some(super::InternalLink::IdElsewhere(_))
         ));
         assert!(super::internal_link(source, Path::new("a.org"), "#missing").is_err());
+    }
+
+    #[test]
+    fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
+        use super::{
+            activate_document_link, org_enter_link, run_org_enter, LinkActivation, MessageLog,
+            Navigation, Overlay, ScreenSize,
+        };
+        let path = Path::new("links.org");
+        let cases = [
+            ("#missing-anchor", "custom ID or anchor"),
+            ("file:", "file path is empty"),
+            ("nosuchscheme:target", "unsupported link type"),
+        ];
+        for (target, reason) in cases {
+            let source = format!("* Origin\n[[{target}][broken target]]\n");
+            let document = crate::document::OutlineDocument::from_source(
+                &crate::mode::ORG_MODE,
+                &source,
+                path,
+            );
+            for enter in [true, false] {
+                let mut app = App::new(&source, path, 80, 24);
+                let hit = app.link_hits().into_iter().next().unwrap();
+                app.cursor = hit.row;
+                let mut nav = Navigation::new(app, None, false, path.to_owned());
+                let activation = if enter {
+                    assert!(org_enter_link(&nav.app).is_some());
+                    run_org_enter(
+                        &mut nav,
+                        &document,
+                        &mut MessageLog::default(),
+                        &mut Overlay::None,
+                        ScreenSize {
+                            width: 80,
+                            height: 24,
+                        },
+                    );
+                    None
+                } else {
+                    let layout = nav.app.frame_layout();
+                    let body = layout.body_input(super::window::MouseTarget::Window(layout.window));
+                    let mouse = MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column: hit.start as u16,
+                        row: (hit.row - nav.app.top + super::HEADER_ROWS) as u16,
+                        modifiers: KeyModifiers::NONE,
+                    };
+                    let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
+                    Some(LinkActivation {
+                        link: selected.target,
+                        prepared_offset: selected.prepared_offset,
+                        external: false,
+                        pointer: Some((mouse, body)),
+                    })
+                };
+                if let Some(activation) = activation {
+                    assert!(activate_document_link(
+                        &mut nav,
+                        &document,
+                        activation,
+                        &mut MessageLog::default(),
+                        &mut Overlay::None,
+                        ScreenSize {
+                            width: 80,
+                            height: 24,
+                        },
+                    )
+                    .is_none());
+                }
+                let message = nav.app.echo_message.as_deref().unwrap();
+                assert!(message.contains(reason), "{target}: {message}");
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_link_regex_is_an_error_not_a_literal_search() {
+        let error = super::search_line_in_bytes(b"[unclosed\n", "/[unclosed/").unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("invalid link regular expression"));
+        assert!(error.to_string().contains("unclosed character class"));
+        assert!(!error.to_string().contains('\n'));
+        assert!(super::search_line_in_bytes(b"source_marker\n", "/source_marker/").is_ok());
+        let Err(error) = super::org_file_search_target("text\n", Path::new("x.org"), "/[unclosed/")
+        else {
+            panic!("malformed expression resolved as a target");
+        };
+        assert!(error
+            .to_string()
+            .contains("invalid link regular expression"));
+    }
+
+    #[test]
+    fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
+        use super::{
+            activate_document_link, run_org_enter, LinkActivation, MessageLog, Navigation, Overlay,
+            ScreenSize,
+        };
+        let root = std::env::temp_dir().join(format!(
+            "ov-invalid-link-regex-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("bad.rs"), "fn source_marker() {}\n").unwrap();
+        let path = root.join("links.org");
+        let source = "* Origin\n[[file:bad.rs::/[unclosed/][invalid regex]]\n";
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, &path);
+        for enter in [true, false] {
+            let mut app = App::new(source, &path, 80, 24);
+            let hit = app.link_hits().into_iter().next().unwrap();
+            app.cursor = hit.row;
+            let mut nav = Navigation::new(app, None, false, path.clone());
+            let mut messages = MessageLog::default();
+            let mut overlay = Overlay::None;
+            let job = if enter {
+                run_org_enter(
+                    &mut nav,
+                    &document,
+                    &mut messages,
+                    &mut overlay,
+                    ScreenSize {
+                        width: 80,
+                        height: 24,
+                    },
+                )
+            } else {
+                let layout = nav.app.frame_layout();
+                let body = layout.body_input(super::window::MouseTarget::Window(layout.window));
+                let mouse = MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: hit.start as u16,
+                    row: (hit.row - nav.app.top + super::HEADER_ROWS) as u16,
+                    modifiers: KeyModifiers::NONE,
+                };
+                let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
+                activate_document_link(
+                    &mut nav,
+                    &document,
+                    LinkActivation {
+                        link: selected.target,
+                        prepared_offset: selected.prepared_offset,
+                        external: false,
+                        pointer: Some((mouse, body)),
+                    },
+                    &mut messages,
+                    &mut overlay,
+                    ScreenSize {
+                        width: 80,
+                        height: 24,
+                    },
+                )
+            }
+            .expect("following the file link starts an open job");
+            let result = loop {
+                if let Some(result) = job.poll() {
+                    break result;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            let Err(error) = result else {
+                panic!("invalid regex opened successfully");
+            };
+            assert!(error.contains("invalid link regular expression"), "{error}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

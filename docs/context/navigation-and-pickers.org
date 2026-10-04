@@ -140,6 +140,10 @@ geometry alone does not establish old painted candidate or buffer identity.
   =run_org_enter= selects that link; =activate_document_link= in
   =src/tui.rs= owns the activation shared with document clicks, including
   destination resolution, marks, widening, landing pulses and browser prompts.
+  Failed anchors, empty file paths and unsupported link types get distinct echo
+  reasons. Slash-delimited file-link searches compile fallibly; malformed
+  expressions reach the existing open-result error path instead of becoming a
+  literal search.
   Org, Markdown and generated document buffers query their rendered row links.
   Source buffers leave this context-sensitive command idle. The existing source
   comment-click dispatcher still has separate activation resolution; merge
