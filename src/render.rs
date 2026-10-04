@@ -2154,6 +2154,36 @@ pub(crate) fn excluded_overlaps(
         .is_some_and(|range| range.0 < end && range.1 > start)
 }
 
+#[allow(clippy::too_many_arguments)] // Shared inline inputs and destination correspondence.
+fn append_inline_mapped<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<provenance::Run>,
+    text: &str,
+    offset: usize,
+    markup: Markup<'_>,
+    color: bool,
+    labels: &StableHashMap<String, String>,
+    parent_style: &str,
+    drawn: &mut Vec<Drawn>,
+) {
+    let first = runs.len();
+    let rendered = inline_text_mapped::<RECORD>(
+        text,
+        offset,
+        markup,
+        color,
+        labels,
+        parent_style,
+        (drawn, runs),
+    );
+    let shift = out.len();
+    for run in &mut runs[first..] {
+        run.rendered.start += shift;
+        run.rendered.end += shift;
+    }
+    out.push_str(&rendered);
+}
+
 fn link_labels(
     line: &str,
     offset: usize,
@@ -2162,26 +2192,45 @@ fn link_labels(
     labels: &StableHashMap<String, String>,
     drawn: &mut Vec<Drawn>,
 ) -> String {
+    link_labels_mapped::<false>(line, offset, markup, color, labels, drawn, &mut Vec::new())
+}
+
+fn link_labels_mapped<const RECORD: bool>(
+    line: &str,
+    offset: usize,
+    markup: Markup<'_>,
+    color: bool,
+    labels: &StableHashMap<String, String>,
+    drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<provenance::Run>,
+) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     let mut rest_offset = offset;
     while let Some(start) = rest.find("[[") {
-        out.push_str(&rest[..start]);
+        provenance::copy_if::<RECORD>(&mut out, runs, &rest[..start], rest_offset);
         let after = &rest[start + 2..];
         let Some(end) = org_link_close(after) else {
-            out.push_str(&rest[start..]);
+            provenance::copy_if::<RECORD>(&mut out, runs, &rest[start..], rest_offset + start);
             return out;
         };
         let link = &after[..end];
         if markup.plain {
             // Org's own link: the target kept, and the label when there is one.
-            out.push_str("[[");
+            provenance::copy_if::<RECORD>(&mut out, runs, "[[", rest_offset + start);
             match link.split_once("][") {
                 Some((target, raw_label)) if !raw_label.is_empty() => {
-                    out.push_str(target);
-                    out.push_str("][");
+                    provenance::copy_if::<RECORD>(&mut out, runs, target, rest_offset + start + 2);
+                    provenance::copy_if::<RECORD>(
+                        &mut out,
+                        runs,
+                        "][",
+                        rest_offset + start + 2 + target.len(),
+                    );
                     let label_offset = rest_offset + start + 4 + target.len();
-                    out.push_str(&inline_text(
+                    append_inline_mapped::<RECORD>(
+                        &mut out,
+                        runs,
                         raw_label,
                         label_offset,
                         markup,
@@ -2189,11 +2238,16 @@ fn link_labels(
                         labels,
                         "",
                         drawn,
-                    ));
+                    );
                 }
-                split => out.push_str(split.map_or(link, |(target, _)| target)),
+                split => provenance::copy_if::<RECORD>(
+                    &mut out,
+                    runs,
+                    split.map_or(link, |(target, _)| target),
+                    rest_offset + start + 2,
+                ),
             }
-            out.push_str("]]");
+            provenance::copy_if::<RECORD>(&mut out, runs, "]]", rest_offset + start + 2 + end);
         } else if let Some((target, raw_label)) = link.split_once("][") {
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
@@ -2202,15 +2256,29 @@ fn link_labels(
                 let from = rest_offset + start + 2;
                 drawn.push(Drawn::link(from, from + target.len()));
             }
-            out.push_str(&inline_text(
-                label,
-                label_offset,
-                markup,
-                false,
-                labels,
-                "",
-                drawn,
-            ));
+            if raw_label.is_empty() {
+                out.push_str(&inline_text(
+                    label,
+                    label_offset,
+                    markup,
+                    false,
+                    labels,
+                    "",
+                    drawn,
+                ));
+            } else {
+                append_inline_mapped::<RECORD>(
+                    &mut out,
+                    runs,
+                    label,
+                    label_offset,
+                    markup,
+                    false,
+                    labels,
+                    "",
+                    drawn,
+                );
+            }
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -2222,7 +2290,12 @@ fn link_labels(
             }
             // A link without a description shows its target, or the heading
             // a `#custom-id` target names.
-            out.push_str(link_label(link, "", labels));
+            let label = link_label(link, "", labels);
+            if std::ptr::eq(label.as_ptr(), link.as_ptr()) && label.len() == link.len() {
+                provenance::copy_if::<RECORD>(&mut out, runs, label, rest_offset + start + 2);
+            } else {
+                out.push_str(label);
+            }
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -2230,7 +2303,7 @@ fn link_labels(
         rest_offset += start + 2 + end + 2;
         rest = &after[end + 2..];
     }
-    out.push_str(rest);
+    provenance::copy_if::<RECORD>(&mut out, runs, rest, rest_offset);
     out
 }
 
@@ -2332,13 +2405,16 @@ fn inline_text_mapped<const RECORD: bool>(
     /// An opening marker follows text in `parent_style`; a closing one
     /// follows the span's own style, which it clears first. `resume` is the
     /// style that follows the marker inside `parent_style`.
-    fn push_marker(
+    #[allow(clippy::too_many_arguments)] // Marker style and its immutable source correspondence.
+    fn push_marker<const RECORD: bool>(
         out: &mut String,
         marker: &str,
         color: bool,
         closing: bool,
         parent_style: &str,
         resume: &str,
+        runs: &mut Vec<provenance::Run>,
+        source: usize,
     ) {
         if color {
             if closing {
@@ -2347,7 +2423,7 @@ fn inline_text_mapped<const RECORD: bool>(
             }
             out.push_str(ORG_MARKER_COLOR.ansi);
         }
-        out.push_str(marker);
+        provenance::copy_if::<RECORD>(out, runs, marker, source);
         if color {
             out.push_str("\x1b[0m");
             out.push_str(parent_style);
@@ -2402,7 +2478,16 @@ fn inline_text_mapped<const RECORD: bool>(
                     .map_or((0, 0), |fence| (usize::from(fence.1), usize::from(fence.2)));
                 let show_fences = !markup.hide_markers;
                 if show_fences && open > 0 {
-                    push_marker(&mut out, &text[..open], color, false, parent_style, "");
+                    push_marker::<RECORD>(
+                        &mut out,
+                        &text[..open],
+                        color,
+                        false,
+                        parent_style,
+                        "",
+                        runs,
+                        *span_start,
+                    );
                 }
                 if color {
                     out.push_str(faces::ORG_CODE.ansi);
@@ -2418,13 +2503,15 @@ fn inline_text_mapped<const RECORD: bool>(
                     out.push_str(parent_style);
                 }
                 if show_fences && close > 0 {
-                    push_marker(
+                    push_marker::<RECORD>(
                         &mut out,
                         &text[text.len() - close..],
                         color,
                         false,
                         parent_style,
                         "",
+                        runs,
+                        span_end - close,
                     );
                 }
             } else if *kind == SyntaxKind::LINK
@@ -2443,14 +2530,22 @@ fn inline_text_mapped<const RECORD: bool>(
                     out.push_str(parent_style);
                 }
             } else if *kind == SyntaxKind::LINK {
-                out.push_str(&link_labels(
+                let first = runs.len();
+                let label = link_labels_mapped::<RECORD>(
                     text,
                     *span_start,
                     markup,
                     color,
                     labels,
                     drawn,
-                ));
+                    runs,
+                );
+                let shift = out.len();
+                for run in &mut runs[first..] {
+                    run.rendered.start += shift;
+                    run.rendered.end += shift;
+                }
+                out.push_str(&label);
                 if color {
                     out.push_str(parent_style);
                 }
@@ -2562,7 +2657,16 @@ fn inline_text_mapped<const RECORD: bool>(
                 let style = inline_style(*kind);
                 let markers = !markup.hide_markers;
                 if markers {
-                    push_marker(&mut out, &text[..1], color, false, parent_style, style);
+                    push_marker::<RECORD>(
+                        &mut out,
+                        &text[..1],
+                        color,
+                        false,
+                        parent_style,
+                        style,
+                        runs,
+                        *span_start,
+                    );
                 } else if color {
                     out.push_str(style);
                 }
@@ -2580,13 +2684,15 @@ fn inline_text_mapped<const RECORD: bool>(
                     drawn,
                 );
                 if markers {
-                    push_marker(
+                    push_marker::<RECORD>(
                         &mut out,
                         &text[text.len() - 1..],
                         color,
                         true,
                         parent_style,
                         "",
+                        runs,
+                        span_end - 1,
                     );
                 } else if color {
                     out.push_str("\x1b[0m");
@@ -3400,6 +3506,7 @@ fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
 /// as byte offsets into the line. A render keeps one and reuses it for every
 /// paragraph, so reflowing a document allocates only when a paragraph has
 /// more rows than any before it.
+#[cfg(test)]
 type WrapRows = WrapArena<false>;
 
 #[derive(Default)]
@@ -3861,16 +3968,27 @@ fn push_formatted<const MAPPED: bool>(
     color: bool,
     style: &str,
     hang_under: Option<&str>,
+    mut correspondence: Option<(&[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
+    correspondence = if MAPPED {
+        correspondence.filter(|_| !text.contains('\t'))
+    } else {
+        None
+    };
     rows.wrap(text, width, preserve, hang_under, false);
-    for piece in rows.rows() {
+    for (piece, &(from, to)) in rows.rows().zip(&rows.ranges) {
         let piece = expand_tabs(piece);
         if color && !style.is_empty() {
             out.push_str(style);
-            out.push_str(&piece);
+        }
+        if MAPPED {
+            if let Some((source, output)) = correspondence.as_mut() {
+                provenance::compose_window(output, &rows.provenance, source, from..to, out.len());
+            }
+        }
+        out.push_str(&piece);
+        if color && !style.is_empty() {
             out.push_str("\x1b[0m");
-        } else {
-            out.push_str(&piece);
         }
         out.push('\n');
     }
@@ -3944,6 +4062,13 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             return 0;
         }
         if self.per_line {
+            if MAPPED {
+                let copy = provenance::Run {
+                    rendered: out.len()..out.len() + self.text.len(),
+                    source: 0..self.text.len(),
+                };
+                provenance::compose(output_runs, &[copy], &self.provenance);
+            }
             let rows = self.line_starts.len();
             for (row, (_, line)) in self.text.split('\n').zip(&self.line_starts) {
                 out.push_str(row);
@@ -4210,7 +4335,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
         per_line: layout.decorations.is_plain(),
         ..ParagraphArena::<MAPPED>::default()
     };
-    let mut heading_rows = WrapRows::default();
+    let mut heading_rows = WrapArena::<MAPPED>::default();
     let mut current_level = 0;
     let mut math = DisplayMath {
         source,
@@ -4603,6 +4728,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
         let break_marker = explicit_paragraph_break(line, layout.markdown);
         // Where a heading's title text starts: its rows wrap under it.
         let mut title_offset = None;
+        line_provenance.clear();
         let (mut text, preserve) = if let Some(heading) = heading {
             let level = heading.level;
             let title = headings.title(heading);
@@ -4706,7 +4832,9 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                         headline.push_str(style);
                     }
                     headline.push(' ');
-                    headline.push_str(&inline_text(
+                    append_inline_mapped::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
                         rest,
                         title_start + 8,
                         inline,
@@ -4714,9 +4842,11 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                         &labels,
                         title_style,
                         &mut drawn,
-                    ));
+                    );
                 } else {
-                    headline.push_str(&inline_text(
+                    append_inline_mapped::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
                         title,
                         title_start,
                         inline,
@@ -4724,10 +4854,12 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                         &labels,
                         title_style,
                         &mut drawn,
-                    ));
+                    );
                 }
             } else {
-                headline.push_str(&inline_text(
+                append_inline_mapped::<MAPPED>(
+                    &mut headline,
+                    &mut line_provenance,
                     title,
                     title_start,
                     inline,
@@ -4735,7 +4867,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     &labels,
                     title_style,
                     &mut drawn,
-                ));
+                );
             }
             let tags = headings.tags(heading);
             if !tags.is_empty() {
@@ -5017,6 +5149,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     color,
                     style,
                     title_offset.map(|end| &indented[..end]),
+                    is_heading.then_some((&line_provenance, &mut provenance)),
                 );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));

@@ -57,24 +57,67 @@ pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: us
 /// Compose copied intermediate bytes with their source runs; no text matching.
 pub(super) fn compose(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
     for copy in copies {
-        let first = sources.partition_point(|run| run.rendered.end <= copy.source.start);
-        for source in sources[first..]
-            .iter()
-            .take_while(|run| run.rendered.start < copy.source.end)
-        {
-            let start = copy.source.start.max(source.rendered.start);
-            let end = copy.source.end.min(source.rendered.end);
-            if start < end {
-                push(
-                    output,
-                    Run {
-                        rendered: copy.rendered.start + start - copy.source.start
-                            ..copy.rendered.start + end - copy.source.start,
-                        source: source.source.start + start - source.rendered.start
-                            ..source.source.start + end - source.rendered.start,
-                    },
-                );
-            }
+        compose_one(output, copy, sources);
+    }
+}
+
+/// Carry one wrapped row through the same copied-run composition.
+pub(super) fn compose_window(
+    output: &mut Vec<Run>,
+    copies: &[Run],
+    sources: &[Run],
+    window: Range<usize>,
+    destination: usize,
+) {
+    compose_window_visit(output, copies, sources, window, destination, || {});
+}
+
+fn compose_window_visit(
+    output: &mut Vec<Run>,
+    copies: &[Run],
+    sources: &[Run],
+    window: Range<usize>,
+    destination: usize,
+    mut visit: impl FnMut(),
+) {
+    let first = copies.partition_point(|run| run.rendered.end <= window.start);
+    for original in copies[first..]
+        .iter()
+        .take_while(|run| run.rendered.start < window.end)
+    {
+        visit();
+        let from = original.rendered.start.max(window.start);
+        let to = original.rendered.end.min(window.end);
+        if from >= to {
+            continue;
+        }
+        let copy = Run {
+            rendered: destination + from - window.start..destination + to - window.start,
+            source: original.source.start + from - original.rendered.start
+                ..original.source.start + to - original.rendered.start,
+        };
+        compose_one(output, &copy, sources);
+    }
+}
+
+fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
+    let first = sources.partition_point(|run| run.rendered.end <= copy.source.start);
+    for source in sources[first..]
+        .iter()
+        .take_while(|run| run.rendered.start < copy.source.end)
+    {
+        let start = copy.source.start.max(source.rendered.start);
+        let end = copy.source.end.min(source.rendered.end);
+        if start < end {
+            push(
+                output,
+                Run {
+                    rendered: copy.rendered.start + start - copy.source.start
+                        ..copy.rendered.start + end - copy.source.start,
+                    source: source.source.start + start - source.rendered.start
+                        ..source.source.start + end - source.rendered.start,
+                },
+            );
         }
     }
 }
@@ -94,6 +137,128 @@ pub(super) fn copy_if<const RECORD: bool>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn c307_wrapped_heading_composition_visits_only_its_row() {
+        let text = "word ".repeat(4096);
+        let mut rows = super::super::WrapArena::<true>::default();
+        rows.wrap(&text, 18, false, None, false);
+        let &(from, to) = rows.ranges.last().unwrap();
+        let source = super::Run {
+            rendered: 0..text.len(),
+            source: 0..text.len(),
+        };
+        let mut mapped = Vec::new();
+        let mut visited = 0;
+        super::compose_window_visit(
+            &mut mapped,
+            &rows.provenance,
+            &[source],
+            from..to,
+            0,
+            || visited += 1,
+        );
+        assert!(rows.provenance.len() > 1024);
+        assert!(
+            visited <= 4,
+            "one wrapped row visited {visited} source copies"
+        );
+        assert!(!mapped.is_empty());
+        for run in &mapped {
+            assert_eq!(
+                &rows.text[from + run.rendered.start..from + run.rendered.end],
+                &text[run.source.clone()]
+            );
+        }
+    }
+
+    #[test]
+    fn c307_labels_markers_and_heading_titles_keep_written_source_bytes() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        let source = "* TODO Heading *boldtitle* [[file:else.org][λ界 label]]\nBody *boldword* and [[file:else.org][described text]] finish.\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("labels.org"));
+        for (width, decorations) in [100, 54, 18].into_iter().flat_map(|width| {
+            [Decorations::Terminal, Decorations::Plain].map(|decorations| (width, decorations))
+        }) {
+            let input = RenderInput {
+                source,
+                width,
+                color: true,
+                folded: &Folds::new(),
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(&ORG_MODE).with_decorations(decorations),
+                literals: document.literals().view(0..source.len()),
+            };
+            for reference in [false, true] {
+                let mut output = if reference {
+                    render_reference_impl::<true>(&input)
+                } else {
+                    let mut output = RenderOutput::default();
+                    PositionRenderer::default().render(&input, &mut output);
+                    output
+                };
+                output.index_rows();
+                output.bind_positions(&document, 0);
+                for word in [
+                    "Heading",
+                    "boldtitle",
+                    "λ界",
+                    "label",
+                    "boldword",
+                    "described",
+                    "text",
+                ] {
+                    let (row, byte) = (0..output.row_count())
+                        .find_map(|row| output.plain_row(row).find(word).map(|byte| (row, byte)))
+                        .unwrap_or_else(|| {
+                            panic!("missing {word}, width {width}, reference {reference}")
+                        });
+                    let position = output
+                        .position_at_plain_byte(&document, 0, row, byte)
+                        .unwrap_or_else(|| {
+                            panic!("unmapped {word}, width {width}, reference {reference}")
+                        });
+                    assert_eq!(
+                        position.byte(),
+                        source.find(word).unwrap(),
+                        "{word}, width {width}, reference {reference}"
+                    );
+                }
+                assert!(
+                    output.position_at_plain_byte(&document, 0, 0, 0).is_none(),
+                    "inserted heading bullet is not source text"
+                );
+                if decorations.is_plain() {
+                    let (row, byte) = (0..output.row_count())
+                        .find_map(|row| {
+                            output
+                                .plain_row(row)
+                                .find("*boldword*")
+                                .map(|byte| (row, byte))
+                        })
+                        .unwrap();
+                    assert_eq!(
+                        output
+                            .position_at_plain_byte(&document, 0, row, byte)
+                            .unwrap()
+                            .byte(),
+                        source.find("*boldword*").unwrap()
+                    );
+                }
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for row in 0..output.row_count() {
+                        let _ = output.position_at_plain_byte(&document, 0, row, 0);
+                    }
+                });
+                assert_eq!(allocations, 0);
+                let mut unmapped = RenderOutput::default();
+                Renderer::default().render(&input, &mut unmapped);
+                assert_eq!(output.text, unmapped.text);
+            }
+        }
+    }
+
     #[test]
     fn c307_coalesced_run_is_contained_in_its_addressed_row() {
         use crate::document::{Affinity, OutlineDocument};

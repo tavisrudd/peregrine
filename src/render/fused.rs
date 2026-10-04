@@ -704,13 +704,16 @@ fn push_all(out: &mut String, styles: &[&'static str]) {
 }
 
 /// An emphasis or code marker, as `inline_text`'s `push_marker` writes it.
-fn push_marker(
+#[allow(clippy::too_many_arguments)] // Marker styling and copied source correspondence.
+fn push_marker<const RECORD: bool>(
     out: &mut String,
     marker: &str,
     color: bool,
     closing: bool,
     styles: &[&'static str],
     resume: &str,
+    runs: &mut Vec<super::provenance::Run>,
+    source: usize,
 ) {
     if color {
         if closing {
@@ -719,7 +722,7 @@ fn push_marker(
         }
         out.push_str(ORG_MARKER_COLOR.ansi);
     }
-    out.push_str(marker);
+    super::provenance::copy_if::<RECORD>(out, runs, marker, source);
     if color {
         out.push_str("\x1b[0m");
         push_all(out, styles);
@@ -1129,7 +1132,7 @@ fn render_range<const RECORD: bool>(
                 push_all(out, styles);
             }
         } else if kind == SyntaxKind::LINK {
-            link_labels(out, ctx, nested, styles, drawn, start, text)?;
+            link_labels::<RECORD>(out, ctx, nested, styles, drawn, runs, start, text)?;
             if color {
                 push_all(out, styles);
             }
@@ -1181,7 +1184,16 @@ fn render_range<const RECORD: bool>(
                 let style = inline_style(kind);
                 let markers = !ctx.hide_markers;
                 if markers {
-                    push_marker(out, &text[..1], color, false, styles, style);
+                    push_marker::<RECORD>(
+                        out,
+                        &text[..1],
+                        color,
+                        false,
+                        styles,
+                        style,
+                        runs,
+                        start,
+                    );
                 } else if color {
                     out.push_str(style);
                 }
@@ -1197,7 +1209,16 @@ fn render_range<const RECORD: bool>(
                 )?;
                 styles.pop();
                 if markers {
-                    push_marker(out, &text[text.len() - 1..], color, true, styles, "");
+                    push_marker::<RECORD>(
+                        out,
+                        &text[text.len() - 1..],
+                        color,
+                        true,
+                        styles,
+                        "",
+                        runs,
+                        end - 1,
+                    );
                 } else if color {
                     out.push_str("\x1b[0m");
                     push_all(out, styles);
@@ -1235,12 +1256,14 @@ fn render_range<const RECORD: bool>(
 /// face. The label is drawn uncoloured through the objects inside it that
 /// the line kept (`spans`); one that would need math or a custom ID lookup
 /// is not covered.
-fn link_labels(
+#[allow(clippy::too_many_arguments)] // Existing link inputs plus shared copied-run sink.
+fn link_labels<const RECORD: bool>(
     out: &mut String,
     ctx: &Ctx<'_>,
     spans: &[InlineSpan],
     styles: &mut Vec<&'static str>,
     drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<super::provenance::Run>,
     offset: usize,
     text: &str,
 ) -> Result<()> {
@@ -1251,40 +1274,55 @@ fn link_labels(
     let mut rest = text;
     let mut rest_offset = offset;
     while let Some(start) = find_pair(rest, *b"[[") {
-        out.push_str(&rest[..start]);
+        super::provenance::copy_if::<RECORD>(out, runs, &rest[..start], rest_offset);
         let after = &rest[start + 2..];
         let Some(end) = link_close(after) else {
-            out.push_str(&rest[start..]);
+            super::provenance::copy_if::<RECORD>(out, runs, &rest[start..], rest_offset + start);
             return Ok(());
         };
         let link = &after[..end];
         if ctx.layout.decorations.is_plain() {
             // Org's own link: the target kept, and the label when there is one.
-            out.push_str("[[");
+            super::provenance::copy_if::<RECORD>(out, runs, "[[", rest_offset + start);
             match link.split_once("][") {
                 Some((target, label)) if !label.is_empty() => {
                     if label.contains('$') {
                         return unsupported(rest_offset + start, "math in a link label");
                     }
-                    out.push_str(target);
-                    out.push_str("][");
+                    super::provenance::copy_if::<RECORD>(
+                        out,
+                        runs,
+                        target,
+                        rest_offset + start + 2,
+                    );
+                    super::provenance::copy_if::<RECORD>(
+                        out,
+                        runs,
+                        "][",
+                        rest_offset + start + 2 + target.len(),
+                    );
                     let from = rest_offset + start + 4 + target.len();
                     let to = from + label.len();
                     let first = spans.partition_point(|span| span.0 < from);
                     let last = spans.partition_point(|span| span.0 < to);
-                    render_range::<false>(
+                    render_range::<RECORD>(
                         out,
                         &plain,
                         &spans[first..last],
                         styles,
                         drawn,
-                        &mut Vec::new(),
+                        runs,
                         (from, to),
                     )?;
                 }
-                split => out.push_str(split.map_or(link, |(target, _)| target)),
+                split => super::provenance::copy_if::<RECORD>(
+                    out,
+                    runs,
+                    split.map_or(link, |(target, _)| target),
+                    rest_offset + start + 2,
+                ),
             }
-            out.push_str("]]");
+            super::provenance::copy_if::<RECORD>(out, runs, "]]", rest_offset + start + 2 + end);
             rest_offset += start + 2 + end + 2;
             rest = &after[end + 2..];
             continue;
@@ -1305,13 +1343,13 @@ fn link_labels(
                 let first = spans.partition_point(|span| span.0 < from);
                 let last = spans.partition_point(|span| span.0 < to);
                 // Uncoloured, so the open styles are never written.
-                render_range::<false>(
+                render_range::<RECORD>(
                     out,
                     &plain,
                     &spans[first..last],
                     styles,
                     drawn,
-                    &mut Vec::new(),
+                    runs,
                     (from, to),
                 )?;
             }
@@ -1320,7 +1358,7 @@ fn link_labels(
                 if target.starts_with('#') {
                     return unsupported(rest_offset + start, "custom ID link");
                 }
-                out.push_str(target);
+                super::provenance::copy_if::<RECORD>(out, runs, target, rest_offset + start + 2);
             }
         }
         if ctx.color {
@@ -1329,7 +1367,7 @@ fn link_labels(
         rest_offset += start + 2 + end + 2;
         rest = &after[end + 2..];
     }
-    out.push_str(rest);
+    super::provenance::copy_if::<RECORD>(out, runs, rest, rest_offset);
     Ok(())
 }
 
@@ -2594,6 +2632,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             color,
             style,
             Some(&head[..title_offset]),
+            Some((&self.line_provenance, &mut self.provenance)),
         );
         self.push_rows(line_no, count);
         self.head = head;
@@ -2739,6 +2778,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 color,
                 style,
                 None,
+                None,
             );
             self.push_rows(line_no, count);
             self.head = head;
@@ -2790,12 +2830,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                                 layout: ctx.layout.with_decorations(super::Decorations::Terminal),
                                 ..*ctx
                             };
-                            link_labels(
+                            link_labels::<false>(
                                 out,
                                 &link_ctx,
                                 &[],
                                 &mut self.styles,
                                 &mut self.drawn,
+                                &mut Vec::new(),
                                 from,
                                 text,
                             )
@@ -2822,6 +2863,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 false,
                 ctx.color,
                 "",
+                None,
                 None,
             );
             self.push_rows(line_no, count);

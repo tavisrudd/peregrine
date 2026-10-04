@@ -26,10 +26,14 @@
 :ID: org:01a0fe74-813f-70e9-914f-dd1c722ea4ec
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
-Delivered in the first batch: validated prepared-text positions and copied-byte
-correspondence. Joined-paragraph search and clicks now preserve the included
-source line and column through staged resize. The complete cell map, saved-position
-transfer and persistent cursor gates remain open.
+Delivered: validated prepared positions, copied-byte correspondence and source
+authority tied to successful presentation. Joined-paragraph search and clicks
+preserve the included source line and column through staged resize. The renderer
+also carries copied single-line link descriptions, shown delimiters and wrapped
+heading titles through its existing shared wrapping contract.
+
+The complete transformation map, bounded whole-pipeline storage, cancellation,
+saved-position transfer and persistent cursor gates remain open.
 
 The predecessor owners and native controller integration are on main. This card
 remains open until exact source positions, complete visible cell maps and real
@@ -229,6 +233,33 @@ This bounds screen authority, not the entire mapping pipeline: the producer and
 plain-row index still retain whole-projection runs. Construction cancellation,
 transformed text, saved-position transfer and persistent point remain open.
 
+** Copied labels and headings
+:PROPERTIES:
+:ID: org:01a1091d-a19d-7390-b231-8b3386297078
+:ADDED: [2026-10-04 Sun 15:51]
+:END:
+Single-line link descriptions and shown markup delimiters retain their original
+source bytes. Heading title runs compose through the shared wrapping writer in
+both renderer paths. Per-line paragraphs preserve the correspondence they
+already prepared. Inferred custom-ID labels and inserted heading symbols remain
+gaps; multiline-link rendering, tabbed headings, tables and block substitutions
+are still incomplete.
+
+Review caught two lost-map paths in heading and paragraph output, and quadratic
+composition that scanned every copied run for each wrapped heading row. The
+shared composer now selects only overlapping runs. A large-heading regression
+bounds the work directly; mapped and unmapped decorated/plain output remains
+equal, and warm lookups allocate nothing. Ordinary headless rendering keeps its
+unmapped policy.
+
+The affected mapped-relayout comparison completed around 15:54 PDT against
+clean main =fd222d7d=, with rustc 1.93.1 and six interleaved rounds at widths
+100 and 54. Instructions increased about 0.6% for the review report and
+0.13–0.16% for the window plan, outside the small A/A noise band. This is an
+accepted cost for additional copied-byte correspondence. Workspace checks and
+independent review pass. Desktop and phone terminal checks retain the exact
+editor column after wide Unicode and hidden markup.
+
 * TODO Source identity and rebasing
 :PROPERTIES:
 :ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
@@ -267,6 +298,29 @@ correct member snapshot, and the first batch corrects joined-body search to the 
 and column. Preserve the source byte and
 column independently of the displayed row; these cases need round-trip coverage.
 
+** DONE Prepared position identity
+:PROPERTIES:
+:ID: org:01a10920-567a-7023-a06c-fcfb76ec295e
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 15:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Validated UTF-8 byte positions and affinity retain the canonical prepared owner.
+Physical origins and repeated include occurrences remain distinct.
+
+** TODO Saved position transfer
+:PROPERTIES:
+:ID: org:01a10920-5679-7987-996d-5264ebe446c0
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+Migrate saved marks and history to exact bytes and define replacement/rebasing
+fallbacks. Row hints do not satisfy this gate.
+
 * TODO Visible cell maps
 :PROPERTIES:
 :ID: org:01a0fe76-6d4b-738d-9e6d-3003350d9b6a
@@ -292,6 +346,53 @@ intent for wide and inserted cells, not production identity or Unicode policy.
 Its scalar-only map lacks grapheme/tab/hidden-markup coverage. Verify cell/source
 round trips, old-map rejection, exact included-member handoff and complete-frame
 replay at desktop, phone and tiny geometry before cursor admission.
+
+** DONE Presented copied cells
+:PROPERTIES:
+:ID: org:01a10920-5678-7e2a-9bbd-52b0cf97ff5a
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 15:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Frame-owned copied-cell authority commits with successful presentation and
+rejects stale witnesses. The delivered behavior is described in
+[[id:org:01a10902-cb1a-72df-b829-47d6a38e8e21][the presented-cell outcome]].
+
+** DONE Copied labels and headings
+:PROPERTIES:
+:ID: org:01a10920-5677-7c05-8fb2-7501d2970d3a
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 15:57] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Carry exact single-line descriptions, shown delimiters and wrapped heading titles
+through shared producers. Close this slice after its comparison and integration.
+
+** TODO Transformation boundaries
+:PROPERTIES:
+:ID: org:01a10920-5675-7deb-a215-5b53a517755c
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+Complete multiline descriptions, inferred labels, inserted symbols, hidden
+boundaries, tabs, tables and block substitutions with explicit affinity.
+
+** TODO Bounded construction
+:PROPERTIES:
+:ID: org:01a10920-5674-78c7-bceb-63082de7e3eb
+:ADDED: [2026-10-04 Sun 15:54]
+:END:
+Replace duplicate whole-projection correspondence with bounded retention and
+cooperative cancellation. A bounded visible arena alone does not pass.
 
 * TODO Persistent point and cursor
 :PROPERTIES:
