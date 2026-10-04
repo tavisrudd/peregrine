@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C114
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: bind C-<left> to M-b and C-<right> to M-f as commands, not key macros
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fecd6add-0028-482f-970f-eb7cb4830bd9
 :ID:       org:01a0eec6-2c86-789b-88f1-d52ca911f44a
 :ADDED:    [2026-09-29 Tue 13:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 01:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C114 — C-left and C-right move by word
 #+date: 2026-09-29
