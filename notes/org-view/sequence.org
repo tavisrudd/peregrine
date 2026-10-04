@@ -64,7 +64,7 @@ Add focused property-based tests when they close important coverage gaps.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | [[file:../C278/index.org][C278]]                    | Adapt retained queries to mode-owned preparation and generic publication.           |
+| Core architecture      | C278                                                | Adapt retained queries to mode-owned preparation and generic publication.           |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -92,7 +92,7 @@ The dependent cards retain their own gates:
 
 | Window                   | Objective                                                                                      | Finish condition                                                                 |
 |--------------------------+------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------|
-| Next bounded batch       | Adapt serial query preparation; deliver specific link diagnostics.                       | The selected card's scope and acceptance gate are met.                           |
+| Next bounded batch       | Adapt serial query preparation; deliver specific link diagnostics.                             | The selected card's scope and acceptance gate are met.                           |
 | Following core batch     | Take the first eligible query, frontend or source-position integration card.                   | The dependent card uses the shared owners and its own acceptance gate passes.    |
 | Remaining capacity       | Take the first eligible dependent card or a disjoint bounded fix.                              | Its own scope and acceptance gate are met.                                       |
 | 04:00–08:00 on October 4 | Stabilize the combined tree, review performance and regressions, and reconcile docs and cards. | Deploy a ready committed build; leave unfinished cards with a clear next action. |
