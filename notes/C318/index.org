@@ -22,6 +22,18 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state DONE → STARTED [2026-10-04 Sun 10:44]
+  Note: Configured stdin back navigation regressed; restore its existing retained-view behavior.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+- Card state STARTED → DONE [2026-10-04 Sun 10:53]
+  Note: Restored configured stdin retention alongside deleted-file navigation.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C318 — Restore deleted-file buffers or report navigation failure
 #+date: 2026-10-02
@@ -121,3 +133,37 @@ failure, other metadata errors and generated-buffer reuse. Combined workspace
 tests, warnings-denied Clippy and independent review pass. The change adds no
 filesystem query, polling loop or drawing loop; freshness checks reuse the
 existing metadata sample and worker paths.
+
+* DONE Configured stdin retention
+:PROPERTIES:
+:ID: org:01a10804-e7e4-72f2-9a7a-7c7dd2344b6d
+:ADDED: [2026-10-04 Sun 10:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 10:53] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
+:END:
+Configured stdin is an immutable memory-backed input, with a canonical virtual
+path and no backing file. Deleted-file admission accidentally sent its return
+through the missing-file path: both bury and back navigation reported an absent
+=*stdin*.org= file and left the neighboring buffer displayed. The same scenario
+worked before the deleted-file change.
+
+The shared freshness check recognizes only the configured stdin path as an
+immutable memory-backed input. Returning can reuse its retained view without a
+filesystem probe. Unrelated missing resources without backing files remain
+ineligible. This preserves the existing authority rather than adding a
+stdin-specific navigation path.
+
+The regression retains a valid nondefault point, viewport and named fold, and
+rejects an unrelated memory snapshot without file backing. Combined workspace
+tests, warnings-denied Clippy, formatting and independent review pass. The
+change adds no hot loop or allocation; it removes the unnecessary stdin metadata
+probe.
+
+Desktop and phone terminal checks preserve the narrowed subtree and folded
+heading on bury return; C-l keeps the retained stdin view usable. Mark return
+also reaches the buffer again and retains its existing mark-reveal behavior.

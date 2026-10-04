@@ -184,10 +184,10 @@ pub(super) struct BufferList {
 /// How many left buffers stay loaded.
 pub(super) const MAX_BURIED: usize = 16;
 
-/// The modification time of a working-tree file now. A revision never
-/// changes, so it has none.
+/// The modification time of a working-tree file now. Revisions and the
+/// configured stdin buffer have no disk timestamp.
 pub(super) fn modified_now(key: &BufferKey) -> io::Result<Option<SystemTime>> {
-    if key.1.is_some() {
+    if key.1.is_some() || crate::paths::is_stdin_buffer(&key.0) {
         return Ok(None);
     }
     fs::metadata(&key.0)

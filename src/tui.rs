@@ -9004,15 +9004,23 @@ mod tests {
         let path = crate::mode::stdin_path(&dir, crate::mode::mode_for(&real));
         assert_ne!(path, real);
         assert_eq!(crate::mode::mode_for(&path), crate::mode::mode_for(&real));
+        let input = format!(
+            "# Start\nOpening text.\n\n## Child\nChild text.\n{}\n### Nested\nNested text.\n",
+            (0..28)
+                .map(|line| format!("Child filler {line}."))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        );
+        let input_bytes = input.as_bytes().to_vec();
         crate::paths::install_stdin_buffer(crate::paths::StdinBuffer::new(
             path.clone(),
-            b"# Start\n".to_vec(),
+            input_bytes.clone(),
         ));
         assert!(crate::paths::is_stdin_buffer(&path));
         assert_eq!(crate::paths::display_path(&path), "*stdin*");
         assert_eq!(
             crate::input_safety::read_text_bytes(&path).unwrap(),
-            b"# Start\n"
+            input_bytes
         );
         assert_eq!(
             super::resolve_link_path(&path, "sub/other.org", None),
@@ -9027,6 +9035,74 @@ mod tests {
             crate::input_safety::read_text_bytes(&real).unwrap(),
             b"# On disk\n"
         );
+        let document = crate::document::OutlineDocument::from_source(
+            crate::mode::mode_for(&path),
+            &input,
+            &path,
+        );
+        let mut app = super::App::from_document(&document, &path, 80, 24);
+        let nested = app
+            .outline
+            .iter()
+            .find(|item| {
+                item.segments
+                    .last()
+                    .is_some_and(|(_, title)| title == "Nested")
+            })
+            .expect("nested heading is in the outline")
+            .offset;
+        app.folded.insert(nested);
+        app.cursor = app
+            .view
+            .text
+            .lines()
+            .position(|line| line.contains("Child filler 27"))
+            .expect("child text is rendered");
+        app.keep_point_visible();
+        assert!(app.cursor > 0 && app.top > 0, "test state is nondefault");
+        let expected_cursor = app.cursor;
+        let expected_top = app.top;
+        let key = (path.clone(), None);
+        let mut buried = super::navigation::BufferList::default();
+        buried.bury(
+            key.clone(),
+            super::navigation::Buffer::Document(Box::new(super::navigation::DocumentBuffer::new(
+                app, document,
+            ))),
+        );
+        let restored = buried.take(&key).expect("configured stdin stays virtual");
+        let super::navigation::Buffer::Document(restored) = restored.payload() else {
+            panic!("stdin Markdown remains a document buffer");
+        };
+        assert_eq!(restored.app.cursor, expected_cursor);
+        assert_eq!(restored.app.top, expected_top);
+        assert!(restored.app.folded.contains(&nested));
+        assert_eq!(super::navigation::modified_now(&key).unwrap(), None);
+        let unrelated = (dir.join("missing.md"), None);
+        assert_eq!(
+            super::navigation::modified_now(&unrelated)
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
+        let orphan_resource = crate::resource::ResourceData::new(b"# Orphan\n".to_vec(), None);
+        let orphan = crate::document::OutlineDocument::prepare_resource(
+            crate::mode::mode_for(&unrelated.0),
+            orphan_resource,
+            &unrelated.0,
+            crate::document::Escapes::Dropped,
+        )
+        .unwrap();
+        let orphan_app = super::App::from_prepared(&orphan, &unrelated.0, 80, 24);
+        let mut unrelated_buffers = super::navigation::BufferList::default();
+        unrelated_buffers.bury(
+            unrelated.clone(),
+            super::navigation::Buffer::Document(Box::new(super::navigation::DocumentBuffer::new(
+                orphan_app,
+                orphan.document,
+            ))),
+        );
+        assert!(unrelated_buffers.take(&unrelated).is_none());
         let mut info = super::file_info::FileInfo::open(path.clone(), None);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while info.error().is_none() && std::time::Instant::now() < deadline {
