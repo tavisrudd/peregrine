@@ -13,7 +13,10 @@ after every compaction.
 Complete [[file:../C278/index.org][the remaining query integration gates]]: stdin producer
 context and initial diagnostics, using the admitted mode-owned refresh and shared
 publication contracts. Each remaining batch has its own gate.
-Frontend and source-position integration follow the query adaptation. The
+Resume [[file:../C220/index.org][fused Org coverage]] after query adaptation: review and integrate
+its retained diary/CLOCK bundle, then select the next eligible coverage family.
+Entities and LaTeX retain their parsed-facts dependency. Frontend and
+source-position integration follow that renderer step. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
@@ -53,7 +56,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C278                                                | Complete stdin producer context and initial query diagnostics.                      |
+| Core architecture      | C278, then C220                                     | Complete query context and diagnostics, then resume fused Org coverage.             |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -65,6 +68,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 #+begin_example
 C278 query adaptation and integration
+  -> C220 resume: retained bundle and eligible coverage
   -> C252 frontend adaptation and integration
   -> C307 source positions and cell mappings
 
@@ -87,12 +91,13 @@ The dependent cards retain their own gates:
 
 Live status is managed by `c`. Clean up this list as work is done.
 
-** 1. Domain ownership and mode publication
+** 1. Renderer resumption and mode publication
 :PROPERTIES:
 :ID: org:01a0fe9e-5b1e-7eeb-948b-4a98995eada9
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
+- [[file:../C220/index.org][C220]] — Resume the retained bundle and eligible coverage after C278.
 - [[file:../C252/index.org][C252]] — Adapt the retained frontend after query integration; preserve its approved protocol.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after the query/frontend integration gates.
 
@@ -149,8 +154,6 @@ remain binding.
 - [[file:../C77/index.org][C77]] — Bare relative paths in Markdown prose (user decision).
 - [[file:../C82/index.org][C82]] — Visible-first Babel highlighting.
 - [[file:../C83/index.org][C83]] — Viewport preview splits long blocks.
-- [[file:../C84/index.org][C84]] — Retain older revisions independently of mode publication;
-  verify package discovery and worktree naming separately.
 - [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user decision).
 - [[file:../C102/index.org][C102]] — Startup over budget on large files.
 - [[file:../C106/index.org][C106]] — Cancellable document renders.

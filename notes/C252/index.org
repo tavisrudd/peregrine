@@ -46,7 +46,9 @@ unproved main integration.
 
 Predecessors: [[file:../C306/index.org][buffer/window owners]] and
 [[file:../C296/index.org][generic mode preparation/publication]]. Consume their shared identity,
-snapshot, effect and state-retention contracts. Controller resource registry,
+snapshot, effect and state-retention contracts. Begin integration after
+[[file:../C278/index.org][query integration]] has passed its remaining stdin and
+initial-diagnostics gates. Controller resource registry,
 opaque revisions, connection epochs, bounded transport and disconnect behavior
 remain here. Window live point/viewport is distinct from buffer remembered state.
 Multiple virtual buffers are required; source/window identity must not be a path
@@ -105,6 +107,11 @@ coupling is to the viewer's former session registry and refresh implementation.
    targets. Do not introduce the branch's second session registry. Retain one
    immutable resource snapshot and its opaque controller revision per accepted
    response; virtual path encoding is a routing key, not a buffer handle.
+   The first batch must open two controller-backed buffers, resolve links and
+   revision-pinned reads, preserve history and window state, reject cancelled or
+   late opens, and retain loaded contents after disconnect. A stalled or flooded
+   controller must not block input. Keep automatic revision refresh open until
+   the second batch; first-batch acceptance does not close this task.
 2. Replace the branch's =BufferRefresh= and =frontend::Refresh= scheduler with
    [[file-rev:485d2ade:src/mode/runtime.rs][request tickets and retained results]]
    feeding [[file-rev:485d2ade:src/tui/navigation/reload.rs][guarded publication]].
