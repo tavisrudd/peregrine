@@ -37,8 +37,7 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
-Finish the active mark-menu fixes, starting with number alignment. Reproduce
-its resize and title-label cases before changing them. Historical revision
+Finish the active mark-menu fixes as the bounded stream. Historical revision
 retention is an independent alternative; activation follows card gates and
 the active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
@@ -103,6 +102,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-02 Fri 14:56]
 :END:
 
+- [[file:../C252/index.org][C252]] — Adapt the retained frontend after query integration; preserve its approved protocol.
 - [[file:../C307/index.org][C307]] — Full source/cell positions after the query/frontend integration gates.
 
 ** 2. Navigation correctness
