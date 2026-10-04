@@ -772,6 +772,18 @@ impl App {
             self.select_tree_match(row);
         }
     }
+
+    pub(super) fn tree_search_endpoint(&mut self, last: bool) {
+        let Some(search) = self.tree_search_mut() else {
+            return;
+        };
+        if !search.select_endpoint(last) {
+            return;
+        }
+        if let Some(row) = search.matches.get(search.selected).copied() {
+            self.select_tree_match(row);
+        }
+    }
 }
 
 impl App {
@@ -797,6 +809,7 @@ impl App {
             }
             SearchAction::Accept => self.set_tree_search(None),
             SearchAction::Step(amount, wrap) => self.tree_search_step(amount, wrap),
+            SearchAction::Endpoint(last) => self.tree_search_endpoint(last),
             SearchAction::Changed => self.refresh_tree_search(),
             SearchAction::Recenter | SearchAction::None => {}
         }

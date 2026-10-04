@@ -324,7 +324,9 @@ impl ThemePicker {
                     Self::clear_viewport(app, source_view);
                     return Action::Accept(self.shown.clone());
                 }
-                if let Some(pages) = search_ui::page_key_direction(key) {
+                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    changed = self.select_endpoint(last);
+                } else if let Some(pages) = search_ui::page_key_direction(key) {
                     self.page(pages, self.rows(screen_height));
                     changed = true;
                 } else if let Some(direction) = search_ui::selection_key_direction(key) {
@@ -553,6 +555,7 @@ org-level-1 = { italic = true }
 
     #[test]
     fn moving_the_selection_previews_each_theme_and_escape_restores() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
         let file = file();
         let origin = stack(None, &[]);
         let before = faces::activate_stack(file, &origin);
@@ -592,6 +595,34 @@ org-level-1 = { italic = true }
             syntax_theme(),
             None,
             "warm keeps the built-in syntax colours"
+        );
+
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::ThemePicker],
+            &[],
+        );
+        let last = picker.matches.len() - 1;
+        let mut press_endpoint = |code, command| {
+            assert_eq!(
+                keymap.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
+            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
+                panic!("theme endpoint did not adapt to a key event");
+            };
+            picker.handle(Event::Key(key), &mut app, &mut view, 24, test_layout(24));
+            picker.selected
+        };
+        assert_eq!(press_endpoint(KeyCode::Home, Command::SelectionStart), 0);
+        assert_eq!(press_endpoint(KeyCode::End, Command::SelectionEnd), last);
+        let generation = faces::generation();
+        assert_eq!(press_endpoint(KeyCode::End, Command::SelectionEnd), last);
+        assert_eq!(
+            faces::generation(),
+            generation,
+            "an endpoint no-op does not preview"
         );
 
         // Esc restores exactly: the same table and generation as before.

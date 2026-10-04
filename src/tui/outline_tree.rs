@@ -589,6 +589,7 @@ pub(super) enum SearchAction {
     Cancel,
     Accept,
     Step(isize, bool),
+    Endpoint(bool),
     Changed,
     Recenter,
     None,
@@ -608,6 +609,9 @@ impl TreeSearch {
         }
         if key.code == KeyCode::Enter {
             return SearchAction::Accept;
+        }
+        if let Some(last) = super::search_ui::selection_key_endpoint(key) {
+            return SearchAction::Endpoint(last);
         }
         if editable && key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('l') {
             return SearchAction::Recenter;

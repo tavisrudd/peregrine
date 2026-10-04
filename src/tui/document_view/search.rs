@@ -251,6 +251,10 @@ impl App {
     }
 
     pub(in crate::tui) fn edit_search(&mut self, key: KeyEvent) {
+        if let Some(last) = search_ui::selection_key_endpoint(key) {
+            self.move_search_endpoint(last);
+            return;
+        }
         let mut changed = false;
         if key
             .modifiers
@@ -378,21 +382,14 @@ impl App {
                 KeyCode::PageUp => {
                     self.move_search_match(-(half_page(self.search_rows()) as isize), false)
                 }
-                KeyCode::Left | KeyCode::Home => {
+                KeyCode::Left => {
                     let search = self.search_mut().unwrap();
-                    search.input_cursor = if key.code == KeyCode::Home {
-                        0
-                    } else {
-                        search.input_cursor.saturating_sub(1)
-                    };
+                    search.input_cursor = search.input_cursor.saturating_sub(1);
                 }
-                KeyCode::Right | KeyCode::End => {
+                KeyCode::Right => {
                     let search = self.search_mut().unwrap();
-                    search.input_cursor = if key.code == KeyCode::End {
-                        search.query.chars().count()
-                    } else {
-                        (search.input_cursor + 1).min(search.query.chars().count())
-                    };
+                    search.input_cursor =
+                        (search.input_cursor + 1).min(search.query.chars().count());
                 }
                 KeyCode::Backspace | KeyCode::Delete => {
                     let search = self.search_mut().unwrap();
@@ -552,6 +549,10 @@ impl App {
     /// thread, and drop the stage: the keys that step through matches and
     /// `RET` act on the match list and point of the layout that shows them.
     pub(in crate::tui) fn land_search_stage(&mut self) {
+        self.land_search_stage_with_preview(true);
+    }
+
+    fn land_search_stage_with_preview(&mut self, preview: bool) {
         let started = self.search_stage.take().is_some();
         let queued = self.stage_start.take();
         if !started && queued.is_none() {
@@ -563,7 +564,7 @@ impl App {
         self.pending_view = None;
         self.stage_drop = started;
         self.reflow(self.width, self.height);
-        self.select_search_match(false);
+        self.select_search_match(!preview);
     }
 
     pub(in crate::tui) fn preview_search_candidate(&mut self, mode: SearchMode, candidate: usize) {
@@ -612,6 +613,41 @@ impl App {
         if !search.step(amount, wrap) {
             return;
         }
+        search.rebase_if_wrapped();
+        let candidate = search.matches[search.selected];
+        let mode = search.mode;
+        self.preview_search_candidate(mode, candidate);
+    }
+
+    pub(in crate::tui) fn move_search_endpoint(&mut self, last: bool) {
+        let staged = self.search_stage.is_some() || self.stage_start.is_some();
+        if staged {
+            self.land_search_stage_with_preview(false);
+        }
+        let Some(search) = self.search() else {
+            return;
+        };
+        let current_endpoint = if last {
+            search.matches.len().saturating_sub(1)
+        } else {
+            0
+        };
+        if search.matches.is_empty() || (!staged && search.selected == current_endpoint) {
+            return;
+        }
+        let Some(search) = self.search_mut() else {
+            return;
+        };
+        if search.matches.is_empty() {
+            return;
+        }
+        let moved = search.select_endpoint(last);
+        if !moved && !staged {
+            return;
+        }
+        let Some(search) = self.search_mut() else {
+            return;
+        };
         search.rebase_if_wrapped();
         let candidate = search.matches[search.selected];
         let mode = search.mode;

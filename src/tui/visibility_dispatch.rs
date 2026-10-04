@@ -195,6 +195,8 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::MenuCancel => (KeyCode::Esc, KeyModifiers::NONE),
         ViewCommand::InputStart => (KeyCode::Char('a'), KeyModifiers::CONTROL),
         ViewCommand::InputEnd => (KeyCode::Char('e'), KeyModifiers::CONTROL),
+        ViewCommand::SelectionStart => (KeyCode::Home, KeyModifiers::NONE),
+        ViewCommand::SelectionEnd => (KeyCode::End, KeyModifiers::NONE),
         ViewCommand::InputBackwardChar => (KeyCode::Char('b'), KeyModifiers::CONTROL),
         ViewCommand::InputForwardChar => (KeyCode::Char('f'), KeyModifiers::CONTROL),
         ViewCommand::InputBackwardWord => (KeyCode::Char('b'), KeyModifiers::ALT),

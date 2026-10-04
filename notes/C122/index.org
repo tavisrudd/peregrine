@@ -32,18 +32,14 @@ The user asks for =Home= and =End= in picker menus (=x f=, =x b=, =r=,
 and last result. The explicit decision is that these keys move selection;
 =C-a= and =C-e= continue to move the query cursor.
 
-Current [[file-rev:b2fe80fd:src/tui/keymap.rs][minibuffer bindings]] have no Home/End commands. Native query editors
-still interpret those raw keys as query endpoints. The shared
-[[file-rev:b2fe80fd:src/tui/search_ui.rs][SearchSelection trait]] already owns stepping, paging, wrapping and mouse
-selection. Add result endpoints there and route named commands through the
-[[file-rev:b2fe80fd:src/tui/visibility_dispatch.rs][canonical command-event adapter]]. InputStart/InputEnd already become
-Ctrl-a/Ctrl-e events, so query editing and result endpoints can remain distinct.
-Do not add a separate first/last algorithm for each picker.
+Home and End now select result endpoints through one shared selection primitive
+and named minibuffer commands. Ctrl-a and Ctrl-e retain query-cursor motion.
+The canonical command adapter serves native search, tree and external pickers;
+local key bindings retain precedence. Empty and settled endpoint selections do
+not restart preview or disturb pending acceptance.
 
-[[file:../C333/index.org][Query cursor fitting]] changes presentation, not these selection semantics. Rebase this
-patch onto that delivered painter before implementation. Bind =M-<= and =M->=
-to the same endpoint commands if the existing key parser supports them cleanly;
-they are optional aliases, not a prerequisite for the requested Home/End behavior.
+The implementation builds on [[file:../C333/index.org][the shared query painter]]. Optional Meta-<
+and Meta-> bindings remain outside the delivered scope.
 
 * Scope and gate
 :PROPERTIES:
@@ -61,10 +57,17 @@ they are optional aliases, not a prerequisite for the requested Home/End behavio
   family; README and generated =*help*= updated; a tmux check in =x f= on a large
   listing and in =M-x=.
 
-* TODO First and last result
+* DONE First and last result
 :PROPERTIES:
 :ID:       org:01a0ef1a-4bca-70da-9138-a77a3eba9fa5
 :ADDED:    [2026-09-29 Tue 14:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 04:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 
 Add named endpoint commands and a single shared selection primitive. Bind
@@ -79,3 +82,17 @@ selection unchanged. Verify scrolling, preview, local overrides and cancellation
 Reuse shared movement allocation coverage: this adds constant selection work,
 not a new per-row loop. Use phone and desktop terminal checks with a large file
 listing and command results, then review against performance rules.
+
+Delivered result: first/last selection scrolls the result list and follows its
+preview once, while preserving query text and cursor. Pending native search
+must land its fresh layout before choosing an endpoint: its old match list can
+be empty or refer to different rows. Even a single fresh match needs one landing
+preview; settled endpoint no-ops need none.
+
+Workspace tests, formatting and clippy pass. Keymap-to-handler regressions cover
+the distinct picker/search families, local overrides, query-cursor motion and
+pending acceptance. Real-terminal checks at desktop and phone widths verify a
+large file list, command results, preview updates and cancellation. The shared
+selection primitive adds constant work and no per-row allocation loop. This
+small command addition does not require another full benchmark; the next hourly
+combined comparison covers the current main boundary.

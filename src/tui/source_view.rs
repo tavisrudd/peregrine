@@ -27,8 +27,8 @@ use super::search_ui::PanelRows;
 use super::search_ui::{
     contains_rotated_match, draw_line_result, draw_query_prompt, draw_result, line_indicator,
     match_patch, page_key_direction, rebase_line_matches, rotate_line_matches, selection_counter,
-    selection_key_direction, selection_key_wrap, switch_line_match_direction, wheel_direction,
-    SearchSelection,
+    selection_key_direction, selection_key_endpoint, selection_key_wrap,
+    switch_line_match_direction, wheel_direction, SearchSelection,
 };
 use super::window::{FrameLayout, MouseTarget};
 use super::{
@@ -2434,6 +2434,21 @@ impl SourceView {
         }
     }
 
+    fn tree_search_endpoint(&mut self, last: bool) {
+        let index = {
+            let Some(search) = self.tree_search_mut() else {
+                return;
+            };
+            if !search.select_endpoint(last) {
+                return;
+            }
+            search.matches.get(search.selected).copied()
+        };
+        if let Some(index) = index {
+            self.select_tree_match(index);
+        }
+    }
+
     /// A tree search's match: selected, and placed as a jump places it.
     fn select_tree_match(&mut self, index: usize) {
         self.tree.cursor = index;
@@ -2951,6 +2966,18 @@ impl SourceView {
             search.rebase_if_wrapped();
         }
         self.preview_search();
+    }
+
+    fn select_search_endpoint(&mut self, last: bool) {
+        let changed = self
+            .search_mut()
+            .is_some_and(|search| search.select_endpoint(last));
+        if changed {
+            if let Some(search) = self.search_mut() {
+                search.rebase_if_wrapped();
+            }
+            self.preview_search();
+        }
     }
 
     fn switch_search_direction(&mut self, reverse: bool) {
@@ -3527,6 +3554,7 @@ impl SourceView {
                             }
                             SearchAction::Accept => self.set_tree_search(None),
                             SearchAction::Step(amount, wrap) => self.step_tree_search(amount, wrap),
+                            SearchAction::Endpoint(last) => self.tree_search_endpoint(last),
                             SearchAction::Changed => self.refresh_tree_search(),
                             SearchAction::Recenter => self.symbol_tree().recenter(),
                             SearchAction::None => {}
@@ -3679,7 +3707,9 @@ impl SourceView {
                         self.complete_selected_search_word();
                         return false;
                     }
-                    if let Some(pages) = page_key_direction(key) {
+                    if let Some(last) = selection_key_endpoint(key) {
+                        self.select_search_endpoint(last);
+                    } else if let Some(pages) = page_key_direction(key) {
                         self.step_search(pages * half_page(self.picker_rows()) as isize, false);
                     } else if let Some(direction) = selection_key_direction(key) {
                         self.step_search(direction, selection_key_wrap(key));
@@ -3739,7 +3769,12 @@ impl SourceView {
                     self.refresh_picker();
                     return false;
                 }
-                if let Some(pages) = page_key_direction(key) {
+                if let Some(last) = selection_key_endpoint(key) {
+                    let picker = self.picker.as_mut().unwrap();
+                    if picker.select_endpoint(last) {
+                        self.preview_picker();
+                    }
+                } else if let Some(pages) = page_key_direction(key) {
                     let amount = pages * half_page(self.picker_rows()) as isize;
                     self.picker.as_mut().unwrap().step(amount, false);
                     self.preview_picker();
@@ -9056,6 +9091,43 @@ mod tests {
         assert_eq!(search(&view), start + half);
         key(&mut view, KeyCode::PageUp, KeyModifiers::NONE);
         assert_eq!(search(&view), start);
+        let cursor = view.search().unwrap().input_cursor;
+        key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+        let home = event_for(
+            Mode::Isearch,
+            KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
+            Command::SelectionStart,
+        );
+        view.handle(Event::Key(home));
+        assert_eq!(search(&view), 0);
+        assert_eq!(view.search().unwrap().query, query);
+        assert_eq!(view.search().unwrap().input_cursor, cursor);
+        let end = event_for(
+            Mode::Isearch,
+            KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+            Command::SelectionEnd,
+        );
+        view.handle(Event::Key(end));
+        let last = view.search().unwrap().matches.len() - 1;
+        assert_eq!(search(&view), last);
+        let selected = search(&view);
+        for (key, command, expected_cursor) in [
+            (
+                KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+                Command::InputStart,
+                0,
+            ),
+            (
+                KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+                Command::InputEnd,
+                query.chars().count(),
+            ),
+        ] {
+            let event = event_for(Mode::Isearch, key, command);
+            view.handle(Event::Key(event));
+            assert_eq!(search(&view), selected);
+            assert_eq!(view.search().unwrap().input_cursor, expected_cursor);
+        }
         key(&mut view, KeyCode::Esc, KeyModifiers::NONE);
         key(&mut view, KeyCode::Char('t'), KeyModifiers::ALT);
         let half = half_page(view.picker_rows());
@@ -9078,6 +9150,23 @@ mod tests {
         assert_eq!(view.picker.as_ref().unwrap().selected, 0);
         key(&mut view, KeyCode::PageDown, KeyModifiers::NONE);
         assert_eq!(view.picker.as_ref().unwrap().selected, half);
+        let picker_cursor = view.picker.as_ref().unwrap().input_cursor;
+        let home = event_for(
+            Mode::HeadingSearch,
+            KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
+            Command::SelectionStart,
+        );
+        view.handle(Event::Key(home));
+        assert_eq!(view.picker.as_ref().unwrap().selected, 0);
+        let last = view.picker.as_ref().unwrap().matches.len() - 1;
+        let end = event_for(
+            Mode::HeadingSearch,
+            KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+            Command::SelectionEnd,
+        );
+        view.handle(Event::Key(end));
+        assert_eq!(view.picker.as_ref().unwrap().selected, last);
+        assert_eq!(view.picker.as_ref().unwrap().input_cursor, picker_cursor);
         std::fs::remove_file(path).unwrap();
     }
 
@@ -9506,6 +9595,59 @@ mod tests {
         view.handle(key(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert!(view.tree_only() && view.tree_search().is_none());
         assert_eq!(view.tree.cursor, origin);
+        view.handle(key(KeyCode::Char('s'), KeyModifiers::CONTROL));
+        for ch in "fn".chars() {
+            view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        let search = |view: &SourceView| view.tree_search().unwrap().selected;
+        assert_eq!(view.tree_search().unwrap().matches.len(), 2);
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::RUST_MODE,
+            &[Mode::Minibuffer, Mode::TreeSearch],
+            &[],
+        );
+        let press_endpoint = |view: &mut SourceView, map: &mut Keymap, code, command| {
+            assert_eq!(
+                map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
+            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
+                panic!("tree endpoint did not adapt to a key event");
+            };
+            view.handle(Event::Key(key));
+        };
+        let query = view.tree_search().unwrap().query.clone();
+        let input_cursor = view.tree_search().unwrap().input_cursor;
+        press_endpoint(
+            &mut view,
+            &mut keymap,
+            KeyCode::Home,
+            Command::SelectionStart,
+        );
+        assert_eq!(search(&view), 0);
+        press_endpoint(&mut view, &mut keymap, KeyCode::End, Command::SelectionEnd);
+        assert_eq!(search(&view), 1);
+        assert_eq!(view.tree_search().unwrap().query, query);
+        assert_eq!(view.tree_search().unwrap().input_cursor, input_cursor);
+        for (character, command, expected_cursor) in [
+            ('a', Command::InputStart, 0),
+            ('e', Command::InputEnd, query.chars().count()),
+        ] {
+            assert_eq!(
+                keymap.feed(KeyEvent::new(
+                    KeyCode::Char(character),
+                    KeyModifiers::CONTROL,
+                )),
+                Resolution::Command(command)
+            );
+            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
+                panic!("query point command did not adapt to a key event");
+            };
+            view.handle(Event::Key(key));
+            assert_eq!(search(&view), 1);
+            assert_eq!(view.tree_search().unwrap().input_cursor, expected_cursor);
+        }
         std::fs::remove_file(path).unwrap();
     }
 

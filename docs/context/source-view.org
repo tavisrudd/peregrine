@@ -196,8 +196,10 @@ The registry protocol is described in
   label and preamble line extent before building the parent and line indexes.
   The worker performs this work before publication. Tree isearch and the
   =M-t= picker use the same data and source anchor. Its menu preamble label
-  uses =outline-front-matter=. Rust mode supplies typed =LabelSpan= metadata
-  for declaration keywords and names, including qualified ancestor paths.
+  uses =outline-front-matter=. Home and End select the first and last result
+  in source search and tree isearch through =SearchSelection=, while =C-a= and
+  =C-e= continue to move the query cursor. Rust mode supplies typed =LabelSpan=
+  metadata for declaration keywords and names, including qualified ancestor paths.
   =OutlineLabel= exposes those spans to the shared =write_label= painter for
   tree and =M-t= labels: =outline-keyword= colors declaration keywords and
   =outline-symbol= colors names. Other modes retain their ordinary symbol

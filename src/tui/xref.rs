@@ -385,6 +385,10 @@ impl XrefPicker {
                     }
                     return Action::Keep;
                 }
+                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    self.select_endpoint(last);
+                    return Action::Keep;
+                }
                 if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     return Action::Keep;
@@ -496,6 +500,52 @@ mod tests {
         assert!(!re.is_match("let run = 1;"));
         let elisp = Regex::new(&definition_pattern(&EMACS_LISP_MODE, "ov-open").unwrap()).unwrap();
         assert!(elisp.is_match("(defun ov-open (file) file)"));
+    }
+
+    #[test]
+    fn named_endpoints_select_xref_results_without_editing_the_query() {
+        use super::super::keymap::{Command, Keymap, Mode, Resolution};
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let mut picker = XrefPicker {
+            root: PathBuf::from("/repo"),
+            origin: PathBuf::from("/repo/caller.rs"),
+            mode: &RUST_MODE,
+            origin_line: 1,
+            query: "make_item".into(),
+            cursor: 4,
+            dirty: false,
+            results: (0..3)
+                .map(|line| Candidate {
+                    path: PathBuf::from(format!("/repo/file{line}.rs")),
+                    line: line + 1,
+                    snippet: format!("fn make_item_{line}() {{}}"),
+                })
+                .collect(),
+            selected: 1,
+            error: None,
+            job: None,
+        };
+        let query = picker.query.clone();
+        let cursor = picker.cursor;
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&RUST_MODE, &[Mode::Minibuffer, Mode::Xref], &[]);
+        let mut press_endpoint = |code, command| {
+            assert_eq!(
+                map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
+            let Event::Key(key) =
+                super::super::visibility_dispatch::palette_event(command).unwrap()
+            else {
+                panic!("xref endpoint did not adapt to a key event");
+            };
+            picker.handle(Event::Key(key), 24);
+            picker.selected
+        };
+        assert_eq!(press_endpoint(KeyCode::Home, Command::SelectionStart), 0);
+        assert_eq!(press_endpoint(KeyCode::End, Command::SelectionEnd), 2);
+        assert_eq!(picker.query, query);
+        assert_eq!(picker.cursor, cursor);
     }
 
     #[test]

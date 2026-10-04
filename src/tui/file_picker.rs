@@ -189,7 +189,9 @@ impl FilePicker {
                     // The event loop logs the switch as an open.
                     return Action::Accepted { new_root };
                 }
-                if let Some(pages) = search_ui::page_key_direction(key) {
+                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    changed = self.select_endpoint(last);
+                } else if let Some(pages) = search_ui::page_key_direction(key) {
                     let rows = self.visible_candidate_rows(screen.height);
                     self.page(pages, rows);
                     changed = true;
@@ -1114,6 +1116,62 @@ mod tests {
         assert_eq!(picker.selected, start + page);
         assert_eq!(picker.query, query, "paging leaves the query unchanged");
         assert_eq!(picker.input_cursor, input_cursor);
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
+                Command::SelectionStart,
+            ),
+        );
+        assert_eq!(picker.selected, 0);
+        assert_eq!(picker.query, query, "Home leaves the query unchanged");
+        assert_eq!(picker.input_cursor, input_cursor);
+        let last = picker.match_count() - 1;
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+                Command::SelectionEnd,
+            ),
+        );
+        assert_eq!(picker.selected, last);
+        assert_eq!(picker.query, query, "End leaves the query unchanged");
+        assert_eq!(picker.input_cursor, input_cursor);
+        picker.preview.pending_accept = true;
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+                Command::SelectionEnd,
+            ),
+        );
+        assert!(
+            picker.preview.pending_accept,
+            "an endpoint no-op preserves acceptance"
+        );
+        picker.preview.pending_accept = false;
+        // Leave the legacy page-key assertions at their original starting
+        // point after exercising the new endpoint commands.
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
+                Command::SelectionStart,
+            ),
+        );
+        press_event(
+            &mut picker,
+            &mut nav,
+            alias_event(
+                KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+                Command::HalfPageDown,
+            ),
+        );
+        assert_eq!(picker.selected, start + page);
         press(
             &mut picker,
             &mut nav,

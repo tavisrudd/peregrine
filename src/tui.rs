@@ -12050,6 +12050,41 @@ mod tests {
     }
 
     #[test]
+    fn named_endpoints_select_document_tree_search_results() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+        let source = (0..4)
+            .map(|index| format!("* Entry {index} needle\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("tree.org"), 80, 20);
+        app.enter_tree();
+        app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
+        for ch in "needle".chars() {
+            app.tree_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.tree_search().unwrap().matches.len(), 4);
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::TreeSearch],
+            &[],
+        );
+        let mut press = |app: &mut App, code, command| {
+            assert_eq!(
+                map.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                Resolution::Command(command)
+            );
+            let crossterm::event::Event::Key(key) = super::palette_event(command).unwrap() else {
+                panic!("tree endpoint did not adapt to a key event");
+            };
+            app.tree_key(key);
+        };
+        press(&mut app, KeyCode::Home, Command::SelectionStart);
+        assert_eq!(app.tree_search().unwrap().selected, 0);
+        press(&mut app, KeyCode::End, Command::SelectionEnd);
+        assert_eq!(app.tree_search().unwrap().selected, 3);
+    }
+
+    #[test]
     fn tree_pages_edges_recentre_and_wheel_use_the_list_rules() {
         let source = (0..60)
             .map(|index| format!("* Heading {index}\n"))
@@ -15106,6 +15141,74 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_during_a_pending_search_stage_lands_and_previews_once() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+        use crossterm::event::Event;
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker25");
+        assert!(super::run_search_stage(&mut nav, false));
+        assert!(nav.app.search_stage.is_some());
+        let reflows = nav.app.reflows;
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::Isearch],
+            &[],
+        );
+        let Resolution::Command(command) =
+            keymap.feed(KeyEvent::new(KeyCode::End, KeyModifiers::NONE))
+        else {
+            panic!("End did not resolve to a named result command");
+        };
+        assert_eq!(command, Command::SelectionEnd);
+        let Event::Key(key) = super::palette_event(command).unwrap() else {
+            panic!("endpoint command did not adapt to the search handler");
+        };
+        nav.app.edit_search(key);
+        let search = nav.app.search().unwrap();
+        assert!(search.matches.len() > 1);
+        assert_eq!(search.selected, search.matches.len() - 1);
+        assert_eq!(nav.app.cursor, search.matches[search.selected]);
+        assert_eq!(nav.app.reflows, reflows + 1);
+        assert!(nav.app.search_stage.is_none());
+        assert!(nav.app.pending_view.is_none());
+    }
+
+    #[test]
+    fn home_during_a_pending_single_match_stage_previews_the_match() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+        use crossterm::event::Event;
+        let mut nav = folded_search_window();
+        nav.app.start_search(1);
+        type_query(&mut nav, "marker250");
+        assert!(super::run_search_stage(&mut nav, false));
+        assert!(nav.app.search_stage.is_some());
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::Isearch],
+            &[],
+        );
+        let Resolution::Command(command) =
+            keymap.feed(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE))
+        else {
+            panic!("Home did not resolve to a named result command");
+        };
+        assert_eq!(command, Command::SelectionStart);
+        let Event::Key(key) = super::palette_event(command).unwrap() else {
+            panic!("endpoint command did not adapt to the search handler");
+        };
+        nav.app.edit_search(key);
+        let search = nav.app.search().unwrap();
+        assert_eq!(search.matches.len(), 1);
+        assert_eq!(search.selected, 0);
+        assert_eq!(nav.app.cursor, search.matches[0]);
+        assert_eq!(cursor_text(&nav.app).trim(), "Body marker250");
+        assert!(nav.app.search_stage.is_none());
+    }
+
+    #[test]
     fn visibility_commands_wait_for_the_stage_then_run() {
         use super::{run_visibility_command, run_waiting_command, spawn_view_update, ScreenSize};
         use crossterm::event::Event;
@@ -16293,6 +16396,83 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::ALT));
             assert_eq!(app.search().unwrap().input_cursor, 5);
         }
+    }
+
+    #[test]
+    fn named_endpoints_select_native_search_results_without_moving_query_point() {
+        use crate::tui::keymap::{Command, Keymap, Mode, Resolution};
+        use crossterm::event::Event;
+        let source = (0..5)
+            .map(|index| format!("* Row {index}\nneedle\n"))
+            .collect::<String>();
+        let mut app = App::new(&source, Path::new("search.org"), 80, 18);
+        app.start_search(1);
+        for ch in "needle".chars() {
+            app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert!(app.search().unwrap().matches.len() >= 2);
+        app.move_search_match(2, false);
+        app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+        let query = app.search().unwrap().query.clone();
+        let cursor = app.search().unwrap().input_cursor;
+        let mut map = Keymap::document_defaults();
+        map.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::Isearch],
+            &[],
+        );
+        let press_command = |app: &mut App, map: &mut Keymap, key: KeyEvent, expected| {
+            let Resolution::Command(command) = map.feed(key) else {
+                panic!("picker key did not resolve to a named command");
+            };
+            assert_eq!(command, expected);
+            let Event::Key(key) = super::palette_event(command).unwrap() else {
+                panic!("picker command did not adapt to a key event");
+            };
+            app.key(key);
+        };
+        press_command(
+            &mut app,
+            &mut map,
+            KeyEvent::new(KeyCode::Home, KeyModifiers::NONE),
+            Command::SelectionStart,
+        );
+        assert_eq!(app.search().unwrap().selected, 0);
+        assert_eq!(app.search().unwrap().query, query);
+        assert_eq!(app.search().unwrap().input_cursor, cursor);
+        let last = app.search().unwrap().matches.len() - 1;
+        press_command(
+            &mut app,
+            &mut map,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL),
+            Command::InputEnd,
+        );
+        assert_eq!(
+            app.search().unwrap().selected,
+            0,
+            "C-e only moves query point"
+        );
+        assert_eq!(app.search().unwrap().input_cursor, query.chars().count());
+        press_command(
+            &mut app,
+            &mut map,
+            KeyEvent::new(KeyCode::End, KeyModifiers::NONE),
+            Command::SelectionEnd,
+        );
+        assert_eq!(app.search().unwrap().selected, last);
+        assert_eq!(app.search().unwrap().query, query);
+        press_command(
+            &mut app,
+            &mut map,
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL),
+            Command::InputStart,
+        );
+        assert_eq!(
+            app.search().unwrap().selected,
+            last,
+            "C-a only moves query point"
+        );
+        assert_eq!(app.search().unwrap().input_cursor, 0);
     }
 
     #[test]

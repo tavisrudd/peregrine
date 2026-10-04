@@ -193,7 +193,9 @@ impl CommandPalette {
                         return Action::Run(command);
                     }
                 }
-                if let Some(pages) = search_ui::page_key_direction(key) {
+                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    changed = self.select_endpoint(last);
+                } else if let Some(pages) = search_ui::page_key_direction(key) {
                     self.page(pages, self.rows(screen_height));
                     changed = true;
                 } else if let Some(direction) = search_ui::selection_key_direction(key) {
@@ -496,7 +498,6 @@ mod tests {
             );
             crate::tui::palette_event(command).unwrap()
         };
-        let query = palette.query.clone();
         palette.handle(
             alias_event(
                 KeyCode::Char('v'),
@@ -509,7 +510,31 @@ mod tests {
             test_layout(24),
         );
         assert_eq!(palette.selected, half);
+        let query = palette.query.clone();
+        let last = palette.match_count() - 1;
+        palette.handle(
+            alias_event(
+                KeyCode::Home,
+                KeyModifiers::NONE,
+                ViewCommand::SelectionStart,
+            ),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
+        assert_eq!(palette.selected, 0);
         assert_eq!(palette.query, query);
+        palette.handle(
+            alias_event(KeyCode::End, KeyModifiers::NONE, ViewCommand::SelectionEnd),
+            &mut app,
+            &mut view,
+            24,
+            test_layout(24),
+        );
+        assert_eq!(palette.selected, last);
+        assert_eq!(palette.query, query);
+        palette.selected = half;
         palette.handle(
             key(KeyCode::PageDown),
             &mut app,

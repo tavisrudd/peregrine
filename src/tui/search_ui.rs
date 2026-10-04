@@ -288,6 +288,22 @@ pub(super) trait SearchSelection {
     /// A key asks to move the selection, before it moves (or cannot).
     fn selection_key(&mut self) {}
 
+    /// Select the first or last result. A no-op leaves picker state alone;
+    /// in particular, it does not call `selection_key` and restart preview work.
+    fn select_endpoint(&mut self, last: bool) -> bool {
+        let count = self.match_count();
+        if count == 0 {
+            return false;
+        }
+        let index = if last { count - 1 } else { 0 };
+        if self.selected_index() == index {
+            return false;
+        }
+        self.selection_key();
+        self.select_index(index);
+        true
+    }
+
     /// Moves the selection `amount` matches, wrapping at the ends when
     /// `wrap`; returns whether it moved.
     fn step(&mut self, amount: isize, wrap: bool) -> bool {
@@ -322,6 +338,17 @@ pub(super) trait SearchSelection {
         };
         self.select_index(index);
         true
+    }
+}
+
+pub(super) fn selection_key_endpoint(key: KeyEvent) -> Option<bool> {
+    if !key.modifiers.is_empty() {
+        return None;
+    }
+    match key.code {
+        KeyCode::Home => Some(false),
+        KeyCode::End => Some(true),
+        _ => None,
     }
 }
 
@@ -1162,6 +1189,50 @@ mod tests {
         assert_eq!(selection.selected, 19);
         selection.page(-1, 7);
         assert_eq!(selection.selected, 15);
+    }
+
+    #[test]
+    fn endpoints_are_shared_and_noops_do_not_run_selection_hooks() {
+        use std::cell::Cell;
+        struct Selection {
+            selected: usize,
+            count: usize,
+            hooks: Cell<usize>,
+        }
+        impl SearchSelection for Selection {
+            fn match_count(&self) -> usize {
+                self.count
+            }
+            fn selected_index(&self) -> usize {
+                self.selected
+            }
+            fn select_index(&mut self, index: usize) {
+                self.selected = index;
+            }
+            fn selection_key(&mut self) {
+                self.hooks.set(self.hooks.get() + 1);
+            }
+        }
+        let mut selection = Selection {
+            selected: 0,
+            count: 4,
+            hooks: Cell::new(0),
+        };
+        assert!(!selection.select_endpoint(false));
+        assert_eq!(selection.hooks.get(), 0);
+        assert!(selection.select_endpoint(true));
+        assert_eq!(selection.selected, 3);
+        assert_eq!(selection.hooks.get(), 1);
+        assert!(!selection.select_endpoint(true));
+        assert_eq!(selection.hooks.get(), 1);
+        selection.count = 1;
+        selection.selected = 0;
+        assert!(!selection.select_endpoint(false));
+        assert!(!selection.select_endpoint(true));
+        assert_eq!(selection.hooks.get(), 1);
+        selection.count = 0;
+        assert!(!selection.select_endpoint(false));
+        assert_eq!(selection.hooks.get(), 1);
     }
 
     #[test]

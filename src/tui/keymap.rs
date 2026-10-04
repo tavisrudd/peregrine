@@ -111,6 +111,8 @@ pub(crate) enum Command {
     MenuPreviousWrap,
     MenuAccept,
     MenuCancel,
+    SelectionStart,
+    SelectionEnd,
     InputStart,
     InputEnd,
     InputBackwardChar,
@@ -515,6 +517,8 @@ impl Keymap {
         .unwrap();
         let input = Scope::Minor(Mode::Minibuffer);
         for (key, command) in [
+            ("<home>", Command::SelectionStart),
+            ("<end>", Command::SelectionEnd),
             ("C-a", Command::InputStart),
             ("C-e", Command::InputEnd),
             ("C-b", Command::InputBackwardChar),
@@ -882,6 +886,8 @@ impl Command {
             Self::MenuPreviousWrap => "previous, wrapping",
             Self::MenuAccept => "accept",
             Self::MenuCancel => "cancel",
+            Self::SelectionStart => "first result",
+            Self::SelectionEnd => "last result",
             Self::InputStart => "start of input",
             Self::InputEnd => "end of input",
             Self::InputBackwardChar => "backward character",
@@ -980,6 +986,8 @@ impl Command {
             Self::MenuPreviousWrap => "Select the previous result, wrapping to the last.",
             Self::MenuAccept => "Accept the selected result.",
             Self::MenuCancel => "Close the menu and go back to where it started.",
+            Self::SelectionStart => "Select the first result.",
+            Self::SelectionEnd => "Select the last result.",
             Self::InputStart => "Move to the start of the input.",
             Self::InputEnd => "Move to the end of the input.",
             Self::InputBackwardChar => "Move back a character.",
@@ -1139,6 +1147,8 @@ impl Command {
         Self::FindFileToggleRoot,
         Self::ConfirmYes,
         Self::ConfirmNo,
+        Self::SelectionStart,
+        Self::SelectionEnd,
     ];
 
     /// Every command with a fixed identity, that is every command but the
@@ -1233,6 +1243,8 @@ impl Command {
             Self::HideTree => Id::in_mode(Mode::Tree, "hide"),
             Self::InputStart => Id::in_mode(Mode::Minibuffer, "start-of-input"),
             Self::InputEnd => Id::in_mode(Mode::Minibuffer, "end-of-input"),
+            Self::SelectionStart => Id::in_mode(Mode::Minibuffer, "select-first-result"),
+            Self::SelectionEnd => Id::in_mode(Mode::Minibuffer, "select-last-result"),
             Self::InputBackwardChar => Id::in_mode(Mode::Minibuffer, "backward-char"),
             Self::InputForwardChar => Id::in_mode(Mode::Minibuffer, "forward-char"),
             Self::InputBackwardWord => Id::in_mode(Mode::Minibuffer, "backward-word"),
@@ -2000,11 +2012,24 @@ mod tests {
             Mode::BufferSearch,
             Mode::CommandPalette,
             Mode::Xref,
+            Mode::ThemePicker,
         ] {
             map.set_modes(&ORG_MODE, &[Mode::Minibuffer, mode], &[]);
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
                 Resolution::Command(Command::InputStart)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL)),
+                Resolution::Command(Command::InputEnd)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
+                Resolution::Command(Command::SelectionStart)
+            );
+            assert_eq!(
+                map.feed(KeyEvent::new(KeyCode::End, KeyModifiers::NONE)),
+                Resolution::Command(Command::SelectionEnd)
             );
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::ALT)),
@@ -2015,6 +2040,26 @@ mod tests {
                 Resolution::Command(Command::MenuNext)
             );
         }
+    }
+
+    #[test]
+    fn file_picker_can_override_shared_result_endpoints() {
+        let mut map = Keymap::document_defaults();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
+            Resolution::Command(Command::SelectionStart)
+        );
+        map.bind_kbd_in(
+            Scope::Minor(Mode::FindFile),
+            "<home>",
+            Command::FindFileToggleRoot,
+        )
+        .unwrap();
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)),
+            Resolution::Command(Command::FindFileToggleRoot)
+        );
     }
 
     #[test]

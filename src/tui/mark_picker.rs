@@ -733,7 +733,9 @@ impl MarkPicker {
                         nav.accept_mark(selected, ordered, fresh, screen.width, screen.height);
                     return Action::Accepted(visit);
                 }
-                if let Some(direction) = search_ui::selection_key_direction(key) {
+                if let Some(last) = search_ui::selection_key_endpoint(key) {
+                    refresh_preview = self.select_endpoint(last);
+                } else if let Some(direction) = search_ui::selection_key_direction(key) {
                     self.step(direction, search_ui::selection_key_wrap(key));
                     refresh_preview = true;
                 } else if let Some(amount) = mark_picker_page_step(key, &self, screen.height) {
@@ -1715,6 +1717,84 @@ mod tests {
                 picker.draw(canvas, screen, layout).unwrap();
             },
         );
+    }
+
+    #[test]
+    fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
+        use super::{Action, Ring};
+        use crate::document::OutlineDocument;
+        use crate::tui::search_ui::SearchSelection;
+        use crate::tui::{
+            keymap::{Command, Keymap, Mode, Resolution},
+            navigation::Navigation,
+            window::{FrameLayout, PanelRequest},
+            App, ScreenSize,
+        };
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let source: String = (0..8)
+            .map(|index| format!("* Heading {index}\nBody {index}\n"))
+            .collect();
+        let path = PathBuf::from("mark-endpoints.org");
+        let app = App::new(&source, &path, 80, 24);
+        for line in (2..=16).step_by(2) {
+            app.buffer
+                .marks
+                .push(app.mark_for_line(line, 0, 0).unwrap());
+        }
+        let mut nav = Navigation::new(app, None, false, path);
+        let document = OutlineDocument::org(&source);
+        let screen = ScreenSize {
+            width: 80,
+            height: 24,
+        };
+        let layout = FrameLayout::single(
+            screen,
+            PanelRequest {
+                active: true,
+                rows: 6,
+            },
+            6,
+        );
+        let mut picker = Box::new(MarkPicker::new(&nav, &document, Ring::Buffer));
+        picker.wait_for_labels();
+        assert!(picker.match_count() > 2);
+        let mut keymap = Keymap::document_defaults();
+        keymap.set_modes(
+            &crate::mode::ORG_MODE,
+            &[Mode::Minibuffer, Mode::MarkSearch],
+            &[],
+        );
+        let mut press = |picker: Box<MarkPicker>, code| {
+            assert_eq!(
+                keymap.feed(KeyEvent::new(code, KeyModifiers::NONE)),
+                Resolution::Command(if code == KeyCode::Home {
+                    Command::SelectionStart
+                } else {
+                    Command::SelectionEnd
+                })
+            );
+            let command = if code == KeyCode::Home {
+                Command::SelectionStart
+            } else {
+                Command::SelectionEnd
+            };
+            let Event::Key(key) = crate::tui::palette_event(command).unwrap() else {
+                panic!("mark endpoint did not adapt to a key event");
+            };
+            match picker.handle(Event::Key(key), &mut nav, screen, layout) {
+                Action::Keep(picker) => picker,
+                _ => panic!("mark endpoint closed the picker"),
+            }
+        };
+        picker.selected = picker.match_count() - 1;
+        picker = press(picker, KeyCode::Home);
+        assert_eq!(picker.selected, 0);
+        let last = picker.match_count() - 1;
+        picker = press(picker, KeyCode::End);
+        assert_eq!(picker.selected, last);
+        picker.preview.pending_accept = true;
+        picker = press(picker, KeyCode::End);
+        assert!(picker.preview.pending_accept);
     }
 
     #[test]
