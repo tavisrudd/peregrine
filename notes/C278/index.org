@@ -62,17 +62,16 @@ The card is waiting for the generic preparation and publication foundation in
 [[file:../C296/index.org][C296]]. Integration corrections and validation remain open. Completed task headings record the earlier branch closeout; they do
 not certify integration readiness.
 
-The implementation branch is =c278-query-spike=. The integration review below records the merge
-blockers; continue from the committed branch implementation rather than restarting the feature.
+The retained implementation is =c278-query-spike= at =f0f37faf=, rebased onto
+=a19ac01=. The older =9ca0b8d= tip remains on
+=c278-before-rebase-20261002=. Continue from the retained implementation;
+its earlier checks cover that tree, not the current integration candidate.
 
-The branch tip at this handoff is =9ca0b8d=; the query implementation commits
-are =b55f2b0=, =f0d7425=, =5224fac= and =bba901f=, with closeout =847b638=.
-Later commits on that branch cover a separate Rayon indexing task.
-
-Resumption on 2026-10-02 confirmed a clean worktree and completed task headings. Formatting,
-the guarded workspace tests, guarded workspace clippy with warnings denied, and card validation
-pass at =9ca0b8d=. No further implementation task was selected. Subsequent review found the
-merge blockers recorded below.
+The retained rebase corrected mode-toggle handling, changed the README priority
+example to text ordering, and preserved the colliding task contracts in reports.
+Those corrections do not remove the query-specific App state, refresh controller
+or private source-map model. The separate parallel-indexing commit remains
+outside the initial integration scope.
 
 The [[file-rev:9ca0b8d:notes/C278/report--query-spike-2026-10-01.org][query contract]] and
 [[file-rev:9ca0b8d:notes/C278/report--query-performance-2026-10-01.org][validation receipts]] are committed on the implementation branch.
@@ -81,9 +80,10 @@ Group cards should render their current members from member-card GROUPS
 properties, rather than maintaining a copied member list. The same capability
 should support rolling backlog/board views embedded in lane documents.
 
-ov evaluates native dynamic blocks as read-only live tables, lists and bounded
-source-aware includes at load and refresh. Active buffers check dependencies
-every two seconds; the named refresh command forces a fresh evaluation. org-ql provides a useful precedent
+The retained branch evaluates native dynamic blocks as read-only tables, lists
+and bounded source-aware includes at load and refresh. Its active-buffer checks
+use a two-second interval and its named command forces evaluation. These are
+branch behavior, not delivered main behavior. org-ql provides a useful precedent
 for query expressions, columns, sorting and limits: [[https://github.com/alphapapa/org-ql#dynamic-block][org-ql dynamic blocks]].
 Org dynamic blocks: [[https://orgmode.org/manual/Dynamic-Blocks.html][Org manual]].
 
@@ -94,9 +94,8 @@ ov owns read-only evaluation and display.
 
 Architectural predecessor: [[file:../C296/index.org][mode runtime/publication]] follows
 [[file:../C306/index.org][buffer/window ownership]] and the safe module phase under
-[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][the global migration plan]]. Adapt against those committed interfaces;
-all merge-readiness defects, sidecar/identity requirements, card collisions and
-separate optimization scope remain. Earlier branch-completed tasks or module
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][the global migration plan]]. Adapt against those committed interfaces.
+The integration requirements below remain open. Earlier branch-completed tasks or module
 moves alone do not satisfy this integration gate.
 
 * Scope and gate
@@ -348,24 +347,75 @@ reproduction evidence. The blocking concerns are:
   and resize input replay behavior. Adapt source-aware include landing and
   background preparation to those interfaces. Taking either side of the
   current navigation conflicts wholesale discards required behavior.
-- Card identity: branch C279 and C280 describe different tasks from main's
-  cards with those IDs. Remap the branch tasks and their references and
-  receipts; preserve main's allocation high-water mark and reservations.
-  Reconcile the archive and routing note without overwriting unrelated work.
-- Producer contract: c's stdin packets still require original-document
-  identity. The minimal sidecar identifies one containing document and does
-  not map rewritten multi-document packet rows. Verify the producer boundary
-  separately. The numeric CARD_PRIORITY sort example also conflicts with
-  the accepted A/B/C priority vocabulary and needs correction.
+- Card identity: the retained rebase moved the conflicting branch task contracts
+  into [[file-rev:f0f37faf:notes/C278/report--stdin-producer-contract.org][the producer contract]] and
+  [[file-rev:f0f37faf:notes/C278/report--parallel-indexing-evidence.org][the indexing report]].
+  Their reserved C300/C301 identities are not live cards in this checkout.
+  Verify reservations before creating integration cards; preserve main's card
+  identities, allocator, lane state and unrelated work.
+- Producer contract: the retained sidecar identifies one containing document;
+  it cannot map rewritten multi-document packet rows. Keep the original packet
+  resource distinct from the containing file snapshot and reject missing or
+  ambiguous query context. Agree the producer boundary separately before
+  claiming packet support. The retained README now uses text priority ordering;
+  retain the user's A/B/C vocabulary without removing generic numeric sorting.
 - Optimization scope: later branch commits add Rayon and a separate bounded
   executor. Evaluate that independently of the native query implementation;
   its measured load improvement also costs additional CPU work and another
   execution path to maintain. Do not silently merge it under the colliding
   main card or treat its earlier measurements as combined-tree evidence.
 
-Complete the ownership refactoring on main before rebasing and adapting this
-branch. The merge dry run has unresolved code, documentation and bookkeeping
-conflicts. No resolved integration candidate has been built or validated.
-Before merge, run the combined workspace checks, real-terminal interaction
-and frame checks, and a retained current-main versus candidate performance
-comparison. Earlier branch receipts do not satisfy that integration gate.
+Current foundation: main =4abe8ac3= supplies
+[[file-rev:4abe8ac3:src/mode/runtime.rs][per-buffer preparation and asynchronous effects]] and
+[[file-rev:4abe8ac3:src/document/origins.rs][validated immutable source origins]].
+Same-buffer windows share a runtime; indirect buffers share prepared facts but
+own independent mutable query state. The remaining C296 transfer batches must
+preserve ordinary geometry/content state and active search/picker cancellation
+before query publication uses that path.
+
+Bounded adaptation after those gates:
+
+1. Retain the parser, scanner, evaluator and serial indexing behavior. Implement
+   Org's optional preparation provider; keep dependencies, retained host input,
+   diagnostics and worker handles there. Factories and initialization return
+   immediately. Preparation receives the exact host resource and a worker permit.
+   Return projected text with explicit copied/anchored origin runs into immutable
+   host/member snapshots; uncovered generated positions remain unresolved.
+2. Replace the branch's refresh controller with provider-owned cancellable
+   dependency work. Capture a request ticket before scheduling each evaluation;
+   deliver immutable content through runtime effects and generic reload
+   publication. No query types enter App or the event loop. Temporary window
+   ineligibility must preserve the ready result; mode changes and newer requests
+   supersede it. Suspension drops jobs, and resume schedules fresh work without
+   losing useful parked state.
+3. Add only the missing generic forced-update capability and named command route.
+   The current provider exposes preparation, polling, deadlines and activation,
+   but no forced-refresh request. Choose its result/error semantics explicitly;
+   do not add query-specific event-loop dispatch. Verify C-l, mode toggles and
+   query removal use the same canonical host resource without recursive evaluation.
+4. Adapt the separate stdin reader to the agreed containing-document contract,
+   then verify the combined tree. Do not transplant branch navigation, private
+   restoration lists, duplicate origins or the Rayon executor.
+
+Acceptance must include a query update during active contents/tree search and
+symbol preview, followed by cancellation to the original position and fold state;
+managed peers and independent buffers; repeated includes; changed/deleted member
+snapshots; joined and wrapped UTF-8 links; and a one-shot result delivered after
+leaving and returning to its owner. Query errors retain the last good content and
+report once; an empty result is successful content. Desktop and phone checks
+cover resize, wheel movement, mode toggles and refresh without mixed frames.
+
+Performance gate: all scans, metadata reads, query evaluation and origin rebasing
+run under cancellable worker permits with explicit input/output bounds. The UI
+only polls and publishes immutable results. No-query loads, warm idle polling and
+link lookup need allocation coverage; resizing and motion reuse prepared data.
+Compare current main with the combined candidate using the committed measurement
+recipe. Earlier plain-output receipts neither cover colored rendering nor establish
+current startup or query-load acceptance.
+
+The two-second interval, fixed query/include limits and single-document sidecar
+are retained implementation choices, not additional user requirements. Review
+whether they meet the requested live group listings and packet use before treating
+them as settled contracts. Parallel indexing remains a separate decision because
+it trades latency for CPU work and another executor. No integration candidate
+against current main has been built or validated.
