@@ -605,6 +605,8 @@ mod tests {
             Command::FindFileToggleRoot,
             Command::NarrowToSubtreeToggle,
             Command::Widen,
+            Command::InputBackwardWord,
+            Command::InputForwardWord,
         ] {
             let row = format!(
                 "{} — {}",
@@ -613,6 +615,8 @@ mod tests {
             );
             assert!(org.contains(&row), "{command:?}: {org}");
         }
+        assert!(org.contains("C-<left>"), "{org}");
+        assert!(org.contains("C-<right>"), "{org}");
     }
 
     #[test]

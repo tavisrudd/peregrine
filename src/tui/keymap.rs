@@ -521,6 +521,8 @@ impl Keymap {
             ("C-f", Command::InputForwardChar),
             ("M-b", Command::InputBackwardWord),
             ("M-f", Command::InputForwardWord),
+            ("C-<left>", Command::InputBackwardWord),
+            ("C-<right>", Command::InputForwardWord),
             ("M-d", Command::InputDeleteWord),
             ("M-c", Command::InputCapitalizeWord),
             ("M-l", Command::InputLowercaseWord),
@@ -2013,6 +2015,62 @@ mod tests {
                 Resolution::Command(Command::MenuNext)
             );
         }
+    }
+
+    #[test]
+    fn control_arrows_share_minibuffer_word_motion_and_respect_map_precedence() {
+        let mut map = Keymap::document_defaults();
+        let left = KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL);
+        let right = KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL);
+        let plain_left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+        let plain_right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+
+        for (major, minor) in [
+            (&ORG_MODE, Mode::Isearch),
+            (&RUST_MODE, Mode::Isearch),
+            (&ORG_MODE, Mode::HeadingSearch),
+            (&ORG_MODE, Mode::TreeSearch),
+            (&ORG_MODE, Mode::MarkSearch),
+            (&ORG_MODE, Mode::FindFile),
+            (&ORG_MODE, Mode::BufferSearch),
+            (&ORG_MODE, Mode::CommandPalette),
+            (&ORG_MODE, Mode::Xref),
+            (&ORG_MODE, Mode::ThemePicker),
+        ] {
+            map.set_modes(major, &[Mode::Minibuffer, minor], &[]);
+            assert_eq!(
+                map.feed(left),
+                Resolution::Command(Command::InputBackwardWord)
+            );
+            assert_eq!(
+                map.feed(right),
+                Resolution::Command(Command::InputForwardWord)
+            );
+            assert_eq!(
+                map.feed(plain_left),
+                Resolution::Command(Command::InputBackwardChar)
+            );
+            assert_eq!(
+                map.feed(plain_right),
+                Resolution::Command(Command::InputForwardChar)
+            );
+        }
+
+        map.bind_kbd_in(
+            Scope::Minor(Mode::FindFile),
+            "C-<left>",
+            Command::FindFileParentDirectory,
+        )
+        .unwrap();
+        map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::FindFile], &[]);
+        assert_eq!(
+            map.feed(left),
+            Resolution::Command(Command::FindFileParentDirectory)
+        );
+
+        map.bind_kbd_in(Scope::Override, "C-<right>", Command::Start)
+            .unwrap();
+        assert_eq!(map.feed(right), Resolution::Command(Command::Start));
     }
 
     #[test]

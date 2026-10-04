@@ -51,10 +51,17 @@ move the input cursor by the same amount, and appear in generated help.
 Preserve plain-arrow character motion and local overrides. Do not add a
 key macro, custom input parser or duplicated word-motion implementation.
 
-* TODO Bind the word motions
+* DONE Bind the word motions
 :PROPERTIES:
 :ID:       org:01a0eec6-2c98-776c-bf67-eb2f9db87464
 :ADDED:    [2026-09-29 Tue 13:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 01:23] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 Add the bindings beside =M-b= and =M-f=. Test command resolution with the
 actual major/minor scope stack for document and source search, file and mark
@@ -69,3 +76,13 @@ Read screen text and inspect screenshots at 100 and 54 columns.
 
 This adds bindings, not a new hot loop. Reuse existing motion/allocation
 coverage; any changed dispatch loop must retain its allocation contract.
+
+The shared minibuffer map now binds both Ctrl-arrows to the existing word-motion
+commands. Search, picker and command maps inherit them, while local overrides
+and plain-arrow character movement retain their precedence. Generated help and
+the input documentation include the keys.
+
+Terminal checks at desktop and phone widths confirmed unchanged Unicode query
+text and the same word movement for legacy and kitty Ctrl-arrow sequences.
+The narrow file picker exposed an existing clipped query cursor; that separate
+layout defect is recorded on [[file:../C333/index.org][the minibuffer cursor card]].

@@ -99,6 +99,10 @@ interpretations, while explicit session and frame owners coordinate their lifeti
 - =src/tui/keymap.rs=: named commands and key sequences, and the global and minor-mode
   maps. Bind new keys here; a major mode's own keys are in its descriptor in
   =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
+  The shared minibuffer map provides character movement with =C-b=, =C-f=
+  and plain arrows, and word movement with =M-b=, =M-f=, =C-<left>= and
+  =C-<right>=. Search and picker maps inherit these bindings beneath their
+  local commands.
 - =src/tui/help.rs=: =*help*= (=?=), a generated Org buffer listing every key binding
   from the keymap with each command's doc string (=Command::doc= in =keymap.rs=), the
   keys of the buffer it was opened from first, then a heading per area.

@@ -817,6 +817,8 @@ none, it says "No marks in this buffer" in the echo area.
 In every picker and minibuffer menu (`x f`, `x b`, `r`, `g m`, `M-.`, `M-x`,
 the theme commands, text search and `M-t`), PageUp and PageDown move the
 selection half a page of the list on screen, stopping at the ends.
+In their query fields, `C-<left>` and `C-<right>` move by a word, like `M-b`
+and `M-f`; plain arrows still move by one character.
 
 #### Project files
 
