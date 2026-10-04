@@ -95,7 +95,7 @@ zoom. Headless tree output needs no session or fabricated BufferId. Keep
 [[file:../C307/index.org][the producer-emitted correspondence]] intact; never reconstruct source
 positions by matching rendered text.
 
-* TODO Outline data from renderer headings
+* TODO Canonical outline facts
 :PROPERTIES:
 :ID:       org:01a0f352-f698-7b27-98e7-a54078c39eeb
 :ADDED:    [2026-09-30 Wed 10:18]
@@ -103,8 +103,8 @@ positions by matching rendered text.
 
 Deliver two coherent batches:
 
-1. Extract full-source structural records with heading/title ranges, parent
-   indices, TODO disposition, ID/CUSTOM_ID values and metadata membership.
+1. Extract full-source structural records with heading and title ranges, parent
+   indices, TODO disposition, IDs, CUSTOM_ID values and metadata membership.
    Reuse the existing scanner and heading rules, provide the reference path
    where their parity is unproved, and share the immutable records with the
    canonical prepared owner. New worker traversal checks its =WorkerPermit=
