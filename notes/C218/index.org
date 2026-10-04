@@ -20,13 +20,23 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Org document outlines currently parse the source with orgize in
-[[file-rev:4259954:src/tui/document_outline.rs][document_outline.rs]], after
-[[file-rev:4259954:src/render/fused.rs][the fused Org renderer]] has already emitted heading rows
-and source offsets. This card makes the renderer's heading data the shared input for tree labels,
-breadcrumbs, heading search and jumps. The mode supplies outline facts; generic consumers keep their
-behavior. Preserve synthetic Front Matter, hidden metadata, custom TODO words, IDs and CUSTOM_ID
-labels, parent relationships and source anchors.
+Document outlines currently call =visible_source= from
+[[file-rev:33dcd1e4:src/tui/document_outline.rs][outline_items]], which parses the prepared
+text with orgize independently of rendering. Construction, drawer changes,
+reload restoration and headless tree output repeat this work. This card makes
+canonical source outline facts the shared input for tree labels, breadcrumbs,
+heading search and jumps. The mode supplies small structural answers; generic
+consumers retain their behavior. Preserve synthetic Front Matter, hidden
+metadata, custom TODO words, IDs, CUSTOM_ID labels and parent relationships.
+
+The card originates in the agent-proposed
+[[id:org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc][fused-renderer migration]]. The user's spike constraints were no
+repeated work over the same bytes, no steady-state allocation and no needless
+copies. The spike's assertion that the integrated pass already supplies every
+heading, parent and ID is stale: =FusedHeading= has a displayed row, offset,
+level and title range. Folded descendants and hidden COMMENT/meta subtrees are
+skipped; refusal can leave a partial scan. Those rows cannot be the canonical
+outline, and an extra unfolded render is not the fact provider.
 
 The fused Org renderer is the source-to-row scanner in
 [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]]. The reference renderer in
@@ -36,12 +46,20 @@ Define how outline data is supplied for both paths while fallback remains.
 integrated its rows/link hits; both are complete. [[file:../C210/index.org][C210]]'s
 measurements are historical evidence, not a current acceptance ratio.
 
-[[file:../C306/index.org][Buffer/window owner separation]] is active and owns the document
-interpretation and window attachment paths named below. Do not edit those paths
-concurrently without an explicit partition. Outline facts belong to the full
-prepared interpretation; narrowing and width-specific rows are window projections.
-Coordinate the retained facts interface with [[file:../C219/index.org][revision caching]] so
-several windows consume one outline rather than installing a cache per window.
+[[file:../C306/index.org][Buffer/window owner separation]] is integrated.
+[[file:../C307/index.org][Source positions and producer maps]] currently owns the shared
+document and render boundaries. Start implementation after that boundary is
+admitted, or obtain an explicit path partition. Source records use the canonical
+prepared revision, independent of raw resource identity and section-local
+=DocumentFacts=. Narrowing, metadata visibility and width-specific rows are
+projections over those records. Several windows share the records; folds stay
+with their buffer and point, zoom and presentation stay with each window.
+
+Reuse [[file-rev:33dcd1e4:src/org_scan.rs][the structural scanner]] and the renderer's existing heading rules.
+The scanner and fused renderer currently split headings separately; unify those
+small answers as part of this task rather than adding a third parser. Keep a
+reference provider for unproved structures. This card extracts outline facts;
+[[file:../C219/index.org][revision caching]] owns the broader inline, layout and style separation.
 
 * Scope and gate
 :PROPERTIES:
@@ -56,6 +74,10 @@ code in [[file-rev:4259954:src/tui.rs][parent adapters]], [[file-rev:fa4587c:src
 and [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], relevant mode/buffer outline interfaces,
 focused tests and affected context docs.
 
+The source-fact owner also permits changes to
+[[file-rev:33dcd1e4:src/document.rs][canonical prepared documents]] and
+[[file-rev:33dcd1e4:src/org_scan.rs][shared structural answers]].
+
 Gate: tree, header, M-t, heading/ID/CUSTOM_ID jumps and --tree consume the same outline facts
 without another orgize parse on a supported fused render. Reference-fallback documents still work;
 preserve the corrected heading and anchor behavior from [[file:../C214/index.org][C214]]. Test
@@ -65,12 +87,37 @@ Compare source anchors and labels over the repository/synthetic corpus at deskto
 allocation evidence for new warm loops and real-terminal checks. No fixed ratio is inferred from the
 older spike.
 
+Canonical records include folded descendants and hidden metadata before any
+visibility projection. A hidden heading's drawer must never lend its ID to a
+visible neighbor. Test a refusal before later headings, drawer visibility
+changes, section-to-canonical offsets and two windows with different widths or
+zoom. Headless tree output needs no session or fabricated BufferId. Keep
+[[file:../C307/index.org][the producer-emitted correspondence]] intact; never reconstruct source
+positions by matching rendered text.
+
 * TODO Outline data from renderer headings
 :PROPERTIES:
 :ID:       org:01a0f352-f698-7b27-98e7-a54078c39eeb
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Build outline records from rendered heading offsets, levels and title ranges. Collect IDs and parent
-relationships once per source revision, define the fallback provider, and route consumers through
-the shared outline capability.
+Deliver two coherent batches:
+
+1. Extract full-source structural records with heading/title ranges, parent
+   indices, TODO disposition, ID/CUSTOM_ID values and metadata membership.
+   Reuse the existing scanner and heading rules, provide the reference path
+   where their parity is unproved, and share the immutable records with the
+   canonical prepared owner. New worker traversal checks its =WorkerPermit=
+   in bounded units; cancelled work cannot publish a partial fact set.
+2. Route outline consumers and renderer lookups through those records and
+   their visibility/section projections. Keep labels and formatted tree rows
+   in their presentation owners; do not copy complete facts into each window.
+   Validate the combined consumer, fallback and ownership cases above.
+
+Replacement publishes facts only for the eligible prepared revision; retained
+old snapshots may keep their immutable facts, but cannot update a replaced or
+closed buffer. Existing worker admission remains authoritative. This extraction
+does not own full renderer cancellation, streamed reflow or parser retirement.
+If outline extraction requires a wholesale grammar replacement, record the
+specific unsupported boundary and return its disposition to the coordinator
+instead of widening the card.

@@ -20,18 +20,34 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-A document resize currently scans source again; color-only restyling should reuse layout as well as
-parsed facts. Keep immutable text facts with a source revision: element boundaries, inline spans,
-TODO keywords, IDs, CUSTOM_ID labels, outline data and whether the fused Org renderer refused that
-revision. Separate source scanning from width-dependent layout and theme-dependent styling in
+A document resize currently scans source again, and =App::restyle= calls
+=reflow= for every theme-generation change. Color-only restyling should reuse
+layout as well as parsed facts. Keep immutable text facts with the canonical
+prepared revision: element boundaries, inline spans, TODO keywords, IDs,
+CUSTOM_ID labels and outline data. Separate source scanning from width-dependent layout and theme-dependent styling in
 [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] and
 [[file-rev:4259954:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
 every window; width and style results remain keyed by their actual owners and generations.
 
-[[file:../C218/index.org][C218]] supplies renderer-owned outline data. The retained text-fact
-cache must also serve reference-fallback documents or explicitly define their residual behavior. A
-refusal of a source revision must bypass a failed fused attempt on later layouts of the same
-revision, without hiding a changed revision.
+This card originates in the agent-proposed
+[[id:org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc][fused-renderer migration]], with scope subsequently widened by an agent
+review. The user's spike constraints require avoiding repeated preparation and
+steady-state allocations; they do not prescribe a new cache registry.
+
+[[file:../C218/index.org][C218]] supplies full-source outline facts, independent of displayed
+headings. The retained fact cache serves the reference path as well as fused
+rendering. A source-fact scan means structural or inline classification and
+parsing; layout may read retained text ranges without classifying them again.
+
+Current =Unsupported= values are not all source-revision facts. Highlighted
+blocks depend on output policy; folds and metadata visibility can expose or
+hide unsupported syntax. Dialect and literal spans belong to the prepared
+interpretation. Retain grammar facts by preparation and parser inputs, but key
+a failed fused attempt by every request input that can change its applicability.
+An identical request skips that failed attempt; showing or folding syntax,
+changing highlight policy or replacing preparation must reconsider it. Retain
+the original refusal for diagnostics rather than turning bypass into silent
+fallback.
 
 The integrated [[file:../C306/index.org][resource foundation]] provides
 [[file-rev:f42b84b:src/resource.rs][immutable raw resources and shared prepared text]] and
@@ -39,7 +55,10 @@ The integrated [[file:../C306/index.org][resource foundation]] provides
 prepared line offsets and block ranges; they do not satisfy this card's inline,
 outline, layout or style gates. Reuse that ownership boundary and the final C306
 attachment contract. Raw resource identity alone is insufficient when two major
-modes prepare different text from the same bytes.
+modes prepare different text from the same bytes or a query refresh replaces
+prepared text while keeping its host snapshot. Sections share canonical source
+facts and use range projections; their local facts cell is not revision identity.
+Use the accepted [[file:../C307/index.org][prepared revision and producer maps]] when that card lands.
 
 [[file:../C220/index.org][Remaining fused Org coverage]] needs revision-owned resolved entity
 glyphs and LaTeX fragment projections. Orgize's entity table is private; its
@@ -48,6 +67,14 @@ provider during source preparation and retain immutable results for both render
 paths. Do not duplicate the table or parse fragments anew on every resize.
 Coordinate the facts interface with C220; its grammar batches do not implement
 this cache or close this card.
+
+[[file:../C59/index.org][Typed style runs]] owns the shared text/style/hit protocol and canvas
+consumer migration. Use that representation for retained semantic styles;
+do not introduce a second ANSI-restyling protocol. This card owns cache keys
+and reuse, while [[file:../C165/index.org][theme preview scheduling]] owns visible-first work and
+[[file:../C199/index.org][display settings]] owns additional configurable glyphs. A setting that
+changes bytes or glyph widths invalidates layout; a color-only face change does
+not. [[file:../C106/index.org][Document render cancellation]] remains a separate owner.
 
 * Scope and gate
 :PROPERTIES:
@@ -64,11 +91,24 @@ Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
 [[file-rev:4259954:src/tui/buffer.rs][src/tui/buffer.rs]] for revision/cache ownership, focused
 tests, [[file-rev:4259954:performance.org][performance.org]] and routed context docs.
 
+The canonical fact owner also permits changes to
+[[file-rev:33dcd1e4:src/document.rs][prepared documents]] and
+[[file-rev:33dcd1e4:src/org_scan.rs][the shared structural scanner]]. Reuse existing semantic face types
+and cancellation/publication contracts; no canvas migration belongs here.
+
 After [[file:../C218/index.org][C218]]. Gate: instrumented resize performs no source-fact scan;
 a color-only theme change performs no layout; changed bytes, layout settings and theme generation
 invalidate only the appropriate cache. Test refused revisions, source replacement, width changes and
 setting changes. Preserve output/source mappings and record retained resize/theme comparisons,
 allocation checks for new per-row or per-frame loops, and desktop/phone terminal checks.
+
+Instrument preparation, source classification and layout independently. Exercise
+supported and reference-fallback input, unsupported text hidden then revealed,
+highlight policy changes, canonical replacement without host replacement, two
+windows at different widths, narrowing and parked interpretation reuse. No
+new parsing, formatting, I/O or allocation enters warm input/poll/draw loops.
+Preserve C307's exact prepared byte/affinity and presented-map validity through
+cache hits and misses; a color-only restyle retains geometry and source runs.
 
 * TODO Source facts, layout and style caches
 :PROPERTIES:
@@ -76,6 +116,30 @@ allocation checks for new per-row or per-frame loops, and desktop/phone terminal
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Define cache keys and ownership, retain the scanner facts by source revision, key layout by width
-and layout settings, and key styling by theme generation. Make layout and restyling consume the
-earlier phases without repeating them.
+Deliver three coherent batches:
+
+1. Retain canonical source facts on the existing prepared owner, including the
+   reference provider's resolved entity glyphs and LaTeX fragment conversions.
+   Invoke that provider where its semantics are needed; ordinary supported
+   fused input must not acquire an unconditional AST parse.
+   Store ranges and packed immutable data rather than a cache per window.
+   Separate grammar facts from request-scoped refusal decisions and prove
+   replacement, hidden syntax and fallback invalidation.
+2. Make width-dependent layout consume those facts. Its key includes prepared
+   revision, section/zoom, shared fold and metadata generations, width/fill
+   settings, decorations and layout-affecting display settings. Different
+   windows retain their own layout; height enters only where it affects output.
+3. Retain semantic style data with the layout and restyle it on color-only
+   changes without scanning or reflow. Use the shared style protocol, preserve
+   source correspondence and run the instrumented cache/performance gates.
+
+Fact preparation runs through existing worker ownership with immutable inputs,
+bounded cancellation checks and revision/request tags. The UI admits only
+eligible complete results; cancellation, content replacement and owner disposal
+cannot leave a lazy cell stuck pending or attach facts to a newer preparation.
+Old retained snapshots may keep usable facts without keeping a closed live owner.
+
+If the styling gate requires the full canvas migration from C59, record the
+concrete prerequisite and have the coordinator resolve ordering. Do not claim
+this card complete from source caching alone or expand it into all typed-output,
+theme scheduling and render-cancellation work.

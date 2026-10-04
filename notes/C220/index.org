@@ -50,12 +50,13 @@
 - Delivered: diary timestamps and genuine CLOCK elements now use the fused
   renderer, including CLOCK visibility inside quote and center blocks. Literal
   blocks, opaque diary text and source mappings keep reference behavior.
-- Remaining: entities and LaTeX need [[file:../C218/index.org][source-revision facts]]
+- Remaining: entities and LaTeX need [[file:../C218/index.org][canonical outline facts]]
   and [[file:../C219/index.org][shared parsed facts]]. Nested folds, multiline objects,
   decorated block links and highlighted blocks still require fallback.
-- Route: the reviewed temporal bundle is admitted. Continue with
-  [[file:../C252/index.org][the approved frontend adaptation]]. The whole-corpus
-  and final runtime gates remain open; this card is not complete.
+- Route: the reviewed temporal bundle is admitted. Resume remaining grammar
+  only after the fact contracts above are delivered and the accepted
+  [[file:../C307/index.org][producer source-position protocol]] can express its conversions.
+  The whole-corpus and final runtime gates remain open; this card is not complete.
 
 This card extends the fused renderer's Org syntax coverage. The fused renderer
 reads supported constructs directly; unsupported syntax still uses the reference
@@ -68,9 +69,13 @@ families are not bounded follow-ups: they need shared parsed facts or broader
 fold, source-map and highlighting integration. Do not add a private parser or
 entity table merely to keep this card active.
 
-The renderer work began at committed revision =1144774=. Its interfaces with modes and buffers
-remain unchanged. The [[file:../C306/index.org][ownership work]] is a separate stream. This
-card owns syntax scanning, rendering tests, renderer documentation and its own results. It does
+The renderer work began at committed revision =1144774=.
+[[file:../C306/index.org][Buffer/window owners]] and the initial
+[[file:../C252/index.org][native controller boundary]] are integrated.
+[[file:../C307/index.org][Source positions]] is the active owner of producer correspondence;
+its accepted contract is a prerequisite for new rendered conversions, not a
+parallel implementation here. This card owns syntax scanning, rendering tests,
+renderer documentation and its own results. It does
 not change App, navigation, mode loading, buffer identities or publication. The coordinator
 owns lane files and integration.
 
@@ -99,7 +104,8 @@ Next work covers unproved nested syntax/fold boundaries or the shared parsed
 facts dependency. Entities, LaTeX and unproved nested fold contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
 fallback until their reference semantics are established. The private orgize
 entity table must not be duplicated. The broad no-fallback corpus gate remains
-open. The final joint runtime gate with C306 is separate from major/risky-step
+open. The final runtime gate against the integrated buffer/window owners and accepted
+[[file:../C307/index.org][source mappings]] is separate from major/risky-step
 and hourly comparisons; small grammar edits do not each need a full UI sweep.
 
 Read current renderer, drawing, measurement, Org-link and terminal-testing
@@ -135,6 +141,21 @@ explicit fixtures for every listed construct, setting and fold form. Compare tex
 heading rows, drawn link/anchor hits and block spans against the reference at 100, 54 and 30
 columns, colored and plain. Record retained control/candidate performance, warm allocation evidence
 and desktop/phone terminal checks for changed projection behavior.
+
+New entity and LaTeX support consumes revision-owned resolved facts from
+[[file:../C219/index.org][the shared preparation cache]], including original source ranges and
+conversion output. Both render paths use the same glyph/fragment converter.
+Producer mappings represent transformed glyphs, removed delimiters, labels and
+wrap insertion according to C307's accepted affinity policy; they cannot be
+recovered by matching displayed text. Test Unicode entities, repeated fragment
+text, inline/display math, link labels, headings and tables through both paths
+at the required widths. Keep plain/decorated and highlighted/unhighlighted
+output policies distinct in parity and fallback tests.
+
+Completion of this renderer gate does not retire the reference parser/entity
+provider. [[file:../C221/index.org][Markdown and reference retirement]] must reconcile its remaining
+provider dependency separately. Whole document cancellation, visible-first
+highlighting and local fold splicing retain their existing owners.
 
 * STARTED Complete Org syntax and visibility coverage
 :PROPERTIES:
@@ -227,7 +248,7 @@ marker masking. Later families have correctness and allocation proof;
 the final combined runtime gate remains separate from the admitted calendar/script endpoint.
 
 The remaining coverage is explicit:
-- Entities and LaTeX need [[file:../C218/index.org][source-revision facts]] followed by
+- Entities and LaTeX need [[file:../C218/index.org][canonical outline facts]] followed by
   [[file:../C219/index.org][shared resolved glyph and fragment facts]].
 - Fused multiline links and objects, unproved nested folds, links inside
   decorated blocks and highlighted blocks still require reference fallback.
