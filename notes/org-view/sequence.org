@@ -37,7 +37,7 @@ The Sol refinement sub may also propose related groups of small cards farther
 down the backlog for Luna, checking current defects, dependencies and independent
 scope. The coordinator reviews those proposals and chooses promotion and order;
 proposals do not change card state or override the active-card limit.
-The next bounded stream is [[file:../C55/index.org][numbered paragraph continuations]]. Historical
+The bounded stream is [[file:../C55/index.org][numbered paragraph continuations]]. Historical
 revision retention is an independent alternative; activation follows card gates
 and the active-card limit.
 Review new input, polling and drawing paths for the standing no-allocation rule;
@@ -152,7 +152,6 @@ remain binding.
 - [[file:../C50/index.org][C50]] — Zoomed sections lose custom TODO keywords.
 - [[file:../C53/index.org][C53]] — Mark preview misses text above the heading.
 - [[file:../C54/index.org][C54]] — Org list reflow gaps.
-- [[file:../C55/index.org][C55]] — Wrapped rows that look like list items.
 - [[file:../C58/index.org][C58]] — Heading search cuts TODO keywords.
 - [[file:../C61/index.org][C61]] — Link hover in tmux checks.
 - [[file:../C62/index.org][C62]] — Pulse frames delay background results.

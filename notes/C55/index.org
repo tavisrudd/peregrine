@@ -2,13 +2,20 @@
 :PROPERTIES:
 :CARD_ID:  C55
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C51 discovery 2026-09-29
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 14dc7fc9-802f-47a6-96c6-4b78cccf7917
 :ID:       org:01a0ee03-d04b-75c5-b4ea-db212846ad93
 :ADDED:    [2026-09-29 Tue 09:33]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 07:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+  Model: gpt-6.1-sol
+  Effort: medium
 :END:
 #+title: C55 — Wrapped rows that look like list items
 #+date: 2026-09-29
