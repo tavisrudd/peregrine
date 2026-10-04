@@ -1,0 +1,120 @@
+#+title: Card filesystem and controller resource adapters
+
+* Desired behavior
+:PROPERTIES:
+:ID: org:01a10820-fc0c-7e2d-97b9-d0121fde2e58
+:ADDED: [2026-10-04 Sun 11:15]
+:END:
+A controller exposes filesystem resources through schemes it registers when
+starting ov. The card service uses =cards:C252= as shorthand for
+=cards:C252/index.org=, =cards:C252/report--example.org= for a report and
+=cards:active/= or =cards:waiting/= for directory views. There is no lane segment;
+c resolves card identity and lanes through its existing project discovery.
+
+The same backend serves a read-only FUSE mount for ordinary tools. Without FUSE,
+ov uses its in-process resource adapter over the inherited controller socket.
+The card service can remain a separate process. FUSE's kernel wire protocol is
+not embedded in ov. Filesystem operations, snapshots and versions are shared
+beneath both server adapters. Git remains the source of truth; mutations use c.
+
+#+begin_example
+Git-backed card store
+       |
+       v
+c card filesystem backend
+       +-- FUSE adapter --> ordinary file tools and agents
+       |
+       +-- controller socket --> ov resource adapter
+                                   |
+                                   v
+                            shared mode preparation
+                                   |
+                                   v
+                            guarded buffer publication
+#+end_example
+
+* Owners and identities
+:PROPERTIES:
+:ID: org:01a10820-fc0c-77f2-86fc-8f0ed056b01e
+:ADDED: [2026-10-04 Sun 11:15]
+:END:
+| Owner                 | Responsibility                                                                 |
+|-----------------------+--------------------------------------------------------------------------------|
+| c card backend        | Canonical paths, lane lookup, source snapshots, versions and change detection. |
+| FUSE adapter          | Inodes, directory entries and read-only open handles over backend snapshots.   |
+| Controller connection | Scheme registration, capabilities, bounded requests and change notifications. |
+| ov resource adapter   | URI routing, requested revision pins and authoritative immutable resources.    |
+| Mode runtime          | Interpretation and derived contents; existing Org queries remain mode-owned.  |
+| Buffer registry       | Existing buffer/runtime identities and eligibility for publication.            |
+| Window                | Live point, viewport, narrowing and retained presentation state.               |
+
+A URI is a resource address, not a BufferId. A mount path is an access path,
+not a replacement identity for the card resource. A response's opaque content
+version differs from an optional requested historical revision pin. Connection
+identity and request generation are separate from both. Retained snapshots
+remain readable after disconnect; that does not declare them current.
+
+* Protocol registration
+:PROPERTIES:
+:ID: org:01a10820-fc0b-77b6-bf4f-a11edb3ce8a0
+:ADDED: [2026-10-04 Sun 11:15]
+:END:
+The inherited socket and bounded JSONL contract remain approved. Providers
+register scheme names and supported operations during =session.initialize=.
+Registration rejects duplicate claims, invalid schemes and reserved local
+schemes. The generic viewer routes resources through the registry; it never
+switches on =cards= or embeds c's lane policy.
+
+#+begin_src json
+{"id":"cards","schemes":["cards"],"scopes":["cards:"],"capabilities":["read","resolve","list"]}
+#+end_src
+
+Filesystem requests use the existing =fs.read=, =fs.resolve= and =fs.list=
+operations. The controller supplies canonical URIs, content versions, mode
+metadata and link destinations. Relative Org links retain their source URI.
+Card links and revision-pinned repository links must resolve to the same source
+through either adapter; unsafe traversal and unknown resources fail clearly.
+Inert routing paths inside ov never gain filesystem query or editor authority.
+Any physical source coordinates must come from an explicit provider capability.
+
+* Reads and refresh
+:PROPERTIES:
+:ID: org:01a10820-fc0a-76ff-9729-671000279c29
+:ADDED: [2026-10-04 Sun 11:15]
+:END:
+Open handles and loaded buffers retain immutable snapshots. FUSE reads must not
+combine bytes from several versions of a card during one open. Mount-free reads
+return the same backend snapshot and version. Blocking backend work and socket
+decoding stay on workers; the UI consumes only bounded ready results.
+
+=C-l= requests fresh current contents from the provider, bypassing an unchanged
+client cache entry. Providers can push =fs.changed= notifications; ov invalidates
+the live resource and schedules bounded preparation. Both routes use the same
+host replacement and shared state-transfer/publication path, preserving surviving
+point, folds, narrowing, search and independent window viewports. Pinned buffers
+stay pinned. Errors leave retained content usable and report the failed refresh.
+
+A pushed update cannot steal focus, revive a killed buffer or publish after a
+newer resource/request supersedes it. Coalesce observational change notifications,
+but preserve acknowledged command results. Resource refresh must compose with
+Org's existing preparation provider, never replace it or add a parallel UI loop.
+
+* Delivery and acceptance
+:PROPERTIES:
+:ID: org:01a10820-fc09-7776-924b-7cd840102e40
+:ADDED: [2026-10-04 Sun 11:15]
+:END:
+The viewer integration is owned by [[file:index.org][the frontend card]].
+The backend, launcher and optional mount are owned by
+[[file:~/src/agentic-workflow/notes/C149/index.org][the card filesystem card]].
+
+- Open two virtual card resources, follow relative and historical links, and
+  retain independent state when navigating between them.
+- Verify extensible registration with a second scheme, including rejected
+  conflicting registrations and unclaimed or reserved schemes.
+- Exercise C-l and pushed refreshes, changed/removed headings, delayed responses,
+  cancellation, provider errors, disconnect and killed-buffer publication.
+- Verify canonical files and directory views through both adapters. Writes fail
+  on the read-only mount; no-FUSE startup retains the socket path.
+- Test desktop and phone terminals, allocation-free warmed polling and the
+  retained performance comparison required for the combined runtime change.

@@ -33,7 +33,13 @@ parent supplies contents and can drive existing interactions. Dynamic command
 namespaces and a WASM extension host are later work.
 
 The user also requires =C-l= to request fresh contents from a virtual filesystem
-provider and a means for that provider to push refreshes.
+provider and a means for that provider to push refreshes. The controller also
+registers an extensible list of URI schemes. The c provider uses lane-free
+=cards:C252=, =cards:C252/index.org= and =cards:active/= resources; ov contains
+no card-specific scheme or lane lookup. One c backend serves the optional
+read-only FUSE mount and the mount-free viewer connection. The
+[[file:~/src/agentic-workflow/notes/C149/index.org][card filesystem service]] owns
+that backend and both server adapters; this card owns the generic ov client.
 
 The user chose design and a card first, before runtime implementation.
 See [[file-rev:79973719:notes/C252/report--frontend-design.org][the protocol design and integration notes]].

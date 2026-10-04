@@ -117,6 +117,13 @@ Zoom is per window, including when two windows display the same buffer.
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
 
+- <<decision-card-filesystem>> User direction, 2026-10-04: one c filesystem
+  backend serves read-only cards through optional FUSE and a mount-free adapter
+  in ov. Controllers register extensible URI schemes; c uses lane-free
+  =cards:C252= and =cards:active/=, resolving lanes inside its own provider.
+  FUSE is optional and does not become the viewer's resource identity. Mutations
+  remain c commands. [[file:../notes/C252/index.org][The frontend card]] owns the generic client;
+  [[file:~/src/agentic-workflow/notes/C149/index.org][the card filesystem card]] owns the backend and mounts.
 - <<decision-vfs-refresh>> User direction, 2026-10-04: =C-l= on a virtual
   filesystem buffer requests fresh contents from its provider. The provider can
   also push refresh notifications. Both routes use shared resource preparation,
