@@ -238,11 +238,13 @@ interpretations, while explicit session and frame owners coordinate their lifeti
   App/Navigation retain every state field and receiver; snapshot order, thread
   name, channel payload, companion synchronization and restyle/resize guards
   stay unchanged. Parent aliases retain sibling/test caller paths.
-- =src/tui/visibility_dispatch.rs=: unchanged depth/cycle commands, visibility
-  staging waits, waiting-command consumption and palette event translation.
-  Navigation owns stage_wait and companion focus; the parent retains ScreenSize,
-  FoldLanding, CycleAt, narrowing and heading-display dispatch. run_core retains
-  every phase, live queue, hold and call order.
+- =src/tui/visibility_dispatch.rs=: depth/cycle commands, visibility staging
+  waits, waiting-command consumption and palette event translation. The named
+  =PopMark= command resolves an eligible fold return to =UnfoldEntry= before a
+  wait, so its replay uses the normal visibility action and restores point
+  after adoption. Navigation owns stage_wait and companion focus; the parent
+  retains ScreenSize, FoldLanding, CycleAt, narrowing and heading-display
+  dispatch. run_core retains every phase, live queue, hold and call order.
 - =src/tui/input_orchestration.rs=: unchanged typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and
   tail polling, plus active minor-mode and focus-transition adapters. Parent

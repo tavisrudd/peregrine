@@ -4400,13 +4400,8 @@ struct FoldReturn {
     screen_offset: usize,
 }
 
-fn unfold_on_mark_key(app: &App, saved: Option<FoldReturn>, key: KeyEvent) -> bool {
-    if key.kind == KeyEventKind::Release
-        || !key.modifiers.is_empty()
-        || key.code != KeyCode::Char('b')
-        || app.tree_only()
-        || app.search().is_some()
-    {
+fn pop_mark_unfolds_fold(app: &App, saved: Option<FoldReturn>) -> bool {
+    if app.tree_only() || app.search().is_some() {
         return false;
     }
     let Some(saved) = saved else {
@@ -7498,8 +7493,18 @@ fn run_core(
                     // carries out (`RET`, `d`) goes on as its key otherwise.
                     KeyResolution::Command(command)
                         if command.changes_visibility()
+                            && (command != ViewCommand::PopMark
+                                || !matches!(
+                                    runtime.frame.input.overlay,
+                                    Overlay::MarkPicker(_)
+                                ))
                             && (runtime.navigation.staging()
                                 || !command.passes_key_through()
+                                || command == ViewCommand::PopMark
+                                    && pop_mark_unfolds_fold(
+                                        &runtime.navigation.app,
+                                        runtime.navigation.fold_return,
+                                    )
                                 || command.folds_contents()
                                     && companion_view(&mut runtime.navigation).tree_focused()) =>
                     {
@@ -8107,14 +8112,6 @@ fn run_core(
             }
             runtime.frame.display.redraw = true;
             continue;
-        }
-        if !matches!(runtime.frame.input.overlay, Overlay::MarkPicker(_)) {
-            if let Event::Key(key) = input {
-                if unfold_on_mark_key(&runtime.navigation.app, runtime.navigation.fold_return, key)
-                {
-                    input = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-                }
-            }
         }
         if let Some(mut palette) = runtime.frame.input.overlay.take_command_palette() {
             match palette.handle(
@@ -12767,13 +12764,115 @@ mod tests {
             screen_offset: before.screen_offset,
         };
         app.set_fold(Some(true));
-        let b = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
-        assert!(super::unfold_on_mark_key(&app, Some(saved), b));
+        assert!(super::pop_mark_unfolds_fold(&app, Some(saved)));
         app.set_fold(Some(false));
         super::restore_fold_point(&mut app, saved);
         assert_eq!(app.current_mark(), Some(before));
         assert!(app.buffer.marks.is_empty());
-        assert!(!super::unfold_on_mark_key(&app, Some(saved), b));
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(saved)));
+        assert!(!super::pop_mark_unfolds_fold(&app, None));
+        app.set_fold(Some(true));
+        let wrong_heading = super::FoldReturn {
+            heading_line: saved.heading_line + 1,
+            ..saved
+        };
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(wrong_heading)));
+        app.enter_tree();
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(saved)));
+    }
+
+    #[test]
+    fn pop_mark_resolves_fold_return_before_a_resize_stage() {
+        use super::{
+            navigation::Navigation, run_visibility_command, run_waiting_command, spawn_view_update,
+            Event, ScreenSize,
+        };
+        let source = format!(
+            "* Parent\n** Child\n{}\n* Later\n{}",
+            "word ".repeat(30),
+            "Later body. ".repeat(7000)
+        );
+        let path = Path::new("fold-return.org");
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let mut app = App::new(&source, path, 25, 12);
+        let wrapped: Vec<_> = app
+            .view
+            .source_lines
+            .iter()
+            .enumerate()
+            .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
+            .collect();
+        assert!(wrapped.len() > 2);
+        app.cursor = wrapped[2];
+        app.top = app.cursor.saturating_sub(1);
+        let before = app.current_mark().unwrap();
+        let saved = super::FoldReturn {
+            heading_line: 2,
+            point_line: before.source_line,
+            visual_row: before.visual_row,
+            screen_offset: before.screen_offset,
+        };
+        app.set_fold(Some(true));
+        let folded_point = app.current_mark().unwrap();
+        let mut nav = Navigation::new(app, None, false, path.to_owned());
+        nav.fold_return = Some(saved);
+        nav.app.buffer.marks.push(before);
+        nav.app.record_resize(54, 12);
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        let folded = nav.app.folded.clone();
+        let marks = nav.app.buffer.marks.snapshot();
+        let mut screen = ScreenSize {
+            width: 54,
+            height: 12,
+        };
+
+        assert_eq!(
+            run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+            None
+        );
+        assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
+        assert_eq!(nav.app.folded, folded);
+        assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+        assert_eq!(nav.app.current_mark(), Some(folded_point));
+
+        land_stage(&mut nav);
+        let (ran, key) = run_waiting_command(&mut nav, &document, None, screen);
+        assert!(ran);
+        assert_eq!(
+            key,
+            Some(Event::Key(KeyEvent::new(
+                KeyCode::Right,
+                KeyModifiers::NONE
+            )))
+        );
+        assert!(!nav
+            .app
+            .key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)));
+        assert!(!nav.app.folded.contains(&outline_offset(&nav.app, "Child")));
+        super::restore_fold_point(&mut nav.app, saved);
+        assert_eq!(nav.app.current_mark(), Some(before));
+        assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+
+        // A normal mark pop remains the named command's ordinary action.
+        assert!(!super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
+        screen.width = 50;
+        nav.app.record_resize(50, 12);
+        nav.stage_rx = Some(spawn_view_update(&nav.app));
+        assert_eq!(
+            run_visibility_command(&mut nav, &document, None, ViewCommand::PopMark, screen),
+            None
+        );
+        assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+        assert_eq!(nav.app.buffer.marks.snapshot(), marks);
+        land_stage(&mut nav);
+        let (ran, mark_event) = run_waiting_command(&mut nav, &document, None, screen);
+        assert!(ran);
+        let Some(Event::Key(mark_key)) = mark_event else {
+            panic!("ordinary mark pop should pass through to the window");
+        };
+        assert!(!nav.app.key(mark_key));
+        assert!(nav.app.buffer.marks.is_empty());
     }
 
     #[test]

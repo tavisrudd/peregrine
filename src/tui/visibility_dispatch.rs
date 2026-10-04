@@ -74,6 +74,15 @@ pub(super) fn run_visibility_command(
     command: ViewCommand,
     screen: ScreenSize,
 ) -> Option<Event> {
+    // Resolve `b`'s fold-return action before a stage can hold the command.
+    // The queued command then remains an ordinary named unfold action when
+    // replayed against the adopted view.
+    let command =
+        if command == ViewCommand::PopMark && pop_mark_unfolds_fold(&nav.app, nav.fold_return) {
+            ViewCommand::UnfoldEntry
+        } else {
+            command
+        };
     if nav.staging() {
         // Input is held while a command waits, so none waits already.
         debug_assert!(nav.stage_wait.is_none());
@@ -147,6 +156,9 @@ pub(super) fn run_waiting_command(
             window::companion_command(companion_view(nav), command);
             (true, None)
         }
+        // An ordinary pop was already resolved as a mark action before the
+        // wait. Do not reinterpret it against the adopted view.
+        Some(ViewCommand::PopMark) => (true, palette_event(ViewCommand::PopMark)),
         Some(command) => (
             true,
             run_visibility_command(nav, startup, target, command, screen),

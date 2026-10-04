@@ -1335,6 +1335,7 @@ impl Command {
                 | Self::NarrowToSubtree
                 | Self::Widen
                 | Self::NarrowToSubtreeToggle
+                | Self::PopMark
         )
     }
 }

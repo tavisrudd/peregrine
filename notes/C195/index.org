@@ -27,10 +27,10 @@
 :ADDED:    [2026-09-29 Tue 23:42]
 :END:
 Found by the [[file:../C177/index.org][staged visibility fix]] agent, rather than a new
-user request. The late =unfold_on_mark_key= path still rewrites =b= to
-=RET= after command dispatch. That bypasses the visibility command wait.
-The original description is stale: =RET= now names =core/org-enter=;
-the named =core/toggle-fold= action explicitly uses visibility dispatch.
+user request. The former late key rewrite ran after command dispatch and
+bypassed the visibility wait. =RET= now names =core/org-enter=; the named
+=core/toggle-fold= action already uses visibility dispatch. Resolve the
+fold-return action through the named pop-to-mark command before it waits.
 
 The intended behavior is unchanged: =b= immediately after folding opens
 that entry and returns to the saved line and wrapped row without consuming

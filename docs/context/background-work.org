@@ -44,6 +44,9 @@ The last successfully rendered rows remain until another layout is prepared.
 - =src/tui/visibility_dispatch.rs=: existing visibility stage waits and their
   one-time consumption, with fold/cycle and palette adapters. Navigation retains
   the wait slot; run_core retains live FIFO/deferred input, adoption and holds.
+  =PopMark= resolves an eligible fold return to =UnfoldEntry= before entering
+  that wait, so resize adoption replays the named unfold action and the existing
+  post-fold path restores its saved point without consuming a mark.
 - Borrowed source/document opens move a registered provider into an explicit
   checked-out envelope before WorkerJob captures it. Opened results preserve that
   envelope through resizing and partial-to-whole rebuilding; send/poll alone
