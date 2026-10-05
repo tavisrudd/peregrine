@@ -10,11 +10,11 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Take [[file:../C219/index.org][reusable row correspondence]] on the accepted
-canonical preparation, then resume [[file:../C307/index.org][bounded maps and cursor acceptance]].
+Finish [[file:../C219/index.org][source-position lookup over reusable rows]],
+then resume [[file:../C307/index.org][bounded maps and cursor acceptance]].
 [[file:../C218/index.org][Remaining structural consumers]] stay open and follow
 the cursor batch; the shared preparation foundation is already delivered.
-Take the reusable row-layout seam from [[file:../C219/index.org][shared layout]]
+Use the query seam from [[file:../C219/index.org][shared layout]]
 to bound correspondence; broader conversion caches and styling need not block
 completing cursor acceptance. C307 still requires complete bounded mapping and cursor
 acceptance before closeout. Preserve accepted
@@ -57,11 +57,11 @@ reviews and tests the combined result, and integrates the ready fixes.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-| Stream                 | Remaining route                                                                       | Outcome                                                                             |
-|------------------------+---------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C219 layout → C307 bounded maps and complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
-| Bounded fixes          | First eligible navigation or renderer card below                                      | Deliver an independent fix without competing for the core's files or interfaces.    |
-| Review and integration | Review each substantial change against current main                                   | Resolve findings and integrate complete, tested changes with current documentation. |
+| Stream                 | Remaining route                                                                                 | Outcome                                                                             |
+|------------------------+-------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
+| Core architecture      | C219 queries → C307 bounded maps and complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Bounded fixes          | First eligible navigation or renderer card below                                                | Deliver an independent fix without competing for the core's files or interfaces.    |
+| Review and integration | Review each substantial change against current main                                             | Resolve findings and integrate complete, tested changes with current documentation. |
 
 ** Dependency waves
 :PROPERTIES:
@@ -70,7 +70,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C219 reusable row-layout seam
+C219 source-position lookup over reusable rows
   -> C307 bounded maps, cancellation, saved positions and cursor acceptance
   -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
