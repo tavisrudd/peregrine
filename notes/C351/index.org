@@ -1,0 +1,51 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C351
+:LANE:     org-view
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   C169 requires identical c UI with socket-driven ov including static pretty output
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+:ID: org:01a10cce-353f-74d2-bdcd-8a6054bd03e0
+:ADDED: [2026-10-05 Mon 09:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 09:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+:END:
+#+title: C351 — Support socket-backed CLI printing and generated packet context
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10cce-353f-74d2-bdcd-8a5f8b1103f2
+:ADDED: [2026-10-05 Mon 09:03]
+:END:
+
+Support socket-backed CLI printing and generated packet context
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10cce-353f-74d2-bdcd-8a5ec817d407
+:ADDED: [2026-10-05 Mon 09:03]
+:END:
+
+Allowed paths: src/cli.rs, src/frontend.rs, src/frontend/transport.rs, src/producer.rs, controller integration tests and routed CLI/provider documentation.
+
+Gate: registered resource printing respects existing plain/pretty decisions instead of forcing TUI, preserves source-context behavior on generated packets and adds no fake window/session registry. Worker-only bounded provider reads and real CLI output parity tests pass. Required by agentic-workflow C169.
+
+* STARTED Support socket-backed CLI printing and generated packet context
+:PROPERTIES:
+:ID: org:01a10cce-353f-74d2-bdcd-8a5d6ae911f5
+:ADDED: [2026-10-05 Mon 09:03]
+:END:
+:LOGBOOK:
+- State "STARTED"       from "TODO" [2026-10-05 Mon 09:05] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+:END:
+
+Implement generic resource-only initialization and shared CLI preparation. Extend generated provider snapshots with a bounded containing-document reference; preserve source/editor coordinates for real files and omit them for packets. Test socket-backed output against existing file/stdin rendering.
