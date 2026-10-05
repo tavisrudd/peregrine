@@ -141,12 +141,17 @@ rediscover their grammar. Classification and layout counters prove that boundary
 independently rather than inferring it from a faster benchmark.
 
 #+begin_example
-C218 canonical outline facts
-  -> C219 broader facts and reusable window layout
-     -> C307 bounded maps, saved positions and cursor
-        -> C59 typed style protocol
-           -> C219 color-only restyle -> C220 remaining coverage
+C218 canonical construction -> C307 saved positions
+  -> C219 reusable row-layout seam -> C307 bounded maps and cursor
+     -> C59 typed style protocol
+        -> C219 broader conversion caches and color-only restyle
+           -> C220 remaining coverage
 #+end_example
+
+Saved-position and cursor implementation may start on C307's accepted maps
+before this card closes. Prioritize the narrow reusable row-layout seam needed
+for C307 storage acceptance; entity/math caches and typed styling are separate
+gates, not prerequisites for beginning character motion.
 
 The first two batches must expose reusable layout and compact source-run access
 that C307 can consume without another whole-document render on ordinary scroll.

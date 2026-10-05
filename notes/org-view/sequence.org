@@ -10,10 +10,12 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Continue [[file:../C218/index.org][canonical source facts]], then
-[[file:../C219/index.org][shared parsed facts and reusable layout]]. That layout is
-needed for C307's bounded correspondence; return to its saved positions and
-cursor before the final styling and renderer-coverage gates. Preserve accepted
+Continue [[file:../C218/index.org][canonical preparation]], then start
+[[file:../C307/index.org][saved positions and cursor work]] on the accepted maps.
+Take the reusable row-layout seam from [[file:../C219/index.org][shared layout]]
+to bound correspondence; broader conversion caches and styling need not block
+starting cursor work. C307 still requires complete bounded mapping and cursor
+acceptance before closeout. Preserve accepted
 prepared-position and presented-frame contracts. C252 retains later extension
 design with C49. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
@@ -53,11 +55,11 @@ reviews and tests the combined result, and integrates the ready fixes.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-| Stream                 | Remaining route                                     | Outcome                                                                             |
-|------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C218 → C219 layout → C307 → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
-| Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
-| Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
+| Stream                 | Remaining route                                                             | Outcome                                                                             |
+|------------------------+-----------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
+| Core architecture      | C218 → C307 positions → C219 layout → C307 cursor → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Bounded fixes          | First eligible navigation or renderer card below                            | Deliver an independent fix without competing for the core's files or interfaces.    |
+| Review and integration | Review each substantial change against current main                         | Resolve findings and integrate complete, tested changes with current documentation. |
 
 ** Dependency waves
 :PROPERTIES:
@@ -66,9 +68,9 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C218 source facts -> C219 facts and reusable layout
-  -> C307 bounded maps, saved positions and cursor
-  -> C59 typed styles -> C219 styling -> C220 remaining renderer coverage
+C218 canonical preparation -> C307 saved positions
+  -> C219 reusable row-layout seam -> C307 bounded maps and cursor
+  -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 
 Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
@@ -99,11 +101,13 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-Continue canonical facts and reusable layout below. That layout is needed to finish
-C307's viewport-bounded maps without repeated whole-document rendering. Return
-to its saved positions and cursor gates, complete C219's styling through
-[[file:../C59/index.org][typed styles]], then finish C220. Cards stay open until
-their full gates pass.
+Finish canonical preparation, then start C307 saved positions on the accepted
+correspondence. Its cursor commands can be developed against those maps while
+the reusable row-layout seam is prepared. Full C307 acceptance still requires
+viewport-bounded storage, cancellation and complete mapping coverage; moving
+whole provenance into another owner does not satisfy that gate. Broader C219
+conversion caches and C59 styling need not block saved positions or cursor work.
+Keep each card open until its own complete gate passes.
 
 - [[file:../C219/index.org][C219]] — Shared parsed facts, layout and style reuse.
 - [[file:../C220/index.org][C220]] — Remaining fused Org renderer coverage, once its dependencies pass.

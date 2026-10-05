@@ -280,6 +280,26 @@ accepted cost for additional copied-byte correspondence. Workspace checks and
 independent review pass. Desktop and phone terminal checks retain the exact
 editor column after wide Unicode and hidden markup.
 
+The near-term route separates saved positions from correspondence storage.
+After canonical construction is admitted, migrate window point, saved marks and
+history against the existing validated maps. Character motion can then be
+implemented against that interface without waiting for all conversion caches or
+typed styling. This does not close the full mapping gate.
+
+For bounded storage, take a narrow reusable row-layout seam from
+[[file:../C219/index.org][the cache/layout card]]: retain source-element ranges and placement
+recipes, and replay existing mapping emitters only for the viewport plus bounded
+margin. Prove joined paragraphs and reordered tables first, then cover every
+producer. Discard whole colored/plain provenance duplicates after that migration;
+moving complete correspondence into canonical facts would only rename the debt.
+Keep warm scrolling free of whole-document rendering or grammar classification.
+
+Finish cursor acceptance only after literal, sanitized and generated mapping,
+source rebasing, bounded construction and cancellation satisfy their existing
+gates. The outline facts alone do not provide row replay. If the row-layout seam
+requires a broad new parser, reconsider the batch rather than silently widening
+its scope or declaring the cursor complete.
+
 * TODO Source identity and rebasing
 :PROPERTIES:
 :ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
