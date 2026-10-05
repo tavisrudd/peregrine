@@ -48,7 +48,7 @@ impl App {
                 }
             }
         }
-        self.link_landing = previous.link_landing;
+        self.link_landing = previous.link_landing.clone();
         self.link_flash = previous.link_flash.clone();
         self.echo_message = previous.echo_message.clone();
         self.header.set_hover(previous.header.hover());

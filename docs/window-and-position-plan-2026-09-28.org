@@ -53,13 +53,14 @@ viewport in each window.
 - =App= and =SourceView= each mix buffer data, point/selected row, scroll,
   fold/zoom, search, terminal width/height, header, and modeline. Copying an
   =App= for a split would duplicate document data and caches.
-- =RenderOutput::source_lines= maps a visual row to a source line. It cannot
-  place point on a character, distinguish two links on one line, or map a
-  wrapped table cell back to its source offset. Copied paragraph runs now retain
-  validated prepared-text bytes for search and clicks, preserving included source
-  line and column through staged relayout. The exact hint is temporary and bound
-  to the addressed row and canonical preparation; =point_column= and this hint
-  are not persistent source point or complete presented-cell maps.
+- =RenderOutput::source_lines= remains row-to-line metadata, not point identity.
+  [[file:../notes/C307/index.org][The partial source-position foundation]] retains
+  validated canonical prepared bytes and affinity for window point and saved
+  positions. Producer correspondence supplies clicks, search and source/display
+  boundaries; frame cell maps become authoritative only after successful
+  presentation. Full producer coverage and bounded whole-pipeline storage remain
+  open. Vertical movement still uses row boundaries rather than a preferred
+  display column.
 - =App::draw_in= and =SourceView::draw_in= paint into clipped frame-layout
   rectangles. Built-in searches use prompt and candidate rectangles; external
   menus use the bottom panel's row API over that layout. Mouse input is routed
@@ -67,42 +68,43 @@ viewport in each window.
   ([[id:org:01a0f46b-0ce6-75f8-bc19-04bfd2f449f3][the mouse routing task]]).
   Preview fitting still assumes one content window; later cards remove that
   assumption.
-- Existing marks preserve source line, visual row, and screen offset. A new
-  source position must become their identity; visual row and screen offset
-  remain restoration hints. The global mark ring remains global.
+- Marks retain validated source positions and their actual prepared owner.
+  Visual row and screen offset are restoration hints, while revision transfer
+  resolves positions through generic source correspondence. The global mark
+  ring remains global.
 
 ** Audit of implicit global/single-window assumptions
 
 These are current code assumptions, not intended invariants. Each must either
 move to a window, remain explicitly frame-global, or become buffer-owned.
 
-| Current assumption | Evidence | Intended owner / required change |
-|--------------------+----------+----------------------------------|
-| One active document and path | =Navigation= holds one =app=, optional =source_view=, =current_path= and revision, a =q= history and a list of buried buffers | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly. |
-| One point is a rendered row | =App::cursor=, =SourceView::point= line, optional =point_column= | Each window owns =SourcePos=, goal column, and its own viewport. |
-| One viewport per buffer | =App::top=, =SourceView::top= and width/height live beside source and parse state | Viewport is per window; source, line index and parse result are buffer-owned. |
-| Rectangle-aware renderers | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout= | Live for contents and buffer companions through the shared C25 composition pass. |
-| One header/modeline row | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row= | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects. |
-| Frame panel reservation | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy. |
-| Mouse routing | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout | Live for contents and companion targets, with inert dividers in C25. |
-| One key target | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251) | Companion window dispatch is live in C25; explicit minibuffer focus remains. |
-| One scroll burst target | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation= | Keep input pacing frame-global but bind a burst to its target window and reset on target change. |
-| One width for all rendering | render/reflow and source-highlight requests use viewer width | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes. |
-| One status/position notice | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path= | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=. |
-| One navigation/restoration viewport | marks and fold returns save screen offset; =Navigation= buries each whole viewer it leaves, keyed by file and revision | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global. |
-| One popup replaces content | file/mark pickers retain whole =App= or =SourceView= origins | Minibuffer UI is frame-owned; previews target the selected window or a deliberate preview window without replacing unrelated leaves. |
-| One hardware cursor/pointer state | terminal cursor and pointer shape are set globally | Hardware cursor belongs to the focused window or minibuffer; nonfocused points may get a dim software indicator. |
-| Resize mutates one viewer | =run_core= keeps one =ScreenSize= that every consumer reads; several event-mode branches call viewer =resize/reflow= directly, and =fit_active_view= refits a viewer that returns after missing resizes | One frame layout pass computes all rects, then invalidates only leaves whose body dimensions changed. |
-| Static print uses interactive geometry | =--print= shares renderer helpers but has no split state | Keep print an independent one-buffer projection; do not require a frame to render it. |
-| One loaded viewer is the navigation destination | file-open, link, xref, and back paths all go through =Navigation::switch_buffer=, which replaces its one =app= or =source_view= | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton. |
-| One async render result is current | open, source highlighting, preview, and staged Org rendering install results against the active viewer | Tag work with buffer generation, window ID, view generation, and requested rectangle/width; discard stale work without blocking any other leaf. |
-| One frame cadence covers one content pane | scroll coalescing and =ScreenPresenter= diff one complete screen | Keep output rate and final diff per display surface/frame, but accumulate dirty rectangles per leaf; one busy pane must not starve another or the minibuffer. |
-| One face palette is baked into rendered strings | document and source renderers produce ANSI-styled rows | Share theme definitions globally, but key styled caches by theme generation and avoid retaining terminal-specific escapes as source data. |
-| One selected window is enough for all input | =run_core= owns the active viewer and mouse events have no frame identity | Input first selects a =FrameId= or its display surface, then a window inside that frame. A key event never silently targets another frame. |
-| One terminal owns the application | size, cursor, pointer shape, and diff writer assume one terminal | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
-| One =Keymap= owns bindings, active scopes, and pending prefix | =src/tui/keymap.rs= keeps =bindings=, =active=, and =pending= in one object created in =run_core= | Split shared definitions from window-local active map stack and prefix state. The frame minibuffer gets its own activation state. Resolve against the focused target. |
-| Selected window implies keyboard focus | =Frame= privately retains selection and window focus; transitions clear the pending prefix and which-key (C251) | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix. |
-| One modeline style fits every pane | current presenter renders one global modeline | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, content modelines are inactive. |
+| Current assumption                                            | Evidence                                                                                                                                                                                                | Intended owner / required change                                                                                                                                                           |
+|---------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| One active document and path                                  | =Navigation= holds one =app=, optional =source_view=, =current_path= and revision, a =q= history and a list of buried buffers                                                                           | The selected =FrameId= and =WindowId= lead to a =BufferId=; history retains source locations and chooses a destination frame/window explicitly.                                            |
+| Point and rendered-row caches                                 | =App= prepared source point and =SourceView= literal source point; row caches are presentation data                                                                                                     | Each window owns =SourcePos=, goal column, and its own viewport.                                                                                                                           |
+| One viewport per buffer                                       | =App::top=, =SourceView::top= and width/height live beside source and parse state                                                                                                                       | Viewport is per window; source, line index and parse result are buffer-owned.                                                                                                              |
+| Rectangle-aware renderers                                     | =App::draw_in= and =SourceView::draw_in= paint into clipped header/body/modeline regions from =FrameLayout=                                                                                             | Live for contents and buffer companions through the shared C25 composition pass.                                                                                                           |
+| One header/modeline row                                       | =ScreenPresenter::present= and =paint_prepared_rows= receive one =header_rows= and one =modeline_row=                                                                                                   | Every leaf owns header/body/modeline rects; presenter receives complete composed rows or dirty rects.                                                                                      |
+| Frame panel reservation                                       | =FrameLayout= produces body, shared modeline, prompt, candidate and echo rectangles; viewports read the body height                                                                                     | Live bottom geometry in C249. External menus retain the bottom row API; vertical menu placement extends the frame policy.                                                                  |
+| Mouse routing                                                 | =FrameLayout::route_mouse= returns window or frame targets; window hits use local coordinates from the presented layout                                                                                 | Live for contents and companion targets, with inert dividers in C25.                                                                                                                       |
+| One key target                                                | =Frame= owns window focus; =active_minor_modes= asks for the focused window's interaction mode, with frame overlays taking precedence (C251)                                                            | Companion window dispatch is live in C25; explicit minibuffer focus remains.                                                                                                               |
+| One scroll burst target                                       | =WheelRamp=, =PageRamp= and event coalescing live in =run_core=; they ask the one =InputPace= in =Navigation=                                                                                           | Keep input pacing frame-global but bind a burst to its target window and reset on target change.                                                                                           |
+| One width for all rendering                                   | render/reflow and source-highlight requests use viewer width                                                                                                                                            | Cache by buffer generation, projection and width; split/resize cancel stale jobs for only affected panes.                                                                                  |
+| One status/position notice                                    | =last_position_key= keys path/tree/line; echo title/mtime and breadcrumbs follow =current_path=                                                                                                         | Header/modeline data derive per leaf; echo notices are frame-local and identify source window. Position includes =FrameId= + =WindowId= + =SourcePos=.                                     |
+| One navigation/restoration viewport                           | marks and fold returns retain source positions plus screen hints; =Navigation= still buries concrete viewers                                                                                            | Marks use source positions; window history saves buffer assignment and window-local viewport separately. Global mark ring stays global.                                                    |
+| One popup replaces content                                    | file/mark pickers retain whole =App= or =SourceView= origins                                                                                                                                            | Minibuffer UI is frame-owned; previews target the selected window or a deliberate preview window without replacing unrelated leaves.                                                       |
+| One hardware cursor/pointer state                             | terminal cursor and pointer shape are set globally                                                                                                                                                      | Hardware cursor belongs to the focused window or minibuffer; nonfocused points may get a dim software indicator.                                                                           |
+| Resize mutates one viewer                                     | =run_core= keeps one =ScreenSize= that every consumer reads; several event-mode branches call viewer =resize/reflow= directly, and =fit_active_view= refits a viewer that returns after missing resizes | One frame layout pass computes all rects, then invalidates only leaves whose body dimensions changed.                                                                                      |
+| Static print uses interactive geometry                        | =--print= shares renderer helpers but has no split state                                                                                                                                                | Keep print an independent one-buffer projection; do not require a frame to render it.                                                                                                      |
+| One loaded viewer is the navigation destination               | file-open, link, xref, and back paths all go through =Navigation::switch_buffer=, which replaces its one =app= or =source_view=                                                                         | Resolve a target to =BufferId= + =SourcePos= first; a display policy then chooses the receiving window. Avoid a hidden "current file" singleton.                                           |
+| One async render result is current                            | open, source highlighting, preview, and staged Org rendering install results against the active viewer                                                                                                  | Tag work with buffer generation, window ID, view generation, and requested rectangle/width; discard stale work without blocking any other leaf.                                            |
+| One frame cadence covers one content pane                     | scroll coalescing and =ScreenPresenter= diff one complete screen                                                                                                                                        | Keep output rate and final diff per display surface/frame, but accumulate dirty rectangles per leaf; one busy pane must not starve another or the minibuffer.                              |
+| One face palette is baked into rendered strings               | document and source renderers produce ANSI-styled rows                                                                                                                                                  | Share theme definitions globally, but key styled caches by theme generation and avoid retaining terminal-specific escapes as source data.                                                  |
+| One selected window is enough for all input                   | =run_core= owns the active viewer and mouse events have no frame identity                                                                                                                               | Input first selects a =FrameId= or its display surface, then a window inside that frame. A key event never silently targets another frame.                                                 |
+| One terminal owns the application                             | size, cursor, pointer shape, and diff writer assume one terminal                                                                                                                                        | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
+| One =Keymap= owns bindings, active scopes, and pending prefix | =src/tui/keymap.rs= keeps =bindings=, =active=, and =pending= in one object created in =run_core=                                                                                                       | Split shared definitions from window-local active map stack and prefix state. The frame minibuffer gets its own activation state. Resolve against the focused target.                      |
+| Selected window implies keyboard focus                        | =Frame= privately retains selection and window focus; transitions clear the pending prefix and which-key (C251)                                                                                         | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix.       |
+| One modeline style fits every pane                            | current presenter renders one global modeline                                                                                                                                                           | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, content modelines are inactive.                  |
 
 These are deliberately frame-local: dimensions, output pacing, selected
 window ID, minibuffer/echo area, and the final screen diff. The buffer
@@ -210,7 +212,7 @@ Zoom is per window, including when two windows display the same buffer.
   buries the buffer being left, and a return reuses the buried buffer.
 - <<decision-links>> A followed link opens in the current window. Contents buffers have only one
   window today; revisit the target rule when a second contents window exists.
-- <<decision-cursor>> A real cursor is wanted. Today there is only a line indicator. The cursor
+- <<decision-cursor>> A real cursor is wanted. The cursor
   needs =SourcePos= and hit maps that cover hidden, inserted and wide text
   first (see the red-team gates), so it follows the position model rather
   than preceding it.
@@ -651,34 +653,54 @@ Zoom is per window, including when two windows display the same buffer.
   Other views keep their rate. Status: done in card C193.
 
 * Source position model
-The first [[file:../notes/C307/index.org][source-position batch]] supplies validated
-canonical prepared positions and copied-paragraph correspondence. Frame-owned
-cell maps now commit copied-cluster coordinates only after successful terminal
-presentation. Full visible cell semantics, bounded whole-pipeline storage,
-revision-aware saved positions and persistent cursor commands remain requirements
-of this section.
+The partial [[file:../notes/C307/index.org][source-position foundation]] supplies
+validated canonical prepared positions, window source point and saved-position
+identity, producer correspondence and frame-owned cell authority committed only
+on successful presentation. Horizontal source motion and a presented cursor
+build on those positions. Vertical movement still chooses represented row
+boundaries; preferred display-column movement and complete mapping coverage
+remain open.
 
+Canonical prepared documents now lazily retain width-independent =Conversion=
+operations from existing converters. Paragraph and fused-table layout recipes
+reference immutable conversion leases, while raw-to-plain output style spans
+support indexed point and explicit hidden/replacement display boundaries.
+Converted style values still use the ANSI bridge. Conversion runs before cache
+lookup, and recipes coexist with full-output producer/plain run maps. Bounded
+whole-pipeline storage, cooperative cancellation and conversion-free relayout
+remain [[file:../notes/C307/index.org][source-position]] and
+[[file:../notes/C219/index.org][reusable conversion/layout]] gates.
+
+#+begin_example
+PreparedDocument: grammar facts + canonical conversion segments
+                                  | immutable leases
+Window: layout placements + indexed raw/plain style spans
+                                  | producer correspondence
+Frame: presented cells            | commit only after terminal flush
+#+end_example
 
 Use a stable buffer ID plus a validated UTF-8 byte offset and display
-affinity. The byte offset identifies read-only source text; a buffer generation
-invalidates it on reload. Store point, selection anchor/active end, search
+affinity. The byte offset identifies read-only source text within its actual
+prepared/source revision. Repreparation or reload requires explicit validated
+position transfer. Store point, selection anchor/active end, search
 result, mark, link target, and contextual-region ranges in source coordinates.
 Never persist a rendered row as their identity.
 
-A visible rendered row carries a bounded sidecar of ordered source runs:
+The complete gate requires a visible row sidecar bounded to the viewport:
 display-column range, source-byte range, and run kind. Source runs map cells
-to valid character boundaries; inserted frame/sigil runs map to a nearby
-source anchor with before/after affinity. Hidden Org delimiters map to the
-visible text they enclose. Hit testing and source-to-cell lookup use only the
-current viewport's runs. Wide glyphs consume multiple terminal cells;
+to valid character boundaries. Pure frame/sigil decorations carry no source
+authority; explicit display proxies require a producer-proven boundary with
+affinity. Hidden Org delimiters retain their source position while a display
+proxy can select an associated visible boundary. Hit testing and source-to-cell
+lookup use only the current viewport's runs. Wide glyphs consume multiple terminal cells;
 zero-width marks need an explicit nearest-position rule. The spike uses
 Unicode scalar boundaries and =unicode-width=; production needs tests for
 grapheme clusters, combining marks, tabs, inline markup, wrapped tables,
 Babel frames, math substitutions, and folded text.
 
-Point belongs to a window. Horizontal movement changes the source position;
-vertical movement retains a preferred display column. Rerender, wrap, fold,
-zoom, and resize reproject that position; if it is hidden, the command either
+Point belongs to a window. Horizontal movement changes the source position.
+The completed vertical-motion model retains a preferred display column.
+Rerender, wrap, fold, zoom, and resize reproject that position; if it is hidden, the command either
 reveals it or resolves to the nearest visible structural position according
 to that command's explicit policy. Mouse click chooses a window, then a row
 and column within its body. Header and modeline clicks use separate hit maps.
@@ -932,24 +954,24 @@ owners rather than adding zoom to shared buffer state.
 
 ** Findings from adversarial spike review
 
-| Severity | Finding | Disposition |
-|----------+---------+-------------|
-| High | At narrow widths, the first spike drew no window, despite room for content. | Fixed in spike: compact chrome preserves one body row; tested at two to four frame rows. |
-| High | Split or saved-view restore copied an unfinished key prefix into another context. | Fixed in spike: prefixes are transient and cleared on split, snapshot, restore, and focus change. |
-| Medium | A fractional divider ratio made a one-cell resize a no-op. | Fixed in spike with an exact rational split; one-cell and extreme-delta tests. |
-| Medium | A frame-local minibuffer assumption excluded Emacs's cross-frame host arrangement. | Spike focus now records both origin and host; local hosting remains the current UI policy. |
-| High | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object. | Open: production needs generational handles, validated lookup, and generation-tagged jobs before deletion or async previews. |
-| High | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Open: split registry from per-window state before enabling live splits. The spike models state only. |
-| High | Panel reservation must remain independent of the window it previews. | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work. |
-| Medium | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes. | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation. |
-| Medium | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=. | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers. |
-| Medium | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy. | Open: real point stays disabled until round-trip hit-map tests cover these cases. |
-| Medium | Recursive subtree minima were recalculated while laying out nested splits. | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open. |
-| Medium | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop. | Open: bound or share immutable history, then measure split latency with a large mark/buffer set. |
-| Low | The test-only model does not paint themed active/inactive modelines or a real search panel. | Open: compositor tests and a visual TTY inspection are required before calling this UI support. |
+| Severity | Finding                                                                                                                                                | Disposition                                                                                                                                                                                                                               |
+|----------+--------------------------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| High     | At narrow widths, the first spike drew no window, despite room for content.                                                                            | Fixed in spike: compact chrome preserves one body row; tested at two to four frame rows.                                                                                                                                                  |
+| High     | Split or saved-view restore copied an unfinished key prefix into another context.                                                                      | Fixed in spike: prefixes are transient and cleared on split, snapshot, restore, and focus change.                                                                                                                                         |
+| Medium   | A fractional divider ratio made a one-cell resize a no-op.                                                                                             | Fixed in spike with an exact rational split; one-cell and extreme-delta tests.                                                                                                                                                            |
+| Medium   | A frame-local minibuffer assumption excluded Emacs's cross-frame host arrangement.                                                                     | Spike focus now records both origin and host; local hosting remains the current UI policy.                                                                                                                                                |
+| High     | =WindowRef= and =BufferId= are plain indices; deletion/reuse could route a late result or saved mark to another object.                                | Open: production needs generational handles, validated lookup, and generation-tagged jobs before deletion or async previews.                                                                                                              |
+| High     | The current =Keymap= combines shared definitions with active scopes/prefix; one mutable instance in =run_core= cannot give panes independent bindings. | Open: split registry from per-window state before enabling live splits. The spike models state only.                                                                                                                                      |
+| High     | Panel reservation must remain independent of the window it previews.                                                                                   | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work.                      |
+| Medium   | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes.                      | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation.                                                                                                                                                    |
+| Medium   | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=.                                    | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers.                                                                                                                        |
+| Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, preferred-column vertical motion and bounded storage/cancellation remain open in [[file:../notes/C307/index.org][C307]]. |
+| Medium   | Recursive subtree minima were recalculated while laying out nested splits.                                                                             | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open.                                    |
+| Medium   | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop.                                         | Open: bound or share immutable history, then measure split latency with a large mark/buffer set.                                                                                                                                          |
+| Low      | The test-only model does not paint themed active/inactive modelines or a real search panel.                                                            | Open: compositor tests and a visual TTY inspection are required before calling this UI support.                                                                                                                                           |
 
 The current green tests validate a proposed model, not the live TUI. Do not
-declare splits, real point, or multi-frame menus ready until the open High
+declare live splits, complete source-position coverage, or multi-frame menus ready until the open High
 items have integration tests and the 8 ms input/render gate passes.
 
 ** Compositor, deadlines, and failure containment

@@ -118,7 +118,8 @@ impl State {
                     if geometry {
                         saved == mark
                     } else {
-                        saved.source_line == mark.source_line
+                        saved.exact == mark.exact
+                            && saved.source_line == mark.source_line
                             && saved.source_column == mark.source_column
                     }
                 }
@@ -131,7 +132,8 @@ impl State {
                     if geometry {
                         left == right
                     } else {
-                        left.source_line == right.source_line
+                        left.exact == right.exact
+                            && left.source_line == right.source_line
                             && left.source_column == right.source_column
                     }
                 })
@@ -164,7 +166,10 @@ impl State {
                     .as_ref()
                     .is_some_and(|tree| tree.state.hide_after_accept)
             && self.layout.companion.origin
-                == app.tree_cache.as_ref().and_then(|tree| tree.state.origin)
+                == app
+                    .tree_cache
+                    .as_ref()
+                    .and_then(|tree| tree.state.origin.clone())
             && self
                 .search
                 .as_ref()
@@ -187,15 +192,15 @@ impl State {
     fn positions(&self) -> impl Iterator<Item = Mark> + '_ {
         use super::super::state_transfer::{Point, Viewport};
         [
-            match self.layout.point {
+            match self.layout.point.clone() {
                 Point::Source(mark) => Some(mark),
                 Point::Leading(_) => None,
             },
-            match self.layout.viewport {
+            match self.layout.viewport.clone() {
                 Viewport::Source(mark, _) => Some(mark),
                 _ => None,
             },
-            self.layout.companion.origin,
+            self.layout.companion.origin.clone(),
         ]
         .into_iter()
         .flatten()
@@ -235,7 +240,7 @@ impl State {
                 map.lines.new_line(end.saturating_sub(1)),
             );
             mark.heading_offset = None;
-            layout.point = Point::Source(mark);
+            layout.point = Point::Source(mark.clone());
         }
         if buffer_state {
             app.folded = mapped_folds(
@@ -255,16 +260,20 @@ impl State {
             app.buffer.shared = shared::SharedDocumentState::new(app.folded.clone(), self.drawers);
             app.fold_snapshot = app.folded.clone();
             app.drawer_snapshot = self.drawers;
-            let marks = self
-                .buffer
-                .marks
-                .iter()
-                .copied()
-                .map(|mark| map.mark(mark, permit))
-                .collect::<Result<Vec<_>, _>>()?;
+            let mut marks = Vec::with_capacity(self.buffer.marks.len());
+            for mark in self.buffer.marks.iter().cloned() {
+                permit.check()?;
+                if mark.exact.is_some() {
+                    if let Some(mark) = map.unique_mark(mark, permit)? {
+                        marks.push(mark);
+                    }
+                } else {
+                    marks.push(map.mark(mark, permit)?);
+                }
+            }
             app.buffer.marks = marks.into();
         }
-        self.restore_projection(app, layout, mark, map, permit, true)
+        self.restore_projection(app, layout, mark.clone(), map, permit, true)
     }
 
     /// Geometry preserves canonical source coordinates; no content map is built.
@@ -285,6 +294,7 @@ impl State {
         )?;
         if let Some(line) = landing {
             layout.point = super::super::state_transfer::Point::Source(Mark {
+                exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: line,
@@ -376,17 +386,17 @@ impl State {
         let saved = FileMark {
             path: app.path.clone(),
             revision: None,
-            mark,
+            mark: mark.clone(),
         };
         // A surviving visible heading needs no reveal. Revealing it through the
         // mark-ring path would open its own folded body during a reload.
-        if mapping.reveal_point() && app.row_for_mark(mark).is_none() {
+        if mapping.reveal_point() && app.row_for_mark(&mark).is_none() {
             buffer::LandOnMark::restore_on_mark(app, &saved);
         }
         let leading = leading_unmapped_rows(&app.view.source_lines);
-        let (cursor, top) = layout.rows(|mark| app.row_for_mark(mark), leading, app.cursor);
+        let (cursor, top) = layout.rows(|mark| app.row_for_mark(&mark), leading, app.cursor);
         app.cursor = cursor;
-        app.retain_exact_mark(mark);
+        app.retain_exact_mark(&mark);
         app.top = if self.geometry_window {
             // Geometry retains the existing EOF padding and reveal policy.
             top
@@ -508,7 +518,10 @@ impl ProjectionPositions for Map<'_> {
 }
 
 pub(in crate::tui) struct Map<'a> {
+    source: &'a OutlineDocument,
+    target: &'a OutlineDocument,
     origins: std::collections::HashMap<usize, Option<usize>>,
+    exact: std::collections::HashMap<(usize, crate::document::Affinity), Option<usize>>,
     lines: LineMap<'a>,
     nodes: crate::position::NodeMap,
     new_outline: Vec<OutlineItem>,
@@ -548,16 +561,33 @@ impl<'a> Map<'a> {
             permit,
         )?;
         let mut origins = std::collections::HashMap::new();
+        let mut exact = std::collections::HashMap::new();
         let facts = source.facts();
         for mark in state
             .buffer
             .marks
             .iter()
-            .copied()
+            .cloned()
             .chain(state.positions())
             .chain(windows.iter().flat_map(|state| state.positions()))
         {
             permit.check()?;
+            if let Some(position) = mark
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::prepared)
+                .filter(|position| position.revision() == &source.revision())
+            {
+                let key = (position.byte(), position.affinity());
+                if let std::collections::hash_map::Entry::Vacant(entry) = exact.entry(key) {
+                    let mapped = source
+                        .resolve_position(position)
+                        .map(|origin| target.origins().rebase(&origin, permit))
+                        .transpose()?
+                        .flatten();
+                    entry.insert(mapped);
+                }
+            }
             if origins.contains_key(&mark.source_line) {
                 continue;
             }
@@ -576,7 +606,10 @@ impl<'a> Map<'a> {
             origins.insert(mark.source_line, mapped);
         }
         Ok(Self {
+            source,
+            target,
             origins,
+            exact,
             lines,
             nodes,
             new_outline,
@@ -591,20 +624,76 @@ impl<'a> Map<'a> {
                 .and_then(|line| self.lines.offset(line))
         }
     }
+    fn rebase_exact(&self, mark: &mut Mark) {
+        let Some(old) = mark
+            .exact
+            .take()
+            .and_then(|position| position.prepared().cloned())
+        else {
+            return;
+        };
+        if old.revision() == &self.target.revision() {
+            mark.exact = Some(crate::position::SnapshotPosition::Prepared(old));
+            return;
+        }
+        if old.revision() != &self.source.revision() {
+            return;
+        }
+        mark.exact = self
+            .exact
+            .get(&(old.byte(), old.affinity()))
+            .copied()
+            .flatten()
+            .and_then(|byte| self.target.position(byte, old.affinity()))
+            .map(crate::position::SnapshotPosition::Prepared);
+    }
+
     fn unique_mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Option<Mark>, String> {
         permit.check()?;
-        let Some(line) = self
+        let had_exact = mark.exact.is_some();
+        self.rebase_exact(&mut mark);
+        let mapped_exact = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared);
+        if had_exact && mapped_exact.is_none() {
+            return Ok(None);
+        }
+        let line = if let Some(position) = mapped_exact {
+            self.target
+                .facts()
+                .source_line_offsets
+                .partition_point(|start| *start <= position.byte())
+                .max(1)
+        } else if let Some(line) = self
             .origins
             .get(&mark.source_line)
             .copied()
             .flatten()
             .or_else(|| self.lines.mapped_line(mark.source_line))
-        else {
+        {
+            line
+        } else {
             return Ok(None);
         };
         mark.heading_offset = None;
         mark.source_line = line;
         mark.source_column = self.lines.column(line, mark.source_column, permit)?;
+        if let Some(position) = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+        {
+            let start = self.target.facts().source_line_offsets[line - 1];
+            let mut column = 1;
+            for (index, _) in self.target[start..position.byte()].chars().enumerate() {
+                if index % 1024 == 0 {
+                    permit.check()?;
+                }
+                column += 1;
+            }
+            mark.source_column = column;
+        }
         Ok(Some(mark))
     }
     fn mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
@@ -620,6 +709,7 @@ impl<'a> Map<'a> {
         mark.source_column = self
             .lines
             .column(mark.source_line, mark.source_column, permit)?;
+        self.rebase_exact(&mut mark);
         if mapped.is_none() {
             mark.visual_row = 0;
         }
@@ -627,9 +717,10 @@ impl<'a> Map<'a> {
     }
 }
 fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
-    match layout.point {
+    match layout.point.clone() {
         super::super::state_transfer::Point::Source(mark) => mark,
         super::super::state_transfer::Point::Leading(_) => Mark {
+            exact: None,
             heading_offset: None,
             line_in_heading: 0,
             source_line: 1,
@@ -661,6 +752,7 @@ fn capture_geometry_layout(
                     .map_or(Viewport::PointOffset(screen), |line| {
                         Viewport::Source(
                             Mark {
+                                exact: None,
                                 heading_offset: None,
                                 line_in_heading: 0,
                                 source_line: line + app.source_line_base,
@@ -683,6 +775,7 @@ pub(super) fn capture_layout(
 ) -> super::super::state_transfer::Layout<Mark> {
     use super::super::state_transfer::{Companion, Layout, Point, Viewport};
     let mark = app.current_mark().unwrap_or(Mark {
+        exact: None,
         heading_offset: None,
         line_in_heading: 0,
         source_line: 1,
@@ -717,7 +810,10 @@ pub(super) fn capture_layout(
                     )
                 })
             }),
-            origin: app.tree_cache.as_ref().and_then(|tree| tree.state.origin),
+            origin: app
+                .tree_cache
+                .as_ref()
+                .and_then(|tree| tree.state.origin.clone()),
             accepting: app
                 .tree_cache
                 .as_ref()
@@ -748,6 +844,75 @@ fn refresh_for_reload(app: &mut App) {
 mod tests {
     use super::*;
     use crate::worker::WorkerJob;
+
+    #[test]
+    fn c307_content_capture_rejects_same_byte_changed_affinity() {
+        let mut app = App::new("* H\nselected body\n", Path::new("affinity.org"), 54, 30);
+        app.start_search(1);
+        app.search_mut().unwrap().query = "selected".into();
+        app.select_search_match(false);
+        app.take_search();
+        let byte = app.source_point().unwrap().byte();
+        let state = State::capture(&mut app, false);
+        assert!(state.still_current(&mut app, false, false));
+        app.point = app
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::After);
+        assert!(!state.still_current(&mut app, false, false));
+    }
+
+    #[test]
+    fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
+        use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+        use crate::document::{Literals, Projection};
+        let member = Arc::new(Snapshot {
+            path: PathBuf::from("member.org"),
+            resource: crate::resource::ResourceData::new("λ selected\n".as_bytes().to_vec(), None),
+        });
+        let make = |text: &str| {
+            let rows = text
+                .match_indices("λ selected\n")
+                .map(|(start, row)| Run {
+                    prepared: start..start + row.len(),
+                    source: member.clone(),
+                    mapping: Mapping::Copied { start: 0 },
+                })
+                .collect();
+            OutlineDocument::from_projection(
+                &crate::mode::ORG_MODE,
+                Projection {
+                    text: std::borrow::Cow::Borrowed(text),
+                    literals: Literals::default(),
+                    origins: Some(Origins::new(text, rows).unwrap()),
+                },
+            )
+            .unwrap()
+        };
+        let old = make("* H\nλ selected\n");
+        let mut previous = App::from_document(&old, Path::new("host.org"), 54, 30);
+        previous.start_search(1);
+        previous.search_mut().unwrap().query = "selected".into();
+        previous.select_search_match(false);
+        previous.take_search();
+        let saved = previous.current_mark().unwrap();
+        previous.buffer.marks.push(saved.clone());
+        let state = State::capture(&mut previous, false);
+        let permit = WorkerPermit::for_test();
+        let new = make("* New\npreamble\nλ selected\n");
+        let map = Map::new(&state, &new, &[], &permit).unwrap();
+        let mapped = map.unique_mark(saved.clone(), &permit).unwrap().unwrap();
+        let position = mapped.exact.unwrap();
+        let position = position.prepared().unwrap();
+        assert_eq!(
+            new.resolve_position(position).unwrap().line_column(),
+            (1, 3)
+        );
+        assert_eq!(position.byte(), new.find("selected").unwrap());
+        let repeated = make("* H\nλ selected\n* Again\nλ selected\n");
+        let map = Map::new(&state, &repeated, &[], &permit).unwrap();
+        assert!(map.unique_mark(saved, &permit).unwrap().is_none());
+    }
 
     #[test]
     fn changed_content_keeps_the_viewport_inside_narrowing() {
@@ -789,7 +954,7 @@ mod tests {
                 .set(focused, Some(crate::folds::Fold::Subtree));
             previous.synchronize_buffer_state();
             previous.reflow(width, 30);
-            previous.cursor = previous.view.row_for_line(3).unwrap();
+            previous.set_point_row(previous.view.row_for_line(3).unwrap());
             let state = State::capture(&mut previous, false);
             let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
             let mut refreshed = App::from_document(&target, path, width, 30);

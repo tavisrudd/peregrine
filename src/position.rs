@@ -2,6 +2,80 @@
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 
+/// Validated byte in an immutable literal source snapshot. Display sanitation
+/// does not change the raw source authority or invent interior control bytes.
+#[derive(Clone)]
+pub(crate) struct LiteralPosition {
+    resource: std::sync::Arc<crate::resource::ResourceData>,
+    byte: usize,
+    affinity: crate::document::Affinity,
+}
+impl LiteralPosition {
+    pub(crate) fn new(
+        resource: &std::sync::Arc<crate::resource::ResourceData>,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<Self> {
+        let text = resource.text().ok()?;
+        (byte <= text.len() && text.is_char_boundary(byte)).then(|| Self {
+            resource: resource.clone(),
+            byte,
+            affinity,
+        })
+    }
+    pub(crate) fn byte(&self) -> usize {
+        self.byte
+    }
+    pub(crate) fn affinity(&self) -> crate::document::Affinity {
+        self.affinity
+    }
+    pub(crate) fn belongs_to(
+        &self,
+        resource: &std::sync::Arc<crate::resource::ResourceData>,
+    ) -> bool {
+        std::sync::Arc::ptr_eq(&self.resource, resource)
+    }
+}
+impl PartialEq for LiteralPosition {
+    fn eq(&self, other: &Self) -> bool {
+        self.belongs_to(&other.resource)
+            && self.byte == other.byte
+            && self.affinity == other.affinity
+    }
+}
+impl Eq for LiteralPosition {}
+impl std::fmt::Debug for LiteralPosition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiteralPosition")
+            .field("byte", &self.byte)
+            .field("affinity", &self.affinity)
+            .finish()
+    }
+}
+/// Saved positions retain their actual headless snapshot owner. UI buffer IDs
+/// remain external; neither variant introduces a registry or fake document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SnapshotPosition {
+    Prepared(crate::document::PreparedPosition),
+    Literal(LiteralPosition),
+}
+impl SnapshotPosition {
+    pub(crate) fn prepared(&self) -> Option<&crate::document::PreparedPosition> {
+        if let Self::Prepared(position) = self {
+            Some(position)
+        } else {
+            None
+        }
+    }
+    pub(crate) fn literal(&self) -> Option<&LiteralPosition> {
+        if let Self::Literal(position) = self {
+            Some(position)
+        } else {
+            None
+        }
+    }
+}
+
 /// Unique source-line anchors, built only by the reload worker. Ambiguous or
 /// removed lines have no mapping; callers clamp point and discard stale folds.
 pub(crate) struct LineMap<'a> {

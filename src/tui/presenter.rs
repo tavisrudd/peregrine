@@ -51,6 +51,8 @@ pub(super) struct ScreenPresenter {
     id_generation: u64,
     initialized: bool,
     pointer_hand: bool,
+    cursor: Option<(usize, usize)>,
+    cursor_known: bool,
     /// One row's encoded output, reused across frames.
     bytes: Vec<u8>,
     /// Rows and bytes the last `present` wrote, for frame reports.
@@ -72,6 +74,7 @@ impl ScreenPresenter {
 
     pub(super) fn invalidate(&mut self) {
         self.initialized = false;
+        self.cursor_known = false;
         if let Some(composer) = &mut self.composer {
             composer.terminal_state_unknown();
         }
@@ -136,7 +139,10 @@ impl ScreenPresenter {
             composer,
             canvas,
             &self.front_clusters,
-            !self.initialized,
+            FrameControls {
+                clear: !self.initialized,
+                cursor_changed: !self.cursor_known || self.cursor != canvas.cursor(),
+            },
             &mut self.bytes,
             &mut self.written,
         );
@@ -144,11 +150,14 @@ impl ScreenPresenter {
             canvas.positions.failed();
             composer.discard_pending();
             composer.terminal_state_unknown();
+            self.cursor_known = false;
             return written;
         }
         composer.commit();
         canvas.positions.completed();
         self.initialized = true;
+        self.cursor = canvas.cursor();
+        self.cursor_known = true;
         self.front_clusters.clear();
         self.front_clusters
             .extend((0..height).map(|row| canvas.has_cluster(row)));
@@ -161,12 +170,17 @@ impl ScreenPresenter {
 /// from its first column: a terminal may give a cluster a different width,
 /// and only a whole-row write keeps the rest of that row where it was.
 /// Trailing default blanks at the row end become one erase in line.
+struct FrameControls {
+    clear: bool,
+    cursor_changed: bool,
+}
+
 fn write_frame(
     output: &mut impl Write,
     composer: &FrameComposer,
     canvas: &Canvas,
     front_clusters: &[bool],
-    clear: bool,
+    controls: FrameControls,
     bytes: &mut Vec<u8>,
     written: &mut Written,
 ) -> io::Result<()> {
@@ -174,7 +188,7 @@ fn write_frame(
     // draws wider than the canvas counts it (some emoji sequences) then
     // cannot push text onto the next row.
     output.write_all(b"\x1b[?2026h\x1b[?7l")?;
-    if clear {
+    if controls.clear {
         queue!(output, Clear(ClearType::All), Hide)?;
     }
     let width = canvas.width();
@@ -218,6 +232,24 @@ fn write_frame(
     }
     if let Some((row, from, to)) = pending {
         flush(row, from, to, output)?;
+    }
+    // Row encoding moves the terminal cursor too. Restore the frame's point
+    // after all cells, inside the same synchronized update, even when point
+    // itself did not move. An unchanged warm frame needs no cursor output.
+    if controls.cursor_changed || written.rows != 0 {
+        match canvas.cursor() {
+            Some((column, row)) => {
+                bytes.clear();
+                push_move(bytes, row, column);
+                bytes.extend_from_slice(b"\x1b[?25h");
+                written.bytes += bytes.len();
+                output.write_all(bytes)?;
+            }
+            None => {
+                written.bytes += b"\x1b[?25l".len();
+                output.write_all(b"\x1b[?25l")?;
+            }
+        }
     }
     output.write_all(b"\x1b[0m\x1b[?7h\x1b[?2026l")?;
     output.flush()
@@ -316,6 +348,73 @@ mod tests {
 
     fn contains(output: &[u8], part: &[u8]) -> bool {
         output.windows(part.len()).any(|window| window == part)
+    }
+
+    #[test]
+    fn cursor_motion_commits_with_the_frame_and_retries_after_failed_flush() {
+        struct FailedFlush;
+        impl Write for FailedFlush {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::Error::other("disconnected"))
+            }
+        }
+        let frame_at = |column| {
+            let mut canvas = frame(&["header", "a界é body"], 20, 4);
+            canvas.set_cursor(Some((column, 1)));
+            canvas
+        };
+        let mut presenter = ScreenPresenter::default();
+        let first = present(&mut presenter, frame_at(1));
+        assert!(contains(&first, b"\x1b[2;2H\x1b[?25h"));
+        assert_eq!(presenter.cursor, Some((1, 1)));
+        // Cursor-only movement emits no body cells. A wide continuation maps
+        // back to the glyph's first cell, even for direct frame requests.
+        let moved = present(&mut presenter, frame_at(4));
+        assert!(!contains(&moved, "body".as_bytes()));
+        assert!(contains(&moved, b"\x1b[2;5H\x1b[?25h"));
+        assert_eq!(presenter.cursor, Some((4, 1)));
+        assert!(!contains(
+            &present(&mut presenter, frame_at(4)),
+            b"\x1b[?25h"
+        ));
+        let mut rejected = frame_at(6);
+        assert!(presenter.present(&mut FailedFlush, &mut rejected).is_err());
+        assert!(!presenter.cursor_known);
+        assert_eq!(presenter.cursor, Some((4, 1)));
+        let recovered = present(&mut presenter, frame_at(6));
+        assert!(contains(&recovered, b"body"));
+        assert!(contains(&recovered, b"\x1b[2;7H\x1b[?25h"));
+        assert_eq!(presenter.cursor, Some((6, 1)));
+        let hidden = present(&mut presenter, frame(&["header", "a界é body"], 20, 4));
+        assert!(contains(&hidden, b"\x1b[?25l"));
+        assert_eq!(presenter.cursor, None);
+    }
+
+    #[test]
+    fn warm_cursor_motion_does_not_allocate() {
+        let mut canvas = frame(&["header", "cursor movement"], 20, 4);
+        let mut presenter = ScreenPresenter::default();
+        let mut output = Vec::with_capacity(4096);
+        for _ in 0..2 {
+            canvas.begin_frame(20, 4);
+            canvas.text(1, 0, "cursor movement", 20);
+            canvas.set_cursor(Some((1, 1)));
+            output.clear();
+            presenter.present(&mut output, &mut canvas).unwrap();
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for column in 0..20 {
+                canvas.begin_frame(20, 4);
+                canvas.text(1, 0, "cursor movement", 20);
+                canvas.set_cursor(Some((column, 1)));
+                output.clear();
+                presenter.present(&mut output, &mut canvas).unwrap();
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

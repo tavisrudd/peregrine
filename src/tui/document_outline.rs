@@ -265,7 +265,7 @@ impl window::CompanionView for App {
         self.current_mark()
     }
     fn origin_row(&mut self, origin: Mark) -> Option<usize> {
-        self.row_for_mark(origin)
+        self.row_for_mark(&origin)
     }
     fn push_origin(&mut self, origin: Mark) {
         self.push_mark(origin);
@@ -741,7 +741,7 @@ impl App {
         let selected = previous.source_anchor(previous.cursor);
         let mut tree = self.build_tree();
         tree.state.shown = previous.state.shown;
-        tree.state.origin = previous.state.origin;
+        tree.state.origin = previous.state.origin.clone();
         tree.state.accepting = previous.state.accepting;
         tree.state.hide_after_accept = previous.state.hide_after_accept;
         let previewed = previous

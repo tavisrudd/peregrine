@@ -180,21 +180,26 @@ snapshots and controller lifecycle stay on [[file:../C252/index.org][C252]]. New
 remain later [[file:../C49/index.org][C49]]/[[file:../C252/index.org][C252]] design work, not competing infrastructure.
 
 * Full source positions
-The first batch establishes canonical prepared-position identity and exact
-copied-paragraph search/click anchors through staged relayout. It retains
-whole-render correspondence and a temporary exact point hint. The next batch
-adds frame-owned cell authority committed only after successful presentation,
-using copied clusters from the existing Canvas geometry. Whole-projection map
-storage, cancellation, transformation coverage, saved-position transfer and
-persistent cursor commands remain open; this partial delivery does not satisfy
-the full gate.
-
 :PROPERTIES:
 :ID: org:01a0fe72-6b12-79d8-854a-b32d3ca23c54
 :ADDED: [2026-10-02 Fri 14:08]
 :END:
+The partial foundation retains validated canonical source positions and affinity
+for window point and saved marks, with rendered rows only as presentation and
+restoration hints. Presented cell authority commits after successful terminal
+flush. Horizontal source motion and the cursor use this foundation; preferred
+column vertical motion and complete producer/transformation coverage remain open.
 
-[[file:../C307/index.org][C307]] owns the complete source-position plan after C306 and C296 close.
+Canonical prepared documents lazily own converter operations, and window layout
+recipes reference immutable paragraph and fused-table segments. Indexed
+raw-to-plain style spans avoid repeated text decoding for point and explicit
+hidden/replacement display boundaries. These recipes still coexist with full
+producer/plain run maps, and cache lookup follows conversion. Whole-pipeline
+storage bounds, cooperative cancellation and conversion-free relayout remain
+open; this delivery does not satisfy the full gate.
+
+[[file:../C307/index.org][C307]] owns the complete source-position gate and builds on admitted
+buffer/source preparation and generic origin foundations.
 Use buffer/source revision and validated UTF-8 offsets with affinity; include
 cross-resource origins and explicit read-only revision rebasing policies. Build
 visible-cell runs for hidden/inserted markup, wrapped tables, Babel frames,
@@ -203,7 +208,8 @@ anchors, with visual rows only as restoration hints.
 
 Window hit tests use the mapping that produced the presented frame; test round
 trips and stale-mapping rejection through reflow, fold, narrowing, includes and
-updates. Add character-column movement only after the mapping gate; do not claim
+updates. Complete preferred-column vertical movement and producer coverage
+through the mapping gate; do not claim
 [[file:../C296/index.org][C296]] origin runs supply a complete cursor. Keep CLI/headless preparation frame-
 independent, provider origins distinct from host projection, and position history
 valid across returned/closed resources. The card's exact stages and acceptance

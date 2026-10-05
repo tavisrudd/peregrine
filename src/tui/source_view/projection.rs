@@ -11,7 +11,8 @@ pub(super) struct LiteralProjection {
 
 impl LiteralProjection {
     pub fn prepare(
-        source: &[u8],
+        source: &crate::resource::ResourceBytes,
+        raw_source: &crate::resource::ResourceBytes,
         width: usize,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
@@ -21,11 +22,8 @@ impl LiteralProjection {
             links: HashMap::new(),
             width,
         };
-        for (index, raw) in std::str::from_utf8(source)
-            .unwrap_or("")
-            .lines()
-            .enumerate()
-        {
+        let mut raw_lines = raw_source.text().unwrap_or("").lines();
+        for (index, raw) in source.text().unwrap_or("").lines().enumerate() {
             if let Some(permit) = permit {
                 permit.check()?;
             }
@@ -35,7 +33,14 @@ impl LiteralProjection {
             } else {
                 std::borrow::Cow::Owned(links.style(raw))
             };
-            let projected = buffer::LiteralLine::project(&text, width);
+            let physical = raw_lines.next().unwrap_or("");
+            let projected = buffer::LiteralLine::project_with_source_checked(
+                &text,
+                width,
+                physical,
+                raw,
+                || permit.map_or(Ok(()), WorkerPermit::check),
+            )?;
             let mut columns = Vec::with_capacity(projected.rows.len());
             let mut part = 0;
             let mut column = 0;

@@ -29,7 +29,7 @@ impl SearchCapture {
                 matches: Vec::new(),
                 selected: search.selected,
                 wrap_start: search.wrap_start,
-                origin: search.origin,
+                origin: search.origin.clone(),
                 layout: search.layout.clone(),
                 anchor_line: search.anchor_line,
                 reverse: search.reverse,
@@ -68,7 +68,7 @@ impl PickerCapture {
                 input_cursor: picker.input_cursor,
                 matches: Vec::new(),
                 selected: picker.selected,
-                origin: picker.origin,
+                origin: picker.origin.clone(),
                 layout: picker.layout.clone(),
             },
             selected: picker.matches.get(picker.selected).copied(),
@@ -130,14 +130,17 @@ impl State {
             && (if geometry {
                 point_mark(&self.layout) == view.mark()
             } else {
-                point_mark(&self.layout).line == view.mark().line
+                point_mark(&self.layout).exact == view.mark().exact
+                    && point_mark(&self.layout).line == view.mark().line
                     && point_mark(&self.layout).column == view.mark().column
             })
             && self
                 .layout
                 .viewport
                 .matches(&capture_layout(view).viewport, |left, right| {
-                    left.line == right.line && left.column == right.column
+                    left.exact == right.exact
+                        && left.line == right.line
+                        && left.column == right.column
                 })
             && view.marks.matches(&self.buffer.marks)
             && self.layout.scope == view.zoom
@@ -154,7 +157,7 @@ impl State {
                         geometry.then_some(view.tree.cursor.saturating_sub(view.tree.top)),
                     )
                 })
-            && self.layout.companion.origin == view.tree.origin.map(source_mark)
+            && self.layout.companion.origin == view.tree.origin.clone().map(source_mark)
             && self
                 .search
                 .as_ref()
@@ -230,7 +233,7 @@ impl State {
                 .buffer
                 .marks
                 .iter()
-                .copied()
+                .cloned()
                 .map(|mark| map.mark(mark, permit))
                 .collect::<Result<Vec<_>, _>>()?
                 .into();
@@ -256,7 +259,7 @@ impl State {
     ) -> Result<(), String> {
         let restore_layout = |layout: &FoldLayout| -> Result<FoldLayout, String> {
             Ok(FoldLayout {
-                top: map.mark(layout.top, permit)?,
+                top: map.mark(layout.top.clone(), permit)?,
                 zoom: layout.zoom.and_then(|key| map.nodes.scope(key)),
                 undo: layout.undo.mapped(|key| Ok(map.nodes.node(key)), permit)?,
             })
@@ -264,7 +267,7 @@ impl State {
         if let Some(capture) = &self.search {
             let old = &capture.native;
             let mut search = old.clone();
-            search.origin = map.mark(old.origin, permit)?;
+            search.origin = map.mark(old.origin.clone(), permit)?;
             search.layout = restore_layout(&old.layout)?;
             search.anchor_line = map.lines.point(old.anchor_line);
             let selected = capture
@@ -296,7 +299,7 @@ impl State {
         if let Some(capture) = &self.picker {
             let old = &capture.native;
             let mut picker = old.clone();
-            picker.origin = map.mark(old.origin, permit)?;
+            picker.origin = map.mark(old.origin.clone(), permit)?;
             picker.layout = restore_layout(&old.layout)?;
             let selected = capture.selected.and_then(|key| map.nodes.node(key));
             picker.matches = view.symbol_candidates(&picker.query, Some(permit))?;
@@ -347,6 +350,8 @@ pub(in crate::tui) fn ready_outline(
     permit.check()
 }
 pub(in crate::tui) struct Map<'a> {
+    source: Arc<crate::resource::ResourceData>,
+    target: Arc<crate::resource::ResourceData>,
     lines: LineMap<'a>,
     nodes: crate::position::NodeMap,
 }
@@ -407,19 +412,35 @@ impl<'a> Map<'a> {
             permit,
         )?;
         Ok(Self {
+            source: state.resource.clone(),
+            target: view.buffer.resource.clone(),
             lines: LineMap::new(old, new, permit)?,
             nodes,
         })
     }
     fn mark(&self, mut mark: SourceMark, permit: &WorkerPermit) -> Result<SourceMark, String> {
         permit.check()?;
+        mark.exact = mark.exact.take().and_then(|position| {
+            if position.belongs_to(&self.target) {
+                return Some(position);
+            }
+            if !position.belongs_to(&self.source) {
+                return None;
+            }
+            let old_line = self.lines.old_line(position.byte());
+            let new_line = self.lines.mapped_line(old_line)?;
+            let old_start = *self.source.line_starts.get(old_line.checked_sub(1)?)?;
+            let new_start = self.lines.offset(new_line)?;
+            let byte = new_start.checked_add(position.byte().checked_sub(old_start)?)?;
+            crate::position::LiteralPosition::new(&self.target, byte, position.affinity())
+        });
         mark.line = self.lines.point(mark.line);
         mark.column = self.lines.column(mark.line, mark.column, permit)?;
         Ok(mark)
     }
 }
 fn point_mark(layout: &super::super::state_transfer::Layout<SourceMark>) -> SourceMark {
-    match layout.point {
+    match layout.point.clone() {
         super::super::state_transfer::Point::Source(mark) => mark,
         super::super::state_transfer::Point::Leading(_) => {
             unreachable!("source point is file-backed")
@@ -428,6 +449,11 @@ fn point_mark(layout: &super::super::state_transfer::Layout<SourceMark>) -> Sour
 }
 fn source_mark(mark: crate::tui::Mark) -> SourceMark {
     SourceMark {
+        exact: mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::literal)
+            .cloned(),
         line: mark.source_line,
         column: mark.source_column,
         screen_offset: mark.screen_offset,
@@ -435,6 +461,10 @@ fn source_mark(mark: crate::tui::Mark) -> SourceMark {
 }
 fn document_mark(mark: SourceMark) -> crate::tui::Mark {
     crate::tui::Mark {
+        exact: mark
+            .exact
+            .clone()
+            .map(crate::position::SnapshotPosition::Literal),
         heading_offset: None,
         line_in_heading: 0,
         source_line: mark.line,
@@ -464,7 +494,7 @@ pub(super) fn capture_layout(
                 .tree_projection
                 .node(view.tree.cursor)
                 .map(|node| (node, view.tree.cursor.saturating_sub(view.tree.top))),
-            origin: view.tree.origin.map(source_mark),
+            origin: view.tree.origin.clone().map(source_mark),
             accepting: view.tree.accepting,
             hide_after_accept: view.tree.hide_after_accept,
         },
@@ -490,8 +520,72 @@ mod tests {
     use crate::tui::async_open::WorkerJob;
 
     #[test]
+    fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
+        let link = FileLink {
+            path: PathBuf::from("exact.rs"),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let old = "λ first\nunique 界 target\n";
+        let new = "added\nλ first\nunique 界 target\n";
+        let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
+        let mut previous = SourceView::from_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            54,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        let byte = old.find("target").unwrap();
+        let saved = SourceMark {
+            exact: crate::position::LiteralPosition::new(
+                &resource,
+                byte,
+                crate::document::Affinity::After,
+            ),
+            line: 2,
+            column: 10,
+            screen_offset: 1,
+        };
+        previous.restore_mark(saved.clone());
+        let state = State::capture(&mut previous);
+        let target = crate::resource::ResourceData::new(new.as_bytes().to_vec(), None);
+        let view =
+            SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 30, None, target.clone())
+                .unwrap();
+        let permit = WorkerPermit::for_test();
+        let map = Map::new(&state, &view, old, new, &permit).unwrap();
+        let mapped = map.mark(saved.clone(), &permit).unwrap();
+        let position = mapped.exact.unwrap();
+        assert!(position.belongs_to(&target));
+        assert_eq!(
+            (position.byte(), position.affinity()),
+            (
+                new.find("target").unwrap(),
+                crate::document::Affinity::After
+            )
+        );
+        let ambiguous = "unique 界 target\nunique 界 target\n";
+        let target = crate::resource::ResourceData::new(ambiguous.as_bytes().to_vec(), None);
+        let view = SourceView::from_resource(&link, &crate::mode::RUST_MODE, 54, 30, None, target)
+            .unwrap();
+        let map = Map::new(&state, &view, old, ambiguous, &permit).unwrap();
+        assert!(map.mark(saved, &permit).unwrap().exact.is_none());
+        assert!(crate::position::LiteralPosition::new(
+            &resource,
+            1,
+            crate::document::Affinity::Before
+        )
+        .is_none());
+    }
+
+    #[test]
     fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
         let origin = SourceMark {
+            exact: None,
             line: 4,
             column: 2,
             screen_offset: 1,
@@ -500,7 +594,7 @@ mod tests {
         let mut undo = super::super::super::fold_state::FoldUndo::default();
         undo.record(&before, &HashSet::new(), 0);
         let layout = FoldLayout {
-            top: origin,
+            top: origin.clone(),
             zoom: Some(3),
             undo,
         };
@@ -510,7 +604,7 @@ mod tests {
             matches: vec![4; 100_000],
             selected: 7,
             wrap_start: 2,
-            origin,
+            origin: origin.clone(),
             layout: layout.clone(),
             anchor_line: 4,
             reverse: true,
@@ -529,7 +623,7 @@ mod tests {
             input_cursor: 3,
             matches: vec![3; 100_000],
             selected: 8,
-            origin,
+            origin: origin.clone(),
             layout,
         };
         let (picked, allocations) =
@@ -573,6 +667,7 @@ mod tests {
                 let mut old = build(&text);
                 ready_outline(&mut old, permit)?;
                 old.restore_external_mark(SourceMark {
+                    exact: None,
                     line: 20,
                     column: 5,
                     screen_offset: 4,
@@ -677,6 +772,7 @@ mod tests {
                     thread::sleep(Duration::from_millis(1));
                 }
                 old.restore_external_mark(SourceMark {
+                    exact: None,
                     line: 5,
                     column: 8,
                     screen_offset: 4,

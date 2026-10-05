@@ -4,6 +4,7 @@
 //! about terminals, input or the event loop.
 
 mod code;
+pub(crate) mod conversion;
 mod fused;
 pub(crate) mod provenance;
 mod table;
@@ -27,7 +28,7 @@ use orgize::{
 };
 use std::borrow::Cow;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::{
     collections::HashMap,
     hash::{BuildHasherDefault, DefaultHasher},
@@ -493,6 +494,8 @@ pub(crate) struct RowIndex {
     rows: Vec<(usize, usize)>,
     plain: String,
     plain_rows: Vec<(usize, usize)>,
+    /// Output-style slices translated once during row indexing. No source facts.
+    plain_segments: Vec<(usize, usize, usize)>,
     position_runs: Vec<provenance::Run>,
     source_order: Vec<usize>,
     links: Vec<RowLink>,
@@ -538,6 +541,7 @@ pub(crate) fn take_cell_drawn(
 
 #[derive(Default)]
 pub(crate) struct RenderOutput {
+    conversion_layout: conversion::Layout,
     pub(crate) provenance: Vec<provenance::Run>,
     map_revision: Option<(crate::document::PreparedRevision, usize)>,
     map_layout: u64,
@@ -557,6 +561,9 @@ pub(crate) struct RenderOutput {
 }
 
 impl RenderOutput {
+    pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
+        self.conversion_layout.shift(bytes);
+    }
     pub(crate) fn bind_positions(
         &mut self,
         document: &crate::document::OutlineDocument,
@@ -613,12 +620,56 @@ impl RenderOutput {
             }
         }
     }
-    pub(crate) fn row_for_position(
+    /// First or last painted source boundary on an indexed row. Decorations
+    /// and hidden syntax do not supply a point. No row decoding is repeated.
+    pub(crate) fn row_boundary_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        after: bool,
+    ) -> Option<crate::document::PreparedPosition> {
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if *revision != document.revision() || *map_base != base {
+            return None;
+        }
+        let &(start, end) = self.index.plain_rows.get(row)?;
+        let first = self
+            .index
+            .position_runs
+            .partition_point(|run| run.rendered.end <= start);
+        let runs = &self.index.position_runs[first..];
+        let mut selected = None;
+        for run in runs.iter().take_while(|run| run.rendered.start < end) {
+            if run.kind == provenance::Kind::Hidden {
+                continue;
+            }
+            let from = run.rendered.start.max(start);
+            let to = run.rendered.end.min(end);
+            if from >= to {
+                continue;
+            }
+            let offset = if after { to } else { from };
+            selected = document.position(
+                base + run.boundary(offset, after),
+                if after {
+                    crate::document::Affinity::After
+                } else {
+                    crate::document::Affinity::Before
+                },
+            );
+            if !after && selected.is_some() {
+                break;
+            }
+        }
+        selected
+    }
+    fn positioned_boundary(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
         position: &crate::document::PreparedPosition,
-    ) -> Option<usize> {
+    ) -> Option<(&provenance::Run, usize)> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
         {
@@ -656,6 +707,16 @@ impl RenderOutput {
             provenance::Kind::Replacement => return None,
             provenance::Kind::Hidden => run.rendered.start,
         };
+        Some((run, rendered))
+    }
+
+    pub(crate) fn row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<usize> {
+        let (_, rendered) = self.positioned_boundary(document, base, position)?;
         let row = self.index.rows.partition_point(|(_, end)| {
             if position.affinity() == crate::document::Affinity::After {
                 *end < rendered
@@ -669,6 +730,36 @@ impl RenderOutput {
             .filter(|(start, end)| *start <= rendered && rendered <= *end)
             .map(|_| row)
     }
+    /// A display proxy exists only where producer evidence proves hidden syntax
+    /// or an endpoint of a converted value. Source point remains unchanged.
+    pub(crate) fn display_boundary_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<(usize, usize)> {
+        let (run, rendered) = self.positioned_boundary(document, base, position)?;
+        if !matches!(
+            run.kind,
+            provenance::Kind::Hidden | provenance::Kind::Replacement
+        ) {
+            return None;
+        }
+        let row = self.row_for_position(document, base, position)?;
+        let &(raw_start, raw_end) = self.index.rows.get(row)?;
+        let &(plain_start, plain_end) = self.index.plain_rows.get(row)?;
+        let spans = &self.index.plain_segments;
+        let next = spans.partition_point(|(_, end, _)| *end < rendered);
+        let plain = match spans.get(next) {
+            Some(&(start, end, plain)) if start <= rendered && rendered <= end => {
+                plain + rendered - start
+            }
+            Some(&(start, _, plain)) if raw_start <= start && start <= raw_end => plain,
+            _ => plain_end,
+        };
+        (plain_start <= plain && plain <= plain_end).then_some((row, plain - plain_start))
+    }
+
     pub(crate) fn contains_position(
         &self,
         document: &crate::document::OutlineDocument,
@@ -723,24 +814,22 @@ impl RenderOutput {
             return None;
         }
         let (start, end) = *self.index.rows.get(row)?;
-        let text = &self.text[start..end];
-        let mut rendered = start;
-        let mut plain = 0;
-        while rendered < end {
-            if self.text.as_bytes()[rendered] == 0x1b {
-                rendered = crate::input_safety::escape_end(self.text.as_bytes(), rendered).min(end);
-                continue;
-            }
-            if plain == byte {
-                break;
-            }
-            let ch = self.text[rendered..end].chars().next()?;
-            plain += ch.len_utf8();
-            rendered += ch.len_utf8();
-        }
-        if plain != byte || !text.is_char_boundary(rendered - start) {
+        let (plain_start, plain_end) = *self.index.plain_rows.get(row)?;
+        let plain = plain_start.checked_add(byte)?;
+        if plain > plain_end || !self.index.plain.is_char_boundary(plain) {
             return None;
         }
+        let rendered = if plain == plain_end {
+            end
+        } else {
+            let spans = &self.index.plain_segments;
+            let next = spans.partition_point(|(from, to, at)| at + to - from <= plain);
+            let &(from, to, at) = spans.get(next)?;
+            if plain < at || from < start || to > end {
+                return None;
+            }
+            from + plain - at
+        };
         let index = self
             .provenance
             .partition_point(|run| run.rendered.end <= rendered);
@@ -788,6 +877,7 @@ impl RenderOutput {
             rows,
             plain,
             plain_rows,
+            plain_segments,
             links,
             cell_links,
             position_runs,
@@ -808,6 +898,7 @@ impl RenderOutput {
         position_runs.clear();
         plain.clear();
         plain_rows.clear();
+        plain_segments.clear();
         links.clear();
         cell_links.clear();
         plain.reserve(text.len());
@@ -846,6 +937,9 @@ impl RenderOutput {
         while at < bytes.len() {
             match bytes[at] {
                 b'\n' => {
+                    if plain_from < at {
+                        plain_segments.push((plain_from, at, plain.len()));
+                    }
                     provenance::index_segment(
                         position_runs,
                         source_positions,
@@ -875,6 +969,9 @@ impl RenderOutput {
                     at += 1;
                 }
                 0x1b => {
+                    if plain_from < at {
+                        plain_segments.push((plain_from, at, plain.len()));
+                    }
                     provenance::index_segment(
                         position_runs,
                         source_positions,
@@ -944,6 +1041,9 @@ impl RenderOutput {
             }
         }
         if row_start < bytes.len() {
+            if plain_from < text.len() {
+                plain_segments.push((plain_from, text.len(), plain.len()));
+            }
             provenance::index_segment(
                 position_runs,
                 source_positions,
@@ -4261,7 +4361,9 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
 
 #[derive(Default)]
 struct ParagraphArena<const MAPPED: bool> {
-    provenance: Vec<provenance::Run>,
+    layout: conversion::Layout,
+    conversion: conversion::Conversion,
+    joined: conversion::Joined,
     text: String,
     /// Where each appended source line starts in `text`, with its number.
     line_starts: Vec<(usize, usize)>,
@@ -4276,11 +4378,12 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
     /// Appends a source line: joined to the paragraph's text with a space,
     /// or in plain rows started on a row of its own after `indent` spaces.
     fn append(&mut self, text: &str, source_line: usize, indent: usize) {
-        self.append_mapped(text, source_line, indent, &[]);
+        self.append_mapped(text, "", source_line, indent, &[]);
     }
     fn append_mapped(
         &mut self,
         text: &str,
+        source: &str,
         source_line: usize,
         indent: usize,
         runs: &[provenance::Run],
@@ -4288,14 +4391,28 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         if self.per_line {
             if !self.text.is_empty() {
                 self.text.push('\n');
+                if MAPPED {
+                    self.conversion.decoration("\n");
+                }
             }
             self.line_starts.push((self.text.len(), source_line));
             push_spaces(&mut self.text, indent);
+            if MAPPED {
+                let start = self.text.len() - indent;
+                self.conversion.decoration(&self.text[start..]);
+            }
         } else {
             if self.text.is_empty() {
                 push_spaces(&mut self.text, indent);
+                if MAPPED {
+                    let start = self.text.len() - indent;
+                    self.conversion.decoration(&self.text[start..]);
+                }
             } else {
                 self.text.push(' ');
+                if MAPPED {
+                    self.conversion.decoration(" ");
+                }
             }
             self.line_starts.push((self.text.len(), source_line));
         }
@@ -4307,9 +4424,23 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             source: from..from + trimmed.len(),
         };
         if MAPPED {
-            provenance::compose(&mut self.provenance, &[copy], runs);
+            if self.joined.enabled() {
+                if runs.is_empty() {
+                    // Unmapped producers have no converter source evidence.
+                    // Keep their existing text, rather than retain it as a
+                    // source-less canonical value disguised as decoration.
+                    self.text.push_str(trimmed);
+                } else {
+                    self.joined
+                        .append(text, source, runs, copy.source, &mut self.text);
+                }
+            } else {
+                let operations = self.conversion.append(text, runs, copy.source);
+                self.conversion.write(source, operations, &mut self.text);
+            }
+        } else {
+            self.text.push_str(trimmed);
         }
-        self.text.push_str(trimmed);
     }
 
     fn flush(
@@ -4333,7 +4464,15 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                     rendered: out.len()..out.len() + self.text.len(),
                     source: 0..self.text.len(),
                 };
-                provenance::compose(output_runs, &[copy], &self.provenance);
+                if self.joined.enabled() {
+                    let first = self
+                        .joined
+                        .capture(std::slice::from_ref(&copy), &mut self.layout);
+                    self.layout
+                        .positions_since(first, copy.rendered, output_runs);
+                } else {
+                    self.conversion.compose(&[copy], output_runs);
+                }
             }
             let rows = self.line_starts.len();
             for (row, (_, line)) in self.text.split('\n').zip(&self.line_starts) {
@@ -4344,13 +4483,27 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             }
             self.text.clear();
             self.line_starts.clear();
-            self.provenance.clear();
+            self.conversion.clear();
+            self.joined.clear();
             return rows;
         }
         self.rows
             .wrap_into::<true>(out, &self.text, width, false, None, true);
         if MAPPED {
-            provenance::compose(output_runs, &self.rows.provenance, &self.provenance);
+            if self.joined.enabled() {
+                let first = self.joined.capture(&self.rows.provenance, &mut self.layout);
+                if let (Some(start), Some(end)) =
+                    (self.rows.provenance.first(), self.rows.provenance.last())
+                {
+                    self.layout.positions_since(
+                        first,
+                        start.rendered.start..end.rendered.end,
+                        output_runs,
+                    );
+                }
+            } else {
+                self.conversion.compose(&self.rows.provenance, output_runs);
+            }
         }
         // Word offsets only grow from row to row, so one cursor over the
         // line starts maps them all to source lines.
@@ -4374,7 +4527,8 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         }
         self.text.clear();
         self.line_starts.clear();
-        self.provenance.clear();
+        self.conversion.clear();
+        self.joined.clear();
         self.rows.ranges.len()
     }
 }
@@ -4411,18 +4565,27 @@ pub(crate) type PositionRenderer = RendererImpl<true>;
 #[derive(Default)]
 pub(crate) struct RendererImpl<const MAPPED: bool> {
     fused: fused::FusedImpl<MAPPED>,
+    conversions: Option<(Arc<conversion::Facts>, usize)>,
 }
 
 impl<const MAPPED: bool> RendererImpl<MAPPED> {
+    pub(crate) fn set_conversion_facts(&mut self, facts: Arc<conversion::Facts>, base: usize) {
+        self.conversions = Some((facts, base));
+    }
     /// Renders `input` into `out`, reusing its buffers. When the fused pass
     /// refuses the text, the reference renderer draws it, the refusal is
     /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
         out.map_revision = None;
+        self.fused.conversions = self.conversions.clone();
         match self.fused.render(input) {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
-                *out = render_reference_impl::<MAPPED>(input);
+                *out = if self.conversions.is_some() {
+                    render_reference_with_conversions::<MAPPED>(input, self.conversions.clone())
+                } else {
+                    render_reference_impl::<MAPPED>(input)
+                };
                 out.fallback = Some(refused);
             }
         }
@@ -4527,6 +4690,12 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
 }
 
 fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderOutput {
+    render_reference_with_conversions::<MAPPED>(input, None)
+}
+fn render_reference_with_conversions<const MAPPED: bool>(
+    input: &RenderInput<'_>,
+    conversions: Option<(Arc<conversion::Facts>, usize)>,
+) -> RenderOutput {
     let RenderInput {
         source,
         width,
@@ -4601,6 +4770,17 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
         per_line: layout.decorations.is_plain(),
         ..ParagraphArena::<MAPPED>::default()
     };
+    let (facts, base) = conversions.map_or((None, 0), |(facts, base)| (Some(facts), base));
+    paragraph.joined.configure(
+        facts,
+        base,
+        conversion::Policy {
+            theme: faces::generation(),
+            plain: layout.decorations.is_plain(),
+            color,
+            markers: faces::settings().hides_emphasis_markers(),
+        },
+    );
     let mut heading_rows = WrapArena::<MAPPED>::default();
     let mut current_level = 0;
     let mut math = DisplayMath {
@@ -4689,6 +4869,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 }
                 paragraph.append_mapped(
                     &text,
+                    source,
                     source_line,
                     layout.body_indent(current_level),
                     &line_provenance,
@@ -4730,7 +4911,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                     layout.body_indent(current_level)
                         + paragraph.list_continuation_indent.unwrap_or(0)
                 };
-                paragraph.append_mapped(&text, source_line, indent, &line_provenance);
+                paragraph.append_mapped(&text, source, source_line, indent, &line_provenance);
             }
             offset = line_end;
             continue;
@@ -5423,6 +5604,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 }
                 paragraph.append_mapped(
                     &text,
+                    source,
                     source_line,
                     layout.body_indent(current_level),
                     &line_provenance,
@@ -5501,6 +5683,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
     source_first_lines.resize(lines, None);
     source_lines.resize(lines, None);
     RenderOutput {
+        conversion_layout: paragraph.layout,
         text: out,
         headings: rendered_headings,
         source_first_lines,
@@ -6740,6 +6923,70 @@ mod tests {
                     }
                     assert_eq!(label.split_whitespace().collect::<String>(), "C1report");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
+        let source = "First *marked* words and [[file:target][a long label]] across\na joined source line with 漢字 and more words.\n";
+        let folds = Folds::new();
+        let facts = std::sync::Arc::new(super::conversion::Facts::default());
+        for source in [
+            source,
+            "| one long cell with *markup* and links | 42 |\n| another cell 漢字 and words | 7 |\n",
+        ] {
+            for width in [18, 54] {
+                let input = super::RenderInput {
+                    source,
+                    width,
+                    color: true,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(&ORG_MODE),
+                    literals: LiteralView::NONE,
+                };
+                let mut renderer = super::PositionRenderer::default();
+                renderer.set_conversion_facts(facts.clone(), 20);
+                let mut actual = super::RenderOutput::default();
+                renderer.render(&input, &mut actual);
+                let expected = super::render_reference_impl::<true>(&input);
+                assert_eq!(actual.text, expected.text);
+                assert_eq!(actual.provenance, expected.provenance);
+                let mut at = 0;
+                for row in actual.text.split_inclusive('\n') {
+                    let mut replay = Vec::new();
+                    actual
+                        .conversion_layout
+                        .positions_window(at..at + row.len() - 1, &mut replay);
+                    let mut expected_row = Vec::new();
+                    super::provenance::compose(
+                        &mut expected_row,
+                        &[super::provenance::Run {
+                            kind: super::provenance::Kind::Copied,
+                            rendered: at..at + row.len() - 1,
+                            source: at..at + row.len() - 1,
+                        }],
+                        &expected.provenance,
+                    );
+                    assert_eq!(replay, expected_row);
+                    at += row.len();
+                }
+                let mut before = Vec::new();
+                actual
+                    .conversion_layout
+                    .positions_window(0..actual.text.len(), &mut before);
+                actual.shift_position_layout(9);
+                let mut after = Vec::new();
+                actual
+                    .conversion_layout
+                    .positions_window(9..9 + actual.text.len(), &mut after);
+                for run in &mut before {
+                    run.rendered.start += 9;
+                    run.rendered.end += 9;
+                }
+                assert_eq!(after, before);
             }
         }
     }

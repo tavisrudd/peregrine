@@ -100,7 +100,7 @@ impl App {
     /// rather than whatever follows a newly folded cursor line.
     pub(in crate::tui) fn select_line_for_stage(&mut self, line: usize) {
         if let Some(row) = self.view.row_for_line(line) {
-            self.cursor = row;
+            self.set_point_row(row);
             self.keep_point_visible();
         }
     }
@@ -564,7 +564,10 @@ impl App {
         if let Some(candidate) = search.matches.get(search.selected).copied() {
             self.preview_search_candidate(mode, candidate);
         } else if mode == SearchMode::Lines && query.is_empty() {
-            self.cursor = self.search().unwrap().origin;
+            self.set_point_row(self.search().unwrap().origin);
+            if let Some(mark) = self.search().and_then(|search| search.origin_mark.clone()) {
+                self.retain_exact_mark(&mark);
+            }
             self.keep_point_visible();
         }
     }
@@ -594,8 +597,7 @@ impl App {
     pub(in crate::tui) fn preview_search_candidate(&mut self, mode: SearchMode, candidate: usize) {
         match mode {
             SearchMode::Lines => {
-                self.cursor = candidate;
-                self.point_column = None;
+                self.set_point_row(candidate);
                 if let Some(byte) = self
                     .layout_matches
                     .as_ref()
@@ -611,7 +613,7 @@ impl App {
 
     pub(in crate::tui) fn preview_outline_candidate(&mut self, candidate: usize) {
         if self.outline[candidate].preamble {
-            self.cursor = 0;
+            self.set_point_row(0);
             self.place_jump();
             return;
         }
@@ -763,7 +765,10 @@ impl App {
             if self.folded != before {
                 self.reflow(self.width, self.height);
             }
-            self.cursor = search.origin;
+            self.set_point_row(search.origin);
+            if let Some(mark) = &search.origin_mark {
+                self.retain_exact_mark(mark);
+            }
             self.top = search.origin_top;
         }
     }

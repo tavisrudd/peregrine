@@ -16,7 +16,7 @@ accepted canonical preparation and correspondence.
 the cursor batch; the shared preparation foundation is already delivered.
 Take the reusable row-layout seam from [[file:../C219/index.org][shared layout]]
 to bound correspondence; broader conversion caches and styling need not block
-starting cursor work. C307 still requires complete bounded mapping and cursor
+completing cursor acceptance. C307 still requires complete bounded mapping and cursor
 acceptance before closeout. Preserve accepted
 prepared-position and presented-frame contracts. C252 retains later extension
 design with C49. The
@@ -59,7 +59,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                                                       | Outcome                                                                             |
 |------------------------+---------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C307 positions → C219 layout → C307 cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Core architecture      | C307 remaining positions → C219 layout → C307 complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
 | Bounded fixes          | First eligible navigation or renderer card below                                      | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main                                   | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -70,7 +70,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C307 saved positions -> C219 reusable row-layout seam
+C307 member history and vertical goal -> C219 reusable row-layout seam
   -> C307 bounded maps and cursor -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 
@@ -103,12 +103,12 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-Finish C307 saved positions on the accepted canonical preparation and
-correspondence. Its cursor commands can be developed against those maps while
-the reusable row-layout seam is prepared. Full C307 acceptance still requires
+Finish C307 member-history transfer and preferred-column vertical movement on
+the accepted source-point and horizontal-cursor foundation. Complete reusable
+row replay before removing whole-projection correspondence. Full C307 acceptance still requires
 viewport-bounded storage, cancellation and complete mapping coverage; moving
 whole provenance into another owner does not satisfy that gate. Broader C219
-conversion caches and C59 styling need not block saved positions or cursor work.
+conversion caches and C59 styling need not block the remaining position work.
 Keep each card open until its own complete gate passes.
 
 - [[file:../C218/index.org][C218]] — Remaining structural consumers after C307.

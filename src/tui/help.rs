@@ -64,6 +64,8 @@ const AREAS: &[Area] = &[
         title: "Movement",
         intro: "Point moves and the window scrolls only when point would leave it.",
         commands: &[
+            Command::ForwardChar,
+            Command::BackwardChar,
             Command::LineDown,
             Command::LineUp,
             Command::PageDown,

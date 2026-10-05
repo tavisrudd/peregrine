@@ -654,12 +654,12 @@ pub(super) fn preview_mark_with_runtime(
     app.total_source_lines = source.lines().count();
     app.title = document_title(source);
     app.picker_rows = Some(rows);
-    app.marks.push(saved.mark);
+    app.marks.push(saved.mark.clone());
     if !app.pop_mark() {
         app = App::from_document_with_runtime(source, &saved.path, width, height, runtime.clone());
         app.picker_rows = Some(rows);
         app.marks.clear();
-        app.marks.push(saved.mark);
+        app.marks.push(saved.mark.clone());
         app.pop_mark();
     }
     app.place_jump();
@@ -1274,6 +1274,7 @@ mod tests {
             path: PathBuf::from(path),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: 3,
@@ -1517,6 +1518,7 @@ mod tests {
         app.folded
             .set(folded_heading, Some(crate::folds::Fold::Subtree));
         app.marks.push(Mark {
+            exact: None,
             heading_offset: Some(0),
             line_in_heading: 0,
             source_line: 1,
@@ -1525,6 +1527,7 @@ mod tests {
             screen_offset: 0,
         });
         app.marks.push(Mark {
+            exact: None,
             heading_offset: Some(folded_heading),
             line_in_heading: 1,
             source_line: 8,
@@ -1538,6 +1541,7 @@ mod tests {
             path: external_path.clone(),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: Some(0),
                 line_in_heading,
                 source_line,
@@ -1553,6 +1557,7 @@ mod tests {
             path: current_path.clone(),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: Some(0),
                 line_in_heading: 2,
                 source_line: 3,
@@ -1650,6 +1655,7 @@ mod tests {
             (11, folded_heading, 1),
         ] {
             app.marks.push(Mark {
+                exact: None,
                 heading_offset: Some(heading_offset),
                 line_in_heading,
                 source_line,
@@ -1729,6 +1735,7 @@ mod tests {
             path: external_path.clone(),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: Some(0),
                 line_in_heading: 0,
                 source_line: 4,
@@ -1913,6 +1920,7 @@ mod tests {
             path: PathBuf::from("marks.org").to_owned(),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: 1,

@@ -77,12 +77,13 @@ pub(super) fn run_visibility_command(
     // Resolve `b`'s fold-return action before a stage can hold the command.
     // The queued command then remains an ordinary named unfold action when
     // replayed against the adopted view.
-    let command =
-        if command == ViewCommand::PopMark && pop_mark_unfolds_fold(&nav.app, nav.fold_return) {
-            ViewCommand::UnfoldEntry
-        } else {
-            command
-        };
+    let command = if command == ViewCommand::PopMark
+        && pop_mark_unfolds_fold(&nav.app, nav.fold_return.as_ref())
+    {
+        ViewCommand::UnfoldEntry
+    } else {
+        command
+    };
     if nav.staging() {
         // Input is held while a command waits, so none waits already.
         debug_assert!(nav.stage_wait.is_none());
@@ -95,6 +96,14 @@ pub(super) fn run_visibility_command(
         companion_view(nav).set_tree_focus(false);
     }
     match command {
+        ViewCommand::ForwardChar | ViewCommand::BackwardChar => {
+            let forward = command == ViewCommand::ForwardChar;
+            if let Some(view) = nav.source_view.as_mut() {
+                motion::CharacterMotion::move_character(view, forward);
+            } else {
+                motion::CharacterMotion::move_character(&mut nav.app, forward);
+            }
+        }
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
             run_fold_depth(nav, command);
         }

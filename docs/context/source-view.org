@@ -142,15 +142,24 @@ document facade. Resize continues to retain source caches and native owners.
   glyphs together, and carries SGR faces across row boundaries. A glyph that
   cannot fit the available text columns shows a replacement character while
   consuming its source position; zero- and one-column bodies still make progress.
-  =VisibleLines= maps display rows to source lines and row parts. Point has a
-  source character column and cached row part; generic =PointMotion= remains
-  the only movement path. Clicks, links, search ranges and landing pulses map
+  =VisibleLines= maps display rows to source lines and row parts. Window point
+  retains a validated raw-snapshot byte and affinity; character columns and row
+  parts are projection hints. The shared =CharacterMotion= algorithm implements
+  =core/forward-char= and =core/backward-char=; =PointMotion= owns row movement.
+  Wrapped literal preparation emits copied spans and tab/control replacement
+  endpoints during its existing decoding pass. Painting adds the raw line base
+  to those cached spans. Raw-byte row lookup preserves exact point across
+  sanitized display expansion and resize. Clicks, links, search ranges and landing pulses map
   through the unwrapped display columns. Search selects the first matched
-  row part, including matches across a wrap. Marks preserve the source column
+  row part, including matches across a wrap. Clipped source rows still land
+  search at the line start; exact search columns are currently supplied only
+  by wrapped literal rows. Marks preserve the source column
   across resizing and buffer switches.
   Geometry is prepared on load; resize reprojects it independently of syntax.
   For buffers over 64 KiB, =WorkerJob= prepares resize geometry with cancellation
-  checks between source lines. A newer width drops the older job, and the
+  checks between source lines and inside checked literal decoding and wrapping.
+  Oversized combining-cluster shaping still has inherited unchecked work.
+  A newer width drops the older job, and the
   shared readiness hold keeps the previous frame until adoption; pending
   geometry cannot pass through the syntax styling timeout. Smaller
   buffers reproject synchronously. Syntax row slices are prepared once on

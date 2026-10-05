@@ -124,7 +124,7 @@ pub(super) fn hidden_if<const RECORD: bool>(
         );
     }
 }
-pub(super) fn push(runs: &mut Vec<Run>, run: Run) {
+pub(crate) fn push(runs: &mut Vec<Run>, run: Run) {
     if let Some(previous) = runs.last_mut().filter(|previous| {
         previous.kind == Kind::Copied
             && run.kind == Kind::Copied
@@ -191,14 +191,14 @@ pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: us
     }
 }
 /// Compose copied intermediate bytes with their source runs; no text matching.
-pub(super) fn compose(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
+pub(crate) fn compose(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
     for copy in copies {
         compose_one(output, copy, sources);
     }
 }
 
 /// Carry one wrapped row through the same copied-run composition.
-pub(super) fn compose_window(
+pub(crate) fn compose_window(
     output: &mut Vec<Run>,
     copies: &[Run],
     sources: &[Run],
@@ -772,6 +772,79 @@ mod tests {
                 Renderer::default().render(&input, &mut unmapped);
                 assert_eq!(output.text, unmapped.text);
             }
+        }
+    }
+
+    #[test]
+    fn explicit_display_boundaries_use_indexed_style_spans() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        let source = "Lead *marked* and \\alpha end.\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("display.org"));
+        let folds = Folds::new();
+        let input = RenderInput {
+            source,
+            width: 100,
+            color: true,
+            folded: &folds,
+            show_drawers: false,
+            highlight_source_blocks: false,
+            layout: ParagraphLayout::for_mode(&ORG_MODE),
+            literals: document.literals().view(0..source.len()),
+        };
+        for reference in [false, true] {
+            let mut output = if reference {
+                render_reference_impl::<true>(&input)
+            } else {
+                let mut output = RenderOutput::default();
+                PositionRenderer::default().render(&input, &mut output);
+                output
+            };
+            output.index_rows();
+            output.bind_positions(&document, 0);
+            // Terminal body text at depth zero has one layout indent.
+            // The hidden opener displays at the first painted source glyph.
+            assert!(output.plain_row(0).starts_with(" Lead marked"));
+            let marker = document
+                .position(source.find('*').unwrap(), Affinity::Before)
+                .unwrap();
+            assert_eq!(
+                output.display_boundary_for_position(&document, 0, &marker),
+                Some((0, 6))
+            );
+            assert_eq!(
+                output
+                    .position_at_plain_byte(&document, 0, 0, 6)
+                    .unwrap()
+                    .byte(),
+                marker.byte() + 1
+            );
+            let converted = document
+                .position(source.find("\\alpha").unwrap(), Affinity::Before)
+                .unwrap();
+            let byte = output.plain_row(0).find('α').unwrap();
+            assert_eq!(
+                output.display_boundary_for_position(&document, 0, &converted),
+                Some((0, byte))
+            );
+            let copied = document.position(1, Affinity::Before).unwrap();
+            assert!(output
+                .display_boundary_for_position(&document, 0, &copied)
+                .is_none());
+            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert_eq!(
+                        output.display_boundary_for_position(&document, 0, &marker),
+                        Some((0, 6))
+                    );
+                }
+            });
+            assert_eq!(allocations, 0);
         }
     }
 

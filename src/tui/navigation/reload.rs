@@ -637,7 +637,7 @@ mod tests {
             point.source_line + 1
         );
         assert!(doc.app.narrowed_to.is_some());
-        doc.app.buffer.marks.push(point);
+        doc.app.buffer.marks.push(point.clone());
         assert!(primary_marks.snapshot().contains(&point));
     }
 
@@ -985,7 +985,31 @@ mod tests {
         let reload = pending(&mut nav);
         assert!(finish(&mut nav, reload));
         assert_eq!(nav.selected_id, id);
-        assert_eq!(nav.location(), before);
+        let after = nav.location();
+        assert_eq!(
+            (
+                &after.path,
+                &after.revision,
+                after.mark.source_line,
+                after.mark.source_column,
+                after.mark.screen_offset
+            ),
+            (
+                &before.path,
+                &before.revision,
+                before.mark.source_line,
+                before.mark.source_column,
+                before.mark.screen_offset
+            )
+        );
+        let old = before.mark.exact.as_ref().unwrap().prepared().unwrap();
+        let new = after.mark.exact.as_ref().unwrap().prepared().unwrap();
+        assert_eq!((new.byte(), new.affinity()), (old.byte(), old.affinity()));
+        assert_ne!(
+            new.revision(),
+            old.revision(),
+            "reload owns a fresh canonical preparation"
+        );
     }
 
     #[test]
@@ -1003,7 +1027,7 @@ mod tests {
         let file = File::new("title.org", "#+title: Selected title\n* Heading\nbody\n");
         let mut nav = file.nav();
         assert!(nav.app.view.source_lines[0].is_none());
-        nav.app.cursor = 0;
+        nav.app.set_point_row(0);
         nav.app.top = 0;
         fs::write(
             &file.path,
@@ -1025,7 +1049,7 @@ mod tests {
         let mut nav = file.nav();
         nav.app.reflow(54, 30);
         let first = nav.app.view.row_for_line(2).unwrap();
-        nav.app.cursor = first + 1;
+        nav.app.set_point_row(first + 1);
         let before = nav.app.current_mark().unwrap();
         assert!(before.visual_row > 0);
         let Some(Visit::Pending(reload)) = nav.reload(54, 30) else {
@@ -1359,7 +1383,7 @@ mod tests {
             .tree_search_key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
         let tree = nav.app.tree_cache.as_ref().unwrap();
         assert_eq!((tree.cursor, tree.top), (1, 1));
-        assert_eq!(tree.state.origin.unwrap().source_line, 2);
+        assert_eq!(tree.state.origin.as_ref().unwrap().source_line, 2);
     }
 
     #[test]
@@ -1829,8 +1853,7 @@ mod tests {
         assert_eq!(location.path, second.path);
         assert_eq!(location.mark.source_line, 5);
         assert_eq!(location.mark.heading_offset, None);
-        nav.app.point_column = Some((
-            nav.app.cursor,
+        nav.app.point = Some(
             nav.app
                 .buffer
                 .document
@@ -1839,7 +1862,7 @@ mod tests {
                     crate::document::Affinity::Before,
                 )
                 .unwrap(),
-        ));
+        );
         let clicked = nav.app.editor_origin().unwrap();
         assert_eq!(clicked.source.path, second.path);
         assert_eq!(clicked.line_column(), (5, 3));

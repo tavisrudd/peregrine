@@ -280,7 +280,7 @@ pub(super) fn table_layouts(
 fn wrap_table_cell<const MAPPED: bool>(
     content: &str,
     width: usize,
-    sources: &[super::provenance::Run],
+    sources: &super::conversion::Conversion,
     mapped: &mut Vec<super::provenance::Run>,
 ) -> Vec<String> {
     let link_style = faces::LINK.ansi;
@@ -410,7 +410,7 @@ fn wrap_table_cell<const MAPPED: bool>(
                         rendered: written + rendered.len()..written + rendered.len() + ch.len(),
                         source: source..source + ch.len(),
                     };
-                    super::provenance::compose(mapped, &[copy], sources);
+                    sources.compose(&[copy], mapped);
                 }
                 rendered.push_str(ch);
             }
@@ -478,7 +478,7 @@ pub(super) fn render_table_row<const MAPPED: bool>(
         let mut links = Vec::new();
         let mut cell_runs = Vec::new();
         let mut normalized_runs = Vec::new();
-        let content = super::inline_text_mapped::<MAPPED>(
+        let mut content = super::inline_text_mapped::<MAPPED>(
             &untab(cell.trim()),
             cell_offset + leading,
             markup,
@@ -498,13 +498,19 @@ pub(super) fn render_table_row<const MAPPED: bool>(
         if !links.is_empty() {
             cell_drawn.push((index, links, 0));
         }
+        let mut conversion = super::conversion::Conversion::default();
+        if MAPPED {
+            let operations = conversion.append(&content, &normalized_runs, 0..content.len());
+            content.clear();
+            conversion.write_at(line, offset, operations, &mut content);
+        }
         let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell
                 .trim()
                 .chars()
                 .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
         let mut wrapped_runs = Vec::new();
-        let rows = wrap_table_cell::<MAPPED>(&content, *width, &normalized_runs, &mut wrapped_runs);
+        let rows = wrap_table_cell::<MAPPED>(&content, *width, &conversion, &mut wrapped_runs);
         let mut starts = Vec::new();
         if MAPPED {
             let mut start = 0;

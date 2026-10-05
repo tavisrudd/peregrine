@@ -233,6 +233,7 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
+    conversion: std::sync::OnceLock<Arc<crate::render::conversion::Facts>>,
     structure: std::sync::OnceLock<Arc<structure::SourceFacts>>,
     diagnostics: crate::mode::runtime::Diagnostics,
     origins: origins::Origins,
@@ -278,7 +279,7 @@ impl std::fmt::Debug for PreparedRevision {
         f.write_str("PreparedRevision")
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Affinity {
     Before,
     After,
@@ -482,6 +483,14 @@ impl OutlineDocument {
     /// Full canonical source structure, shared by every section and window.
     /// Prepared loading populates this before publication. The fallback is for
     /// direct already-prepared constructors, which retain their existing cold path.
+    /// Width-independent conversion leases belong to the canonical preparation.
+    /// Printed/headless rendering never requests this window cache.
+    pub(crate) fn conversion_facts(&self) -> Arc<crate::render::conversion::Facts> {
+        self.prepared
+            .conversion
+            .get_or_init(|| Arc::new(crate::render::conversion::Facts::default()))
+            .clone()
+    }
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
         self.prepared.structure.get_or_init(|| {
             Arc::new(
@@ -611,6 +620,7 @@ impl OutlineDocument {
     ) -> Self {
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
+            conversion: std::sync::OnceLock::new(),
             structure: std::sync::OnceLock::new(),
             diagnostics,
             origins,

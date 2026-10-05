@@ -16,8 +16,10 @@ context docs to read for the area you change.
 - Folds belong to the buffer (use an indirect buffer for a second fold
   state, as in Emacs); zoom belongs to the window. Links open in the
   current window.
-- A real cursor (source position with column) is wanted; today there is only a
-  line indicator. It depends on the source-position model landing first.
+- Window point retains validated source bytes and affinity. Character commands
+  and a focused-window cursor work where producer correspondence proves the
+  displayed boundary. Preferred-column vertical motion, complete mapping coverage
+  and bounded construction remain on C307.
 - The tree is hidden until summoned. Layout is responsive: tree and contents
   side by side when wide, the focused window alone when the pair does not fit.
   No stacked layout for now.

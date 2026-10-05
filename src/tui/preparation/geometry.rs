@@ -328,7 +328,7 @@ mod tests {
     fn geometry_slot_retries_query_fold_and_resize_without_another_projection() {
         let path = Path::new("geometry-search.org");
         let mut app = App::new("* Start\nreturn here\n* Target\nneedle target one\nneedle target two\n* Peer\npeer body\n", path, 100, 30);
-        app.cursor = app.view.first_row_at_or_after(2).unwrap();
+        app.set_point_row(app.view.first_row_at_or_after(2).unwrap());
         let returning = app.current_mark().unwrap();
         app.start_search(1);
         app.search_mut().unwrap().query = "needle".into();

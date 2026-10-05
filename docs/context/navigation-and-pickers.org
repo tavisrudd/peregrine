@@ -338,6 +338,16 @@ entry. The ordinary bounded cache may evict older providers; their ordered
 entries remain available for reloading. A partial document uses
 =Buffer::completed= when shown, so its full render starts on selection.
 
+Window point and saved marks retain validated canonical prepared or raw literal
+snapshot positions, with byte and before/after affinity. Rows, character columns
+and screen offsets remain restoration hints. Same-preparation geometry reuses
+exact positions; content replacement uses the existing worker maps and proves
+unique source correspondence. Ambiguous saved buffer marks are discarded, while
+window point uses the explicit ordinary landing fallback. Physical included-file
+positions remain separate from their occurrence in prepared text. Stage guards
+compare exact owner, byte and affinity as well as viewport state, so a newer point
+cannot be overwritten by an older result.
+
 * Picker testing rule
 :PROPERTIES:
 :ID:       org:01a0f3ca-7960-7dce-b914-dfa67b790638

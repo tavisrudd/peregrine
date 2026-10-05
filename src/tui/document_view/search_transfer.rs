@@ -3,7 +3,7 @@ use super::*;
 use crate::tui::state_transfer::{Layout, Point, Viewport};
 use crate::worker::WorkerPermit;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Candidate {
     Line(Mark),
     Node(usize),
@@ -27,7 +27,7 @@ impl Capture {
             input_cursor: search.input_cursor,
             origin: search.origin,
             origin_top: search.origin_top,
-            origin_mark: search.origin_mark,
+            origin_mark: search.origin_mark.clone(),
             origin_candidate: search.origin_candidate,
             line_anchor: search.line_anchor,
             origin_folded: search.origin_folded.clone(),
@@ -96,7 +96,7 @@ impl Capture {
             && old.wrap_start == current.wrap_start
             && self.match_count == current.matches.len()
             && match (
-                self.selected,
+                self.selected.clone(),
                 current.matches.get(current.selected).copied(),
             ) {
                 (Some(Candidate::Line(mark)), Some(row)) => app.mark_at(row, row) == Some(mark),
@@ -110,21 +110,21 @@ impl Capture {
     }
     pub(in crate::tui) fn positions(&self) -> impl Iterator<Item = Mark> {
         [
-            match self.returning.point {
+            match self.returning.point.clone() {
                 Point::Source(mark) => Some(mark),
                 _ => None,
             },
-            match self.returning.viewport {
+            match self.returning.viewport.clone() {
                 Viewport::Source(mark, _) => Some(mark),
                 _ => None,
             },
-            self.native.origin_mark,
-            self.anchor,
-            match self.candidate {
+            self.native.origin_mark.clone(),
+            self.anchor.clone(),
+            match self.candidate.clone() {
                 Some(Candidate::Line(mark)) => Some(mark),
                 _ => None,
             },
-            match self.selected {
+            match self.selected.clone() {
                 Some(Candidate::Line(mark)) => Some(mark),
                 _ => None,
             },
@@ -144,7 +144,7 @@ impl Capture {
         let mut native = self.native.clone();
         let returning = self.returning.mapped(&mut position, Some, Some)?;
         let (origin, top) = returning.rows(
-            |mark| app.row_for_mark(mark),
+            |mark| app.row_for_mark(&mark),
             leading_unmapped_rows(&app.view.source_lines),
             0,
         );
@@ -153,28 +153,30 @@ impl Capture {
         native.origin_mark = native.origin_mark.map(&mut position).transpose()?;
         native.line_anchor = self
             .anchor
+            .clone()
             .map(&mut position)
             .transpose()?
-            .and_then(|mark| app.row_for_mark(mark))
+            .and_then(|mark| app.row_for_mark(&mark))
             .unwrap_or(origin);
         let candidate = |candidate: Option<Candidate>,
                          position: &mut dyn FnMut(Mark) -> Result<Mark, String>,
                          key: &mut dyn FnMut(usize) -> Result<Option<usize>, String>|
          -> Result<Option<usize>, String> {
             Ok(match candidate {
-                Some(Candidate::Line(mark)) => app.row_for_mark(position(mark)?),
+                Some(Candidate::Line(mark)) => app.row_for_mark(&position(mark)?),
                 Some(Candidate::Node(offset)) => key(offset)?
                     .and_then(|offset| offset.checked_sub(app.source_byte_base))
                     .and_then(|offset| app.outline.iter().position(|node| node.offset == offset)),
                 None => None,
             })
         };
-        native.origin_candidate = candidate(self.candidate, &mut position, &mut key)?.unwrap_or(0);
-        let selected = match self.selected {
+        native.origin_candidate =
+            candidate(self.candidate.clone(), &mut position, &mut key)?.unwrap_or(0);
+        let selected = match self.selected.clone() {
             Some(Candidate::Line(mark)) => {
-                unique_position(mark)?.and_then(|mark| app.row_for_mark(mark))
+                unique_position(mark)?.and_then(|mark| app.row_for_mark(&mark))
             }
-            _ => candidate(self.selected, &mut position, &mut key)?,
+            _ => candidate(self.selected.clone(), &mut position, &mut key)?,
         };
         native.fold_undo = native.fold_undo.mapped(&mut key, permit)?;
         if let Some(before) = &native.origin_folded {

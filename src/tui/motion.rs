@@ -277,6 +277,30 @@ pub(super) fn scroll_key_move(code: KeyCode) -> Option<Move> {
 }
 
 /// The questions movement asks a window.
+/// Immutable text authority and validated point installation. The movement
+/// algorithm is shared; windows only project the resulting byte.
+pub(super) trait CharacterMotion {
+    fn character_point(&self) -> Option<(&str, usize)>;
+    fn put_character_point(&mut self, byte: usize);
+    fn move_character(&mut self, forward: bool) {
+        let Some((text, byte)) = self.character_point() else {
+            return;
+        };
+        let next = if forward {
+            text.get(byte..)
+                .and_then(|tail| tail.chars().next())
+                .map(|ch| byte + ch.len_utf8())
+        } else {
+            text.get(..byte)
+                .and_then(|head| head.char_indices().next_back())
+                .map(|(byte, _)| byte)
+        };
+        if let Some(byte) = next {
+            self.put_character_point(byte);
+        }
+    }
+}
+
 pub(super) trait PointMotion {
     fn motion_options(&self) -> MotionOptions;
     /// Point, top row, the rows point may take, and the window's height.

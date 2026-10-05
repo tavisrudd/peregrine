@@ -72,6 +72,7 @@ pub(crate) type Fused = FusedImpl<false>;
 
 #[derive(Default)]
 pub(crate) struct FusedImpl<const MAPPED: bool> {
+    pub(super) conversions: Option<(std::sync::Arc<super::conversion::Facts>, usize)>,
     provenance: Vec<super::provenance::Run>,
     line_provenance: Vec<super::provenance::Run>,
     pub(crate) text: String,
@@ -147,7 +148,8 @@ pub(crate) struct FusedImpl<const MAPPED: bool> {
 struct TableArena {
     /// The rendered cells of the group, packed.
     cells: String,
-    cell_provenance: Vec<super::provenance::Run>,
+    conversion: super::conversion::Conversion,
+    joined: super::conversion::Joined,
     visual_provenance: Vec<super::provenance::Run>,
     /// Each cell: its range of `cells`, its width, its widest word and
     /// whether it is a number (drawn right-aligned).
@@ -1374,7 +1376,9 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         self.drawn.clear();
         self.provenance.clear();
         self.line_provenance.clear();
-        self.paragraph.provenance.clear();
+        self.paragraph.conversion.clear();
+        self.paragraph.joined.clear();
+        self.paragraph.layout.clear();
         self.spans.clear();
         self.lists.clear();
         self.fold_offsets.clear();
@@ -1404,6 +1408,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
         std::mem::swap(&mut self.drawn, &mut out.drawn);
         std::mem::swap(&mut self.provenance, &mut out.provenance);
+        std::mem::swap(&mut self.paragraph.layout, &mut out.conversion_layout);
         out.headings.truncate(self.headings.len());
         for (index, heading) in self.headings.iter().enumerate() {
             let title = &source[heading.title.0..heading.title.1];
@@ -1455,6 +1460,30 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
     /// highlight itself are outside the pass, as are the objects and
     /// elements [`Unsupported`] names.
     pub(super) fn render(&mut self, input: &RenderInput<'_>) -> Result<()> {
+        let (facts, base) = self
+            .conversions
+            .as_ref()
+            .map_or((None, 0), |(facts, base)| (Some(facts.clone()), *base));
+        self.paragraph.joined.configure(
+            facts.clone(),
+            base,
+            super::conversion::Policy {
+                theme: faces::generation(),
+                plain: input.layout.decorations.is_plain(),
+                color: input.color,
+                markers: faces::settings().hides_emphasis_markers(),
+            },
+        );
+        self.table.joined.configure(
+            facts,
+            base,
+            super::conversion::Policy {
+                theme: faces::generation(),
+                plain: input.layout.decorations.is_plain(),
+                color: input.color,
+                markers: faces::settings().hides_emphasis_markers(),
+            },
+        );
         let RenderInput {
             source,
             width,
@@ -2697,6 +2726,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             }
             self.paragraph.append_mapped(
                 &text,
+                ctx.source,
                 line_no,
                 ctx.layout.body_indent(current_level),
                 &self.line_provenance,
@@ -2976,8 +3006,10 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
     ) -> Result<(usize, usize)> {
         let source = ctx.source;
         let color = ctx.color;
+        let base = self.conversions.as_ref().map_or(0, |(_, base)| *base);
         table.cells.clear();
-        table.cell_provenance.clear();
+        table.conversion.clear();
+        table.joined.clear();
         table.cell_recs.clear();
         table.lines.clear();
         table.widths.clear();
@@ -3020,9 +3052,23 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     let drawn_before = self.drawn.len();
                     self.inline(ctx, &mut table.cells, from, to)?;
                     if MAPPED {
-                        table
-                            .cell_provenance
-                            .extend_from_slice(&self.line_provenance);
+                        if table.joined.enabled() {
+                            table.conversion.clear();
+                        }
+                        let operations = table.conversion.append(
+                            &table.cells,
+                            &self.line_provenance,
+                            written..table.cells.len(),
+                        );
+                        table.cells.truncate(written);
+                        if table.joined.enabled() && !operations.is_empty() {
+                            let segment = table.joined.admit(&table.conversion, written);
+                            segment.write_at(ctx.source, base, operations, &mut table.cells);
+                        } else {
+                            table
+                                .conversion
+                                .write(ctx.source, operations, &mut table.cells);
+                        }
                     }
                     // The cell's links wait for its rows (`take_cell_drawn`).
                     let cell_drawn = table.drawn.len();
@@ -3193,13 +3239,27 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     }
                     if MAPPED {
                         if let Some(row) = row {
-                            super::provenance::compose_window(
-                                &mut self.provenance,
-                                &table.visual_provenance,
-                                &table.cell_provenance,
-                                row.1..row.2,
-                                self.text.len(),
-                            );
+                            if table.joined.enabled() {
+                                let start = self.text.len();
+                                let first = table.joined.capture_window(
+                                    &table.visual_provenance,
+                                    row.1..row.2,
+                                    start,
+                                    &mut self.paragraph.layout,
+                                );
+                                self.paragraph.layout.positions_since(
+                                    first,
+                                    start..start + row.2 - row.1,
+                                    &mut self.provenance,
+                                );
+                            } else {
+                                table.conversion.compose_window(
+                                    &table.visual_provenance,
+                                    row.1..row.2,
+                                    self.text.len(),
+                                    &mut self.provenance,
+                                );
+                            }
                         }
                     }
                     self.text.push_str(text);
@@ -5168,6 +5228,29 @@ mod tests {
         assert_eq!(out.source_lines.len(), rows);
         assert!(rows > 1000);
         assert!(out.headings.len() > 50);
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn canonical_conversion_leases_and_layout_reuse_allocate_nothing_warm() {
+        let source = covered(60);
+        let folds = Folds::new();
+        let mut renderer = crate::render::PositionRenderer::default();
+        renderer.set_conversion_facts(
+            std::sync::Arc::new(crate::render::conversion::Facts::default()),
+            0,
+        );
+        let mut out = RenderOutput::default();
+        for width in [54, 100, 54, 100] {
+            renderer.render(&input(&source, width, true, &folds), &mut out);
+        }
+        assert!(out.fallback.is_none());
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 100] {
+                renderer.render(&input(&source, width, true, &folds), &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
         assert_eq!(allocations, 0);
     }
 

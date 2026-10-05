@@ -328,8 +328,10 @@ struct SearchStage {
 /// instead of reflowing on the UI thread.
 const STAGED_FOLD_BYTES: usize = 64 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Mark {
+    /// Canonical byte and affinity; legacy row hints are only fallback data.
+    exact: Option<crate::position::SnapshotPosition>,
     heading_offset: Option<usize>,
     line_in_heading: usize,
     source_line: usize,
@@ -341,6 +343,7 @@ struct Mark {
 impl From<SourceMark> for Mark {
     fn from(mark: SourceMark) -> Self {
         Self {
+            exact: mark.exact.map(crate::position::SnapshotPosition::Literal),
             heading_offset: None,
             line_in_heading: 0,
             source_line: mark.line,
@@ -531,6 +534,9 @@ impl PointMotion for PreviewWindow<'_> {
 }
 
 /// The contents interaction state. The companion keeps its own tree search.
+// One inline search state per window keeps its hot fields contiguous and
+// preserves allocation-free state transfers when exact marks retain snapshots.
+#[allow(clippy::large_enum_variant)]
 enum ViewMode {
     Contents,
     /// Incremental text or heading search in the contents.
@@ -671,7 +677,9 @@ impl PointMotion for App {
     }
 
     fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
-        self.cursor = rows.point;
+        if self.cursor != rows.point {
+            self.set_point_row(rows.point);
+        }
         self.top = rows.top.max(0) as usize;
     }
 
@@ -748,7 +756,71 @@ impl CurrentLine for App {
     }
 }
 
+impl motion::CharacterMotion for App {
+    fn character_point(&self) -> Option<(&str, usize)> {
+        if self.tree_visible || self.viewport_preview.is_some() {
+            return None;
+        }
+        Some((&self.buffer.document, self.source_point()?.byte()))
+    }
+    fn put_character_point(&mut self, byte: usize) {
+        let Some(position) = self
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::Before)
+        else {
+            return;
+        };
+        let Some(row) =
+            self.view
+                .row_for_position(&self.buffer.document, self.source_byte_base, &position)
+        else {
+            return;
+        };
+        let (start, end) = self.content_range();
+        if !(start..end).contains(&row) {
+            return;
+        }
+        self.cursor = row;
+        self.keep_point_visible();
+        self.point = Some(position);
+    }
+}
+
 impl window::WindowPaint for App {
+    fn projected_cursor(
+        &self,
+        layout: window::FrameLayout,
+        buffer: Option<buffer_store::BufferId>,
+    ) -> Option<canvas::CursorRequest> {
+        if self.tree_visible || self.picker_rows.is_some() || self.viewport_preview.is_some() {
+            return None;
+        }
+        let position = self.source_point()?;
+        let row =
+            self.view
+                .row_for_position(&self.buffer.document, self.source_byte_base, position)?;
+        let relative = row.checked_sub(self.top)?;
+        if relative >= layout.rects.body.height {
+            return None;
+        }
+        let boundary = self
+            .view
+            .display_boundary_for_position(&self.buffer.document, self.source_byte_base, position)
+            .filter(|(mapped_row, _)| *mapped_row == row)
+            .map_or(
+                canvas::CursorBoundary::Source {
+                    byte: position.byte(),
+                    affinity: position.affinity(),
+                },
+                |(_, byte)| canvas::CursorBoundary::Display(byte),
+            );
+        Some(canvas::CursorRequest {
+            witness: self.position_witness(buffer?, layout),
+            row: layout.rects.body.y + relative,
+            boundary,
+        })
+    }
     fn selected_window(&self) -> window::WindowId {
         if self.tree_visible {
             window::WindowId(1)
@@ -807,7 +879,7 @@ impl buffer::LandOnMark for App {
     }
     fn restore_on_mark(&mut self, mark: &FileMark) -> bool {
         let focused = self.tree_visible;
-        self.buffer.marks.push(mark.mark);
+        self.buffer.marks.push(mark.mark.clone());
         let restored = self.pop_mark();
         self.tree_visible = focused;
         if !restored {
@@ -1088,21 +1160,27 @@ impl App {
                         .trim_matches('🏳')
                         .trim()
                         .is_empty();
-                    self.cursor = if anchor_only && marker_only {
+                    self.set_point_row(if anchor_only && marker_only {
                         (row + 1..self.view.row_count())
                             .find(|next| !self.view.plain_row(*next).trim().is_empty())
                             .unwrap_or(row)
                     } else {
                         row
-                    };
+                    });
                 } else {
                     let headings = visible_source(&self.source, &Folds::new(), true).headings;
                     if let Some(heading) = headings.before(offset) {
                         self.jump_to_heading(heading.offset)?;
                     } else {
-                        self.cursor = self.view.first_row_at_or_after(*line).unwrap_or(0);
+                        self.set_point_row(self.view.first_row_at_or_after(*line).unwrap_or(0));
                     }
                 }
+                // The visible landing policy may choose a heading or nearby body
+                // row; the requested source position remains the exact target.
+                self.point = self.buffer.document.position(
+                    self.source_byte_base + offset,
+                    crate::document::Affinity::Before,
+                );
                 self.place_jump();
             }
             InitialTarget::Jump(JumpTarget::Id(id)) => {
@@ -1113,7 +1191,7 @@ impl App {
                     }
                     // A file-level ID names the whole file: show its start.
                     None => {
-                        self.cursor = 0;
+                        self.set_point_row(0);
                         self.top = 0;
                     }
                 }
@@ -1161,7 +1239,7 @@ impl App {
 
     /// Point on the last row, with the rows before it filling the window.
     fn show_tail(&mut self) {
-        self.cursor = self.content_range().1.saturating_sub(1);
+        self.set_point_row(self.content_range().1.saturating_sub(1));
         self.top = self
             .cursor
             .saturating_sub(self.viewport_height().saturating_sub(1));
@@ -1199,7 +1277,7 @@ impl App {
             .ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidInput, "target heading is hidden")
             })?;
-        self.cursor = row;
+        self.set_point_row(row);
         Ok(())
     }
 
@@ -1455,6 +1533,7 @@ impl App {
             (None, 0)
         };
         Some(Mark {
+            exact: None,
             heading_offset,
             line_in_heading,
             source_line: local_line + self.source_line_base,
@@ -1493,7 +1572,7 @@ impl App {
             return self.mark_for_line(source_line, visual_row, preview.screen_offset());
         }
         let mark = self.mark_at(self.cursor, self.top)?;
-        if let Some(position) = self.exact_point() {
+        if let Some(position) = self.source_point() {
             let (line, column) = self.prepared_line_column(position.byte())?;
             let mut exact = self.mark_for_line(
                 line.checked_sub(self.source_line_base)?,
@@ -1501,20 +1580,37 @@ impl App {
                 mark.screen_offset,
             )?;
             exact.source_column = column;
+            exact.exact = Some(crate::position::SnapshotPosition::Prepared(
+                position.clone(),
+            ));
             return Some(exact);
         }
         Some(mark)
     }
+    fn source_point(&self) -> Option<&crate::document::PreparedPosition> {
+        self.point
+            .as_ref()
+            .filter(|position| position.revision() == &self.buffer.document.revision())
+    }
     fn exact_point(&self) -> Option<&crate::document::PreparedPosition> {
-        let (row, position) = self.point_column.as_ref()?;
-        (*row == self.cursor
-            && self.view.contains_position(
+        let position = self.source_point()?;
+        self.view
+            .contains_position(
                 &self.buffer.document,
                 self.source_byte_base,
-                *row,
+                self.cursor,
                 position,
-            ))
-        .then_some(position)
+            )
+            .then_some(position)
+    }
+    fn set_point_row(&mut self, row: usize) {
+        self.cursor = row;
+        self.point = self.view.row_boundary_position(
+            &self.buffer.document,
+            self.source_byte_base,
+            row,
+            false,
+        );
     }
     fn prepared_line_column(&self, byte: usize) -> Option<(usize, usize)> {
         let document = &self.buffer.document;
@@ -1539,7 +1635,7 @@ impl App {
     }
 
     fn set_editor_column_from_click(&mut self, row: usize, screen_column: usize) {
-        self.point_column = None;
+        self.point = None;
         let display = self.view.plain_row(row);
         let mut column: usize = 0;
         let mut byte = display.len();
@@ -1562,12 +1658,27 @@ impl App {
         ) else {
             return;
         };
-        self.point_column = Some((row, position));
+        self.point = Some(position);
     }
 
-    fn retain_exact_mark(&mut self, mark: Mark) {
-        self.point_column = None;
+    fn retain_exact_mark(&mut self, mark: &Mark) {
+        self.point = None;
         let document = &self.buffer.document;
+        if let Some(position) = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+            .filter(|position| position.revision() == &document.revision())
+        {
+            if let Some(row) = self
+                .view
+                .row_for_position(document, self.source_byte_base, position)
+            {
+                self.cursor = row;
+            }
+            self.point = Some(position.clone());
+            return;
+        }
         let Some(start) = document
             .facts()
             .source_line_offsets
@@ -1596,12 +1707,12 @@ impl App {
             if mark.source_column == 1 && row != self.cursor {
                 return;
             }
-            self.cursor = row;
-            self.point_column = Some((row, position));
+            self.set_point_row(row);
+            self.point = Some(position);
         }
     }
 
-    fn local_line_for_mark(&self, mark: Mark) -> Option<usize> {
+    fn local_line_for_mark(&self, mark: &Mark) -> Option<usize> {
         if let Some(offset) = mark
             .heading_offset
             .and_then(|offset| offset.checked_sub(self.source_byte_base))
@@ -1634,7 +1745,19 @@ impl App {
             .filter(|line| *line > 0 && *line <= self.facts.source_line_offsets.len())
     }
 
-    fn row_for_mark(&self, mark: Mark) -> Option<usize> {
+    fn row_for_mark(&self, mark: &Mark) -> Option<usize> {
+        if let Some(position) = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+        {
+            if let Some(row) =
+                self.view
+                    .row_for_position(&self.buffer.document, self.source_byte_base, position)
+            {
+                return Some(row);
+            }
+        }
         let local_line = self.local_line_for_mark(mark)?;
         let leading = self.leading_rows();
         if local_line == 1 && leading > 0 {
@@ -1671,7 +1794,7 @@ impl App {
     }
 
     fn push_mark(&mut self, mark: Mark) {
-        if self.buffer.marks.last() == Some(mark) {
+        if self.buffer.marks.last() == Some(mark.clone()) {
             return;
         }
         if self.buffer.marks.len() == 64 {
@@ -1683,24 +1806,32 @@ impl App {
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
         if let Some(before) = before {
             if self.current_mark().is_some_and(|after| {
-                after.source_line != before.source_line || after.visual_row != before.visual_row
+                if after.exact.is_some() && before.exact.is_some() {
+                    after.exact != before.exact
+                } else {
+                    after.source_line != before.source_line || after.visual_row != before.visual_row
+                }
             }) {
                 self.push_mark(before);
             }
         }
     }
 
-    fn mark_is_current(&self, mark: Mark) -> bool {
+    fn mark_is_current(&self, mark: &Mark) -> bool {
         self.current_mark().is_some_and(|current| {
-            current.source_line == mark.source_line && current.visual_row == mark.visual_row
+            if current.exact.is_some() && mark.exact.is_some() {
+                current.exact == mark.exact
+            } else {
+                current.source_line == mark.source_line && current.visual_row == mark.visual_row
+            }
         })
     }
 
     fn discard_current_mark(&mut self) {
         if self.buffer.marks.last().is_some_and(|mark| {
-            self.link_landing.is_some_and(|landing| {
+            self.link_landing.as_ref().is_some_and(|landing| {
                 landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
-            }) && self.mark_is_current(mark)
+            }) && self.mark_is_current(&mark)
         }) {
             self.buffer.marks.pop();
             self.link_landing = None;
@@ -1709,14 +1840,22 @@ impl App {
 
     fn record_link_landing(&mut self) {
         if let Some(mark) = self.current_mark() {
-            self.push_mark(mark);
+            self.push_mark(mark.clone());
             self.link_landing = Some(mark);
         }
     }
 
+    fn pulse_mark(&self) -> Option<Mark> {
+        if self.viewport_preview.is_some() {
+            self.current_mark()
+        } else {
+            self.mark_at(self.cursor, self.top)
+        }
+    }
+
     fn pulse_link_target(&mut self, target: &str) {
-        self.link_flash = self.current_mark().and_then(|mark| {
-            let local_line = self.local_line_for_mark(mark)?;
+        self.link_flash = self.pulse_mark().and_then(|mark| {
+            let local_line = self.local_line_for_mark(&mark)?;
             let search = target.rsplit_once("::").map_or(target, |(_, part)| part);
             let heading_title = (search.starts_with("id:") || search.starts_with('#'))
                 .then(|| {
@@ -1761,7 +1900,7 @@ impl App {
 
     fn pulse_current_line(&mut self) {
         self.link_flash = self
-            .current_mark()
+            .pulse_mark()
             .map(|mark| LinkPulse::new(mark.source_line, String::new()));
     }
 
@@ -1777,7 +1916,9 @@ impl App {
     }
 
     fn record_link_jump(&mut self, before: Option<Mark>) {
-        let changed = before.is_some_and(|mark| !self.mark_is_current(mark));
+        let changed = before
+            .clone()
+            .is_some_and(|mark| !self.mark_is_current(&mark));
         self.push_mark_if_point_changed(before);
         if changed {
             self.record_link_landing();
@@ -1828,7 +1969,7 @@ impl App {
         let Some(mark) = self.buffer.marks.pop() else {
             return false;
         };
-        let Some(local_line) = self.local_line_for_mark(mark) else {
+        let Some(local_line) = self.local_line_for_mark(&mark) else {
             self.buffer.marks.push(mark);
             return false;
         };
@@ -1837,12 +1978,12 @@ impl App {
         self.set_search(None);
         self.viewport_preview = None;
         self.reveal_mark_ancestors(local_line);
-        if self.row_for_mark(mark).is_none() && !self.show_drawers {
+        if self.row_for_mark(&mark).is_none() && !self.show_drawers {
             self.set_show_drawers(true);
             self.reveal_mark_ancestors(local_line);
         }
-        if let Some(row) = self.row_for_mark(mark) {
-            if self.link_landing.is_some_and(|landing| {
+        if let Some(row) = self.row_for_mark(&mark) {
+            if self.link_landing.as_ref().is_some_and(|landing| {
                 landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
             }) {
                 self.link_landing = None;
@@ -1851,8 +1992,8 @@ impl App {
             if row < start || row >= end {
                 self.widen_content();
             }
-            self.cursor = row;
-            self.retain_exact_mark(mark);
+            self.set_point_row(row);
+            self.retain_exact_mark(&mark);
             self.top = self.clamp_top(
                 row.saturating_sub(
                     mark.screen_offset
@@ -1867,7 +2008,7 @@ impl App {
 
     fn select_heading(&mut self, offset: usize) {
         if let Some(heading) = self.shown_heading(offset) {
-            self.cursor = heading.row;
+            self.set_point_row(heading.row);
             self.keep_point_visible();
         }
     }
@@ -1979,7 +2120,7 @@ impl App {
                         })
                 };
                 if let Some(row) = row {
-                    self.cursor = row;
+                    self.set_point_row(row);
                     self.keep_point_visible();
                     return true;
                 }
@@ -2290,7 +2431,7 @@ impl App {
             (FoldLanding::Heading, Some(offset), _) => self.select_heading(offset),
             (FoldLanding::Point, _, Some(line)) => {
                 if let Some(row) = self.view.row_for_line(line) {
-                    self.cursor = row;
+                    self.set_point_row(row);
                     self.keep_point_visible();
                 }
             }
@@ -2428,7 +2569,7 @@ impl App {
                 self.set_show_drawers(show);
                 if let Some(source_line) = source_line {
                     if let Some(row) = self.view.first_row_at_or_after(source_line) {
-                        self.cursor = row;
+                        self.set_point_row(row);
                     }
                 }
                 self.top = self.clamp_top(self.cursor.saturating_sub(screen_offset));
@@ -2634,18 +2775,18 @@ impl App {
                                 let search = self.search_mut().unwrap();
                                 search.selected = selected;
                                 search.rebase_if_wrapped();
-                                self.cursor = row;
+                                self.set_point_row(row);
                                 self.keep_point_visible();
                             }
                         } else {
                             let before = self.current_mark();
-                            self.cursor = row;
+                            self.set_point_row(row);
                             self.keep_point_visible();
                             self.set_editor_column_from_click(row, column);
                             if let Some(position) = hit.and_then(|hit| {
                                 self.buffer.document.position(hit.byte, hit.affinity)
                             }) {
-                                self.point_column = Some((row, position));
+                                self.point = Some(position);
                             }
                             self.push_mark_if_point_changed(before);
                         }
@@ -2745,7 +2886,7 @@ impl App {
     }
 
     fn source_origin(&self, row: usize) -> Option<crate::document::origins::Origin> {
-        if row == self.cursor {
+        if row == self.cursor && self.viewport_preview.is_none() {
             if let Some(position) = self.exact_point() {
                 return self.buffer.document.resolve_position(position);
             }
@@ -2759,10 +2900,17 @@ impl App {
         document.origins().resolve(offset)
     }
     fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
-        if let Some(position) = self.exact_point() {
-            return self.buffer.document.resolve_position(position);
+        if self.viewport_preview.is_none() {
+            if let Some(position) = self.source_point() {
+                return self.buffer.document.resolve_position(position);
+            }
         }
-        let (line, column) = self.editor_position(self.current_mark()?.source_line);
+        let line = self.current_mark()?.source_line;
+        let (line, column) = if self.viewport_preview.is_some() {
+            (line, 1)
+        } else {
+            self.editor_position(line)
+        };
         let document = &self.buffer.document;
         let start = *document
             .facts()
@@ -2950,6 +3098,7 @@ fn prepend_org_title_row(rendered: &mut RenderOutput, row: &str) {
         run.rendered.start += shift;
         run.rendered.end += shift;
     }
+    rendered.shift_position_layout(shift);
     rendered.text.insert_str(0, &format!("{row}\n"));
     rendered.source_first_lines.insert(0, None);
     rendered.source_lines.insert(0, None);
@@ -4048,15 +4197,16 @@ fn fold_key(code: KeyCode) -> Option<bool> {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct FoldReturn {
+    exact: Option<crate::document::PreparedPosition>,
     heading_line: usize,
     point_line: usize,
     visual_row: usize,
     screen_offset: usize,
 }
 
-fn pop_mark_unfolds_fold(app: &App, saved: Option<FoldReturn>) -> bool {
+fn pop_mark_unfolds_fold(app: &App, saved: Option<&FoldReturn>) -> bool {
     if app.tree_only() || app.search().is_some() {
         return false;
     }
@@ -4110,7 +4260,7 @@ fn heading_source_line(app: &App, offset: usize) -> usize {
         + app.source_line_base
 }
 
-fn restore_fold_point(app: &mut App, saved: FoldReturn) {
+fn restore_fold_point(app: &mut App, saved: &FoldReturn) {
     let Some(local_line) = saved.point_line.checked_sub(app.source_line_base) else {
         return;
     };
@@ -4146,8 +4296,19 @@ fn restore_fold_point(app: &mut App, saved: FoldReturn) {
                 row += 1;
             }
         }
-        app.cursor = row;
-        app.top = app.clamp_top(row.saturating_sub(screen_offset));
+        app.set_point_row(row);
+        if let Some(position) = &saved.exact {
+            if position.revision() == &app.buffer.document.revision() {
+                app.point = Some(position.clone());
+                if let Some(row) =
+                    app.view
+                        .row_for_position(&app.buffer.document, app.source_byte_base, position)
+                {
+                    app.cursor = row;
+                }
+            }
+        }
+        app.top = app.clamp_top(app.cursor.saturating_sub(screen_offset));
     }
 }
 
@@ -7590,7 +7751,7 @@ fn run_core(
                                 || command == ViewCommand::PopMark
                                     && pop_mark_unfolds_fold(
                                         &runtime.navigation.app,
-                                        runtime.navigation.fold_return,
+                                        runtime.navigation.fold_return.as_ref(),
                                     )
                                 || command.folds_contents()
                                     && companion_view(&mut runtime.navigation).tree_focused()) =>
@@ -8747,9 +8908,14 @@ fn run_core(
             if let Some(offset) = runtime.navigation.app.folded.newly_folded(&previous_folds) {
                 let heading_line = heading_source_line(&runtime.navigation.app, offset);
                 runtime.navigation.fold_return = Some(FoldReturn {
+                    exact: previous_mark
+                        .as_ref()
+                        .and_then(|mark| mark.exact.as_ref())
+                        .and_then(crate::position::SnapshotPosition::prepared)
+                        .cloned(),
                     heading_line,
                     point_line: previous_position.0.unwrap_or(heading_line),
-                    visual_row: previous_mark.map_or(0, |mark| mark.visual_row),
+                    visual_row: previous_mark.as_ref().map_or(0, |mark| mark.visual_row),
                     screen_offset: previous_screen_offset,
                 });
             } else if let Some(offset) = runtime.navigation.app.folded.newly_opened(&previous_folds)
@@ -8761,7 +8927,7 @@ fn run_core(
                     .take()
                     .filter(|saved| saved.heading_line == heading_line)
                 {
-                    restore_fold_point(&mut runtime.navigation.app, saved);
+                    restore_fold_point(&mut runtime.navigation.app, &saved);
                 }
             } else if interaction_position(&runtime.navigation.app) != previous_position {
                 runtime.navigation.fold_return = None;
@@ -8979,7 +9145,7 @@ mod tests {
         let raw = format!("* Root\n** Child\n{}", "body\n".repeat(40));
         let mut app = App::new(&raw, Path::new("bounds.org"), 54, 12);
         app.top = 3;
-        app.cursor = 5;
+        app.set_point_row(5);
         let layout = app.frame_layout();
         let target = MouseTarget::Window(layout.window);
         let mut canvas = Canvas::new(54, 12);
@@ -9113,7 +9279,7 @@ mod tests {
         app.height = 6;
         app.width = 54;
         app.top = 0;
-        app.cursor = 0;
+        app.set_point_row(0);
         app.mouse_in(click(20, 8), large, target);
         assert_eq!(
             app.cursor, 7,
@@ -9575,12 +9741,13 @@ mod tests {
             .expect("nested heading is in the outline")
             .offset;
         app.folded.insert(nested);
-        app.cursor = app
-            .view
-            .text
-            .lines()
-            .position(|line| line.contains("Child filler 27"))
-            .expect("child text is rendered");
+        app.set_point_row(
+            app.view
+                .text
+                .lines()
+                .position(|line| line.contains("Child filler 27"))
+                .expect("child text is rendered"),
+        );
         app.keep_point_visible();
         assert!(app.cursor > 0 && app.top > 0, "test state is nondefault");
         let expected_cursor = app.cursor;
@@ -10016,7 +10183,7 @@ mod tests {
         use super::buffer::LandOnMark;
         for (title, fits) in [("Short", true), ("Long", false)] {
             let mut app = App::new(&jump_document(), Path::new("x.org"), 80, 24);
-            app.cursor = heading_row(&app, title);
+            app.set_point_row(heading_row(&app, title));
             // Saved with the heading on the window's top row.
             app.top = app.cursor;
             let mark = super::FileMark {
@@ -10024,7 +10191,7 @@ mod tests {
                 revision: None,
                 mark: app.current_mark().unwrap(),
             };
-            app.cursor = 0;
+            app.set_point_row(0);
             app.top = 0;
             assert!(app.land_on_mark(&mark));
             assert_eq!(app.cursor, heading_row(&app, title));
@@ -10090,7 +10257,7 @@ mod tests {
             .iter()
             .position(|line| *line == Some(2))
             .unwrap();
-        view.cursor = row;
+        view.set_point_row(row);
         let text = &view.plain_rows()[row];
         let clicked = text.find("banana").unwrap() + 3;
         view.set_editor_column_from_click(row, clicked);
@@ -10108,9 +10275,9 @@ mod tests {
             .iter()
             .position(|line| line.contains("alpha beta gamma"))
             .unwrap();
-        view.cursor = row;
+        view.set_point_row(row);
         let mark_line = view.current_mark().unwrap().source_line;
-        assert_eq!(mark_line, 4);
+        assert_eq!(mark_line, 2);
         let text = view.plain_rows()[row].clone();
         let clicked = text.find("delta").unwrap() + 2;
         view.set_editor_column_from_click(row, clicked);
@@ -10632,7 +10799,7 @@ mod tests {
             .position(|row| row.contains("Intro paragraph"))
             .unwrap();
         assert!(intro > 0);
-        app.cursor = intro;
+        app.set_point_row(intro);
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
         assert!(app.show_drawers);
         assert_eq!(app.cursor, intro);
@@ -10644,7 +10811,7 @@ mod tests {
             .iter()
             .position(|row| row.contains("Beta body"))
             .unwrap();
-        app.cursor = beta_body;
+        app.set_point_row(beta_body);
         app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
         assert!(plain_rows(&app)[app.cursor].contains("Beta body"));
     }
@@ -10825,14 +10992,14 @@ mod tests {
         assert!(super::strip_ansi(&preview.lines[0]).starts_with("Title: Top title"));
         assert_eq!(preview.top_source_line(), Some(1));
 
-        app.cursor = 1;
+        app.set_point_row(1);
         let preview = app
             .prepare_viewport_preview(false, &Default::default(), None)
             .unwrap();
         assert_eq!(preview.cursor, 1);
         assert!(super::strip_ansi(&preview.lines[1]).contains("About"));
 
-        app.cursor = 0;
+        app.set_point_row(0);
         app.viewport_preview = app.prepare_viewport_preview(true, &Default::default(), None);
         let chained = app
             .prepare_viewport_preview(true, &Default::default(), None)
@@ -10860,7 +11027,7 @@ mod tests {
         let source = format!("#+TITLE: Top title\n\n* About\n{body}");
         let mut app = App::new(&source, Path::new("x.org"), 80, 20);
         assert!(plain_rows(&app)[0].starts_with("Title: Top title"));
-        app.cursor = 0;
+        app.set_point_row(0);
         assert!(app.position_indicator().starts_with("1/"));
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         assert!(app.cursor > 0);
@@ -10874,7 +11041,7 @@ mod tests {
             .unwrap();
         for row in [0, intro] {
             let mark = late.mark_at(row, 0).unwrap();
-            assert_eq!(late.row_for_mark(mark), Some(row), "row {row}");
+            assert_eq!(late.row_for_mark(&mark), Some(row), "row {row}");
             late.cursor = row;
             assert!(late.position_indicator().starts_with("1/"));
         }
@@ -10937,11 +11104,13 @@ mod tests {
             frame.ansi().contains(super::faces::SELECTED_LINE.ansi)
         };
         let mut app = App::new(source, path, 80, 18);
+        let document = app.buffer.document.clone();
+        let runtime = app.buffer.runtime.clone();
         assert!(!highlighted(&mut app));
         // Not shown yet: a new render keeps it off until point moves.
-        app.adopt_stage(App::new_with_view(
-            source,
-            &crate::mode::ORG_MODE,
+        app.adopt_stage(App::with_literals(
+            document.clone(),
+            runtime.clone(),
             path,
             80,
             18,
@@ -10950,13 +11119,13 @@ mod tests {
         ));
         assert!(!highlighted(&mut app));
 
-        app.cursor += 1;
+        app.set_point_row(app.cursor + 1);
         assert!(highlighted(&mut app));
         let line = app.view.source_lines[app.cursor];
         app.show_drawers = false;
-        app.adopt_stage(App::new_with_view(
-            source,
-            &crate::mode::ORG_MODE,
+        app.adopt_stage(App::with_literals(
+            document.clone(),
+            runtime.clone(),
             path,
             80,
             18,
@@ -10970,9 +11139,9 @@ mod tests {
         assert!(app.viewport_preview.is_some());
         assert!(highlighted(&mut app), "stand-in render");
         app.show_drawers = true;
-        app.adopt_stage(App::new_with_view(
-            source,
-            &crate::mode::ORG_MODE,
+        app.adopt_stage(App::with_literals(
+            document.clone(),
+            runtime.clone(),
             path,
             80,
             18,
@@ -10982,9 +11151,9 @@ mod tests {
         assert!(highlighted(&mut app), "shown drawers");
         let folded = Folds::from([0]);
         app.folded = folded.clone();
-        app.adopt_stage(App::new_with_view(
-            source,
-            &crate::mode::ORG_MODE,
+        app.adopt_stage(App::with_literals(
+            document.clone(),
+            runtime.clone(),
             path,
             80,
             18,
@@ -11001,7 +11170,7 @@ mod tests {
         app.draw(&mut frame).unwrap();
         assert!(!frame.ansi().contains(super::faces::SELECTED_LINE.ansi));
 
-        app.cursor = 1;
+        app.set_point_row(1);
         let mut frame = Canvas::new(200, 60);
         app.draw(&mut frame).unwrap();
         assert!(frame.ansi().contains(super::faces::SELECTED_LINE.ansi));
@@ -11050,7 +11219,7 @@ mod tests {
             let row = y(&app);
             assert_eq!(cell_background(&frame, row, 0), None, "{path}");
             let before = frame.row_text(row + 1);
-            app.cursor += 1;
+            app.set_point_row(app.cursor + 1);
             let frame = draw(&mut app);
             let row = y(&app);
             assert_eq!(frame.row_text(row), before, "{path}: text unchanged");
@@ -11420,7 +11589,7 @@ mod tests {
             .position(|line| *line == Some(190))
             .unwrap();
         app.top = deep_row;
-        app.cursor = deep_row;
+        app.set_point_row(deep_row);
         let mut deep_preview = app
             .prepare_viewport_preview(false, &Default::default(), Some(190))
             .unwrap();
@@ -11450,6 +11619,11 @@ mod tests {
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(7)))
             .unwrap();
         assert_eq!(app.view.source_lines[app.cursor], Some(5));
+        assert_eq!(
+            app.source_point().unwrap().byte(),
+            source.find(":ID: org:viewer").unwrap()
+        );
+        assert_eq!(app.editor_origin().unwrap().line_column(), (7, 1));
 
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id(
             "org:viewer".to_owned(),
@@ -11717,7 +11891,7 @@ mod tests {
         app.viewport_preview = app.prepare_viewport_preview(false, &Default::default(), Some(line));
         assert!(app.viewport_preview.is_some());
         // The main cursor still sits on the first heading.
-        app.cursor = 0;
+        app.set_point_row(0);
         app.enter_tree();
         let tree = app.tree_cache.as_ref().unwrap();
         assert_eq!(tree.offsets[tree.cursor], second);
@@ -11736,7 +11910,7 @@ mod tests {
             - preview.top;
         // The main view's row at that screen position shows another line.
         app.top = 0;
-        app.cursor = 0;
+        app.set_point_row(0);
         app.link_flash = Some(super::LinkPulse::new(4, String::new()));
         app.hovered_link = Some((app.top + screen_row as usize, 0, 4));
         let mut frame = Canvas::new(app.width, app.height);
@@ -11973,7 +12147,7 @@ mod tests {
     fn a_file_level_id_opens_the_file_at_its_start() {
         let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\nBody\n* H\ntext\n";
         let mut app = App::new(roam, Path::new("roam.org"), 80, 24);
-        app.cursor = 3;
+        app.set_point_row(3);
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id("file-node".into())))
             .unwrap();
         assert_eq!((app.cursor, app.top), (0, 0));
@@ -12033,7 +12207,17 @@ mod tests {
         source.push_str("* Target\n| A | B |\n|---+---|\n| one | two |\n#+begin_src rust\nfn main() {}\n#+end_src\n* After\n");
         let target = InitialTarget::Jump(JumpTarget::Heading("Target".into()));
         let section = super::zoom_source_section(&source, &target).unwrap();
-        let mut first = App::new(section, Path::new("x.org"), 80, 24);
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            &source,
+            Path::new("x.org"),
+        );
+        let mut first = App::from_document(
+            &document.section(target_offset..target_offset + section.len()),
+            Path::new("x.org"),
+            80,
+            24,
+        );
         first.source_byte_base = target_offset;
         first.source_line_base = source[..target_offset]
             .bytes()
@@ -12041,7 +12225,7 @@ mod tests {
             .count();
         first.folded.insert(0);
         first.reflow(80, 24);
-        let full = App::new(&source, Path::new("x.org"), 80, 24);
+        let full = App::from_document(&document, Path::new("x.org"), 80, 24);
         first.adopt_stage(full);
         assert!(first.folded.contains(&target_offset));
         assert_eq!(first.source_line_base, 0);
@@ -12141,7 +12325,7 @@ mod tests {
             .iter()
             .position(|line| *line == Some(3))
             .unwrap();
-        app.cursor = original;
+        app.set_point_row(original);
         app.top = original.saturating_sub(1);
         app.start_outline_search();
         let rendered = app.view.text.as_ptr();
@@ -12175,7 +12359,7 @@ mod tests {
         let row_of = |text: &str| rows.iter().position(|row| row.contains(text)).unwrap();
         // Point on a child heading that `f 1` hides; its parent is on
         // screen above it.
-        app.cursor = row_of("Child B");
+        app.set_point_row(row_of("Child B"));
         app.top = row_of("Parent") - 3;
         let folded = app.depth_folds(ViewCommand::FoldLevel(1)).unwrap();
         let (show_drawers, folded, anchor) = app
@@ -12225,12 +12409,13 @@ mod tests {
         );
         assert!(source.len() > 64 * 1024);
         let mut app = App::new(&source, Path::new("x.org"), 80, 22);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(2202))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(2202))
+                .unwrap(),
+        );
         app.top = app.cursor.saturating_sub(12);
         app.zoom_content().unwrap();
         assert_eq!(app.content_range().0, app.cursor);
@@ -12286,12 +12471,13 @@ mod tests {
         let path = Path::new("x.org");
         let mut app = App::new(&source, path, 80, 22);
         let target_line = 2202;
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(target_line))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(target_line))
+                .unwrap(),
+        );
         app.top = app.cursor.saturating_sub(2);
         let screen_row = app.cursor - app.top;
 
@@ -12322,12 +12508,13 @@ mod tests {
             screen_row + super::EOF_VIEWPORT_PADDING
         );
 
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(target_line + 4))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(target_line + 4))
+                .unwrap(),
+        );
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
             .unwrap();
@@ -12805,10 +12992,10 @@ mod tests {
         assert!(app.buffer.marks.is_empty());
         let first = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-        assert_eq!(app.buffer.marks, vec![first]);
+        assert_eq!(app.buffer.marks, vec![first.clone()]);
         let second = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
-        assert_eq!(app.buffer.marks, vec![first, second]);
+        assert_eq!(app.buffer.marks, vec![first.clone(), second.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
@@ -12844,14 +13031,14 @@ mod tests {
             modifiers: KeyModifiers::NONE,
         };
         assert!(app.mouse(click));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         assert!(app.mouse(click));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         assert!(app.mouse(MouseEvent {
             kind: MouseEventKind::ScrollUp,
             ..click
         }));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -12865,9 +13052,9 @@ mod tests {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert_eq!(app.current_mark(), Some(origin));
+        assert_eq!(app.current_mark(), Some(origin.clone()));
 
         app.start_search(1);
         app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
@@ -12877,16 +13064,16 @@ mod tests {
         app.enter_tree();
         app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
         app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert_eq!(app.current_mark(), Some(origin));
+        assert_eq!(app.current_mark(), Some(origin.clone()));
 
         app.start_outline_search();
         for ch in "Second".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
         }
         app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -12909,14 +13096,14 @@ mod tests {
             .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
             .collect::<Vec<_>>();
         assert!(wrapped.len() > 2);
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         app.top = app.cursor.saturating_sub(2);
         let mark = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
         app.folded.insert(app.outline[0].offset);
         app.reflow(app.width, app.height);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-        assert_eq!(app.current_mark(), Some(mark));
+        assert_eq!(app.current_mark(), Some(mark.clone()));
         assert!(!app.folded.contains(&app.outline[0].offset));
         assert_eq!(
             app.link_flash.as_ref().map(|pulse| pulse.line),
@@ -12932,7 +13119,17 @@ mod tests {
     fn mark_and_cursor_keep_wrapped_position_across_staged_render() {
         let prefix = format!("* Root\n{}\n", "word ".repeat(45));
         let source = format!("{prefix}* Later\n{}", "Later body.\n".repeat(30));
-        let mut app = App::new(&prefix, Path::new("x.org"), 35, 12);
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            &source,
+            Path::new("x.org"),
+        );
+        let mut app = App::from_document(
+            &document.section(0..prefix.len()),
+            Path::new("x.org"),
+            35,
+            12,
+        );
         let wrapped: Vec<_> = app
             .view
             .source_lines
@@ -12941,12 +13138,12 @@ mod tests {
             .filter_map(|(row, line)| (*line == Some(2)).then_some(row))
             .collect();
         assert!(wrapped.len() > 2);
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         app.top = app.cursor.saturating_sub(1);
         let mark = app.current_mark().unwrap();
-        app.push_mark(mark);
-        app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
-        assert_eq!(app.current_mark(), Some(mark));
+        app.push_mark(mark.clone());
+        app.adopt_stage(App::from_document(&document, Path::new("x.org"), 35, 12));
+        assert_eq!(app.current_mark(), Some(mark.clone()));
         app.move_point(1);
         assert!(app.pop_mark());
         assert_eq!(app.current_mark(), Some(mark));
@@ -12966,11 +13163,11 @@ mod tests {
             .enumerate()
             .filter_map(|(row, line)| (*line == Some(2)).then_some(row))
             .collect();
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         let mark = app.current_mark().unwrap();
         assert_eq!(mark.heading_offset, Some(earlier.len()));
         assert_eq!(mark.line_in_heading, 1);
-        app.push_mark(mark);
+        app.push_mark(mark.clone());
         let prepared = super::spawn_view_update(&app).recv().unwrap();
         app.adopt_stage(prepared);
         assert_eq!(app.source_byte_base, earlier.len());
@@ -12997,12 +13194,13 @@ mod tests {
             true,
             Folds::new(),
         );
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(4))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(4))
+                .unwrap(),
+        );
         let mark = app.current_mark().unwrap();
         app.push_mark(mark);
         app.show_drawers = false;
@@ -13025,33 +13223,35 @@ mod tests {
         app.move_point(2);
         let before = app.current_mark().unwrap();
         let saved = super::FoldReturn {
+            exact: app.source_point().cloned(),
             heading_line: 2,
             point_line: before.source_line,
             visual_row: before.visual_row,
             screen_offset: before.screen_offset,
         };
         app.set_fold(Some(true));
-        assert!(super::pop_mark_unfolds_fold(&app, Some(saved)));
+        assert!(super::pop_mark_unfolds_fold(&app, Some(&saved)));
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(super::pop_mark_unfolds_fold(&app, Some(saved)));
+                std::hint::black_box(super::pop_mark_unfolds_fold(&app, Some(&saved)));
             }
         });
         assert_eq!(allocations, 0, "canonical fold checks allocated");
         app.set_fold(Some(false));
-        super::restore_fold_point(&mut app, saved);
+        super::restore_fold_point(&mut app, &saved);
         assert_eq!(app.current_mark(), Some(before));
         assert!(app.buffer.marks.is_empty());
-        assert!(!super::pop_mark_unfolds_fold(&app, Some(saved)));
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(&saved)));
         assert!(!super::pop_mark_unfolds_fold(&app, None));
         app.set_fold(Some(true));
         let wrong_heading = super::FoldReturn {
+            exact: None,
             heading_line: saved.heading_line + 1,
-            ..saved
+            ..saved.clone()
         };
-        assert!(!super::pop_mark_unfolds_fold(&app, Some(wrong_heading)));
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(&wrong_heading)));
         app.enter_tree();
-        assert!(!super::pop_mark_unfolds_fold(&app, Some(saved)));
+        assert!(!super::pop_mark_unfolds_fold(&app, Some(&saved)));
     }
 
     #[test]
@@ -13077,10 +13277,11 @@ mod tests {
             .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
             .collect();
         assert!(wrapped.len() > 2);
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         app.top = app.cursor.saturating_sub(1);
         let before = app.current_mark().unwrap();
         let saved = super::FoldReturn {
+            exact: app.source_point().cloned(),
             heading_line: 2,
             point_line: before.source_line,
             visual_row: before.visual_row,
@@ -13089,8 +13290,8 @@ mod tests {
         app.set_fold(Some(true));
         let folded_point = app.current_mark().unwrap();
         let mut nav = Navigation::new(app, None, false, path.to_owned());
-        nav.fold_return = Some(saved);
-        nav.app.buffer.marks.push(before);
+        nav.fold_return = Some(saved.clone());
+        nav.app.buffer.marks.push(before.clone());
         nav.app.record_resize(54, 12);
         nav.stage_rx = Some(spawn_view_update(&nav.app));
         let folded = nav.app.folded.clone();
@@ -13123,12 +13324,36 @@ mod tests {
             .app
             .key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)));
         assert!(!nav.app.folded.contains(&outline_offset(&nav.app, "Child")));
-        super::restore_fold_point(&mut nav.app, saved);
-        assert_eq!(nav.app.current_mark(), Some(before));
+        super::restore_fold_point(&mut nav.app, &saved);
+        let restored = nav.app.current_mark().unwrap();
+        assert_eq!(restored.exact, before.exact);
+        assert_eq!(
+            (
+                restored.source_line,
+                restored.source_column,
+                restored.screen_offset
+            ),
+            (
+                before.source_line,
+                before.source_column,
+                before.screen_offset
+            )
+        );
+        assert_eq!(
+            nav.app.view.row_for_position(
+                &nav.app.buffer.document,
+                nav.app.source_byte_base,
+                nav.app.source_point().unwrap(),
+            ),
+            Some(nav.app.cursor)
+        );
         assert_eq!(nav.app.buffer.marks.snapshot(), marks);
 
         // A normal mark pop remains the named command's ordinary action.
-        assert!(!super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
+        assert!(!super::pop_mark_unfolds_fold(
+            &nav.app,
+            nav.fold_return.as_ref()
+        ));
         screen.width = 50;
         nav.app.record_resize(50, 12);
         nav.stage_rx = Some(spawn_view_update(&nav.app));
@@ -13171,11 +13396,12 @@ mod tests {
             .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
             .collect();
         assert!(wrapped.len() > 2);
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         app.top = app.cursor.saturating_sub(1);
         let saved_point = app.current_mark().unwrap();
         let child = outline_offset(&app, "Child");
         let saved = super::FoldReturn {
+            exact: app.source_point().cloned(),
             heading_line: 2,
             point_line: saved_point.source_line,
             visual_row: saved_point.visual_row,
@@ -13184,7 +13410,7 @@ mod tests {
         app.set_fold(Some(true));
         let folded_point = app.current_mark().unwrap();
         let mut nav = Navigation::new(app, None, false, path.to_owned());
-        nav.fold_return = Some(saved);
+        nav.fold_return = Some(saved.clone());
         nav.app.buffer.marks.push(saved_point);
         let mut peer = nav.app.attached_view(25, 12, None);
         assert!(peer.folded.contains(&child));
@@ -13194,14 +13420,20 @@ mod tests {
         peer.folded.remove(&child);
         peer.reflow(25, 12);
         assert!(nav.app.folded.contains(&child));
-        assert!(!super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
-        assert_eq!(nav.app.current_mark(), Some(folded_point));
+        assert!(!super::pop_mark_unfolds_fold(
+            &nav.app,
+            nav.fold_return.as_ref()
+        ));
+        assert_eq!(nav.app.current_mark(), Some(folded_point.clone()));
 
         // A peer closing it makes the same saved fold return eligible again.
         peer.folded.insert(child);
         peer.reflow(25, 12);
-        assert!(super::pop_mark_unfolds_fold(&nav.app, nav.fold_return));
-        assert_eq!(nav.app.current_mark(), Some(folded_point));
+        assert!(super::pop_mark_unfolds_fold(
+            &nav.app,
+            nav.fold_return.as_ref()
+        ));
+        assert_eq!(nav.app.current_mark(), Some(folded_point.clone()));
 
         // Resolve an ordinary pop while canonical folds show the entry open.
         peer.folded.remove(&child);
@@ -13252,10 +13484,11 @@ mod tests {
             .filter_map(|(row, line)| (*line == Some(3)).then_some(row))
             .collect();
         assert!(wrapped.len() > 2);
-        app.cursor = wrapped[2];
+        app.set_point_row(wrapped[2]);
         app.top = app.cursor.saturating_sub(1);
         let before = app.current_mark().unwrap();
         let saved = super::FoldReturn {
+            exact: app.source_point().cloned(),
             heading_line: 2,
             point_line: before.source_line,
             visual_row: before.visual_row,
@@ -13263,7 +13496,7 @@ mod tests {
         };
         app.set_fold(Some(true));
         app.set_fold(Some(false));
-        super::restore_fold_point(&mut app, saved);
+        super::restore_fold_point(&mut app, &saved);
         assert_eq!(app.current_mark(), Some(before));
     }
 
@@ -13286,8 +13519,13 @@ mod tests {
         app.move_point(1);
         let origin = app.current_mark().unwrap();
         app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-        app.adopt_stage(App::new(source, Path::new("x.org"), 80, 24));
-        assert_eq!(app.buffer.marks, vec![origin]);
+        app.adopt_stage(App::from_document(
+            &app.buffer.document,
+            Path::new("x.org"),
+            80,
+            24,
+        ));
+        assert_eq!(app.buffer.marks, vec![origin.clone()]);
         app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
         assert_eq!(app.current_mark(), Some(origin));
     }
@@ -13321,12 +13559,13 @@ mod tests {
                 .collect::<String>()
         );
         let mut app = App::new(&source, Path::new("x.org"), 80, 10);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(17))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(17))
+                .unwrap(),
+        );
         app.top = app.cursor - 3;
         for _ in 0..2 {
             app.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
@@ -13599,7 +13838,7 @@ mod tests {
                 "preview movement does not push marks"
             );
             app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-            assert_eq!(app.current_mark(), Some(origin));
+            assert_eq!(app.current_mark(), Some(origin.clone()));
             assert!(!app.tree_only());
             assert!(app.companion().unwrap().shown);
             window::focus_companion(&mut app, true, false);
@@ -14240,7 +14479,7 @@ mod tests {
                             app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
                             app.reflow(width, 30);
                         }
-                        app.cursor = 12;
+                        app.set_point_row(12);
                         app.top = 7;
                         let origin = app.current_mark();
                         let point = app.cursor;
@@ -14260,11 +14499,23 @@ mod tests {
                         app.reflow(width, 30);
                         app.key(KeyEvent::new(exit, KeyModifiers::NONE));
                         app.reflow(width, 30);
-                        assert_eq!(app.current_mark(), origin, "{width}, {shown}, {exit:?}");
+                        let returned = app.current_mark().unwrap();
+                        let saved = origin.as_ref().unwrap();
+                        assert_eq!(returned.exact, saved.exact, "{width}, {shown}, {exit:?}");
                         assert_eq!(
-                            (app.cursor, app.top),
-                            (point, top),
-                            "{width}, {shown}, {exit:?}"
+                            (returned.source_line, returned.source_column),
+                            (saved.source_line, saved.source_column)
+                        );
+                        // Rewrapping changes row hints. Reflow retains the viewport
+                        // top while deriving the row from the same source byte.
+                        assert_eq!(app.top, top);
+                        assert_eq!(
+                            app.view.row_for_position(
+                                &app.buffer.document,
+                                app.source_byte_base,
+                                app.source_point().unwrap(),
+                            ),
+                            Some(app.cursor)
                         );
                         app.key(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::NONE));
                         assert!(app.tree_focused());
@@ -14272,11 +14523,17 @@ mod tests {
                         window::synchronize_companion(&mut app);
                         assert_ne!(
                             app.current_mark().map(|mark| mark.source_line),
-                            origin.map(|mark| mark.source_line)
+                            origin.as_ref().map(|mark| mark.source_line)
                         );
                         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
                         app.reflow(width, 30);
-                        assert_eq!(app.current_mark(), origin);
+                        let restored = app.current_mark().unwrap();
+                        let saved = origin.as_ref().unwrap();
+                        assert_eq!(restored.exact, saved.exact);
+                        assert_eq!(
+                            (restored.source_line, restored.source_column),
+                            (saved.source_line, saved.source_column)
+                        );
                     }
                 }
             }
@@ -14853,7 +15110,7 @@ mod tests {
         assert_eq!(app.heading_at_cursor().unwrap().offset, gamma);
 
         // Above the first heading, M-<left> opens everything again.
-        app.cursor = 0;
+        app.set_point_row(0);
         alt(&mut app, KeyCode::Left);
         assert!(app.folded.is_empty());
         assert_eq!(app.cursor, 0);
@@ -14921,10 +15178,12 @@ mod tests {
     }
 
     fn point_to_text(app: &mut App, text: &str) {
-        app.cursor = plain_rows(app)
-            .iter()
-            .position(|row| row.contains(text))
-            .unwrap_or_else(|| panic!("{text} not shown:\n{}", plain_rows(app).join("\n")));
+        app.set_point_row(
+            plain_rows(app)
+                .iter()
+                .position(|row| row.contains(text))
+                .unwrap_or_else(|| panic!("{text} not shown:\n{}", plain_rows(app).join("\n"))),
+        );
     }
 
     const CYCLE_ORG: &str = "* Top\ntop body\n** Child\nchild body\n*** Grand\ngrand body\n\
@@ -15946,7 +16205,7 @@ mod tests {
                                 "paragraph joins member links onto one row"
                             );
                         }
-                        app.cursor = if member == 0 { hit.row } else { 0 }; // Mouse must ignore point's origin.
+                        app.set_point_row(if member == 0 { hit.row } else { 0 }); // Mouse must ignore point's origin.
                         let mut nav = Navigation::new(app, None, false, host.clone());
                         let activation = if member == 0 {
                             org_enter_link(&nav.app).unwrap()
@@ -16053,8 +16312,8 @@ mod tests {
             let screen = ScreenSize { width, height: 30 };
             let mut outcomes = Vec::new();
             for enter in [true, false] {
-                let mut app = App::new(source, path, width, 30);
-                app.cursor = app.view.links()[0].row;
+                let mut app = App::from_document(&document, path, width, 30);
+                app.set_point_row(app.view.links()[0].row);
                 let hit = app.link_hits()[0].clone();
                 let mouse = MouseEvent {
                     kind: MouseEventKind::Down(MouseButton::Left),
@@ -16114,7 +16373,7 @@ mod tests {
             let mut messages = MessageLog::default();
             let mut overlay = Overlay::None;
             for row in [0, 1] {
-                nav.app.cursor = row;
+                nav.app.set_point_row(row);
                 let point = nav.app.current_mark();
                 let folds = nav.app.folded.clone();
                 assert!(run_org_enter(
@@ -16164,12 +16423,12 @@ mod tests {
         let source = "[[* First][first link]]\n\n[[* Second][second link]]\n";
         let mut app = App::new(source, Path::new("rows.org"), 54, 30);
         let hits = app.link_hits();
-        app.cursor = hits[0].row;
+        app.set_point_row(hits[0].row);
         assert_eq!(
             app.first_link_on_line().map(|link| link.target).as_deref(),
             Some("* First")
         );
-        app.cursor = hits[1].row;
+        app.set_point_row(hits[1].row);
         assert_eq!(
             app.first_link_on_line().map(|link| link.target).as_deref(),
             Some("* Second")
@@ -16180,12 +16439,13 @@ mod tests {
     fn link_marks_keep_both_ends_and_skip_current_landing() {
         let source = "* Origin\n[[* Target][go]]\n* Target\nbody\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 16);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(2))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(2))
+                .unwrap(),
+        );
         let origin = app.current_mark().unwrap();
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
             .unwrap();
@@ -16208,12 +16468,13 @@ mod tests {
             .unwrap();
         let origin = app.mark_for_line(2, 0, 0);
         app.record_link_jump(origin);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(4))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(4))
+                .unwrap(),
+        );
         assert!(app.pop_mark());
         assert_eq!(app.current_mark().unwrap().source_line, 3);
     }
@@ -16603,7 +16864,7 @@ mod tests {
             .map(|index| format!("* Heading {index}\nBody {index}.\n"))
             .collect::<String>();
         let mut app = App::new(&source, Path::new("x.org"), 100, 30);
-        app.cursor = 20;
+        app.set_point_row(20);
         app.top = 12;
         app.start_outline_search();
         for ch in "Heading 29".chars() {
@@ -16787,12 +17048,13 @@ mod tests {
             80,
             24,
         );
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(3))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(3))
+                .unwrap(),
+        );
         app.start_search(1);
         for ch in "needle".chars() {
             app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -17495,9 +17757,17 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Line(3)))
             .unwrap();
         app.pulse_link_target("anchor");
-        assert_eq!(app.current_mark().unwrap().source_line, 4);
+        assert_eq!(app.view.source_lines[app.cursor], Some(4));
+        assert_eq!(app.current_mark().unwrap().source_line, 3);
+        assert_eq!(
+            app.source_point().unwrap().byte(),
+            source.find("<<anchor>>").unwrap()
+        );
+        assert_eq!(app.editor_origin().unwrap().line_column(), (3, 1));
         assert_eq!(app.link_flash.as_ref().unwrap().line, 4);
         assert_eq!(app.link_flash.as_ref().unwrap().needle, "");
+        app.pulse_current_line();
+        assert_eq!(app.link_flash.as_ref().unwrap().line, 4);
     }
 
     #[test]
@@ -17945,9 +18215,150 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         app.search_mut().unwrap().query = "selected".to_owned();
         app.select_search_match(false);
         let saved = app.editor_origin().unwrap().offset;
-        app.cursor += 1;
-        assert!(app.exact_point().is_none());
+        app.set_point_row(app.cursor + 1);
+        assert_ne!(app.source_point().unwrap().byte(), saved);
         assert_ne!(app.editor_origin().unwrap().offset, saved);
+    }
+
+    #[test]
+    fn c307_persistent_point_survives_search_cancel_fold_return_and_reflow() {
+        for width in [100, 54] {
+            let text = "* Heading\nfirst λ界 selected text\nother result elsewhere\n";
+            let mut app = App::new(text, Path::new("point.org"), width, 30);
+            app.start_search(1);
+            app.search_mut().unwrap().query = "selected".to_owned();
+            app.select_search_match(false);
+            app.take_search();
+            let original = app.current_mark().unwrap();
+            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 10));
+            app.start_search(1);
+            app.search_mut().unwrap().query = "other".to_owned();
+            app.select_search_match(false);
+            assert_eq!(app.editor_origin().unwrap().line_column(), (3, 1));
+            app.cancel_search();
+            assert_eq!(app.current_mark().unwrap().exact, original.exact);
+            let saved = super::FoldReturn {
+                exact: app.source_point().cloned(),
+                heading_line: 1,
+                point_line: original.source_line,
+                visual_row: original.visual_row,
+                screen_offset: original.screen_offset,
+            };
+            app.set_fold(Some(true));
+            app.set_fold(Some(false));
+            super::restore_fold_point(&mut app, &saved);
+            assert_eq!(app.editor_origin().unwrap().line_column(), (2, 10));
+            app.reflow(if width == 100 { 54 } else { 100 }, 30);
+            assert_eq!(app.current_mark().unwrap().exact, original.exact);
+            use super::motion::CharacterMotion;
+            let before = app.source_point().unwrap().byte();
+            app.move_character(true);
+            assert_eq!(app.source_point().unwrap().byte(), before + 1);
+            app.move_character(false);
+            assert_eq!(app.current_mark().unwrap().exact, original.exact);
+        }
+    }
+
+    #[test]
+    fn c307_character_motion_and_projection_use_validated_unicode_point() {
+        use super::{motion::CharacterMotion, window::WindowPaint};
+        let mut app = App::new("* H\nλ界 body\n", Path::new("unicode.org"), 54, 30);
+        app.point = app
+            .buffer
+            .document
+            .position("* H\n".len(), crate::document::Affinity::Before);
+        app.set_point_row(
+            app.view
+                .row_for_position(&app.buffer.document, 0, app.source_point().unwrap())
+                .unwrap(),
+        );
+        let byte = app.source_point().unwrap().byte();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                app.move_character(true);
+                app.move_character(false);
+            }
+        });
+        assert_eq!(allocations, 0);
+        app.move_character(true);
+        assert_eq!(app.source_point().unwrap().byte(), byte + "λ".len());
+        let mut nav =
+            super::Navigation::new(app, None, false, std::path::PathBuf::from("unicode.org"));
+        let id = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let layout = nav.app.frame_layout();
+        assert!(nav.app.projected_cursor(layout, Some(id)).is_some());
+        let startup = nav.app.buffer.document.clone();
+        let mut keys = super::Keymap::document_defaults();
+        let command = match keys.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)) {
+            super::keymap::Resolution::Command(command) => command,
+            _ => panic!("character key is not named"),
+        };
+        assert_eq!(command, super::ViewCommand::ForwardChar);
+        let old_byte = nav.app.source_point().unwrap().byte();
+        super::run_visibility_command(
+            &mut nav,
+            &startup,
+            None,
+            command,
+            super::ScreenSize {
+                width: 54,
+                height: 30,
+            },
+        );
+        assert_eq!(
+            nav.app.source_point().unwrap().byte(),
+            old_byte + "界".len()
+        );
+        nav.app.enter_tree();
+        assert!(nav
+            .app
+            .projected_cursor(nav.app.frame_layout(), Some(id))
+            .is_none());
+    }
+
+    #[test]
+    fn c307_character_motion_refuses_unprojected_scope_and_closed_fold_bytes() {
+        use super::motion::CharacterMotion;
+        let text = "* Before\nearlier body\n* Focus\ninside selected body\n* After\nlater body\n";
+        let mut app = App::new(text, Path::new("scope.org"), 100, 30);
+        app.select_heading(text.find("* Focus").unwrap());
+        app.zoom_content().unwrap();
+        let point = app.source_point().unwrap().clone();
+        app.put_character_point(text.find("earlier").unwrap());
+        assert_eq!(app.source_point(), Some(&point));
+        app.put_character_point(text.find("later").unwrap());
+        assert_eq!(app.source_point(), Some(&point));
+        app.set_fold(Some(true));
+        let folded = app.source_point().unwrap().clone();
+        app.put_character_point(text.find("selected").unwrap());
+        assert_eq!(app.source_point(), Some(&folded));
+        app.enter_tree();
+        app.move_character(true);
+        assert_eq!(app.source_point(), Some(&folded));
+    }
+
+    #[test]
+    fn c307_preview_editor_handoff_does_not_reuse_installed_point() {
+        let mut app = App::new(
+            "* H\nfirst body\n\nlast selected line\n",
+            Path::new("preview.org"),
+            54,
+            30,
+        );
+        app.start_search(1);
+        app.search_mut().unwrap().query = "selected".into();
+        app.select_search_match(false);
+        app.take_search();
+        assert_eq!(app.editor_origin().unwrap().line_column(), (4, 6));
+        app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, Some(2));
+        assert_eq!(app.current_mark().unwrap().source_line, 2);
+        assert_eq!(app.editor_origin().unwrap().line_column(), (2, 1));
     }
 
     #[test]
@@ -18010,7 +18421,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             (0..60).map(|n| format!("- item {n}\n")).collect::<String>()
         );
         let mut app = App::new(&source, Path::new("x.org"), 80, 14);
-        app.cursor = 30;
+        app.set_point_row(30);
         let viewport = app.viewport_height();
         let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         app.key(key);
@@ -18322,12 +18733,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn mark_picker_context_shows_link_labels() {
         let source = "* Top [[id:org:abc][card]]\nFirst body line\n";
         let mut app = App::new(source, Path::new("x.org"), 80, 24);
-        app.cursor = app
-            .view
-            .source_lines
-            .iter()
-            .position(|line| *line == Some(2))
-            .unwrap();
+        app.set_point_row(
+            app.view
+                .source_lines
+                .iter()
+                .position(|line| *line == Some(2))
+                .unwrap(),
+        );
         let saved = super::FileMark {
             path: Path::new("x.org").to_owned(),
             revision: None,
@@ -18437,7 +18849,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             for enter in [true, false] {
                 let mut app = App::new(&source, path, 80, 24);
                 let hit = app.link_hits().into_iter().next().unwrap();
-                app.cursor = hit.row;
+                app.set_point_row(hit.row);
                 let mut nav = Navigation::new(app, None, false, path.to_owned());
                 let activation = if enter {
                     assert!(org_enter_link(&nav.app).is_some());
@@ -18530,7 +18942,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         for enter in [true, false] {
             let mut app = App::new(source, &path, 80, 24);
             let hit = app.link_hits().into_iter().next().unwrap();
-            app.cursor = hit.row;
+            app.set_point_row(hit.row);
             let mut nav = Navigation::new(app, None, false, path.clone());
             let mut messages = MessageLog::default();
             let mut overlay = Overlay::None;
@@ -18752,6 +19164,13 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             app.reveal_link_target(&target);
             app.apply_initial_target(&target).unwrap();
             assert_eq!(app.view.source_lines[app.cursor], Some(line), "{search}");
+            if matches!(search, "anchor" | "<<anchor>>") {
+                assert_eq!(
+                    app.source_point().unwrap().byte(),
+                    source.find("<<anchor>>").unwrap()
+                );
+                assert_eq!(app.editor_origin().unwrap().line_column(), (6, 1));
+            }
         }
         assert!(super::org_file_search_target(source, path, "missing anchor").is_err());
     }
@@ -18970,7 +19389,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let second = app.current_mark().unwrap();
         app.next_heading();
         let third = app.current_mark().unwrap();
-        app.buffer.marks = vec![first, second, third].into();
+        app.buffer.marks = vec![first.clone(), second.clone(), third.clone()].into();
         let mut picker = super::mark_picker::MarkPicker::new(
             &test_nav(app, &super::GlobalMarkRing::default(), Path::new("a.org")),
             &crate::document::OutlineDocument::org(source),
@@ -18987,16 +19406,16 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             picker
                 .candidates
                 .iter()
-                .map(|saved| saved.mark)
+                .map(|saved| saved.mark.clone())
                 .collect::<Vec<_>>(),
-            vec![first, third, second]
+            vec![first.clone(), third.clone(), second.clone()]
         );
         super::promote_mark(&mut picker.candidates, 2);
         assert_eq!(
             picker
                 .candidates
                 .iter()
-                .map(|saved| saved.mark)
+                .map(|saved| saved.mark.clone())
                 .collect::<Vec<_>>(),
             vec![first, third, second]
         );
@@ -19472,6 +19891,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             &path,
             None,
             super::SourceMark {
+                exact: None,
                 line: 2,
                 column: 1,
                 screen_offset: 0,
@@ -19779,7 +20199,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .iter()
             .position(|row| row.contains("Two"))
             .unwrap();
-        app.cursor = two;
+        app.set_point_row(two);
         app.key(ctrl('u'));
         app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT));
         assert_eq!(app.cursor, two);
@@ -20222,7 +20642,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                 .unwrap()
         };
         // A heading inside the backward scan still gets the quick preview.
-        app.cursor = row_of(&app, 100);
+        app.set_point_row(row_of(&app, 100));
         app.top = app.cursor - 5;
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
@@ -20234,7 +20654,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
         // Past the scan, no preview is rendered on the UI thread; the
         // background render shows the fold with the heading selected.
-        app.cursor = row_of(&app, 300);
+        app.set_point_row(row_of(&app, 300));
         app.top = app.cursor - 5;
         let (show_drawers, folded, anchor) = app
             .viewport_change(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE))
@@ -20429,7 +20849,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         ));
         assert!(!super::link_needs_source_base("mailto:user@example.com"));
         assert!(super::link_needs_source_base("id:target"));
-        app.cursor = 0;
+        app.set_point_row(0);
         app.restore_on_mark(&saved);
         assert_eq!(app.current_mark().unwrap(), saved.mark);
         assert!(app.source_origin(app.cursor).is_none());
@@ -20439,13 +20859,12 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     fn copied_unicode_editor_position_accepts_the_unterminated_final_line_end() {
         let mut app = App::new("* Heading\nαβ", Path::new("unicode-end.org"), 100, 30);
         app.select_line_for_stage(2);
-        app.point_column = Some((
-            app.cursor,
+        app.point = Some(
             app.buffer
                 .document
                 .position(app.buffer.document.len(), crate::document::Affinity::After)
                 .unwrap(),
-        ));
+        );
         assert_eq!(app.editor_origin().unwrap().line_column(), (2, 3));
         assert!(app
             .buffer

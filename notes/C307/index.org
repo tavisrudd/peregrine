@@ -41,8 +41,10 @@ heading titles through its existing shared wrapping contract. Multiline link
 fragments retain copied bytes, and displayed substitutions expose validated
 syntax endpoints through the same representation.
 
-The complete transformation map, bounded whole-pipeline storage, cancellation,
-saved-position transfer and persistent cursor gates remain open.
+The current batch adds exact snapshot positions, character commands and a
+focused-window cursor for proven mappings. The complete transformation map,
+bounded whole-pipeline storage, cancellation, member-history transfer and
+vertical goal-column gates remain open.
 
 The predecessor owners and native controller integration are on main. This card
 remains open until exact source positions, complete visible cell maps and real
@@ -303,6 +305,91 @@ gates. The outline facts alone do not provide row replay. If the row-layout seam
 requires a broad new parser, reconsider the batch rather than silently widening
 its scope or declaring the cursor complete.
 
+** Character movement and cursor foundation
+:PROPERTIES:
+:ID: org:01a10a10-3790-79ba-9ea0-b7b34e1be7f9
+:ADDED: [2026-10-04 Sun 20:16]
+:END:
+Window point and saved marks now retain their actual immutable prepared or raw
+source snapshot, a validated UTF-8 byte and boundary affinity. Visual rows and
+screen offsets remain reflow hints. Reload uses the worker's unique origin
+mapping; removed or ambiguous saved anchors lose their stale exact authority.
+Included physical locations remain distinct from prepared occurrences. Exact
+member-history transfer still needs completion.
+
+The shared character-motion capability implements =core/forward-char= and
+=core/backward-char= once. =C-f= and =C-b= use it outside the minibuffer; existing
+minibuffer editing and Left/Right folding bindings retain their behavior.
+Unprojected positions in a narrowing or closed fold are refused. Vertical
+movement still has no persistent goal column.
+
+The frame requests the focused cursor before painting. Canvas resolves it with
+the same Unicode cluster geometry and source witness used for mouse mapping.
+Overlays remove covered cursor authority. The presenter commits cursor and cells
+in one synchronized update after a successful flush; failure invalidates the
+accepted authority until a complete repaint. Unsupported or stale mappings hide
+the cursor rather than guessing a location.
+
+Literal wrapping preserves raw source boundaries through tabs and sanitized
+controls. Existing decoding and wrapping prepare the map on a cancellable
+worker; warm drawing reads indexed spans. Nonwrapped sanitized source rows and
+oversized combining clusters still have incomplete coverage and cancellation.
+Same-line character movement uses only its byte delta; moving backward across
+a long line can still require a cold prefix scan.
+
+Review caught stale staged point guards, fold returns that dropped exact bytes,
+old point use during a moved preview's editor handoff, and wrap restoration that
+mistook raw columns for sanitized display columns. Those paths now retain or
+explicitly refuse snapshot authority. Equal-looking positions from independent
+snapshots remain unequal.
+
+Canonical prepared documents also own immutable converter facts. Paragraph and
+fused-table layout recipes reuse those facts, while indexed style spans avoid
+ANSI decoding during point lookup. Whole-projection correspondence arrays remain;
+this bridge does not satisfy viewport-bounded storage or conversion-free relayout.
+
+Terminal acceptance covers document and source character movement through wide
+Unicode, hidden emphasis syntax and tabs, resize at desktop, phone and tiny
+widths, tree focus, fold retention and reload. The hardware cursor follows proven
+contents and hides while the paired tree owns focus. Clipped-source search still
+lands at the line start, as it did before this batch; exact search-column
+acceptance is limited to wrapped literal rows.
+
+Org and source complete-frame replay reports no inconsistent observed frames
+at widths 100 and 54. Org jump references leave 4% of rows unclassified, so the
+replay does not prove those rows. Hidden-target landing retains its existing
+visible row and keeps the requested source byte separately; a missing painted
+mapping does not authorize moving physical point to a later line.
+
+The affected comparison completed around 20:17 PDT on October 4, against the
+admitted C218 foundation at =659bbded=. Both retained release arms use rustc
+1.93.1. Six interleaved rounds with repeated control preserve decorated output
+and source-scroll parity at widths 100 and 54. Headless instruction medians
+remain within the corpus-layout and repeated-control noise.
+
+Mapped relayout increases instructions about 0.87% on the review report and
+5.1–5.5% on the window plan. Independent review accepts this cold preparation
+cost for exact positions and retained conversion leases; it is not a speedup.
+Source-scroll p95 samples increase from roughly 22–30 to 23–32 microseconds,
+with occasional cold frames above 8 ms in every arm. No failed runs or
+candidate-specific latency conclusion follows. Warm cursor presentation and
+mapped lookup allocation regressions retain their zero ceilings.
+
+The final hidden-target correction changes initial landing and visual pulse
+selection after the retained comparison. The measured converter, layout, canvas
+and presenter paths remain unchanged; focused regressions and desktop/phone
+terminal checks prove that correction. Combined workspace tests, formatting,
+warnings-denied clippy and independent review pass for the admitted tree.
+
+The preceding comparison completed around 19:05 PDT. Correcting point and
+restoration applicability extended this interval beyond an hour; future major
+batches still follow the hourly rule. Reproduce from Git with the repository
+retention and comparison scripts, this outcome's commit and =659bbded=, the
+review report and window plan from =7f840a6a=, six rounds and corpus layouts,
+CPU 18, and both retained test executables. Use the control's =src/tui.rs= for
+source scrolling. The committed relayout harness compares 4 and 8 repetitions
+at widths 100 and 54 to remove opening cost.
+
 * TODO Source identity and rebasing
 :PROPERTIES:
 :ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
@@ -555,3 +642,19 @@ Migrate point/goal/mark/link/editor/preview consumers to source identity,
 then add character motion only after mapping acceptance. Verify horizontal and
 vertical movement, source landing and desktop/phone cursor/frame/performance
 behavior; no live split-window operations are required.
+
+** DONE Character commands and presented cursor
+:PROPERTIES:
+:ID: org:01a10a1a-9681-79ba-803b-61dbeeac3e7c
+:ADDED: [2026-10-04 Sun 20:27]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 20:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Retain validated snapshot point and affinity, provide shared named horizontal
+commands, and present the focused cursor through the frame's proved cell
+geometry. Keep existing hidden-target display landing while retaining its exact
+source byte. This closes the horizontal and presentation foundation only;
+preferred-column vertical movement and the parent's complete mapping gate remain.

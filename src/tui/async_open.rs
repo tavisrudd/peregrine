@@ -304,6 +304,7 @@ mod tests {
             },
             crate::mode::mode_for(&path),
             SourceMark {
+                exact: None,
                 line: 250,
                 column: 1,
                 screen_offset: 4,
@@ -348,6 +349,7 @@ mod tests {
             link,
             crate::mode::mode_for(&path),
             SourceMark {
+                exact: None,
                 line: 1,
                 column: 1,
                 screen_offset: 0,

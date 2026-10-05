@@ -15,10 +15,10 @@ pub(super) enum Viewport<P> {
     /// Leading row and point offset to retain if that row disappears.
     Leading(usize, usize),
 }
-impl<P: Copy> Viewport<P> {
+impl<P: Clone> Viewport<P> {
     pub(super) fn matches(&self, other: &Self, same: impl Fn(P, P) -> bool) -> bool {
         match (self, other) {
-            (Self::Source(left, _), Self::Source(right, _)) => same(*left, *right),
+            (Self::Source(left, _), Self::Source(right, _)) => same(left.clone(), right.clone()),
             (Self::Leading(left, _), Self::Leading(right, _))
             | (Self::PointOffset(left), Self::PointOffset(right)) => left == right,
             _ => false,
@@ -42,7 +42,7 @@ pub(super) struct Layout<P> {
     pub companion: Companion<P>,
     pub highlight: CurrentLineHighlight,
 }
-impl<P: Copy> Layout<P> {
+impl<P: Clone> Layout<P> {
     pub(super) fn mapped(
         &self,
         mut position: impl FnMut(P) -> Result<P, String>,
@@ -50,11 +50,11 @@ impl<P: Copy> Layout<P> {
         scope: impl Fn(usize) -> Option<usize>,
     ) -> Result<Self, String> {
         Ok(Self {
-            point: match self.point {
+            point: match self.point.clone() {
                 Point::Source(point) => Point::Source(position(point)?),
                 Point::Leading(row) => Point::Leading(row),
             },
-            viewport: match self.viewport {
+            viewport: match self.viewport.clone() {
                 Viewport::Source(point, offset) => Viewport::Source(position(point)?, offset),
                 Viewport::PointOffset(offset) => Viewport::PointOffset(offset),
                 Viewport::Leading(row, offset) => Viewport::Leading(row, offset),
@@ -67,7 +67,12 @@ impl<P: Copy> Layout<P> {
                     .companion
                     .selection
                     .and_then(|(key, screen)| node(key).map(|key| (key, screen))),
-                origin: self.companion.origin.map(&mut position).transpose()?,
+                origin: self
+                    .companion
+                    .origin
+                    .clone()
+                    .map(&mut position)
+                    .transpose()?,
                 accepting: self.companion.accepting,
                 hide_after_accept: self.companion.hide_after_accept,
             },
@@ -82,7 +87,7 @@ impl<P: Copy> Layout<P> {
         leading: usize,
         fallback: usize,
     ) -> (usize, usize) {
-        let cursor = match self.point {
+        let cursor = match self.point.clone() {
             Point::Source(point) => row(point).unwrap_or(fallback),
             Point::Leading(index) => {
                 if index < leading {
@@ -92,7 +97,7 @@ impl<P: Copy> Layout<P> {
                 }
             }
         };
-        let top = match self.viewport {
+        let top = match self.viewport.clone() {
             Viewport::PointOffset(offset) => cursor.saturating_sub(offset),
             Viewport::Source(point, offset) => {
                 row(point).unwrap_or_else(|| cursor.saturating_sub(offset))

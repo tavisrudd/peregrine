@@ -120,10 +120,8 @@ pub(super) struct App {
     pub(super) modeline: ModelineCache,
     pub(super) cursor: usize,
     pub(super) current_line_highlight: CurrentLineHighlight,
-    /// A clicked position for the editor: the point's mark line, then the
-    /// source line and column under the click, which differ from the mark
-    /// line on a row that joins several source lines.
-    pub(super) point_column: Option<(usize, crate::document::PreparedPosition)>,
+    /// Persistent canonical source point; cursor is only its projection hint.
+    pub(super) point: Option<crate::document::PreparedPosition>,
     pub(super) top: usize,
     pub(super) link_landing: Option<Mark>,
     pub(super) link_flash: Option<LinkPulse>,
@@ -343,7 +341,7 @@ impl App {
             modeline: ModelineCache::default(),
             cursor: 0,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),
-            point_column: None,
+            point: None,
             top: 0,
             link_landing: None,
             link_flash: None,

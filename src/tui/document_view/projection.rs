@@ -390,7 +390,7 @@ impl App {
     }
 
     pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
-        let precise_point = self.exact_point().cloned();
+        let precise_point = self.source_point().cloned();
         self.synchronize_buffer_state();
         let body_width = self
             .layout_for_size(ScreenSize { width, height })
@@ -425,6 +425,10 @@ impl App {
         self.width = width;
         self.height = height;
         self.theme_generation = faces::generation();
+        self.renderer.set_conversion_facts(
+            self.buffer.document.conversion_facts(),
+            self.source_byte_base,
+        );
         self.renderer.render(
             &crate::render::RenderInput {
                 source: &self.source,
@@ -509,8 +513,11 @@ impl App {
                     .row_for_position(&self.buffer.document, self.source_byte_base, &position)
             {
                 self.cursor = row;
-                self.point_column = Some((row, position));
+                self.point = Some(position);
             }
+        }
+        if self.point.is_none() {
+            self.set_point_row(self.cursor);
         }
         self.update_narrow_range();
         self.keep_point_visible();

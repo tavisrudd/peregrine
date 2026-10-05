@@ -828,7 +828,7 @@ pub(super) fn refresh_generated_view(
         next.show_tail();
     } else {
         let last = next.content_range().1.saturating_sub(1);
-        next.cursor = cursor.min(last);
+        next.set_point_row(cursor.min(last));
         next.top = next.clamp_top(top);
     }
     next.picker_rows = app.picker_rows;
@@ -978,6 +978,7 @@ impl Navigation {
                 path,
                 None,
                 SourceMark {
+                    exact: None,
                     line: 1,
                     column: 1,
                     screen_offset: 0,
@@ -1587,6 +1588,7 @@ impl Navigation {
             saved.path = self.current_path.clone();
             saved.revision = self.current_revision.clone();
             saved.mark = Mark {
+                exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: 1,
@@ -1893,7 +1895,7 @@ impl Navigation {
         self.generated_at.insert(path.to_owned(), version);
         let mut app = App::from_document(&contents, path, width, height);
         if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && generator.opens_at_end() {
-            app.cursor = app.content_range().1.saturating_sub(1);
+            app.set_point_row(app.content_range().1.saturating_sub(1));
             app.keep_point_visible();
         }
         self.switch_buffer(
@@ -1987,7 +1989,7 @@ impl Navigation {
                 view.pulse_current_line();
                 return Visit::Shown;
             }
-            return if land_on_mark(&mut self.app, saved.mark) {
+            return if land_on_mark(&mut self.app, saved.mark.clone()) {
                 self.app.pulse_current_line();
                 Visit::Shown
             } else {
@@ -2013,7 +2015,7 @@ impl Navigation {
                     });
                 }
                 Buffer::Document(mut document) => {
-                    if !to_mark || land_on_mark(&mut document.app, saved.mark) {
+                    if !to_mark || land_on_mark(&mut document.app, saved.mark.clone()) {
                         if to_mark {
                             document.app.pulse_current_line();
                         }
@@ -2914,7 +2916,7 @@ fn load_buffer(
         Landing::End => {
             let mut app = App::from_prepared(&contents, path, width, height);
             app.set_picker(picker);
-            app.cursor = app.content_range().1.saturating_sub(1);
+            app.set_point_row(app.content_range().1.saturating_sub(1));
             app.top = app
                 .cursor
                 .saturating_sub(app.viewport_height().saturating_sub(1));
@@ -3473,11 +3475,14 @@ mod tests {
         document.app.refresh_search();
         let peer_state = document_state(&document.app);
         let peer_mark = document.app.current_mark();
-        let peer_tree = document
-            .app
-            .tree_cache
-            .as_ref()
-            .map(|tree| (tree.cursor, tree.top, tree.state.shown, tree.state.origin));
+        let peer_tree = document.app.tree_cache.as_ref().map(|tree| {
+            (
+                tree.cursor,
+                tree.top,
+                tree.state.shown,
+                tree.state.origin.clone(),
+            )
+        });
         let id = nav.selected_id.unwrap();
         let old_runtime = nav.primary.runtime.unwrap();
         nav.app.push_mark(nav.app.current_mark().unwrap());
@@ -3526,7 +3531,7 @@ mod tests {
                 tree.cursor,
                 tree.top,
                 tree.state.shown,
-                tree.state.origin
+                tree.state.origin.clone()
             )),
             peer_tree
         );
@@ -3897,6 +3902,7 @@ mod tests {
             path: files.a.clone(),
             revision: None,
             mark: Mark {
+                exact: None,
                 heading_offset: None,
                 line_in_heading: 0,
                 source_line: 1,
@@ -4104,6 +4110,7 @@ mod tests {
             let mut document = open_document(&files.a);
             document.partial_zoom = zoom;
             document.fold_return = Some(FoldReturn {
+                exact: None,
                 heading_line: 1,
                 point_line: 2,
                 visual_row: 1,
@@ -4368,7 +4375,8 @@ mod tests {
             let mut nav = navigation_at(&files.a);
             if open_first {
                 nav.follow_now(&files.link(&markdown, None)).unwrap();
-                nav.app.cursor = nav.app.content_range().1.saturating_sub(2);
+                nav.app
+                    .set_point_row(nav.app.content_range().1.saturating_sub(2));
                 nav.app.keep_point_visible();
                 nav.app.top = nav.app.cursor.saturating_sub(4);
             } else {
@@ -4395,6 +4403,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let mut source = open_source(&files.rust);
         source.restore_external_mark(crate::tui::SourceMark {
+            exact: None,
             line: 40,
             column: 1,
             screen_offset: 3,
@@ -4662,7 +4671,20 @@ mod tests {
         let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
         finish_pending_visit(&mut nav, visit);
         assert_eq!(nav.major_mode(), &crate::mode::FUNDAMENTAL_MODE);
-        assert_eq!(nav.location().source_mark(), mark.source_mark());
+        let literal = nav.location().source_mark();
+        let expected = mark.source_mark();
+        assert_eq!(
+            (literal.line, literal.column, literal.screen_offset),
+            (expected.line, expected.column, expected.screen_offset)
+        );
+        assert!(
+            literal.exact.is_some(),
+            "literal interpretation owns its raw snapshot point"
+        );
+        assert!(
+            expected.exact.is_none(),
+            "prepared position is not a raw snapshot position"
+        );
         assert_eq!(window_order(&nav), order);
         nav.follow_now(&files.link(&files.b, None)).unwrap();
         let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
@@ -4692,6 +4714,7 @@ mod tests {
         use super::super::window::CompanionView;
         let view = nav.source_view.as_mut().unwrap();
         view.restore_external_mark(crate::tui::SourceMark {
+            exact: None,
             line: 2,
             column: 4,
             screen_offset: 1,
@@ -5044,11 +5067,12 @@ mod tests {
         let source = document.source.unwrap();
         // "child body" on line 7 is the only body line of Alpha child.
         let mut app = App::from_document(&source, &files.a, WIDTH, HEIGHT);
-        app.cursor = app
-            .rows()
-            .iter()
-            .position(|line| crate::tui::strip_ansi(line).contains("child body"))
-            .unwrap();
+        app.set_point_row(
+            app.rows()
+                .iter()
+                .position(|line| crate::tui::strip_ansi(line).contains("child body"))
+                .unwrap(),
+        );
         let saved = FileMark {
             path: files.a.clone(),
             revision: None,
@@ -5478,6 +5502,7 @@ mod tests {
         let mut nav = navigation_at(&files.a);
         let mut view = open_source(&files.rust);
         view.restore_external_mark(crate::tui::SourceMark {
+            exact: None,
             line: 40,
             column: 1,
             screen_offset: 3,
@@ -5674,6 +5699,7 @@ mod tests {
             &files.rust,
             None,
             crate::tui::SourceMark {
+                exact: None,
                 line: 40,
                 column: 1,
                 screen_offset: 3,
@@ -5755,6 +5781,7 @@ mod tests {
             &files.rust,
             None,
             crate::tui::SourceMark {
+                exact: None,
                 line: 40,
                 column: 1,
                 screen_offset: 4,
@@ -5800,7 +5827,7 @@ mod tests {
 
     /// The mark on the heading `title` of the document on screen.
     fn heading_mark(nav: &mut Navigation, title: &str) -> Mark {
-        nav.app.cursor = heading_row(&nav.app, title);
+        nav.app.set_point_row(heading_row(&nav.app, title));
         nav.app.current_mark().unwrap()
     }
 
@@ -5826,12 +5853,13 @@ mod tests {
         nav.global_marks.push(FileMark {
             path: files.a.clone(),
             revision: None,
-            mark: gamma,
+            mark: gamma.clone(),
         });
         nav.global_marks.push(FileMark::source(
             &files.rust,
             None,
             crate::tui::SourceMark {
+                exact: None,
                 line: 40,
                 column: 1,
                 screen_offset: 4,
@@ -5839,7 +5867,7 @@ mod tests {
         ));
         let beta = heading_mark(&mut nav, "Beta");
         nav.app.marks.push(beta);
-        nav.app.cursor = 0;
+        nav.app.set_point_row(0);
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
 
         // `r` lists every mark; `g m` only this buffer's, newest first.
@@ -5913,6 +5941,7 @@ mod tests {
             &files.rust,
             None,
             crate::tui::SourceMark {
+                exact: None,
                 line: 40,
                 column: 1,
                 screen_offset: 4,
@@ -6062,10 +6091,10 @@ mod tests {
         let document =
             OutlineDocument::from_source(&crate::mode::LOG_MODE, &log.org_source(), &log_path);
         let mut app = App::from_document(&document, &log_path, WIDTH, HEIGHT);
-        app.cursor = app.content_range().1 - 1;
+        app.set_point_row(app.content_range().1 - 1);
         let mark = app.current_mark().unwrap();
-        app.marks.push(mark);
-        app.cursor = 0;
+        app.marks.push(mark.clone());
+        app.set_point_row(0);
         nav.switch_buffer(
             (log_path.clone(), None),
             Buffer::Document(Box::new(DocumentBuffer {
@@ -6128,7 +6157,7 @@ mod tests {
             let mark = heading_mark(&mut nav, &title(index));
             nav.app.push_mark(mark);
         }
-        nav.app.cursor = 0;
+        nav.app.set_point_row(0);
         let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
         let mut picker =
             Box::new(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap());
@@ -6222,6 +6251,7 @@ mod tests {
             &files.rust,
             None,
             crate::tui::SourceMark {
+                exact: None,
                 line: 40,
                 column: 1,
                 screen_offset: 4,
@@ -6693,6 +6723,7 @@ mod tests {
             let job = super::super::async_open::prepare_resized_visit(
                 provider,
                 crate::tui::SourceMark {
+                    exact: None,
                     line: 40,
                     column: 1,
                     screen_offset: 2,

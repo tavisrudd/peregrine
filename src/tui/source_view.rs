@@ -199,8 +199,9 @@ struct SymbolPicker {
     layout: FoldLayout,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct SourceMark {
+    pub(super) exact: Option<crate::position::LiteralPosition>,
     pub(super) line: usize,
     pub(super) column: usize,
     pub(super) screen_offset: usize,
@@ -1066,6 +1067,9 @@ fn prepare_outline(
 
 /// What a source window shows and where its keys go; the states exclude
 /// each other.
+// One inline search state per window keeps its hot fields contiguous and
+// preserves allocation-free state transfers when exact marks retain snapshots.
+#[allow(clippy::large_enum_variant)]
 enum SourceMode {
     Source,
     /// Incremental search in the source.
@@ -1106,6 +1110,8 @@ pub(super) struct SourceView {
     top: usize,
     point: usize,
     current_line_highlight: CurrentLineHighlight,
+    /// The raw snapshot byte owns point; scalar columns are projection hints.
+    point_position: Option<crate::position::LiteralPosition>,
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
@@ -1776,6 +1782,7 @@ impl SourceView {
             top: 0,
             point,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
+            point_position: None,
             point_column: None,
             width,
             height,
@@ -1990,7 +1997,7 @@ impl SourceView {
             return;
         }
         let start = self.buffer.line_starts[line - 1];
-        let Some(text) = self
+        let Some(_text) = self
             .buffer
             .source
             .get(start..hit.byte)
@@ -1998,9 +2005,79 @@ impl SourceView {
         else {
             return;
         };
-        self.point_column = Some((line, text.chars().count() + 1));
+        self.point_position =
+            crate::position::LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity);
+        let column = self
+            .buffer
+            .resource
+            .text()
+            .ok()
+            .and_then(|text| text.get(start..hit.byte))
+            .map_or(1, |text| text.chars().count() + 1);
+        self.point_column = Some((line, column));
     }
 
+    fn set_source_column(&mut self, line: usize, column: usize) {
+        self.point_column = Some((line, column));
+        let byte = self
+            .buffer
+            .line_starts
+            .get(line.saturating_sub(1))
+            .copied()
+            .and_then(|start| {
+                let end = self
+                    .buffer
+                    .line_starts
+                    .get(line)
+                    .copied()
+                    .unwrap_or(self.buffer.resource.bytes.len());
+                let text = self.buffer.resource.text().ok()?.get(start..end)?;
+                let text = text
+                    .strip_suffix("\n")
+                    .map_or(text, |text| text.strip_suffix("\r").unwrap_or(text));
+                Some(
+                    start
+                        + text
+                            .char_indices()
+                            .nth(column.saturating_sub(1))
+                            .map_or(text.len(), |(byte, _)| byte),
+                )
+            });
+        self.point_position = byte.and_then(|byte| {
+            crate::position::LiteralPosition::new(
+                &self.buffer.resource,
+                byte,
+                crate::document::Affinity::Before,
+            )
+        });
+    }
+    fn source_point(&self) -> Option<crate::position::LiteralPosition> {
+        self.point_position
+            .as_ref()
+            .filter(|position| {
+                position.belongs_to(&self.buffer.resource)
+                    && self
+                        .buffer
+                        .line_starts
+                        .partition_point(|start| *start <= position.byte())
+                        .max(1)
+                        == self.point
+            })
+            .cloned()
+            .or_else(|| {
+                self.buffer
+                    .line_starts
+                    .get(self.point.saturating_sub(1))
+                    .copied()
+                    .and_then(|byte| {
+                        crate::position::LiteralPosition::new(
+                            &self.buffer.resource,
+                            byte,
+                            crate::document::Affinity::Before,
+                        )
+                    })
+            })
+    }
     pub(super) fn editor_column(&self) -> usize {
         self.point_column
             .filter(|(line, _)| *line == self.point)
@@ -2073,6 +2150,7 @@ impl SourceView {
     fn top_mark(&self) -> Option<SourceMark> {
         let line = self.visible.line_at(self.top)?;
         Some(SourceMark {
+            exact: None,
             line,
             column: self
                 .literal_columns
@@ -2088,6 +2166,18 @@ impl SourceView {
     /// No text parsing or projection work belongs in layout adoption.
     fn row_for_source_mark(&self, mark: SourceMark) -> Option<usize> {
         let first = self.visible.row_of(mark.line)?;
+        if let Some(position) = mark
+            .exact
+            .as_ref()
+            .filter(|position| position.belongs_to(&self.buffer.resource))
+        {
+            let start = *self.buffer.line_starts.get(mark.line.checked_sub(1)?)?;
+            if let Some(part) = self.literal_lines.get(mark.line - 1).and_then(|literal| {
+                literal.row_for_raw_byte(position.byte().checked_sub(start)?, position.affinity())
+            }) {
+                return Some(first + part);
+            }
+        }
         let part = self
             .literal_columns
             .get(mark.line.saturating_sub(1))
@@ -2100,6 +2190,24 @@ impl SourceView {
     }
 
     fn sync_point_part(&mut self) {
+        if let Some(position) = self.source_point() {
+            let start = self
+                .buffer
+                .line_starts
+                .get(self.point.saturating_sub(1))
+                .copied();
+            if let Some(part) = start
+                .and_then(|start| position.byte().checked_sub(start))
+                .and_then(|byte| {
+                    self.literal_lines
+                        .get(self.point - 1)
+                        .and_then(|literal| literal.row_for_raw_byte(byte, position.affinity()))
+                })
+            {
+                self.point_part = Some((self.point, part));
+                return;
+            }
+        }
         if !self.literal_lines.is_empty() {
             self.comment_link_line(self.point);
         }
@@ -2143,12 +2251,18 @@ impl SourceView {
         self.projection_request_width = width;
         if self.projection_width != usize::MAX && self.buffer.source.len() > 64 * 1024 {
             let source = Arc::clone(&self.buffer.source);
+            let raw = self.buffer.resource.bytes.clone();
             self.projection_job = Some(WorkerJob::spawn("Source reflow", move |permit| {
-                LiteralProjection::prepare(&source, width, Some(permit))
+                LiteralProjection::prepare(&source, &raw, width, Some(permit))
             }));
         } else {
-            let prepared = LiteralProjection::prepare(&self.buffer.source, width, None)
-                .expect("synchronous projection cannot be cancelled");
+            let prepared = LiteralProjection::prepare(
+                &self.buffer.source,
+                &self.buffer.resource.bytes,
+                width,
+                None,
+            )
+            .expect("synchronous projection cannot be cancelled");
             self.adopt_projection(prepared);
         }
     }
@@ -2188,7 +2302,31 @@ impl SourceView {
             .comment_links
             .get(&line)
             .map_or_else(|| styled.clone(), |links| links.style(styled));
-        let prepared = buffer::LiteralLine::project(&text, self.projection_width);
+        let start = self.buffer.line_starts[index];
+        let end = self
+            .buffer
+            .line_starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(self.buffer.source.len());
+        let raw = self
+            .buffer
+            .resource
+            .text()
+            .ok()
+            .and_then(|text| text.get(start..end));
+        let display = self
+            .buffer
+            .source
+            .text()
+            .ok()
+            .and_then(|text| text.get(start..end));
+        let prepared = match (raw, display) {
+            (Some(raw), Some(display)) => {
+                buffer::LiteralLine::project_with_source(&text, self.projection_width, raw, display)
+            }
+            _ => buffer::LiteralLine::project(&text, self.projection_width),
+        };
         // Highlighting changes faces, never source geometry.
         if prepared.rows.len() == self.literal_lines[index].rows.len() {
             self.literal_lines[index] = prepared;
@@ -2618,6 +2756,7 @@ impl SourceView {
 
     fn current_mark(&self) -> SourceMark {
         SourceMark {
+            exact: self.source_point(),
             line: self.point,
             column: self.editor_column(),
             screen_offset: self.visible_row().saturating_sub(self.top),
@@ -2625,7 +2764,7 @@ impl SourceView {
     }
 
     fn push_mark(&mut self, mark: SourceMark) {
-        if self.buffer.marks.last() != Some(mark) {
+        if self.buffer.marks.last() != Some(mark.clone()) {
             self.buffer.marks.push(mark);
             if self.buffer.marks.len() > 64 {
                 self.buffer.marks.remove(0);
@@ -2653,7 +2792,7 @@ impl SourceView {
 
     pub(super) fn record_landing_mark(&mut self) {
         let mark = self.current_mark();
-        self.push_mark(mark);
+        self.push_mark(mark.clone());
         self.link_landing = Some(mark);
     }
 
@@ -2709,7 +2848,16 @@ impl SourceView {
 
     fn restore_mark(&mut self, mark: SourceMark) {
         self.point = mark.line.clamp(1, self.buffer.total.max(1));
-        self.point_column = Some((self.point, mark.column));
+        if let Some(position) = mark
+            .exact
+            .as_ref()
+            .filter(|position| position.belongs_to(&self.buffer.resource))
+        {
+            self.point_column = Some((self.point, mark.column));
+            self.point_position = Some(position.clone());
+        } else {
+            self.set_source_column(self.point, mark.column);
+        }
         self.sync_point_part();
         self.reveal_line(self.point);
         // A mark saved in a taller view keeps point on screen in a picker preview.
@@ -2951,7 +3099,7 @@ impl SourceView {
             search.selected = selected;
             search.wrap_start = wrap_start;
             search.rebase_if_wrapped();
-            search.origin
+            search.origin.clone()
         };
         if query.is_empty() {
             self.restore_mark(origin);
@@ -2976,10 +3124,10 @@ impl SourceView {
                         .comment_links
                         .get(&line)
                         .map_or(&[][..], |links| &links.hidden);
-                    self.point_column = Some((
+                    self.set_source_column(
                         line,
                         char_column_at(&self.source_line_text(line), hidden, display),
-                    ));
+                    );
                     self.sync_point_part();
                 }
             }
@@ -2997,7 +3145,7 @@ impl SourceView {
             matches: Vec::new(),
             selected: 0,
             wrap_start: 0,
-            origin,
+            origin: origin.clone(),
             layout: self.fold_layout(),
             anchor_line: origin.line,
             reverse,
@@ -3909,6 +4057,7 @@ impl SourceView {
                 if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
                     if self.buffer.marks.last().is_some_and(|mark| {
                         self.link_landing
+                            .clone()
                             .is_some_and(|landing| landing.line == mark.line)
                             && mark.line == self.point
                     }) {
@@ -3918,6 +4067,7 @@ impl SourceView {
                     if let Some(mark) = self.buffer.marks.pop() {
                         if self
                             .link_landing
+                            .clone()
                             .is_some_and(|landing| landing.line == mark.line)
                         {
                             self.link_landing = None;
@@ -4019,7 +4169,7 @@ impl SourceView {
                                         .start
                                 }),
                         );
-                        self.point_column = Some((line, column));
+                        self.set_source_column(line, column);
                         self.point_part = Some((line, self.visible.part_at(self.top + offset)));
                     }
                 }
@@ -4111,6 +4261,7 @@ impl SourceView {
     fn show_line(&mut self, line: usize) {
         self.point = line.clamp(1, self.buffer.total.max(1));
         self.point_column = None;
+        self.point_position = None;
         self.point_part = None;
         self.reveal_line(self.point);
     }
@@ -4406,7 +4557,13 @@ impl SourceView {
                                 .is_some_and(|bytes| bytes == &raw.as_bytes()[..painted]));
                     canvas.capture_positions(screen_row, witness, |runs| {
                         runs.clear();
-                        if exact {
+                        if let Some(literal) = literal {
+                            runs.extend(literal.positions.iter().cloned().map(|mut run| {
+                                run.source.start += source_start;
+                                run.source.end += source_start;
+                                run
+                            }));
+                        } else if exact {
                             runs.push(crate::render::provenance::Run {
                                 kind: crate::render::provenance::Kind::Copied,
                                 rendered: 0..painted,
@@ -4730,10 +4887,11 @@ impl PointMotion for SourceView {
             self.point = self.visible.line_at(rows.point).unwrap_or(1);
             let part = self.visible.part_at(rows.point);
             self.point_part = Some((self.point, part));
-            self.point_column = self
+            let column = self
                 .literal_columns
                 .get(self.point.saturating_sub(1))
-                .map(|columns| (self.point, columns[part]));
+                .map_or(1, |columns| columns[part]);
+            self.set_source_column(self.point, column);
         }
         self.request_visible();
     }
@@ -4883,7 +5041,94 @@ impl CurrentLine for SourceView {
     }
 }
 
+impl super::motion::CharacterMotion for SourceView {
+    fn character_point(&self) -> Option<(&str, usize)> {
+        if self.tree_visible {
+            return None;
+        }
+        Some((
+            self.buffer.resource.text().ok()?,
+            self.source_point()?.byte(),
+        ))
+    }
+    fn put_character_point(&mut self, byte: usize) {
+        let Some(position) = crate::position::LiteralPosition::new(
+            &self.buffer.resource,
+            byte,
+            crate::document::Affinity::Before,
+        ) else {
+            return;
+        };
+        let previous = self.source_point();
+        let previous_line = self.point;
+        let previous_column = self.editor_column();
+        let line = self
+            .buffer
+            .line_starts
+            .partition_point(|start| *start <= byte)
+            .max(1);
+        if self.visible.row_of(line).is_none() {
+            return;
+        }
+        self.point = line;
+        let local_byte = byte - self.buffer.line_starts[line - 1];
+        self.point_part = self
+            .literal_lines
+            .get(line - 1)
+            .and_then(|literal| literal.row_for_raw_byte(local_byte, position.affinity()))
+            .map(|part| (line, part));
+        self.point_position = Some(position);
+        let start = self.buffer.line_starts[line - 1];
+        let text = self.buffer.resource.text().unwrap_or("");
+        let column = if let Some(previous) = previous.filter(|_| line == previous_line) {
+            if byte >= previous.byte() {
+                previous_column
+                    + text
+                        .get(previous.byte()..byte)
+                        .map_or(0, |delta| delta.chars().count())
+            } else {
+                previous_column
+                    .saturating_sub(
+                        text.get(byte..previous.byte())
+                            .map_or(0, |delta| delta.chars().count()),
+                    )
+                    .max(1)
+            }
+        } else {
+            // Entering an earlier physical line retains the legacy cold scalar
+            // column calculation; adjacent motion never rescans its prefix.
+            text.get(start..byte)
+                .map_or(1, |prefix| prefix.chars().count() + 1)
+        };
+        self.point_column = Some((line, column));
+        self.keep_point_visible();
+    }
+}
+
 impl super::window::WindowPaint for SourceView {
+    fn projected_cursor(
+        &self,
+        layout: FrameLayout,
+        buffer: Option<super::buffer_store::BufferId>,
+    ) -> Option<super::canvas::CursorRequest> {
+        if self.tree_visible || self.external_picker_rows.is_some() {
+            return None;
+        }
+        let row = self.visible_row();
+        let relative = row.checked_sub(self.top)?;
+        if relative >= layout.rects.body.height {
+            return None;
+        }
+        let position = self.source_point()?;
+        Some(super::canvas::CursorRequest {
+            witness: self.position_witness(buffer?, layout),
+            row: layout.rects.body.y + relative,
+            boundary: super::canvas::CursorBoundary::Source {
+                byte: position.byte(),
+                affinity: position.affinity(),
+            },
+        })
+    }
     fn selected_window(&self) -> super::window::WindowId {
         if self.tree_visible {
             super::window::WindowId(1)
@@ -4986,6 +5231,11 @@ impl super::window::CompanionView for SourceView {
     }
     fn push_origin(&mut self, origin: super::Mark) {
         self.push_mark(SourceMark {
+            exact: origin
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::literal)
+                .cloned(),
             line: origin.source_line,
             column: origin.source_column,
             screen_offset: origin.screen_offset,
@@ -6704,6 +6954,7 @@ mod tests {
         view.zoom = Some(beta);
         view.rebuild_visibility(0);
         view.restore_external_mark(SourceMark {
+            exact: None,
             line: 5,
             column: 9,
             screen_offset: 1,
@@ -6719,7 +6970,7 @@ mod tests {
             view.tree.cursor,
             view.tree.top,
             view.tree.shown,
-            view.tree.origin,
+            view.tree.origin.clone(),
         );
         let other = path.with_extension("org");
         fs::write(&other, "* Other\nbody\n").unwrap();
@@ -6770,7 +7021,7 @@ mod tests {
                 view.tree.cursor,
                 view.tree.top,
                 view.tree.shown,
-                view.tree.origin
+                view.tree.origin.clone()
             ),
             tree
         );
@@ -6813,6 +7064,7 @@ mod tests {
         view.zoom = Some(beta);
         view.rebuild_visibility(0);
         view.restore_external_mark(SourceMark {
+            exact: None,
             line: 5,
             column: 9,
             screen_offset: 1,
@@ -6828,7 +7080,7 @@ mod tests {
             view.tree.cursor,
             view.tree.top,
             view.tree.shown,
-            view.tree.origin,
+            view.tree.origin.clone(),
         );
         for _ in 0..2 {
             let visit = nav.toggle_fundamental_mode(100, 30);
@@ -6852,7 +7104,7 @@ mod tests {
                 view.tree.cursor,
                 view.tree.top,
                 view.tree.shown,
-                view.tree.origin
+                view.tree.origin.clone()
             ),
             tree
         );
@@ -7784,6 +8036,7 @@ mod tests {
         assert_eq!(view.input_mode(), None);
         view.go_to(40);
         view.push_mark(SourceMark {
+            exact: None,
             line: 5,
             column: 1,
             screen_offset: 0,
@@ -7822,11 +8075,13 @@ mod tests {
             SourceView::first_viewport_ready,
         );
         view.push_mark(SourceMark {
+            exact: None,
             line: 1,
             column: 1,
             screen_offset: 0,
         });
         view.push_mark(SourceMark {
+            exact: None,
             line: 39_000,
             column: 1,
             screen_offset: 3,
@@ -7849,6 +8104,7 @@ mod tests {
         // The picker moved to the far mark in place; the frame is held until
         // its rows are coloured, never drawn plain.
         view.restore_external_mark(SourceMark {
+            exact: None,
             line: 39_000,
             column: 1,
             screen_offset: 3,
@@ -8321,6 +8577,7 @@ mod tests {
                 &path,
                 None,
                 SourceMark {
+                    exact: None,
                     line,
                     column: 1,
                     screen_offset: 0,
@@ -8986,6 +9243,101 @@ mod tests {
         assert_eq!(matched("^// r"), [1]);
         assert_eq!(matched(",nt"), [3]);
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
+        use super::super::motion::CharacterMotion;
+        let raw = format!(
+            "{}\u{85}界 selected {}\n",
+            "a".repeat(48),
+            "tail ".repeat(30)
+        );
+        let link = FileLink {
+            path: PathBuf::from("raw.txt"),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::FUNDAMENTAL_MODE,
+            100,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        let byte = raw.find("selected").unwrap();
+        view.put_character_point(byte);
+        let saved = view.current_mark();
+        for width in [54, 100, 54] {
+            view.resize(width, 30);
+            assert_eq!(view.current_mark().exact, saved.exact);
+            let part = view.literal_lines[0]
+                .row_for_raw_byte(byte, crate::document::Affinity::Before)
+                .unwrap();
+            assert_eq!(view.point_part, Some((1, part)));
+            assert_eq!(view.row_for_source_mark(saved.clone()), Some(part));
+        }
+        let state = reload::State::capture(&mut view);
+        view.point_position = crate::position::LiteralPosition::new(
+            &resource,
+            byte,
+            crate::document::Affinity::After,
+        );
+        assert!(!state.still_current(&mut view, false));
+    }
+
+    #[test]
+    fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
+        use super::super::motion::CharacterMotion;
+        let link = FileLink {
+            path: PathBuf::from("literal.rs"),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let resource = crate::resource::ResourceData::new("λ\n\n界\n".as_bytes().to_vec(), None);
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            54,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        view.move_character(true);
+        assert_eq!(
+            (
+                view.point,
+                view.editor_column(),
+                view.current_mark().exact.unwrap().byte()
+            ),
+            (1, 2, "λ".len())
+        );
+        view.move_character(true);
+        assert_eq!(
+            (
+                view.point,
+                view.editor_column(),
+                view.current_mark().exact.unwrap().byte()
+            ),
+            (2, 1, "λ\n".len())
+        );
+        view.move_character(true);
+        assert_eq!(view.point, 3);
+        view.move_character(false);
+        assert_eq!((view.point, view.editor_column()), (2, 1));
+        let saved = view.current_mark();
+        view.move_character(false);
+        view.restore_mark(saved.clone());
+        assert_eq!(view.current_mark().exact, saved.exact);
+        let document: super::super::Mark = saved.clone().into();
+        super::super::window::CompanionView::push_origin(&mut view, document);
+        assert_eq!(view.buffer.marks.last().unwrap().exact, saved.exact);
     }
 
     #[test]
@@ -9976,14 +10328,14 @@ mod tests {
             (1, 8, 1)
         );
         let mark = view.current_mark();
-        let external = FileMark::source(&path, None, mark);
+        let external = FileMark::source(&path, None, mark.clone());
         assert_eq!(external.source_mark(), mark);
         view.resize(12, 24);
         assert_eq!(
             (view.point, view.editor_column(), view.visible_row()),
             (1, 8, 0)
         );
-        view.restore_external_mark(mark);
+        view.restore_external_mark(mark.clone());
         view.resize(8, 24);
         assert_eq!(view.visible_row(), 1);
         view.handle(Event::Mouse(MouseEvent {
@@ -10117,7 +10469,7 @@ mod tests {
         let mark = view.current_mark();
         let part = view.visible_row();
         view.suspend_highlighting();
-        view.restore_external_mark(mark);
+        view.restore_external_mark(mark.clone());
         assert_eq!(view.visible_row(), part);
         assert_eq!(view.editor_column(), mark.column);
         std::fs::remove_file(path).unwrap();

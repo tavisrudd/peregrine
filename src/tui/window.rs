@@ -334,6 +334,15 @@ impl FrameLayout {
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
     fn selected_window(&self) -> WindowId;
+    /// The focused window's proven point, in the current frame allocation.
+    /// Leading rows, stale geometry and unsupported correspondence stay hidden.
+    fn projected_cursor(
+        &self,
+        _layout: FrameLayout,
+        _buffer: Option<super::buffer_store::BufferId>,
+    ) -> Option<super::canvas::CursorRequest> {
+        None
+    }
     fn paint_leaf(
         &mut self,
         canvas: &mut Canvas,
@@ -349,6 +358,7 @@ pub(super) fn draw_windows(
     now: Instant,
 ) -> io::Result<()> {
     let selected = view.selected_window();
+    canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
     if let Some(tree) = layout.companion {
         view.paint_leaf(
             canvas,
@@ -497,7 +507,7 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
         }
         if let Some(origin) = origin {
             if cancel {
-                if let Some(row) = view.origin_row(origin) {
+                if let Some(row) = view.origin_row(origin.clone()) {
                     let mut rows = view.window_rows();
                     rows.point = row;
                     rows.top = row

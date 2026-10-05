@@ -57,8 +57,7 @@ reuse their existing arenas without allocation.
   existing glyph geometry after each body paint and erases authority when later
   text overwrites those cells. Only successful presenter flush commits an arena;
   failed or partial presentation leaves hit authority unknown until repaint.
-  Unproved wrapped literal rows and unsupported document transformations remain
-  gaps.
+  Unsupported sanitized rows and document transformations remain gaps.
   The producer's whole-projection plain-run cache is still separate from these
   bounded visible arenas; its storage and renderer cancellation remain open.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
@@ -116,12 +115,11 @@ reuse their existing arenas without allocation.
   without refreshing or moving the window's painted point. App keeps section
   text/facts/literal maps and source bases, point, viewport,
   narrowing, search, renderer, projections, header/modeline and highlight demand.
-  A temporary exact point hint retains the validated prepared byte, affinity and
-  addressed rendered row. It is usable only while the current map and point
-  still contain it; movement to another wrap cannot reuse an old clicked byte.
-  Relayout carries a surviving exact position through producer correspondence.
-  This is not yet the persistent source cursor or a last-presented cell map. The same
-  provider lease still moves the whole payload; Navigation now manages additional
+  Window point retains the canonical prepared snapshot, validated byte and
+  affinity. Reflow derives a displayed row through producer correspondence;
+  row caches do not identify point. Unsupported source boundaries can retain
+  exact point while supplying no painted cursor. The frame owns last-presented
+  cell authority separately. The same provider lease still moves the whole payload; Navigation now manages additional
   window memberships and actual independently projected views of the active
   interpretation. Frame interaction belongs to =frame_state.rs=.
 - =src/tui/document_view/projection.rs=: bounded viewport preview preparation,
@@ -133,7 +131,9 @@ reuse their existing arenas without allocation.
   Navigation, document outline and Preview retain their concrete adapters;
   shared helpers and trait implementations remain in =src/tui.rs=.
 - =src/tui/document_view/reload.rs=: document state capture and restoration for
-  explicit reload, with outline anchors rather than old source byte offsets.
+  explicit reload, using unique worker-side origin correspondence to transfer
+  validated positions. Ambiguous saved marks are discarded; outline anchors
+  supply ordinary point and scope fallback.
 - =src/tui/document_view/adoption.rs=: staged App adoption using shared logical
   layout transfer, rebasing,
   search landing and retained window state. Existing workers still publish App;
@@ -354,7 +354,9 @@ reuse their existing arenas without allocation.
   and the tree's selected row. =LineContext::Companion= keeps the paired
   contents highlight active through focus changes. A view answers point's line, what the window is doing
   and whether a search is active through =CurrentLine=.
-- =src/tui/motion.rs=: the one set of movement primitives every window runs: point
+- =src/tui/motion.rs=: =CharacterMotion= implements named source-character
+  movement through immutable-text and validated-point capabilities. The shared
+  primitive set also supplies point
   up and down, pages and half pages, the edges, the wheel, bursts of held keys and
   wheel ticks, =core/recenter-top-bottom=, sibling and parent motion over an outline, and
   where a jump leaves the window (=OutlineMotion::place_jump=). A
@@ -492,6 +494,18 @@ reuse their existing arenas without allocation.
   once it holds more than 30,000 colours. There is no separate output
   backstop: nothing but decoded glyphs and SGR the presenter generates
   reaches the terminal.
+- The focused contents window supplies a snapshot-validated cursor request
+  before painting. Canvas resolves it through the same glyph geometry and
+  producer correspondence as mouse hits, including wide and combining glyphs.
+  Inserted decoration and unproved text have no source cursor. Overlay writes
+  erase covered cursor authority. The presenter restores the cursor after cell
+  writes inside the synchronized frame and admits its state only after a
+  successful flush; failure forces both image and cursor state to be repainted.
+  Cursor-only movement and warm presentation allocate nothing in regression
+  coverage. This is a cursor foundation; vertical goal-column behavior and
+  complete mapping and storage coverage remain on
+  [[file:../../notes/C307/index.org][the source-position card]].
+
 - =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
   below. A key, mouse or resize event that arrives after a frame interval with
   no input clears the frame deadline and draws at once, even right after a

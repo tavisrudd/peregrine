@@ -160,6 +160,8 @@ pub(crate) enum Command {
     PopMark,
     PreviousBuffer,
     NextBuffer,
+    ForwardChar,
+    BackwardChar,
     LineDown,
     LineUp,
     PageDown,
@@ -447,6 +449,8 @@ impl Keymap {
         map.bind_kbd("x q", Command::Quit).unwrap();
         map.bind_kbd_in(Scope::Override, "M--", Command::Quit)
             .unwrap();
+        map.bind_kbd("C-f", Command::ForwardChar).unwrap();
+        map.bind_kbd("C-b", Command::BackwardChar).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
@@ -930,6 +934,8 @@ impl Command {
             Self::PopMark => "undo fold or pop mark",
             Self::PreviousBuffer => "previous buffer",
             Self::NextBuffer => "next buffer",
+            Self::ForwardChar => "forward character",
+            Self::BackwardChar => "backward character",
             Self::LineDown => "next line",
             Self::LineUp => "previous line",
             Self::PageDown => "next page",
@@ -1031,6 +1037,8 @@ impl Command {
             Self::PopMark => "Undo the last fold jump, or go back to the last mark.",
             Self::PreviousBuffer => "Step back through the buffers this window showed.",
             Self::NextBuffer => "Step forward through the buffers this window showed.",
+            Self::ForwardChar => "Move point forward one source character.",
+            Self::BackwardChar => "Move point backward one source character.",
             Self::LineDown => "Move point down a line; the window scrolls at its edge.",
             Self::LineUp => "Move point up a line; the window scrolls at its edge.",
             Self::PageDown => "Scroll down a page; point keeps its row on screen.",
@@ -1089,6 +1097,8 @@ impl Command {
         Self::OrgCycleKeywordMarkers,
         Self::OutlineToggleIds,
         Self::IsearchReverse,
+        Self::ForwardChar,
+        Self::BackwardChar,
         Self::LineDown,
         Self::LineUp,
         Self::PageDown,
@@ -1213,6 +1223,8 @@ impl Command {
             Self::OrgToggleLevelNumbers => Id::global("org-toggle-level-numbers"),
             Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
+            Self::ForwardChar => Id::global("forward-char"),
+            Self::BackwardChar => Id::global("backward-char"),
             Self::LineDown => Id::global("next-line"),
             Self::LineUp => Id::global("previous-line"),
             Self::PageDown => Id::global("scroll-up-command"),
@@ -1340,7 +1352,9 @@ impl Command {
     pub(super) fn changes_visibility(self) -> bool {
         matches!(
             self,
-            Self::ToggleDrawers
+            Self::ForwardChar
+                | Self::BackwardChar
+                | Self::ToggleDrawers
                 | Self::FoldChildren
                 | Self::UnfoldChildren
                 | Self::ToggleFold

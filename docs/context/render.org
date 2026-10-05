@@ -80,6 +80,30 @@ inputs count toward the query byte budget.
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.
 
+- =src/render/conversion.rs=: the partial [[file:../../notes/C307/index.org][source-position bridge]].
+  Canonical =PreparedDocument= lazily owns =Arc<conversion::Facts>=; whole and
+  section documents share it, while ordinary print leaves it deferred.
+  Existing converter output admits copied source ranges, converted values,
+  hidden syntax and decorations into =Conversion= operations. Copied text is
+  read from its source range; operations retain neither a rendered =Run= arena
+  nor a prepared-document backpointer. Canonical offsets are absolute, with the
+  section base applied only at the renderer adapter.
+  The cache retains one marker/plain/color/theme policy at a time. Exact
+  operation/value comparison guards differences in conversion context; changing
+  policy replaces cache entries without changing immutable leases already held
+  by a window. These converted values still contain the current ANSI style
+  bridge and are separate from immutable grammar =SourceFacts=.
+  Paragraphs in both renderers and cells in the fused table writer consume these
+  canonical leases. Window-owned =Layout= recipes retain placement and converted
+  slice ranges referencing the leases, preserving joined paragraphs and
+  reordered/wrapped table cells. Recipe replay reads immutable operations without
+  a parser or cache mutex. Title-row insertion shifts recipe placements with the
+  existing producer coordinates. Reference-table conversion remains local;
+  other mapped producers have not all acquired canonical leases and recipes.
+  Conversion still runs before cache lookup. Retained recipes currently coexist
+  with whole-output producer and plain-byte run maps; viewport-only map storage,
+  cooperative cancellation and conversion-free relayout are not delivered.
+
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.
   Document windows use the mapped renderer policy; ordinary headless rendering
@@ -94,14 +118,16 @@ inputs count toward the query byte budget.
   carry copied bytes through cell reordering, comma unescaping and label conversion.
   Canonical reverse lookup chooses represented endpoints; addressed row validation
   also accepts a later wrapped fragment of the same replacement. A source-order
-  index contains offsets into the sole producer run arena for reordered layouts;
+  index contains offsets into the legacy producer run arena for reordered layouts;
   monotone prose needs no such index. Row rebuilding refreshes the index.
   Per-line output preserves its prepared runs. Heading composition visits only
   overlapping runs rather than rescanning every run for each row. Copied runs
   merge; reusable arenas and warm lookups allocate nothing. Each run is 40 bytes
   on this host, including its correspondence kind.
   Existing row indexing composes runs into plain-byte coordinates while stripping
-  ANSI; drawing reads indexed slices without another escape or Unicode scan.
+  ANSI and retains raw-to-plain style spans. Point lookup and explicit hidden or
+  converted display-boundary lookup use those indexed spans without another
+  escape or Unicode scan.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.
@@ -110,6 +136,9 @@ inputs count toward the query byte budget.
   and boundary affinity against that revision. Raw resource identity is separate:
   derived preparations and repeated included occurrences can share raw bytes.
   Physical locations are resolved only through the preparation's generic origins.
+  =PreparedPosition= retains its actual prepared owner; marks and window point
+  keep source position and affinity, with rendered rows only as presentation or
+  restoration hints.
 
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,

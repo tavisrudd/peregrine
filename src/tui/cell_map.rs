@@ -156,20 +156,16 @@ impl PresentedCells {
 
 /// The entire cluster must lie in one proved run. Replacements expose only
 /// the source syntax endpoints; pure inserted decoration has no run.
-pub(super) fn correspondence_boundaries(
+pub(super) fn correspondence_run(
     runs: &[crate::render::provenance::Run],
     range: Range<usize>,
-) -> Option<(usize, usize)> {
+) -> Option<&crate::render::provenance::Run> {
     let at = runs.partition_point(|run| run.rendered.end <= range.start);
-    let run = runs.get(at).filter(|run| {
+    runs.get(at).filter(|run| {
         run.kind != crate::render::provenance::Kind::Hidden
             && run.rendered.start <= range.start
             && range.end <= run.rendered.end
-    })?;
-    Some((
-        run.boundary(range.start, false),
-        run.boundary(range.end, true),
-    ))
+    })
 }
 
 impl super::Navigation {
@@ -220,6 +216,112 @@ mod tests {
             Err(io::Error::other("disconnected"))
         }
     }
+    #[test]
+    fn cursor_uses_proved_glyph_geometry_and_overlay_erases_it() {
+        use crate::{
+            render::provenance::{Kind, Run},
+            tui::canvas::{CursorBoundary, CursorRequest},
+        };
+        let nav = navigation("* Heading\nα界é words\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let text = "α界é words";
+        let base = "* Heading\n".len();
+        let row = witness.body.y;
+        let x = witness.body.x;
+        let mut canvas = Canvas::new(54, 30);
+        for (byte, column) in [(0, 0), (2, 1), (5, 3), (6, 3), (text.len(), 10)] {
+            canvas.begin_frame(54, 30);
+            canvas.request_cursor(Some(CursorRequest {
+                witness: witness.clone(),
+                row,
+                boundary: CursorBoundary::Source {
+                    byte: base + byte,
+                    affinity: Affinity::Before,
+                },
+            }));
+            canvas.text_mapped(row, x, text, witness.body.width);
+            canvas.capture_positions(row, &witness, |runs| {
+                runs.push(Run {
+                    kind: Kind::Copied,
+                    rendered: 0..text.len(),
+                    source: base..base + text.len(),
+                })
+            });
+            assert_eq!(
+                canvas.cursor(),
+                Some((x + column, row)),
+                "source byte {byte}"
+            );
+            canvas.region(witness.body).text(0, column, "X", 1);
+            assert_eq!(canvas.cursor(), None);
+        }
+        // A blank physical source line needs its explicit zero-width proof.
+        canvas.begin_frame(54, 30);
+        canvas.request_cursor(Some(CursorRequest {
+            witness: witness.clone(),
+            row,
+            boundary: CursorBoundary::Source {
+                byte: base,
+                affinity: Affinity::Before,
+            },
+        }));
+        canvas.text_mapped(row, x, "", witness.body.width);
+        canvas.capture_positions(row, &witness, |runs| {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..0,
+                source: base..base,
+            })
+        });
+        assert_eq!(canvas.cursor(), Some((x, row)));
+
+        // No correspondence means no cursor, even if the text has glyphs.
+        canvas.begin_frame(54, 30);
+        canvas.request_cursor(Some(CursorRequest {
+            witness: witness.clone(),
+            row,
+            boundary: CursorBoundary::Display(0),
+        }));
+        canvas.text_mapped(row, x, text, witness.body.width);
+        canvas.capture_positions(row, &witness, |_| {});
+        assert_eq!(canvas.cursor(), None);
+        // A point request cannot cross snapshot/layout ownership.
+        let mut changed = witness.clone();
+        changed.layout += 1;
+        canvas.capture_positions(row, &changed, |runs| {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..text.len(),
+                source: base..base + text.len(),
+            })
+        });
+        assert_eq!(canvas.cursor(), None);
+        // Replacement interiors have no invented source coordinates.
+        for (byte, affinity, expected) in [
+            (base, Affinity::Before, Some(x)),
+            (base + 1, Affinity::Before, None),
+            (base + 4, Affinity::After, Some(x + 3)),
+        ] {
+            canvas.begin_frame(54, 30);
+            canvas.request_cursor(Some(CursorRequest {
+                witness: witness.clone(),
+                row,
+                boundary: CursorBoundary::Source { byte, affinity },
+            }));
+            canvas.text_mapped(row, x, "abc", witness.body.width);
+            canvas.capture_positions(row, &witness, |runs| {
+                runs.push(Run {
+                    kind: Kind::Replacement,
+                    rendered: 0..3,
+                    source: base..base + 4,
+                })
+            });
+            assert_eq!(canvas.cursor(), expected.map(|column| (column, row)));
+        }
+    }
+
     #[test]
     fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
         let mut nav = navigation("* Heading\nα界 é 👩‍💻 words\n");

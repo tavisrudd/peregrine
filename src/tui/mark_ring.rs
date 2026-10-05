@@ -131,6 +131,12 @@ impl FileMark {
 
     pub(super) fn source_mark(&self) -> SourceMark {
         SourceMark {
+            exact: self
+                .mark
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::literal)
+                .cloned(),
             line: self.mark.source_line,
             column: self.mark.source_column,
             screen_offset: self.mark.screen_offset,
@@ -149,6 +155,7 @@ pub(super) fn file_location(
         return FileMark::source(&path, revision.as_deref(), view.mark());
     }
     let mut mark = app.current_mark().unwrap_or(Mark {
+        exact: None,
         heading_offset: None,
         line_in_heading: 0,
         source_line: 1,
@@ -173,7 +180,7 @@ pub(super) fn file_location(
             })
             .unwrap_or(&origin.source.path);
         if Arc::ptr_eq(&origin.source.resource, app.buffer.document.resource())
-            && origin.source.resource.origin.is_some()
+            && (origin.source.resource.origin.is_some() || resource_path == path)
         {
             return FileMark {
                 path: resource_path.to_owned(),
@@ -188,7 +195,14 @@ pub(super) fn file_location(
         }
         let (line, column) = origin.line_column();
         mark.source_line = line;
-        mark.source_column = mark.source_column.saturating_add(column.saturating_sub(1));
+        mark.source_column = if mark.exact.is_some() {
+            column
+        } else {
+            mark.source_column.saturating_add(column.saturating_sub(1))
+        };
+        // A physical/member resource address cannot retain another prepared
+        // document's occurrence identity.
+        mark.exact = None;
         if origin.source.path != path {
             mark.heading_offset = None;
             mark.line_in_heading = 0;
@@ -208,6 +222,7 @@ pub(super) fn file_location(
         path: path.to_owned(),
         revision: revision.map(str::to_owned),
         mark: app.current_mark().unwrap_or(Mark {
+            exact: None,
             heading_offset: None,
             line_in_heading: 0,
             source_line: 1,
@@ -322,9 +337,14 @@ mod tests {
     fn global_mark_ring_retains_order_and_file_identity() {
         let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
         let first_point = first.current_mark();
-        first.marks.push(first_point.unwrap());
+        first.marks.push(first_point.clone().unwrap());
         let mut ring = GlobalMarkRing::default();
-        ring.leave_file(Path::new("a.org"), None, first.marks.take(), first_point);
+        ring.leave_file(
+            Path::new("a.org"),
+            None,
+            first.marks.take(),
+            first_point.clone(),
+        );
         assert!(first.marks.is_empty());
 
         let second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);

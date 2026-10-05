@@ -211,8 +211,28 @@ impl Patch {
     }
 }
 
+/// A point projected into one row of the current, validated window snapshot.
+/// The canvas resolves its byte boundary while capturing painted glyphs.
+pub(super) struct CursorRequest {
+    pub witness: super::cell_map::Witness,
+    pub row: usize,
+    pub boundary: CursorBoundary,
+}
+
+pub(super) enum CursorBoundary {
+    Source {
+        byte: usize,
+        affinity: crate::document::Affinity,
+    },
+    /// A producer-proven visible proxy for hidden source syntax.
+    Display(usize),
+}
+
 pub(super) struct Canvas {
     pub(super) positions: super::cell_map::PresentedCells,
+    /// Cursor placement belongs to this complete pending frame, not the terminal.
+    cursor: Option<(usize, usize)>,
+    cursor_request: Option<CursorRequest>,
     surface: WindowSurface,
     /// Every distinct cluster drawn since the arena was last reset, each
     /// stored once, so the same cluster keeps the same offset from frame
@@ -520,6 +540,8 @@ impl Canvas {
     pub(super) fn new(width: usize, height: usize) -> Self {
         let mut canvas = Self {
             positions: Default::default(),
+            cursor: None,
+            cursor_request: None,
             surface: WindowSurface::new(0, 0).expect("empty surface"),
             clusters: String::new(),
             cluster_index: HashMap::default(),
@@ -557,6 +579,8 @@ impl Canvas {
     /// only when the size changes.
     pub(super) fn begin_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
+        self.cursor = None;
+        self.cursor_request = None;
         if self.surface.width() != width || self.surface.height() != height {
             self.surface = WindowSurface::new(width, height)
                 .unwrap_or_else(|_| WindowSurface::new(0, 0).expect("empty surface"));
@@ -588,6 +612,82 @@ impl Canvas {
 
     pub(super) fn height(&self) -> usize {
         self.surface.height()
+    }
+
+    pub(super) fn cursor(&self) -> Option<(usize, usize)> {
+        self.cursor
+    }
+
+    /// Use frame coordinates from a validated window projection. A terminal
+    /// cursor never addresses the continuation cell of a wide glyph.
+    pub(super) fn set_cursor(&mut self, cursor: Option<(usize, usize)>) {
+        self.cursor = cursor.and_then(|(mut column, row)| {
+            if row >= self.height() || column >= self.width() {
+                return None;
+            }
+            while column > 0 && self.row(row)[column].is_wide_continuation() {
+                column -= 1;
+            }
+            Some((column, row))
+        });
+    }
+
+    pub(super) fn request_cursor(&mut self, request: Option<CursorRequest>) {
+        self.cursor = None;
+        self.cursor_request = request;
+    }
+
+    fn capture_cursor(
+        request: Option<&CursorRequest>,
+        row: usize,
+        witness: &super::cell_map::Witness,
+        columns: std::ops::Range<usize>,
+        bytes: std::ops::Range<usize>,
+        run: &crate::render::provenance::Run,
+        plain_len: usize,
+    ) -> Option<(usize, usize)> {
+        use crate::{document::Affinity, render::provenance::Kind};
+        let request = request?;
+        let final_boundary = bytes.end == plain_len;
+        let column = match request.boundary {
+            CursorBoundary::Display(byte) if bytes.contains(&byte) => columns.start,
+            CursorBoundary::Display(byte) if byte == bytes.end && final_boundary => columns.end,
+            CursorBoundary::Source { byte, .. } if run.kind == Kind::Copied => {
+                let before = run.boundary(bytes.start, false);
+                let after = run.boundary(bytes.end, true);
+                if (before..after).contains(&byte) {
+                    columns.start
+                } else if byte == after && final_boundary {
+                    columns.end
+                } else {
+                    return None;
+                }
+            }
+            CursorBoundary::Source {
+                byte,
+                affinity: Affinity::Before,
+            } if byte == run.source.start && bytes.start == run.rendered.start => columns.start,
+            CursorBoundary::Source {
+                byte,
+                affinity: Affinity::After,
+            } if byte == run.source.end && bytes.end == run.rendered.end => columns.end,
+            _ => return None,
+        };
+        let body = witness.body;
+        (row >= body.y
+            && row < body.y.saturating_add(body.height)
+            && column >= body.x
+            && column < body.x.saturating_add(body.width))
+        .then_some((column, row))
+    }
+
+    fn erase_cursor(&mut self, row: usize, columns: std::ops::Range<usize>) {
+        if self
+            .cursor
+            .is_some_and(|(column, y)| y == row && columns.contains(&column))
+        {
+            self.cursor = None;
+        }
     }
 
     /// The cells, for the presenter to stage; see `ScreenPresenter::present`.
@@ -719,6 +819,7 @@ impl Canvas {
         self.plain.clear();
         self.columns.clear();
         self.positions.erase(y, x..x.saturating_add(max));
+        self.erase_cursor(y, x..x.saturating_add(max));
         let width = self.width();
         if y >= self.height() || x >= width || x >= bounds.end || max == 0 {
             return (x, false);
@@ -994,6 +1095,37 @@ impl Canvas {
         fill(&mut runs);
         let owner = self.positions.owner(witness);
         let mut group: Option<(usize, usize, usize, usize)> = None;
+        let mut cursor = None;
+        // Snapshot and row applicability are constant for this capture.
+        let request = self
+            .cursor_request
+            .as_ref()
+            .filter(|request| request.row == row && request.witness == *witness);
+        let plain_len = self.plain.len();
+        let mut capture = |start, end, from, to| {
+            if let Some(run) = super::cell_map::correspondence_run(&runs, from..to) {
+                self.positions.glyph(
+                    owner,
+                    row,
+                    start..end,
+                    run.boundary(from, false),
+                    run.boundary(to, true),
+                );
+                cursor = cursor.or_else(|| {
+                    Self::capture_cursor(
+                        request,
+                        row,
+                        witness,
+                        start..end,
+                        from..to,
+                        run,
+                        plain_len,
+                    )
+                });
+            }
+        };
+        // Glyph geometry is already produced by the one text decoder.
+        // A cluster can combine several character records into one cell span.
         for (index, character) in self.columns.iter().enumerate() {
             let from = character.byte as usize;
             let to = self
@@ -1011,22 +1143,44 @@ impl Canvas {
                 continue;
             }
             if let Some((start, end, from, to)) = group.take() {
-                if let Some((before, after)) =
-                    super::cell_map::correspondence_boundaries(&runs, from..to)
-                {
-                    self.positions.glyph(owner, row, start..end, before, after);
-                }
+                capture(start, end, from, to);
             }
             group = (start < end).then_some((start, end, from, to));
         }
         if let Some((start, end, from, to)) = group {
-            if let Some((before, after)) =
-                super::cell_map::correspondence_boundaries(&runs, from..to)
+            capture(start, end, from, to);
+        }
+        // Empty source lines still have a point. Only an explicit copied
+        // zero-width source boundary can authorize their blank first cell.
+        if cursor.is_none() && self.plain.is_empty() {
+            if let Some(request) = self
+                .cursor_request
+                .as_ref()
+                .filter(|request| request.row == row && request.witness == *witness)
             {
-                self.positions.glyph(owner, row, start..end, before, after);
+                let proved = runs.iter().any(|run| {
+                    run.kind == crate::render::provenance::Kind::Copied
+                        && run.rendered == (0..0)
+                        && run.source.is_empty()
+                        && match request.boundary {
+                            CursorBoundary::Source { byte, .. } => byte == run.source.start,
+                            CursorBoundary::Display(byte) => byte == 0,
+                        }
+                });
+                if proved
+                    && witness.body.width != 0
+                    && row >= witness.body.y
+                    && row < witness.body.y.saturating_add(witness.body.height)
+                {
+                    cursor = Some((witness.body.x, row));
+                }
             }
         }
         self.positions.scratch = runs;
+        if let Some(cursor) = cursor {
+            self.set_cursor(Some(cursor));
+            self.cursor_request = None;
+        }
     }
 
     /// The plain text of the last `text` call, up to where it was clipped.
@@ -1064,6 +1218,7 @@ impl Canvas {
 
     fn clear_row_in(&mut self, y: usize, bounds: std::ops::Range<usize>) {
         self.positions.erase(y, bounds.clone());
+        self.erase_cursor(y, bounds.clone());
         if y >= self.height() {
             return;
         }

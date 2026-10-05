@@ -572,16 +572,24 @@ the terminal, kills the child processes it started, and exits by that signal.
 
 ### Movement
 
-| Key                         | Action                                                                   |
-|-----------------------------|--------------------------------------------------------------------------|
-| `j`, `k`                    | Move; in Org and Markdown `k` and `j` move by list item                  |
-| Space                       | Scroll a page; point keeps its row on screen                             |
-| `C-v`, PageDown             | Move point down half a page                                              |
-| `M-v`, PageUp               | Move point up half a page                                                |
-| `l` or `n`, `h` or `p`      | Next and previous sibling heading (Org and Markdown)                     |
-| `u`                         | The current heading, then its parent (Org and Markdown)                  |
-| `g s`, `g e`                | Jump to the start and end                                                |
-| `M-x recenter-top-bottom`   | Cycle the current line through the center, top and bottom, and repaint   |
+| Key                       | Action                                                                 |
+|---------------------------|------------------------------------------------------------------------|
+| `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                |
+| `C-f`, `C-b`              | Move point forward or backward one source character                    |
+| Space                     | Scroll a page; point keeps its row on screen                           |
+| `C-v`, PageDown           | Move point down half a page                                            |
+| `M-v`, PageUp             | Move point up half a page                                              |
+| `l` or `n`, `h` or `p`    | Next and previous sibling heading (Org and Markdown)                   |
+| `u`                       | The current heading, then its parent (Org and Markdown)                |
+| `g s`, `g e`              | Jump to the start and end                                              |
+| `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
+
+Point retains its source byte through wrapping and resizing. `C-f` and `C-b`
+are also available as `M-x forward-char` and `M-x backward-char`. The focused
+contents window shows the terminal cursor at a proven text boundary; borders
+and inserted decoration do not acquire source positions. In the minibuffer,
+these keys continue to move within the query. Left and Right retain their
+outline and folding commands.
 
 A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 `g m`, a match of the tree's search) places it the same way in every view:
