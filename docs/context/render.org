@@ -80,7 +80,7 @@ inputs count toward the query byte budget.
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.
 
-- [[file-rev:cd0a6a94:src/render/conversion.rs][src/render/conversion.rs]]: the partial [[file:../../notes/C307/index.org][source-position bridge]].
+- [[file-rev:f63be2da:src/render/conversion.rs][src/render/conversion.rs]]: the partial [[file:../../notes/C307/index.org][source-position bridge]].
   Canonical =PreparedDocument= lazily owns =Arc<conversion::Facts>=; whole and
   section documents share it, while ordinary print leaves it deferred.
   Existing converter output admits copied source ranges, converted values,
@@ -209,7 +209,7 @@ inputs count toward the query byte budget.
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.
 
-- =src/render/conversion/positions.rs=: a test-only prototype gives window Layout
+- [[file-rev:f63be2da:src/render/conversion/positions.rs][src/render/conversion/positions.rs]]: a test-only prototype gives window Layout
   scalar occurrence indexes referencing its existing placements and immutable conversion operations.
   Source and rendered ranges are derived at lookup; replacement endpoint references
   avoid rescanning their converted fragments. Final raw row ranges must match the
@@ -225,7 +225,7 @@ inputs count toward the query byte budget.
   constructing both representations failed the cold-cost gate. Query promotion must
   be measured together with removal of the expanded maps on C307; cancellation and
   viewport-bounded correspondence remain open.
-- =src/render/recipe_queries.rs=: differential query checks against the independent
+- [[file-rev:f63be2da:src/render/recipe_queries.rs][src/render/recipe_queries.rs]]: differential query checks against the independent
   producer maps across folded and expanded views, widths, decorations, section bases
   and every legal UTF-8 source boundary. Title insertion preserves content identity
   while leaving title rows without recipe authority; stale bindings are rejected.

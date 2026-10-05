@@ -32,7 +32,7 @@ prepared revision: element boundaries, inline spans, TODO keywords, IDs,
 CUSTOM_ID labels and outline data. Separate source scanning from width-dependent
 layout and theme-dependent styling in
 [[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]] and
-[[file-rev:cd0a6a94:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
+[[file-rev:f63be2da:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
 every window; width and style results remain keyed by their actual owners and generations.
 
 This card originates in the agent-proposed
@@ -99,7 +99,7 @@ not. [[file:../C106/index.org][Document render cancellation]] remains a separate
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Allowed paths: [[file-rev:cd0a6a94:src/render.rs][src/render.rs]],
+Allowed paths: [[file-rev:f63be2da:src/render.rs][src/render.rs]],
 [[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]],
 [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
 [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]] (App::restyle and document relayout),
@@ -202,7 +202,7 @@ Removing the production maps before query equivalence would lose source authorit
 and hidden-point restoration.
 
 The reusable seam permits changes to
-[[file-rev:cd0a6a94:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:f63be2da:src/render/conversion.rs][conversion leases and layout recipes]] and
 [[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
 Existing [[file-rev:aba12e21:src/render/table.rs][table writers]] and
 [[file-rev:cd0a6a94:src/render/code.rs][block writers]] are also allowed for producer integration.
@@ -570,9 +570,10 @@ rows to exact final raw recipe ranges; directory ordinals are not display row
 numbers. Reuse RowIndex's scalar lookup buffers and plain-segment geometry,
 with operation authority remaining in Layout and immutable conversions.
 
-Implement the query seam in two batches: build occurrence indexes and shadow
-queries first, then switch validated global consumers after differential parity.
-Keep existing RenderOutput query signatures. Bind each final raw row using its
+Build occurrence indexes and validated consumer queries in test-only batches.
+Promote global consumers together with C307 map removal after differential parity
+and an accepted aggregate preparation-cost comparison. Keep existing RenderOutput
+query signatures. Bind each final raw row using its
 exact range including the emitted newline; RowIndex stores content ranges that
 exclude that newline. Adjacent blank rows can share a plain-text offset. Neither
 directory order nor that offset supplies row identity.
@@ -620,13 +621,13 @@ or total document storage viewport-bounded.
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
-The test-only Layout prototype references admitted placement occurrences rather
+The [[file-rev:f63be2da:src/render/conversion/positions.rs][test-only Layout prototype]] references admitted placement occurrences rather
 than retaining another stream of source and rendered ranges. It derives boundaries from immutable
 operations and existing raw/plain geometry. Replacement endpoints are retained as
 operation references, so lookup does not rescan long converted fragments. Exact
 final raw row ranges prove row identity; missing proof remains unavailable.
 
-Differential coverage checks both affinities at every UTF-8 boundary across
+[[file-rev:f63be2da:src/render/recipe_queries.rs][Differential coverage]] checks both affinities at every UTF-8 boundary across
 wrapped and reordered tables, links, hidden syntax, blank rows, folds, section
 bases and title insertion. Stale revision, section and generation bindings reject
 lookup. Warm index rebuilding and lookup allocate nothing. Existing production
