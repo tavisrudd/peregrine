@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C11
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Strengthen the test suite
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c538-7d33-9367-0ff47b13dfdc
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C11 — Incorrect tests and core event coverage
 #+date: 2026-09-28
@@ -74,6 +79,22 @@ c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
 :END:
 
 Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Wrong tests]]
+
+** TODO Misleading and duplicate assertions
+:PROPERTIES:
+:ID: org:01a10965-08f1-752f-ab81-311282b474a7
+:ADDED: [2026-10-04 Sun 17:09]
+:END:
+Remove the literal open-notice test that claims to exercise navigation, the
+copied line-search helper test and the vacuous title-prefix assertion. Existing
+echo painting/input policy, shared search helper and breadcrumb hit tests retain
+the meaningful coverage. This is a test-only cleanup; it does not change runtime
+behavior or replace the remaining wrong-test findings.
+
+Keep the corrected painted-candidate click test. Tool execution proof for Git
+commit views and the document-coupled ADR smoke fixture need separate review;
+leave their requirements open. The first slice is bounded to the named test
+blocks in [[file-rev:6099fae5:src/tui.rs][viewer tests]].
 
 * TODO [#B] Coverage gaps
 :PROPERTIES:
