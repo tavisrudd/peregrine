@@ -925,7 +925,8 @@ does not close complete classification, bounded construction or cancellation.
 :ADDED: [2026-10-05 Mon 09:04]
 :END:
 <<paragraph-whitespace-outcome>>
-Displayed paragraph join spaces represent source whitespace rather than decorative
+The [[file-rev:6a44cfdf:src/render/conversion.rs][shared paragraph conversion]]
+delivers this batch. Displayed paragraph join spaces represent source whitespace rather than decorative
 padding. The shared paragraph conversion maps a proved gap between admitted
 fragments to one visible space, including within a multiline link description.
 The point retains a source boundary and affinity through reflow; stepping forward
