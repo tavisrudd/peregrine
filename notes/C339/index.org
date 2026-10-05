@@ -1,0 +1,80 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C339
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: completion should behave like orderless-smart-case instead of folding everything to lowercase.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10966-08bc-7647-9822-9add62f74ead
+:ADDED: [2026-10-04 Sun 17:10]
+:END:
+#+title: C339 — Orderless smart-case completion matching
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10966-08bb-7f04-aa92-da243d900a67
+:ADDED: [2026-10-04 Sun 17:10]
+:END:
+The user requests completion matching like Emacs =orderless-smart-case=.
+Current [[file-rev:6099fae5:src/tui/orderless.rs][shared matching]] folds literal,
+flex and initialism text to lowercase and compiles regexps case-insensitively.
+Uppercase input therefore cannot select case-sensitive matches.
+
+[[https://github.com/oantolin/orderless/blob/master/orderless.el][Orderless's upstream definition]] makes the whole pattern case-sensitive when
+any component contains uppercase letters; otherwise it ignores case. Its
+compiler determines this from the input pattern before style expansion.
+Implement that shared policy rather than independent rules in each picker.
+
+This is a bounded matching behavior change, independent of the broader
+[[file:../C255/index.org][completion interface design]]. That card must preserve
+this matching contract when it adds completion displays and selection sources.
+Read the current navigation/pickers, drawing/input, measurement and UI-testing
+context documents and standing performance rules before implementation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10966-08ba-7a97-8670-8295720547cd
+:ADDED: [2026-10-04 Sun 17:10]
+:END:
+Allowed paths: the shared Orderless matcher and its tests, existing callers
+only where a proved pre-folding step bypasses it, README matching documentation
+and the routed context documents. Preserve component syntax, candidate order,
+selection and existing shared ownership. Do not redesign completion UI.
+
+Gate: lowercase patterns retain insensitive matching; uppercase patterns use
+one smart-case decision consistently for matching and highlighted ranges across
+shared completion consumers. Verify Unicode case and the existing literal,
+regexp, prefix, initialism, flex, character-fold, exclusion and annotation
+styles against the upstream contract. Keep warm matching and reused range
+collection allocation-free, and compare the affected matching/picker path.
+Verify real desktop and phone completion behavior.
+
+* TODO Shared smart-case matching
+:PROPERTIES:
+:ID: org:01a10966-08b9-76d4-95ac-e0940693a4fa
+:ADDED: [2026-10-04 Sun 17:10]
+:END:
+Decide smart case once while compiling a query, before any lowercasing or style
+expansion. Propagate it through shared style matching and range production.
+Preserve the original candidate's character coordinates for highlights; do not
+make a lowercase copy per candidate or add per-picker implementations.
+
+| Query   | Desired matching                                           |
+|---------+------------------------------------------------------------|
+| foo     | Matches foo, Foo and FOO.                                   |
+| Foo     | Matches Foo; rejects foo and FOO.                           |
+| Foo bar | Requires Foo and lowercase bar, in either component order. |
+
+Cover uppercase Unicode, mixed components, exclusion and annotation matches,
+character folding and highlighted ranges. Check regexp escapes and uppercase
+character classes against upstream smart-case detection rather than guessing
+from an ASCII-only uppercase scan. Preserve existing regexp semantics.
+
+Audit shared consumers for premature case folding. Keep this work separate
+from document isearch policy changes unless a shared matcher change necessarily
+affects them; document and test those effects explicitly. Record any genuine
+scope or parity ambiguity before widening the change.
