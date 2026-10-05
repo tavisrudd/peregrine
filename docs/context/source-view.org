@@ -145,9 +145,19 @@ document facade. Resize continues to retain source caches and native owners.
   consuming its source position; zero- and one-column bodies still make progress.
   =VisibleLines= maps display rows to source lines and row parts. Window point
   retains a validated raw-snapshot byte and affinity; character columns and row
-  parts are projection hints. The shared =CharacterMotion= algorithm implements
-  =core/forward-char=, =core/backward-char=, word movement and physical
-  line-boundary commands; =PointMotion= owns row movement.
+  parts are projection hints. =CursorWindow= exposes the same validated-point
+  adapter used by document windows. The shared viewport engine implements cell,
+  displayed-word, displayed-row-boundary and preferred-column movement against
+  successfully presented producer authority. Its preferred column is relative
+  to the contents body. =PointMotion= retains page, wheel and structural movement.
+  Cursor installation derives scalar-column hints from the previous exact
+  column or a prepared wrap-part base, inspecting at most 4096 source bytes.
+  Sanitized display columns are not treated as raw-source scalar bases.
+  When no bounded base applies, point retains its exact byte and editor, mark
+  and xref consumers resolve the scalar column on demand. That occasional
+  physical-line prefix scan remains outside the bounded cursor-install path.
+  A mapped contents click uses its proved byte directly rather than rescanning
+  the physical line to rediscover the clicked column.
   Wrapped literal preparation emits copied spans and tab/control replacement
   endpoints during its existing decoding pass. Painting adds the raw line base
   to those cached spans. The existing cancellable worker retains physical
@@ -173,9 +183,11 @@ document facade. Resize continues to retain source caches and native owners.
   demand and invalidated when their source chunk or theme changes.
   =wrapped_warm_drawing_and_motion_do_not_allocate= holds unlinked warm
   fundamental-mode drawing and row movement at zero allocations at desktop
-  and phone widths. Real source character, word and line-boundary motion
-  through LF/CRLF lines with draw/present also retains a zero warm ceiling;
-  large synchronous word scans remain measured input-budget debt on C307. Cold geometry and syntax slicing allocate; active search
+  and phone widths. Foundational source-scalar helper tests through LF/CRLF
+  lines retain their zero warm ceiling; they do not establish viewport command
+  acceptance. Production words now use bounded displayed-cell classification
+  and typed viewport continuations; the current combined cursor gate remains on
+  [[file:../../notes/C307/index.org][the source-position card]]. Cold geometry and syntax slicing allocate; active search
   and linked-row hit collection retain the existing allocation debt.
 - Each source interpretation has one highlight worker shared by its windows.
   Workers share one immutable

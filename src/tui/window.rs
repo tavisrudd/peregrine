@@ -333,6 +333,13 @@ impl FrameLayout {
 /// A projection painter supplies rows and effects; the frame composes the
 /// same companion and contents leaves for every major mode.
 pub(super) trait WindowPaint {
+    fn reconcile_cursor(
+        &mut self,
+        _layout: FrameLayout,
+        _buffer: Option<super::buffer_store::BufferId>,
+    ) {
+    }
+
     fn selected_window(&self) -> WindowId;
     /// The focused window's proven point, in the current frame allocation.
     /// Leading rows, stale geometry and unsupported correspondence stay hidden.
@@ -357,6 +364,7 @@ pub(super) fn draw_windows(
     layout: FrameLayout,
     now: Instant,
 ) -> io::Result<()> {
+    view.reconcile_cursor(layout, canvas.positions.buffer);
     let selected = view.selected_window();
     canvas.request_cursor(view.projected_cursor(layout, canvas.positions.buffer));
     if let Some(tree) = layout.companion {

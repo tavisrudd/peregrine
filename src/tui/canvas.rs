@@ -217,6 +217,7 @@ pub(super) struct CursorRequest {
     pub witness: super::cell_map::Witness,
     pub row: usize,
     pub boundary: CursorBoundary,
+    pub point: super::cell_map::Hit,
 }
 
 pub(super) enum CursorBoundary {
@@ -226,6 +227,8 @@ pub(super) enum CursorBoundary {
     },
     /// A producer-proven visible proxy for hidden source syntax.
     Display(usize),
+    /// A source-backed cell retained by the window for this exact projection.
+    Cell(usize),
 }
 
 pub(super) struct Canvas {
@@ -233,6 +236,7 @@ pub(super) struct Canvas {
     /// Cursor placement belongs to this complete pending frame, not the terminal.
     cursor: Option<(usize, usize)>,
     cursor_request: Option<CursorRequest>,
+    cursor_point: Option<super::cell_map::Hit>,
     surface: WindowSurface,
     /// Every distinct cluster drawn since the arena was last reset, each
     /// stored once, so the same cluster keeps the same offset from frame
@@ -542,6 +546,7 @@ impl Canvas {
             positions: Default::default(),
             cursor: None,
             cursor_request: None,
+            cursor_point: None,
             surface: WindowSurface::new(0, 0).expect("empty surface"),
             clusters: String::new(),
             cluster_index: HashMap::default(),
@@ -581,6 +586,7 @@ impl Canvas {
         self.positions.begin(width, height);
         self.cursor = None;
         self.cursor_request = None;
+        self.cursor_point = None;
         if self.surface.width() != width || self.surface.height() != height {
             self.surface = WindowSurface::new(width, height)
                 .unwrap_or_else(|_| WindowSurface::new(0, 0).expect("empty surface"));
@@ -618,21 +624,23 @@ impl Canvas {
         self.cursor
     }
 
-    /// Use frame coordinates from a validated window projection. A terminal
-    /// cursor never addresses the continuation cell of a wide glyph.
+    /// Use frame coordinates from a validated window projection, including
+    /// individual cells within a wide glyph or expanded tab.
     pub(super) fn set_cursor(&mut self, cursor: Option<(usize, usize)>) {
-        self.cursor = cursor.and_then(|(mut column, row)| {
+        self.cursor = cursor.and_then(|(column, row)| {
             if row >= self.height() || column >= self.width() {
                 return None;
-            }
-            while column > 0 && self.row(row)[column].is_wide_continuation() {
-                column -= 1;
             }
             Some((column, row))
         });
     }
 
+    pub(super) fn cursor_point(&self) -> Option<super::cell_map::Hit> {
+        self.cursor_point
+    }
+
     pub(super) fn request_cursor(&mut self, request: Option<CursorRequest>) {
+        self.cursor_point = request.as_ref().map(|request| request.point);
         self.cursor = None;
         self.cursor_request = request;
     }
@@ -650,6 +658,26 @@ impl Canvas {
         let request = request?;
         let final_boundary = bytes.end == plain_len;
         let column = match request.boundary {
+            CursorBoundary::Cell(column)
+                if columns.contains(&column)
+                    && request.point.byte == run.boundary(bytes.start, false)
+                    && request.point.affinity == Affinity::Before =>
+            {
+                column
+            }
+            CursorBoundary::Cell(column)
+                if final_boundary
+                    && column == columns.end
+                    && request.point.byte == run.boundary(bytes.end, true)
+                    && request.point.affinity
+                        == if run.kind == Kind::Copied {
+                            Affinity::Before
+                        } else {
+                            Affinity::After
+                        } =>
+            {
+                column
+            }
             CursorBoundary::Display(byte) if bytes.contains(&byte) => columns.start,
             CursorBoundary::Display(byte) if byte == bytes.end && final_boundary => columns.end,
             CursorBoundary::Source { byte, .. } if run.kind == Kind::Copied => {
@@ -1110,7 +1138,25 @@ impl Canvas {
                     start..end,
                     run.boundary(from, false),
                     run.boundary(to, true),
+                    self.plain[from..to]
+                        .chars()
+                        .any(|ch| ch.is_alphanumeric() || ch == '_'),
                 );
+                if to == plain_len {
+                    self.positions.boundary(
+                        owner,
+                        row,
+                        end,
+                        super::cell_map::Hit {
+                            byte: run.boundary(to, true),
+                            affinity: if run.kind == crate::render::provenance::Kind::Copied {
+                                crate::document::Affinity::Before
+                            } else {
+                                crate::document::Affinity::After
+                            },
+                        },
+                    );
+                }
                 cursor = cursor.or_else(|| {
                     Self::capture_cursor(
                         request,
@@ -1192,29 +1238,52 @@ impl Canvas {
                 }
             }
         }
-        // Empty source lines still have a point. Only an explicit copied
-        // zero-width source boundary can authorize their blank first cell.
-        if cursor.is_none() && self.plain.is_empty() {
-            if let Some(request) = self
-                .cursor_request
-                .as_ref()
-                .filter(|request| request.row == row && request.witness == *witness)
+        // Empty content may be surrounded by a block border or indentation.
+        // Its producer proves the position within that decorated row; the
+        // decoder supplies geometry, exactly as for nonempty content.
+        for run in runs.iter().filter(|run| {
+            run.kind == crate::render::provenance::Kind::Copied
+                && run.rendered.is_empty()
+                && run.source.is_empty()
+                && run.rendered.start <= plain_len
+        }) {
+            let boundary = run.rendered.start;
+            let column = if boundary == plain_len {
+                self.columns
+                    .last()
+                    .map_or(witness.body.x, |character| usize::from(character.end))
+            } else {
+                let index = self
+                    .columns
+                    .partition_point(|character| (character.byte as usize) < boundary);
+                let Some(character) = self.columns.get(index) else {
+                    continue;
+                };
+                if character.byte as usize != boundary {
+                    continue;
+                }
+                usize::from(character.start)
+            };
+            if column < witness.body.x
+                || column >= witness.body.x.saturating_add(witness.body.width)
             {
-                let proved = runs.iter().any(|run| {
-                    run.kind == crate::render::provenance::Kind::Copied
-                        && run.rendered == (0..0)
-                        && run.source.is_empty()
-                        && match request.boundary {
-                            CursorBoundary::Source { byte, .. } => byte == run.source.start,
-                            CursorBoundary::Display(byte) => byte == 0,
-                        }
-                });
-                if proved
-                    && witness.body.width != 0
-                    && row >= witness.body.y
-                    && row < witness.body.y.saturating_add(witness.body.height)
-                {
-                    cursor = Some((witness.body.x, row));
+                continue;
+            }
+            let hit = super::cell_map::Hit {
+                byte: run.source.start,
+                affinity: crate::document::Affinity::Before,
+            };
+            self.positions.boundary(owner, row, column, hit);
+            if cursor.is_none() {
+                if let Some(request) = request {
+                    let proved = match request.boundary {
+                        CursorBoundary::Source { byte, .. } => byte == hit.byte,
+                        CursorBoundary::Display(byte) => byte == boundary,
+                        CursorBoundary::Cell(target) => target == column && request.point == hit,
+                    };
+                    if proved {
+                        cursor = Some((column, row));
+                    }
                 }
             }
         }

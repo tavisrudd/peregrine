@@ -154,6 +154,9 @@ impl ScreenPresenter {
             return written;
         }
         composer.commit();
+        canvas
+            .positions
+            .record_cursor(canvas.cursor(), canvas.cursor_point());
         canvas.positions.completed();
         self.initialized = true;
         self.cursor = canvas.cursor();
@@ -370,8 +373,7 @@ mod tests {
         let first = present(&mut presenter, frame_at(1));
         assert!(contains(&first, b"\x1b[2;2H\x1b[?25h"));
         assert_eq!(presenter.cursor, Some((1, 1)));
-        // Cursor-only movement emits no body cells. A wide continuation maps
-        // back to the glyph's first cell, even for direct frame requests.
+        // Cursor-only movement emits no body cells and retains its viewport cell.
         let moved = present(&mut presenter, frame_at(4));
         assert!(!contains(&moved, "body".as_bytes()));
         assert!(contains(&moved, b"\x1b[2;5H\x1b[?25h"));

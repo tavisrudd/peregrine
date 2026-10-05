@@ -1,0 +1,251 @@
+//! Frame orchestration for one shared viewport cursor engine.
+use super::{
+    cell_map::{Hit, Witness},
+    cursor_motion::{self, Continuation, CursorCommand, CursorState, Outcome},
+    frame_state::SessionRuntime,
+    motion::{self, CursorWindow, VisualPoint},
+    ViewCommand,
+};
+
+pub(super) struct Pending {
+    pub command: ViewCommand,
+    owner: Witness,
+    anchor: Hit,
+    initial: Option<CursorState>,
+    continuation: Option<Continuation>,
+    refreshed: bool,
+}
+
+fn cursor_command(command: ViewCommand) -> Option<CursorCommand> {
+    Some(match command {
+        ViewCommand::ForwardChar => CursorCommand::ForwardCell,
+        ViewCommand::BackwardChar => CursorCommand::BackwardCell,
+        ViewCommand::BeginningOfLine => CursorCommand::RowStart,
+        ViewCommand::EndOfLine => CursorCommand::RowEnd,
+        ViewCommand::LineDown => CursorCommand::NextRow,
+        ViewCommand::LineUp => CursorCommand::PreviousRow,
+        ViewCommand::ForwardWord => CursorCommand::ForwardWord,
+        ViewCommand::BackwardWord => CursorCommand::BackwardWord,
+        _ => return None,
+    })
+}
+
+fn same_owner(a: &Witness, b: &Witness) -> bool {
+    a.window == b.window && a.buffer == b.buffer && a.snapshot == b.snapshot
+}
+fn same_projection(a: &Witness, b: &Witness) -> bool {
+    same_owner(a, b)
+        && a.layout == b.layout
+        && a.folds == b.folds
+        && a.scope == b.scope
+        && a.body.width == b.body.width
+}
+
+pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint) {
+    // Movement can change a cell within a tab or wide glyph without changing
+    // the source byte. It still cancels temporary visibility restoration.
+    if let Some(state) = view.visibility_state() {
+        state.explicit_motion();
+    }
+    view.put_cell_point(point);
+}
+
+fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: Option<usize>) {
+    let point = VisualPoint {
+        witness: stop.witness,
+        target: stop.target,
+        goal_column: goal,
+    };
+    if let Some(view) = runtime.navigation.source_view.as_mut() {
+        install_stop(view, point);
+    } else {
+        install_stop(&mut runtime.navigation.app, point);
+    }
+}
+
+pub(super) fn capture_projection(view: &mut impl CursorWindow) {
+    if let Some(hit) = view.underlying_point() {
+        if let Some(state) = view.visibility_state() {
+            state.capture_before_projection(hit);
+        }
+    }
+}
+
+pub(super) fn pointer_point(
+    runtime: &SessionRuntime,
+    row: usize,
+    column: usize,
+) -> Option<VisualPoint> {
+    let witness = runtime
+        .navigation
+        .position_witness(runtime.frame.display.presented)?;
+    let target = runtime
+        .frame
+        .display
+        .canvas
+        .positions
+        .cell_at(&witness, row, column)?;
+    Some(VisualPoint {
+        witness,
+        target,
+        goal_column: None,
+    })
+}
+
+pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
+    let Some(operation) = cursor_command(command) else {
+        return;
+    };
+    runtime.navigation.refresh_buffer_state();
+    let Some(witness) = runtime
+        .navigation
+        .position_witness(runtime.frame.display.presented)
+    else {
+        runtime.frame.input.pending_cursor = None;
+        return;
+    };
+    let (hit, visual) = runtime.navigation.source_view.as_ref().map_or_else(
+        || {
+            (
+                runtime.navigation.app.character_hit(),
+                runtime.navigation.app.visual_point(),
+            )
+        },
+        |view| (view.character_hit(), view.visual_point()),
+    );
+    let Some(hit) = hit else {
+        runtime.frame.input.pending_cursor = None;
+        return;
+    };
+    let mut pending = runtime.frame.input.pending_cursor.take();
+    if pending.as_ref().is_some_and(|pending| {
+        pending.command != command || !same_owner(&pending.owner, &witness) || pending.anchor != hit
+    }) {
+        // A replay belongs to its original owner. Never reinterpret it as a
+        // fresh command after a buffer replacement or focus change.
+        return;
+    }
+    if let Some(pending) = pending.as_mut() {
+        if !same_projection(&pending.owner, &witness) {
+            pending.continuation = None;
+            pending.refreshed = false;
+        }
+    }
+    if runtime.navigation.staging() {
+        runtime.frame.input.pending_cursor = Some(pending.unwrap_or(Pending {
+            command,
+            owner: witness,
+            anchor: hit,
+            initial: None,
+            continuation: None,
+            refreshed: false,
+        }));
+        return;
+    }
+    let cells = &runtime.frame.display.canvas.positions;
+    let target = visual
+        .and_then(|point| point.projected(&witness, hit))
+        .or_else(|| {
+            cells
+                .accepted_cursor(&witness, hit)
+                .and_then(|(column, row)| cells.nearest_cell(&witness, row, column))
+        })
+        .or_else(|| cells.cell_for_hit(&witness, hit));
+    let initial = target.map(|target| CursorState {
+        target,
+        goal_column: visual
+            .filter(|point| point.target.hit == hit)
+            .and_then(|point| point.goal_column),
+    });
+    let state = initial.or_else(|| {
+        pending
+            .as_ref()
+            .filter(|pending| pending.continuation.is_some())
+            .and_then(|pending| pending.initial)
+    });
+    // An unproved source anchor may have a producer-proven visible proxy only
+    // after the next frame. Refresh once, never interpret arbitrary source bytes.
+    if !cells.current(&witness) || state.is_none() {
+        if pending.as_ref().is_some_and(|pending| pending.refreshed) && cells.current(&witness) {
+            runtime
+                .navigation
+                .echo("Cursor movement is unavailable for this content.".to_owned());
+            return;
+        }
+        runtime.frame.input.pending_cursor = Some(Pending {
+            command,
+            owner: witness,
+            anchor: hit,
+            initial: state,
+            continuation: pending.and_then(|pending| pending.continuation),
+            refreshed: true,
+        });
+        return;
+    }
+    let state = state.unwrap();
+    let outcome = cursor_motion::move_cursor(
+        cells,
+        &witness,
+        &state,
+        operation,
+        pending
+            .as_ref()
+            .and_then(|pending| pending.continuation.as_ref()),
+    );
+    match outcome {
+        Outcome::Moved { stop, goal } => install(runtime, stop, goal),
+        Outcome::NeedRows(continuation) => {
+            let forward = continuation.forward();
+            let revealed = if let Some(view) = runtime.navigation.source_view.as_mut() {
+                motion::reveal_cell_edge(view, forward)
+            } else {
+                motion::reveal_cell_edge(&mut runtime.navigation.app, forward)
+            };
+            if revealed {
+                runtime.frame.input.pending_cursor = Some(Pending {
+                    command,
+                    owner: witness,
+                    anchor: hit,
+                    initial: Some(state),
+                    continuation: Some(continuation),
+                    refreshed: true,
+                });
+            } else if let Some(stop) = continuation.boundary_stop() {
+                let same_cell = stop.target.hit == state.target.hit
+                    && stop.witness.top + stop.target.row - stop.witness.body.y
+                        == witness.top + state.target.row - witness.body.y
+                    && stop.target.column - stop.witness.body.x
+                        == state.target.column - witness.body.x;
+                if !same_cell {
+                    install(runtime, stop.clone(), None);
+                }
+            }
+        }
+        Outcome::AtBoundary => {
+            // Canonicalize the accepted cell without treating a boundary
+            // no-op as movement or discarding a parked content anchor.
+            let point = VisualPoint {
+                witness,
+                target: state.target,
+                goal_column: if matches!(
+                    operation,
+                    CursorCommand::NextRow | CursorCommand::PreviousRow
+                ) {
+                    state.goal_column
+                } else {
+                    None
+                },
+            };
+            if let Some(view) = runtime.navigation.source_view.as_mut() {
+                view.put_cell_point(point);
+            } else {
+                runtime.navigation.app.put_cell_point(point);
+            }
+        }
+        Outcome::Unavailable => {
+            runtime
+                .navigation
+                .echo("Cursor movement is unavailable for this content.".to_owned());
+        }
+    }
+}

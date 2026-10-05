@@ -6,6 +6,14 @@ use super::*;
 impl App {
     /// Install a worker-prepared projection without rebuilding native searches.
     pub(in crate::tui) fn install_prepared_stage(mut self, previous: &mut App, baseline: Folds) {
+        if self
+            .buffer
+            .document
+            .shares_prepared(&previous.buffer.document)
+        {
+            self.cursor_visibility = previous.cursor_visibility.clone();
+            self.visual_point = previous.visual_point.clone();
+        }
         self.frame_id = previous.frame_id;
         self.window_id = previous.window_id;
         self.buffer.marks = previous.buffer.marks.clone();

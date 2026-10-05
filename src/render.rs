@@ -498,6 +498,11 @@ pub(crate) struct RowIndex {
     plain_segments: Vec<(usize, usize, usize)>,
     position_runs: Vec<provenance::Run>,
     source_order: Vec<usize>,
+    /// Visible endpoints encode a plain/original-blank run reference and end.
+    visible_boundaries: Vec<usize>,
+    /// Copied runs by source start, with the longest prefix run for overlap.
+    visible_copies: Vec<(usize, usize)>,
+    visible_replacements: Vec<usize>,
     links: Vec<RowLink>,
     /// The link each table cell of the current table line drew last, which
     /// that cell's continuation rows go on.
@@ -576,6 +581,97 @@ impl RenderOutput {
     pub(crate) fn position_layout(&self) -> u64 {
         self.map_layout
     }
+    fn visible_run(&self, encoded: usize) -> &provenance::Run {
+        if encoded.is_multiple_of(2) {
+            &self.index.position_runs[encoded / 2]
+        } else {
+            &self.provenance[encoded / 2]
+        }
+    }
+    /// Reconcile a hidden source point with the nearest proved visible source
+    /// boundary. The cold row index owns all sorting; UI lookup allocates nothing.
+    pub(crate) fn nearest_visible_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<crate::document::PreparedPosition> {
+        use crate::document::Affinity;
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if revision != position.revision() || *revision != document.revision() || *map_base != base
+        {
+            return None;
+        }
+        let byte = position.byte();
+        let copies = &self.index.visible_copies;
+        let at = copies.partition_point(|(index, _)| {
+            base.saturating_add(self.visible_run(*index).source.start) <= byte
+        });
+        if let Some((_, longest)) = at.checked_sub(1).and_then(|at| copies.get(at)) {
+            let run = self.visible_run(*longest);
+            if byte <= base.checked_add(run.source.end)? {
+                return document.position(byte, position.affinity());
+            }
+        }
+        let replacements = &self.index.visible_replacements;
+        let at = replacements.partition_point(|index| {
+            base.saturating_add(self.visible_run(*index).source.end) <= byte
+        });
+        if let Some(run) = replacements.get(at).map(|index| self.visible_run(*index)) {
+            let start = base.checked_add(run.source.start)?;
+            let end = base.checked_add(run.source.end)?;
+            if start < byte && byte < end {
+                let before = byte - start;
+                let after = end - byte;
+                return if before < after
+                    || (before == after && position.affinity() == Affinity::Before)
+                {
+                    document.position(start, Affinity::Before)
+                } else {
+                    document.position(end, Affinity::After)
+                };
+            }
+        }
+        let boundaries = &self.index.visible_boundaries;
+        let boundary = |encoded: usize| {
+            let run = self.visible_run(encoded / 2);
+            if encoded.is_multiple_of(2) {
+                run.source.start
+            } else {
+                run.source.end
+            }
+        };
+        let at =
+            boundaries.partition_point(|encoded| base.saturating_add(boundary(*encoded)) < byte);
+        let following = boundaries.get(at).copied();
+        let previous = at.checked_sub(1).and_then(|at| boundaries.get(at)).copied();
+        let encoded = match (previous, following) {
+            (Some(previous), Some(following)) => {
+                let before = base.checked_add(boundary(previous))?;
+                let after = base.checked_add(boundary(following))?;
+                let before_distance = byte.abs_diff(before);
+                let after_distance = byte.abs_diff(after);
+                if before_distance < after_distance
+                    || (before_distance == after_distance && position.affinity() == Affinity::After)
+                {
+                    previous
+                } else {
+                    following
+                }
+            }
+            (Some(previous), None) => previous,
+            (None, Some(following)) => following,
+            (None, None) => return None,
+        };
+        document.position(
+            base.checked_add(boundary(encoded))?,
+            if encoded.is_multiple_of(2) {
+                Affinity::Before
+            } else {
+                Affinity::After
+            },
+        )
+    }
     /// Convert producer runs into plain byte runs for just the addressed row.
     /// Source order is irrelevant: lookup follows the rendered order.
     pub(crate) fn row_position_runs(
@@ -627,6 +723,43 @@ impl RenderOutput {
                         base + source.start..base + source.end
                     },
                 });
+            }
+        }
+        // Decorated empty content rows retain an original zero-width producer
+        // proof. Resolve it within this raw row before translating its exact
+        // boundary; adjacent plain rows may share an identical plain offset.
+        if let Some(&(raw_start, raw_end)) = self.index.rows.get(row) {
+            let first = self
+                .provenance
+                .partition_point(|run| run.rendered.end < raw_start);
+            for run in self.provenance[first..]
+                .iter()
+                .take_while(|run| run.rendered.start < raw_end)
+            {
+                if run.kind != provenance::Kind::Copied
+                    || !run.rendered.is_empty()
+                    || !run.source.is_empty()
+                {
+                    continue;
+                }
+                let at = self
+                    .index
+                    .plain_segments
+                    .partition_point(|(_, end, _)| *end < run.rendered.start);
+                if let Some(&(from, _, plain)) =
+                    self.index.plain_segments.get(at).filter(|(from, to, _)| {
+                        *from <= run.rendered.start && run.rendered.start <= *to
+                    })
+                {
+                    let boundary = plain + run.rendered.start - from;
+                    if start <= boundary && boundary <= end {
+                        runs.push(provenance::Run {
+                            kind: provenance::Kind::Copied,
+                            rendered: boundary - start..boundary - start,
+                            source: base + run.source.start..base + run.source.start,
+                        });
+                    }
+                }
             }
         }
     }
@@ -924,6 +1057,9 @@ impl RenderOutput {
             cell_links,
             position_runs,
             source_order,
+            visible_boundaries,
+            visible_copies,
+            visible_replacements,
         } = index;
         source_order.clear();
         if source_positions
@@ -1105,6 +1241,69 @@ impl RenderOutput {
             }
             rows.push((row_start, bytes.len()));
             plain_rows.push((plain_row_start, plain.len()));
+        }
+        visible_boundaries.clear();
+        visible_copies.clear();
+        visible_replacements.clear();
+        // Plain producer spans exclude control escapes and row separators.
+        // Empty copied original runs are the explicit preserved blank proofs.
+        let runs = position_runs
+            .iter()
+            .enumerate()
+            .map(|(index, run)| (index * 2, run))
+            .chain(
+                source_positions
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, run)| {
+                        run.kind == provenance::Kind::Copied
+                            && run.rendered.is_empty()
+                            && run.source.is_empty()
+                    })
+                    .map(|(index, run)| (index * 2 + 1, run)),
+            );
+        for (index, run) in runs {
+            if run.kind == provenance::Kind::Hidden {
+                continue;
+            }
+            visible_boundaries.push(index * 2);
+            visible_boundaries.push(index * 2 + 1);
+            if run.kind == provenance::Kind::Copied {
+                visible_copies.push((index, index));
+            } else if run.kind == provenance::Kind::Replacement {
+                visible_replacements.push(index);
+            }
+        }
+        let run = |encoded: usize| {
+            if encoded.is_multiple_of(2) {
+                &position_runs[encoded / 2]
+            } else {
+                &source_positions[encoded / 2]
+            }
+        };
+        visible_boundaries.sort_unstable_by_key(|encoded| {
+            let run = run(*encoded / 2);
+            (
+                if encoded.is_multiple_of(2) {
+                    run.source.start
+                } else {
+                    run.source.end
+                },
+                *encoded % 2,
+            )
+        });
+        visible_copies.sort_unstable_by_key(|(index, _)| run(*index).source.start);
+        visible_replacements.sort_unstable_by_key(|index| run(*index).source.end);
+        let mut longest = None;
+        for (index, prefix) in visible_copies.iter_mut() {
+            let previous = longest.unwrap_or(*index);
+            let next = if run(*index).source.end >= run(previous).source.end {
+                *index
+            } else {
+                previous
+            };
+            *prefix = next;
+            longest = Some(next);
         }
     }
 
@@ -2417,17 +2616,6 @@ fn append_inline_mapped<const RECORD: bool>(
     out.push_str(&rendered);
 }
 
-fn link_labels(
-    line: &str,
-    offset: usize,
-    markup: Markup<'_>,
-    color: bool,
-    labels: &StableHashMap<String, String>,
-    drawn: &mut Vec<Drawn>,
-) -> String {
-    link_labels_mapped::<false>(line, offset, markup, color, labels, drawn, &mut Vec::new())
-}
-
 fn link_labels_mapped<const RECORD: bool>(
     line: &str,
     offset: usize,
@@ -3556,7 +3744,13 @@ const PROPERTY_VALUE_COLOR: FaceId = faces::ORG_PROPERTY_VALUE;
 const LOGBOOK_ENTRY_COLOR: FaceId = faces::ORG_LOGBOOK;
 const ORG_DATE_COLOR: FaceId = faces::ORG_DATE;
 
-fn color_dates_into(text: &str, base: &str, result: &mut String) {
+fn color_dates_into<const MAPPED: bool>(
+    text: &str,
+    base: &str,
+    result: &mut String,
+    offset: usize,
+    runs: &mut Vec<provenance::Run>,
+) {
     let mut cursor = 0;
     for (start, ch) in text.char_indices() {
         let close = match ch {
@@ -3580,52 +3774,27 @@ fn color_dates_into(text: &str, base: &str, result: &mut String) {
             continue;
         }
         result.push_str(base);
-        result.push_str(&text[cursor..start]);
+        provenance::copy_if::<MAPPED>(result, runs, &text[cursor..start], offset + cursor);
         result.push_str(ORG_DATE_COLOR.ansi);
-        result.push_str(&text[start..end]);
+        provenance::copy_if::<MAPPED>(result, runs, &text[start..end], offset + start);
         result.push_str("\x1b[0m");
         cursor = end;
     }
     result.push_str(base);
-    result.push_str(&text[cursor..]);
+    provenance::copy_if::<MAPPED>(result, runs, &text[cursor..], offset + cursor);
     if !base.is_empty() {
         result.push_str("\x1b[0m");
     }
 }
 
-/// A drawer line's value `text`, which starts at `offset` in the source.
-fn render_drawer_value(
-    value: (&str, usize),
-    base: &str,
-    labels: &StableHashMap<String, String>,
-    drawn: &mut Vec<Drawn>,
-) -> String {
-    let mut rendered = String::new();
-    let result: Result<(), std::convert::Infallible> =
-        render_drawer_value_into(value, base, &mut rendered, |text, offset, out| {
-            out.push_str(&link_labels(
-                text,
-                offset,
-                Markup::new(&[], &[], &[]),
-                true,
-                labels,
-                drawn,
-            ));
-            Ok(())
-        });
-    match result {
-        Ok(()) => rendered,
-        Err(never) => match never {},
-    }
-}
-
 /// One drawer value's shared date/link ordering; each renderer supplies its
 /// existing link converter rather than copying field or date behavior.
-fn render_drawer_value_into<E>(
+fn render_drawer_value_into<const MAPPED: bool, E>(
     (text, offset): (&str, usize),
     base: &str,
     out: &mut String,
-    mut link: impl FnMut(&str, usize, &mut String) -> Result<(), E>,
+    runs: &mut Vec<provenance::Run>,
+    mut link: impl FnMut(&str, usize, &mut String, &mut Vec<provenance::Run>) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut rest = text;
     while let Some(start) = rest.find("[[") {
@@ -3633,36 +3802,67 @@ fn render_drawer_value_into<E>(
         let Some(end) = org_link_close(after) else {
             break;
         };
-        color_dates_into(&rest[..start], base, out);
+        color_dates_into::<MAPPED>(
+            &rest[..start],
+            base,
+            out,
+            offset + text.len() - rest.len(),
+            runs,
+        );
         link(
             &rest[start..start + end + 4],
             offset + (text.len() - rest.len()) + start,
             out,
+            runs,
         )?;
         rest = &after[end + 2..];
     }
-    color_dates_into(rest, base, out);
+    color_dates_into::<MAPPED>(rest, base, out, offset + text.len() - rest.len(), runs);
     Ok(())
 }
 
-fn render_drawer_line(
+fn render_drawer_line<const MAPPED: bool>(
     line: &str,
     offset: usize,
     drawer: DrawerRange,
     color: bool,
     labels: &StableHashMap<String, String>,
     drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<provenance::Run>,
 ) -> String {
     let mut result = String::new();
-    let rendered: Result<(), std::convert::Infallible> = render_drawer_line_into(
+    let rendered: Result<(), std::convert::Infallible> = render_drawer_line_into::<MAPPED, _>(
         line,
         offset,
         drawer,
         color,
         &mut result,
-        |value, base, out| {
-            out.push_str(&render_drawer_value(value, base, labels, drawn));
-            Ok(())
+        runs,
+        |value, base, out, runs| {
+            render_drawer_value_into::<MAPPED, _>(
+                value,
+                base,
+                out,
+                runs,
+                |text, offset, out, runs| {
+                    let start = out.len();
+                    let first = runs.len();
+                    out.push_str(&link_labels_mapped::<MAPPED>(
+                        text,
+                        offset,
+                        Markup::new(&[], &[], &[]),
+                        true,
+                        labels,
+                        drawn,
+                        runs,
+                    ));
+                    for run in &mut runs[first..] {
+                        run.rendered.start += start;
+                        run.rendered.end += start;
+                    }
+                    Ok(())
+                },
+            )
         },
     );
     match rendered {
@@ -3673,24 +3873,25 @@ fn render_drawer_line(
 
 /// The shared drawer field/face decisions, with value rendering supplied by
 /// the existing reference or fused converter and caller-owned output storage.
-fn render_drawer_line_into<E>(
+fn render_drawer_line_into<const MAPPED: bool, E>(
     line: &str,
     offset: usize,
     drawer: DrawerRange,
     color: bool,
     out: &mut String,
-    mut value: impl FnMut((&str, usize), &str, &mut String) -> Result<(), E>,
+    runs: &mut Vec<provenance::Run>,
+    mut value: impl FnMut((&str, usize), &str, &mut String, &mut Vec<provenance::Run>) -> Result<(), E>,
 ) -> Result<(), E> {
     if !color {
-        out.push_str(line);
+        provenance::copy_if::<MAPPED>(out, runs, line, offset);
         return Ok(());
     }
     let trimmed = line.trim_start();
     let leading = line.len() - trimmed.len();
-    out.push_str(&line[..leading]);
+    provenance::copy_if::<MAPPED>(out, runs, &line[..leading], offset);
     if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
         out.push_str(DRAWER_COLOR.ansi);
-        out.push_str(trimmed);
+        provenance::copy_if::<MAPPED>(out, runs, trimmed, offset + leading);
         out.push_str("\x1b[0m");
         return Ok(());
     }
@@ -3699,12 +3900,13 @@ fn render_drawer_line_into<E>(
             if let Some(end) = after_first.find(':') {
                 let key_end = end + 2;
                 out.push_str(PROPERTY_KEY_COLOR.ansi);
-                out.push_str(&trimmed[..key_end]);
+                provenance::copy_if::<MAPPED>(out, runs, &trimmed[..key_end], offset + leading);
                 out.push_str("\x1b[0m");
                 return value(
                     (&trimmed[key_end..], offset + leading + key_end),
                     PROPERTY_VALUE_COLOR.ansi,
                     out,
+                    runs,
                 );
             }
         }
@@ -3715,7 +3917,8 @@ fn render_drawer_line_into<E>(
         } else {
             PROPERTY_KEY_COLOR.ansi
         });
-        out.push_str("CLOCK:\x1b[0m");
+        provenance::copy_if::<MAPPED>(out, runs, "CLOCK:", offset + leading);
+        out.push_str("\x1b[0m");
         return value(
             (rest, offset + leading + 6),
             if drawer.logbook {
@@ -3724,6 +3927,7 @@ fn render_drawer_line_into<E>(
                 ""
             },
             out,
+            runs,
         );
     }
     value(
@@ -3734,6 +3938,7 @@ fn render_drawer_line_into<E>(
             ""
         },
         out,
+        runs,
     )
 }
 
@@ -5550,7 +5755,15 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
-            let mut text = render_drawer_line(line, offset, *drawer, color, &labels, &mut drawn);
+            let mut text = render_drawer_line::<MAPPED>(
+                line,
+                offset,
+                *drawer,
+                color,
+                &labels,
+                &mut drawn,
+                &mut line_provenance,
+            );
             if folded_lines.binary_search(&offset).is_ok() {
                 text.push_str(Fold::Drawer.mark());
             }
@@ -5816,7 +6029,14 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 let indented = if is_heading {
                     text
                 } else {
-                    " ".repeat(layout.body_indent(current_level)) + &text
+                    let indent = layout.body_indent(current_level);
+                    if drawer.is_some() {
+                        for run in &mut line_provenance {
+                            run.rendered.start += indent;
+                            run.rendered.end += indent;
+                        }
+                    }
+                    " ".repeat(indent) + &text
                 };
                 let line_width = if is_heading || drawer.is_some() || in_latex {
                     width
@@ -5832,7 +6052,7 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     color,
                     style,
                     title_offset.map(|end| &indented[..end]),
-                    is_heading.then_some((&line_provenance, &mut provenance)),
+                    (is_heading || drawer.is_some()).then_some((&line_provenance, &mut provenance)),
                 );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));
@@ -8323,7 +8543,130 @@ mod tests {
         assert!(!normal.contains("hidden"));
         assert!(shown.contains("hidden"));
     }
-
+    #[test]
+    fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
+        use super::{PositionRenderer, RenderOutput};
+        use crate::document::{Affinity, OutlineDocument};
+        let source = "* Heading\n:PROPERTIES:\n:ID: hidden-value\n:END:\nBody text\n";
+        let path = Path::new("visibility.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let point = document
+            .position(source.find("hidden-value").unwrap(), Affinity::Before)
+            .unwrap();
+        // Production correspondence is opt-in through canonical converter facts;
+        // the headless render_view helper deliberately supplies no position map.
+        let projected = |show_drawers| {
+            let mut renderer = PositionRenderer::default();
+            renderer.set_conversion_facts(document.conversion_facts(), 0);
+            let mut output = RenderOutput::default();
+            renderer.render(
+                &RenderInput {
+                    source,
+                    width: 80,
+                    color: true,
+                    folded: &Folds::new(),
+                    show_drawers,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
+                    literals: document.literals().view(0..source.len()),
+                },
+                &mut output,
+            );
+            output.index_rows();
+            output.bind_positions(&document, 0);
+            output
+        };
+        let hidden = projected(false);
+        let target = hidden
+            .nearest_visible_position(&document, 0, &point)
+            .unwrap();
+        assert_ne!(target.byte(), point.byte());
+        assert_eq!(target.byte(), source.find("Body text").unwrap());
+        assert_eq!(target.affinity(), Affinity::Before);
+        assert!(hidden.row_for_position(&document, 0, &target).is_some());
+        let shown = projected(true);
+        assert_eq!(
+            shown
+                .nearest_visible_position(&document, 0, &point)
+                .unwrap()
+                .byte(),
+            point.byte()
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert_eq!(
+                    hidden
+                        .nearest_visible_position(&document, 0, &point)
+                        .unwrap()
+                        .byte(),
+                    target.byte()
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {
+        use super::{
+            provenance::{Kind, Run},
+            RenderOutput,
+        };
+        use crate::document::{Affinity, OutlineDocument};
+        let source = "aSECRET!!z\n";
+        let path = Path::new("visibility.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let mut output = RenderOutput {
+            text: "a◆z\n".into(),
+            provenance: vec![
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 0..1,
+                    source: 0..1,
+                },
+                Run {
+                    kind: Kind::Replacement,
+                    rendered: 1..4,
+                    source: 1..9,
+                },
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 4..5,
+                    source: 9..10,
+                },
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 5..5,
+                    source: 10..10,
+                },
+            ],
+            ..RenderOutput::default()
+        };
+        output.index_rows();
+        output.bind_positions(&document, 0);
+        for (byte, expected, affinity) in [
+            (2, 1, Affinity::Before),
+            (8, 9, Affinity::After),
+            (10, 10, Affinity::Before),
+        ] {
+            let point = document.position(byte, Affinity::Before).unwrap();
+            let target = output
+                .nearest_visible_position(&document, 0, &point)
+                .unwrap();
+            assert_eq!((target.byte(), target.affinity()), (expected, affinity));
+        }
+        let stale = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let point = stale.position(2, Affinity::Before).unwrap();
+        assert!(output
+            .nearest_visible_position(&document, 0, &point)
+            .is_none());
+        assert!(output
+            .nearest_visible_position(
+                &document,
+                1,
+                &document.position(2, Affinity::Before).unwrap()
+            )
+            .is_none());
+    }
     #[test]
     fn drawers_reveal_keywords_and_plain_meta_without_changing_folds() {
         let source = "#+title: Metadata\n#+startup: overview\n#+caption: *typed caption*\n* Visible\n:PROPERTIES:\n:ID: ordinary\n:END:\nBody\n* meta\n:PROPERTIES:\n:ID: bookkeeping\n:END:\nMeta body\n* COMMENT secret\nSecret body\n";

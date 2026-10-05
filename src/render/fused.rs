@@ -2852,29 +2852,32 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             let mut text = std::mem::take(&mut self.line);
             text.clear();
             self.styles.clear();
-            let result = super::render_drawer_line_into(
+            self.line_provenance.clear();
+            let result = super::render_drawer_line_into::<MAPPED, _>(
                 line,
                 at,
                 drawer,
                 ctx.color,
                 &mut text,
-                |(value, offset), base, out| {
-                    super::render_drawer_value_into(
+                &mut self.line_provenance,
+                |(value, offset), base, out, runs| {
+                    super::render_drawer_value_into::<MAPPED, _>(
                         (value, offset),
                         base,
                         out,
-                        |text, from, out| {
+                        runs,
+                        |text, from, out, runs| {
                             let link_ctx = Ctx {
                                 layout: ctx.layout.with_decorations(super::Decorations::Terminal),
                                 ..*ctx
                             };
-                            link_labels::<false>(
+                            link_labels::<MAPPED>(
                                 out,
                                 &link_ctx,
                                 &[],
                                 &mut self.styles,
                                 &mut self.drawn,
-                                &mut Vec::new(),
+                                runs,
                                 from,
                                 text,
                             )
@@ -2891,7 +2894,12 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             }
             let mut head = std::mem::take(&mut self.head);
             head.clear();
-            head.extend(std::iter::repeat_n(' ', ctx.layout.body_indent(level)));
+            let indent = ctx.layout.body_indent(level);
+            head.extend(std::iter::repeat_n(' ', indent));
+            for run in &mut self.line_provenance {
+                run.rendered.start += indent;
+                run.rendered.end += indent;
+            }
             head.push_str(&text);
             let count = push_formatted(
                 &mut self.text,
@@ -2902,7 +2910,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 ctx.color,
                 "",
                 None,
-                None,
+                Some((&self.line_provenance, &mut self.provenance)),
             );
             self.push_rows(line_no, count);
             self.head = head;
@@ -3658,6 +3666,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             };
         let capacity = block_width.saturating_sub(4).max(1);
         self.start_block_row(indent, color);
+        if line.is_empty() {
+            super::provenance::blank_if::<MAPPED>(
+                &mut self.provenance,
+                self.text.len(),
+                offset..offset,
+            );
+        }
         let mut columns = 0;
         let mut rows = 1;
         for (part, piece) in [head, tail].into_iter().enumerate() {

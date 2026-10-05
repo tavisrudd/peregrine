@@ -279,9 +279,79 @@ pub(super) fn scroll_key_move(code: KeyCode) -> Option<Move> {
 /// The questions movement asks a window.
 /// Immutable text authority and validated point installation. The movement
 /// algorithm is shared; windows only project the resulting byte.
-pub(super) trait CharacterMotion {
+/// A cell preference is valid only for the exact window projection and source
+/// point that produced it. It distinguishes cells within tabs and wide glyphs.
+#[derive(Clone)]
+pub(super) struct VisualPoint {
+    pub witness: super::cell_map::Witness,
+    pub target: super::cell_map::CellTarget,
+    pub goal_column: Option<usize>,
+}
+
+impl VisualPoint {
+    /// Scrolling relocates a stop without changing its content or layout.
+    /// Reflow invalidates cell geometry; the durable source anchor survives.
+    pub(super) fn projected(
+        &self,
+        witness: &super::cell_map::Witness,
+        hit: super::cell_map::Hit,
+    ) -> Option<super::cell_map::CellTarget> {
+        if self.target.hit != hit
+            || self.witness.window != witness.window
+            || self.witness.buffer != witness.buffer
+            || self.witness.snapshot != witness.snapshot
+            || self.witness.layout != witness.layout
+            || self.witness.folds != witness.folds
+            || self.witness.scope != witness.scope
+            || self.witness.body.width != witness.body.width
+        {
+            return None;
+        }
+        let row = self
+            .witness
+            .top
+            .checked_add(self.target.row.checked_sub(self.witness.body.y)?)?;
+        let relative = row.checked_sub(witness.top)?;
+        if relative >= witness.body.height {
+            return None;
+        }
+        Some(super::cell_map::CellTarget {
+            hit,
+            row: witness.body.y + relative,
+            column: witness.body.x + self.target.column.checked_sub(self.witness.body.x)?,
+        })
+    }
+}
+
+pub(super) trait CursorWindow {
+    fn underlying_point(&self) -> Option<super::cell_map::Hit> {
+        self.character_hit()
+    }
+    fn visibility_state(&mut self) -> Option<&mut super::cursor_visibility::CursorVisibility> {
+        None
+    }
+    fn project_anchor(
+        &self,
+        _anchor: super::cell_map::Hit,
+    ) -> super::cursor_visibility::Projection {
+        super::cursor_visibility::Projection::Unavailable
+    }
+    fn install_visibility_anchor(&mut self, hit: super::cell_map::Hit) {
+        self.put_character_point(hit.byte);
+    }
+    fn character_hit(&self) -> Option<super::cell_map::Hit> {
+        None
+    }
+    fn visual_point(&self) -> Option<&VisualPoint> {
+        None
+    }
+    fn put_cell_point(&mut self, point: VisualPoint) {
+        self.put_character_point(point.target.hit.byte);
+    }
+    #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)>;
     fn put_character_point(&mut self, byte: usize);
+    #[cfg(test)]
     fn move_word(&mut self, forward: bool) {
         let Some((text, byte)) = self.character_point() else {
             return;
@@ -293,6 +363,7 @@ pub(super) trait CharacterMotion {
         };
         self.put_character_point(next);
     }
+    #[cfg(test)]
     fn move_line_boundary(&mut self, end: bool) {
         let Some((text, byte)) = self.character_point() else {
             return;
@@ -304,6 +375,7 @@ pub(super) trait CharacterMotion {
         };
         self.put_character_point(next);
     }
+    #[cfg(test)]
     fn move_character(&mut self, forward: bool) {
         let Some((text, byte)) = self.character_point() else {
             return;
@@ -321,6 +393,89 @@ pub(super) trait CharacterMotion {
             self.put_character_point(byte);
         }
     }
+}
+
+/// Horizontal movement consumes successfully presented cells. Hidden source
+/// syntax and unproved decoration never become movement stops.
+#[cfg(test)]
+pub(super) fn move_presented_cell(
+    view: &mut impl CursorWindow,
+    cells: &super::cell_map::PresentedCells,
+    witness: super::cell_map::Witness,
+    cursor: Option<(usize, usize)>,
+    forward: bool,
+) -> bool {
+    let Some(hit) = view.character_hit() else {
+        return false;
+    };
+    let current = view
+        .visual_point()
+        .filter(|point| point.witness == witness && point.target.hit == hit)
+        .map(|point| (point.target.column, point.target.row))
+        .or_else(|| {
+            cells
+                .cell_for_hit(&witness, hit)
+                .map(|cell| (cell.column, cell.row))
+        })
+        .or(cursor);
+    let Some(current) = current else {
+        return false;
+    };
+    let Some(target) = cells.next_cell(&witness, current, forward) else {
+        return false;
+    };
+    view.put_cell_point(VisualPoint {
+        witness,
+        target,
+        goal_column: None,
+    });
+    true
+}
+
+/// Reconcile content visibility before painting one complete window image.
+/// This is temporary cursor state; no mark-ring operation is involved.
+pub(super) fn reconcile_visibility(
+    view: &mut impl CursorWindow,
+    witness: &super::cell_map::Witness,
+) {
+    use super::cursor_visibility::{Action, CursorOwner};
+    let Some(current) = view.underlying_point() else {
+        return;
+    };
+    let owner = CursorOwner::from(witness);
+    let Some(state) = view.visibility_state() else {
+        return;
+    };
+    let anchor = state.anchor_for(&owner, current);
+    let projection = view.project_anchor(anchor);
+    let selection = view
+        .visibility_state()
+        .unwrap()
+        .reconcile(&owner, current, projection);
+    if selection.action != Action::Keep && selection.point.hit != current {
+        view.install_visibility_anchor(selection.point.hit);
+    }
+}
+
+/// Reveal another projected row without moving point. A caller redraws and
+/// replays the same named command before accepting further input.
+pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool) -> bool {
+    let mut rows = view.window_rows();
+    let top = rows.top.max(0) as usize;
+    let next = if forward {
+        if top.saturating_add(rows.height) >= rows.end {
+            return false;
+        }
+        top.saturating_add(1)
+    } else {
+        if top <= rows.start {
+            return false;
+        }
+        top - 1
+    };
+    rows.top = next as isize;
+    view.set_window_rows(rows, Moved::Point);
+    true
 }
 
 pub(super) trait PointMotion {
@@ -646,7 +801,7 @@ mod tests {
             text: &'a str,
             byte: usize,
         }
-        impl super::CharacterMotion for TextPoint<'_> {
+        impl super::CursorWindow for TextPoint<'_> {
             fn character_point(&self) -> Option<(&str, usize)> {
                 Some((self.text, self.byte))
             }
@@ -654,7 +809,7 @@ mod tests {
                 self.byte = byte;
             }
         }
-        use super::CharacterMotion;
+        use super::CursorWindow;
         let text = "α_β, 界!\nsecond line\n";
         let mut point = TextPoint { text, byte: 0 };
         let (_, allocations) = crate::alloc_count::count_allocations(|| {

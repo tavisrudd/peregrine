@@ -70,7 +70,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C307 member history and vertical goal -> C219 reusable row-layout seam
+C307 viewport cursor acceptance and member history -> C219 reusable row-layout seam
   -> C307 bounded maps and cursor -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 
@@ -103,8 +103,8 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-Finish C307 member-history transfer and preferred-column vertical movement on
-the accepted source-point and horizontal-cursor foundation. Complete reusable
+Finish [[file:../C307/index.org][member-history transfer]] and full cursor acceptance on
+the viewport-cell movement and content-anchor foundation. Complete reusable
 row replay before removing whole-projection correspondence. Full C307 acceptance still requires
 viewport-bounded storage, cancellation and complete mapping coverage; moving
 whole provenance into another owner does not satisfy that gate. Broader C219

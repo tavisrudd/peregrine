@@ -1112,6 +1112,8 @@ pub(super) struct SourceView {
     current_line_highlight: CurrentLineHighlight,
     /// The raw snapshot byte owns point; scalar columns are projection hints.
     point_position: Option<crate::position::LiteralPosition>,
+    visual_point: Option<super::motion::VisualPoint>,
+    cursor_visibility: super::cursor_visibility::CursorVisibility,
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
@@ -1456,7 +1458,7 @@ impl SourceView {
     /// installed. The wait ends when the worker sends or exits, so a loaded
     /// machine only makes it slower.
     #[cfg(test)]
-    pub(super) fn wait_for_outline(&mut self) {
+    pub(in crate::tui) fn wait_for_outline(&mut self) {
         self.wait_until("source outline", |view| view.outline_ready);
     }
 
@@ -1783,6 +1785,8 @@ impl SourceView {
             point,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::SOURCE),
             point_position: None,
+            visual_point: None,
+            cursor_visibility: Default::default(),
             point_column: None,
             width,
             height,
@@ -1996,28 +2000,16 @@ impl SourceView {
         if line != self.point {
             return;
         }
-        let start = self.buffer.line_starts[line - 1];
-        let Some(_text) = self
-            .buffer
-            .source
-            .get(start..hit.byte)
-            .and_then(|text| std::str::from_utf8(text).ok())
-        else {
-            return;
-        };
+        let column = self.bounded_source_column(line, hit.byte, hit.affinity);
+        self.cursor_visibility.explicit_motion();
         self.point_position =
             crate::position::LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity);
-        let column = self
-            .buffer
-            .resource
-            .text()
-            .ok()
-            .and_then(|text| text.get(start..hit.byte))
-            .map_or(1, |text| text.chars().count() + 1);
-        self.point_column = Some((line, column));
+        self.point_column = column.map(|column| (line, column));
     }
 
     fn set_source_column(&mut self, line: usize, column: usize) {
+        self.cursor_visibility.explicit_motion();
+        self.visual_point = None;
         self.point_column = Some((line, column));
         let byte = self
             .buffer
@@ -2081,7 +2073,102 @@ impl SourceView {
     pub(super) fn editor_column(&self) -> usize {
         self.point_column
             .filter(|(line, _)| *line == self.point)
-            .map_or(1, |(_, column)| column)
+            .map(|(_, column)| column)
+            .or_else(|| {
+                let point = self.source_point()?;
+                let start = *self.buffer.line_starts.get(self.point.checked_sub(1)?)?;
+                self.buffer
+                    .resource
+                    .text()
+                    .ok()?
+                    .get(start..point.byte())
+                    .map(|prefix| prefix.chars().count() + 1)
+            })
+            .unwrap_or(1)
+    }
+
+    /// Cursor installation never walks a physical-line prefix. Prepared wrap
+    /// bases and the previous exact column permit a bounded local calculation.
+    /// When no such base applies, editor/mark consumers resolve the scalar
+    /// column lazily from the retained exact byte.
+    fn bounded_source_column(
+        &self,
+        line: usize,
+        byte: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<usize> {
+        const MAX_COLUMN_BYTES: usize = 4096;
+        let text = self.buffer.resource.text().ok()?;
+        let count_from = |base: usize, column: usize| {
+            if base.abs_diff(byte) > MAX_COLUMN_BYTES {
+                return None;
+            }
+            if byte >= base {
+                Some(column + text.get(base..byte)?.chars().count())
+            } else {
+                column.checked_sub(text.get(byte..base)?.chars().count())
+            }
+        };
+        if let Some((_, column)) = self
+            .point_column
+            .filter(|(old_line, _)| *old_line == line && self.point == line)
+        {
+            if let Some(previous) = self.source_point() {
+                if let Some(column) = count_from(previous.byte(), column) {
+                    return Some(column);
+                }
+            }
+        }
+        let start = *self.buffer.line_starts.get(line.checked_sub(1)?)?;
+        if Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes) {
+            if let Some((base, column)) = self.literal_lines.get(line - 1).and_then(|literal| {
+                let part = literal.row_for_raw_byte(byte.checked_sub(start)?, affinity)?;
+                let column = *self.literal_columns.get(line - 1)?.get(part)?;
+                let run = literal.rows.get(part)?.positions.iter().find(|run| {
+                    run.kind != crate::render::provenance::Kind::Hidden && !run.rendered.is_empty()
+                })?;
+                Some((start + run.source.start, column))
+            }) {
+                if let Some(column) = count_from(base, column) {
+                    return Some(column);
+                }
+            }
+        }
+        count_from(start, 1)
+    }
+
+    /// Install a validated source identity without declaring user movement.
+    /// Visibility reconciliation and deliberate cursor commands share this
+    /// adapter; their caller owns the explicit-movement policy.
+    fn install_source_anchor(&mut self, hit: super::cell_map::Hit) -> bool {
+        let Some(position) =
+            crate::position::LiteralPosition::new(&self.buffer.resource, hit.byte, hit.affinity)
+        else {
+            return false;
+        };
+        let line = self
+            .buffer
+            .line_starts
+            .partition_point(|start| *start <= hit.byte)
+            .max(1);
+        if self.visible.row_of(line).is_none() {
+            return false;
+        }
+        let Some(start) = self.buffer.line_starts.get(line - 1).copied() else {
+            return false;
+        };
+        let column = self.bounded_source_column(line, hit.byte, hit.affinity);
+        let part = self
+            .literal_lines
+            .get(line - 1)
+            .and_then(|literal| literal.row_for_raw_byte(hit.byte - start, hit.affinity));
+        self.visual_point = None;
+        self.point = line;
+        self.point_part = part.map(|part| (line, part));
+        self.point_position = Some(position);
+        self.point_column = column.map(|column| (line, column));
+        self.keep_point_visible();
+        true
     }
 
     pub(super) fn restore_external_mark(&mut self, mark: SourceMark) {
@@ -2335,6 +2422,13 @@ impl SourceView {
     }
 
     fn rebuild_visibility(&mut self, screen_offset: usize) {
+        if let Some(point) = self.source_point() {
+            self.cursor_visibility
+                .capture_before_projection(super::cell_map::Hit {
+                    byte: point.byte(),
+                    affinity: point.affinity(),
+                });
+        }
         self.synchronize_folds();
         self.fold_markers = self
             .folded
@@ -2423,6 +2517,7 @@ impl SourceView {
     }
 
     fn set_fold(&mut self, index: usize, fold: Option<bool>) {
+        super::cursor_dispatch::capture_projection(self);
         let Some(symbol) = self.buffer.outline.get(index) else {
             return;
         };
@@ -2444,6 +2539,11 @@ impl SourceView {
             self.folded.remove(&index);
         }
         self.rebuild_visibility(screen_offset);
+    }
+
+    #[cfg(test)]
+    pub(in crate::tui) fn set_fold_for_test(&mut self, index: usize, folded: bool) {
+        self.set_fold(index, Some(folded));
     }
 
     pub(super) fn fold_depth(&mut self, command: super::keymap::Command) {
@@ -2477,6 +2577,7 @@ impl SourceView {
     /// applies to every symbol in the file. Returns false when a nested
     /// symbol has nothing nested in it.
     fn set_child_folds(&mut self, fold: bool) -> bool {
+        super::cursor_dispatch::capture_projection(self);
         let index = self.current_symbol_index();
         let subtree = index.map(|index| (index, self.buffer.outline.subtree_end(index)));
         let (root, range) = match subtree {
@@ -2522,6 +2623,8 @@ impl SourceView {
 
     fn zoom_to(&mut self, index: usize) {
         if let Some(line) = self.buffer.outline.get(index).map(|symbol| symbol.line) {
+            self.cursor_visibility.explicit_motion();
+            self.visual_point = None;
             self.push_mark(self.current_mark());
             self.point = line;
             self.zoom = Some(index);
@@ -2847,6 +2950,8 @@ impl SourceView {
     }
 
     fn restore_mark(&mut self, mark: SourceMark) {
+        self.cursor_visibility.explicit_motion();
+        self.visual_point = None;
         self.point = mark.line.clamp(1, self.buffer.total.max(1));
         if let Some(position) = mark
             .exact
@@ -2961,7 +3066,8 @@ impl SourceView {
             self.point,
             self.point_column
                 .filter(|(line, _)| *line == self.point)
-                .map(|(_, column)| column),
+                .map(|(_, column)| column)
+                .or_else(|| self.source_point().map(|_| self.editor_column())),
             self.source_line(self.point),
         )
     }
@@ -3632,10 +3738,7 @@ impl SourceView {
                 return false;
             }
         }
-        let close = self.handle_input(input, presented_mouse);
-        if let Some(hit) = hit {
-            self.accept_cell_position(hit);
-        }
+        let close = self.handle_input(input, presented_mouse, hit);
         super::window::synchronize_companion(self);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
@@ -3649,6 +3752,7 @@ impl SourceView {
         &mut self,
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
+        point_hit: Option<super::cell_map::Hit>,
     ) -> bool {
         // Before any presentation, only the ordinary unbounded wheel has
         // enough information to act. Native and hit-tested actions need the
@@ -4152,6 +4256,11 @@ impl SourceView {
                         self.point = line;
                     }
                     if line <= self.buffer.total {
+                        if let Some(hit) = point_hit {
+                            self.accept_cell_position(hit);
+                            self.point_part = Some((line, self.visible.part_at(self.top + offset)));
+                            return false;
+                        }
                         // Columns hidden by comment links are skipped, so the
                         // column is the source character under the click.
                         self.comment_link_line(line);
@@ -4259,6 +4368,8 @@ impl SourceView {
 
     /// Point to `line`, unfolding and widening as far as it needs.
     fn show_line(&mut self, line: usize) {
+        self.cursor_visibility.explicit_motion();
+        self.visual_point = None;
         self.point = line.clamp(1, self.buffer.total.max(1));
         self.point_column = None;
         self.point_position = None;
@@ -5072,7 +5183,79 @@ impl CurrentLine for SourceView {
     }
 }
 
-impl super::motion::CharacterMotion for SourceView {
+impl super::motion::CursorWindow for SourceView {
+    fn underlying_point(&self) -> Option<super::cell_map::Hit> {
+        self.source_point().map(|point| super::cell_map::Hit {
+            byte: point.byte(),
+            affinity: point.affinity(),
+        })
+    }
+    fn visibility_state(&mut self) -> Option<&mut super::cursor_visibility::CursorVisibility> {
+        Some(&mut self.cursor_visibility)
+    }
+    fn project_anchor(&self, anchor: super::cell_map::Hit) -> super::cursor_visibility::Projection {
+        use super::cursor_visibility::{ProjectedPoint, Projection};
+        let line = self
+            .buffer
+            .line_starts
+            .partition_point(|start| *start <= anchor.byte)
+            .max(1);
+        if self.visible.row_of(line).is_some() {
+            return Projection::Visible { cell: None };
+        }
+        self.visible
+            .nearest(line)
+            .and_then(|line| self.buffer.line_starts.get(line - 1))
+            .map_or(Projection::Unavailable, |byte| Projection::Hidden {
+                proxy: ProjectedPoint {
+                    hit: super::cell_map::Hit {
+                        byte: *byte,
+                        affinity: crate::document::Affinity::Before,
+                    },
+                    cell: None,
+                },
+            })
+    }
+    fn install_visibility_anchor(&mut self, hit: super::cell_map::Hit) {
+        self.install_source_anchor(hit);
+    }
+    fn character_hit(&self) -> Option<super::cell_map::Hit> {
+        if self.tree_visible {
+            return None;
+        }
+        let point = self.source_point()?;
+        Some(super::cell_map::Hit {
+            byte: point.byte(),
+            affinity: point.affinity(),
+        })
+    }
+    fn visual_point(&self) -> Option<&super::motion::VisualPoint> {
+        self.visual_point.as_ref()
+    }
+    fn put_cell_point(&mut self, point: super::motion::VisualPoint) {
+        let Some(position) = crate::position::LiteralPosition::new(
+            &self.buffer.resource,
+            point.target.hit.byte,
+            point.target.hit.affinity,
+        ) else {
+            return;
+        };
+        let row = point.witness.top + point.target.row - point.witness.body.y;
+        let Some(line) = self.visible.line_at(row) else {
+            return;
+        };
+        let top = self.top;
+        if !self.install_source_anchor(point.target.hit) {
+            return;
+        }
+        self.top = top;
+        self.point = line;
+        self.point_part = Some((line, self.visible.part_at(row)));
+        self.point_position = Some(position);
+        self.keep_point_visible();
+        self.visual_point = Some(point);
+    }
+    #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)> {
         if self.tree_visible {
             return None;
@@ -5083,60 +5266,24 @@ impl super::motion::CharacterMotion for SourceView {
         ))
     }
     fn put_character_point(&mut self, byte: usize) {
-        let Some(position) = crate::position::LiteralPosition::new(
-            &self.buffer.resource,
+        self.install_source_anchor(super::cell_map::Hit {
             byte,
-            crate::document::Affinity::Before,
-        ) else {
-            return;
-        };
-        let previous = self.source_point();
-        let previous_line = self.point;
-        let previous_column = self.editor_column();
-        let line = self
-            .buffer
-            .line_starts
-            .partition_point(|start| *start <= byte)
-            .max(1);
-        if self.visible.row_of(line).is_none() {
-            return;
-        }
-        self.point = line;
-        let local_byte = byte - self.buffer.line_starts[line - 1];
-        self.point_part = self
-            .literal_lines
-            .get(line - 1)
-            .and_then(|literal| literal.row_for_raw_byte(local_byte, position.affinity()))
-            .map(|part| (line, part));
-        self.point_position = Some(position);
-        let start = self.buffer.line_starts[line - 1];
-        let text = self.buffer.resource.text().unwrap_or("");
-        let column = if let Some(previous) = previous.filter(|_| line == previous_line) {
-            if byte >= previous.byte() {
-                previous_column
-                    + text
-                        .get(previous.byte()..byte)
-                        .map_or(0, |delta| delta.chars().count())
-            } else {
-                previous_column
-                    .saturating_sub(
-                        text.get(byte..previous.byte())
-                            .map_or(0, |delta| delta.chars().count()),
-                    )
-                    .max(1)
-            }
-        } else {
-            // Entering an earlier physical line retains the legacy cold scalar
-            // column calculation; adjacent motion never rescans its prefix.
-            text.get(start..byte)
-                .map_or(1, |prefix| prefix.chars().count() + 1)
-        };
-        self.point_column = Some((line, column));
-        self.keep_point_visible();
+            affinity: crate::document::Affinity::Before,
+        });
     }
 }
 
 impl super::window::WindowPaint for SourceView {
+    fn reconcile_cursor(
+        &mut self,
+        layout: FrameLayout,
+        buffer: Option<super::buffer_store::BufferId>,
+    ) {
+        if let Some(buffer) = buffer {
+            let witness = self.position_witness(buffer, layout);
+            super::motion::reconcile_visibility(self, &witness);
+        }
+    }
     fn projected_cursor(
         &self,
         layout: FrameLayout,
@@ -5151,9 +5298,30 @@ impl super::window::WindowPaint for SourceView {
             return None;
         }
         let position = self.source_point()?;
+        let witness = self.position_witness(buffer?, layout);
+        let hit = super::cell_map::Hit {
+            byte: position.byte(),
+            affinity: position.affinity(),
+        };
+        if let Some(target) = self
+            .visual_point
+            .as_ref()
+            .and_then(|point| point.projected(&witness, hit))
+        {
+            return Some(super::canvas::CursorRequest {
+                witness,
+                row: target.row,
+                point: hit,
+                boundary: super::canvas::CursorBoundary::Cell(target.column),
+            });
+        }
         Some(super::canvas::CursorRequest {
-            witness: self.position_witness(buffer?, layout),
+            witness,
             row: layout.rects.body.y + relative,
+            point: super::cell_map::Hit {
+                byte: position.byte(),
+                affinity: position.affinity(),
+            },
             boundary: super::canvas::CursorBoundary::Source {
                 byte: position.byte(),
                 affinity: position.affinity(),
@@ -5432,6 +5600,91 @@ mod tests {
         keymap::{Command, Keymap, Mode, Resolution},
         narrowing,
     };
+
+    #[test]
+    fn cursor_install_uses_prepared_column_at_a_long_lines_wrapped_tail() {
+        let text = format!("{}Z\nnext\n", "λ".repeat(16_384));
+        let byte = text.find('Z').unwrap();
+        let link = FileLink {
+            path: PathBuf::from("cursor-column.txt"),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::FUNDAMENTAL_MODE,
+            54,
+            30,
+            None,
+            resource,
+        )
+        .unwrap();
+        view.show_line(2);
+        let hit = super::super::cell_map::Hit {
+            byte,
+            affinity: crate::document::Affinity::Before,
+        };
+        assert_eq!(
+            view.bounded_source_column(1, byte, hit.affinity),
+            Some(16_385)
+        );
+        assert!(view.install_source_anchor(hit));
+        assert_eq!(view.point_column, Some((1, 16_385)));
+        assert_eq!(view.source_point().unwrap().byte(), byte);
+        let next = super::super::cell_map::Hit {
+            byte: byte + 2,
+            affinity: hit.affinity,
+        };
+        assert!(view.install_source_anchor(next));
+        assert!(view.install_source_anchor(hit));
+        // Both physical lines share a syntax chunk. Install its worker result
+        // before measuring warm movement rather than pending highlight demand.
+        view.wait_for_first_viewport(&WorkerPermit::for_test())
+            .unwrap();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                assert!(view.install_source_anchor(next));
+                assert!(view.install_source_anchor(hit));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
+        let text = format!("{}\u{80}Z\nnext\n", "λ".repeat(5_000));
+        let byte = text.find('Z').unwrap();
+        let link = FileLink {
+            path: PathBuf::from("cursor-sanitized.txt"),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::FUNDAMENTAL_MODE,
+            54,
+            30,
+            None,
+            resource,
+        )
+        .unwrap();
+        view.show_line(2);
+        let affinity = crate::document::Affinity::Before;
+        assert!(!Arc::ptr_eq(
+            &view.buffer.source,
+            &view.buffer.resource.bytes
+        ));
+        assert_eq!(view.bounded_source_column(1, byte, affinity), None);
+        assert!(view.install_source_anchor(super::super::cell_map::Hit { byte, affinity }));
+        assert_eq!(view.point_column, None);
+        assert_eq!(view.source_point().unwrap().byte(), byte);
+        assert_eq!(view.editor_column(), 5_002);
+        assert_eq!(view.current_mark().column, 5_002);
+    }
 
     #[test]
     fn resource_source_views_share_bytes_and_line_facts_but_not_workers_or_windows() {
@@ -9278,7 +9531,7 @@ mod tests {
 
     #[test]
     fn c307_sanitized_literal_point_uses_raw_wrap_map_after_resize() {
-        use super::super::motion::CharacterMotion;
+        use super::super::motion::CursorWindow;
         let raw = format!(
             "{}\u{85}界 selected {}\n",
             "a".repeat(48),
@@ -9325,7 +9578,7 @@ mod tests {
     fn c307_source_terminator_commands_present_exact_points() {
         use super::super::{
             buffer_store::{BufferStore, Provisional},
-            motion::CharacterMotion,
+            motion::CursorWindow,
             presenter::ScreenPresenter,
         };
         for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
@@ -9447,7 +9700,7 @@ mod tests {
     fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
         use super::super::{
             buffer_store::{BufferStore, Provisional},
-            motion::CharacterMotion,
+            motion::CursorWindow,
             presenter::ScreenPresenter,
         };
         for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
@@ -9539,7 +9792,7 @@ mod tests {
     fn c307_source_newline_motion_keeps_blank_cursor_proved() {
         use super::super::{
             buffer_store::{BufferStore, Provisional},
-            motion::CharacterMotion,
+            motion::CursorWindow,
             presenter::ScreenPresenter,
         };
         for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
@@ -9583,7 +9836,7 @@ mod tests {
                 // Raw CRLF is crossed one scalar at a time; both physical blank
                 // line boundaries and ordinary glyphs keep native authority.
                 for byte in [0, 2, 3, 4, 5, 6, 7, 10] {
-                    super::super::motion::CharacterMotion::put_character_point(&mut view, byte);
+                    super::super::motion::CursorWindow::put_character_point(&mut view, byte);
                     assert_eq!(view.current_mark().exact.as_ref().unwrap().byte(), byte);
                     paint(&mut view, &mut canvas, &mut presenter);
                     if byte == 4 || byte == 6 {
@@ -9616,7 +9869,7 @@ mod tests {
 
     #[test]
     fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
-        use super::super::motion::CharacterMotion;
+        use super::super::motion::CursorWindow;
         let link = FileLink {
             path: PathBuf::from("literal.rs"),
             revision: None,

@@ -1,5 +1,5 @@
 #+title: Drawing and input
-#+routes: src/tui.rs src/tui/frame_state.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
+#+routes: src/tui.rs src/tui/frame_state.rs src/tui/document_view.rs src/tui/fold_state.rs src/tui/mark_ring.rs src/tui/document_view/* src/tui/document_outline.rs src/tui/canvas.rs src/tui/cell_map.rs src/tui/cursor_motion.rs src/tui/cursor_dispatch.rs src/tui/cursor_visibility.rs src/tui/cursor_tests.rs src/tui/presenter.rs src/tui/input_pace.rs src/tui/input_orchestration.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/header_line.rs src/tui/label.rs src/tui/modeline.rs src/tui/position_notice.rs src/tui/current_line.rs src/tui/motion.rs src/tui/outline_tree.rs src/tui/narrowing.rs src/tui/frame_timing.rs src/tui/faces.rs src/tui/theme_picker.rs src/tui/keymap.rs src/tui/help.rs src/tui/key_input.rs src/tui/fatal_signal.rs src/tui/resize_events.rs src/tui/window.rs src/tui/window/* src/tui/window_model_spike.rs crates/ov-render/* src/panic_report.rs src/wake.rs src/tui/state_transfer.rs src/tui/search_ui.rs src/tui/search_ui/*
 
 This document covers the canvas, the presenter, the event loop and its frame pacing,
 faces and themes, the header and modeline, movement, narrowing and the keymap, with the
@@ -50,16 +50,30 @@ reuse their existing arenas without allocation.
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
-- =src/tui/cell_map.rs=: frame-owned pending and accepted visible cell arenas.
-  Each witness retains its window and immutable preparation or raw/display snapshot;
-  cells retain scalar source boundaries and affinity. Copied text is byte-linear;
-  proved substitutions expose their syntax endpoints. Canvas consumes its
-  existing glyph geometry after each body paint and erases authority when later
-  text overwrites those cells. Only successful presenter flush commits an arena;
-  failed or partial presentation leaves hit authority unknown until repaint.
-  Unsupported sanitized rows and document transformations remain gaps.
-  The producer's whole-projection plain-run cache is still separate from these
-  bounded visible arenas; its storage and renderer cancellation remain open.
+- =src/tui/cell_map.rs=: frame-owned pending and accepted viewport cell arenas.
+  Keyboard stops retain each painted cell's source boundary, affinity and visible
+  word classification; mouse hits retain their glyph-endpoint policy. Explicit
+  producer boundaries authorize empty rows and row ends. Each witness retains
+  its window, buffer, immutable snapshot, projection and body allocation.
+  Canvas supplies its existing decoded glyph geometry and erases authority when
+  later text overwrites cells. Successful presentation commits cells and cursor
+  source identity together; failed presentation invalidates both.
+- =src/tui/cursor_motion.rs=: the shared viewport cursor engine for horizontal
+  cells, displayed words, row edges and preferred-column vertical movement.
+  It reads bounded accepted cells without parsing or scanning source text.
+  Preferred columns are body-relative and survive short rows. Typed continuation
+  state carries producer ownership across newly presented viewport rows, including
+  one-row windows; unmapped decoration is skipped and proved blank rows remain.
+- =src/tui/cursor_dispatch.rs=: named cursor-command admission and replay against
+  the selected window. Deferred commands retain their owner and input order while
+  a projection or another viewport row becomes ready. Minibuffer editing retains
+  its own keymap precedence.
+- =src/tui/cursor_visibility.rs=: shared window-local hide/reveal reconciliation.
+  A producer-proved visible proxy temporarily replaces hidden point. The original
+  content anchor restores only while the movement epoch and snapshot owner survive;
+  same-source-byte movement to another cell advances that epoch. This state has no
+  mark-ring interface and neither hiding nor restoration creates a mark.
+- =src/tui/cursor_tests.rs=: shared runtime cursor regression fixtures.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
   word-case editing and selected-word completion. Search UI and parent imports
   preserve the existing callers; query state and input dispatch stay with their
@@ -354,25 +368,12 @@ reuse their existing arenas without allocation.
   and the tree's selected row. =LineContext::Companion= keeps the paired
   contents highlight active through focus changes. A view answers point's line, what the window is doing
   and whether a search is active through =CurrentLine=.
-- =src/tui/motion.rs=: =CharacterMotion= implements named source-character
-  movement through immutable-text and validated-point capabilities. The shared
-  primitive set also supplies point
-  up and down, pages and half pages, the edges, the wheel, bursts of held keys and
-  wheel ticks, =core/recenter-top-bottom=, sibling and parent motion over an outline, and
-  where a jump leaves the window (=OutlineMotion::place_jump=). A
-  window answers its rows, point, top row and height through =PointMotion=
-  (=MotionOptions=: text windows keep end padding, the trees end flush, the quick
-  preview leaves point to the wheel); a mode's outline answers entry levels through
-  =OutlineLevels=, and =OutlineMotion= moves over it, asking the window which rows
-  an entry and its subtree take. Documents, =*log*=, =*help*=,
-  source views, =TreeWindow= and the quick preview implement them. Source
-  windows expose projected display rows for modes requesting literal wrapping;
-  their source-line and column maps retain positions through reflow. The shared
-  =LiteralLine= projector in =buffer.rs= supplies row text, character ranges,
-  unwrapped columns and continuation flags; syntax and geometry caches remain
-  separate. Pickers move their
-  selection with =search_ui::SearchSelection= (step, wrap, endpoints, page keys,
-  wheel, click); endpoint no-ops do not trigger selection hooks or preview work.
+- =src/tui/motion.rs=: generic point/scroll/outline primitives and the
+  =CursorWindow= adapter capability. Windows expose validated point,
+  visual-cell preference and persistent body-relative goal; the viewport cursor
+  engine owns cursor commands. Page, wheel, recenter and structural operations
+  retain the existing shared =PointMotion= and =OutlineMotion= interfaces.
+
 - =src/tui/document_outline.rs=: document outline data construction, parent and
   preamble entries, retained tree label adapters, heading path presentation and
   document companion commands. The current document view implements the shared
@@ -495,15 +496,12 @@ reuse their existing arenas without allocation.
   once it holds more than 30,000 colours. There is no separate output
   backstop: nothing but decoded glyphs and SGR the presenter generates
   reaches the terminal.
-- Global Left/Right and C-b/C-f use shared source-character movement;
-  Ctrl-Left/Right reuse the minibuffer word classifier through byte-based
-  helpers, and C-a/C-e address physical source-line boundaries. Minibuffer
-  bindings retain precedence. Plain arrows no longer fold entries. Named
-  entry folding executes directly, including deferred fold-return handling,
-  rather than converting resolved commands back into rebound arrow keys.
-  Long word/separator scans remain input-budget debt: release helper scans
-  take about 7.8–9.7 ms for 8 MiB and 31–39 ms for 32 MiB, excluding
-  adapter/presentation cost. C307 retains cached or cancellable target lookup.
+- Global Left/Right and C-b/C-f step viewport cells, skipping concealed syntax
+  and unproved decoration. Ctrl-Left/Right traverse displayed Unicode words.
+  C-a/C-e choose the current displayed row's first or last producer-proved stop.
+  Up/Down preserve a body-relative preferred column across shorter rows;
+  horizontal commands reset it. Minibuffer query editing stays local.
+
 - The focused contents window supplies a snapshot-validated cursor request
   before painting. Canvas resolves it through the same glyph geometry and
   producer correspondence as mouse hits, including wide and combining glyphs.
@@ -514,7 +512,7 @@ reuse their existing arenas without allocation.
   writes inside the synchronized frame and admits its state only after a
   successful flush; failure forces both image and cursor state to be repainted.
   Cursor-only movement and warm presentation allocate nothing in regression
-  coverage. This is a cursor foundation; vertical goal-column behavior and
+  coverage. This remains a partial mapping foundation;
   complete mapping and storage coverage remain on
   [[file:../../notes/C307/index.org][the source-position card]].
 

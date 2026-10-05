@@ -41,13 +41,14 @@ heading titles through its existing shared wrapping contract. Multiline link
 fragments retain copied bytes, and displayed substitutions expose validated
 syntax endpoints through the same representation.
 
-The admitted foundation retains exact snapshot positions, character commands
-and a focused-window cursor for proven mappings. The current batch extends
-horizontal keys and repairs cursor gaps in ordinary text. Read the
+The admitted foundation retains exact snapshot positions and a focused-window
+cursor for proven mappings. The current batch replaces source-scalar cursor
+movement with one viewport-cell engine and adds displayed-row edges, persistent
+body-relative preferred columns and temporary hidden-point restoration. Read the
 [[id:org:01a10a35-a234-715d-a42d-c09024123166][independent horizontal-motion review]]
 for findings, correction status and remaining acceptance. The complete transformation map,
 bounded whole-pipeline storage, cancellation, member-history transfer and
-vertical goal-column gates remain open.
+combined viewport-cursor acceptance gates remain open.
 
 The predecessor owners and native controller integration are on main. This card
 remains open until exact source positions, complete visible cell maps and real
@@ -313,6 +314,11 @@ its scope or declaring the cursor complete.
 :ID: org:01a10a10-3790-79ba-9ea0-b7b34e1be7f9
 :ADDED: [2026-10-04 Sun 20:16]
 :END:
+This foundation outcome records the admitted source-character implementation.
+The viewport cursor contract below supersedes its movement semantics and open
+preferred-column statement; its measured and terminal conclusions apply to the
+foundation revisions only.
+
 Window point and saved marks now retain their actual immutable prepared or raw
 source snapshot, a validated UTF-8 byte and boundary affinity. Visual rows and
 screen offsets remain reflow hints. Reload uses the worker's unique origin
@@ -669,8 +675,9 @@ preferred-column vertical movement and the parent's complete mapping gate remain
 :ADDED: [2026-10-04 Sun 20:58]
 :END:
 
-Bind Left/Right to character movement, Ctrl-Left/Right to word movement, and
-C-a/C-e to physical source-line boundaries. Remove the plain-arrow folding
+Bind Left/Right to viewport-cell movement, Ctrl-Left/Right to displayed-word
+movement, and C-a/C-e to displayed-row boundaries after wrapping and layout.
+Up/Down retain the body-relative preferred column across shorter rows. Remove the plain-arrow folding
 bindings while retaining executable named folding commands and shared
 fold-return handling. Preserve minibuffer editing precedence.
 
@@ -682,6 +689,43 @@ Acceptance requires combined workspace checks, desktop/phone/tiny terminal
 cursor checks, staged named-fold replay, real-adapter warm allocation checks,
 and an affected-path comparison including the long word-scan concern.
 
+
+*** Viewport cursor contract
+:PROPERTIES:
+:ID: org:01a10a7c-5cbd-7036-b84f-eadae6a8d419
+:ADDED: [2026-10-04 Sun 22:14]
+:END:
+
+The user clarified the cursor model on October 4: movement and targeting consume
+painted viewport cells. Hidden Org syntax, link targets and brackets consume no
+steps; wide and tab glyphs retain separate cells and combining marks stay with
+one painted cell. =C-a= and =C-e= select the displayed row's boundaries. Up/Down
+retain the preferred column relative to the contents body across short rows and
+changes to the body origin. Point and marks remain source/content anchored
+through reflow; cell geometry is only a preference within a witnessed projection.
+
+One shared engine now owns cell, displayed-word, row-edge and vertical cursor
+movement. It consumes accepted producer cell authority and carries typed source
+ownership when newly revealed viewport rows are required. Hidden-point
+reconciliation is shared window state: revealing restores the original content
+anchor only while no deliberate movement intervenes, including movement to
+another cell with the same source byte. Hiding and restoration create no marks.
+The producer's visible-neighbor indexes avoid parsing or whole-source scans in
+UI visibility queries, but add cold whole-projection storage and sorting cost.
+
+Markdown point is exact within its canonical prepared text. Its existing
+rewritten-line origin policy still anchors editor handoff to the physical source
+line; exact columns inside transformed Markdown labels remain part of the open
+source-correspondence gate. A cell preference within a tab or replacement is
+projection-specific; reflow retains the content anchor, while exact interior
+cell preferences across changed layout remain an open mapping requirement.
+
+The earlier source-character and physical-line behavior below is historical
+foundation evidence, superseded by this contract. Combined workspace checks,
+retained affected-path comparison, real-terminal desktop/phone/tiny checks and
+complete-frame replay for the current batch are still acceptance gates. This
+note does not establish deployed behavior or close the full card's mapping,
+bounded construction, cancellation and saved-position transfer requirements.
 
 *** Horizontal correction outcome
 :PROPERTIES:

@@ -391,6 +391,13 @@ impl App {
 
     pub(in crate::tui) fn reflow(&mut self, width: usize, height: usize) {
         let precise_point = self.source_point().cloned();
+        if let Some(point) = precise_point.as_ref() {
+            self.cursor_visibility
+                .capture_before_projection(super::super::cell_map::Hit {
+                    byte: point.byte(),
+                    affinity: point.affinity(),
+                });
+        }
         self.synchronize_buffer_state();
         let body_width = self
             .layout_for_size(ScreenSize { width, height })

@@ -39,6 +39,11 @@ mod cell_map;
 mod command_palette;
 mod confirm;
 mod current_line;
+mod cursor_dispatch;
+mod cursor_motion;
+#[cfg(test)]
+mod cursor_tests;
+mod cursor_visibility;
 mod disk_log;
 mod document_outline;
 mod document_view;
@@ -759,7 +764,86 @@ impl CurrentLine for App {
     }
 }
 
-impl motion::CharacterMotion for App {
+impl motion::CursorWindow for App {
+    fn underlying_point(&self) -> Option<cell_map::Hit> {
+        self.source_point().map(|point| cell_map::Hit {
+            byte: point.byte(),
+            affinity: point.affinity(),
+        })
+    }
+    fn visibility_state(&mut self) -> Option<&mut cursor_visibility::CursorVisibility> {
+        Some(&mut self.cursor_visibility)
+    }
+    fn project_anchor(&self, anchor: cell_map::Hit) -> cursor_visibility::Projection {
+        use cursor_visibility::{ProjectedPoint, Projection};
+        let Some(position) = self.buffer.document.position(anchor.byte, anchor.affinity) else {
+            return Projection::Unavailable;
+        };
+        if self
+            .view
+            .row_for_position(&self.buffer.document, self.source_byte_base, &position)
+            .is_some()
+        {
+            return Projection::Visible { cell: None };
+        }
+        self.view
+            .nearest_visible_position(&self.buffer.document, self.source_byte_base, &position)
+            .map_or(Projection::Unavailable, |position| Projection::Hidden {
+                proxy: ProjectedPoint {
+                    hit: cell_map::Hit {
+                        byte: position.byte(),
+                        affinity: position.affinity(),
+                    },
+                    cell: None,
+                },
+            })
+    }
+    fn install_visibility_anchor(&mut self, hit: cell_map::Hit) {
+        let Some(position) = self.buffer.document.position(hit.byte, hit.affinity) else {
+            return;
+        };
+        let Some(row) =
+            self.view
+                .row_for_position(&self.buffer.document, self.source_byte_base, &position)
+        else {
+            return;
+        };
+        self.cursor = row;
+        self.point = Some(position);
+        self.keep_point_visible();
+    }
+    fn character_hit(&self) -> Option<cell_map::Hit> {
+        if self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some() {
+            return None;
+        }
+        let point = self.source_point()?;
+        Some(cell_map::Hit {
+            byte: point.byte(),
+            affinity: point.affinity(),
+        })
+    }
+    fn visual_point(&self) -> Option<&motion::VisualPoint> {
+        self.visual_point.as_ref()
+    }
+    fn put_cell_point(&mut self, point: motion::VisualPoint) {
+        let Some(position) = self
+            .buffer
+            .document
+            .position(point.target.hit.byte, point.target.hit.affinity)
+        else {
+            return;
+        };
+        let row = point.witness.top + point.target.row - point.witness.body.y;
+        let (start, end) = self.content_range();
+        if !(start..end).contains(&row) {
+            return;
+        }
+        self.cursor = row;
+        self.point = Some(position);
+        self.keep_point_visible();
+        self.visual_point = Some(point);
+    }
+    #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)> {
         if self.tree_visible || self.viewport_preview.is_some() {
             return None;
@@ -767,6 +851,7 @@ impl motion::CharacterMotion for App {
         Some((&self.buffer.document, self.source_point()?.byte()))
     }
     fn put_character_point(&mut self, byte: usize) {
+        self.visual_point = None;
         let Some(position) = self
             .buffer
             .document
@@ -791,6 +876,16 @@ impl motion::CharacterMotion for App {
 }
 
 impl window::WindowPaint for App {
+    fn reconcile_cursor(
+        &mut self,
+        layout: window::FrameLayout,
+        buffer: Option<buffer_store::BufferId>,
+    ) {
+        if let Some(buffer) = buffer {
+            let witness = self.position_witness(buffer, layout);
+            motion::reconcile_visibility(self, &witness);
+        }
+    }
     fn projected_cursor(
         &self,
         layout: window::FrameLayout,
@@ -800,6 +895,23 @@ impl window::WindowPaint for App {
             return None;
         }
         let position = self.source_point()?;
+        let witness = self.position_witness(buffer?, layout);
+        let hit = cell_map::Hit {
+            byte: position.byte(),
+            affinity: position.affinity(),
+        };
+        if let Some(target) = self
+            .visual_point
+            .as_ref()
+            .and_then(|point| point.projected(&witness, hit))
+        {
+            return Some(canvas::CursorRequest {
+                witness,
+                row: target.row,
+                point: hit,
+                boundary: canvas::CursorBoundary::Cell(target.column),
+            });
+        }
         let row =
             self.view
                 .row_for_position(&self.buffer.document, self.source_byte_base, position)?;
@@ -819,8 +931,12 @@ impl window::WindowPaint for App {
                 |(_, byte)| canvas::CursorBoundary::Display(byte),
             );
         Some(canvas::CursorRequest {
-            witness: self.position_witness(buffer?, layout),
+            witness,
             row: layout.rects.body.y + relative,
+            point: cell_map::Hit {
+                byte: position.byte(),
+                affinity: position.affinity(),
+            },
             boundary,
         })
     }
@@ -1256,6 +1372,7 @@ impl App {
     }
 
     fn jump_to_heading(&mut self, offset: usize) -> io::Result<()> {
+        self.cursor_visibility.explicit_motion();
         let local_line = self
             .facts
             .source_line_offsets
@@ -1607,6 +1724,7 @@ impl App {
             .then_some(position)
     }
     fn set_point_row(&mut self, row: usize) {
+        self.visual_point = None;
         self.cursor = row;
         self.point = self.view.row_boundary_position(
             &self.buffer.document,
@@ -1942,6 +2060,7 @@ impl App {
     }
 
     fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {
+        self.cursor_visibility.explicit_motion();
         let before = self.current_mark();
         navigate(self);
         self.push_mark_if_point_changed(before);
@@ -1976,6 +2095,7 @@ impl App {
             self.buffer.marks.push(mark);
             return false;
         };
+        self.cursor_visibility.explicit_motion();
         self.set_tree_only(false);
         self.set_tree_search(None);
         self.set_search(None);
@@ -5791,6 +5911,7 @@ fn run_core(
                 typeahead,
                 deferred_event,
                 deferred_command,
+                pending_cursor: None,
                 burst: input_burst,
                 wheel_ramp,
                 wheel_window,
@@ -5874,6 +5995,7 @@ fn run_core(
         }
         if pending_initial_source.is_none()
             && runtime.navigation.stage_wait.is_none()
+            && runtime.frame.input.pending_cursor.is_none()
             && runtime.frame.input.deferred_event.is_none()
             && !companion_view(&mut runtime.navigation)
                 .companion()
@@ -6522,6 +6644,11 @@ fn run_core(
                     }
                 }
                 runtime.frame.display.redraw = false;
+                if let Some(pending) = runtime.frame.input.pending_cursor.as_ref() {
+                    runtime.frame.input.deferred_command = Some(pending.command);
+                    runtime.frame.input.deferred_event =
+                        Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+                }
             }
         } else {
             // Nothing to draw: an input that changed nothing ends here.
@@ -7349,8 +7476,18 @@ fn run_core(
             runtime.frame.display.canvas.positions.failed();
             runtime.frame.display.redraw = true;
         }
+        let cursor_replay = matches!(input, Event::Key(key) if key.code == KeyCode::Null)
+            && runtime
+                .frame
+                .input
+                .pending_cursor
+                .as_ref()
+                .is_some_and(|pending| {
+                    runtime.frame.input.deferred_command == Some(pending.command)
+                });
         if pending_initial_source.is_some()
             || runtime.navigation.stage_wait.is_some()
+            || runtime.frame.input.pending_cursor.is_some() && !cursor_replay
             || companion_view(&mut runtime.navigation)
                 .companion()
                 .is_some_and(|tree| tree.accepting)
@@ -7743,6 +7880,20 @@ fn run_core(
                     // A fold, drawer or narrowing command, which waits while
                     // the document stages; one the window's key handler
                     // carries out (`RET`, `d`) goes on as its key otherwise.
+                    KeyResolution::Command(
+                        command @ (ViewCommand::ForwardChar
+                        | ViewCommand::BackwardChar
+                        | ViewCommand::BeginningOfLine
+                        | ViewCommand::EndOfLine
+                        | ViewCommand::ForwardWord
+                        | ViewCommand::BackwardWord
+                        | ViewCommand::LineDown
+                        | ViewCommand::LineUp),
+                    ) => {
+                        cursor_dispatch::run(&mut runtime, command);
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(command)
                         if command.changes_visibility()
                             && (command != ViewCommand::PopMark
@@ -8302,18 +8453,13 @@ fn run_core(
                     }
                 }
             }
-            let hit = match &input {
+            let pointer_point = match &input {
                 Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
-                    runtime
-                        .navigation
-                        .position_witness(runtime.frame.display.presented)
-                        .and_then(|witness| {
-                            runtime.frame.display.canvas.positions.hit(
-                                &witness,
-                                mouse.row as usize,
-                                mouse.column as usize,
-                            )
-                        })
+                    cursor_dispatch::pointer_point(
+                        &runtime,
+                        mouse.row as usize,
+                        mouse.column as usize,
+                    )
                 }
                 _ => None,
             };
@@ -8322,11 +8468,16 @@ fn run_core(
                 let close = view.handle_in_with_position(
                     input,
                     mouse_target.map(|target| (runtime.frame.display.presented, target)),
-                    hit,
+                    pointer_point.as_ref().map(|point| point.target.hit),
                 );
                 let clicked = view
                     .take_pending_link()
                     .map(|(link, external)| (view.link_path().to_owned(), link, external));
+                if clicked.is_none() && !close && view.input_mode().is_none() {
+                    if let Some(point) = pointer_point {
+                        cursor_dispatch::install_stop(view, point);
+                    }
+                }
                 (close, clicked)
             };
             if let Some((origin, link, external)) = clicked {
@@ -8482,6 +8633,18 @@ fn run_core(
                             .navigation
                             .echo("This command works only in core/tree-mode".to_owned());
                     }
+                }
+                PaletteAction::Run(
+                    command @ (ViewCommand::ForwardChar
+                    | ViewCommand::BackwardChar
+                    | ViewCommand::BeginningOfLine
+                    | ViewCommand::EndOfLine
+                    | ViewCommand::ForwardWord
+                    | ViewCommand::BackwardWord
+                    | ViewCommand::LineDown
+                    | ViewCommand::LineUp),
+                ) => {
+                    cursor_dispatch::run(&mut runtime, command);
                 }
                 PaletteAction::Run(command) if command.changes_visibility() => {
                     if let Some(key) = run_visibility_command(
@@ -8767,16 +8930,12 @@ fn run_core(
             Event::Mouse(mouse) => {
                 let target =
                     mouse_target.expect("mouse input was routed against the presented frame");
-                let hit = runtime
-                    .navigation
-                    .position_witness(runtime.frame.display.presented)
-                    .and_then(|witness| {
-                        runtime.frame.display.canvas.positions.hit(
-                            &witness,
-                            mouse.row as usize,
-                            mouse.column as usize,
-                        )
-                    });
+                let pointer_point = cursor_dispatch::pointer_point(
+                    &runtime,
+                    mouse.row as usize,
+                    mouse.column as usize,
+                );
+                let hit = pointer_point.as_ref().map(|point| point.target.hit);
                 let panel_input = runtime.frame.display.presented.panel_input(target);
                 if !panel_input
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)
@@ -8855,6 +9014,17 @@ fn run_core(
                         hit,
                     ) || header_redraw
                 };
+                if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                    && !handled
+                    && !panel_input
+                    && !runtime.navigation.app.tree_only()
+                    && runtime.navigation.app.viewport_preview.is_none()
+                    && runtime.navigation.app.search().is_none()
+                {
+                    if let Some(point) = pointer_point {
+                        cursor_dispatch::install_stop(&mut runtime.navigation.app, point);
+                    }
+                }
             }
             Event::Resize(width, height) => {
                 let fast = runtime
@@ -18202,7 +18372,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             assert_eq!(app.editor_origin().unwrap().line_column(), (2, 10));
             app.reflow(if width == 100 { 54 } else { 100 }, 30);
             assert_eq!(app.current_mark().unwrap().exact, original.exact);
-            use super::motion::CharacterMotion;
+            use super::motion::CursorWindow;
             let before = app.source_point().unwrap().byte();
             app.move_character(true);
             assert_eq!(app.source_point().unwrap().byte(), before + 1);
@@ -18213,7 +18383,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     #[test]
     fn c307_character_motion_and_projection_use_validated_unicode_point() {
-        use super::{motion::CharacterMotion, window::WindowPaint};
+        use super::{motion::CursorWindow, window::WindowPaint};
         let mut app = App::new("* H\nλ界 body\n", Path::new("unicode.org"), 54, 30);
         app.point = app
             .buffer
@@ -18245,7 +18415,6 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .buffer;
         let layout = nav.app.frame_layout();
         assert!(nav.app.projected_cursor(layout, Some(id)).is_some());
-        let startup = nav.app.buffer.document.clone();
         let mut keys = super::Keymap::document_defaults();
         let command = match keys.feed(KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL)) {
             super::keymap::Resolution::Command(command) => command,
@@ -18253,19 +18422,29 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         };
         assert_eq!(command, super::ViewCommand::ForwardChar);
         let old_byte = nav.app.source_point().unwrap().byte();
-        super::run_visibility_command(
-            &mut nav,
-            &startup,
-            None,
-            command,
-            super::ScreenSize {
-                width: 54,
-                height: 30,
-            },
-        );
+        let mut canvas = super::Canvas::new(54, 30);
+        canvas.begin_frame(54, 30);
+        canvas.positions.buffer = Some(id);
+        nav.app.draw_in(&mut canvas, layout).unwrap();
+        let mut presenter = super::ScreenPresenter::default();
+        presenter
+            .present(&mut std::io::sink(), &mut canvas)
+            .unwrap();
+        let witness = nav.app.position_witness(id, layout);
+        let hit = nav.app.character_hit().unwrap();
+        let original_cell = canvas.positions.cell_for_hit(&witness, hit).unwrap();
+        assert!(super::motion::move_presented_cell(
+            &mut nav.app,
+            &canvas.positions,
+            witness.clone(),
+            canvas.positions.accepted_cursor(&witness, hit),
+            true,
+        ));
+        // A wide glyph's second cell has the same exact source position.
+        assert_eq!(nav.app.source_point().unwrap().byte(), old_byte);
         assert_eq!(
-            nav.app.source_point().unwrap().byte(),
-            old_byte + "界".len()
+            nav.app.visual_point.as_ref().unwrap().target.column,
+            original_cell.column + 1
         );
         nav.app.enter_tree();
         assert!(nav
@@ -18276,7 +18455,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     #[test]
     fn c307_paragraph_whitespace_motion_keeps_real_source_point() {
-        use super::{motion::CharacterMotion, window::WindowPaint};
+        use super::{motion::CursorWindow, window::WindowPaint};
         for width in [18, 100] {
             for (text, start, end, next) in [
                 ("Alpha  \nBeta\n", 0, 7, 8),
@@ -18331,7 +18510,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
 
     #[test]
     fn c307_character_motion_refuses_unprojected_scope_and_closed_fold_bytes() {
-        use super::motion::CharacterMotion;
+        use super::motion::CursorWindow;
         let text = "* Before\nearlier body\n* Focus\ninside selected body\n* After\nlater body\n";
         let mut app = App::new(text, Path::new("scope.org"), 100, 30);
         app.select_heading(text.find("* Focus").unwrap());

@@ -1,0 +1,568 @@
+//! Cursor regressions use producer cells accepted by the real presenter.
+use super::{
+    buffer::BufferMarks,
+    canvas::Canvas,
+    cell_map::{Hit, Witness},
+    cursor_motion::{move_cursor, CursorCommand, CursorState, Outcome},
+    motion::{CursorWindow, VisualPoint},
+    presenter::ScreenPresenter,
+    window::WindowPaint,
+    App, Navigation,
+};
+use crate::document::Affinity;
+use std::{io, path::Path};
+
+fn document(text: &str, path: &str, width: usize) -> Navigation {
+    let path = Path::new(path);
+    Navigation::new(
+        App::new(text, path, width, 30),
+        None,
+        false,
+        path.to_owned(),
+    )
+}
+
+fn present(nav: &mut Navigation, width: usize) -> (Canvas, Witness) {
+    let mut canvas = Canvas::new(width, 30);
+    let buffer = nav
+        .displayed_identity
+        .as_ref()
+        .unwrap()
+        .runtime()
+        .unwrap()
+        .buffer;
+    canvas.positions.buffer = Some(buffer);
+    let layout = nav.app.frame_layout();
+    nav.app.reconcile_cursor(layout, Some(buffer));
+    canvas.request_cursor(nav.app.projected_cursor(layout, Some(buffer)));
+    nav.app.draw_in(&mut canvas, layout).unwrap();
+    let witness = nav.app.position_witness(buffer, layout);
+    ScreenPresenter::default()
+        .present(&mut io::sink(), &mut canvas)
+        .unwrap();
+    (canvas, witness)
+}
+
+fn at(canvas: &Canvas, witness: &Witness, byte: usize) -> CursorState {
+    CursorState {
+        target: canvas
+            .positions
+            .cell_for_hit(
+                witness,
+                Hit {
+                    byte,
+                    affinity: Affinity::Before,
+                },
+            )
+            .unwrap_or_else(|| {
+                panic!("prepared source byte {byte} has no successfully presented cell")
+            }),
+        goal_column: None,
+    }
+}
+
+fn step(
+    canvas: &Canvas,
+    witness: &Witness,
+    state: CursorState,
+    command: CursorCommand,
+) -> CursorState {
+    match move_cursor(&canvas.positions, witness, &state, command, None) {
+        Outcome::Moved { stop, goal } => CursorState {
+            target: stop.target,
+            goal_column: goal,
+        },
+        _ => panic!(
+            "{command:?} from {:?} must move between presented cells",
+            state.target
+        ),
+    }
+}
+
+#[test]
+fn rendered_words_skip_hidden_org_and_markdown_link_destinations() {
+    for (text, path, label, exact_raw_origin) in [
+        (
+            "* Heading\nbefore [[https://hidden.example/word][shown]] after\n",
+            "cursor.org",
+            "shown",
+            true,
+        ),
+        (
+            "# Heading\nbefore [shown](https://hidden.example/word) after\n",
+            "cursor.md",
+            "shown",
+            false,
+        ),
+    ] {
+        let mut nav = document(text, path, 80);
+        let (canvas, witness) = present(&mut nav, 80);
+        let label_byte = nav.app.buffer.document.find(label).unwrap();
+        let after_byte = nav.app.buffer.document.find("after").unwrap();
+        let state = at(&canvas, &witness, label_byte);
+        let end = step(&canvas, &witness, state, CursorCommand::ForwardWord);
+        let hidden = nav.app.buffer.document.find("https://").unwrap();
+        assert!(
+            !(hidden..hidden + "https://hidden.example/word".len()).contains(&end.target.hit.byte)
+        );
+        let after = step(&canvas, &witness, end, CursorCommand::ForwardWord);
+        let back = step(&canvas, &witness, after, CursorCommand::BackwardWord);
+        assert_eq!(back.target.hit.byte, after_byte);
+        let label_start = step(&canvas, &witness, back, CursorCommand::BackwardWord);
+        assert_eq!(label_start.target.hit.byte, label_byte);
+        nav.app.put_cell_point(VisualPoint {
+            witness,
+            target: label_start.target,
+            goal_column: label_start.goal_column,
+        });
+        let expected_origin = nav
+            .app
+            .buffer
+            .document
+            .resolve_position(nav.app.exact_point().unwrap())
+            .unwrap();
+        assert_eq!(
+            nav.app.editor_origin().unwrap().offset,
+            expected_origin.offset
+        );
+        if exact_raw_origin {
+            assert_eq!(expected_origin.offset, text.find(label).unwrap());
+        }
+    }
+}
+
+#[test]
+fn horizontal_cells_reverse_through_unicode_and_spaces() {
+    let text = "* Heading\na\u{301}界\t x\n";
+    let mut nav = document(text, "cursor.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let mut state = at(&canvas, &witness, text.find("a\u{301}").unwrap());
+    let mut visited = vec![state.target];
+    while state.target.hit.byte < text.find('x').unwrap() {
+        let next = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+        assert_eq!(next.target.row, state.target.row);
+        assert_eq!(next.target.column, state.target.column + 1);
+        assert_ne!(next.target.hit.byte, text.find('\u{301}').unwrap());
+        visited.push(next.target);
+        state = next;
+    }
+    assert!(
+        visited.windows(2).any(|pair| pair[0].hit == pair[1].hit),
+        "wide glyph or tab has individual cells"
+    );
+    for expected in visited[..visited.len() - 1].iter().rev() {
+        state = step(&canvas, &witness, state, CursorCommand::BackwardCell);
+        assert_eq!(&state.target, expected);
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            let next = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+            let back = step(&canvas, &witness, next, CursorCommand::BackwardCell);
+            assert_eq!(back.target, state.target);
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
+fn installed_wide_and_tab_cells_are_the_cursor_cells_actually_painted() {
+    let text = "* Heading\na\u{301}界\t x\n";
+    let mut nav = document(text, "cursor.org", 80);
+    let (mut canvas, mut witness) = present(&mut nav, 80);
+    let mut state = at(&canvas, &witness, text.find("a\u{301}").unwrap());
+    let mut visited = Vec::new();
+    loop {
+        nav.app.put_cell_point(VisualPoint {
+            witness: witness.clone(),
+            target: state.target,
+            goal_column: state.goal_column,
+        });
+        (canvas, witness) = present(&mut nav, 80);
+        assert_eq!(
+            canvas.cursor(),
+            Some((state.target.column, state.target.row))
+        );
+        assert_eq!(canvas.cursor_point(), Some(state.target.hit));
+        assert_eq!(
+            canvas.positions.accepted_cursor(&witness, state.target.hit),
+            canvas.cursor()
+        );
+        visited.push(state.target);
+        if state.target.hit.byte == text.find('x').unwrap() {
+            break;
+        }
+        state = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+    }
+    for expected in visited[..visited.len() - 1].iter().rev() {
+        state = step(&canvas, &witness, state, CursorCommand::BackwardCell);
+        assert_eq!(&state.target, expected);
+        nav.app.put_cell_point(VisualPoint {
+            witness: witness.clone(),
+            target: state.target,
+            goal_column: state.goal_column,
+        });
+        (canvas, witness) = present(&mut nav, 80);
+        assert_eq!(canvas.cursor(), Some((expected.column, expected.row)));
+        assert_eq!(canvas.cursor_point(), Some(expected.hit));
+    }
+}
+
+#[test]
+fn vertical_motion_preserves_column_across_a_short_row() {
+    let text = "* Heading\n#+begin_example\nabcdefghij\nx\nabcdefghij\n#+end_example\n";
+    let mut nav = document(text, "cursor.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let start = at(&canvas, &witness, text.find("ghij").unwrap());
+    let short = step(&canvas, &witness, start, CursorCommand::NextRow);
+    assert!(short.target.column < start.target.column);
+    assert_eq!(short.goal_column, Some(start.target.column));
+    let long = step(&canvas, &witness, short, CursorCommand::NextRow);
+    assert_eq!(long.target.column, start.target.column);
+    let back = step(&canvas, &witness, long, CursorCommand::PreviousRow);
+    let original = step(&canvas, &witness, back, CursorCommand::PreviousRow);
+    assert_eq!(original.target, start.target);
+}
+
+#[test]
+fn row_boundaries_follow_wrapped_display_rows() {
+    let text = format!("* Heading\n- {}\n", "word ".repeat(35));
+    let mut nav = document(&text, "cursor.org", 40);
+    let (canvas, witness) = present(&mut nav, 40);
+    let first = at(&canvas, &witness, text.find("word").unwrap());
+    let second = step(&canvas, &witness, first, CursorCommand::NextRow);
+    let end = step(&canvas, &witness, second, CursorCommand::RowEnd);
+    let start = step(&canvas, &witness, end, CursorCommand::RowStart);
+    assert_eq!(end.target.row, second.target.row);
+    assert_eq!(start.target.row, second.target.row);
+    assert!(start.target.hit.byte > first.target.hit.byte);
+    assert!(end.target.hit.byte < text.trim_end().len());
+}
+
+#[test]
+fn resize_and_reflow_keep_the_source_point_and_saved_mark() {
+    let text = format!("* Heading\n{}target after\n", "word ".repeat(30));
+    let mut nav = document(&text, "cursor.org", 100);
+    let (canvas, witness) = present(&mut nav, 100);
+    let state = at(&canvas, &witness, text.find("target").unwrap());
+    nav.app.put_cell_point(VisualPoint {
+        witness,
+        target: state.target,
+        goal_column: state.goal_column,
+    });
+    let mark = nav.app.current_mark().unwrap();
+    let byte = nav.app.exact_point().unwrap().byte();
+    nav.app.push_mark(mark.clone());
+    for width in [40, 80, 54, 100] {
+        nav.app.reflow(width, 30);
+        let (canvas, witness) = present(&mut nav, width);
+        assert_eq!(nav.app.exact_point().unwrap().byte(), byte);
+        let carried = at(&canvas, &witness, byte);
+        assert_eq!(carried.target.hit.byte, state.target.hit.byte);
+        assert_eq!(
+            nav.app.current_mark().unwrap().source_column,
+            mark.source_column
+        );
+    }
+    assert!(nav.app.pop_mark());
+    assert_eq!(nav.app.exact_point().unwrap().byte(), byte);
+}
+
+#[test]
+fn source_cells_use_the_same_row_and_column_commands() {
+    use super::{
+        buffer_store::{BufferStore, Provisional},
+        FileLink, SourceView,
+    };
+    let text = "abcdefghij\nx\nabcdefghij\n";
+    let path = Path::new("cursor.rs");
+    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+    let link = FileLink {
+        path: path.to_owned(),
+        revision: None,
+        line: None,
+        search: None,
+    };
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::RUST_MODE,
+        80,
+        30,
+        None,
+        resource.clone(),
+    )
+    .unwrap();
+    let mut store = BufferStore::default();
+    let registered = store
+        .register(
+            Provisional {
+                key: (path.to_owned(), None).into(),
+                payload: (),
+            },
+            &crate::mode::RUST_MODE,
+        )
+        .unwrap();
+    let runtime = registered.lease.runtime();
+    store.admit_resource(runtime, resource).unwrap();
+    store.activate(runtime).unwrap();
+    let mut canvas = Canvas::new(80, 30);
+    canvas.positions.buffer = Some(runtime.buffer);
+    view.draw(&mut canvas).unwrap();
+    let witness = view.position_witness(runtime.buffer, view.frame_layout());
+    ScreenPresenter::default()
+        .present(&mut io::sink(), &mut canvas)
+        .unwrap();
+    let start = at(&canvas, &witness, 6);
+    let short = step(&canvas, &witness, start, CursorCommand::NextRow);
+    let long = step(&canvas, &witness, short, CursorCommand::NextRow);
+    assert_eq!(long.target.column, start.target.column);
+    let row_start = step(&canvas, &witness, long, CursorCommand::RowStart);
+    assert_eq!(row_start.target.hit.byte, text.rfind("abcdefghij").unwrap());
+    view.put_cell_point(VisualPoint {
+        witness,
+        target: long.target,
+        goal_column: long.goal_column,
+    });
+    assert_eq!(view.character_hit(), Some(long.target.hit));
+    let mark = view.mark();
+    view.resize(40, 30);
+    assert_eq!(view.character_hit(), Some(long.target.hit));
+    view.restore_external_mark(mark);
+    assert_eq!(view.character_hit(), Some(long.target.hit));
+}
+
+#[test]
+fn copied_multiline_link_labels_keep_each_displayed_source_byte() {
+    let text = "* Heading\nbefore [[https://hidden.example][first copied\nsecond copied]] after\n";
+    let mut nav = document(text, "cursor.org", 54);
+    let (canvas, witness) = present(&mut nav, 54);
+    let first = at(&canvas, &witness, text.find("first copied").unwrap());
+    let second = at(&canvas, &witness, text.find("second copied").unwrap());
+    assert!(second.target.row > first.target.row || second.target.column > first.target.column);
+    let mut state = first;
+    while state.target != second.target {
+        let previous = state.target;
+        state = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+        assert_ne!(
+            (state.target.column, state.target.row),
+            (previous.column, previous.row)
+        );
+        let hidden = text.find("https://").unwrap();
+        assert!(!(hidden..hidden + "https://hidden.example".len()).contains(&state.target.hit.byte));
+    }
+    nav.app.put_cell_point(VisualPoint {
+        witness,
+        target: second.target,
+        goal_column: second.goal_column,
+    });
+    assert_eq!(
+        nav.app.exact_point().unwrap().byte(),
+        text.find("second copied").unwrap()
+    );
+}
+
+#[test]
+fn whitespace_and_empty_rows_have_proved_keyboard_stops() {
+    let text = "* Heading\nalpha  beta\n\ngamma\n";
+    let mut nav = document(text, "cursor.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let space = at(&canvas, &witness, text.find("  ").unwrap());
+    let second_space = step(&canvas, &witness, space, CursorCommand::ForwardCell);
+    assert_eq!(second_space.target.hit.byte, space.target.hit.byte + 1);
+    let end = step(&canvas, &witness, second_space, CursorCommand::RowEnd);
+    assert_eq!(end.target.hit.byte, text.find("\n\n").unwrap());
+    let blank = step(&canvas, &witness, end, CursorCommand::NextRow);
+    assert_eq!(blank.target.hit.byte, text.find("\n\n").unwrap() + 1);
+    let gamma = step(&canvas, &witness, blank, CursorCommand::NextRow);
+    assert_eq!(
+        gamma.target.hit.byte,
+        text.find("gamma").unwrap() + "gamma".len()
+    );
+}
+
+#[test]
+fn document_hide_reveal_restores_content_without_adding_marks() {
+    let text = "* Heading\ninside content\n* Other\nother content\n";
+    let mut nav = document(text, "visibility.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let original = at(&canvas, &witness, text.find("content").unwrap());
+    super::cursor_dispatch::install_stop(
+        &mut nav.app,
+        VisualPoint {
+            witness,
+            target: original.target,
+            goal_column: None,
+        },
+    );
+    present(&mut nav, 80);
+    let marks = nav.app.own_marks().len();
+    nav.app.set_fold(Some(true));
+    let (hidden, witness) = present(&mut nav, 80);
+    assert_ne!(nav.app.underlying_point(), Some(original.target.hit));
+    assert!(hidden
+        .positions
+        .cell_for_hit(&witness, original.target.hit)
+        .is_none());
+    nav.app.set_fold(Some(false));
+    let (revealed, witness) = present(&mut nav, 80);
+    assert_eq!(nav.app.underlying_point(), Some(original.target.hit));
+    assert!(revealed
+        .positions
+        .cell_for_hit(&witness, original.target.hit)
+        .is_some());
+    assert_eq!(nav.app.own_marks().len(), marks);
+}
+
+#[test]
+fn deliberate_cell_motion_cancels_document_hidden_point_restoration() {
+    let text = "* Heading\ninside content\n* Other\nother content\n";
+    let mut nav = document(text, "visibility.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    let original = at(&canvas, &witness, text.find("content").unwrap());
+    super::cursor_dispatch::install_stop(
+        &mut nav.app,
+        VisualPoint {
+            witness,
+            target: original.target,
+            goal_column: None,
+        },
+    );
+    present(&mut nav, 80);
+    let marks = nav.app.own_marks().len();
+    nav.app.set_fold(Some(true));
+    let (canvas, witness) = present(&mut nav, 80);
+    let row = witness.body.y + nav.app.cursor.saturating_sub(witness.top);
+    let proxy = CursorState {
+        target: canvas
+            .cursor()
+            .and_then(|(column, row)| canvas.positions.nearest_cell(&witness, row, column))
+            .or_else(|| canvas.positions.row_edge(&witness, row, true))
+            .expect("folded heading supplies a visible cursor proxy"),
+        goal_column: None,
+    };
+    let moved = step(&canvas, &witness, proxy, CursorCommand::BackwardCell);
+    super::cursor_dispatch::install_stop(
+        &mut nav.app,
+        VisualPoint {
+            witness,
+            target: moved.target,
+            goal_column: None,
+        },
+    );
+    nav.app.folded = Default::default();
+    nav.app.reflow(80, 30);
+    present(&mut nav, 80);
+    assert_eq!(nav.app.underlying_point(), Some(moved.target.hit));
+    assert_ne!(nav.app.underlying_point(), Some(original.target.hit));
+    assert_eq!(nav.app.own_marks().len(), marks);
+}
+
+#[test]
+fn source_hide_reveal_and_motion_keep_window_local_restoration() {
+    use super::{
+        buffer_store::{BufferStore, Provisional},
+        FileLink, SourceView,
+    };
+    let text = "\tfn example() {\n    let content = 1;\n}\nfn other() {}\n";
+    let path = Path::new("visibility.rs");
+    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+    let link = FileLink {
+        path: path.to_owned(),
+        revision: None,
+        line: None,
+        search: None,
+    };
+    let mut view = SourceView::from_resource(
+        &link,
+        &crate::mode::RUST_MODE,
+        80,
+        30,
+        None,
+        resource.clone(),
+    )
+    .unwrap();
+    view.wait_for_outline();
+    let mut store = BufferStore::default();
+    let registered = store
+        .register(
+            Provisional {
+                key: (path.to_owned(), None).into(),
+                payload: (),
+            },
+            &crate::mode::RUST_MODE,
+        )
+        .unwrap();
+    let runtime = registered.lease.runtime();
+    store.admit_resource(runtime, resource).unwrap();
+    store.activate(runtime).unwrap();
+    let draw = |view: &mut SourceView| {
+        let mut canvas = Canvas::new(80, 30);
+        canvas.positions.buffer = Some(runtime.buffer);
+        let layout = view.frame_layout();
+        view.reconcile_cursor(layout, Some(runtime.buffer));
+        canvas.request_cursor(view.projected_cursor(layout, Some(runtime.buffer)));
+        view.draw(&mut canvas).unwrap();
+        let witness = view.position_witness(runtime.buffer, layout);
+        ScreenPresenter::default()
+            .present(&mut io::sink(), &mut canvas)
+            .unwrap();
+        (canvas, witness)
+    };
+    let (canvas, witness) = draw(&mut view);
+    let original = at(&canvas, &witness, text.find("content").unwrap());
+    super::cursor_dispatch::install_stop(
+        &mut view,
+        VisualPoint {
+            witness,
+            target: original.target,
+            goal_column: None,
+        },
+    );
+    draw(&mut view);
+    let marks = view.own_marks().len();
+    let fold = |view: &mut SourceView, close: bool| {
+        view.set_fold_for_test(0, close);
+    };
+    fold(&mut view, true);
+    draw(&mut view);
+    assert_ne!(view.underlying_point(), Some(original.target.hit));
+    fold(&mut view, false);
+    draw(&mut view);
+    assert_eq!(view.underlying_point(), Some(original.target.hit));
+    assert_eq!(view.own_marks().len(), marks);
+    fold(&mut view, true);
+    let (canvas, witness) = draw(&mut view);
+    let proxy = at(&canvas, &witness, view.underlying_point().unwrap().byte);
+    let moved = step(&canvas, &witness, proxy, CursorCommand::ForwardCell);
+    assert_eq!(
+        moved.target.hit, proxy.target.hit,
+        "tab interior movement retains the source byte"
+    );
+    assert_ne!(moved.target.column, proxy.target.column);
+    super::cursor_dispatch::install_stop(
+        &mut view,
+        VisualPoint {
+            witness,
+            target: moved.target,
+            goal_column: None,
+        },
+    );
+    fold(&mut view, false);
+    draw(&mut view);
+    assert_eq!(view.underlying_point(), Some(moved.target.hit));
+    assert_eq!(view.own_marks().len(), marks);
+}
+
+#[test]
+fn viewport_vertical_motion_visits_empty_example_block_content() {
+    let source = "* Heading\n#+begin_example\nalpha\n\nbeta\n#+end_example\n";
+    for width in [100, 54] {
+        let mut nav = document(source, "blank-block.org", width);
+        let (canvas, witness) = present(&mut nav, width);
+        let first = at(&canvas, &witness, source.find("alpha").unwrap());
+        let blank = step(&canvas, &witness, first, CursorCommand::NextRow);
+        assert_eq!(blank.target.hit.byte, source.find("\n\n").unwrap() + 1);
+        assert_eq!(blank.target.row, first.target.row + 1);
+        let next = step(&canvas, &witness, blank, CursorCommand::NextRow);
+        assert_eq!(next.target.hit.byte, source.find("beta").unwrap());
+    }
+}

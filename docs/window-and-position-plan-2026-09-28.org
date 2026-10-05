@@ -59,8 +59,8 @@ viewport in each window.
   positions. Producer correspondence supplies clicks, search and source/display
   boundaries; frame cell maps become authoritative only after successful
   presentation. Full producer coverage and bounded whole-pipeline storage remain
-  open. Vertical movement still uses row boundaries rather than a preferred
-  display column.
+  open. The shared viewport engine supplies cell, displayed-word, row-edge and
+  preferred-column movement; combined runtime acceptance remains on the card.
 - =App::draw_in= and =SourceView::draw_in= paint into clipped frame-layout
   rectangles. Built-in searches use prompt and candidate rectangles; external
   menus use the bottom panel's row API over that layout. Mouse input is routed
@@ -118,6 +118,19 @@ displayed buffer must determine which project commands act on.
 Zoom is per window, including when two windows display the same buffer.
 
 ** User decisions, 2026-09-28
+- <<decision-viewport-cursor>> User direction, 2026-10-04: cursor movement and
+  targeting use viewport cells after wrapping and layout. Concealed source syntax
+  consumes no steps. =C-a= and =C-e= address the displayed row. Up/Down retain an
+  Emacs-style preferred terminal column relative to the contents body's origin,
+  including across short rows and changes to the body's screen position.
+  Point and marks retain source content anchors through reflow; visual cells are
+  projection-specific preferences, never their persistent identity.
+- <<decision-hidden-point-restoration>> User direction, 2026-10-04: temporarily
+  hiding point moves its displayed proxy to producer-proved visible content.
+  Revealing that content restores the original anchor only if the user has not
+  moved in between. Movement to another cell of the same source byte also cancels
+  restoration. Hiding and restoring point add no marks. The shared window reducer
+  retains this temporary state; the buffer's mark ring remains unchanged.
 :PROPERTIES:
 :ID:       org:01a0ebaf-e0a2-794a-a40d-544bba2f314f
 :END:
@@ -656,10 +669,11 @@ Zoom is per window, including when two windows display the same buffer.
 The partial [[file:../notes/C307/index.org][source-position foundation]] supplies
 validated canonical prepared positions, window source point and saved-position
 identity, producer correspondence and frame-owned cell authority committed only
-on successful presentation. Horizontal source motion and a presented cursor
-build on those positions. Vertical movement still chooses represented row
-boundaries; preferred display-column movement and complete mapping coverage
-remain open.
+on successful presentation. The shared viewport cursor engine builds cell,
+displayed-word, row-edge and preferred-column movement on those positions.
+Temporary visibility reconciliation preserves a hidden content anchor without
+creating marks. Combined runtime acceptance, complete producer coverage and
+bounded whole-pipeline construction remain on the card.
 
 Canonical prepared documents now lazily retain width-independent =Conversion=
 operations from existing converters. Paragraph and fused-table layout recipes
@@ -698,11 +712,13 @@ Unicode scalar boundaries and =unicode-width=; production needs tests for
 grapheme clusters, combining marks, tabs, inline markup, wrapped tables,
 Babel frames, math substitutions, and folded text.
 
-Point belongs to a window. Horizontal movement changes the source position.
-The completed vertical-motion model retains a preferred display column.
-Rerender, wrap, fold, zoom, and resize reproject that position; if it is hidden, the command either
-reveals it or resolves to the nearest visible structural position according
-to that command's explicit policy. Mouse click chooses a window, then a row
+Point belongs to a window and keeps its source content anchor. Horizontal
+movement targets viewport cells; different cells of a wide glyph or tab can
+share one source byte. Vertical movement retains a preferred column relative
+to the contents body. Rerender, wrap and resize reproject the content anchor.
+Temporary hiding retains the original anchor and displays a producer-proved
+visible proxy; revealing restores it only if no deliberate movement intervened.
+Neither transition adds a mark. Mouse click chooses a window, then a row
 and column within its body. Header and modeline clicks use separate hit maps.
 
 * Frame, buffer, and window ownership
@@ -965,7 +981,7 @@ owners rather than adding zoom to shared buffer state.
 | High     | Panel reservation must remain independent of the window it previews.                                                                                   | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work.                      |
 | Medium   | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes.                      | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation.                                                                                                                                                    |
 | Medium   | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=.                                    | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers.                                                                                                                        |
-| Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, preferred-column vertical motion and bounded storage/cancellation remain open in [[file:../notes/C307/index.org][C307]]. |
+| Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, combined viewport-cursor acceptance and bounded storage/cancellation remain open in [[file:../notes/C307/index.org][C307]]. |
 | Medium   | Recursive subtree minima were recalculated while laying out nested splits.                                                                             | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open.                                    |
 | Medium   | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop.                                         | Open: bound or share immutable history, then measure split latency with a large mark/buffer set.                                                                                                                                          |
 | Low      | The test-only model does not paint themed active/inactive modelines or a real search panel.                                                            | Open: compositor tests and a visual TTY inspection are required before calling this UI support.                                                                                                                                           |

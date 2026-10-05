@@ -443,6 +443,14 @@ inputs count toward the query byte budget.
   extra temporary string copy. Reference parsing and string formatting
   still allocate; this fallback does not establish allocation-free rendering.
 
+- =RenderOutput::nearest_visible_position= reconciles a source anchor hidden by
+  a projection with a nearby producer-proved visible boundary. Cold row indexing
+  builds source-neighbor indexes from plain correspondence and explicit empty
+  copied-row proofs. Hidden runs, decorations, control escapes and row separators
+  supply no visible stops. Queries validate preparation revision and section base,
+  preserve visible copied positions, and use before/after replacement endpoints.
+  Lookup is logarithmic and allocates nothing; these whole-projection indexes add
+  cold storage and sorting cost and do not close the bounded-construction gate.
 - A window's rows, the rows search matches and the link hits come from the
   render, not from the source again. Both renderers record each link and
   anchor they draw in the link or anchor face (=RenderOutput::drawn=, a

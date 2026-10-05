@@ -1,0 +1,684 @@
+//! Cursor commands over successfully presented viewport cells.
+use super::cell_map::{CellTarget, PresentedCells, Witness};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CursorCommand {
+    ForwardCell,
+    BackwardCell,
+    RowStart,
+    RowEnd,
+    NextRow,
+    PreviousRow,
+    ForwardWord,
+    BackwardWord,
+}
+
+#[derive(Clone)]
+pub(super) struct OwnedStop {
+    pub witness: Witness,
+    pub target: CellTarget,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct CursorState {
+    pub target: CellTarget,
+    /// Preferred terminal column relative to the contents body's origin.
+    pub goal_column: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WordPhase {
+    SkipSeparators,
+    SkipWord,
+}
+
+#[derive(Clone)]
+pub(super) enum Continuation {
+    Cell {
+        forward: bool,
+        last: OwnedStop,
+    },
+    Row {
+        forward: bool,
+        goal_column: usize,
+        row: usize,
+    },
+    Word {
+        forward: bool,
+        phase: WordPhase,
+        last: OwnedStop,
+    },
+}
+
+impl Continuation {
+    pub fn forward(&self) -> bool {
+        match self {
+            Self::Cell { forward, .. } | Self::Row { forward, .. } | Self::Word { forward, .. } => {
+                *forward
+            }
+        }
+    }
+    /// A word reaching the document edge lands at its last proved stop.
+    pub fn boundary_stop(&self) -> Option<&OwnedStop> {
+        match self {
+            Self::Word { last, .. } => Some(last),
+            _ => None,
+        }
+    }
+}
+
+pub(super) enum Outcome {
+    Moved {
+        stop: OwnedStop,
+        goal: Option<usize>,
+    },
+    NeedRows(Continuation),
+    AtBoundary,
+    Unavailable,
+}
+
+fn placed(witness: &Witness, target: CellTarget) -> OwnedStop {
+    OwnedStop {
+        witness: witness.clone(),
+        target,
+    }
+}
+fn moved(stop: OwnedStop, goal: Option<usize>) -> Outcome {
+    Outcome::Moved { stop, goal }
+}
+
+/// Run one command against an authoritative viewport. `state` must identify
+/// the current painted point; a continuation instead enters at the newly
+/// revealed viewport edge, while retaining its previous source owner.
+pub(super) fn move_cursor(
+    cells: &PresentedCells,
+    witness: &Witness,
+    state: &CursorState,
+    command: CursorCommand,
+    continuation: Option<&Continuation>,
+) -> Outcome {
+    if !cells.current(witness) {
+        return Outcome::Unavailable;
+    }
+    if let Some(continuation) = continuation {
+        return resume(cells, witness, continuation);
+    }
+    if cells
+        .cell_word(witness, (state.target.column, state.target.row))
+        .is_none()
+    {
+        return Outcome::Unavailable;
+    }
+    match command {
+        CursorCommand::ForwardCell | CursorCommand::BackwardCell => {
+            let forward = command == CursorCommand::ForwardCell;
+            cells
+                .next_cell(witness, (state.target.column, state.target.row), forward)
+                .map_or(
+                    Outcome::NeedRows(Continuation::Cell {
+                        forward,
+                        last: placed(witness, state.target),
+                    }),
+                    |target| moved(placed(witness, target), None),
+                )
+        }
+        CursorCommand::RowStart | CursorCommand::RowEnd => cells
+            .row_edge(witness, state.target.row, command == CursorCommand::RowEnd)
+            .map_or(Outcome::Unavailable, |target| {
+                if target == state.target {
+                    Outcome::AtBoundary
+                } else {
+                    moved(placed(witness, target), None)
+                }
+            }),
+        CursorCommand::NextRow | CursorCommand::PreviousRow => {
+            let forward = command == CursorCommand::NextRow;
+            let goal_column = state
+                .goal_column
+                .unwrap_or_else(|| state.target.column.saturating_sub(witness.body.x));
+            let row = if forward {
+                global_row(witness, state.target).checked_add(1)
+            } else {
+                global_row(witness, state.target).checked_sub(1)
+            };
+            row.map_or(Outcome::AtBoundary, |row| {
+                row_motion(cells, witness, row, forward, goal_column)
+            })
+        }
+        CursorCommand::ForwardWord | CursorCommand::BackwardWord => {
+            let forward = command == CursorCommand::ForwardWord;
+            word(
+                cells,
+                witness,
+                placed(witness, state.target),
+                forward,
+                WordPhase::SkipSeparators,
+                false,
+            )
+        }
+    }
+}
+
+fn global_row(witness: &Witness, target: CellTarget) -> usize {
+    witness
+        .top
+        .saturating_add(target.row.saturating_sub(witness.body.y))
+}
+
+fn next_after(
+    cells: &PresentedCells,
+    witness: &Witness,
+    last: &OwnedStop,
+    forward: bool,
+) -> Option<CellTarget> {
+    let origin = (
+        global_row(&last.witness, last.target),
+        last.target.column.saturating_sub(last.witness.body.x),
+    );
+    let mut target = cells.edge_cell(witness, forward)?;
+    loop {
+        let at = (
+            global_row(witness, target),
+            target.column.saturating_sub(witness.body.x),
+        );
+        if (forward && at > origin) || (!forward && at < origin) {
+            return Some(target);
+        }
+        target = cells.next_cell(witness, (target.column, target.row), forward)?;
+    }
+}
+
+fn row_motion(
+    cells: &PresentedCells,
+    witness: &Witness,
+    mut row: usize,
+    forward: bool,
+    goal_column: usize,
+) -> Outcome {
+    let end = witness.top.saturating_add(witness.body.height);
+    while row >= witness.top && row < end {
+        let screen = witness.body.y.saturating_add(row - witness.top);
+        if let Some(target) =
+            cells.nearest_cell(witness, screen, witness.body.x.saturating_add(goal_column))
+        {
+            return moved(placed(witness, target), Some(goal_column));
+        }
+        let Some(next) = (if forward {
+            row.checked_add(1)
+        } else {
+            row.checked_sub(1)
+        }) else {
+            return Outcome::AtBoundary;
+        };
+        row = next;
+    }
+    Outcome::NeedRows(Continuation::Row {
+        forward,
+        goal_column,
+        row,
+    })
+}
+
+fn resume(cells: &PresentedCells, witness: &Witness, continuation: &Continuation) -> Outcome {
+    match continuation {
+        Continuation::Cell { forward, last } => next_after(cells, witness, last, *forward)
+            .map_or_else(
+                || Outcome::NeedRows(continuation.clone()),
+                |target| moved(placed(witness, target), None),
+            ),
+        Continuation::Row {
+            goal_column,
+            row,
+            forward,
+        } => row_motion(cells, witness, *row, *forward, *goal_column),
+
+        Continuation::Word {
+            forward,
+            phase,
+            last,
+        } => {
+            let Some(target) = next_after(cells, witness, last, *forward) else {
+                return Outcome::NeedRows(continuation.clone());
+            };
+            if !forward
+                && *phase == WordPhase::SkipWord
+                && cells.cell_word(witness, (target.column, target.row)) == Some(false)
+            {
+                return moved(last.clone(), None);
+            }
+            word(
+                cells,
+                witness,
+                placed(witness, target),
+                *forward,
+                *phase,
+                true,
+            )
+        }
+    }
+}
+
+fn word(
+    cells: &PresentedCells,
+    witness: &Witness,
+    mut current: OwnedStop,
+    forward: bool,
+    mut phase: WordPhase,
+    resumed: bool,
+) -> Outcome {
+    // Backward-word examines the cell before point. On continuation the edge
+    // itself is that previously unexamined cell.
+    let mut examine_current = forward || resumed;
+    loop {
+        let candidate = if examine_current {
+            Some(current.target)
+        } else {
+            cells.next_cell(witness, (current.target.column, current.target.row), false)
+        };
+        let Some(candidate) = candidate else {
+            return Outcome::NeedRows(Continuation::Word {
+                forward,
+                phase,
+                last: current,
+            });
+        };
+        let Some(is_word) = cells.cell_word(witness, (candidate.column, candidate.row)) else {
+            return Outcome::Unavailable;
+        };
+        if phase == WordPhase::SkipSeparators && is_word {
+            phase = WordPhase::SkipWord;
+        } else if phase == WordPhase::SkipWord && !is_word {
+            return moved(
+                if forward {
+                    placed(witness, candidate)
+                } else {
+                    current
+                },
+                None,
+            );
+        }
+        current = placed(witness, candidate);
+        if forward {
+            let Some(next) = cells.next_cell(witness, (candidate.column, candidate.row), true)
+            else {
+                return Outcome::NeedRows(Continuation::Word {
+                    forward,
+                    phase,
+                    last: current,
+                });
+            };
+            current.target = next;
+        }
+        examine_current = forward;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        document::Affinity,
+        tui::{canvas::Rect, App, Navigation},
+    };
+    use std::path::Path;
+
+    fn witness(top: usize, height: usize) -> Witness {
+        let path = Path::new("cursor.org");
+        let nav = Navigation::new(
+            App::new("* H\ntext\n", path, 54, 30),
+            None,
+            false,
+            path.to_owned(),
+        );
+        let buffer = nav
+            .displayed_identity
+            .as_ref()
+            .unwrap()
+            .runtime()
+            .unwrap()
+            .buffer;
+        let mut witness = nav.app.position_witness(buffer, nav.app.frame_layout());
+        witness.body = Rect {
+            x: 0,
+            y: 0,
+            width: 12,
+            height,
+        };
+        witness.top = top;
+        witness
+    }
+    fn image(witness: &Witness, lines: &[&str]) -> PresentedCells {
+        let mut cells = PresentedCells::default();
+        cells.begin(
+            witness.body.x + witness.body.width,
+            witness.body.y + witness.body.height,
+        );
+        let owner = cells.owner(witness);
+        for (row, line) in lines.iter().enumerate() {
+            for (column, ch) in line.chars().take(witness.body.width).enumerate() {
+                let byte = (witness.top + row) * 100 + column;
+                cells.glyph(
+                    owner,
+                    witness.body.y + row,
+                    witness.body.x + column..witness.body.x + column + 1,
+                    byte,
+                    byte + 1,
+                    ch.is_alphanumeric() || ch == '_',
+                );
+            }
+            cells.boundary(
+                owner,
+                witness.body.y + row,
+                witness.body.x + line.chars().count(),
+                super::super::cell_map::Hit {
+                    byte: (witness.top + row) * 100 + line.chars().count(),
+                    affinity: Affinity::Before,
+                },
+            );
+        }
+        cells.completed();
+        cells
+    }
+    fn state(cells: &PresentedCells, witness: &Witness, row: usize, column: usize) -> CursorState {
+        CursorState {
+            target: cells.nearest_cell(witness, row, column).unwrap(),
+            goal_column: None,
+        }
+    }
+    fn target(outcome: Outcome) -> (OwnedStop, Option<usize>) {
+        match outcome {
+            Outcome::Moved { stop, goal } => (stop, goal),
+            _ => panic!("expected moved"),
+        }
+    }
+    fn continuation(outcome: Outcome) -> Continuation {
+        match outcome {
+            Outcome::NeedRows(continuation) => continuation,
+            _ => panic!("expected continuation"),
+        }
+    }
+    #[test]
+    fn warm_visible_movement_does_not_allocate() {
+        let witness = witness(0, 3);
+        let cells = image(&witness, &["first word", "", "third word"]);
+        let current = state(&cells, &witness, 0, 2);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for command in [
+                CursorCommand::ForwardCell,
+                CursorCommand::BackwardCell,
+                CursorCommand::RowStart,
+                CursorCommand::RowEnd,
+                CursorCommand::NextRow,
+                CursorCommand::PreviousRow,
+                CursorCommand::ForwardWord,
+                CursorCommand::BackwardWord,
+            ] {
+                std::hint::black_box(move_cursor(&cells, &witness, &current, command, None));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    #[test]
+    fn row_commands_retain_goal_across_short_and_empty_rows() {
+        let witness = witness(0, 3);
+        let cells = image(&witness, &["abcdefgh", "", "abcdefgh"]);
+        let current = state(&cells, &witness, 0, 6);
+        let (short, goal) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        assert_eq!(
+            (short.target.row, short.target.column, goal),
+            (1, 0, Some(6))
+        );
+        let current = CursorState {
+            target: short.target,
+            goal_column: goal,
+        };
+        let (long, goal) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        assert_eq!((long.target.row, long.target.column, goal), (2, 6, Some(6)));
+        let current = CursorState {
+            target: long.target,
+            goal_column: goal,
+        };
+        let (end, goal) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::RowEnd,
+            None,
+        ));
+        assert_eq!((end.target.column, goal), (8, None));
+        let (start, _) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::RowStart,
+            None,
+        ));
+        assert_eq!(start.target.column, 0);
+    }
+    #[test]
+    fn preferred_column_survives_body_origin_changes_and_narrow_reflow() {
+        let mut old = witness(0, 1);
+        old.body.x = 4;
+        old.body.y = 2;
+        let cells = image(&old, &["abcdefgh"]);
+        let current = state(&cells, &old, 2, 10);
+        let pending = continuation(move_cursor(
+            &cells,
+            &old,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        let mut narrow = old.clone();
+        narrow.top = 1;
+        narrow.body.x = 9;
+        narrow.body.y = 3;
+        narrow.body.width = 3;
+        let cells = image(&narrow, &["ab"]);
+        let (stop, goal) = target(move_cursor(
+            &cells,
+            &narrow,
+            &current,
+            CursorCommand::NextRow,
+            Some(&pending),
+        ));
+        assert_eq!(
+            (stop.target.column, stop.target.row, goal),
+            (11, 3, Some(6))
+        );
+        let current = CursorState {
+            target: stop.target,
+            goal_column: goal,
+        };
+        let pending = continuation(move_cursor(
+            &cells,
+            &narrow,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        let mut wide = narrow.clone();
+        wide.top = 2;
+        wide.body.x = 1;
+        wide.body.y = 1;
+        wide.body.width = 12;
+        let cells = image(&wide, &["abcdefgh"]);
+        let (stop, goal) = target(move_cursor(
+            &cells,
+            &wide,
+            &current,
+            CursorCommand::NextRow,
+            Some(&pending),
+        ));
+        assert_eq!((stop.target.column, stop.target.row, goal), (7, 1, Some(6)));
+    }
+    #[test]
+    fn row_motion_skips_unproved_rows_without_skipping_proved_blank_rows() {
+        let witness = witness(0, 4);
+        let mut cells = image(&witness, &["abc", "border", "", "abc"]);
+        // Masking a row removes its authority; the proved empty next row stays.
+        cells.begin(12, 4);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, 0, 0..3, 0, 3, true);
+        cells.boundary(
+            owner,
+            2,
+            0,
+            super::super::cell_map::Hit {
+                byte: 200,
+                affinity: Affinity::Before,
+            },
+        );
+        cells.glyph(owner, 3, 0..3, 300, 303, true);
+        cells.completed();
+        let current = state(&cells, &witness, 0, 2);
+        let (stop, goal) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        assert_eq!((stop.target.row, stop.target.column, goal), (2, 0, Some(2)));
+        let current = state(&cells, &witness, 3, 2);
+        let (stop, _) = target(move_cursor(
+            &cells,
+            &witness,
+            &current,
+            CursorCommand::PreviousRow,
+            None,
+        ));
+        assert_eq!((stop.target.row, stop.target.column), (2, 0));
+    }
+    #[test]
+    fn visual_words_follow_painted_classification_in_both_directions() {
+        let witness = witness(0, 1);
+        let cells = image(&witness, &[" α_β xx!"]);
+        let first = state(&cells, &witness, 0, 0);
+        let (end, goal) = target(move_cursor(
+            &cells,
+            &witness,
+            &first,
+            CursorCommand::ForwardWord,
+            None,
+        ));
+        assert_eq!((end.target.column, goal), (4, None));
+        let (begin, _) = target(move_cursor(
+            &cells,
+            &witness,
+            &CursorState {
+                target: end.target,
+                goal_column: None,
+            },
+            CursorCommand::BackwardWord,
+            None,
+        ));
+        assert_eq!(begin.target.column, 1);
+        let last = state(&cells, &witness, 0, 8);
+        let (begin, _) = target(move_cursor(
+            &cells,
+            &witness,
+            &last,
+            CursorCommand::BackwardWord,
+            None,
+        ));
+        assert_eq!(begin.target.column, 5);
+    }
+    #[test]
+    fn continuations_skip_retained_rows_and_preserve_the_original_word_stop() {
+        let old = witness(0, 2);
+        let cells = image(&old, &["first", "second"]);
+        let current = state(&cells, &old, 1, 6);
+        let pending = continuation(move_cursor(
+            &cells,
+            &old,
+            &current,
+            CursorCommand::ForwardCell,
+            None,
+        ));
+        let mut new = old.clone();
+        new.top = 1;
+        let cells = image(&new, &["second", "third"]);
+        let (stop, _) = target(move_cursor(
+            &cells,
+            &new,
+            &current,
+            CursorCommand::ForwardCell,
+            Some(&pending),
+        ));
+        assert_eq!(
+            (stop.witness.top, stop.target.row, stop.target.column),
+            (1, 1, 0)
+        );
+
+        let old = witness(1, 1);
+        let cells = image(&old, &["word "]);
+        let current = state(&cells, &old, 0, 4);
+        let pending = continuation(move_cursor(
+            &cells,
+            &old,
+            &current,
+            CursorCommand::BackwardWord,
+            None,
+        ));
+        let mut new = old.clone();
+        new.top = 0;
+        let cells = image(&new, &[" "]);
+        let (stop, _) = target(move_cursor(
+            &cells,
+            &new,
+            &current,
+            CursorCommand::BackwardWord,
+            Some(&pending),
+        ));
+        assert!(stop.witness == old);
+        assert_eq!(stop.target.column, 0);
+    }
+    #[test]
+    fn one_row_vertical_continuation_preserves_goal_and_failed_images_reject_motion() {
+        let old = witness(0, 1);
+        let cells = image(&old, &["abcdefgh"]);
+        let current = state(&cells, &old, 0, 6);
+        let pending = continuation(move_cursor(
+            &cells,
+            &old,
+            &current,
+            CursorCommand::NextRow,
+            None,
+        ));
+        let mut new = old.clone();
+        new.top = 1;
+        let mut cells = image(&new, &["ab"]);
+        let (stop, goal) = target(move_cursor(
+            &cells,
+            &new,
+            &current,
+            CursorCommand::NextRow,
+            Some(&pending),
+        ));
+        assert_eq!((stop.target.column, goal), (2, Some(6)));
+        cells.failed();
+        assert!(matches!(
+            move_cursor(
+                &cells,
+                &new,
+                &current,
+                CursorCommand::NextRow,
+                Some(&pending)
+            ),
+            Outcome::Unavailable
+        ));
+    }
+}

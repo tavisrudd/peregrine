@@ -52,13 +52,24 @@ pub(super) struct Hit {
 #[derive(Clone, Copy)]
 struct Cell {
     owner: usize,
-    hit: Hit,
+    #[cfg(test)]
+    mouse_hit: Option<Hit>,
+    motion_hit: Hit,
+    word: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CellTarget {
+    pub hit: Hit,
+    pub column: usize,
+    pub row: usize,
 }
 #[derive(Default)]
 struct Image {
     width: usize,
     cells: Vec<Option<Cell>>,
     owners: Vec<Witness>,
+    cursor: Option<(usize, usize)>,
+    cursor_hit: Option<Hit>,
 }
 impl Image {
     fn begin(&mut self, width: usize, height: usize) {
@@ -66,6 +77,8 @@ impl Image {
         self.cells.resize(width.saturating_mul(height), None);
         self.cells.fill(None);
         self.owners.clear();
+        self.cursor = None;
+        self.cursor_hit = None;
     }
     fn erase(&mut self, row: usize, columns: Range<usize>) {
         let start = row.saturating_mul(self.width);
@@ -106,21 +119,30 @@ impl PresentedCells {
         row: usize,
         columns: Range<usize>,
         before: usize,
-        after: usize,
+        _after: usize,
+        word: bool,
     ) {
+        #[cfg(test)]
         let width = columns.end.saturating_sub(columns.start);
         for column in columns.clone() {
+            #[cfg(test)]
             let trailing = width > 1 && column - columns.start >= width.div_ceil(2);
             let cell = Cell {
                 owner,
-                hit: Hit {
-                    byte: if trailing { after } else { before },
+                word,
+                motion_hit: Hit {
+                    byte: before,
+                    affinity: Affinity::Before,
+                },
+                #[cfg(test)]
+                mouse_hit: Some(Hit {
+                    byte: if trailing { _after } else { before },
                     affinity: if trailing {
                         Affinity::After
                     } else {
                         Affinity::Before
                     },
-                },
+                }),
             };
             if let Some(slot) = self
                 .pending
@@ -130,6 +152,193 @@ impl PresentedCells {
                 *slot = Some(cell);
             }
         }
+    }
+    /// A producer-proved empty line or end-of-row boundary. Unlike a glyph,
+    /// this grants keyboard point authority without granting a mouse hit.
+    pub fn boundary(&mut self, owner: usize, row: usize, column: usize, hit: Hit) {
+        if column >= self.pending.width {
+            return;
+        }
+        let Some(index) = row
+            .checked_mul(self.pending.width)
+            .and_then(|at| at.checked_add(column))
+        else {
+            return;
+        };
+        if let Some(slot) = self
+            .pending
+            .cells
+            .get_mut(index)
+            .filter(|slot| slot.is_none())
+        {
+            *slot = Some(Cell {
+                owner,
+                #[cfg(test)]
+                mouse_hit: None,
+                motion_hit: hit,
+                word: false,
+            });
+        }
+    }
+
+    pub fn record_cursor(&mut self, cursor: Option<(usize, usize)>, hit: Option<Hit>) {
+        self.pending.cursor = cursor;
+        self.pending.cursor_hit = hit;
+    }
+    pub fn accepted_cursor(&self, witness: &Witness, hit: Hit) -> Option<(usize, usize)> {
+        if self.accepted.cursor_hit != Some(hit) {
+            return None;
+        }
+        let cursor = self.accepted.cursor?;
+        self.motion_cell(witness, cursor.1, cursor.0)
+            .map(|_| cursor)
+    }
+    fn motion_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
+        if !self.known
+            || column < witness.body.x
+            || column >= witness.body.x.saturating_add(witness.body.width)
+            || row < witness.body.y
+            || row >= witness.body.y.saturating_add(witness.body.height)
+        {
+            return None;
+        }
+        let cell = self
+            .accepted
+            .cells
+            .get(row.checked_mul(self.accepted.width)?.checked_add(column)?)?
+            .as_ref()?;
+        (self.accepted.owners.get(cell.owner) == Some(witness)).then_some(CellTarget {
+            hit: cell.motion_hit,
+            column,
+            row,
+        })
+    }
+    /// Exact point authority for a clicked, successfully presented cell.
+    pub fn cell_at(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
+        self.motion_cell(witness, row, column)
+    }
+    /// The first or last proved point in the presented body.
+    pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
+        if !self.current(witness) || self.accepted.width == 0 {
+            return None;
+        }
+        let target = |index| {
+            self.motion_cell(
+                witness,
+                index / self.accepted.width,
+                index % self.accepted.width,
+            )
+        };
+        if forward {
+            (0..self.accepted.cells.len()).find_map(target)
+        } else {
+            (0..self.accepted.cells.len()).rev().find_map(target)
+        }
+    }
+    /// The first or last proved point on one presented visual row.
+    pub fn row_edge(&self, witness: &Witness, row: usize, end: bool) -> Option<CellTarget> {
+        if !self.current(witness)
+            || self.accepted.width == 0
+            || row < witness.body.y
+            || row >= witness.body.y.saturating_add(witness.body.height)
+        {
+            return None;
+        }
+        let mut columns = witness.body.x
+            ..witness
+                .body
+                .x
+                .saturating_add(witness.body.width)
+                .min(self.accepted.width);
+        if end {
+            columns
+                .rev()
+                .find_map(|column| self.motion_cell(witness, row, column))
+        } else {
+            columns.find_map(|column| self.motion_cell(witness, row, column))
+        }
+    }
+    /// The nearest proved cell to a preferred terminal column on a row.
+    pub fn nearest_cell(&self, witness: &Witness, row: usize, goal: usize) -> Option<CellTarget> {
+        if !self.current(witness) {
+            return None;
+        }
+        (witness.body.x
+            ..witness
+                .body
+                .x
+                .saturating_add(witness.body.width)
+                .min(self.accepted.width))
+            .filter_map(|column| self.motion_cell(witness, row, column))
+            .min_by_key(|target| target.column.abs_diff(goal))
+    }
+    /// Classification belongs to the painted glyph, never its concealed source.
+    pub fn cell_word(&self, witness: &Witness, current: (usize, usize)) -> Option<bool> {
+        self.motion_cell(witness, current.1, current.0)?;
+        self.accepted
+            .cells
+            .get(
+                current
+                    .1
+                    .checked_mul(self.accepted.width)?
+                    .checked_add(current.0)?,
+            )?
+            .as_ref()
+            .map(|cell| cell.word)
+    }
+
+    /// Moves in painted row order, skipping cells without producer authority.
+    /// The image is bounded to the successfully presented viewport.
+    pub fn next_cell(
+        &self,
+        witness: &Witness,
+        current: (usize, usize),
+        forward: bool,
+    ) -> Option<CellTarget> {
+        if !self.current(witness) || self.accepted.width == 0 {
+            return None;
+        }
+        let at = current
+            .1
+            .checked_mul(self.accepted.width)?
+            .checked_add(current.0)?;
+        if forward {
+            (at.checked_add(1)?..self.accepted.cells.len()).find_map(|index| {
+                self.motion_cell(
+                    witness,
+                    index / self.accepted.width,
+                    index % self.accepted.width,
+                )
+            })
+        } else {
+            (0..at.min(self.accepted.cells.len()))
+                .rev()
+                .find_map(|index| {
+                    self.motion_cell(
+                        witness,
+                        index / self.accepted.width,
+                        index % self.accepted.width,
+                    )
+                })
+        }
+    }
+    /// Finds the first proved visual cell for a source point after a jump.
+    pub fn cell_for_hit(&self, witness: &Witness, hit: Hit) -> Option<CellTarget> {
+        if !self.current(witness) || self.accepted.width == 0 {
+            return None;
+        }
+        self.accepted
+            .cells
+            .iter()
+            .enumerate()
+            .find_map(|(index, _)| {
+                self.motion_cell(
+                    witness,
+                    index / self.accepted.width,
+                    index % self.accepted.width,
+                )
+                .filter(|target| target.hit == hit)
+            })
     }
     pub fn completed(&mut self) {
         std::mem::swap(&mut self.pending, &mut self.accepted);
@@ -141,6 +350,7 @@ impl PresentedCells {
     pub fn current(&self, witness: &Witness) -> bool {
         self.known && self.accepted.owners.iter().any(|owner| owner == witness)
     }
+    #[cfg(test)]
     pub fn hit(&self, witness: &Witness, row: usize, column: usize) -> Option<Hit> {
         if !self.known || column >= self.accepted.width {
             return None;
@@ -150,7 +360,9 @@ impl PresentedCells {
             .cells
             .get(row.checked_mul(self.accepted.width)?.checked_add(column)?)?
             .as_ref()?;
-        (self.accepted.owners.get(cell.owner)? == witness).then_some(cell.hit)
+        (self.accepted.owners.get(cell.owner)? == witness)
+            .then_some(cell.mouse_hit)
+            .flatten()
     }
 }
 
@@ -208,6 +420,145 @@ mod tests {
         nav.app.position_witness(id, layout)
     }
     struct Failing;
+    #[test]
+    fn keyboard_cells_keep_wide_and_tab_positions_and_skip_decoration() {
+        let nav = navigation("* H\nwide and tab\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let (x, y) = (witness.body.x, witness.body.y);
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x..x + 2, 10, 13, true);
+        cells.glyph(owner, y, x + 4..x + 8, 15, 16, true);
+        cells.boundary(
+            owner,
+            y,
+            x + 8,
+            Hit {
+                byte: 16,
+                affinity: Affinity::Before,
+            },
+        );
+        cells.boundary(
+            owner,
+            y + 1,
+            x,
+            Hit {
+                byte: 17,
+                affinity: Affinity::Before,
+            },
+        );
+        cells.glyph(owner, y + 2, x..x + 1, 18, 21, true);
+        cells.record_cursor(
+            Some((x, y)),
+            Some(Hit {
+                byte: 10,
+                affinity: Affinity::Before,
+            }),
+        );
+        cells.completed();
+        assert_eq!(cells.edge_cell(&witness, true).unwrap().column, x);
+        let last = cells.edge_cell(&witness, false).unwrap();
+        assert_eq!((last.column, last.row, last.hit.byte), (x, y + 2, 18));
+        assert_eq!(
+            cells.accepted_cursor(
+                &witness,
+                Hit {
+                    byte: 10,
+                    affinity: Affinity::Before
+                }
+            ),
+            Some((x, y))
+        );
+        let first = cells.next_cell(&witness, (x, y), true).unwrap();
+        assert_eq!((first.column, first.row, first.hit.byte), (x + 1, y, 10));
+        // The existing mouse's trailing-half endpoint is independent.
+        assert_eq!(cells.hit(&witness, y, x + 1).unwrap().byte, 13);
+        let mut at = (first.column, first.row);
+        for column in x + 4..x + 8 {
+            let target = cells.next_cell(&witness, at, true).unwrap();
+            assert_eq!(
+                (target.column, target.row, target.hit.byte),
+                (column, y, 15)
+            );
+            at = (target.column, target.row);
+        }
+        let eol = cells.next_cell(&witness, at, true).unwrap();
+        assert_eq!((eol.column, eol.row, eol.hit.byte), (x + 8, y, 16));
+        assert_eq!(cells.row_edge(&witness, y, true), Some(eol));
+        assert_eq!(cells.row_edge(&witness, y, false).unwrap().column, x);
+        let blank = cells
+            .next_cell(&witness, (eol.column, eol.row), true)
+            .unwrap();
+        assert_eq!((blank.column, blank.row, blank.hit.byte), (x, y + 1, 17));
+        assert!(cells.hit(&witness, y + 1, x).is_none());
+        assert_eq!(cells.row_edge(&witness, y + 1, false), Some(blank));
+        assert_eq!(cells.row_edge(&witness, y + 1, true), Some(blank));
+        let wrapped = cells
+            .next_cell(&witness, (blank.column, blank.row), true)
+            .unwrap();
+        assert_eq!(
+            (wrapped.column, wrapped.row, wrapped.hit.byte),
+            (x, y + 2, 18)
+        );
+        assert_eq!(
+            cells.next_cell(&witness, (wrapped.column, wrapped.row), false),
+            Some(blank)
+        );
+        assert!(cells
+            .next_cell(&witness, (wrapped.column, wrapped.row), true)
+            .is_none());
+        assert!(cells.next_cell(&witness, (x, y), false).is_none());
+    }
+    #[test]
+    fn keyboard_cell_authority_commits_masks_and_rejects_failed_or_stale_images() {
+        let nav = navigation("* H\nbody\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let (x, y) = (witness.body.x, witness.body.y);
+        let hit = Hit {
+            byte: 3,
+            affinity: Affinity::Before,
+        };
+        let mut cells = PresentedCells::default();
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x..x + 3, 3, 4, true);
+        cells.boundary(owner, y, x + 3, hit);
+        cells.record_cursor(Some((x, y)), Some(hit));
+        assert!(cells.next_cell(&witness, (x, y), true).is_none());
+        cells.completed();
+        assert_eq!(cells.cell_for_hit(&witness, hit).unwrap().column, x);
+        assert!(cells
+            .accepted_cursor(
+                &witness,
+                Hit {
+                    byte: 4,
+                    affinity: Affinity::Before
+                }
+            )
+            .is_none());
+        let mut stale = witness.clone();
+        stale.layout += 1;
+        assert!(cells.next_cell(&stale, (x, y), true).is_none());
+        assert!(cells.row_edge(&stale, y, true).is_none());
+        assert!(cells.accepted_cursor(&stale, hit).is_none());
+        cells.begin(54, 30);
+        let owner = cells.owner(&witness);
+        cells.glyph(owner, y, x..x + 3, 3, 4, true);
+        cells.boundary(owner, y, x + 3, hit);
+        cells.erase(y, x + 1..x + 4);
+        cells.record_cursor(Some((x + 1, y)), Some(hit));
+        cells.completed();
+        assert!(cells.next_cell(&witness, (x, y), true).is_none());
+        assert!(cells.accepted_cursor(&witness, hit).is_none());
+        cells.failed();
+        assert!(cells.cell_for_hit(&witness, hit).is_none());
+        assert!(cells.row_edge(&witness, y, false).is_none());
+    }
     impl Write for Failing {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
             Ok(bytes.len())
@@ -238,6 +589,7 @@ mod tests {
                         witness: witness.clone(),
                         row,
                         boundary: CursorBoundary::Source { byte, affinity },
+                        point: Hit { byte, affinity },
                     }));
                     canvas.text_mapped(row, x, text, witness.body.width);
                     canvas.capture_positions(row, &witness, |runs| {
@@ -260,6 +612,10 @@ mod tests {
             witness: witness.clone(),
             row,
             boundary: CursorBoundary::Source {
+                byte: 9,
+                affinity: Affinity::Before,
+            },
+            point: Hit {
                 byte: 9,
                 affinity: Affinity::Before,
             },
@@ -298,6 +654,10 @@ mod tests {
                     byte: base + byte,
                     affinity: Affinity::Before,
                 },
+                point: Hit {
+                    byte: base + byte,
+                    affinity: Affinity::Before,
+                },
             }));
             canvas.text_mapped(row, x, text, witness.body.width);
             canvas.capture_positions(row, &witness, |runs| {
@@ -324,6 +684,10 @@ mod tests {
                 byte: base,
                 affinity: Affinity::Before,
             },
+            point: Hit {
+                byte: base,
+                affinity: Affinity::Before,
+            },
         }));
         canvas.text_mapped(row, x, "", witness.body.width);
         canvas.capture_positions(row, &witness, |runs| {
@@ -341,6 +705,10 @@ mod tests {
             witness: witness.clone(),
             row,
             boundary: CursorBoundary::Display(0),
+            point: Hit {
+                byte: base,
+                affinity: Affinity::Before,
+            },
         }));
         canvas.text_mapped(row, x, text, witness.body.width);
         canvas.capture_positions(row, &witness, |_| {});
@@ -367,6 +735,7 @@ mod tests {
                 witness: witness.clone(),
                 row,
                 boundary: CursorBoundary::Source { byte, affinity },
+                point: Hit { byte, affinity },
             }));
             canvas.text_mapped(row, x, "abc", witness.body.width);
             canvas.capture_positions(row, &witness, |runs| {

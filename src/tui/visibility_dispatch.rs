@@ -173,6 +173,11 @@ pub(super) fn run_visibility_command(
         nav.stage_wait = Some(command);
         return None;
     }
+    if let Some(view) = nav.source_view.as_mut() {
+        cursor_dispatch::capture_projection(view);
+    } else {
+        cursor_dispatch::capture_projection(&mut nav.app);
+    }
     nav.refresh_buffer_state();
     let companion = command.folds_contents() && companion_view(nav).tree_focused();
     if companion {
@@ -180,28 +185,16 @@ pub(super) fn run_visibility_command(
     }
     match command {
         ViewCommand::ForwardChar | ViewCommand::BackwardChar => {
-            let forward = command == ViewCommand::ForwardChar;
-            if let Some(view) = nav.source_view.as_mut() {
-                motion::CharacterMotion::move_character(view, forward);
-            } else {
-                motion::CharacterMotion::move_character(&mut nav.app, forward);
-            }
+            return palette_event(command);
         }
-        ViewCommand::ForwardWord | ViewCommand::BackwardWord => {
-            let forward = command == ViewCommand::ForwardWord;
-            if let Some(view) = nav.source_view.as_mut() {
-                motion::CharacterMotion::move_word(view, forward);
-            } else {
-                motion::CharacterMotion::move_word(&mut nav.app, forward);
-            }
+        ViewCommand::ForwardWord
+        | ViewCommand::BackwardWord
+        | ViewCommand::LineDown
+        | ViewCommand::LineUp => {
+            return palette_event(command);
         }
         ViewCommand::BeginningOfLine | ViewCommand::EndOfLine => {
-            let end = command == ViewCommand::EndOfLine;
-            if let Some(view) = nav.source_view.as_mut() {
-                motion::CharacterMotion::move_line_boundary(view, end);
-            } else {
-                motion::CharacterMotion::move_line_boundary(&mut nav.app, end);
-            }
+            return palette_event(command);
         }
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
             run_fold_depth(nav, command);
@@ -309,14 +302,26 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::MenuPreviousWrap => (KeyCode::Up, KeyModifiers::ALT),
         ViewCommand::MenuAccept => (KeyCode::Enter, KeyModifiers::NONE),
         ViewCommand::MenuCancel => (KeyCode::Esc, KeyModifiers::NONE),
-        ViewCommand::InputStart => (KeyCode::Char('a'), KeyModifiers::CONTROL),
-        ViewCommand::InputEnd => (KeyCode::Char('e'), KeyModifiers::CONTROL),
+        ViewCommand::BeginningOfLine | ViewCommand::InputStart => {
+            (KeyCode::Char('a'), KeyModifiers::CONTROL)
+        }
+        ViewCommand::EndOfLine | ViewCommand::InputEnd => {
+            (KeyCode::Char('e'), KeyModifiers::CONTROL)
+        }
         ViewCommand::SelectionStart => (KeyCode::Home, KeyModifiers::NONE),
         ViewCommand::SelectionEnd => (KeyCode::End, KeyModifiers::NONE),
-        ViewCommand::InputBackwardChar => (KeyCode::Char('b'), KeyModifiers::CONTROL),
-        ViewCommand::InputForwardChar => (KeyCode::Char('f'), KeyModifiers::CONTROL),
-        ViewCommand::InputBackwardWord => (KeyCode::Char('b'), KeyModifiers::ALT),
-        ViewCommand::InputForwardWord => (KeyCode::Char('f'), KeyModifiers::ALT),
+        ViewCommand::BackwardChar | ViewCommand::InputBackwardChar => {
+            (KeyCode::Char('b'), KeyModifiers::CONTROL)
+        }
+        ViewCommand::ForwardChar | ViewCommand::InputForwardChar => {
+            (KeyCode::Char('f'), KeyModifiers::CONTROL)
+        }
+        ViewCommand::BackwardWord | ViewCommand::InputBackwardWord => {
+            (KeyCode::Char('b'), KeyModifiers::ALT)
+        }
+        ViewCommand::ForwardWord | ViewCommand::InputForwardWord => {
+            (KeyCode::Char('f'), KeyModifiers::ALT)
+        }
         ViewCommand::InputDeleteWord => (KeyCode::Char('d'), KeyModifiers::ALT),
         ViewCommand::InputCapitalizeWord => (KeyCode::Char('c'), KeyModifiers::ALT),
         ViewCommand::InputLowercaseWord => (KeyCode::Char('l'), KeyModifiers::ALT),
@@ -361,7 +366,7 @@ mod tests {
                 let path = Path::new(name);
                 let document = OutlineDocument::from_source(mode_for(path), source, path);
                 let mut app = App::from_document(&document, path, width, 24);
-                motion::CharacterMotion::put_character_point(
+                motion::CursorWindow::put_character_point(
                     &mut app,
                     document.find("exact").unwrap(),
                 );

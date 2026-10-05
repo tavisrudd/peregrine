@@ -1,6 +1,10 @@
 #+title: Horizontal movement and cursor review
 
 * Findings and current state
+The later [[id:org:01a10a7c-5cbd-7036-b84f-eadae6a8d419][viewport cursor contract]]
+supersedes this batch's source-character movement policy and tracks its remaining
+acceptance and mapping limits.
+
 :PROPERTIES:
 :ID: org:01a10a35-a234-715d-a42d-c09024123166
 :ADDED: [2026-10-04 Sun 20:57]

@@ -497,6 +497,9 @@ impl CodeBlock {
                 source: 0..content.len(),
             };
             super::provenance::compose(mapped, &[copy], &self.content_runs);
+            if source.is_empty() {
+                super::provenance::blank_if::<true>(mapped, written + prefix, base..base);
+            }
         }
         rows.push(self.content_row(&content, columns, color));
         rows

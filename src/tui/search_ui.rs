@@ -3,9 +3,10 @@
 mod editing;
 pub(crate) use editing::{change_next_word_case, complete_search_word, WordCase};
 pub(super) use editing::{
-    char_to_byte, next_word_end, next_word_end_byte, previous_char_boundary, previous_word_start,
-    previous_word_start_byte,
+    char_to_byte, next_word_end, previous_char_boundary, previous_word_start,
 };
+#[cfg(test)]
+pub(super) use editing::{next_word_end_byte, previous_word_start_byte};
 
 use super::{
     canvas::{Patch, RowCanvas},

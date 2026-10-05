@@ -122,6 +122,8 @@ pub(super) struct App {
     pub(super) current_line_highlight: CurrentLineHighlight,
     /// Persistent canonical source point; cursor is only its projection hint.
     pub(super) point: Option<crate::document::PreparedPosition>,
+    pub(super) visual_point: Option<super::motion::VisualPoint>,
+    pub(super) cursor_visibility: super::cursor_visibility::CursorVisibility,
     pub(super) top: usize,
     pub(super) link_landing: Option<Mark>,
     pub(super) link_flash: Option<LinkPulse>,
@@ -342,6 +344,8 @@ impl App {
             cursor: 0,
             current_line_highlight: CurrentLineHighlight::new(CurrentLineOptions::DOCUMENT),
             point: None,
+            visual_point: None,
+            cursor_visibility: Default::default(),
             top: 0,
             link_landing: None,
             link_flash: None,

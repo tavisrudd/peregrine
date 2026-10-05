@@ -572,29 +572,39 @@ the terminal, kills the child processes it started, and exits by that signal.
 
 ### Movement
 
-| Key                       | Action                                                                 |
-|---------------------------|------------------------------------------------------------------------|
-| `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                |
-| `Right`, `C-f`           | Move point forward one source character                                |
-| `Left`, `C-b`            | Move point backward one source character                               |
-| `C-<right>`, `C-<left>`   | Move forward or backward one word                                      |
-| `C-a`, `C-e`             | Move to the beginning or end of the physical source line                |
+| Key                       | Action                                                                |
+|---------------------------|-----------------------------------------------------------------------|
+| `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                 |
+| `Down`, `Up`              | Move to the next or previous displayed row at the preferred column     |
+| `Right`, `C-f`            | Move point forward one viewport cell                                  |
+| `Left`, `C-b`             | Move point backward one viewport cell                                 |
+| `C-<right>`, `C-<left>`    | Move forward or backward one displayed word                           |
+| `C-a`, `C-e`              | Move to the beginning or end of the displayed row                      |
 | Space                     | Scroll a page; point keeps its row on screen                           |
-| `C-v`, PageDown           | Move point down half a page                                            |
+| `C-v`, PageDown           | Move point down half a page                                           |
 | `M-v`, PageUp             | Move point up half a page                                              |
-| `l` or `n`, `h` or `p`    | Next and previous sibling heading (Org and Markdown)                   |
+| `l` or `n`, `h` or `p`     | Next and previous sibling heading (Org and Markdown)                   |
 | `u`                       | The current heading, then its parent (Org and Markdown)                |
 | `g s`, `g e`              | Jump to the start and end                                              |
 | `M-x recenter-top-bottom` | Cycle the current line through the center, top and bottom, and repaint |
 
-Point retains its source byte through wrapping and resizing. `C-f` and `C-b`
-are also available as `M-x forward-char` and `M-x backward-char`. The focused
-contents window shows the terminal cursor at a proven text boundary; borders
-and inserted decoration do not acquire source positions. In the minibuffer,
-these keys continue to move within the query. Word movement treats Unicode
-letters, digits and underscore as word characters. `C-a` and `C-e` address the
-physical source line even when it wraps or joins a displayed paragraph. Plain
-Left and Right no longer fold entries.
+Point and marks retain their source content anchor through wrapping and resizing.
+The focused contents cursor moves and targets the displayed cells. Concealed Org
+syntax, including link targets and brackets, consumes no movement steps. Wide
+characters and expanded tabs retain their individual cells; combining marks stay
+with their painted cell. Borders and inserted decoration supply no point.
+
+`C-a` and `C-e` address the row after wrapping and layout. Up and Down keep a
+preferred column relative to the contents body, retaining it across shorter rows;
+horizontal movement starts a new preference. Word movement uses displayed Unicode
+letters, digits and underscore. In minibuffers, these keys keep their query editing
+behavior. `C-f` and `C-b` are also available as `M-x forward-char` and
+`M-x backward-char`. Plain Left and Right no longer fold entries.
+
+When a visibility change hides point, the window temporarily uses a nearby visible
+point. Revealing the content restores the original point if you have not moved in
+between. Moving to another cell of the same wide character or tab also cancels that
+restoration. Hiding and restoring point do not add marks.
 
 A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 `g m`, a match of the tree's search) places it the same way in every view:
