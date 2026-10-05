@@ -159,7 +159,6 @@ architecture baseline and migration plan.
 
 - [[file:../C48/index.org][C48]] — Org render and test gaps.
 - [[file:../C11/index.org][C11]] — Incorrect tests and core event coverage.
-- [[file:../C13/index.org][C13]] — Reconcile user and design documentation.
 - [[file:../C49/index.org][C49]] — Full review and architecture plan.
 
 ** 6. Additional buffer and mode features

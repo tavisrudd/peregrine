@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C13
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Bring documentation in line with the code
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ecd68588-3d43-477c-a7d8-97554e2cc38f
 :ID:       org:01a0eba6-c77b-7281-a1f5-fe60eceeef2d
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 17:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C13 — Reconcile user and design documentation
 #+date: 2026-09-28
@@ -27,24 +32,27 @@ finding.
 
 - Reconcile README and help findings against completed C128/C129/C132/C154
   evidence; preserve any still-unproved subcases rather than rebuilding help.
-- Write =docs/roadmap.org= with one ordered sequence that links each step to
-  its source doc, and links the "User decisions" section of the window plan
-  as the decision log.
+- Keep planning and status in cards and the forward-only lane sequence. Do not
+  create a separate roadmap or restore the deleted backlog. The window plan
+  remains the user decision log.
 - Add status lines and "superseded by" pointers to the architecture review,
   window plan and ADR; fix their contradictions; update the current-state sections of =docs/context/=.
-- Update the backlog, split living plans from dated logs, remove counts from
+- Reconcile historical backlog proposals with cards, split living plans from dated logs, remove counts from
   docs, and note in the picker rollback note that its patch no longer applies
   to HEAD.
 
 Help generation, scrolling and README structure have completed evidence in
-[[file:notes/C132/index.org][C132]], [[file:notes/C129/index.org][C129]] and
-[[file:notes/C154/index.org][C154]]. Verify the corresponding C1 subcases and
-close only those proven complete. Remaining plan/backlog/hygiene findings stay here.
+[[file:../C132/index.org][C132]], [[file:../C129/index.org][C129]] and
+[[file:../C154/index.org][C154]]. Verify the corresponding C1 subcases and
+close only those proven complete. C129's unfinished task is superseded by C132;
+its card state alone is not independent completion evidence. Remaining plan
+and hygiene findings stay here.
 
 Architectural synchronization: [[id:org:01a0fe6c-86b7-772f-a5b9-a66bd35f1294][the C299 factual baseline]] and
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][ordered migration plan]] are shared evidence for plan/current-context
-reconciliation. Keep every linked C1 finding, roadmap/backlog/hygiene requirement
-and unproved README/help subcase. Close only individually verified cases; this
+reconciliation. Preserve each unresolved C1 finding and unproved README/help
+subcase. Historical roadmap/backlog proposals are superseded by the user's
+card-only planning rule; they are not implementation requirements. Close only individually verified cases; this
 review does not replace the remaining documentation work.
 
 * Scope and gate
@@ -91,7 +99,7 @@ Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors]]
 
 Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 
-* TODO [#C] Stale backlog
+* TODO [#C] Planning authority
 :PROPERTIES:
 :ID:       org:01a0eba6-c796-7230-8452-2985c4b983b4
 :ADDED:    [2026-09-28 Mon 22:32]
@@ -133,5 +141,22 @@ unproved subcase before changing code; no new help controller is required:
 - =x i=, =C-x b= and =M-x messages= are missing.
 
 Repro: open =README.md= at 100x30 and press =?=; try =C-n= or =Space= to
-scroll; resize to 30x10 and press =?= again. QA screenshot:
-=qa-help-100.png= (in that session's scratch directory; it may be gone).
+scroll; resize to 30 × 10 and press =?= again. Reproduce from the committed
+viewer; prior disposable screenshots are not required.
+
+** Current refinement
+:PROPERTIES:
+:ID: org:01a10962-2db0-7f61-8938-fd326f3107ad
+:ADDED: [2026-10-04 Sun 17:06]
+:END:
+The original requirements come from an agent documentation audit. The first
+bounded slice reconciles planning authority and help against current code,
+then documents proved README omissions. Existing keymap-generated help covers
+binding names and document strings, but tiny-terminal navigation and full-text
+reachability still need a real terminal check before their findings close.
+
+Known omissions are the CLI's =FZF_PREVIEW_COLUMNS= fallback and a README link
+to the standing performance rules. Keep the wider design-document/hygiene audit
+open until its individual requirements are checked. Supersede historical
+window-owned folds and stacked phone layout with the recorded user decisions:
+folds belong to buffers, and narrow frames show the focused window alone.
