@@ -681,7 +681,12 @@ fn buffer_candidates(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths
         .iter()
         .filter(|path| {
-            (path.is_file() || crate::paths::is_stdin_buffer(path)) && seen.insert((*path).clone())
+            // Navigation supplies registered open buffers. Frontend resources
+            // use virtual paths and have no local file to stat or read here.
+            (crate::frontend::is_virtual(path)
+                || path.is_file()
+                || crate::paths::is_stdin_buffer(path))
+                && seen.insert((*path).clone())
         })
         .cloned()
         .collect()
@@ -1582,6 +1587,52 @@ mod tests {
         picker.refresh();
         assert_eq!(picker.match_count(), 0);
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn marked_buffers_keep_virtual_resources_and_refresh_their_selection() {
+        let root = crate::test_fixtures::FixtureDir::new(&[("open.org", b"* Open\n")]);
+        let file = root.path().join("open.org");
+        let missing = root.path().join("missing.org");
+        let first = crate::frontend::virtual_path("cards:C354").unwrap();
+        let second = crate::frontend::virtual_path("cards:C353").unwrap();
+        assert!(!first.exists());
+        assert!(!second.exists());
+
+        let mut picker = FilePicker::marked_buffers(
+            &first,
+            &[
+                first.clone(),
+                file.clone(),
+                first.clone(),
+                second.clone(),
+                missing,
+            ],
+            test_origin(),
+        );
+        assert_eq!(
+            picker.candidates,
+            [first.clone(), file.clone(), second.clone()]
+        );
+        picker.query = "C353".to_owned();
+        picker.refresh();
+        assert_eq!(picker.match_count(), 1);
+        assert_eq!(picker.selected_path(), Some(second.as_path()));
+
+        picker.query = "cards".to_owned();
+        picker.refresh();
+        picker.selected = 1;
+        assert_eq!(picker.selected_path(), Some(second.as_path()));
+        assert!(picker.refresh_buffers(&[
+            second.clone(),
+            first.clone(),
+            second.clone(),
+            file.clone(),
+        ]));
+        assert_eq!(picker.query, "cards");
+        assert_eq!(picker.match_count(), 2);
+        assert_eq!(picker.candidates, [second.clone(), first, file]);
+        assert_eq!(picker.selected_path(), Some(second.as_path()));
     }
 
     #[test]

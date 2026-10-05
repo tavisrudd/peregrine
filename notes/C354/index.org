@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C354
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request: card the ov x b bug diagnosed in C353; socket-backed buffers disappear from buffer search
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 11:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-05 Mon 11:32]
+  Note: Socket buffers now appear, match and select by URI; refresh preserves the query and selection.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -25,16 +29,16 @@
 :ADDED: [2026-10-05 Mon 10:37]
 :END:
 
-In ov launched through the frontend socket, x b shows 0/0 and No match even
-with an empty query. The current buffer is displayed correctly, but the picker
-removes it before matching. This affects both synthetic packets (c-socket next)
-and raw resources opened explicitly through c fs view.
+Socket resources must appear in =x b= without a local disk file. The reported
+failure showed =0/0= and =No match= even with an empty query, despite displaying
+the current buffer correctly. It affected both synthetic packets (=c-socket next=)
+and raw resources opened through =c fs view=.
 
 [[file:../C353/index.org][C353]] records the confirmed diagnosis. Navigation::buffer_paths supplies
 virtual resource paths. FilePicker::marked_buffers calls buffer_candidates,
-which admits only path.is_file() or stdin buffers; /@ov-frontend/... resource
-paths have no local disk file and fail that filter. candidate_label already
-supports frontend URIs. No fix was made in C353, at the user's request.
+which previously admitted only disk files or stdin buffers. Frontend resource
+paths have no local disk file. URI labels and matching already support them;
+the shared admission boundary is the missing behavior.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,10 +58,15 @@ terminal at wide and narrow widths, add relevant regression coverage, pass
 rustfmt/workspace tests/strict Clippy and deploy the committed fix. Preserve
 concurrent work and keep c's raw full-file handoff unchanged.
 
-* TODO Fix empty buffer picker for socket resources
+* DONE Fix empty buffer picker for socket resources
 :PROPERTIES:
 :ID: org:01a10d24-a244-772b-8aba-8b8e7b5f3c88
 :ADDED: [2026-10-05 Mon 10:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 11:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Correct buffer candidate admission at the shared picker boundary. Exercise
@@ -66,3 +75,17 @@ retention. Reproduce with c-socket next, wait for its document, then x b with an
 empty query. Also inspect a raw socket resource with c fs view cards:C<ID>.
 Record before/after terminal evidence and any performance implications under
 this task. The change should not require socket document I/O on the UI thread.
+
+Registered controller buffers are now admitted by their virtual resource
+identity before the disk-file check. Initial population and refresh use the
+same boundary, so URI matching, deduplication and selected-buffer retention
+work without another provider path or a fabricated local file.
+
+The regression covers mixed virtual and disk buffers, missing files,
+duplicate identities and query/selection retention after reordering. The fix
+adds no socket reads, allocations or warm-frame work and avoids the disk probe
+for virtual resources. Independent review and all required code checks pass.
+
+The previous binary reproduced an empty picker for both generated packets
+and raw cards. The fixed binary lists, searches, previews and selects those
+resources at desktop and phone widths; cancel and no-match recovery also work.

@@ -248,6 +248,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 21:16] [[file:../C341/index.org][C341]] — Read-only whole-codebase review delivered within 15 minutes; findings remain open for remediation
 - [2026-10-05 Mon 09:57] [[file:../C351/index.org][C351]] — Integrated generic socket print/context for agentic-workflow C169; preserved concurrent renderer work
 - [2026-10-05 Mon 10:18] [[file:../C353/index.org][C353]] — Diagnosis only recorded: virtual socket buffers excluded by local-file candidate filter; no ov implementation changes
+- [2026-10-05 Mon 11:32] [[file:../C354/index.org][C354]] — Socket buffers now appear, match and select by URI; refresh preserves the query and selection.
 * meta
 :PROPERTIES:
 :LANE:     org-view

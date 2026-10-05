@@ -332,6 +332,12 @@ focus, point or history. Pending entries are available to =x b= after path
 resolution; an already open buffer picker refreshes its entries while retaining
 its query and selected path. Open buffers are not filtered by project-scan
 ignore rules, including explicitly opened files under ignored directories.
+The shared buffer candidate boundary admits frontend virtual identities from
+Navigation's registered open-buffer list before checking disk-file existence.
+URI labels use the existing provider formatter and matcher; initial population
+and refresh share admission and retain query/selected path. This adds no socket
+read or new warm-frame work. Disk, stdin and generated-buffer filtering retain
+their existing behavior.
 Accepting a pending entry may load it through the
 ordinary preview pipeline.
 Completion cannot replace an already opened provider or resurrect a killed

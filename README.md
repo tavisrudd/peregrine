@@ -1059,8 +1059,9 @@ nothing.
 
 Opening a file saves the previous location in the global mark ring, so `b`
 returns to it. `x b`, `C-x b`, and `<f7> m` switch among open buffers, including
-buried ones. Killing a buffer removes it from this list; file marks can still
-reopen its file.
+buried ones and controller resources. Controller buffers appear and match by
+their resource URI, such as `cards:C354`, without needing a local disk file.
+Killing a buffer removes it from this list; file marks can still reopen its file.
 
 #### Commands and modes
 
