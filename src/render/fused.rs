@@ -1439,6 +1439,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         out.provenance
             .reserve_exact(capacity.saturating_sub(out.provenance.len()));
         std::mem::swap(&mut self.provenance, &mut out.provenance);
+        self.paragraph
+            .layout
+            .share_capacity(&mut out.conversion_layout);
         std::mem::swap(&mut self.paragraph.layout, &mut out.conversion_layout);
         out.headings.truncate(self.headings.len());
         for (index, heading) in self.headings.iter().enumerate() {
@@ -1889,6 +1892,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             rows + 1 - trailing
         };
         self.text.push('\n');
+        self.paragraph.layout.trim(self.text.len());
         self.first_lines.resize(lines, None);
         self.last_lines.resize(lines, None);
         Ok(())
@@ -4664,6 +4668,7 @@ mod tests {
             conversions: Some((std::sync::Arc::new(Facts::default()), 0)),
             ..super::FusedImpl::<true, true>::default()
         };
+        let checkpoint = mapped.paragraph.layout.checkpoint();
         mapped.render(&input(source, 54, true, &folds)).unwrap();
         let mut replay = Vec::new();
         mapped
@@ -4683,7 +4688,7 @@ mod tests {
             &mut mapped.provenance,
             0..mapped.text.len(),
             0,
-            0,
+            checkpoint,
             source,
         ));
         assert!(mapped.provenance.is_empty());

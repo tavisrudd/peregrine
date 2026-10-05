@@ -51,6 +51,138 @@ mod tests {
     use super::*;
 
     #[test]
+    fn layout_decoration_proves_padding_but_not_rejected_content_or_replacements() {
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 1,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut text = String::from(" ");
+        joined.decoration(0..1);
+        let proof = [Run {
+            kind: Kind::Copied,
+            rendered: 0..3,
+            source: 0..3,
+        }];
+        assert!(joined.append("one", "one missing", &proof, 0..3, &mut text, None));
+        assert!(!joined.append(" missing", "one missing", &[], 0..8, &mut text, None));
+        let copy = [Run {
+            kind: Kind::Copied,
+            rendered: 0..text.len(),
+            source: 0..text.len(),
+        }];
+        assert!(joined.covers_window(&copy, 0..4));
+        assert!(!joined.covers_window(&copy, 0..text.len()));
+        assert!(!joined.covers_window(
+            &[Run {
+                kind: Kind::Replacement,
+                rendered: 0..1,
+                source: 0..1,
+            }],
+            0..1,
+        ));
+    }
+
+    #[test]
+    fn blank_recipe_is_row_owned_and_rejected_rows_cannot_restore_it() {
+        let source = "  ";
+        let mut proof = Vec::new();
+        provenance::blank_if::<true>(&mut proof, 0, 0..source.len());
+        let mut conversion = Conversion::default();
+        assert!(conversion.append("", &proof, 0..0, source, 0).is_some());
+        let mut replay = Vec::new();
+        conversion.positions_window(0..0, 0, &mut replay);
+        assert_eq!(replay, proof);
+        conversion.positions_window(1..1, 0, &mut Vec::new());
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 1,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        joined.admit(&conversion, 0);
+        let mut layout = Layout::default();
+        let mut text = String::new();
+        let mut emitted = Vec::new();
+        for offset in [0, 1] {
+            let checkpoint = layout.checkpoint();
+            joined.capture(
+                &[Run {
+                    kind: Kind::Copied,
+                    rendered: offset..offset,
+                    source: 0..0,
+                }],
+                &mut layout,
+            );
+            let first = emitted.len();
+            let mut row = proof.clone();
+            for run in &mut row {
+                run.rendered.start += offset;
+                run.rendered.end += offset;
+            }
+            emitted.extend(row);
+            provenance::decoration_if::<true>(&mut text, &mut emitted, "\n");
+            assert!(layout.publish_row::<false>(
+                &text,
+                &mut emitted,
+                offset..offset + 1,
+                first,
+                checkpoint,
+                source
+            ));
+        }
+        assert_eq!(layout.rows.len(), 2);
+        for row in 0..2 {
+            replay.clear();
+            layout.replay_row(row, &mut replay);
+            assert_eq!(
+                replay.len(),
+                2,
+                "adjacent row must not lend its blank anchor"
+            );
+            assert!(replay.iter().all(|run| run.rendered == (row..row)));
+        }
+        let checkpoint = layout.checkpoint();
+        joined.capture(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 2..2,
+                source: 0..0,
+            }],
+            &mut layout,
+        );
+        let first = emitted.len();
+        text.push('x'); // Deliberately omit its classification.
+        assert!(!layout.publish_row::<false>(&text, &mut emitted, 2..3, first, checkpoint, source));
+        assert_eq!(layout.rows.len(), 2);
+        assert_eq!(layout.placements.len(), checkpoint.placements);
+        layout.shift(7);
+        layout.trim(8);
+        assert_eq!(layout.rows.len(), 1);
+        replay.clear();
+        layout.replay_row(0, &mut replay);
+        assert!(replay.iter().all(|run| run.rendered == (7..7)));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                replay.clear();
+                layout.replay_row(0, &mut replay);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn row_admission_preserves_text_and_prior_authority_when_proof_is_missing() {
         let source = "first next";
         let mut text = String::new();
@@ -460,6 +592,14 @@ mod tests {
             })
         ));
         assert_eq!(output, "one missing two");
+        let copy = Run {
+            kind: Kind::Copied,
+            rendered: 0..15,
+            source: 0..15,
+        };
+        assert!(!joined.covers_window(std::slice::from_ref(&copy), 0..15));
+        assert!(joined.covers_window(std::slice::from_ref(&copy), 0..3));
+        assert!(joined.covers_window(std::slice::from_ref(&copy), 12..15));
         let mut layout = Layout::default();
         joined.capture(
             &[Run {
@@ -479,6 +619,30 @@ mod tests {
         assert!(runs.iter().any(|run| run.kind == Kind::Copied
             && run.rendered == (12..15)
             && run.source == (12..15)));
+
+        let mut partial = Layout::default();
+        let first = joined.capture(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 0..3,
+            }],
+            &mut partial,
+        );
+        partial.register_row(0..4, first);
+        joined.capture(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 12..15,
+                source: 12..15,
+            }],
+            &mut partial,
+        );
+        partial.trim(16);
+        runs.clear();
+        partial.positions_window(12..15, &mut runs);
+        assert!(runs.iter().any(|run| run.rendered == (12..15)));
+        assert!(!partial.replay_window(4..16, &mut Vec::new()));
     }
 
     #[test]
@@ -1018,7 +1182,13 @@ impl Conversion {
             }
             let start = run.rendered.start.max(slice.start);
             let end = run.rendered.end.min(slice.end);
-            if start >= end {
+            if start > end
+                || (start == end
+                    && !(run.kind == Kind::Copied
+                        && run.rendered.is_empty()
+                        && slice.start <= run.rendered.start
+                        && run.rendered.start <= slice.end))
+            {
                 continue;
             }
             match run.kind {
@@ -1187,7 +1357,13 @@ impl Conversion {
             }
             let start = at.max(window.start);
             let end = (at + length).min(window.end);
-            if start >= end {
+            if start > end
+                || (start == end
+                    && !(kind == Kind::Copied
+                        && length == 0
+                        && window.start <= at
+                        && at <= window.end))
+            {
                 continue;
             }
             let source = if kind == Kind::Copied {
@@ -1418,6 +1594,7 @@ impl Facts {
 pub(super) struct Joined {
     scratch: Conversion,
     segments: Vec<(usize, Arc<Conversion>)>,
+    decorations: Vec<Range<usize>>,
     cache: Option<Arc<Facts>>,
     base: usize,
     policy: Option<Policy>,
@@ -1433,17 +1610,104 @@ struct Placement {
 
 /// Width-dependent copies of immutable converter slices. Source operations
 /// remain in the canonical owner; a row replay reads no parser or cache lock.
+#[derive(Clone, Copy)]
+pub(super) struct Checkpoint {
+    placements: usize,
+    rows: usize,
+}
+
+struct RowRecipe {
+    rendered: Range<usize>,
+    placements: Range<usize>,
+}
+
 #[derive(Default)]
 pub(super) struct Layout {
     placements: Vec<Placement>,
+    // Only rows emitted through canonical leases are registered. Missing rows
+    // remain unproved; the complete producer map is still the production owner.
+    rows: Vec<RowRecipe>,
 }
 impl Layout {
-    pub(super) fn checkpoint(&self) -> usize {
-        self.placements.len()
+    pub(super) fn share_capacity(&mut self, other: &mut Self) {
+        let placements = self.placements.capacity().max(other.placements.capacity());
+        self.placements
+            .reserve_exact(placements.saturating_sub(self.placements.len()));
+        other
+            .placements
+            .reserve_exact(placements.saturating_sub(other.placements.len()));
+        let rows = self.rows.capacity().max(other.rows.capacity());
+        self.rows
+            .reserve_exact(rows.saturating_sub(self.rows.len()));
+        other
+            .rows
+            .reserve_exact(rows.saturating_sub(other.rows.len()));
     }
 
-    pub(super) fn rollback(&mut self, checkpoint: usize) {
-        self.placements.truncate(checkpoint);
+    pub(super) fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            placements: self.placements.len(),
+            rows: self.rows.len(),
+        }
+    }
+
+    pub(super) fn rollback(&mut self, checkpoint: Checkpoint) {
+        self.placements.truncate(checkpoint.placements);
+        self.rows.truncate(checkpoint.rows);
+    }
+
+    pub(super) fn register_row(&mut self, window: Range<usize>, first: usize) -> usize {
+        let index = self.rows.len();
+        self.rows.push(RowRecipe {
+            rendered: window,
+            placements: first..self.placements.len(),
+        });
+        index
+    }
+
+    /// Address an actual producer row range. Missing ranges (including title
+    /// insertion and unsupported producers) never borrow a neighboring recipe.
+    #[cfg(test)]
+    pub(super) fn replay_window(&self, window: Range<usize>, output: &mut Vec<Run>) -> bool {
+        let row = self
+            .rows
+            .partition_point(|row| row.rendered.start < window.start);
+        let Some(recipe) = self.rows.get(row).filter(|row| row.rendered == window) else {
+            return false;
+        };
+        self.replay(&self.placements[recipe.placements.clone()], window, output);
+        true
+    }
+
+    #[cfg(test)]
+    pub(super) fn replay_row(&self, row: usize, output: &mut Vec<Run>) {
+        let recipe = &self.rows[row];
+        self.replay(
+            &self.placements[recipe.placements.clone()],
+            recipe.rendered.clone(),
+            output,
+        );
+    }
+
+    pub(super) fn trim(&mut self, end: usize) {
+        // Sparse directory entries do not own every valid partial placement.
+        // Clip output bounds independently, preserving unproved-row suffixes.
+        let retained = self
+            .placements
+            .partition_point(|piece| piece.rendered.start < end);
+        self.placements.truncate(retained);
+        for piece in &mut self.placements {
+            piece.rendered.end = piece.rendered.end.min(end);
+            if piece.kind == Kind::Copied {
+                piece.converted.end = piece.converted.start + piece.rendered.len();
+            }
+        }
+        self.rows.retain(|row| row.rendered.start < end);
+        for row in &mut self.rows {
+            row.rendered.end = row.rendered.end.min(end);
+            row.placements.start = row.placements.start.min(retained);
+            row.placements.end = row.placements.end.min(retained);
+        }
     }
 
     #[cfg(test)]
@@ -1453,7 +1717,7 @@ impl Layout {
         runs: &mut Vec<Run>,
         window: Range<usize>,
         first_run: usize,
-        checkpoint: usize,
+        checkpoint: Checkpoint,
         source: &str,
     ) -> bool {
         self.publish_row::<true>(text, runs, window, first_run, checkpoint, source)
@@ -1465,10 +1729,22 @@ impl Layout {
         runs: &mut Vec<Run>,
         window: Range<usize>,
         first_run: usize,
-        checkpoint: usize,
+        checkpoint: Checkpoint,
         source: &str,
     ) -> bool {
-        if Conversion::publish_row::<KEEP_CLASSIFIED>(text, runs, window, first_run, source, 0) {
+        if Conversion::publish_row::<KEEP_CLASSIFIED>(
+            text,
+            runs,
+            window.clone(),
+            first_run,
+            source,
+            0,
+        ) {
+            if self.placements.len() > checkpoint.placements
+                || !runs[first_run..].iter().any(|run| run.kind.has_source())
+            {
+                self.register_row(window, checkpoint.placements);
+            }
             true
         } else {
             self.rollback(checkpoint);
@@ -1476,6 +1752,10 @@ impl Layout {
         }
     }
     pub(super) fn shift(&mut self, bytes: usize) {
+        for row in &mut self.rows {
+            row.rendered.start += bytes;
+            row.rendered.end += bytes;
+        }
         for piece in &mut self.placements {
             piece.rendered.start += bytes;
             piece.rendered.end += bytes;
@@ -1483,6 +1763,7 @@ impl Layout {
     }
     pub(super) fn clear(&mut self) {
         self.placements.clear();
+        self.rows.clear();
     }
     #[cfg(test)]
     pub(super) fn positions_window(&self, window: Range<usize>, output: &mut Vec<Run>) {
@@ -1498,7 +1779,10 @@ impl Layout {
             self.placements
                 .partition_point(|piece| piece.rendered.end < window.start),
         );
-        for piece in self.placements[first..]
+        self.replay(&self.placements[first..], window, output);
+    }
+    fn replay(&self, pieces: &[Placement], window: Range<usize>, output: &mut Vec<Run>) {
+        for piece in pieces
             .iter()
             .take_while(|piece| piece.rendered.start <= window.end)
         {
@@ -1533,6 +1817,80 @@ impl Layout {
     }
 }
 impl Joined {
+    /// Layout emits indentation and row separators before converting content.
+    /// Record that explicit chrome locally, never as canonical source facts.
+    pub(super) fn decoration(&mut self, range: Range<usize>) {
+        if self.enabled() && !range.is_empty() {
+            self.decorations.push(range);
+        }
+    }
+
+    /// Converted bytes need an admitted lease or explicitly emitted layout
+    /// decoration. A rejected fragment's gap cannot become a proved recipe;
+    /// decoration never supplies replacement source authority.
+    pub(super) fn covers_window(&self, copies: &[Run], window: Range<usize>) -> bool {
+        let first = copies.partition_point(|copy| copy.rendered.end < window.start);
+        copies[first..]
+            .iter()
+            .take_while(|copy| copy.rendered.start <= window.end)
+            .all(|copy| {
+                if !copy.kind.has_source() {
+                    return true;
+                }
+                let start = copy.rendered.start.max(window.start);
+                let end = copy.rendered.end.min(window.end);
+                if start > end || (start == end && !copy.rendered.is_empty()) {
+                    return true;
+                }
+                let source = copy.source_slice(start..end);
+                let first = self
+                    .segments
+                    .partition_point(|(start, segment)| *start + segment.bytes < source.start);
+                if copy.kind == Kind::Replacement {
+                    return self.segments[first..]
+                        .iter()
+                        .take_while(|(start, _)| *start <= source.start)
+                        .any(|(start, segment)| {
+                            source.end <= *start + segment.bytes
+                                && segment
+                                    .represented_source(source.start - start..source.end - start)
+                                    .is_some()
+                        });
+                }
+                let mut segment = first;
+                let mut decoration = self
+                    .decorations
+                    .partition_point(|range| range.end < source.start);
+                let mut covered = source.start;
+                loop {
+                    let mut next = covered;
+                    while let Some((start, value)) = self
+                        .segments
+                        .get(segment)
+                        .filter(|(start, _)| *start <= covered)
+                    {
+                        next = next.max(*start + value.bytes);
+                        segment += 1;
+                    }
+                    while let Some(range) = self
+                        .decorations
+                        .get(decoration)
+                        .filter(|range| range.start <= covered)
+                    {
+                        next = next.max(range.end);
+                        decoration += 1;
+                    }
+                    if next >= source.end {
+                        return next > covered || segment > first;
+                    }
+                    if next == covered {
+                        return false;
+                    }
+                    covered = next;
+                }
+            })
+    }
+
     pub(super) fn admit(&mut self, conversion: &Conversion, start: usize) -> Arc<Conversion> {
         let segment = self
             .cache
@@ -1642,15 +2000,20 @@ impl Joined {
         layout: &mut Layout,
     ) -> usize {
         let first = layout.placements.len();
-        let begin = copies.partition_point(|copy| copy.rendered.end <= window.start);
+        let begin = copies.partition_point(|copy| copy.rendered.end < window.start);
         for copy in copies[begin..]
             .iter()
             .filter(|copy| matches!(copy.kind, Kind::Copied | Kind::Replacement))
-            .take_while(|copy| copy.rendered.start < window.end)
+            .take_while(|copy| copy.rendered.start <= window.end)
         {
             let start = copy.rendered.start.max(window.start);
             let end = copy.rendered.end.min(window.end);
-            if start < end {
+            if start < end
+                || (copy.rendered.is_empty()
+                    && start == end
+                    && start >= window.start
+                    && start <= window.end)
+            {
                 self.capture(
                     &[Run {
                         kind: copy.kind,
@@ -1726,6 +2089,7 @@ impl Joined {
     pub(super) fn clear(&mut self) {
         self.scratch.clear();
         self.segments.clear();
+        self.decorations.clear();
     }
     pub(super) fn append(
         &mut self,

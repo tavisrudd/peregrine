@@ -5012,6 +5012,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                 self.text.push('\n');
                 if MAPPED {
                     self.conversion.decoration("\n");
+                    self.joined.decoration(self.text.len() - 1..self.text.len());
                 }
             }
             self.line_starts.push((self.text.len(), source_line));
@@ -5019,6 +5020,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             if MAPPED {
                 let start = self.text.len() - indent;
                 self.conversion.decoration(&self.text[start..]);
+                self.joined.decoration(start..self.text.len());
             }
         } else {
             if self.text.is_empty() {
@@ -5026,6 +5028,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                 if MAPPED {
                     let start = self.text.len() - indent;
                     self.conversion.decoration(&self.text[start..]);
+                    self.joined.decoration(start..self.text.len());
                 }
             } else {
                 self.text.push(' ');
@@ -5089,11 +5092,29 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                     source: 0..self.text.len(),
                 };
                 if self.joined.enabled() {
-                    let first = self
-                        .joined
-                        .capture(std::slice::from_ref(&copy), &mut self.layout);
-                    self.layout
-                        .positions_since(first, copy.rendered, output_runs);
+                    let mut rendered = copy.rendered.start;
+                    let mut converted = 0;
+                    for row in self.text.split('\n') {
+                        let end = rendered + row.len();
+                        let row_copy = provenance::Run {
+                            kind: provenance::Kind::Copied,
+                            rendered: rendered..end,
+                            source: converted..converted + row.len(),
+                        };
+                        let first = self
+                            .joined
+                            .capture(std::slice::from_ref(&row_copy), &mut self.layout);
+                        let window = rendered..end + 1;
+                        if self.joined.covers_window(
+                            std::slice::from_ref(&row_copy),
+                            row_copy.rendered.clone(),
+                        ) {
+                            self.layout.register_row(window.clone(), first);
+                        }
+                        self.layout.positions_since(first, window, output_runs);
+                        rendered = end + 1;
+                        converted += row.len() + 1;
+                    }
                 } else {
                     self.conversion.compose(&[copy], output_runs);
                 }
@@ -5116,15 +5137,34 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             .wrap_into::<true>(out, &self.text, width, false, None, true);
         if MAPPED {
             if self.joined.enabled() {
-                let first = self.joined.capture(&self.rows.provenance, &mut self.layout);
-                if let (Some(start), Some(end)) =
-                    (self.rows.provenance.first(), self.rows.provenance.last())
-                {
-                    self.layout.positions_since(
-                        first,
-                        start.rendered.start..end.rendered.end,
-                        output_runs,
+                let admitted = self
+                    .rows
+                    .ranges
+                    .first()
+                    .zip(self.rows.ranges.last())
+                    .is_some_and(|(&(start, _), &(_, end))| {
+                        conversion::Conversion::validates_window(
+                            out,
+                            &self.rows.provenance,
+                            start..end + 1,
+                            &self.text,
+                            0,
+                        )
+                    });
+                for &(start, end) in &self.rows.ranges {
+                    let window = start..end + 1;
+                    let first = self.joined.capture_window(
+                        &self.rows.provenance,
+                        start..end,
+                        start,
+                        &mut self.layout,
                     );
+                    if admitted && self.joined.covers_window(&self.rows.provenance, start..end) {
+                        self.layout.register_row(window.clone(), first);
+                    }
+                    // The new directory is a comparison seam. Preserve the
+                    // existing partial source maps when a recipe is unproved.
+                    self.layout.positions_since(first, window, output_runs);
                 }
             } else {
                 self.conversion.compose(&self.rows.provenance, output_runs);
@@ -6560,6 +6600,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     // document, so a copy or a line count per use would scan it again.
     out.truncate(out.trim_end_matches('\n').len());
     out.push('\n');
+    paragraph.layout.trim(out.len());
     let lines = out.bytes().filter(|byte| *byte == b'\n').count();
     source_first_lines.resize(lines, None);
     source_lines.resize(lines, None);
@@ -8003,9 +8044,12 @@ mod tests {
                 let mut at = 0;
                 for row in actual.text.split_inclusive('\n') {
                     let mut replay = Vec::new();
-                    actual
-                        .conversion_layout
-                        .positions_window(at..at + row.len() - 1, &mut replay);
+                    assert!(
+                        actual
+                            .conversion_layout
+                            .replay_window(at..at + row.len(), &mut replay),
+                        "missing recipe at {at} for {row:?} in {source:?}"
+                    );
                     let mut expected_row = Vec::new();
                     super::provenance::compose(
                         &mut expected_row,
@@ -8024,6 +8068,9 @@ mod tests {
                     .conversion_layout
                     .positions_window(0..actual.text.len(), &mut before);
                 actual.shift_position_layout(9);
+                let mut title = Vec::new();
+                assert!(!actual.conversion_layout.replay_window(0..9, &mut title));
+                assert!(title.is_empty());
                 let mut after = Vec::new();
                 actual
                     .conversion_layout

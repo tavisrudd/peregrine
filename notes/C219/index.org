@@ -245,6 +245,108 @@ rebuilds values before comparing them under the cache lock; its single active
 marker/plain/color/theme policy is deduplication, not completed scan-free resize
 or color-only reuse. Existing immutable leases survive policy replacement.
 
+** DONE Row directory foundation
+:PROPERTIES:
+:ID: org:01a10d69-3972-76ad-b358-b6d2c5fd6dda
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 13:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+The layout now records admitted paragraph, per-line and fused table rows in a
+sparse directory. Empty copied anchors survive replay. Rejected proof discards
+both row entries and placements; clipping preserves valid partial placements
+without granting an unproved row a recipe. Explicit layout indentation stays
+outside canonical conversion facts. Title insertion and section bases preserve
+recipe coordinates.
+
+Directory replay agrees with the existing producer maps for the covered rows.
+The current production maps remain the comparison oracle and consumer path;
+universal producer capture and global position lookup remain open above.
+
+The cost estimate is one dense directory record per admitted row, with linear
+cold admission and no new warm replay allocations. Independent review resolved
+admission gaps and sparse-directory clipping. Capacity sharing preserves zero
+allocations when warmed canonical renders alternate between desktop and phone
+widths. Workspace tests and strict Clippy pass. Terminal checks at widths 100
+and 54 cover paragraph and link joins, resize retention, row edges, table cells,
+fold restoration, title insertion and narrowing.
+
+The retained release comparison against =67110d74= uses Rust 1.93.1, six
+interleaved rounds and an A/A null on CPU 18. Mapped relayout instructions
+increase by 0.93% at width 100 and 1.29% at width 54 on the 412 kB Org fixture;
+the 279 kB Markdown fallback increases by 0.39% and 0.63%. The null stays within
+0.003% of parity. Initial mapped peak RSS changes by less than 0.5% in either
+direction. Accept this small cold cost for row addressing; it is not a speedup
+or proof of bounded total memory. Complete maps still coexist with recipes.
+
+Decorated print and source-scroll output match both arms. Source-scroll p95
+remains between 30 and 40 microseconds, with isolated cold frames over 8 ms in
+both arms. This observer does not measure SSH latency or full cursor handling.
+The Org print instruction null varies by up to 2.4%, so those instruction
+ratios do not support a cost conclusion. The mapped relayout null above is
+stable and measures the changed path. Comparison completed at 13:11 PDT on
+2026-10-05 after the access interruption; the next substantial producer batch
+requires its own affected-path comparison.
+
+To repeat the mapped comparison from Git, retain the control at =67110d74=
+and the commit containing this task with =scripts/retain-bin.sh --tests= under
+Rust 1.93.1. Generate a 1,000-copy fixture containing a heading, two joined
+styled paragraph lines with a described link and a wide character, two table
+rows, a center block and a three-line example block; use both Org and Markdown
+reference input. Run the retained =relayout_harness= at widths 100 and 54 with
+=OV_RELAYOUT_REPS= set to 4 and 8, and difference user instructions per reflow.
+Use six rotating control/candidate/control rounds, private default faces,
+CPU 18 and disabled address randomization. The committed comparison harness
+supplies print parity, path rotation and source-scroll checks. These figures
+are a cold-cost check of temporary dual storage, not an ongoing performance
+baseline.
+
+** TODO Formatted producer recipes
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ec4a1dc809
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+Migrate the shared =push_formatted= callers together: headings, direct text,
+shown drawers and centered prose. List items already use paragraph leases;
+preserve that route. Admit pre-wrap fragments through existing Joined scratch
+and canonical Facts, then register each emitted row through shared publication
+and rollback. No new cache or owner is needed. Reuse paragraph scratch only
+after its existing flush barrier.
+
+Keep known body indentation outside canonical fragment identity. Compose tab
+expansion and wrapping back to fragment coordinates before lease capture;
+already-rebased source coordinates are a different byte domain. Compare recipe
+replay with the existing raw-source oracle at widths 100, 54 and 18, including
+section bases, titles, tabs, blank rows, folds and rejected proof. Verify lease
+reuse and warm allocation rules before integration.
+
+** TODO Remaining producer recipes
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ebfca73e83
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+Complete reference table leases and direct, framed and highlighted block rows
+as one remaining producer group. Preserve shared emission and admission rather
+than interning finished width-dependent row strings. Cover reference fallback,
+blank boundaries, folded headers, transformed fragments and reordered cells.
+Unsupported output remains explicitly unproved; it must not borrow nearby
+source authority. Complete producer replay equivalence before removing maps.
+
+** TODO Global position queries
+:PROPERTIES:
+:ID: org:01a10db0-f11d-7436-96c0-03ea528cd719
+:ADDED: [2026-10-05 Mon 13:11]
+:END:
+Build source-to-row, affinity and nearest-visible lookup over the admitted
+leases and placement directory. Keep one window layout owner and refer into
+its existing records; do not duplicate another correspondence stream. Prove
+offscreen lookup, hidden-point restoration, replacement endpoints, reordered
+tables and section bases against current queries. C307 consumes this seam and
+owns bounded viewport materialization and production-map removal.
+
 * TODO Source facts, layout and style caches
 :PROPERTIES:
 :ID:       org:01a0f352-f95b-7e8a-bcde-ae1996b35242

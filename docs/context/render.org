@@ -97,7 +97,17 @@ inputs count toward the query byte budget.
   canonical leases. Window-owned =Layout= recipes retain placement and converted
   slice ranges referencing the leases, preserving joined paragraphs and
   reordered/wrapped table cells. Recipe replay reads immutable operations without
-  a parser or cache mutex. Title-row insertion shifts recipe placements with the
+  a parser or cache mutex. A sparse row-range directory records canonical
+  paragraph, per-line and fused table recipes. Paragraph registration requires
+  complete converted-slice coverage; unproved rows retain their existing partial
+  production maps. Explicit empty copied anchors survive conversion replay.
+  Explicit paragraph indentation and separators are layout decorations, not
+  canonical conversion facts. Exchanged layout arenas share their capacity
+  high-water mark, preserving warmed geometry changes without allocation.
+  Directory entries and placements roll back together, and output clipping
+  preserves valid placements independently of sparse row registration. Directory
+  lookup remains a test-only comparison interface until its consumer migration.
+  Title-row insertion shifts the directory and recipe placements with the
   existing producer coordinates. Reference-table conversion remains local;
   other mapped producers have not all acquired canonical leases and recipes.
   Inline writers explicitly classify copied text, transformed text, hidden syntax,
