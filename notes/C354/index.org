@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C354
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request: card the ov x b bug diagnosed in C353; socket-backed buffers disappear from buffer search
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :ID: org:01a10d24-a245-708c-ba2c-ab9ee5d315f1
 :ADDED: [2026-10-05 Mon 10:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 11:03]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C354 — Fix empty buffer picker for socket resources
 #+date: 2026-10-05

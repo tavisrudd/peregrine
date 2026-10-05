@@ -85,7 +85,7 @@ a cell arena, return fitting cells whole, write rows into the output.
 :ADDED:    [2026-09-30 Wed 07:44]
 :END:
 The historical =org_text_with_display_math= cost now belongs to
-[[file-rev:21463978:src/render.rs][org_text_with_display_math_mapped and its append-only fragment helper]].
+[[file-rev:289387c1:src/render.rs][org_text_with_display_math_mapped and its append-only fragment helper]].
 Fresh correspondence ownership does not eliminate its per-line strings.
 Revalidate the remaining cost alongside =render_range=; both historically build
 a =String= per line that is copied onward, then =Paragraph::append= copies
