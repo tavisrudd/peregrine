@@ -1,0 +1,361 @@
+#+title: Whole-codebase review — October 4, 2026
+
+* Assessment
+:PROPERTIES:
+:ID: org:01a10a45-ae04-708f-886f-bce76cf8a25c
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+The architecture has a sound direction and substantial safeguards already in
+place: immutable resource snapshots, distinct buffer and interpretation
+identities, noncloneable provider leases, guarded worker publication,
+window-local projection state, shared source-worker demand, and presented
+geometry committed only after successful terminal output.
+
+The largest new risks are inconsistent enforcement at boundaries. Query input
+limits do not bound intermediate allocations or diagnostic output. Subprocess
+deadlines do not bound captured output. Some link actions bypass asynchronous
+execution. Retained-file validation and origin metadata loading do not
+consistently preserve the stronger resource identity available elsewhere.
+
+Repair existing owners in bounded changes. These findings do not justify another
+broad ownership rewrite. Existing position, cancellation and event-loop
+acceptance cards remain necessary.
+
+* Review basis
+:PROPERTIES:
+:ID: org:01a10a45-ae03-79d2-a9e4-29a22b528ffe
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+Astra led this read-only review, with independent Sol scans of renderer/query
+and CLI/loading/tooling paths. It completed within the requested 15-minute
+window on October 4, 2026, before 21:15 PDT. The reviewed foundation is
+=21f28e59= together with the active C307 working tree observed during review.
+The new defects below are present in preexisting code; they are not attributed
+to the horizontal-motion changes.
+
+No files were written and no builds, tests, benchmarks or terminal experiments
+were run by the reviewers. Confirmed means the trigger follows from the
+inspected implementation. Memory figures are sizing estimates, not measurements.
+The separate [[id:org:01a10a35-a234-715d-a42d-c09024123166][C307 review]] and its
+acceptance work retain authority over that patch.
+
+* New findings
+:PROPERTIES:
+:ID: org:01a10a45-ae02-7b9c-af26-753bc1b53244
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+** High: Query binding amplification
+:PROPERTIES:
+:ID: org:01a10a45-ae01-7639-b427-b976e537b629
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/query/parse.rs][Expr::bind]], around lines 163–190, clones
+a containing-document property separately for every =$PROPERTY= occurrence.
+[[file-rev:21f28e59:src/query.rs][Query evaluation]], around line 216, binds
+before record selection and output limits.
+
+A valid host below the 4 MiB file limit can contain a roughly 3 MiB =BIG=
+property and 400 repetitions of =(= P $BIG)= in one =and= expression. The
+expression stays below the 16 KiB header and 2,048-token limits, but binding
+copies roughly 1.2 GiB without cancellation checkpoints.
+
+Impact: a small valid query can exhaust memory before query bounds apply.
+Confidence: high. Retain borrowed or shared immutable property values, or
+resolve variables against the immutable binding environment during matching.
+Bound allocation growth when a large property is referenced repeatedly. This
+is separate from C307 mapping-storage debt.
+
+** High: Unbounded subprocess capture
+:PROPERTIES:
+:ID: org:01a10a45-ae01-7fa7-ae0c-1b44e286b565
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/worker.rs][spawn_pipe_reader and run_command]], around
+lines 282–307 and 383–433, use unbounded channels of copied byte chunks. While
+a child runs, stdout is consumed but stderr stays queued until completion.
+Collected stdout also has no common byte ceiling. A streaming callback does
+not bound stderr or prevent its stdout reader from outpacing the consumer.
+
+Impact: a fast producer can exhaust memory before its deadline even when
+cancellation and process-group cleanup work correctly. Confidence: high.
+Add one shared capture policy with explicit byte limits and truncation or
+failure semantics. Drain both streams concurrently or use cancellation-safe
+backpressure. Test both stream floods and cancellation with full queues;
+preserve kill-before-reap discipline.
+
+** High: Query diagnostic amplification
+:PROPERTIES:
+:ID: org:01a10a45-ae00-71e0-ad01-dbd5bf232ce5
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/query.rs][Query projection assembly]], around lines
+236–255, charges successful projections against the host output budget.
+Error projections are cloned, serialized and appended without that accounting.
+[[file-rev:21f28e59:src/query/parse.rs][Numeric sorting]], around lines 343–347,
+includes the entire invalid property value in its error.
+
+A member below 4 MiB with a megabyte nonnumeric property, queried by 64 small
+blocks using =:sort P:number=, can generate roughly 64 MiB of diagnostic text
+plus retained copies despite the stated 1 MiB generated-output limit.
+
+Impact: validation failures amplify bounded input into large prepared documents
+and diagnostic storage. Confidence: high. Bound formatting before materializing
+large messages, and charge every final projection against one budget. Cover
+repeated errors and retained oversized diagnostics.
+
+** High: Blocking external link handoff
+:PROPERTIES:
+:ID: org:01a10a45-adff-700a-a87c-415e0ca5588c
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/tui.rs][follow_link_from_path]], around lines 2958–2978,
+executes =emacsclient= with =Command::output()=. Document and source activation
+call it directly from the event loop.
+
+Alt-click a link while Emacs is busy or its link handler waits: the viewer
+waits in its interactive terminal state without a worker deadline or
+cancellation path. Input, redraw and normal signal cleanup cannot progress.
+
+Confidence: high. Route link evaluation through the existing shared external
+job machinery and normal completion notice path. Keep one implementation for
+documents and source. [[file:../C7/index.org][The detached-editor fix]] did not
+cover this separate helper.
+
+** High: Blocking file-link resolution
+:PROPERTIES:
+:ID: org:01a10a45-adff-78f9-b231-a12ad179dd48
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/tui.rs][file_link_target_in and resolve_link_path_in]],
+around lines 3637–3859, resolve paths before creating the asynchronous open job.
+Resolution performs filesystem probes and related-map reads. Historical
+fallback runs Git with a ten-second deadline per candidate.
+
+Following a file link can block on filesystem metadata, related-map reads or
+historical Git lookup; multiple candidates accumulate independent waits.
+The related-map size check precedes =read_to_string= and does not ensure that
+the opened object is a regular bounded file.
+
+Impact: the UI blocks before asynchronous loading begins. Confidence: high.
+Move complete resolution into the existing cancellable open worker. Require a
+permit at the blocking resolver boundary and bounded coherent sidecar reads.
+Preserve current-file-before-historical ordering. [[file:../C43/index.org][The
+asynchronous loading card]] left this resolution path behind.
+
+** Medium: Weak retained-file validation
+:PROPERTIES:
+:ID: org:01a10a45-adfe-7309-a979-d8db73f15f03
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/tui/navigation.rs][BufferList::take]], around lines
+308–323, compares modification times. [[file-rev:21f28e59:src/tui/async_open.rs][captured_resource_is_usable]],
+around lines 14–35, uses the same weaker test.
+
+Replace a buried file atomically with different same-size contents while
+preserving mtime, then revisit it or reuse its captured resource during a mode
+change. Old bytes qualify despite changed inode and change time. Registry epoch
+checks do not compare disk generations. Monitoring may later mark the snapshot
+stale, but does not repair mistaken reuse.
+
+Impact: navigation can restore obsolete contents. Confidence: high. Share
+worker-side validation against the full captured =FileStamp=, preserving
+missing-file retention. Avoid another synchronous UI metadata probe.
+[[file:../C318/index.org][Freshness monitoring]] and
+[[file:../C330/index.org][coherent initial loading]] are related delivered work.
+
+** Medium: Source zoom loses the final line
+:PROPERTIES:
+:ID: org:01a10a45-adfd-79cb-8410-73e45ae09686
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/cli.rs][Source zoom output]], around lines 672–678,
+uses newline count plus one as the exclusive ending line. For an unterminated
+file, that value is the final physical line itself.
+
+Source =--zoom= on the last symbol omits its final line without a trailing
+newline. A one-line function produces empty output. Confidence: high.
+Compute the exclusive EOF sentinel correctly or use the existing physical-line
+representation. Cover one-line and multiline symbols with and without a final
+newline. This is independent of C307 cursor terminator handling.
+
+** Medium: Emoji link geometry
+:PROPERTIES:
+:ID: org:01a10a45-adfc-7d0e-a38f-c94019e2eff5
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/render.rs][RowIndex link extraction]], around lines
+1078–1081, advances columns by Unicode scalar widths. Canvas instead combines
+zero-width-joiner emoji sequences and handles presentation selectors.
+
+For =[[file:a.org][👨‍👩‍👧‍👦]] [[file:b.org][B]]=, the first label paints two
+columns but its link interval counts eight. [[file-rev:21f28e59:src/tui.rs][link_hit_at_in]],
+around lines 2828–2843, selects the target directly from those intervals.
+
+Impact: clicking the displayed second link can activate the first target;
+hover also disagrees with the screen. Source-position witnesses do not repair
+this separate target-selection path. Confidence: high. Reuse shared cluster
+advancement and test adjacent joiner and variation-selector links at narrow
+and wide widths. [[file:../C67/index.org][C67]] and
+[[file:../C171/index.org][C171]] repaired other width paths.
+
+** Medium: Bare COMMENT query visibility
+:PROPERTIES:
+:ID: org:01a10a45-adfc-7947-8fba-4a1894cb4a20
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/query.rs][OrgQueries::entries]], around line 647,
+excludes titles starting with =COMMENT = but not exactly =COMMENT=.
+[[file-rev:21f28e59:src/document/structure.rs][Canonical classification]],
+around line 131, recognizes both.
+
+A bare =* COMMENT= and its descendants become query records, exposing headings
+hidden by the renderer. File-record landing can also select that hidden heading.
+Confidence: high. Share canonical comment and metadata classification rather
+than maintaining a divergent predicate. Cover subtree queries and file landing.
+
+** Medium: Origin capture race
+:PROPERTIES:
+:ID: org:01a10a45-adfb-7c70-a0d9-cc87634a688e
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/loading.rs][File snapshot loading]] validates descriptor
+and pathname stamps before =attach_origin= reads a pathname xattr.
+[[file-rev:21f28e59:src/tui/navigation/reload.rs][read_resource]], around lines
+112–115, repeats the separation.
+
+Replacement after byte validation but before origin lookup can pair old bytes
+with the replacement's =user.ov.origin=. An origin update has a similar race;
+no final check covers origin acquisition. Physical coordinates, editor handoff
+or relative-link resolution can then address the wrong origin.
+
+Confidence: high about the race; the trigger requires concurrent change. Read
+origin metadata through the same descriptor with =fgetxattr= before final stamp
+validation. Preserve pinned/generated resource policies.
+[[file:../C330/index.org][The coherent-loading card]] covered the earlier
+byte-read boundary, not this later metadata boundary.
+
+** Medium: Weak scroll comparison
+:PROPERTIES:
+:ID: org:01a10a45-adfa-7d6e-b534-da0126329760
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:scripts/bench_ab.py][Scroll comparison]], around lines
+730–733, labels warm runs as having parity when visited-line extrema and
+=output_kib= agree. [[file-rev:21f28e59:src/tui/source_view/scroll_harness.rs][The
+scroll harness]] reports aggregate bytes rounded down to KiB, not a content
+hash or movement sequence. Completeness also accepts any positive sample count
+per arm, rather than requiring the requested rounds.
+
+Wrong text, colors, cursor placement or intermediate movement can preserve
+those aggregates and pass. Impact: the observer claims stronger correctness
+evidence than it establishes. Print hashes are a separate stronger check.
+Confidence: high. Compare deterministic warm output and visited-position
+sequences, require expected sample counts, and retain cold syntax-delivery
+variability explicitly. [[file:../C11/index.org][Event-loop coverage]] is
+related but does not resolve this observer weakness.
+
+* Existing work and hypotheses
+:PROPERTIES:
+:ID: org:01a10a45-adfa-7e80-b294-69aae91a1bd2
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+** Existing tracked debt
+:PROPERTIES:
+:ID: org:01a10a45-adf9-7451-bdd5-66939a1c6dee
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+- [[file:../C307/index.org][C307]] retains complete mapping, bounded construction,
+  saved-position transfer and preferred-column vertical motion. Its horizontal
+  review also records the whole-snapshot word-scan concern.
+- [[file:../C106/index.org][C106]] retains document-render cancellation.
+  [[file:../C291/index.org][C291]] retains source-outline cancellation. Outer
+  permit checks do not prove bounded cancellation within those operations.
+- [[file:../C218/index.org][C218]] and [[file:../C219/index.org][C219]] retain
+  shared structural consumers and reusable layout/facts. Moving whole maps to
+  another owner does not bound storage.
+- [[file:../C11/index.org][C11]] retains direct event-loop coverage. Helper tests
+  do not establish command admission, deferred replay or complete frames.
+- [[file:../C255/index.org][C255]] and [[file:../C256/index.org][C256]] retain
+  candidate/presented-data identity. Geometry alone cannot prove clicked identity.
+
+** Provider freshness hypothesis
+:PROPERTIES:
+:ID: org:01a10a45-adf8-7d3f-87a0-16f1e11e627d
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:src/frontend/transport.rs][read_fresh]] accepts a changed
+backend version without advancing shared observation unless =fs.changed=
+arrived separately. An earlier snapshot's =authority.current()= can remain
+true after fresh reading returns different contents.
+
+The authority-level behavior is established. A user-visible stale-reuse path
+after successful same-buffer reload was not established: buffer epochs and peer
+publication add guards. Keep this as a focused lifecycle test gap until a
+concrete retained-snapshot trigger is demonstrated.
+
+** Build-policy consistency
+:PROPERTIES:
+:ID: org:01a10a45-adf8-787d-8cb9-9be726794131
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+[[file-rev:21f28e59:scripts/guarded-cargo][The build wrapper]] defaults to eight
+jobs while [[file-rev:21f28e59:performance.org][the standing rule]] specifies
+six. Retention selects six explicitly. Reconcile ordinary builds with the same
+host resource policy.
+
+* Architectural conclusions
+:PROPERTIES:
+:ID: org:01a10a45-adf7-7413-a5e0-e70e10de8171
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+- Resource validation should preserve bytes, generation and origin through one
+  coherent loading contract; retained reuse should consume the same authority.
+- Query budgets should cover binding, errors and serialization. Limiting only
+  successful results leaves expansion paths.
+- Shared asynchronous execution should include resolution and external handoff,
+  not only the final file read.
+- Link geometry should consume the same glyph rules as painting. Separate
+  scalar-width calculations recreate solved Unicode problems.
+- Observers should report exactly what they compare. Allocation ceilings and
+  aggregates do not replace behavioral output checks.
+
+Session/frame/window/buffer separation is increasingly explicit. Remaining
+feature branching in =run_core= makes direct dispatch tests essential. Extract
+bounded command transactions through existing interfaces rather than adding
+new state owners or another dispatcher.
+
+* Coverage and limits
+:PROPERTIES:
+:ID: org:01a10a45-adf6-7ed5-8392-52c7f01a45a8
+:ADDED: [2026-10-04 Sun 21:15]
+:END:
+
+Coverage included loading/identity, provider transport, leases and retained
+reuse, mode-runtime tickets, staged geometry, source-worker demand, preview
+orchestration, presentation, external handoff, signals, renderer correspondence,
+queries, origins, source outlines, CLI output and selected measurement/test
+infrastructure, together with routed architectural context.
+
+The reviewers did not inspect every line, compare every language grammar, execute
+reproducers, measure memory or latency, or perform terminal acceptance. This
+review identifies concrete repair targets and architectural risks; it does not
+certify the whole codebase or close C307's gates.

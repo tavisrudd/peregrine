@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C341
+:LANE:     org-view
+:TODO_STATE: DONE
+:MODE:     CONTRACT
+:ORIGIN:   User request: read-only Astra review of the entire codebase in depth, with a 15-minute deadline and optional Luna/Sol delegation
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a37-8641-7548-9f87-65e62a8f0c5b
+:ADDED: [2026-10-04 Sun 20:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 20:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-04 Sun 21:16]
+  Note: Read-only whole-codebase review delivered within 15 minutes; findings remain open for remediation
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+#+title: C341 — Review the entire codebase for correctness and architectural cohesion
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+The read-only review is complete. The
+[[id:org:01a10a45-ae04-708f-886f-bce76cf8a25c][codebase review report]] prioritizes
+new defects, distinguishes tracked debt and hypotheses, and specifies bounded
+repair routes. Completing this review does not complete those repairs.
+
+:PROPERTIES:
+:ID: org:01a10a37-8640-740b-aa55-51acfdb45b46
+:ADDED: [2026-10-04 Sun 20:59]
+:END:
+
+User request: an Astra-led, read-only review of the entire codebase, with
+optional Luna or Sol delegation. Deliver the review within 15 minutes, by
+21:15 PDT on October 4, 2026. Prioritize concrete issues and architectural
+cohesion over exhaustive prose. The current working tree contains the active
+[[file:../C307/index.org][source-position and horizontal-cursor changes]]; distinguish
+those proposed changes from committed main.
+
+Read the standing architectural and performance rules and the relevant routed
+context before judging an area. The desired-state contract is the
+[[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][global model and glossary]].
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a37-8640-7612-baaa-d43da74de56b
+:ADDED: [2026-10-04 Sun 20:59]
+:END:
+
+Read all repository areas as needed: runtime, renderer, source modes, workers,
+controller/provider integration, CLI, tests, scripts and architectural context.
+No code, documentation, card-state, Git, deployment or generated-artifact
+changes by the reviewer or its delegates. The coordinator alone saves the
+returned report under this card. Avoid heavy builds and benchmarks.
+
+Gate: deliver a prioritized Org review within the deadline. Each concrete
+finding includes code locations, triggering conditions, user or architectural
+impact, confidence, and a bounded recommendation. Separate confirmed defects
+from hypotheses and existing tracked debt. Include review coverage and practical
+limits; do not claim exhaustive verification. Check for duplicate scope against
+open cards, particularly C307, before recommending new work.
+
+* DONE Review the entire codebase for correctness and architectural cohesion
+:PROPERTIES:
+:ID: org:01a10a37-863e-7bea-bb53-a2d68eac736a
+:ADDED: [2026-10-04 Sun 20:59]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 21:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Review correctness, ownership and lifecycle, event/control flow, source and
+rendering contracts, hot-path allocation and bounded work, test quality, and
+module boundaries. Use focused read-only Luna or Sol delegates if slots become
+available. Preserve a global assessment: what is sound, where the largest
+risks sit, and which small coherent improvements should happen next.
+
+Return human-readable Org report content to the coordinator by the deadline.
+Use clear outlines and lists, complete sentences and normal spaces. Avoid
+process narratives, inventories of trivial checks, private shorthand and
+disposable artifact paths.
