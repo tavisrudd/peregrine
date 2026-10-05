@@ -10,13 +10,13 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Continue [[file:../C307/index.org][source-position integration]] with complete
-transformed-text correspondence, bounded correspondence storage and persistent
-window point. Preserve the accepted presented-frame identity and copied-cell contracts. Build on the accepted prepared-position, query and native
-controller boundaries. [[file:../C252/index.org][The frontend card]] retains later extension design with
-[[file:../C49/index.org][the architecture review]]. [[file:../C220/index.org][Renderer coverage]] remains waiting
-on shared parsed facts and its broader gates. The
-[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies the architectural contracts; cards supply live gates.
+Continue [[file:../C218/index.org][canonical source facts]], then
+[[file:../C219/index.org][shared parsed facts and reusable layout]]. That layout is
+needed for C307's bounded correspondence; return to its saved positions and
+cursor before the final styling and renderer-coverage gates. Preserve accepted
+prepared-position and presented-frame contracts. C252 retains later extension
+design with C49. The
+[[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
 frequently, and use roughly an hour as a checkpoint against rabbit holes.
@@ -55,7 +55,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                     | Outcome                                                                             |
 |------------------------+-----------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C307 → C218 → C219 → C220                            | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Core architecture      | C218 → C219 layout → C307 → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
 | Bounded fixes          | First eligible navigation or renderer card below    | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -66,10 +66,9 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-Accepted query and native frontend owners
-  -> C307 source positions and cell mappings
-
-C218 source facts -> C219 shared parsed facts -> C220 remaining renderer coverage
+C218 source facts -> C219 facts and reusable layout
+  -> C307 bounded maps, saved positions and cursor
+  -> C59 typed styles -> C219 styling -> C220 remaining renderer coverage
 
 Eligible bounded fixes can proceed independently on disjoint paths.
 #+end_example
@@ -100,8 +99,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-Admit the reviewed [[file:../C307/index.org][source mapping slice]], then take
-canonical facts and reusable layout below. That layout is needed to finish
+Continue canonical facts and reusable layout below. That layout is needed to finish
 C307's viewport-bounded maps without repeated whole-document rendering. Return
 to its saved positions and cursor gates, complete C219's styling through
 [[file:../C59/index.org][typed styles]], then finish C220. Cards stay open until
