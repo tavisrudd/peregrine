@@ -5346,6 +5346,9 @@ impl super::window::WindowPaint for SourceView {
 }
 
 impl super::window::CompanionView for SourceView {
+    fn tree_motion(&mut self) -> Option<TreeWindow<'_>> {
+        Some(self.symbol_tree())
+    }
     fn companion(&self) -> Option<&Companion> {
         Some(&self.tree)
     }

@@ -7,7 +7,7 @@ use super::{
     canvas::Canvas,
     faces,
     keymap::Command,
-    motion::{Moved, OutlineMotion},
+    motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
     Mark,
 };
@@ -412,6 +412,9 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
 /// The mode answers where an outline entry lands. Movement, synchronization,
 /// preview origins and focus transitions are shared window behaviours.
 pub(super) trait CompanionView: OutlineMotion {
+    fn tree_motion(&mut self) -> Option<super::outline_tree::TreeWindow<'_>> {
+        None
+    }
     fn companion(&self) -> Option<&Companion>;
     fn companion_mut(&mut self) -> Option<&mut Companion>;
     fn tree_focused(&self) -> bool;
@@ -534,6 +537,12 @@ pub(super) fn focus_companion(view: &mut dyn CompanionView, tree: bool, cancel: 
 /// Named focus and visibility actions share the existing preview barrier.
 pub(super) fn companion_command(view: &mut dyn CompanionView, command: Command) -> bool {
     match command {
+        Command::LineUp | Command::LineDown if view.tree_focused() => {
+            let Some(mut tree) = view.tree_motion() else {
+                return false;
+            };
+            tree.move_point(if command == Command::LineUp { -1 } else { 1 });
+        }
         Command::ToggleTree => {
             if view.companion().is_some_and(|tree| tree.shown) {
                 let focused = view.tree_focused();
@@ -578,6 +587,8 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
             }
         }
         (KeyModifiers::NONE, KeyCode::Enter) if focused => Command::AcceptTree,
+        (KeyModifiers::NONE, KeyCode::Up) if focused => Command::LineUp,
+        (KeyModifiers::NONE, KeyCode::Down) if focused => Command::LineDown,
         (KeyModifiers::NONE, KeyCode::Char('q' | '-')) if focused => Command::HideTree,
         (KeyModifiers::NONE, KeyCode::Esc) if focused => Command::CancelTree,
         (KeyModifiers::CONTROL, KeyCode::Char('g')) if focused => Command::CancelTree,

@@ -7,6 +7,9 @@ interpretation's shared highlight service. Read it before any change under
 =docs/context/measurement.org=.
 
 Source header/tree/body mouse hits use last-presented allocation queries.
+Focused tree Up/Down commands use the shared companion movement controller;
+source and document adapters supply their existing tree windows. Contents
+cursor continuations retain their original owner across focus changes.
 Ordinary painted link rows are window-local and link columns body-local;
 the adapter maps only the column before lookup. Frame candidate links retain
 frame-local coordinates and their separate candidate eligibility. Ordinary

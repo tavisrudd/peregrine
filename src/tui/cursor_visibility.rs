@@ -102,6 +102,17 @@ impl<I: Clone + Eq> VisibilityState<I> {
         self.captured = None;
     }
 
+    /// A reveal command follows the content anchor while its proxy is untouched.
+    pub fn parked_anchor(&self, current: Hit) -> Option<Hit> {
+        let owner = self.observed_owner.as_ref()?;
+        self.parked
+            .as_ref()
+            .filter(|parked| {
+                parked.owner == *owner && parked.epoch == self.epoch && parked.proxy.hit == current
+            })
+            .map(|parked| parked.original)
+    }
+
     /// Capture before a projection adapter can replace point with its nearest
     /// visible row. The last observed owner supplies snapshot authority; the
     /// next producer query rejects the capture if that owner has changed.

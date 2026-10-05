@@ -150,8 +150,9 @@ geometry alone does not establish old painted candidate or buffer identity.
   postpones delivery. Resource, interpretation and request supersession discard
   obsolete effects. Current producer errors report once.
 
-- =buffer::LineLinks= supplies the first link on the displayed line at point,
-  with an empty default for buffers without that capability. =core/org-enter=
+- =buffer::LineLinks= supplies a link under point and the first link on the
+  displayed line, with empty defaults for buffers without those capabilities.
+  Its shared selection prefers the link under point. =core/org-enter=
   returns the target and its canonical prepared byte from the rendered link
   range. Selection does not infer provenance from point or the displayed row.
   =run_org_enter= selects that link; =activate_document_link= in

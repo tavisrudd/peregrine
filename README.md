@@ -677,7 +677,7 @@ the selected match and the number of matches (`2/7`).
 | `w`             | `widen`: show the whole buffer                                                                   |
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                             |
-| `RET`           | `org-enter`: follow the first link on the current displayed line                                 |
+| `RET`           | `org-enter`: follow the link at point, otherwise the first link on the displayed line            |
 | `M-x outline-hide-entry`, `M-x outline-show-entry` | Fold and unfold the heading at point                                      |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                         |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                                              |
@@ -1229,9 +1229,14 @@ and the header use it as they do a source file's symbols.
 
 ### Mouse
 
-In Org and Markdown contents, `RET` (`core/org-enter`) follows the first link
-on the current displayed line, with the same history and landing as a click.
-On a line without links it leaves the buffer unchanged.
+In Org and Markdown contents, `RET` (`core/org-enter`) follows the link under
+the cursor. When the cursor is outside a link, it follows the first link on the
+current displayed line. It uses the same history and landing as a click; a line
+without links leaves the buffer unchanged.
+
+Clicking beyond the text within a contents row moves point to its displayed
+end, as `C-e` does. Visible Org heading stars and TODO keywords accept point
+and cursor movement.
 
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
 opens a link externally. Clicking an `http` or `https` link opens the

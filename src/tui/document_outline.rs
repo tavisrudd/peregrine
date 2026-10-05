@@ -126,6 +126,9 @@ impl TreeOutline {
 }
 
 impl window::CompanionView for App {
+    fn tree_motion(&mut self) -> Option<TreeWindow<'_>> {
+        self.tree_window()
+    }
     fn companion(&self) -> Option<&Companion> {
         self.tree_cache.as_ref().map(|tree| &tree.state)
     }

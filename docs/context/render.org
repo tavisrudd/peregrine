@@ -111,6 +111,9 @@ inputs count toward the query byte budget.
   the existing reference converter and retain fragment bytes. Inferred labels and
   converted entities, scripts and math expose their real syntax endpoints rather
   than fabricated interior source bytes. Pure decorations remain unaddressable.
+  Literal heading stars and visible TODO keywords retain exact copied bytes.
+  Transformed heading bullets and task markers expose replacement endpoints
+  for their source star or keyword; level annotations remain decoration.
   Hidden syntax retains zero-output boundary associations without painted hits.
   Interior hidden bytes canonically select the first associated boundary;
   endpoint affinity distinguishes repeated fragments. Heading, table and literal
@@ -128,6 +131,9 @@ inputs count toward the query byte budget.
   ANSI and retains raw-to-plain style spans. Point lookup and explicit hidden or
   converted display-boundary lookup use those indexed spans without another
   escape or Unicode scan.
+  Rendered row links retain plain UTF-8 byte intervals alongside cell geometry.
+  Enter compares the mapped point with those intervals before choosing a fallback
+  link, without reparsing source or rescanning Unicode widths.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.

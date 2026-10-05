@@ -84,7 +84,7 @@ pub(super) fn pointer_point(
         .display
         .canvas
         .positions
-        .cell_at(&witness, row, column)?;
+        .pointer_cell(&witness, row, column)?;
     Some(VisualPoint {
         witness,
         target,
@@ -96,6 +96,13 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
     let Some(operation) = cursor_command(command) else {
         return;
     };
+    if runtime.frame.input.pending_cursor.is_none()
+        && matches!(command, ViewCommand::LineUp | ViewCommand::LineDown)
+        && super::window::companion_command(super::companion_view(&mut runtime.navigation), command)
+    {
+        runtime.frame.input.pending_cursor = None;
+        return;
+    }
     runtime.navigation.refresh_buffer_state();
     let Some(witness) = runtime
         .navigation

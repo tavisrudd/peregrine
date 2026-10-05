@@ -135,7 +135,7 @@ pub(crate) enum Command {
     FindFileToggleRoot,
     /// `TAB`: cycle the visibility of the element at point, as Org does.
     OrgCycle,
-    /// Context-sensitive Enter: follow the first link on the displayed line.
+    /// Context-sensitive Enter: prefer the link at point, then the first on the displayed line.
     OrgEnter,
     /// `S-TAB`: cycle the whole buffer through OVERVIEW, CONTENTS and SHOW ALL.
     OrgShifttab,
@@ -1037,7 +1037,7 @@ impl Command {
             Self::NextSibling => "Move to the next heading at the same level.",
             Self::PreviousSibling => "Move to the previous heading at the same level.",
             Self::UpHeading => "Move to the current heading, then to its parent.",
-            Self::OrgEnter => "Follow the first link on the current displayed line, with the same destination, marks and landing as clicking it. A line without links is unchanged.",
+            Self::OrgEnter => "Follow the link under point, or the first link on the current displayed line when point is outside a link, with the same destination, marks and landing as clicking it. A line without links is unchanged.",
             Self::ToggleFold => "Fold or expand the entry at point.",
             Self::FoldEntry => "Fold the entry at point.",
             Self::UnfoldEntry => "Expand the entry at point.",

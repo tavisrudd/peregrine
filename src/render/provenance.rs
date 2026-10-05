@@ -59,6 +59,20 @@ pub(super) fn replacement_if<const RECORD: bool>(
         );
     }
 }
+/// A literal heading star stays exact; a transformed bullet represents one star.
+pub(super) fn heading_star_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    glyph: &str,
+    source: usize,
+) {
+    if glyph == "*" {
+        copy_if::<RECORD>(out, runs, glyph, source);
+    } else {
+        replacement_if::<RECORD>(out, runs, glyph, source..source + 1);
+    }
+}
+
 /// Table normalization replaces each tab by one space without moving bytes.
 pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
     out.clear();
@@ -131,14 +145,34 @@ pub(super) fn prefix_if<const RECORD: bool>(
     source: Range<usize>,
 ) {
     if RECORD && !source.is_empty() {
-        runs.insert(
-            0,
-            Run {
-                kind: Kind::Hidden,
-                rendered: rendered..rendered,
-                source,
-            },
-        );
+        // Displayed heading stars and keywords own their visible source spans.
+        // Only the remaining prefix syntax associates to the title boundary.
+        let mut cursor = source.start;
+        while cursor < source.end {
+            let visible = runs
+                .iter()
+                .filter(|run| {
+                    run.kind != Kind::Hidden
+                        && cursor <= run.source.start
+                        && run.source.end <= source.end
+                        && !run.source.is_empty()
+                })
+                .min_by_key(|run| run.source.start)
+                .map(|run| run.source.clone());
+            let end = visible.as_ref().map_or(source.end, |run| run.start);
+            if cursor < end {
+                let at = runs.partition_point(|run| run.rendered.start < rendered);
+                runs.insert(
+                    at,
+                    Run {
+                        kind: Kind::Hidden,
+                        rendered: rendered..rendered,
+                        source: cursor..end,
+                    },
+                );
+            }
+            cursor = visible.map_or(source.end, |run| run.end);
+        }
     }
 }
 
@@ -777,9 +811,13 @@ mod tests {
                         "{word}, width {width}, reference {reference}"
                     );
                 }
-                assert!(
-                    output.position_at_plain_byte(&document, 0, 0, 0).is_none(),
-                    "inserted heading bullet is not source text"
+                assert_eq!(
+                    output
+                        .position_at_plain_byte(&document, 0, 0, 0)
+                        .unwrap()
+                        .byte(),
+                    0,
+                    "displayed heading marker represents its source star"
                 );
                 if decorations.is_plain() {
                     let (row, byte) = (0..output.row_count())
@@ -1267,7 +1305,15 @@ mod tests {
             renderer.render(&input, &mut output);
             output.index_rows();
         }
-        assert!(output.provenance.len() <= 1024 + output.row_count());
+        // Heading stars now retain their own constant-size visible proof.
+        // The repeated body still obeys the same per-source-line/row bound.
+        let body_start = large.find('\n').unwrap() + 1;
+        let body_runs = output
+            .provenance
+            .iter()
+            .filter(|run| run.source.start >= body_start)
+            .count();
+        assert!(body_runs < 1024 + output.row_count());
         assert!(output.provenance.len() * std::mem::size_of::<super::Run>() <= 2 * large.len());
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..5 {

@@ -55,7 +55,9 @@ reuse their existing arenas without allocation.
   word classification; mouse hits retain their glyph-endpoint policy. Explicit
   producer boundaries authorize empty rows and row ends. Each witness retains
   its window, buffer, immutable snapshot, projection and body allocation.
-  Canvas supplies its existing decoded glyph geometry and erases authority when
+  Clicks in trailing blank cells select the displayed row end, within the
+  witnessed body bounds. Canvas supplies its existing decoded glyph geometry
+  and erases authority when
   later text overwrites cells. Successful presentation commits cells and cursor
   source identity together; failed presentation invalidates both.
 - =src/tui/cursor_motion.rs=: the shared viewport cursor engine for horizontal
@@ -67,12 +69,17 @@ reuse their existing arenas without allocation.
 - =src/tui/cursor_dispatch.rs=: named cursor-command admission and replay against
   the selected window. Deferred commands retain their owner and input order while
   a projection or another viewport row becomes ready. Minibuffer editing retains
-  its own keymap precedence.
+  its own keymap precedence. Fresh Up/Down commands in a focused tree use
+  the shared companion controller; pending contents commands retain their
+  original owner and cannot move a newly focused tree.
 - =src/tui/cursor_visibility.rs=: shared window-local hide/reveal reconciliation.
   A producer-proved visible proxy temporarily replaces hidden point. The original
   content anchor restores only while the movement epoch and snapshot owner survive;
   same-source-byte movement to another cell advances that epoch. This state has no
   mark-ring interface and neither hiding nor restoration creates a mark.
+  An explicit heading reveal follows the parked content anchor while its
+  visible proxy is untouched, so a proxy on the next heading cannot reveal
+  the wrong fold.
 - =src/tui/cursor_tests.rs=: shared runtime cursor regression fixtures.
 - =src/tui/search_ui/editing.rs=: shared Unicode character/word boundaries,
   word-case editing and selected-word completion. Search UI and parent imports
@@ -447,7 +454,8 @@ reuse their existing arenas without allocation.
 :END:
 
 - Org and Markdown contents bind =RET= to =core/org-enter=, which follows
-  the first link on the displayed line and leaves unlinked lines unchanged.
+  the link under point, or the first link on the displayed line when point is
+  outside a link. Unlinked lines remain unchanged.
   The tree and minibuffer minor maps retain their accept commands. Folding
   remains on =TAB= and the named =core/outline-hide-entry=,
   =core/outline-show-entry= and =core/toggle-fold= commands;

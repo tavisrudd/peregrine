@@ -217,6 +217,16 @@ impl PresentedCells {
     pub fn cell_at(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
         self.motion_cell(witness, row, column)
     }
+    /// A click beyond the row's text shares its displayed end with C-e.
+    pub fn pointer_cell(&self, witness: &Witness, row: usize, column: usize) -> Option<CellTarget> {
+        if column < witness.body.x || column >= witness.body.x.saturating_add(witness.body.width) {
+            return None;
+        }
+        self.cell_at(witness, row, column).or_else(|| {
+            self.row_edge(witness, row, true)
+                .filter(|end| column > end.column)
+        })
+    }
     /// The first or last proved point in the presented body.
     pub fn edge_cell(&self, witness: &Witness, forward: bool) -> Option<CellTarget> {
         if !self.current(witness) || self.accepted.width == 0 {

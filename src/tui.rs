@@ -654,6 +654,31 @@ impl App {
 }
 
 impl buffer::LineLinks for App {
+    fn link_at_point(&self) -> Option<buffer::SelectedLink> {
+        if self.tree_only() || self.viewport_preview.is_some() {
+            return None;
+        }
+        let position = self.source_point()?;
+        let boundary = self.view.plain_boundary_on_row_for_position(
+            &self.buffer.document,
+            self.source_byte_base,
+            position,
+            self.cursor,
+        );
+        let local = position.byte().checked_sub(self.source_byte_base)?;
+        let hit = self.view.links_on(self.cursor).iter().find(|hit| {
+            boundary.is_some_and(|(row, byte)| {
+                row == self.cursor && hit.plain.0 <= byte && byte < hit.plain.1
+            }) || position.affinity() == crate::document::Affinity::Before
+                && hit.drawn.target.0 <= local
+                && local < hit.drawn.target.1
+        })?;
+        let hit = self.link_hit(hit);
+        Some(buffer::SelectedLink {
+            target: hit.target,
+            prepared_offset: hit.prepared_offset,
+        })
+    }
     fn first_link_on_line(&self) -> Option<buffer::SelectedLink> {
         if self.tree_only() || self.viewport_preview.is_some() {
             return None;
@@ -2263,7 +2288,25 @@ impl App {
     /// `RET` (`None`), `Left` and `Right` on the heading at point; see
     /// [`Folds::toggle`].
     fn set_fold(&mut self, fold: Option<bool>) {
-        let Some(offset) = self.heading_at_cursor().map(|heading| heading.offset) else {
+        let parked_heading = (fold != Some(true))
+            .then(|| {
+                motion::CursorWindow::character_hit(self)
+                    .and_then(|hit| self.cursor_visibility.parked_anchor(hit))
+            })
+            .flatten()
+            .and_then(|anchor| {
+                let local_byte = anchor.byte.checked_sub(self.source_byte_base)?;
+                if local_byte > self.source.len() {
+                    return None;
+                }
+                self.outline
+                    .partition_point(|heading| heading.offset <= local_byte)
+                    .checked_sub(1)
+                    .map(|index| self.outline[index].offset)
+            });
+        let Some(offset) =
+            parked_heading.or_else(|| self.heading_at_cursor().map(|heading| heading.offset))
+        else {
             return;
         };
         self.folded.toggle(offset, fold);
@@ -5309,7 +5352,7 @@ struct LinkActivation {
 
 /// The first context-sensitive action of `core/org-enter`.
 fn org_enter_link(view: &dyn buffer::LineLinks) -> Option<LinkActivation> {
-    view.first_link_on_line().map(|link| LinkActivation {
+    view.enter_link().map(|link| LinkActivation {
         link: link.target,
         prepared_offset: link.prepared_offset,
         external: false,

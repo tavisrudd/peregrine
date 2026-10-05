@@ -20,8 +20,14 @@ pub(super) struct SelectedLink {
     pub(super) prepared_offset: Option<usize>,
 }
 pub(super) trait LineLinks {
+    fn link_at_point(&self) -> Option<SelectedLink> {
+        None
+    }
     fn first_link_on_line(&self) -> Option<SelectedLink> {
         None
+    }
+    fn enter_link(&self) -> Option<SelectedLink> {
+        self.link_at_point().or_else(|| self.first_link_on_line())
     }
 }
 

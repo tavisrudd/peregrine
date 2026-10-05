@@ -42,13 +42,13 @@ fragments retain copied bytes, and displayed substitutions expose validated
 syntax endpoints through the same representation.
 
 The admitted foundation retains exact snapshot positions and a focused-window
-cursor for proven mappings. The current batch replaces source-scalar cursor
-movement with one viewport-cell engine and adds displayed-row edges, persistent
-body-relative preferred columns and temporary hidden-point restoration. Read the
+cursor for proven mappings. The deployed viewport-cell engine replaces source-scalar cursor movement and
+adds displayed-row edges, persistent body-relative preferred columns and
+temporary hidden-point restoration. Read the
 [[id:org:01a10a35-a234-715d-a42d-c09024123166][independent horizontal-motion review]]
 for findings, correction status and remaining acceptance. The complete transformation map,
 bounded whole-pipeline storage, cancellation, member-history transfer and
-combined viewport-cursor acceptance gates remain open.
+complete-frame cursor replay gates remain open.
 
 The predecessor owners and native controller integration are on main. This card
 remains open until exact source positions, complete visible cell maps and real
@@ -721,11 +721,41 @@ projection-specific; reflow retains the content anchor, while exact interior
 cell preferences across changed layout remain an open mapping requirement.
 
 The earlier source-character and physical-line behavior below is historical
-foundation evidence, superseded by this contract. Combined workspace checks,
-retained affected-path comparison, real-terminal desktop/phone/tiny checks and
-complete-frame replay for the current batch are still acceptance gates. This
-note does not establish deployed behavior or close the full card's mapping,
-bounded construction, cancellation and saved-position transfer requirements.
+foundation evidence, superseded by this contract. The viewport engine landed
+in =863a6634= and is deployed. Combined workspace checks and real-terminal
+desktop, phone and tiny-window checks pass, including preferred columns,
+wrapped links, blank rows and hidden-point restoration without extra marks.
+Complete-frame cursor replay, complete transformation maps, bounded construction,
+cancellation and saved-position transfer remain open.
+
+The October 4 release comparison against the pre-engine foundation used rustc
+1.93.1, six interleaved rounds and an A/A null. Printed output was identical,
+with no meaningful instruction-count change. Source scrolling added roughly
+5–9 microseconds at the 95th percentile at 100 by 30 and 54 by 30 cells,
+remaining well within the 8 ms frame budget. That harness exercises the source
+view directly and does not measure cursor-command admission in the event loop.
+
+Mapped relayout used the review and window-plan corpus frozen at =7f840a6a=.
+It required 13–27% more instructions than the retained foundation, beyond the
+null spread. The visible-source indexes add cold whole-projection work; exact
+profile attribution and bounded construction remain required follow-up. This
+is a correctness tradeoff, not a performance improvement. The comparison
+finished around 22:47 PDT; urgent deployment and release preparation exceeded
+the preceding hourly interval.
+Repeat the useful comparison from the pre-engine code at =e3b11648= and
+=863a6634=, using their retained test executables and the mapped relayout
+recipe in [[file-rev:863a6634:docs/context/measurement.org][measurement context]].
+Recreate the two corpus files from =7f840a6a= rather than reading live docs.
+
+The cursor follow-up makes Enter prefer the link under point, accepts clicks
+after text as displayed row-end movement, and gives visible heading stars and
+TODO keywords source correspondence. Fresh Up/Down commands in a focused tree
+use its shared controller; a deferred contents command cannot move a different
+window after focus changes. Heading reveal uses the parked content anchor
+until deliberate movement, even when the visible proxy is on a neighboring
+heading. Combined workspace checks pass. Desktop and phone terminal checks
+pass for both tree directions,
+point-aware Enter, row-end clicks and visible heading content.
 
 *** Horizontal correction outcome
 :PROPERTIES:

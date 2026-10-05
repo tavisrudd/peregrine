@@ -553,6 +553,228 @@ fn source_hide_reveal_and_motion_keep_window_local_restoration() {
 }
 
 #[test]
+fn enter_prefers_the_link_under_the_visible_point_and_falls_back_on_the_row() {
+    use super::buffer::LineLinks;
+    let text = format!("* Heading\n{}界 [[https://first.example][firstlabel]] and [[https://second.example][secondlabel]] tail\n", "prefix ".repeat(7));
+    let joined = "* Heading\n👩‍💻 [[https://first.example][firstlabel]] and [[https://second.example][secondlabel]] tail\n";
+    for text in [&*text, joined] {
+        for width in [100, 54] {
+            let mut nav = document(text, "point-links.org", width);
+            let (canvas, witness) = present(&mut nav, width);
+            let first = at(&canvas, &witness, text.find("firstlabel").unwrap());
+            let second = at(&canvas, &witness, text.find("secondlabel").unwrap());
+            assert_eq!(
+                first.target.row, second.target.row,
+                "fixture places both links on one wrapped visual row"
+            );
+            assert!(second.target.column > first.target.column);
+            super::cursor_dispatch::install_stop(
+                &mut nav.app,
+                VisualPoint {
+                    witness: witness.clone(),
+                    target: second.target,
+                    goal_column: None,
+                },
+            );
+            assert_eq!(
+                nav.app.first_link_on_line().unwrap().target,
+                "https://first.example"
+            );
+            assert_eq!(
+                nav.app.enter_link().unwrap().target,
+                "https://second.example"
+            );
+            let neutral = at(&canvas, &witness, text.find(" and ").unwrap() + 1);
+            assert_eq!(neutral.target.row, second.target.row);
+            super::cursor_dispatch::install_stop(
+                &mut nav.app,
+                VisualPoint {
+                    witness,
+                    target: neutral.target,
+                    goal_column: None,
+                },
+            );
+            assert_eq!(
+                nav.app.enter_link().unwrap().target,
+                "https://first.example"
+            );
+        }
+    }
+}
+
+#[test]
+fn visible_standard_and_custom_todo_keywords_have_individual_cursor_cells() {
+    for (text, keyword) in [
+        ("* TODO Heading\nbody\n", "TODO"),
+        (
+            "#+TODO: NEXT(n) WAIT(w) | FINISHED(f)\n* NEXT Heading\nbody\n",
+            "NEXT",
+        ),
+    ] {
+        for width in [100, 54] {
+            let mut nav = document(text, "keyword-cells.org", width);
+            let (mut canvas, mut witness) = present(&mut nav, width);
+            let keyword_byte = text.rfind(keyword).unwrap();
+            let mut state = at(&canvas, &witness, keyword_byte);
+            for (offset, _) in keyword.char_indices() {
+                assert_eq!(state.target.hit.byte, keyword_byte + offset);
+                super::cursor_dispatch::install_stop(
+                    &mut nav.app,
+                    VisualPoint {
+                        witness: witness.clone(),
+                        target: state.target,
+                        goal_column: None,
+                    },
+                );
+                (canvas, witness) = present(&mut nav, width);
+                assert_eq!(
+                    canvas.cursor(),
+                    Some((state.target.column, state.target.row))
+                );
+                assert_eq!(canvas.cursor_point(), Some(state.target.hit));
+                if offset + 1 < keyword.len() {
+                    let next = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+                    assert_eq!(next.target.column, state.target.column + 1);
+                    state = next;
+                }
+            }
+            let before = step(&canvas, &witness, state, CursorCommand::BackwardCell);
+            assert_eq!(before.target.hit.byte, keyword_byte + keyword.len() - 2);
+        }
+    }
+}
+
+#[test]
+fn after_text_pointer_uses_the_same_end_cell_as_end_of_line() {
+    let text = "* Heading\nshort 界 text\n";
+    for width in [100, 54] {
+        let mut nav = document(text, "pointer-end.org", width);
+        let (canvas, witness) = present(&mut nav, width);
+        let start = at(&canvas, &witness, text.find("short").unwrap());
+        let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
+        let clicked = canvas
+            .positions
+            .pointer_cell(
+                &witness,
+                end.target.row,
+                witness.body.x + witness.body.width - 1,
+            )
+            .unwrap();
+        assert_eq!(clicked, end.target);
+        assert!(canvas
+            .positions
+            .pointer_cell(
+                &witness,
+                end.target.row,
+                witness.body.x + witness.body.width
+            )
+            .is_none());
+        assert!(canvas
+            .positions
+            .pointer_cell(
+                &witness,
+                witness.body.y + witness.body.height,
+                end.target.column
+            )
+            .is_none());
+        super::cursor_dispatch::install_stop(
+            &mut nav.app,
+            VisualPoint {
+                witness,
+                target: clicked,
+                goal_column: None,
+            },
+        );
+        let (painted, _) = present(&mut nav, width);
+        assert_eq!(painted.cursor(), Some((end.target.column, end.target.row)));
+        assert_eq!(nav.app.underlying_point(), Some(end.target.hit));
+    }
+}
+
+#[test]
+fn visible_heading_stars_supply_painted_cursor_cells() {
+    let text = "* Parent\nbody\n** Child\nchild body\n";
+    for width in [100, 54] {
+        let mut nav = document(text, "heading-star.org", width);
+        let (mut canvas, mut witness) = present(&mut nav, width);
+        for byte in [0, text.find("** Child").unwrap()] {
+            let star = at(&canvas, &witness, byte);
+            super::cursor_dispatch::install_stop(
+                &mut nav.app,
+                VisualPoint {
+                    witness: witness.clone(),
+                    target: star.target,
+                    goal_column: None,
+                },
+            );
+            (canvas, witness) = present(&mut nav, width);
+            assert_eq!(canvas.cursor(), Some((star.target.column, star.target.row)));
+            assert_eq!(canvas.cursor_point(), Some(star.target.hit));
+            let next = step(&canvas, &witness, star, CursorCommand::ForwardCell);
+            assert_ne!(
+                (next.target.column, next.target.row),
+                (star.target.column, star.target.row)
+            );
+            assert_eq!(
+                step(&canvas, &witness, next, CursorCommand::BackwardCell).target,
+                star.target
+            );
+        }
+    }
+}
+
+#[test]
+fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
+    use super::{
+        keymap::Command,
+        window::{self, CompanionView},
+        FileLink, SourceView,
+    };
+    fn roundtrip(view: &mut impl CompanionView) {
+        assert!(window::companion_command(view, Command::ToggleTree));
+        window::focus_companion(view, true, false);
+        assert!(view.tree_focused());
+        let before = view.companion().unwrap().cursor;
+        assert!(window::companion_command(view, Command::LineDown));
+        assert_eq!(view.companion().unwrap().cursor, before + 1);
+        assert!(window::companion_command(view, Command::LineUp));
+        assert_eq!(view.companion().unwrap().cursor, before);
+    }
+    for width in [100, 54] {
+        let mut nav = document(
+            "* First\nbody\n* Second\nbody\n* Third\nbody\n",
+            "tree-motion.org",
+            width,
+        );
+        let point = nav.app.underlying_point();
+        let marks = nav.app.own_marks().len();
+        roundtrip(&mut nav.app);
+        assert_eq!(nav.app.underlying_point(), point);
+        assert_eq!(nav.app.own_marks().len(), marks);
+        let path = Path::new("tree-motion.rs");
+        let resource = crate::resource::ResourceData::new(
+            b"fn first() {}\nfn second() {}\nfn third() {}\n".to_vec(),
+            None,
+        );
+        let link = FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view =
+            SourceView::from_resource(&link, &crate::mode::RUST_MODE, width, 30, None, resource)
+                .unwrap();
+        view.wait_for_outline();
+        let point = view.underlying_point();
+        let marks = view.own_marks().len();
+        roundtrip(&mut view);
+        assert_eq!(view.underlying_point(), point);
+        assert_eq!(view.own_marks().len(), marks);
+    }
+}
+
+#[test]
 fn viewport_vertical_motion_visits_empty_example_block_content() {
     let source = "* Heading\n#+begin_example\nalpha\n\nbeta\n#+end_example\n";
     for width in [100, 54] {

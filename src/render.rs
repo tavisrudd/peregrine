@@ -482,6 +482,8 @@ pub(crate) struct RowLink {
     pub(crate) row: usize,
     pub(crate) start: usize,
     pub(crate) end: usize,
+    /// UTF-8 byte span in the plain displayed row, independent of cell widths.
+    pub(crate) plain: (usize, usize),
     pub(crate) drawn: Drawn,
 }
 
@@ -913,14 +915,73 @@ impl RenderOutput {
         base: usize,
         position: &crate::document::PreparedPosition,
     ) -> Option<(usize, usize)> {
+        self.plain_boundary_for_position_kind(document, base, position, false)
+    }
+
+    /// Resolve a replacement fragment within the addressed displayed row.
+    pub(crate) fn plain_boundary_on_row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        row: usize,
+    ) -> Option<(usize, usize)> {
+        if let Some(boundary) =
+            self.plain_boundary_for_position_kind(document, base, position, true)
+        {
+            if boundary.0 == row {
+                return Some(boundary);
+            }
+        }
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if revision != position.revision() || *revision != document.revision() || *map_base != base
+        {
+            return None;
+        }
+        let byte = position.byte().checked_sub(base)?;
+        let &(start, end) = self.index.rows.get(row)?;
+        let first = self
+            .provenance
+            .partition_point(|run| run.rendered.end <= start);
+        let run = self.provenance[first..]
+            .iter()
+            .take_while(|run| run.rendered.start < end)
+            .find(|run| {
+                run.kind == provenance::Kind::Replacement
+                    && ((position.affinity() == crate::document::Affinity::Before
+                        && byte == run.source.start)
+                        || (position.affinity() == crate::document::Affinity::After
+                            && byte == run.source.end))
+            })?;
+        let rendered = if position.affinity() == crate::document::Affinity::Before {
+            run.rendered.start.max(start)
+        } else {
+            run.rendered.end.min(end)
+        };
+        self.plain_boundary_at(row, rendered)
+    }
+
+    fn plain_boundary_for_position_kind(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        include_copied: bool,
+    ) -> Option<(usize, usize)> {
         let (run, rendered) = self.positioned_boundary(document, base, position)?;
-        if !matches!(
-            run.kind,
-            provenance::Kind::Hidden | provenance::Kind::Replacement
-        ) {
+        if !include_copied
+            && !matches!(
+                run.kind,
+                provenance::Kind::Hidden | provenance::Kind::Replacement
+            )
+        {
             return None;
         }
         let row = self.row_for_position(document, base, position)?;
+        self.plain_boundary_at(row, rendered)
+    }
+
+    fn plain_boundary_at(&self, row: usize, rendered: usize) -> Option<(usize, usize)> {
         let &(raw_start, raw_end) = self.index.rows.get(row)?;
         let &(plain_start, plain_end) = self.index.plain_rows.get(row)?;
         let spans = &self.index.plain_segments;
@@ -1103,6 +1164,7 @@ impl RenderOutput {
         let mut active: Option<Drawn> = None;
         let mut last_link: Option<Drawn> = None;
         let mut start: Option<usize> = None;
+        let mut plain_link_start = 0;
         let mut column = 0;
         let mut row = 0;
         let mut row_start = 0;
@@ -1132,6 +1194,7 @@ impl RenderOutput {
                                 row,
                                 start: from,
                                 end: column,
+                                plain: (plain_link_start, plain.len() - plain_row_start),
                                 drawn: target,
                             });
                         }
@@ -1144,6 +1207,7 @@ impl RenderOutput {
                     column = 0;
                     borders = 0;
                     start = active.map(|_| 0);
+                    plain_link_start = 0;
                     at += 1;
                 }
                 0x1b => {
@@ -1182,6 +1246,7 @@ impl RenderOutput {
                             last_link = active;
                         }
                         start = active.map(|_| column);
+                        plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == continuation {
                         active = if borders > 0 {
                             cell_links.get(borders - 1).copied().flatten()
@@ -1189,9 +1254,11 @@ impl RenderOutput {
                             last_link
                         };
                         start = active.map(|_| column);
+                        plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == anchor {
                         active = take(true).filter(|_| mapped(row));
                         start = active.map(|_| column);
+                        plain_link_start = plain.len() - plain_row_start;
                     } else if sequence == b"\x1b[0m" {
                         if let (Some(target), Some(from)) = (active.take(), start.take()) {
                             if column > from {
@@ -1199,6 +1266,7 @@ impl RenderOutput {
                                     row,
                                     start: from,
                                     end: column,
+                                    plain: (plain_link_start, plain.len() - plain_row_start),
                                     drawn: target,
                                 });
                             }
@@ -1235,6 +1303,7 @@ impl RenderOutput {
                         row,
                         start: from,
                         end: column,
+                        plain: (plain_link_start, plain.len() - plain_row_start),
                         drawn: target,
                     });
                 }
@@ -5587,11 +5656,16 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             // A title keeps the heading face after an emphasis or link.
             let title_style = style;
             let mut headline = String::new();
-            for _ in 1..current_level {
+            for star in 1..current_level {
                 if color {
                     headline.push_str(faces::ORG_HIDE.ansi);
                 }
-                headline.push('*');
+                provenance::copy_if::<MAPPED>(
+                    &mut headline,
+                    &mut line_provenance,
+                    "*",
+                    offset + star - 1,
+                );
                 if color {
                     headline.push_str("\x1b[0m");
                 }
@@ -5599,7 +5673,12 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             if color {
                 headline.push_str(heading_style(level, false));
             }
-            headline.push_str(heading_bullet(level, layout.decorations));
+            provenance::heading_star_if::<MAPPED>(
+                &mut headline,
+                &mut line_provenance,
+                heading_bullet(level, layout.decorations),
+                offset + level - 1,
+            );
             if color {
                 headline.push_str("\x1b[0m");
             }
@@ -5644,7 +5723,24 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     .flatten()
                 {
                     headline.push_str(keyword_face);
-                    headline.push_str(part);
+                    if part == word {
+                        provenance::copy_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            part,
+                            word.as_ptr() as usize - source.as_ptr() as usize,
+                        );
+                    } else if layout.headings.keyword_markers == KeywordMarkers::Replace {
+                        provenance::replacement_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            part,
+                            (word.as_ptr() as usize - source.as_ptr() as usize)
+                                ..(word.as_ptr() as usize - source.as_ptr() as usize) + word.len(),
+                        );
+                    } else {
+                        headline.push_str(part);
+                    }
                     if color {
                         headline.push_str("\x1b[0m");
                         headline.push_str(style);
@@ -8543,6 +8639,97 @@ mod tests {
         assert!(!normal.contains("hidden"));
         assert!(shown.contains("hidden"));
     }
+    #[test]
+    fn visible_heading_keywords_have_exact_copied_source_bytes() {
+        use super::provenance::Kind;
+        use super::{PositionRenderer, RenderOutput};
+        use crate::document::OutlineDocument;
+        let source = "#+TODO: NEXT | FINISHED\n* TODO Task\n** NEXT Other\n* FINISHED Complete\n";
+        let path = Path::new("keywords.org");
+        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        for markers in [
+            super::KeywordMarkers::Off,
+            super::KeywordMarkers::Complement,
+            super::KeywordMarkers::Replace,
+        ] {
+            for color in [false, true] {
+                let mut layout = ParagraphLayout::for_mode(crate::mode::mode_for(path));
+                layout.headings.keyword_markers = markers;
+                let folds = Folds::new();
+                let input = RenderInput {
+                    source,
+                    width: 24,
+                    color,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout,
+                    literals: document.literals().view(0..source.len()),
+                };
+                let mut renderer = PositionRenderer::default();
+                renderer.set_conversion_facts(document.conversion_facts(), 0);
+                let mut fused = RenderOutput::default();
+                renderer.render(&input, &mut fused);
+                fused.index_rows();
+                fused.bind_positions(&document, 0);
+                let mut reference = super::render_reference_with_conversions::<true>(
+                    &input,
+                    Some((document.conversion_facts(), 0)),
+                );
+                reference.index_rows();
+                reference.bind_positions(&document, 0);
+                for output in [&fused, &reference] {
+                    for stars in ["* TODO", "** NEXT", "* FINISHED"] {
+                        let start = source.find(stars).unwrap();
+                        let length = stars.bytes().take_while(|byte| *byte == b'*').count();
+                        assert!(
+                            output.provenance.iter().any(|run| {
+                                run.kind != Kind::Hidden
+                                    && run.source.start < start + length
+                                    && start + length <= run.source.end
+                                    && !run.rendered.is_empty()
+                            }),
+                            "{stars}: {:?}",
+                            output.provenance
+                        );
+                    }
+                    for word in ["TODO", "NEXT", "FINISHED"] {
+                        let start = source.rfind(&format!(" {word} ")).unwrap() + 1;
+                        let range = start..start + word.len();
+                        let visible = markers != super::KeywordMarkers::Replace;
+                        if markers == super::KeywordMarkers::Replace {
+                            assert!(output.provenance.iter().any(|run| {
+                                run.kind == Kind::Replacement && run.source == range
+                            }));
+                        }
+                        assert_eq!(
+                            output.provenance.iter().any(|run| {
+                                run.kind == Kind::Copied
+                                    && run.source == range
+                                    && output.text[run.rendered.clone()] == *word
+                            }),
+                            visible,
+                            "{word}, {markers:?}, color={color}"
+                        );
+                        if visible {
+                            for byte in range.clone() {
+                                let point = document
+                                    .position(byte, crate::document::Affinity::Before)
+                                    .unwrap();
+                                assert!(output.row_for_position(&document, 0, &point).is_some());
+                            }
+                            assert!(!output.provenance.iter().any(|run| {
+                                run.kind == Kind::Hidden
+                                    && run.source.start < range.end
+                                    && range.start < run.source.end
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn hidden_drawer_point_reconciles_to_a_visible_producer_boundary() {
         use super::{PositionRenderer, RenderOutput};
