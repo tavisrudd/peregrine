@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C353
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User: ov x b buffer search is empty when viewing through the socket
 :CREATED_BY: gpt-6.1-sol-medium
@@ -17,8 +17,12 @@
 - Card state NEXT → STARTED [2026-10-05 Mon 10:16]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+- Card state STARTED → DONE [2026-10-05 Mon 10:18]
+  Note: Diagnosis only: ov buffer picker filters virtual paths through is_file(); no code fix or deployment
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :END:
-#+title: C353 — Keep socket resources visible in the buffer picker
+#+title: C353 — Diagnose empty buffer picker for socket resources
 #+date: 2026-10-05
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -36,20 +40,21 @@ Keep socket resources visible in the buffer picker
 :ADDED: [2026-10-05 Mon 10:15]
 :END:
 
-Allowed paths: src/tui/file_picker.rs, docs/context/navigation-and-pickers.org and this card.
+Allowed paths: this diagnostic card only. User clarified: do not fix ov;
+just diagnose. Gate: reproduce the socket-backed empty picker, identify the
+responsible boundary and leave ov implementation unchanged.
 
-Gate: socket-backed synthetic and raw resources remain visible, searchable and
-selectable in x b; deduplication and refresh preserve selection and query.
-Unit contracts plus real terminal reproduction pass; standard checks pass,
-commit and deploy the fix while preserving concurrent renderer work.
-
-* STARTED Keep socket resources visible in the buffer picker
+* DONE Diagnose socket resource exclusion from the buffer picker
 :PROPERTIES:
 :ID: org:01a10d10-48fc-72c7-910d-8451bfb97bd4
 :ADDED: [2026-10-05 Mon 10:15]
 :END:
 :LOGBOOK:
 - State "STARTED"       from "TODO" [2026-10-05 Mon 10:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+- State "DONE"       from "STARTED" [2026-10-05 Mon 10:18] \\
+  Diagnosed ov buffer_candidates excluding virtual socket paths; implementation patch removed per user request
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :END:
@@ -60,3 +65,17 @@ condition in this task body.
 
 Keep task notes under the relevant TODO heading. Add reports and pinned
 =file-rev:= links here as work proceeds.
+
+Diagnosis: Navigation::buffer_paths returns the current window buffer paths.
+FilePicker::marked_buffers passes those paths through buffer_candidates.
+That helper (src/tui/file_picker.rs:684) admits only path.is_file() or the
+stdin pseudo-buffer. Socket resources use virtual /@ov-frontend/... paths,
+which deliberately have no local file, so all are filtered out before search.
+The label helper already handles frontend resource URIs; registration and
+card transport are not the failing boundary. This applies to synthetic and
+raw socket resources, while ordinary raw-file handoff remains eligible.
+
+Stopped the proposed patch and test build after the user clarified diagnosis
+only; restored the isolated file_picker.rs to HEAD. No ov code changes
+remain and no viewer deployment was performed. A future fix should admit
+registered buffer resources without requiring disk existence.
