@@ -1983,23 +1983,23 @@ impl SourceView {
             scope: self.zoom,
         }
     }
-    pub(in crate::tui) fn accept_cell_position(&mut self, hit: super::cell_map::Hit) {
-        if !self
-            .buffer
+    fn cell_position_valid(&self, line: usize, hit: super::cell_map::Hit) -> bool {
+        self.buffer
             .resource
             .text()
             .is_ok_and(|text| hit.byte <= text.len() && text.is_char_boundary(hit.byte))
-        {
+            && self
+                .buffer
+                .line_starts
+                .partition_point(|start| *start <= hit.byte)
+                .max(1)
+                == line
+    }
+    pub(in crate::tui) fn accept_cell_position(&mut self, hit: super::cell_map::Hit) {
+        if !self.cell_position_valid(self.point, hit) {
             return;
         }
-        let line = self
-            .buffer
-            .line_starts
-            .partition_point(|start| *start <= hit.byte)
-            .max(1);
-        if line != self.point {
-            return;
-        }
+        let line = self.point;
         let column = self.bounded_source_column(line, hit.byte, hit.affinity);
         self.cursor_visibility.explicit_motion();
         self.point_position =
@@ -3718,14 +3718,31 @@ impl SourceView {
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
     ) -> bool {
-        self.handle_in_with_position(input, presented_mouse, None)
+        self.handle_in_with_point_input(
+            input,
+            presented_mouse,
+            super::cell_map::PointInput::direct_adapter(),
+        )
     }
 
     pub(super) fn handle_in_with_position(
         &mut self,
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
-        hit: Option<super::cell_map::Hit>,
+        hit: Option<super::motion::VisualPoint>,
+    ) -> bool {
+        self.handle_in_with_point_input(
+            input,
+            presented_mouse,
+            super::cell_map::PointInput::Presented(hit),
+        )
+    }
+
+    fn handle_in_with_point_input(
+        &mut self,
+        input: Event,
+        presented_mouse: Option<(FrameLayout, MouseTarget)>,
+        point_input: super::cell_map::PointInput,
     ) -> bool {
         self.refresh_buffer_state();
         let was_tree = self.tree_only();
@@ -3738,7 +3755,7 @@ impl SourceView {
                 return false;
             }
         }
-        let close = self.handle_input(input, presented_mouse, hit);
+        let close = self.handle_input(input, presented_mouse, point_input);
         super::window::synchronize_companion(self);
         // The tree does not request syntax, so the contents may have missed
         // chunks (after a resize or a jump) while it was open.
@@ -3752,7 +3769,7 @@ impl SourceView {
         &mut self,
         input: Event,
         presented_mouse: Option<(FrameLayout, MouseTarget)>,
-        point_hit: Option<super::cell_map::Hit>,
+        point_input: super::cell_map::PointInput,
     ) -> bool {
         // Before any presentation, only the ordinary unbounded wheel has
         // enough information to act. Native and hit-tested actions need the
@@ -4244,42 +4261,53 @@ impl SourceView {
                     let body = presented_mouse
                         .and_then(|(layout, target)| layout.body_input(target))
                         .unwrap();
-                    let (column, offset) = body
+                    let (_column, offset) = body
                         .content_offset(mouse.column as usize, mouse.row as usize)
                         .unwrap();
                     // A click on a blank row below the end of the file has no line.
                     let Some(line) = self.visible.line_at(self.top + offset) else {
                         return false;
                     };
+                    let hit = point_input
+                        .validated_hit(|buffer| {
+                            self.position_witness(buffer, presented_mouse.unwrap().0)
+                        })
+                        .filter(|hit| self.cell_position_valid(line, *hit));
+                    if hit.is_none() && !point_input.fixture() {
+                        return false;
+                    }
                     if line <= self.buffer.total && line != self.point {
                         self.push_mark(self.current_mark());
                         self.point = line;
                     }
                     if line <= self.buffer.total {
-                        if let Some(hit) = point_hit {
+                        if let Some(hit) = hit {
                             self.accept_cell_position(hit);
                             self.point_part = Some((line, self.visible.part_at(self.top + offset)));
                             return false;
                         }
-                        // Columns hidden by comment links are skipped, so the
-                        // column is the source character under the click.
-                        self.comment_link_line(line);
-                        let hidden = self
-                            .comment_links
-                            .get(&line)
-                            .map_or(&[][..], |links| &links.hidden);
-                        let column = char_column_at(
-                            &self.source_line_text(line),
-                            hidden,
-                            column
-                                + self.literal_lines.get(line - 1).map_or(0, |literal| {
-                                    literal.rows[self.visible.part_at(self.top + offset)]
-                                        .columns
-                                        .start
-                                }),
-                        );
-                        self.set_source_column(line, column);
-                        self.point_part = Some((line, self.visible.part_at(self.top + offset)));
+                        #[cfg(test)]
+                        {
+                            // Columns hidden by comment links are skipped, so the
+                            // column is the source character under the click.
+                            self.comment_link_line(line);
+                            let hidden = self
+                                .comment_links
+                                .get(&line)
+                                .map_or(&[][..], |links| &links.hidden);
+                            let column = char_column_at(
+                                &self.source_line_text(line),
+                                hidden,
+                                _column
+                                    + self.literal_lines.get(line - 1).map_or(0, |literal| {
+                                        literal.rows[self.visible.part_at(self.top + offset)]
+                                            .columns
+                                            .start
+                                    }),
+                            );
+                            self.set_source_column(line, column);
+                            self.point_part = Some((line, self.visible.part_at(self.top + offset)));
+                        }
                     }
                 }
                 _ => {}
@@ -5232,7 +5260,19 @@ impl super::motion::CursorWindow for SourceView {
     fn visual_point(&self) -> Option<&super::motion::VisualPoint> {
         self.visual_point.as_ref()
     }
+    fn cell_point_valid(&self, point: &super::motion::VisualPoint) -> bool {
+        let current = self.position_witness(point.witness.buffer, self.frame_layout());
+        let Some(row) = point.content_row(&current) else {
+            return false;
+        };
+        self.visible
+            .line_at(row)
+            .is_some_and(|line| self.cell_position_valid(line, point.target.hit))
+    }
     fn put_cell_point(&mut self, point: super::motion::VisualPoint) {
+        if !self.cell_point_valid(&point) {
+            return;
+        }
         let Some(position) = crate::position::LiteralPosition::new(
             &self.buffer.resource,
             point.target.hit.byte,

@@ -850,7 +850,25 @@ impl motion::CursorWindow for App {
     fn visual_point(&self) -> Option<&motion::VisualPoint> {
         self.visual_point.as_ref()
     }
+    fn cell_point_valid(&self, point: &motion::VisualPoint) -> bool {
+        let current = self.position_witness(point.witness.buffer, self.frame_layout());
+        let Some(row) = point.content_row(&current) else {
+            return false;
+        };
+        let Some(position) = self
+            .buffer
+            .document
+            .position(point.target.hit.byte, point.target.hit.affinity)
+        else {
+            return false;
+        };
+        self.view
+            .contains_position(&self.buffer.document, self.source_byte_base, row, &position)
+    }
     fn put_cell_point(&mut self, point: motion::VisualPoint) {
+        if !self.cell_point_valid(&point) {
+            return;
+        }
         let Some(position) = self
             .buffer
             .document
@@ -1780,6 +1798,7 @@ impl App {
             .unwrap_or((line, 1))
     }
 
+    #[cfg(test)]
     fn set_editor_column_from_click(&mut self, row: usize, screen_column: usize) {
         self.point = None;
         let display = self.view.plain_row(row);
@@ -2824,7 +2843,12 @@ impl App {
         layout: window::FrameLayout,
         target: window::MouseTarget,
     ) -> bool {
-        self.mouse_in_with_position(mouse, layout, target, None)
+        self.mouse_in_with_point_input(
+            mouse,
+            layout,
+            target,
+            cell_map::PointInput::direct_adapter(),
+        )
     }
 
     fn mouse_in_with_position(
@@ -2832,7 +2856,17 @@ impl App {
         mouse: MouseEvent,
         layout: window::FrameLayout,
         target: window::MouseTarget,
-        hit: Option<cell_map::Hit>,
+        hit: Option<motion::VisualPoint>,
+    ) -> bool {
+        self.mouse_in_with_point_input(mouse, layout, target, cell_map::PointInput::Presented(hit))
+    }
+
+    fn mouse_in_with_point_input(
+        &mut self,
+        mouse: MouseEvent,
+        layout: window::FrameLayout,
+        target: window::MouseTarget,
+        point_input: cell_map::PointInput,
     ) -> bool {
         if layout.panel_input(target) {
             if self.tree_only() {
@@ -2919,7 +2953,7 @@ impl App {
                     return true;
                 }
                 self.echo_message = None;
-                if let Some((column, offset)) = offset {
+                if let Some((_column, offset)) = offset {
                     let row = self.top + offset;
                     if row < self.content_range().1 {
                         if let Some(search) = self.search() {
@@ -2945,13 +2979,30 @@ impl App {
                                 self.keep_point_visible();
                             }
                         } else {
+                            let position = point_input
+                                .validated_hit(|buffer| self.position_witness(buffer, layout))
+                                .and_then(|hit| {
+                                    self.buffer.document.position(hit.byte, hit.affinity)
+                                })
+                                .filter(|position| {
+                                    self.view.contains_position(
+                                        &self.buffer.document,
+                                        self.source_byte_base,
+                                        row,
+                                        position,
+                                    )
+                                });
+                            if position.is_none() && !point_input.fixture() {
+                                return true;
+                            }
                             let before = self.current_mark();
                             self.set_point_row(row);
                             self.keep_point_visible();
-                            self.set_editor_column_from_click(row, column);
-                            if let Some(position) = hit.and_then(|hit| {
-                                self.buffer.document.position(hit.byte, hit.affinity)
-                            }) {
+                            #[cfg(test)]
+                            if matches!(point_input, cell_map::PointInput::UnpresentedFixture) {
+                                self.set_editor_column_from_click(row, _column);
+                            }
+                            if let Some(position) = position {
                                 self.point = Some(position);
                             }
                             self.push_mark_if_point_changed(before);
@@ -8511,7 +8562,7 @@ fn run_core(
                 let close = view.handle_in_with_position(
                     input,
                     mouse_target.map(|target| (runtime.frame.display.presented, target)),
-                    pointer_point.as_ref().map(|point| point.target.hit),
+                    pointer_point.clone(),
                 );
                 let clicked = view
                     .take_pending_link()
@@ -8978,7 +9029,7 @@ fn run_core(
                     mouse.row as usize,
                     mouse.column as usize,
                 );
-                let hit = pointer_point.as_ref().map(|point| point.target.hit);
+                let hit = pointer_point.clone();
                 let panel_input = runtime.frame.display.presented.panel_input(target);
                 if !panel_input
                     && mouse.kind == MouseEventKind::Down(MouseButton::Left)

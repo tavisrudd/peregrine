@@ -5515,6 +5515,13 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     color && highlight_source_blocks && !folded,
                 );
                 let mut header = block.border(true, color);
+                provenance::block_label_if::<MAPPED>(
+                    &mut line_provenance,
+                    &header,
+                    0,
+                    line,
+                    offset,
+                );
                 header.push_str(mark);
                 if !folded {
                     code = Some(block);

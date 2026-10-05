@@ -296,21 +296,10 @@ impl VisualPoint {
         witness: &super::cell_map::Witness,
         hit: super::cell_map::Hit,
     ) -> Option<super::cell_map::CellTarget> {
-        if self.target.hit != hit
-            || self.witness.window != witness.window
-            || self.witness.buffer != witness.buffer
-            || self.witness.snapshot != witness.snapshot
-            || self.witness.layout != witness.layout
-            || self.witness.folds != witness.folds
-            || self.witness.scope != witness.scope
-            || self.witness.body.width != witness.body.width
-        {
+        if self.target.hit != hit {
             return None;
         }
-        let row = self
-            .witness
-            .top
-            .checked_add(self.target.row.checked_sub(self.witness.body.y)?)?;
+        let row = self.content_row(witness)?;
         let relative = row.checked_sub(witness.top)?;
         if relative >= witness.body.height {
             return None;
@@ -320,6 +309,26 @@ impl VisualPoint {
             row: witness.body.y + relative,
             column: witness.body.x + self.target.column.checked_sub(self.witness.body.x)?,
         })
+    }
+    /// Retained keyboard stops remain valid when continuation scrolls them offscreen.
+    pub(super) fn content_row(&self, witness: &super::cell_map::Witness) -> Option<usize> {
+        if self.witness.window != witness.window
+            || self.witness.buffer != witness.buffer
+            || self.witness.snapshot != witness.snapshot
+            || self.witness.layout != witness.layout
+            || self.witness.folds != witness.folds
+            || self.witness.scope != witness.scope
+            || self.witness.body.width != witness.body.width
+            || self.target.column < self.witness.body.x
+            || self.target.column >= self.witness.body.x.saturating_add(self.witness.body.width)
+            || self.target.row < self.witness.body.y
+            || self.target.row >= self.witness.body.y.saturating_add(self.witness.body.height)
+        {
+            return None;
+        }
+        self.witness
+            .top
+            .checked_add(self.target.row.checked_sub(self.witness.body.y)?)
     }
 }
 
@@ -345,9 +354,10 @@ pub(super) trait CursorWindow {
     fn visual_point(&self) -> Option<&VisualPoint> {
         None
     }
-    fn put_cell_point(&mut self, point: VisualPoint) {
-        self.put_character_point(point.target.hit.byte);
+    fn cell_point_valid(&self, _point: &VisualPoint) -> bool {
+        false
     }
+    fn put_cell_point(&mut self, _point: VisualPoint) {}
     #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)>;
     fn put_character_point(&mut self, byte: usize);

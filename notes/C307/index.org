@@ -757,6 +757,30 @@ heading. Combined workspace checks pass. Desktop and phone terminal checks
 pass for both tree directions,
 point-aware Enter, row-end clicks and visible heading content.
 
+Pointer admission now distinguishes a proved presented cell from missing
+correspondence. Missing proof preserves point, marks, viewport and parked
+hide/reveal restoration in document and source contents. Raw source-column
+guessing is confined to legacy adapter fixtures compiled only for tests.
+Admission retains the full presented witness and validates current ownership,
+UTF-8 boundaries and addressed-row membership before mutating state. The shared
+installer checks again before advancing the movement epoch. Retained keyboard
+stops validate stable projection ownership and global row membership even after
+continuation scrolls them offscreen. Refusal tests cover missing proof, stale
+layout, invalid bytes and wrong-row targets, including restoration after refusal.
+Framed example and source-block labels retain their visible source characters
+in both expanded and folded states. Clicking a label therefore does not enter
+the hidden opener directive.
+
+The remaining mapping gate must make every painted content span declare copied
+text, transformed text or decoration. A renderer omission must fail a coverage
+check before shipping, while production input fails safely if an omission
+escapes validation. Add generative coverage across wrapping, folding, source
+blocks, metadata, links and Unicode; verify that each successful movement
+changes a visible cell and that refused clicks preserve restoration state.
+Current tests establish the input safety boundary and block-label mapping; they
+do not establish complete renderer classification.
+
+
 *** Horizontal correction outcome
 :PROPERTIES:
 :ID: org:01a10a47-15f3-7f1a-90ae-fe8309ee38a6

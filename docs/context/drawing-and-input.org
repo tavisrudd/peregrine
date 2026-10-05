@@ -56,7 +56,16 @@ reuse their existing arenas without allocation.
   producer boundaries authorize empty rows and row ends. Each witness retains
   its window, buffer, immutable snapshot, projection and body allocation.
   Clicks in trailing blank cells select the displayed row end, within the
-  witnessed body bounds. Canvas supplies its existing decoded glyph geometry
+  witnessed body bounds. =PointInput::Presented= makes missing authority
+  explicit: an unproved contents click cannot change point, marks, viewport
+  or hidden-point restoration. Pointer admission retains the full witness and
+  validates the current frame, snapshot, projection and source-row membership
+  before mutation. Shared stop installation rejects invalid ownership before
+  advancing the movement epoch. Retained keyboard stops use stable projection
+  identity and global row membership, permitting continuation to reveal a stop
+  that scrolled offscreen. Source-column fallback exists only in older
+  direct adapter fixtures compiled for tests; those fixtures do not establish
+  presented click acceptance. Canvas supplies its existing decoded glyph geometry
   and erases authority when
   later text overwrites cells. Successful presentation commits cells and cursor
   source identity together; failed presentation invalidates both.

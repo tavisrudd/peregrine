@@ -111,6 +111,9 @@ inputs count toward the query byte budget.
   the existing reference converter and retain fragment bytes. Inferred labels and
   converted entities, scripts and math expose their real syntax endpoints rather
   than fabricated interior source bytes. Pure decorations remain unaddressable.
+  Framed block labels retain the visible kind or language bytes in both
+  folded and expanded blocks. Case normalization uses individual replacement
+  endpoints; frame borders carry no content authority.
   Literal heading stars and visible TODO keywords retain exact copied bytes.
   Transformed heading bullets and task markers expose replacement endpoints
   for their source star or keyword; level annotations remain decoration.

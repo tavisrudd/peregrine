@@ -1236,7 +1236,7 @@ without links leaves the buffer unchanged.
 
 Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point
-and cursor movement.
+and cursor movement. Framing decoration leaves point unchanged.
 
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
 opens a link externally. Clicking an `http` or `https` link opens the

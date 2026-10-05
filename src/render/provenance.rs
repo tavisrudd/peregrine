@@ -73,6 +73,64 @@ pub(super) fn heading_star_if<const RECORD: bool>(
     }
 }
 
+/// Frame labels expose their visible kind/language bytes, not hidden begin syntax.
+pub(super) fn block_label_if<const RECORD: bool>(
+    runs: &mut Vec<Run>,
+    header: &str,
+    rendered_base: usize,
+    opener: &str,
+    source_base: usize,
+) {
+    if !RECORD {
+        return;
+    }
+    let Some(label) = header.find("╭─ ").map(|at| at + "╭─ ".len()) else {
+        return;
+    };
+    let trimmed = opener.trim_start();
+    let Some(kind) = trimmed
+        .get(8..)
+        .and_then(|rest| rest.split_whitespace().next())
+    else {
+        return;
+    };
+    let qualifier = opener.split_whitespace().nth(1);
+    let fields = if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
+        [Some(qualifier.unwrap_or(kind)), None]
+    } else {
+        [Some(kind), qualifier]
+    };
+    let mut rendered = label;
+    for field in fields.into_iter().flatten() {
+        let source = source_base + field.as_ptr() as usize - opener.as_ptr() as usize;
+        for (offset, original) in field.char_indices() {
+            let Some(shown) = header[rendered..].chars().next() else {
+                return;
+            };
+            if shown != original && !shown.eq_ignore_ascii_case(&original) {
+                return;
+            }
+            let length = shown.len_utf8();
+            push(
+                runs,
+                Run {
+                    kind: if shown == original {
+                        Kind::Copied
+                    } else {
+                        Kind::Replacement
+                    },
+                    rendered: rendered_base + rendered..rendered_base + rendered + length,
+                    source: source + offset..source + offset + original.len_utf8(),
+                },
+            );
+            rendered += length;
+        }
+        if header[rendered..].starts_with(' ') {
+            rendered += 1;
+        }
+    }
+}
+
 /// Table normalization replaces each tab by one space without moving bytes.
 pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
     out.clear();
@@ -754,6 +812,82 @@ mod tests {
                 &rows.text[from + run.rendered.start..from + run.rendered.end],
                 &text[run.source.clone()]
             );
+        }
+    }
+
+    #[test]
+    fn block_frame_labels_prove_visible_source_bytes() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        for opener in ["#+begin_example", "#+begin_src rust"] {
+            let source = format!(
+                "* Heading\n{opener}\ncontent\n#+end_{}\n",
+                if opener.contains("src") {
+                    "src"
+                } else {
+                    "example"
+                }
+            );
+            let document = OutlineDocument::from_source(
+                &ORG_MODE,
+                &source,
+                std::path::Path::new("blocks.org"),
+            );
+            let begin = source.find("#+").unwrap();
+            let word = if opener.contains("src") {
+                "rust"
+            } else {
+                "example"
+            };
+            let byte = begin
+                + if word == "rust" {
+                    opener.find(word).unwrap()
+                } else {
+                    8
+                };
+            for folded in [false, true] {
+                let mut folds = Folds::new();
+                if folded {
+                    folds.set(begin, Some(crate::folds::Fold::Block));
+                }
+                let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                layout.decorations = Decorations::Terminal;
+                let input = RenderInput {
+                    source: &source,
+                    width: 54,
+                    color: true,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout,
+                    literals: document.literals().view(0..source.len()),
+                };
+                let mut renderer = PositionRenderer::default();
+                renderer.set_conversion_facts(document.conversion_facts(), 0);
+                let mut fused = RenderOutput::default();
+                renderer.render(&input, &mut fused);
+                let reference = super::super::render_reference_with_conversions::<true>(
+                    &input,
+                    Some((document.conversion_facts(), 0)),
+                );
+                for mut output in [fused, reference] {
+                    output.index_rows();
+                    output.bind_positions(&document, 0);
+                    let (row, column) = (0..output.row_count())
+                        .find_map(|row| {
+                            output.plain_row(row).find(word).map(|column| (row, column))
+                        })
+                        .unwrap_or_else(|| panic!("{opener}, folded={folded}: {:?}", output.text));
+                    for offset in 0..word.len() {
+                        assert_eq!(
+                            output
+                                .position_at_plain_byte(&document, 0, row, column + offset)
+                                .unwrap()
+                                .byte(),
+                            byte + offset
+                        );
+                    }
+                }
+            }
         }
     }
 

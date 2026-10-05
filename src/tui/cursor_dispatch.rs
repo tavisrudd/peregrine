@@ -42,6 +42,9 @@ fn same_projection(a: &Witness, b: &Witness) -> bool {
 }
 
 pub(super) fn install_stop(view: &mut impl CursorWindow, point: VisualPoint) {
+    if !view.cell_point_valid(&point) {
+        return;
+    }
     // Movement can change a cell within a tab or wide glyph without changing
     // the source byte. It still cancels temporary visibility restoration.
     if let Some(state) = view.visibility_state() {

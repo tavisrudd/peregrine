@@ -49,6 +49,41 @@ pub(super) struct Hit {
     pub byte: usize,
     pub affinity: Affinity,
 }
+
+/// Production pointer input carries presented authority, including its absence.
+/// Direct adapter fixtures predate presentation and retain a test-only path.
+#[derive(Clone)]
+pub(super) enum PointInput {
+    Presented(Option<super::motion::VisualPoint>),
+    #[cfg(test)]
+    UnpresentedFixture,
+}
+impl PointInput {
+    pub fn direct_adapter() -> Self {
+        #[cfg(test)]
+        return Self::UnpresentedFixture;
+        #[cfg(not(test))]
+        Self::Presented(None)
+    }
+    pub fn validated_hit(&self, current: impl FnOnce(BufferId) -> Witness) -> Option<Hit> {
+        let Self::Presented(Some(point)) = self else {
+            return None;
+        };
+        let witness = current(point.witness.buffer);
+        (point.witness == witness
+            && point.target.column >= witness.body.x
+            && point.target.column < witness.body.x.saturating_add(witness.body.width)
+            && point.target.row >= witness.body.y
+            && point.target.row < witness.body.y.saturating_add(witness.body.height))
+        .then_some(point.target.hit)
+    }
+    pub fn fixture(&self) -> bool {
+        #[cfg(test)]
+        return matches!(self, Self::UnpresentedFixture);
+        #[cfg(not(test))]
+        false
+    }
+}
 #[derive(Clone, Copy)]
 struct Cell {
     owner: usize,
@@ -921,7 +956,15 @@ mod tests {
             },
             layout,
             super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
-            Some(hit),
+            Some(super::super::motion::VisualPoint {
+                witness: witness.clone(),
+                target: CellTarget {
+                    hit,
+                    column: witness.body.x + column,
+                    row: witness.body.y + row,
+                },
+                goal_column: None,
+            }),
         );
         assert_eq!(nav.app.exact_point().unwrap().byte(), syntax);
         assert_eq!(nav.app.editor_origin().unwrap().offset, syntax);
@@ -974,7 +1017,15 @@ mod tests {
                     },
                     nav.app.frame_layout(),
                     super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
-                    Some(hit),
+                    Some(super::super::motion::VisualPoint {
+                        witness: witness.clone(),
+                        target: CellTarget {
+                            hit,
+                            column: witness.body.x + column,
+                            row: witness.body.y + row,
+                        },
+                        goal_column: None,
+                    }),
                 );
                 assert_eq!(nav.app.exact_point().unwrap().byte(), byte);
                 assert_eq!(nav.app.editor_origin().unwrap().offset, byte);

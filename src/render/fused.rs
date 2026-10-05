@@ -3432,7 +3432,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         let indent = ctx.layout.body_indent(current_level);
         if folded && ctx.layout.decorations.is_plain() {
             push_spaces(&mut self.text, indent);
-            self.text.push_str(begin_line.trim());
+            let shown = begin_line.trim();
+            super::provenance::copy_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                shown,
+                begin + shown.as_ptr() as usize - begin_line.as_ptr() as usize,
+            );
             self.text.push_str(Fold::Block.mark());
             self.text.push('\n');
             self.push_rows(line_no, 1);
@@ -3459,6 +3465,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             self.text.push_str(FRAME_COLOR.ansi);
         }
         self.text.push_str("╭─");
+        let header_start = self.text.len() - "╭─".len();
         let label_start = self.text.len();
         let limit = block_width.saturating_sub(4);
         let mut taken = 0;
@@ -3489,6 +3496,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             block_width.saturating_sub(3 + label_width),
         );
         self.text.push('╮');
+        super::provenance::block_label_if::<MAPPED>(
+            &mut self.provenance,
+            &self.text[header_start..],
+            header_start,
+            begin_line,
+            begin,
+        );
         if color {
             self.text.push_str("\x1b[0m");
         }

@@ -788,3 +788,225 @@ fn viewport_vertical_motion_visits_empty_example_block_content() {
         assert_eq!(next.target.hit.byte, source.find("beta").unwrap());
     }
 }
+
+#[test]
+fn block_labels_keep_clicked_point_visible_and_move_without_hidden_steps() {
+    for width in [100, 54] {
+        for (begin, label) in [("#+begin_example", "example"), ("#+begin_src rust", "rust")] {
+            for folded in [false, true] {
+                let kind = begin
+                    .split_whitespace()
+                    .next()
+                    .unwrap()
+                    .trim_start_matches("#+begin_");
+                let text = format!("* Heading\n{begin}\nblock body\n#+end_{kind}\nafter block\n");
+                let mut nav = document(&text, "block-labels.org", width);
+                if folded {
+                    nav.app
+                        .folded
+                        .set(text.find(begin).unwrap(), Some(crate::folds::Fold::Block));
+                    nav.app.reflow(width, 30);
+                }
+                let (canvas, witness) = present(&mut nav, width);
+                let byte = text.find(label).unwrap();
+                let state = at(&canvas, &witness, byte);
+                let clicked = canvas
+                    .positions
+                    .pointer_cell(&witness, state.target.row, state.target.column)
+                    .unwrap();
+                assert_eq!(clicked.hit.byte, byte);
+                super::cursor_dispatch::install_stop(
+                    &mut nav.app,
+                    VisualPoint {
+                        witness,
+                        target: clicked,
+                        goal_column: None,
+                    },
+                );
+                let (canvas, witness) = present(&mut nav, width);
+                assert_eq!(canvas.cursor(), Some((clicked.column, clicked.row)));
+                let right = step(&canvas, &witness, state, CursorCommand::ForwardCell);
+                assert_eq!(right.target.hit.byte, byte + 1);
+                assert_eq!(right.target.column, clicked.column + 1);
+                let left = step(&canvas, &witness, right, CursorCommand::BackwardCell);
+                assert_eq!(left.target, clicked);
+            }
+        }
+    }
+}
+
+#[test]
+fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
+    use super::window::MouseTarget;
+    use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    for width in [100, 54] {
+        let text = "* Heading\ninside content\n* Other\nother content\n";
+        let mut nav = document(text, "unproved-click.org", width);
+        let (canvas, witness) = present(&mut nav, width);
+        let original = at(&canvas, &witness, text.find("content").unwrap());
+        super::cursor_dispatch::install_stop(
+            &mut nav.app,
+            VisualPoint {
+                witness,
+                target: original.target,
+                goal_column: None,
+            },
+        );
+        present(&mut nav, width);
+        nav.app.set_fold(Some(true));
+        let (mut canvas, witness) = present(&mut nav, width);
+        let point = nav.app.underlying_point();
+        let top = nav.app.top;
+        let marks = nav.app.own_marks().len();
+        canvas.positions.failed();
+        assert!(canvas
+            .positions
+            .pointer_cell(&witness, witness.body.y, witness.body.x)
+            .is_none());
+        let layout = nav.app.frame_layout();
+        nav.app.mouse_in_with_position(
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: witness.body.x as u16,
+                row: (witness.body.y + 1) as u16,
+                modifiers: KeyModifiers::NONE,
+            },
+            layout,
+            MouseTarget::Window(layout.window),
+            None,
+        );
+        assert_eq!(nav.app.underlying_point(), point);
+        assert_eq!(nav.app.top, top);
+        assert_eq!(nav.app.own_marks().len(), marks);
+        for stale in [false, true] {
+            let mut rejected = VisualPoint {
+                witness: witness.clone(),
+                target: super::cell_map::CellTarget {
+                    hit: Hit {
+                        byte: usize::MAX,
+                        affinity: Affinity::Before,
+                    },
+                    row: witness.body.y + 1,
+                    column: witness.body.x,
+                },
+                goal_column: None,
+            };
+            if stale {
+                rejected.witness.layout = rejected.witness.layout.wrapping_add(1);
+                rejected.target.hit = point.unwrap();
+            }
+            nav.app.mouse_in_with_position(
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: witness.body.x as u16,
+                    row: (witness.body.y + 1) as u16,
+                    modifiers: KeyModifiers::NONE,
+                },
+                layout,
+                MouseTarget::Window(layout.window),
+                Some(rejected.clone()),
+            );
+            super::cursor_dispatch::install_stop(&mut nav.app, rejected);
+            assert_eq!(nav.app.underlying_point(), point);
+            assert_eq!(nav.app.top, top);
+            assert_eq!(nav.app.own_marks().len(), marks);
+        }
+        nav.app.set_fold(Some(false));
+        present(&mut nav, width);
+        assert_eq!(nav.app.underlying_point(), Some(original.target.hit));
+        assert_eq!(nav.app.own_marks().len(), marks);
+
+        let path = Path::new("unproved-click.txt");
+        let link = super::FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let resource =
+            crate::resource::ResourceData::new(b"first row\nsecond row\n".to_vec(), None);
+        let mut view = super::SourceView::from_resource(
+            &link,
+            &crate::mode::TEXT_MODE,
+            width,
+            30,
+            None,
+            resource,
+        )
+        .unwrap();
+        let layout = view.frame_layout();
+        let point = view.underlying_point();
+        let mark = view.mark();
+        let marks = view.own_marks().len();
+        view.handle_in_with_position(
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: (layout.rects.body.x + 1) as u16,
+                row: (layout.rects.body.y + 1) as u16,
+                modifiers: KeyModifiers::NONE,
+            }),
+            Some((layout, MouseTarget::Window(layout.window))),
+            None,
+        );
+        assert_eq!(view.underlying_point(), point);
+        assert_eq!(view.mark().screen_offset, mark.screen_offset);
+        assert_eq!(view.own_marks().len(), marks);
+        for byte in [usize::MAX, 0] {
+            let rejected = VisualPoint {
+                witness: view.position_witness(witness.buffer, layout),
+                target: super::cell_map::CellTarget {
+                    hit: Hit {
+                        byte,
+                        affinity: Affinity::Before,
+                    },
+                    row: layout.rects.body.y + 1,
+                    column: layout.rects.body.x + 1,
+                },
+                goal_column: None,
+            };
+            view.handle_in_with_position(
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: (layout.rects.body.x + 1) as u16,
+                    row: (layout.rects.body.y + 1) as u16,
+                    modifiers: KeyModifiers::NONE,
+                }),
+                Some((layout, MouseTarget::Window(layout.window))),
+                Some(rejected.clone()),
+            );
+            super::cursor_dispatch::install_stop(&mut view, rejected);
+            assert_eq!(view.underlying_point(), point);
+            assert_eq!(view.mark().screen_offset, mark.screen_offset);
+            assert_eq!(view.own_marks().len(), marks);
+        }
+    }
+}
+
+#[test]
+fn retained_keyboard_stop_reveals_its_content_after_continuation_scrolling() {
+    let text = format!("* Heading\n{}", "word on a displayed row\n\n".repeat(80));
+    let mut nav = document(&text, "retained-stop.org", 54);
+    let (canvas, witness) = present(&mut nav, 54);
+    let original = at(&canvas, &witness, text.find("word").unwrap());
+    let retained = VisualPoint {
+        witness,
+        target: original.target,
+        goal_column: None,
+    };
+    nav.app.top = 45;
+    assert!(retained
+        .projected(
+            &nav.app
+                .position_witness(retained.witness.buffer, nav.app.frame_layout()),
+            retained.target.hit
+        )
+        .is_none());
+    super::cursor_dispatch::install_stop(&mut nav.app, retained.clone());
+    let (canvas, witness) = present(&mut nav, 54);
+    assert_eq!(nav.app.underlying_point(), Some(retained.target.hit));
+    assert!(canvas
+        .positions
+        .cell_for_hit(&witness, retained.target.hit)
+        .is_some());
+    assert!(canvas.cursor().is_some());
+}
