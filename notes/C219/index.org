@@ -59,7 +59,7 @@ attachment contract. Raw resource identity alone is insufficient when two major
 modes prepare different text from the same bytes or a query refresh replaces
 prepared text while keeping its host snapshot. Sections share canonical source
 facts and use range projections; their local facts cell is not revision identity.
-Use the accepted [[file:../C307/index.org][prepared revision and producer maps]].
+Build on [[file:../C307/index.org][the accepted prepared revision and producer maps]].
 Its full cursor gate is not a prerequisite for canonical facts. The source-fact
 and reusable-layout batches here supply C307's viewport-bounded correspondence
 without another full render on ordinary scrolling. Keep both cards open until
@@ -115,6 +115,46 @@ new parsing, formatting, I/O or allocation enters warm input/poll/draw loops.
 Preserve C307's exact prepared source byte, affinity and presented-map validity through
 cache hits and misses; a color-only restyle retains geometry and source runs.
 
+* Cache ownership
+:PROPERTIES:
+:ID: org:01a1098b-eaf2-7e1a-8a2b-e4fbb48cfa54
+:ADDED: [2026-10-04 Sun 17:52]
+:END:
+The active outline extraction proposes SourceFacts under the existing prepared
+owner and opaque PreparedRevision; its branch work still requires admission. Refresh its exact interface and
+implementation links after C218 lands; no new fact registry or per-window parse
+is proposed. Section-local DocumentFacts and raw resource identity remain
+insufficient revision keys.
+
+| Product                     | Owner                          | Inputs that invalidate it                                   |
+|-----------------------------+--------------------------------+-------------------------------------------------------------|
+| Structure and inline facts  | Canonical prepared owner       | Prepared revision and mode/parser interpretation            |
+| Entity and math conversions | Same immutable fact owner      | Source range and existing converter inputs                  |
+| Fused refusal decision      | Request-scoped applicability   | Revision, visible syntax, folds, metadata and output policy |
+| Layout and source runs      | Window projection              | Facts, section, folds, width and layout-affecting settings  |
+| Resolved colors             | Style cache using C59 protocol | Semantic runs and theme colors                              |
+
+A reference parse retained by the accepted provider is different from parsing
+again on each resize. Reference fallback must reuse its retained classification
+and conversions too. Layout may measure retained text ranges; it must not
+rediscover their grammar. Classification and layout counters prove that boundary
+independently rather than inferring it from a faster benchmark.
+
+#+begin_example
+C218 canonical outline facts
+  -> C219 broader facts and reusable window layout
+     -> C307 bounded maps, saved positions and cursor
+        -> C59 typed style protocol
+           -> C219 color-only restyle -> C220 remaining coverage
+#+end_example
+
+The first two batches must expose reusable layout and compact source-run access
+that C307 can consume without another whole-document render on ordinary scroll.
+C307 still owns viewport/margin map bounds, transformed correspondence, saved
+positions and cursor commands. C219 does not close those gates or duplicate its
+cell-mapping pipeline. The styling batch remains gated on C59; do not add an
+interim ANSI restyling protocol merely to mark this card done.
+
 * TODO Source facts, layout and style caches
 :PROPERTIES:
 :ID:       org:01a0f352-f95b-7e8a-bcde-ae1996b35242
@@ -126,7 +166,9 @@ Deliver three coherent batches:
 1. Retain canonical source facts on the existing prepared owner, including the
    reference provider's resolved entity glyphs and LaTeX fragment conversions.
    Invoke that provider where its semantics are needed; ordinary supported
-   fused input must not acquire an unconditional AST parse.
+   fused input must not acquire another unconditional AST parse beyond the
+   accepted canonical-fact provider. Preserve C218's scanner and shared-rule
+   proof; do not repeat its extraction or silently abandon that gate.
    Store ranges and packed immutable data rather than a cache per window.
    Separate grammar facts from request-scoped refusal decisions and prove
    replacement, hidden syntax and fallback invalidation.

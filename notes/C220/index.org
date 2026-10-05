@@ -157,6 +157,46 @@ provider. [[file:../C221/index.org][Markdown and reference retirement]] must rec
 provider dependency separately. Whole document cancellation, visible-first
 highlighting and local fold splicing retain their existing owners.
 
+* Remaining delivery
+:PROPERTIES:
+:ID: org:01a1098b-eb03-7ea0-9c26-7647e3d9aac4
+:ADDED: [2026-10-04 Sun 17:52]
+:END:
+Preserve the delivered syntax families and their evidence below. Resume with
+four coherent remaining batches, after the facts, mapping and styling seams
+are available:
+
+1. Render entities and inline/display LaTeX from C219's revision-owned resolved
+   facts. The existing reference provider supplies those facts before fused
+   coverage consumes them; C219 must not wait for this grammar batch. Keep
+   source ranges and use C307's accepted transformation/affinity contract.
+2. Prove multiline objects, decorated-block links and nested fold/visibility
+   contexts in related families. Compare text, styles, hits, source maps and
+   hidden extents; ambiguous or malformed cases retain explicit refusal.
+3. Admit highlighted blocks through C59's shared typed style/hit representation.
+   Preserve plain versus decorated policy and block extents without a second
+   highlighting or ANSI-decoding protocol.
+4. Run the repository no-render-fallback corpus gate and final combined runtime
+   admission. Report any remaining supported-input refusal by construct and
+   owning dependency rather than treating a partial family as completion.
+
+| Boundary                  | Owning card and obligation                               |
+|---------------------------+----------------------------------------------------------|
+| Canonical outline facts   | C218; full-source records and shared heading rules       |
+| Reusable facts and layout | C219; revision-owned converters and cache invalidation   |
+| Source correspondence     | C307; transformations, bounded maps and persistent point |
+| Typed styles and hits     | C59; shared representation and canvas migration          |
+| Remaining grammar parity  | This card; syntax families and no-render-fallback corpus |
+
+Whole-render cancellation and visible-first scheduling retain their separate
+owners. No UI publication or buffer-identity redesign belongs in these batches.
+The no-render-fallback corpus gate covers repository inputs and the specified
+valid-syntax fixtures; it does not promise arbitrary malformed text becomes a
+supported fused construct. Explicit refusal preserves reference behavior while
+it remains available. [[file:../C221/index.org][Reference retirement]] has the stronger later gate:
+replace every remaining provider/caller, including deep nesting and unclosed
+links, before removing orgize. Completion here does not establish that gate.
+
 * STARTED Complete Org syntax and visibility coverage
 :PROPERTIES:
 :ID:       org:01a0f352-fc29-747b-a6c8-42e30dc91911
