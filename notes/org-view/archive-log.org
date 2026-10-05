@@ -244,6 +244,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 16:50] [[file:../C62/index.org][C62]] — Landed 1c022e0e; background collection continues during landing animations.
 - [2026-10-04 Sun 17:00] [[file:../C286/index.org][C286]] — Landed 81f71aed; byte snippets retain valid definition candidates.
 - [2026-10-04 Sun 17:05] [[file:../C310/index.org][C310]] — Landed 2c78383e; classified and repaired the reference-color mismatch.
+- [2026-10-04 Sun 18:55] [[file:../C13/index.org][C13]] — Documentation reconciled in aaf98c99, 36b0f90d and final current-plan corrections.
 * meta
 :PROPERTIES:
 :LANE:     org-view

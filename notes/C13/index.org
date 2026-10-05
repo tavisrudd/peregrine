@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C13
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Bring documentation in line with the code
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 17:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-04 Sun 18:55]
+  Note: Documentation reconciled in aaf98c99, 36b0f90d and final current-plan corrections.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -87,20 +91,38 @@ The README finding is resolved against current behavior. Historical requests
 to rename =messages= or introduce GNU =timeout= are superseded by the named
 command and deadline-bound worker contracts.
 
-* TODO [#B] Plan status
+* DONE [#B] Plan status
 :PROPERTIES:
 :ID:       org:01a0eba6-c791-732a-a043-530da04ea638
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 18:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 
-The live finding distinguishes historical ownership/layout proposals from the
-current user decisions. Folds belong to buffers, and narrow frames show the
-focused window alone. The broader plan and context audit remains open. The
-[[file-rev:36b0f90d:docs/adr-0001-render-system.org][render ADR]] and
-[[file-rev:36b0f90d:docs/window-and-position-plan-2026-09-28.org][window plan]]
-now use the current =*log*= buffer name; =core/messages= remains the command name.
+The original plan-status claims have current corrections or explicit successors:
+
+- The dated architecture review is superseded by [[file:../C299/index.org][the global review]].
+  Its old code descriptions and suggested sequence are historical evidence.
+- The window plan records live owners and admitted position slices separately
+  from future window operations. Buffer folds and focused-only phone layout
+  follow the user decisions. Source resize preserves syntax caches and prepares
+  large geometry on a cancellable worker.
+- The render ADR records the cell/presenter migration and keyed modeline cache.
+  [[file:../C59/index.org][Typed styles]] and [[file:../C307/index.org][source positions]] remain feature gates.
+- [[file:../C82/index.org][Babel highlighting]] owns its remaining whole-block preparation cost.
+  Worker cancellation and deadlines are current contracts, with unpolled Rust
+  loops recorded as debt rather than described as absent cancellation.
+- Dated measurements retain their limitations and point to current contexts.
+  [[file:../C49/index.org][The later architectural review]] retains extension and state-store proposals;
+  this documentation task does not implement those features.
+
+This resolves documentation currency and ownership of the original claims;
+it does not declare the remaining architectural features complete.
 
 * DONE [#C] Planning authority
 :PROPERTIES:
@@ -127,25 +149,37 @@ Current owners provide their implementation results and remaining gates:
 Planning authority is resolved through existing card ownership. Feature cards
 retain their actual acceptance gates.
 
-* TODO [#C] Doc hygiene
+* DONE [#C] Doc hygiene
 :PROPERTIES:
 :ID:       org:01a0eba6-c79b-79dd-8683-e2ca4c8a6483
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 18:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Doc hygiene]]
 
-Current documentation has distinct owners for architecture, keymaps, configuration
-and links. A bounded scan of standing rules, area contexts, the render ADR and
-window plan found no concrete stale line or test counts. Dated measurement
-evidence was preserved. The deleted picker rollback note is not restored; its
-current-file annotation requirement is superseded by the user's cleanup rule.
-This does not assert that every historical proposal was implemented. The
-[[file-rev:36b0f90d:docs/context/measurement.org][measurement context]] directs new
-evidence to its owning card or report. The historical
-[[file-rev:36b0f90d:docs/source-scroll-profile-2026-09-27.org][source-scroll profile]]
-points to current implementation owners while preserving its observations.
-Broader plan contradictions and historical measurement limitations remain open.
+The original hygiene claims have these dispositions:
+
+- Standing documentation owners distinguish rules, current area contexts,
+  decisions, dated evidence and cards. Their locations and dated filenames
+  require no unification or separate roadmap; =c= supplies live work order.
+- [[file:../C299/index.org][The global review]] and area contexts supply current architecture.
+  The [[file-rev:f4841c2a:README.md][README]] and generated help supply the key, configuration and link references.
+- No concrete stale counts remain in the named current rules, area contexts,
+  ADR and window plan. Counts in dated observations remain historical evidence.
+- The [[file-rev:36b0f90d:docs/context/measurement.org][measurement context]] sends new evidence to its owning card/report;
+  the [[file-rev:36b0f90d:docs/source-scroll-profile-2026-09-27.org][source-scroll profile]] points to current implementation owners.
+  Its private exploratory corpus is a stated limitation, not required current context.
+- The rollback-note annotation and document-location proposals are superseded
+  by the user's cleanup and documentation-ownership rules. =AGENTS.md= is present
+  and supplies the standing workflow.
+
+This resolves the named documentation findings without reopening historical
+feature proposals or claiming their implementation.
 
 * DONE [#B] Truncated help
 :PROPERTIES:

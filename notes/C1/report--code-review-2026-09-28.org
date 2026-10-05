@@ -1854,23 +1854,29 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
 - Card: [[file-rev:c132d5e:notes/C13/index.org][C13 Docs currency]].
 
-** TODO [#B] Plan status
+** DONE [#B] Plan status
 :PROPERTIES:
 :ID: org:01a0eb90-b1b0-72d4-9521-3cc2969495e2
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
-- Current disposition (2026-10-04): the historical window-owned folds and
-  stacked phone layout below are superseded by the user's
-  [[file-rev:db7b5f41:docs/window-and-position-plan-2026-09-28.org::decision-folds][buffer fold ownership]]
-  and [[file-rev:db7b5f41:docs/window-and-position-plan-2026-09-28.org::decision-tree-summoned][responsive companion policy]].
-  Folds belong to buffers; a narrow frame shows the focused window alone.
-  The architecture review already points to [[file:../C299/index.org][C299]]
-  as its current successor. Remaining plan and current-context claims still
-  require individual review; this note does not close that audit. The live ADR
-  and window-plan error contracts now name =*log*=, matching current code;
-  =core/messages= remains the command name. The current performance document
-  delegates implementation details to area contexts rather than retaining the
-  obsolete implementation summary described below.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 18:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+- Current disposition (2026-10-04): the original plan-status claims have current
+  corrections or named successors. The dated architecture review is superseded
+  by [[file:../C299/index.org][the global review]]. The live window plan records
+  buffer folds, focused-only phone layout and admitted ownership/position slices.
+  Source resize preserves syntax caches and worker-prepares large geometry; the
+  ADR records cell presentation and keyed modeline text, using =*log*= consistently.
+  Remaining feature gates belong to their cards:
+  - [[file:../C59/index.org][Typed styles]] and [[file:../C307/index.org][source positions]].
+  - [[file:../C82/index.org][Babel highlighting]] and [[file:../C49/index.org][later architecture proposals]].
+  Worker cancellation/deadlines are documented with remaining unpolled-loop debt.
+  Current performance details live in area contexts. Dated measurements preserve
+  their limitations and successor pointers. These dispositions resolve document
+  currency; they do not assert completion of future architectural features.
 
 - Architecture review (=docs/architecture-review-2026-09-26.org=): the gating
   first step, moving rendering and CLI out of =main.rs= into =lib.rs= and
@@ -1937,24 +1943,27 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
 - Card: [[file-rev:c132d5e:notes/C13/index.org][C13 Docs currency]].
 
-** TODO [#C] Doc hygiene
+** DONE [#C] Doc hygiene
 :PROPERTIES:
 :ID: org:01a0eb90-b1b1-7ee1-a886-2cef191ea254
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
-- Current disposition (2026-10-04): a separate roadmap and document-location
-  unification were review proposals, superseded by the user's card-only planning
-  rules and explicit documentation ownership. Design documents retain contracts
-  and decisions, dated reports retain evidence, and cards retain executable
-  work. A bounded scan of current standing rules, area contexts, the render ADR
-  and window plan found no concrete stale line or test counts. The deleted
-  rollback note is not recreated: its annotation requirement is superseded by
-  the user's cleanup rule. This does not prove every historical proposal
-  implemented. The measurement context now directs new evidence to the owning
-  card or report without disposable binary inventories. The dated source-scroll
-  profile points to current source and drawing contexts; its original
-  observations remain unchanged. Other historical-note and plan-currency checks
-  remain open.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 18:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+- Current disposition (2026-10-04): explicit documentation owners supersede
+  location unification and a separate roadmap; =c= supplies live planning.
+  [[file:../C299/index.org][The global review]] and area contexts provide current architecture;
+  the [[file-rev:f4841c2a:README.md][README]] and generated help supply keys, configuration and links.
+  The named current rules, contexts, ADR and window plan contain no identified
+  stale counts; dated measurement counts remain evidence. New evidence belongs
+  on its card/report, and the dated source-scroll profile points to current
+  implementation owners while retaining its exploratory limitations. The
+  rollback-note annotation is superseded by the cleanup rule, and =AGENTS.md=
+  supplies the current workflow. This disposes of each original hygiene claim
+  without asserting that historical feature proposals were implemented.
 
 - Docs mix =.md= and =.org=; =performance.org= sits at the root while its
   companions are in =docs/=; =notes/= is a third location.
