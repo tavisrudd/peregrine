@@ -168,6 +168,9 @@ positions and cursor commands. C219 does not close those gates or duplicate its
 cell-mapping pipeline. Preserve the admitted paragraph whitespace operations
 through wrapping and section placement; a painted join space must retain its
 source anchor, while a space removed by wrapping grants no painted cell.
+Reuse classified layout composition and transformed placements for normalized
+whitespace. Preserve explicit emission and each byte-domain admission check;
+source-only cursor projection must not become the coverage audit.
 The styling batch remains gated on C59; do not add an
 interim ANSI restyling protocol merely to mark this card done.
 

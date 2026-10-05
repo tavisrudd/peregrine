@@ -322,9 +322,10 @@ pub(crate) struct HeadingMeta {
     title_start: usize,
     /// Bytes of `:tags:` stored in the arena right after the title.
     tags_len: usize,
+    /// Exact start and UTF-8 byte length of a parsed priority cookie.
+    priority_start: usize,
     keyword: TodoKeyword,
-    /// Priority cookie letter, such as `b'A'` for `[#A]`; 0 for none.
-    priority: u8,
+    priority_len: u8,
     /// The heading's fold, when it hides text: a body fold over an empty
     /// body, or a children fold on a heading without children, hides
     /// nothing and draws no marker.
@@ -345,7 +346,7 @@ impl HeadingMeta {
     }
 }
 
-const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 7 * std::mem::size_of::<usize>());
+const _: () = assert!(std::mem::size_of::<HeadingMeta>() == 8 * std::mem::size_of::<usize>());
 
 #[derive(Default)]
 pub(crate) struct HeadingArena {
@@ -1926,7 +1927,7 @@ fn scan_org(
             let mut title = "";
             let mut title_start = start;
             let mut keyword = TodoKeyword::None;
-            let mut priority = 0;
+            let mut priority_range = 0..0;
             let mut tags = "";
             for child in headline.syntax().children_with_tokens() {
                 let range = child.text_range();
@@ -1939,11 +1940,9 @@ fn scan_org(
                         );
                     }
                     SyntaxKind::HEADLINE_PRIORITY => {
-                        priority = text
-                            .trim()
-                            .strip_prefix("[#")
-                            .and_then(|rest| rest.bytes().next())
-                            .unwrap_or(0);
+                        let leading = text.len() - text.trim_start().len();
+                        let start = usize::from(range.start()) + leading;
+                        priority_range = start..start + text.trim().len();
                     }
                     SyntaxKind::HEADLINE_TITLE => {
                         title = text.trim();
@@ -2000,7 +1999,11 @@ fn scan_org(
                     title_start,
                     tags_len: tags.len(),
                     keyword,
-                    priority,
+                    priority_start: priority_range.start,
+                    priority_len: priority_range
+                        .len()
+                        .try_into()
+                        .expect("single-character priority cookie"),
                     fold,
                 });
             }
@@ -3758,6 +3761,17 @@ fn edit_list_output(
             );
         }
     }
+    if removed == 0 && !value.is_empty() {
+        let at = runs.partition_point(|run| run.rendered.start < range.start);
+        runs.insert(
+            at,
+            provenance::Run {
+                kind: provenance::Kind::Appearance,
+                rendered: range.start..range.start + value.len(),
+                source: 0..0,
+            },
+        );
+    }
     text.replace_range(range, value);
 }
 
@@ -3856,17 +3870,17 @@ fn color_dates_into<const MAPPED: bool>(
         {
             continue;
         }
-        result.push_str(base);
+        provenance::appearance_if::<MAPPED>(result, runs, base);
         provenance::copy_if::<MAPPED>(result, runs, &text[cursor..start], offset + cursor);
-        result.push_str(ORG_DATE_COLOR.ansi);
+        provenance::appearance_if::<MAPPED>(result, runs, ORG_DATE_COLOR.ansi);
         provenance::copy_if::<MAPPED>(result, runs, &text[start..end], offset + start);
-        result.push_str("\x1b[0m");
+        provenance::appearance_if::<MAPPED>(result, runs, "\x1b[0m");
         cursor = end;
     }
-    result.push_str(base);
+    provenance::appearance_if::<MAPPED>(result, runs, base);
     provenance::copy_if::<MAPPED>(result, runs, &text[cursor..], offset + cursor);
     if !base.is_empty() {
-        result.push_str("\x1b[0m");
+        provenance::appearance_if::<MAPPED>(result, runs, "\x1b[0m");
     }
 }
 
@@ -3973,18 +3987,18 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
     let leading = line.len() - trimmed.len();
     provenance::copy_if::<MAPPED>(out, runs, &line[..leading], offset);
     if offset == drawer.start || trimmed.eq_ignore_ascii_case(":END:") {
-        out.push_str(DRAWER_COLOR.ansi);
+        provenance::appearance_if::<MAPPED>(out, runs, DRAWER_COLOR.ansi);
         provenance::copy_if::<MAPPED>(out, runs, trimmed, offset + leading);
-        out.push_str("\x1b[0m");
+        provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
         return Ok(());
     }
     if drawer.properties {
         if let Some(after_first) = trimmed.strip_prefix(':') {
             if let Some(end) = after_first.find(':') {
                 let key_end = end + 2;
-                out.push_str(PROPERTY_KEY_COLOR.ansi);
+                provenance::appearance_if::<MAPPED>(out, runs, PROPERTY_KEY_COLOR.ansi);
                 provenance::copy_if::<MAPPED>(out, runs, &trimmed[..key_end], offset + leading);
-                out.push_str("\x1b[0m");
+                provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
                 return value(
                     (&trimmed[key_end..], offset + leading + key_end),
                     PROPERTY_VALUE_COLOR.ansi,
@@ -3995,13 +4009,17 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
         }
     }
     if let Some(rest) = trimmed.strip_prefix("CLOCK:") {
-        out.push_str(if drawer.logbook {
-            LOGBOOK_ENTRY_COLOR.ansi
-        } else {
-            PROPERTY_KEY_COLOR.ansi
-        });
+        provenance::appearance_if::<MAPPED>(
+            out,
+            runs,
+            if drawer.logbook {
+                LOGBOOK_ENTRY_COLOR.ansi
+            } else {
+                PROPERTY_KEY_COLOR.ansi
+            },
+        );
         provenance::copy_if::<MAPPED>(out, runs, "CLOCK:", offset + leading);
-        out.push_str("\x1b[0m");
+        provenance::appearance_if::<MAPPED>(out, runs, "\x1b[0m");
         return value(
             (rest, offset + leading + 6),
             if drawer.logbook {
@@ -4029,6 +4047,8 @@ fn render_drawer_line_into<const MAPPED: bool, E>(
 /// the line, its text, its width in columns and whether it holds an escape.
 #[derive(Clone, Copy)]
 struct Word<'a> {
+    /// Whitespace consumed by the iterator immediately before this word.
+    separator_start: usize,
     start: usize,
     text: &'a str,
     width: usize,
@@ -4077,6 +4097,7 @@ impl<'a> Iterator for Words<'a> {
 
     fn next(&mut self) -> Option<Word<'a>> {
         let bytes = self.line.as_bytes();
+        let separator_start = self.at;
         loop {
             match *bytes.get(self.at)? {
                 b' ' => self.columns += 1,
@@ -4140,6 +4161,7 @@ impl<'a> Iterator for Words<'a> {
         self.columns += width;
         self.at = end;
         Some(Word {
+            separator_start,
             start,
             text,
             width,
@@ -4305,7 +4327,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         let prefix = (indent + hanging).min(width / 3);
         out.reserve(line.len() + line.len() / width.max(1) * (prefix + 8) + 8);
         let mut row_start = out.len();
-        push_spaces(out, indent);
+        provenance::copy_if::<MAPPED>(out, &mut self.provenance, &line[..indent], 0);
         // The row's width grows word by word; words hold no whitespace, so
         // their widths add up.
         let mut current_width = indent;
@@ -4361,8 +4383,15 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 Some((_, last)) => {
                     if MAPPED && word.start > 0 && line.as_bytes()[word.start - 1] == b' ' {
                         provenance::copy(out, &mut self.provenance, " ", word.start - 1);
+                    } else if MAPPED && word.separator_start < word.start {
+                        provenance::replacement_if::<MAPPED>(
+                            out,
+                            &mut self.provenance,
+                            " ",
+                            word.separator_start..word.start,
+                        );
                     } else {
-                        out.push(' ');
+                        provenance::decoration_if::<MAPPED>(out, &mut self.provenance, " ");
                     }
                     current_width += 1;
                     *last = word.start;
@@ -4399,29 +4428,33 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         provenance::copy_if::<MAPPED>(out, &mut self.provenance, line, 0);
         self.ranges.push((start, out.len()));
         self.words.push(word_bounds(line));
-        out.push('\n');
+        provenance::decoration_if::<MAPPED>(out, &mut self.provenance, "\n");
     }
 
     fn end_row(&mut self, out: &mut String, start: usize, words: Option<(usize, usize)>) {
         if !self.active_style.is_empty() {
-            out.push_str("\x1b[0m");
+            provenance::appearance_if::<MAPPED>(out, &mut self.provenance, "\x1b[0m");
         }
         self.ranges.push((start, out.len()));
         self.words.push(words);
-        out.push('\n');
+        provenance::decoration_if::<MAPPED>(out, &mut self.provenance, "\n");
     }
 
     /// A continuation row's start: the hanging indent, then the style still
     /// open from the row before, a link's in its continuation face.
-    fn start_continuation(&self, out: &mut String, prefix: usize) {
-        push_spaces(out, prefix);
+    fn start_continuation(&mut self, out: &mut String, prefix: usize) {
+        provenance::decoration_spaces_if::<MAPPED>(out, &mut self.provenance, prefix);
         let mut rest = self.active_style.as_str();
         while let Some(at) = rest.find(faces::LINK.ansi) {
-            out.push_str(&rest[..at]);
-            out.push_str(faces::link_continuation());
+            provenance::appearance_if::<MAPPED>(out, &mut self.provenance, &rest[..at]);
+            provenance::appearance_if::<MAPPED>(
+                out,
+                &mut self.provenance,
+                faces::link_continuation(),
+            );
             rest = &rest[at + faces::LINK.ansi.len()..];
         }
-        out.push_str(rest);
+        provenance::appearance_if::<MAPPED>(out, &mut self.provenance, rest);
     }
 
     /// Appends `word` to the row, ending a row at each `width` columns, so a
@@ -4442,7 +4475,12 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         while let Some(ch) = rest.chars().next() {
             if ch == '\x1b' {
                 let end = rest.find('m').map_or(rest.len(), |index| index + 1);
-                out.push_str(&rest[..end]);
+                provenance::copy_if::<MAPPED>(
+                    out,
+                    &mut self.provenance,
+                    &rest[..end],
+                    word.start + word.text.len() - rest.len(),
+                );
                 update_active_sgr(&mut self.active_style, &rest[..end]);
                 rest = &rest[end..];
                 continue;
@@ -4696,7 +4734,7 @@ fn push_formatted<const MAPPED: bool>(
     color: bool,
     style: &str,
     hang_under: Option<&str>,
-    correspondence: Option<(&[provenance::Run], &mut Vec<provenance::Run>)>,
+    correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
     if MAPPED && text.contains('\t') {
         push_formatted_with::<MAPPED, true>(
@@ -4734,13 +4772,26 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
     color: bool,
     style: &str,
     hang_under: Option<&str>,
-    mut correspondence: Option<(&[provenance::Run], &mut Vec<provenance::Run>)>,
+    mut correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
     if !MAPPED {
         correspondence = None;
     }
+    if correspondence
+        .as_ref()
+        .is_some_and(|(source, runs, _)| !conversion::Conversion::validates(text, runs, source, 0))
+    {
+        correspondence = None;
+    }
     rows.wrap(text, width, preserve, hang_under, false);
+    if MAPPED && !conversion::Conversion::validates(&rows.text, &rows.provenance, text, 0) {
+        correspondence = None;
+    }
     for row in 0..rows.ranges.len() {
+        let start = out.len();
+        let first_run = correspondence
+            .as_ref()
+            .map_or(0, |(_, _, output)| output.len());
         let (from, to) = rows.ranges[row];
         let piece = if TABS {
             expand_tabs_mapped::<MAPPED>(&rows.text[from..to], &mut rows.tab_provenance)
@@ -4748,13 +4799,17 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
             expand_tabs(&rows.text[from..to])
         };
         if color && !style.is_empty() {
-            out.push_str(style);
+            if let Some((_, _, output)) = correspondence.as_mut() {
+                provenance::appearance_if::<MAPPED>(out, output, style);
+            } else {
+                out.push_str(style);
+            }
         }
         if MAPPED {
-            if let Some((source, output)) = correspondence.as_mut() {
+            if let Some((_, source, output)) = correspondence.as_mut() {
                 if TABS {
                     rows.translated.clear();
-                    provenance::compose_window(
+                    provenance::compose_window_classified(
                         &mut rows.translated,
                         &rows.provenance,
                         source,
@@ -4765,9 +4820,9 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
                         run.rendered.start += out.len();
                         run.rendered.end += out.len();
                     }
-                    provenance::compose(output, &rows.tab_provenance, &rows.translated);
+                    provenance::compose_classified(output, &rows.tab_provenance, &rows.translated);
                 } else {
-                    provenance::compose_window(
+                    provenance::compose_window_classified(
                         output,
                         &rows.provenance,
                         source,
@@ -4779,9 +4834,28 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
         }
         out.push_str(&piece);
         if color && !style.is_empty() {
-            out.push_str("\x1b[0m");
+            if let Some((_, _, output)) = correspondence.as_mut() {
+                provenance::appearance_if::<MAPPED>(out, output, "\x1b[0m");
+            } else {
+                out.push_str("\x1b[0m");
+            }
         }
-        out.push('\n');
+        if let Some((_, _, output)) = correspondence.as_mut() {
+            provenance::decoration_if::<MAPPED>(out, output, "\n");
+        } else {
+            out.push('\n');
+        }
+        if let Some((source, _, output)) = correspondence.as_mut() {
+            if !conversion::Conversion::validates_window(
+                out,
+                &output[first_run..],
+                start..out.len(),
+                source,
+                0,
+            ) {
+                output.truncate(first_run);
+            }
+        }
     }
     rows.ranges.len()
 }
@@ -5691,7 +5765,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             let mut headline = String::new();
             for star in 1..current_level {
                 if color {
-                    headline.push_str(faces::ORG_HIDE.ansi);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        faces::ORG_HIDE.ansi,
+                    );
                 }
                 provenance::copy_if::<MAPPED>(
                     &mut headline,
@@ -5700,11 +5778,19 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     offset + star - 1,
                 );
                 if color {
-                    headline.push_str("\x1b[0m");
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "\x1b[0m",
+                    );
                 }
             }
             if color {
-                headline.push_str(heading_style(level, false));
+                provenance::appearance_if::<MAPPED>(
+                    &mut headline,
+                    &mut line_provenance,
+                    heading_style(level, false),
+                );
             }
             provenance::heading_star_if::<MAPPED>(
                 &mut headline,
@@ -5713,21 +5799,40 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 offset + level - 1,
             );
             if color {
-                headline.push_str("\x1b[0m");
+                provenance::appearance_if::<MAPPED>(&mut headline, &mut line_provenance, "\x1b[0m");
             }
             if layout.headings.level_numbers {
                 if color {
-                    headline.push_str(faces::ORG_LEVEL_NUMBER.ansi);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        faces::ORG_LEVEL_NUMBER.ansi,
+                    );
                 }
+                let number_start = headline.len();
                 push_subscript_number(&mut headline, level);
+                if MAPPED {
+                    provenance::push(
+                        &mut line_provenance,
+                        provenance::Run {
+                            kind: provenance::Kind::Decoration,
+                            rendered: number_start..headline.len(),
+                            source: 0..0,
+                        },
+                    );
+                }
                 if color {
-                    headline.push_str("\x1b[0m");
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "\x1b[0m",
+                    );
                 }
             }
             if color {
-                headline.push_str(style);
+                provenance::appearance_if::<MAPPED>(&mut headline, &mut line_provenance, style);
             }
-            headline.push(' ');
+            provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, " ");
             if let Some(word) = keyword {
                 // A keyword with a face of its own keeps it; any other
                 // borrows the TODO or DONE face. The mode's own keywords
@@ -5755,7 +5860,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     .into_iter()
                     .flatten()
                 {
-                    headline.push_str(keyword_face);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        keyword_face,
+                    );
                     if part == word {
                         provenance::copy_if::<MAPPED>(
                             &mut headline,
@@ -5772,40 +5881,81 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                                 ..(word.as_ptr() as usize - source.as_ptr() as usize) + word.len(),
                         );
                     } else {
-                        headline.push_str(part);
+                        provenance::decoration_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            part,
+                        );
                     }
                     if color {
-                        headline.push_str("\x1b[0m");
-                        headline.push_str(style);
+                        provenance::appearance_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            "\x1b[0m",
+                        );
+                        provenance::appearance_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            style,
+                        );
                     }
-                    headline.push(' ');
+                    provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, " ");
                 }
             }
-            if heading.priority != 0 {
+            if heading.priority_len != 0 {
                 if color {
-                    headline.push_str(ORG_PRIORITY_COLOR.ansi);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        ORG_PRIORITY_COLOR.ansi,
+                    );
                 }
-                headline.push_str("[#");
-                headline.push(char::from(heading.priority));
-                headline.push(']');
+                provenance::copy_if::<MAPPED>(
+                    &mut headline,
+                    &mut line_provenance,
+                    &source[heading.priority_start
+                        ..heading.priority_start + usize::from(heading.priority_len)],
+                    heading.priority_start,
+                );
                 if color {
-                    headline.push_str("\x1b[0m");
-                    headline.push_str(style);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "\x1b[0m",
+                    );
+                    provenance::appearance_if::<MAPPED>(&mut headline, &mut line_provenance, style);
                 }
-                headline.push(' ');
+                provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, " ");
             }
             title_offset = Some(headline.len());
             if keyword.is_none() {
                 if let Some(rest) = title.strip_prefix("COMMENT ") {
                     if color {
-                        headline.push_str(ORG_COMMENT_COLOR.ansi);
+                        provenance::appearance_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            ORG_COMMENT_COLOR.ansi,
+                        );
                     }
-                    headline.push_str("COMMENT");
+                    provenance::copy_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "COMMENT",
+                        title_start,
+                    );
                     if color {
-                        headline.push_str("\x1b[0m");
-                        headline.push_str(style);
+                        provenance::appearance_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            "\x1b[0m",
+                        );
+                        provenance::appearance_if::<MAPPED>(
+                            &mut headline,
+                            &mut line_provenance,
+                            style,
+                        );
                     }
-                    headline.push(' ');
+                    provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, " ");
                     append_inline_mapped::<MAPPED>(
                         &mut headline,
                         &mut line_provenance,
@@ -5863,15 +6013,27 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 title_end..tag_start,
             );
             if !tags.is_empty() {
-                headline.push_str("  ");
+                provenance::decoration_if::<MAPPED>(&mut headline, &mut line_provenance, "  ");
                 if color {
                     // The title's weight ends before the tags.
-                    headline.push_str("\x1b[0m");
-                    headline.push_str(ORG_TAG_COLOR.ansi);
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "\x1b[0m",
+                    );
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        ORG_TAG_COLOR.ansi,
+                    );
                 }
                 provenance::copy_if::<MAPPED>(&mut headline, &mut line_provenance, tags, tag_start);
                 if color {
-                    headline.push_str("\x1b[0m");
+                    provenance::appearance_if::<MAPPED>(
+                        &mut headline,
+                        &mut line_provenance,
+                        "\x1b[0m",
+                    );
                 }
             }
             provenance::hidden_if::<MAPPED>(
@@ -5880,7 +6042,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 tag_start + tags.len()..offset + line.len(),
             );
             if let Some(fold) = heading.fold {
-                headline.push_str(fold.mark());
+                provenance::decoration_if::<MAPPED>(
+                    &mut headline,
+                    &mut line_provenance,
+                    fold.mark(),
+                );
             }
             (headline, true)
         } else if let Some(drawer) = drawer {
@@ -5894,7 +6060,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 &mut line_provenance,
             );
             if folded_lines.binary_search(&offset).is_ok() {
-                text.push_str(Fold::Drawer.mark());
+                provenance::decoration_if::<MAPPED>(
+                    &mut text,
+                    &mut line_provenance,
+                    Fold::Drawer.mark(),
+                );
             }
             (text, false)
         } else if in_latex {
@@ -5906,7 +6076,9 @@ fn render_reference_with_conversions<const MAPPED: bool>(
         } else if starts_ascii_ci(trimmed, "#+results:")
             || show_drawers && trimmed.starts_with("#+")
         {
-            (line.to_owned(), false)
+            let mut body = String::new();
+            provenance::copy_if::<MAPPED>(&mut body, &mut line_provenance, line, offset);
+            (body, false)
         } else if line.starts_with("#+") {
             let count = paragraph.flush(
                 &mut out,
@@ -6070,7 +6242,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     fill_width,
                 );
                 if folded_lines.binary_search(&offset).is_ok() {
-                    text.push_str(Fold::Subtree.mark());
+                    provenance::decoration_if::<MAPPED>(
+                        &mut text,
+                        &mut line_provenance,
+                        Fold::Subtree.mark(),
+                    );
                 }
                 paragraph.append_mapped(
                     &text,
@@ -6159,11 +6335,21 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     text
                 } else {
                     let indent = layout.body_indent(current_level);
-                    if drawer.is_some() {
+                    {
                         for run in &mut line_provenance {
                             run.rendered.start += indent;
                             run.rendered.end += indent;
                         }
+                    }
+                    if MAPPED && indent > 0 {
+                        line_provenance.insert(
+                            0,
+                            provenance::Run {
+                                kind: provenance::Kind::Decoration,
+                                rendered: 0..indent,
+                                source: 0..0,
+                            },
+                        );
                     }
                     " ".repeat(indent) + &text
                 };
@@ -6181,7 +6367,7 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     color,
                     style,
                     title_offset.map(|end| &indented[..end]),
-                    (is_heading || drawer.is_some()).then_some((&line_provenance, &mut provenance)),
+                    Some((source, &line_provenance, &mut provenance)),
                 );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));

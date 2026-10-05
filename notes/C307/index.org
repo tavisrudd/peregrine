@@ -45,8 +45,9 @@ Canonical inline, paragraph and table conversion now rejects incomplete
 classification, malformed source proof and styling that contains content.
 Missing presented authority preserves point and restoration state. These safety
 boundaries do not complete all layout mappings. Proven paragraph join spaces
-carry transformed-source boundaries; structured layout, bounded retention and
-cancellation remain open.
+carry transformed-source boundaries. Headings, list edits, drawers and shared
+wrapping now validate emission in each byte domain before granting row authority.
+Table/block frames, fallback layout, bounded retention and cancellation remain open.
 
 The admitted foundation retains exact snapshot positions and a focused-window
 cursor for proven mappings. The deployed viewport-cell engine replaces source-scalar cursor movement and
@@ -110,7 +111,8 @@ not passing checks. No speedup follows from a module move alone.
 The finish route preserves the full position and cursor gate:
 
 1. Complete explicit content and decoration classification for the remaining
-   structured layout and fallback producers. Preserve the admitted paragraph
+   table/block frames and fallback producers. Preserve the admitted heading,
+   list, drawer and wrapping contract together with paragraph
    whitespace boundaries, inline contract and shared production refusal.
 2. Take the reusable row-layout seam from [[file:../C219/index.org][shared parsed
    facts]]. Prove joined paragraphs and reordered tables first, then replay each
@@ -977,6 +979,92 @@ and corpus-layout variation. Source-scroll p95 differs by at most one microsecon
 with no failed runs; occasional cold frames exceed 8 ms in every arm. This
 observer checks aggregate output and visited rows, not complete cursor frames.
 The combined comparison finished around 09:14 PDT before commit and deployment.
+
+*** Structured emission outcome
+:PROPERTIES:
+:ID: org:01a10cf4-f75a-7036-9965-0ccec5ec4995
+:ADDED: [2026-10-05 Mon 09:45]
+:END:
+Headings, list edits and shared drawer styles now use explicit content, appearance
+and decoration classifications. Shared wrapping carries that proof rather than
+dropping it before validation. The formatted writer checks the producer against
+prepared source, the wrapper against its immediate input, and the composed row
+against prepared source. Incomplete proof preserves displayed text and refuses
+row authority, without guessing missing source or decoration.
+
+Priority cookies and visible COMMENT prefixes retain parsed source bytes. Unicode
+cookies display their actual character instead of a truncated UTF-8 byte. Checkbox
+style insertions no longer leave classification gaps. Wrapping records synthetic
+continuation indentation, resumed styling and row breaks separately from content.
+Its existing word scan exposes consumed tab and Unicode-whitespace boundaries;
+normalization to one displayed space retains represented source endpoints through
+direct and canonical replay. Canonical transformed placements require a containing
+lease; ambiguous segment crossings and chrome refuse safely.
+
+The existing run arenas, canonical conversion owner and window placement recipes
+retain these changes. There is no new parser, cache registry or presentation owner.
+Reference heading records gain one machine word for the source cookie anchor;
+explicit stride checks retain their compact layout. New classification and coverage
+work runs during preparation. Endpoint replay is indexed plus overlapping-operation
+work and allocates nothing after warmup; it does not establish bounded construction.
+Table/block frames, unsupported fallback layout, viewport-only retention and
+cooperative cancellation remain open. This batch does not close the full card.
+
+The cost estimate adds three linear coverage checks for admitted formatted text
+and its rows, about 100 ns per classified span plus copied-byte comparisons.
+Each added classification record occupies 40 bytes; priority anchors add one
+machine word per reference heading, and transformed placement kinds add one
+machine word per placement. These are preparation and retained-record costs,
+not predicted input latency. Compare mapped relayout and the styled memory
+fixture separately from headless output, where mapping remains disabled.
+
+Combined workspace checks pass. Actual reference and fused output audits cover
+headings and drawers across colors and narrow/wide wrapping; removed emission
+classifications refuse authority without changing text. Presenter tests preserve
+priority, COMMENT, stars, keywords and checkbox content through movement and
+reflow. Actual wrapped paragraphs retain tab and Unicode-whitespace endpoints
+through direct and canonical conversion. Warm composition and canonical replay
+allocate nothing after reuse; full cursor frame replay remains open.
+
+Desktop and phone terminal acceptance preserves movement and displayed-row edges
+through headings, cookies, COMMENT, checkboxes and shown drawers. A long heading
+with tabs and Unicode retains point through resize; folds and drawer visibility
+restore a temporarily hidden point. Nearby link descriptions remain addressable.
+
+The affected comparison completed around 09:56 PDT on October 5, 42 minutes after
+the preceding major-step comparison. Both retained arms use rustc 1.93.1 and the
+release profile from the same target directory. Control source is equivalent to
+=6a44cfdf=; candidate source is the commit containing this outcome. Foreign dirty
+files are card and lane documentation, outside the frozen corpus and executable
+source. The corpus is the review report and window plan from =7f840a6a=.
+
+Six rotating interleaved rounds at widths 100 and 54, with CPU 18 pinned and
+address randomization disabled, show mapped relayout instruction increases of
+2.60% and 2.37% for the report, and 0.42% and 0.45% for the window plan.
+The null remains within 0.04%; these are added preparation costs, accepted for
+coverage validation and visible-content anchors. Decorated print output matches;
+instruction medians range from -0.09% to +0.13%, within the combined layout and
+null spread. Source-scroll p95 differs by at most 1 microsecond, with no failed
+runs. Occasional cold frames exceed 8 ms in every arm. The observer checks output
+and visited rows, not complete cursor frames or SSH latency.
+
+A roughly 1 MB styled paragraph fixture increases median peak resident memory
+from 48,504 to 51,304 KiB at width 100, and from 50,992 to 55,984 KiB at width 54;
+the null matches the control. Explicit classification retains more records before
+source-only projection. This is a cold storage cost, not a speedup or a storage
+bound. The fixture has few headings and does not bound heading-heavy memory.
+Viewport-only retention must replace these whole-projection duplicates in the
+remaining delivery batches.
+
+Reproduce with the repository retention and comparison scripts using control
+=6a44cfdf= and this outcome's source commit. Freeze the two corpus files from
+=7f840a6a=; use six rounds and six path layouts, widths 100 and 54, default faces,
+CPU 18 and both retained test executables. Run the mapped relayout harness at
+four and eight repetitions with the same interleaved null; compare source scroll
+on =src/tui.rs= at 100 by 30 and 54 by 30. For the memory diagnostic, repeat a
+paragraph containing copied Unicode text, a described link, an entity and a
+subscript 8,000 times, then measure two relayout repetitions at each width with
+the same rotating arms. Disposable local outputs are not required context.
 
 *** Horizontal correction outcome
 :PROPERTIES:

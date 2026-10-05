@@ -426,6 +426,139 @@ mod tests {
     }
 
     #[test]
+    fn transformed_layout_whitespace_replays_direct_and_canonical_without_allocations() {
+        for whitespace in ["\t", "\u{2003}\u{2003}"] {
+            let source = format!("a{whitespace}b");
+            let end = 1 + whitespace.len();
+            let mut conversion = Conversion::default();
+            conversion
+                .append(
+                    &source,
+                    &[Run {
+                        kind: Kind::Copied,
+                        rendered: 0..source.len(),
+                        source: 0..source.len(),
+                    }],
+                    0..source.len(),
+                    &source,
+                    0,
+                )
+                .unwrap();
+            let copies = [
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 0..1,
+                    source: 0..1,
+                },
+                Run {
+                    kind: Kind::Replacement,
+                    rendered: 1..2,
+                    source: 1..end,
+                },
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 2..3,
+                    source: end..end + 1,
+                },
+            ];
+            let mut expected = Vec::new();
+            conversion.compose(&copies, &mut expected);
+            assert_eq!(
+                expected[1],
+                Run {
+                    kind: Kind::Replacement,
+                    rendered: 1..2,
+                    source: 1..end
+                }
+            );
+            for base in [0, 19] {
+                let mut joined = Joined::default();
+                joined.configure(
+                    Some(Arc::new(Facts::default())),
+                    base,
+                    Policy {
+                        theme: 1,
+                        plain: false,
+                        color: false,
+                        markers: false,
+                    },
+                );
+                joined.admit(&conversion, 0);
+                let mut layout = Layout::default();
+                joined.capture(&copies, &mut layout);
+                let mut actual = Vec::new();
+                layout.positions_window(0..3, &mut actual);
+                assert_eq!(actual, expected);
+                let mut clipped = Vec::new();
+                conversion.compose_window(&copies, 1..2, 0, &mut clipped);
+                assert_eq!(
+                    clipped,
+                    vec![Run {
+                        kind: Kind::Replacement,
+                        rendered: 0..1,
+                        source: 1..end
+                    }]
+                );
+                let mut window_layout = Layout::default();
+                joined.capture_window(&copies, 1..2, 0, &mut window_layout);
+                actual.clear();
+                window_layout.positions_window(0..1, &mut actual);
+                assert_eq!(actual, clipped);
+                actual.reserve(8);
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..32 {
+                        actual.clear();
+                        layout.positions_window(0..3, &mut actual);
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn transformed_layout_refuses_chrome_and_cross_segment_source_claims() {
+        let mut chrome = Conversion::default();
+        chrome.decoration("\t");
+        let replacement = [Run {
+            kind: Kind::Replacement,
+            rendered: 0..1,
+            source: 0..1,
+        }];
+        let mut output = Vec::new();
+        chrome.compose(&replacement, &mut output);
+        assert!(output.is_empty());
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 1,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut left = Conversion::default();
+        left.push(Operation::Copy(0..1));
+        let mut right = Conversion::default();
+        right.push(Operation::Copy(1..2));
+        joined.admit(&left, 0);
+        joined.admit(&right, 1);
+        let mut layout = Layout::default();
+        joined.capture(
+            &[Run {
+                kind: Kind::Replacement,
+                rendered: 0..1,
+                source: 0..2,
+            }],
+            &mut layout,
+        );
+        layout.positions_window(0..1, &mut output);
+        assert!(output.is_empty());
+    }
+
+    #[test]
     fn false_copy_or_appearance_classification_is_rejected() {
         let mut conversion = Conversion::default();
         for run in [
@@ -662,6 +795,21 @@ impl Conversion {
         at == slice.end
     }
 
+    /// Validate emission in its source byte domain without retaining operations.
+    pub(super) fn validates(text: &str, runs: &[Run], source: &str, base: usize) -> bool {
+        Self::covered(text, runs, &(0..text.len()), source, base)
+    }
+
+    pub(super) fn validates_window(
+        text: &str,
+        runs: &[Run],
+        window: Range<usize>,
+        source: &str,
+        base: usize,
+    ) -> bool {
+        Self::covered(text, runs, &window, source, base)
+    }
+
     /// Admit completely classified converter output. Failure leaves no operations.
     pub(super) fn append(
         &mut self,
@@ -861,10 +1009,82 @@ impl Conversion {
         }
     }
 
+    /// Endpoints represented by a wholly source-backed converted byte slice.
+    fn represented_source(&self, window: Range<usize>) -> Option<Range<usize>> {
+        if window.is_empty() {
+            return None;
+        }
+        let first = self
+            .starts
+            .partition_point(|start| *start <= window.start)
+            .saturating_sub(1);
+        let mut at = window.start;
+        let mut represented: Option<Range<usize>> = None;
+        for index in first..self.operations.len() {
+            let start = self.starts[index];
+            if start >= window.end {
+                break;
+            }
+            let (source, length, copied) = match &self.operations[index] {
+                Operation::Copy(source) => (source, source.len(), true),
+                Operation::Converted { source, value } => (source, value.len(), false),
+                Operation::Hidden(_) => continue,
+                Operation::Decoration(value) | Operation::Appearance(value) => {
+                    if start + value.len() > at {
+                        return None;
+                    } else {
+                        continue;
+                    }
+                }
+            };
+            let from = start.max(window.start);
+            let to = (start + length).min(window.end);
+            if from >= to {
+                continue;
+            }
+            if from != at {
+                return None;
+            }
+            let source = if copied {
+                source.start + from - start..source.start + to - start
+            } else {
+                source.clone()
+            };
+            if let Some(previous) = represented.as_mut() {
+                if source.start < previous.end {
+                    return None;
+                }
+                previous.end = source.end;
+            } else {
+                represented = Some(source);
+            }
+            at = to;
+        }
+        (at == window.end).then_some(represented).flatten()
+    }
+
+    fn compose_run(&self, copy: &Run, output: &mut Vec<Run>) {
+        match copy.kind {
+            Kind::Copied => self.positions_window(copy.source.clone(), copy.rendered.start, output),
+            Kind::Replacement => {
+                if let Some(source) = self.represented_source(copy.source.clone()) {
+                    provenance::push(
+                        output,
+                        Run {
+                            kind: Kind::Replacement,
+                            rendered: copy.rendered.clone(),
+                            source,
+                        },
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn compose(&self, copies: &[Run], output: &mut Vec<Run>) {
         for copy in copies {
-            debug_assert_eq!(copy.kind, Kind::Copied);
-            self.positions_window(copy.source.clone(), copy.rendered.start, output);
+            self.compose_run(copy, output);
         }
     }
 
@@ -880,13 +1100,16 @@ impl Conversion {
             .iter()
             .take_while(|run| run.rendered.start < window.end)
         {
-            debug_assert_eq!(copy.kind, Kind::Copied);
             let start = copy.rendered.start.max(window.start);
             let end = copy.rendered.end.min(window.end);
             if start < end {
-                self.positions_window(
-                    copy.source_slice(start..end),
-                    destination + start - window.start,
+                self.compose_run(
+                    &Run {
+                        kind: copy.kind,
+                        rendered: destination + start - window.start
+                            ..destination + end - window.start,
+                        source: copy.source_slice(start..end),
+                    },
                     output,
                 );
             }
@@ -972,6 +1195,7 @@ pub(super) struct Joined {
 }
 
 struct Placement {
+    kind: Kind,
     rendered: Range<usize>,
     converted: Range<usize>,
     segment: Arc<Conversion>,
@@ -1017,10 +1241,24 @@ impl Layout {
             if start > end {
                 continue;
             }
-            let from = piece.converted.start + start - piece.rendered.start;
-            let to = piece.converted.start + end - piece.rendered.start;
             let first = output.len();
-            piece.segment.positions_window(from..to, start, output);
+            if piece.kind == Kind::Replacement {
+                if start == end {
+                    continue;
+                }
+                piece.segment.compose_run(
+                    &Run {
+                        kind: Kind::Replacement,
+                        rendered: start..end,
+                        source: piece.converted.clone(),
+                    },
+                    output,
+                );
+            } else {
+                let from = piece.converted.start + start - piece.rendered.start;
+                let to = piece.converted.start + end - piece.rendered.start;
+                piece.segment.positions_window(from..to, start, output);
+            }
             for run in &mut output[first..] {
                 run.source.start -= piece.base;
                 run.source.end -= piece.base;
@@ -1053,6 +1291,7 @@ impl Joined {
         let begin = copies.partition_point(|copy| copy.rendered.end <= window.start);
         for copy in copies[begin..]
             .iter()
+            .filter(|copy| matches!(copy.kind, Kind::Copied | Kind::Replacement))
             .take_while(|copy| copy.rendered.start < window.end)
         {
             let start = copy.rendered.start.max(window.start);
@@ -1060,7 +1299,7 @@ impl Joined {
             if start < end {
                 self.capture(
                     &[Run {
-                        kind: Kind::Copied,
+                        kind: copy.kind,
                         source: copy.source_slice(start..end),
                         rendered: destination + start - window.start
                             ..destination + end - window.start,
@@ -1076,8 +1315,31 @@ impl Joined {
     }
     pub(super) fn capture(&self, copies: &[Run], layout: &mut Layout) -> usize {
         let first_placement = layout.placements.len();
-        for copy in copies {
-            debug_assert_eq!(copy.kind, Kind::Copied);
+        for copy in copies
+            .iter()
+            .filter(|copy| matches!(copy.kind, Kind::Copied | Kind::Replacement))
+        {
+            if copy.kind == Kind::Replacement {
+                let at = self
+                    .segments
+                    .partition_point(|(start, _)| *start <= copy.source.start)
+                    .saturating_sub(1);
+                if let Some((start, segment)) = self.segments.get(at).filter(|(start, segment)| {
+                    *start <= copy.source.start && copy.source.end <= *start + segment.bytes
+                }) {
+                    let converted = copy.source.start - start..copy.source.end - start;
+                    if segment.represented_source(converted.clone()).is_some() {
+                        layout.placements.push(Placement {
+                            kind: Kind::Replacement,
+                            rendered: copy.rendered.clone(),
+                            converted,
+                            segment: segment.clone(),
+                            base: self.base,
+                        });
+                    }
+                }
+                continue;
+            }
             let first = self
                 .segments
                 .partition_point(|(start, segment)| *start + segment.bytes < copy.source.start);
@@ -1092,6 +1354,7 @@ impl Joined {
                 }
                 let destination = copy.rendered.start + from - copy.source.start;
                 layout.placements.push(Placement {
+                    kind: Kind::Copied,
                     rendered: destination..destination + to - from,
                     converted: from - start..to - start,
                     segment: segment.clone(),

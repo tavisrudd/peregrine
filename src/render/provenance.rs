@@ -61,6 +61,37 @@ pub(super) fn appearance_if<const RECORD: bool>(out: &mut String, runs: &mut Vec
     unaddressable_if::<RECORD>(out, runs, text, Kind::Appearance);
 }
 
+/// Repeated layout chrome records one span and allocates no temporary string.
+pub(super) fn decoration_repeat_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    text: &str,
+    count: usize,
+) {
+    let start = out.len();
+    for _ in 0..count {
+        out.push_str(text);
+    }
+    if RECORD && out.len() > start {
+        push(
+            runs,
+            Run {
+                kind: Kind::Decoration,
+                rendered: start..out.len(),
+                source: 0..0,
+            },
+        );
+    }
+}
+
+pub(super) fn decoration_spaces_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    count: usize,
+) {
+    decoration_repeat_if::<RECORD>(out, runs, " ", count);
+}
+
 fn unaddressable_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
@@ -366,8 +397,25 @@ pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: us
 /// Compose copied intermediate bytes with their source runs; no text matching.
 pub(crate) fn compose(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
     for copy in copies {
-        compose_one(output, copy, sources);
+        compose_one::<false>(output, copy, sources);
     }
+}
+
+/// Retain emission classifications while composing layout for coverage admission.
+pub(super) fn compose_classified(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
+    for copy in copies {
+        compose_one::<true>(output, copy, sources);
+    }
+}
+
+pub(super) fn compose_window_classified(
+    output: &mut Vec<Run>,
+    copies: &[Run],
+    sources: &[Run],
+    window: Range<usize>,
+    destination: usize,
+) {
+    compose_window_visit_with::<true>(output, copies, sources, window, destination, || {});
 }
 
 /// Carry one wrapped row through the same copied-run composition.
@@ -382,6 +430,17 @@ pub(crate) fn compose_window(
 }
 
 fn compose_window_visit(
+    output: &mut Vec<Run>,
+    copies: &[Run],
+    sources: &[Run],
+    window: Range<usize>,
+    destination: usize,
+    visit: impl FnMut(),
+) {
+    compose_window_visit_with::<false>(output, copies, sources, window, destination, visit);
+}
+
+fn compose_window_visit_with<const CLASSIFIED: bool>(
     output: &mut Vec<Run>,
     copies: &[Run],
     sources: &[Run],
@@ -405,18 +464,21 @@ fn compose_window_visit(
             rendered: destination + from - window.start..destination + to - window.start,
             source: original.source_slice(from..to),
         };
-        compose_one(output, &copy, sources);
+        compose_one::<CLASSIFIED>(output, &copy, sources);
     }
 }
 
-fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
+fn compose_one<const CLASSIFIED: bool>(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
     if !copy.kind.has_source() {
+        if CLASSIFIED {
+            push(output, copy.clone());
+        }
         return;
     }
     if copy.kind != Kind::Copied {
         let at = sources.partition_point(|run| run.rendered.end <= copy.source.start);
         let Some(source) = sources.get(at).filter(|run| {
-            run.kind.has_source()
+            (CLASSIFIED || run.kind.has_source())
                 && run.kind != Kind::Hidden
                 && run.rendered.start <= copy.source.start
                 && copy.source.end <= run.rendered.end
@@ -426,10 +488,18 @@ fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
         push(
             output,
             Run {
-                kind: copy.kind,
+                kind: if source.kind.has_source() {
+                    copy.kind
+                } else {
+                    source.kind
+                },
                 rendered: copy.rendered.clone(),
-                source: source.boundary(copy.source.start, false)
-                    ..source.boundary(copy.source.end, true),
+                source: if source.kind.has_source() {
+                    source.boundary(copy.source.start, false)
+                        ..source.boundary(copy.source.end, true)
+                } else {
+                    0..0
+                },
             },
         );
         return;
@@ -439,7 +509,7 @@ fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
         .iter()
         .take_while(|run| run.rendered.start <= copy.source.end)
     {
-        if !source.kind.has_source() {
+        if !CLASSIFIED && !source.kind.has_source() {
             continue;
         }
         if source.kind == Kind::Hidden {
@@ -481,6 +551,378 @@ pub(super) fn copy_if<const RECORD: bool>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn classified_composition_preserves_chrome_without_source_authority() {
+        use super::*;
+        let mut text = String::new();
+        let mut sources = Vec::new();
+        appearance_if::<true>(&mut text, &mut sources, "\x1b[1m");
+        let content = text.len();
+        copy_if::<true>(&mut text, &mut sources, "word", 20);
+        let chrome = text.len();
+        decoration_if::<true>(&mut text, &mut sources, "●");
+        let copies = [
+            Run {
+                kind: Kind::Decoration,
+                rendered: 0..2,
+                source: 0..0,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 2..2 + text.len(),
+                source: 0..text.len(),
+            },
+        ];
+        let mut classified = Vec::new();
+        compose_classified(&mut classified, &copies, &sources);
+        assert_eq!(classified[0].kind, Kind::Decoration);
+        assert_eq!(classified[1].kind, Kind::Appearance);
+        assert_eq!(classified[2].source, 20..24);
+        assert_eq!(classified[2].rendered, 2 + content..2 + content + 4);
+        assert_eq!(classified[3].kind, Kind::Decoration);
+        let rendered = format!("  {text}");
+        let source = format!("{}word", " ".repeat(20));
+        assert!(crate::render::conversion::Conversion::validates(
+            &rendered,
+            &classified,
+            &source,
+            0
+        ));
+        for omitted in 0..classified.len() {
+            let mut incomplete = classified.clone();
+            incomplete.remove(omitted);
+            assert!(!crate::render::conversion::Conversion::validates(
+                &rendered,
+                &incomplete,
+                &source,
+                0
+            ));
+        }
+        assert!(classified
+            .iter()
+            .filter(|run| !run.kind.has_source())
+            .all(|run| run.source.is_empty()));
+        let mut authority = Vec::new();
+        compose(&mut authority, &copies, &sources);
+        assert_eq!(authority, vec![classified[2].clone()]);
+        let mut clipped = Vec::new();
+        compose_window_classified(&mut clipped, &copies, &sources, 2 + content..2 + chrome, 0);
+        assert_eq!(
+            clipped,
+            vec![Run {
+                kind: Kind::Copied,
+                rendered: 0..4,
+                source: 20..24
+            }]
+        );
+        classified.reserve(8);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                classified.clear();
+                compose_classified(&mut classified, &copies, &sources);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn actual_heading_and_drawer_rows_have_complete_classification() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        let source = "* TODO [#A] Heading *styled title with many words wrapping across narrow rows*\t tail :tag:\n:PROPERTIES:\n:VALUE: property-value [[file:x][linked-value]]\n:END:\n** COMMENT Comment-title\n* [#λ] Unicode-priority\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("structured.org"));
+        for width in [100, 54, 18] {
+            for color in [false, true] {
+                let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                layout.decorations = Decorations::Terminal;
+                layout.headings.level_numbers = true;
+                layout.headings.keyword_markers = KeywordMarkers::Complement;
+                let folds = Folds::new();
+                let input = RenderInput {
+                    source,
+                    width,
+                    color,
+                    folded: &folds,
+                    show_drawers: true,
+                    highlight_source_blocks: false,
+                    layout,
+                    literals: document.literals().view(0..source.len()),
+                };
+                let mut renderer = PositionRenderer::default();
+                renderer.set_conversion_facts(document.conversion_facts(), 0);
+                let mut fused = RenderOutput::default();
+                renderer.render(&input, &mut fused);
+                let reference = super::super::render_reference_with_conversions::<true>(
+                    &input,
+                    Some((document.conversion_facts(), 0)),
+                );
+                for (name, mut output) in [("fused", fused), ("reference", reference)] {
+                    output.index_rows();
+                    output.bind_positions(&document, 0);
+                    let mut start = 0;
+                    for (row, text) in output.text.split_inclusive('\n').enumerate() {
+                        let end = start + text.len();
+                        if !output.plain_row(row).trim().is_empty() {
+                            assert!(
+                                crate::render::conversion::Conversion::validates_window(
+                                    &output.text,
+                                    &output.provenance,
+                                    start..end,
+                                    source,
+                                    0,
+                                ),
+                                "{name}, width={width}, color={color}, row={row}: {text:?}"
+                            );
+                        }
+                        start = end;
+                    }
+                    for word in [
+                        "TODO",
+                        "Heading",
+                        "property-value",
+                        "linked-value",
+                        "Comment-title",
+                        "Unicode-priority",
+                    ] {
+                        let start = source.find(word).unwrap();
+                        for byte in start..start + word.len() {
+                            let point = document
+                                .position(byte, crate::document::Affinity::Before)
+                                .unwrap();
+                            assert!(
+                                output.row_for_position(&document, 0, &point).is_some(),
+                                "unmapped byte {byte}: {name}, width={width}, color={color}"
+                            );
+                            let proof = output
+                                .provenance
+                                .iter()
+                                .find(|run| {
+                                    run.kind == super::Kind::Copied && run.source.contains(&byte)
+                                })
+                                .unwrap();
+                            let rendered = proof.rendered.start + byte - proof.source.start;
+                            assert_eq!(output.text.as_bytes()[rendered], source.as_bytes()[byte]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
+        use super::*;
+        use crate::render::{push_formatted, WrapArena};
+        let source = "long word";
+        for missing in [false, true] {
+            let proof = [Run {
+                kind: Kind::Copied,
+                rendered: 0..source.len(),
+                source: 0..source.len(),
+            }];
+            let mut rows = WrapArena::<true>::default();
+            let mut output = String::new();
+            let mut mapped = Vec::new();
+            push_formatted(
+                &mut output,
+                &mut rows,
+                source,
+                5,
+                false,
+                true,
+                "\x1b[1m",
+                None,
+                Some((source, if missing { &[] } else { &proof }, &mut mapped)),
+            );
+            if missing {
+                assert!(
+                    mapped.is_empty(),
+                    "unclassified source must grant no wrapped authority"
+                );
+                assert!(!output.is_empty(), "rejection preserves display");
+            } else {
+                assert!(crate::render::conversion::Conversion::validates(
+                    &output, &mapped, source, 0
+                ));
+                for omitted in 0..mapped.len() {
+                    if mapped[omitted].rendered.is_empty() {
+                        continue;
+                    }
+                    let mut incomplete = mapped.clone();
+                    incomplete.remove(omitted);
+                    assert!(!crate::render::conversion::Conversion::validates(
+                        &output,
+                        &incomplete,
+                        source,
+                        0
+                    ));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        for width in [54usize, 18] {
+            for separator in ["\t", "\u{2003}\u{2003}"] {
+                let source = format!(
+                    "* Heading\n{} alpha{separator}beta\n",
+                    "p".repeat(width - 4)
+                );
+                let document = OutlineDocument::from_source(
+                    &ORG_MODE,
+                    &source,
+                    std::path::Path::new("separators.org"),
+                );
+                let alpha = source.find("alpha").unwrap();
+                let beta = source.find("beta").unwrap();
+                let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                layout.decorations = Decorations::Terminal;
+                let folds = Folds::new();
+                let input = RenderInput {
+                    source: &source,
+                    width,
+                    color: false,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout,
+                    literals: document.literals().view(0..source.len()),
+                };
+                let mut renderer = PositionRenderer::default();
+                renderer.set_conversion_facts(document.conversion_facts(), 0);
+                let mut canonical = RenderOutput::default();
+                renderer.render(&input, &mut canonical);
+                let direct = super::super::render_reference_impl::<true>(&input);
+                assert_eq!(canonical.text, direct.text);
+                for mut output in [canonical, direct] {
+                    output.index_rows();
+                    output.bind_positions(&document, 0);
+                    let (row, column) = (0..output.row_count())
+                        .find_map(|row| {
+                            output
+                                .plain_row(row)
+                                .find("alpha beta")
+                                .map(|column| (row, column))
+                        })
+                        .unwrap();
+                    assert!(row > 1, "prefix must force paragraph wrapping");
+                    let mut runs = Vec::new();
+                    output.row_position_runs(&document, row, 0, &mut runs);
+                    assert!(runs.iter().any(|run| run.kind == super::Kind::Replacement
+                        && run.rendered == (column + 5..column + 6)
+                        && run.source == (alpha + 5..beta)));
+                    let position = output
+                        .position_at_plain_byte(&document, 0, row, column + 5)
+                        .unwrap();
+                    assert_eq!(position.byte(), alpha + 5);
+                    for (word, source_start, display_start) in
+                        [("alpha", alpha, column), ("beta", beta, column + 6)]
+                    {
+                        for offset in 0..word.len() {
+                            assert_eq!(
+                                output
+                                    .position_at_plain_byte(
+                                        &document,
+                                        0,
+                                        row,
+                                        display_start + offset
+                                    )
+                                    .unwrap()
+                                    .byte(),
+                                source_start + offset
+                            );
+                        }
+                    }
+                    for run in output
+                        .provenance
+                        .iter()
+                        .filter(|run| run.kind == super::Kind::Copied)
+                    {
+                        assert_eq!(
+                            &output.text[run.rendered.clone()],
+                            &source[run.source.clone()]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn transformed_chrome_keeps_classification_without_source_authority() {
+        use super::*;
+        let sources = [Run {
+            kind: Kind::Decoration,
+            rendered: 0..1,
+            source: 0..0,
+        }];
+        let layout = [Run {
+            kind: Kind::Replacement,
+            rendered: 0..4,
+            source: 0..1,
+        }];
+        let mut classified = Vec::new();
+        compose_classified(&mut classified, &layout, &sources);
+        assert_eq!(
+            classified,
+            vec![Run {
+                kind: Kind::Decoration,
+                rendered: 0..4,
+                source: 0..0
+            }]
+        );
+        assert!(crate::render::conversion::Conversion::validates(
+            "    ",
+            &classified,
+            "",
+            0
+        ));
+        let mut authority = Vec::new();
+        compose(&mut authority, &layout, &sources);
+        assert!(authority.is_empty());
+        let appearance = [Run {
+            kind: Kind::Appearance,
+            rendered: 0..4,
+            source: 0..0,
+        }];
+        let transformed = [Run {
+            kind: Kind::Replacement,
+            rendered: 0..1,
+            source: 0..4,
+        }];
+        classified.clear();
+        compose_classified(&mut classified, &transformed, &appearance);
+        assert_eq!(classified[0].kind, Kind::Appearance);
+        assert!(!crate::render::conversion::Conversion::validates(
+            "x",
+            &classified,
+            "",
+            0
+        ));
+    }
+
+    #[test]
+    fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
+        use super::*;
+        let mut text = String::with_capacity(128);
+        let mut runs = Vec::with_capacity(4);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            decoration_spaces_if::<true>(&mut text, &mut runs, 3);
+            decoration_repeat_if::<true>(&mut text, &mut runs, "─", 7);
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(text, "   ───────");
+        assert_eq!(runs.len(), 2);
+        assert!(runs
+            .iter()
+            .all(|run| run.kind == Kind::Decoration && run.source.is_empty()));
+        decoration_repeat_if::<true>(&mut text, &mut runs, "", 8);
+        decoration_spaces_if::<true>(&mut text, &mut runs, 0);
+        assert_eq!(runs.len(), 2);
+    }
+
     #[test]
     fn unaddressable_classification_cannot_manufacture_source_zero() {
         use super::{Kind, Run};

@@ -115,6 +115,22 @@ inputs count toward the query byte budget.
   boundary, validates the next fragment first and inspects at most 4,096 gap bytes.
   Rejection clears that boundary; unproved gaps remain unaddressable decoration.
   Each represented join adds one source run; warm replay remains allocation-free.
+  Headings, list edits and shared drawer writers classify copied content, styles
+  and added chrome at emission. The shared formatted writer validates prepared
+  source proof before wrapping, wrapper proof against its immediate input, and
+  composed row coverage before admitting correspondence. Failure keeps the text
+  visible and removes that row's authority. Full classified composition and
+  source-only composition share one traversal over the existing run arenas.
+  Wrapping classifies continuation indentation, resumed faces and rendered row
+  breaks. Its existing word scan retains consumed whitespace boundaries; tab
+  and Unicode-whitespace normalization uses replacement endpoints. Direct and
+  canonical conversion replay preserve those endpoints. Canonical transformed
+  placements require one containing lease; chrome, gaps and nonmonotone spans
+  refuse. Endpoint replay reads indexed overlapping operations without allocation;
+  it is preparation work, not a constant-time lookup or bounded total build.
+  Priority cookies retain their parsed source range, including Unicode content;
+  reference heading records use one additional machine word, with stride asserted.
+  Table/block frames and legacy fallback layout still need classification migration.
   Conversion still runs before cache lookup. Retained recipes currently coexist
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.

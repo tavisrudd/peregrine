@@ -132,7 +132,7 @@ pub(crate) fn heading_level(line: &str) -> Option<usize> {
 pub(crate) struct HeadingParts {
     pub(crate) keyword: Option<std::ops::Range<usize>>,
     pub(crate) done: Option<bool>,
-    pub(crate) priority: u8,
+    pub(crate) priority_range: Option<std::ops::Range<usize>>,
     pub(crate) title: std::ops::Range<usize>,
     pub(crate) title_scope: std::ops::Range<usize>,
     pub(crate) tags: Option<std::ops::Range<usize>>,
@@ -230,11 +230,11 @@ fn heading_parts_with<const CHECKED: bool>(
             at = skip_heading_space::<CHECKED>(bytes, at + len, check)?;
         }
     }
-    let mut priority = 0;
+    let mut priority_range = None;
     if bytes.get(at) == Some(&b'[') && bytes.get(at + 1) == Some(&b'#') {
         if let Some(ch) = line[at + 2..].chars().next() {
             if bytes.get(at + 2 + ch.len_utf8()) == Some(&b']') {
-                priority = bytes[at + 2];
+                priority_range = Some(at..at + 3 + ch.len_utf8());
                 at = skip_heading_space::<CHECKED>(bytes, at + 3 + ch.len_utf8(), check)?;
             }
         }
@@ -261,7 +261,7 @@ fn heading_parts_with<const CHECKED: bool>(
     Ok(HeadingParts {
         keyword: word,
         done,
-        priority,
+        priority_range,
         title: at + title.start..at + title.end,
         title_scope: at..at + raw.len(),
         tags: tags.map(|tags| {

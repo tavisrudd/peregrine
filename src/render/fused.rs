@@ -636,7 +636,7 @@ struct Heading {
     keyword: TodoKeyword,
     /// The keyword as written.
     keyword_range: (usize, usize),
-    priority: u8,
+    priority_range: Option<(usize, usize)>,
     /// The title, trimmed, and the untrimmed text orgize scans for objects.
     title: (usize, usize),
     title_scope: (usize, usize),
@@ -2488,7 +2488,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 TodoKeyword::from_str(Some(&line[word.clone()]), parts.done.unwrap_or(false))
             }),
             keyword_range: parts.keyword.map_or((0, 0), range),
-            priority: parts.priority,
+            priority_range: parts.priority_range.map(range),
             title: range(parts.title),
             title_scope: range(parts.title_scope),
             tags: parts.tags.map(range),
@@ -2519,7 +2519,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         head.clear();
         for star in 1..current_level {
             if color {
-                head.push_str(faces::ORG_HIDE.ansi);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    faces::ORG_HIDE.ansi,
+                );
             }
             super::provenance::copy_if::<MAPPED>(
                 &mut head,
@@ -2528,11 +2532,19 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 heading.offset + star - 1,
             );
             if color {
-                head.push_str("\x1b[0m");
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
             }
         }
         if color {
-            head.push_str(heading_style(level, false));
+            super::provenance::appearance_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                heading_style(level, false),
+            );
         }
         super::provenance::heading_star_if::<MAPPED>(
             &mut head,
@@ -2541,21 +2553,44 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             heading.offset + level - 1,
         );
         if color {
-            head.push_str("\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                "\x1b[0m",
+            );
         }
         if layout.headings.level_numbers {
             if color {
-                head.push_str(faces::ORG_LEVEL_NUMBER.ansi);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    faces::ORG_LEVEL_NUMBER.ansi,
+                );
             }
+            let start = head.len();
             push_subscript_number(&mut head, level);
+            if MAPPED {
+                super::provenance::push(
+                    &mut self.line_provenance,
+                    super::provenance::Run {
+                        kind: super::provenance::Kind::Decoration,
+                        rendered: start..head.len(),
+                        source: 0..0,
+                    },
+                );
+            }
             if color {
-                head.push_str("\x1b[0m");
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
             }
         }
         if color {
-            head.push_str(style);
+            super::provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, style);
         }
-        head.push(' ');
+        super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
         if heading.keyword != TodoKeyword::None {
             let word = &source[heading.keyword_range.0..heading.keyword_range.1];
             let marker = if layout.mode_keyword_face(word).is_some() {
@@ -2580,7 +2615,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 .into_iter()
                 .flatten()
             {
-                head.push_str(keyword_face);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    keyword_face,
+                );
                 if part == word {
                     super::provenance::copy_if::<MAPPED>(
                         &mut head,
@@ -2596,27 +2635,58 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                         (heading.keyword_range.0)..(heading.keyword_range.0) + word.len(),
                     );
                 } else {
-                    head.push_str(part);
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut head,
+                        &mut self.line_provenance,
+                        part,
+                    );
                 }
                 if color {
-                    head.push_str("\x1b[0m");
-                    head.push_str(style);
+                    super::provenance::appearance_if::<MAPPED>(
+                        &mut head,
+                        &mut self.line_provenance,
+                        "\x1b[0m",
+                    );
+                    super::provenance::appearance_if::<MAPPED>(
+                        &mut head,
+                        &mut self.line_provenance,
+                        style,
+                    );
                 }
-                head.push(' ');
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    " ",
+                );
             }
         }
-        if heading.priority != 0 {
+        if let Some((start, end)) = heading.priority_range {
             if color {
-                head.push_str(ORG_PRIORITY_COLOR.ansi);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    ORG_PRIORITY_COLOR.ansi,
+                );
             }
-            head.push_str("[#");
-            head.push(char::from(heading.priority));
-            head.push(']');
+            super::provenance::copy_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                &source[start..end],
+                start,
+            );
             if color {
-                head.push_str("\x1b[0m");
-                head.push_str(style);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    style,
+                );
             }
-            head.push(' ');
+            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
         }
         let title_offset = head.len();
         self.styles.clear();
@@ -2625,14 +2695,31 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             && source[heading.title.0..heading.title.1].starts_with("COMMENT ")
         {
             if color {
-                head.push_str(ORG_COMMENT_COLOR.ansi);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    ORG_COMMENT_COLOR.ansi,
+                );
             }
-            head.push_str("COMMENT");
+            super::provenance::copy_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                "COMMENT",
+                heading.title.0,
+            );
             if color {
-                head.push_str("\x1b[0m");
-                head.push_str(style);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    style,
+                );
             }
-            head.push(' ');
+            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
             self.inline_append(ctx, &mut head, heading.title.0 + 8, heading.title.1)
         } else {
             self.inline_append(ctx, &mut head, heading.title.0, heading.title.1)
@@ -2663,10 +2750,18 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             heading.title.1..tag_start,
         );
         if let Some((start, end)) = heading.tags {
-            head.push_str("  ");
+            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, "  ");
             if color {
-                head.push_str("\x1b[0m");
-                head.push_str(ORG_TAG_COLOR.ansi);
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    ORG_TAG_COLOR.ansi,
+                );
             }
             super::provenance::copy_if::<MAPPED>(
                 &mut head,
@@ -2675,7 +2770,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 start,
             );
             if color {
-                head.push_str("\x1b[0m");
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut head,
+                    &mut self.line_provenance,
+                    "\x1b[0m",
+                );
             }
         }
         super::provenance::hidden_if::<MAPPED>(
@@ -2684,7 +2783,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             heading.tags.map_or(tag_start, |(_, end)| end)..line_end,
         );
         if let Some(fold) = fold {
-            head.push_str(fold.mark());
+            super::provenance::decoration_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                fold.mark(),
+            );
         }
         self.headings.push(FusedHeading {
             row: self.rows(),
@@ -2701,7 +2804,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             color,
             style,
             Some(&head[..title_offset]),
-            Some((&self.line_provenance, &mut self.provenance)),
+            Some((ctx.source, &self.line_provenance, &mut self.provenance)),
         );
         self.push_rows(line_no, count);
         self.head = head;
@@ -2734,13 +2837,19 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         } else {
             ""
         };
+        self.line_provenance.clear();
         let mut text = std::mem::take(&mut self.line);
         text.clear();
         self.styles.clear();
         let rendered = if starts_ascii_ci(trimmed, "#+results:")
             || ctx.show_drawers && trimmed.starts_with("#+")
         {
-            text.push_str(line);
+            super::provenance::copy_if::<MAPPED>(
+                &mut text,
+                &mut self.line_provenance,
+                line,
+                offset,
+            );
             Ok(())
         } else {
             self.inline(ctx, &mut text, offset, offset + line.len() - break_marker)
@@ -2797,7 +2906,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             && !looks_like_numbered_list(line);
         if let Some((source_indent, continuation)) = marker.filter(|_| style.is_empty()) {
             if ctx.folded_item {
-                text.push_str(Fold::Subtree.mark());
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut text,
+                    &mut self.line_provenance,
+                    Fold::Subtree.mark(),
+                );
             }
             self.flush(fill_width);
             self.paragraph.append_mapped(
@@ -2843,10 +2956,23 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             self.flush(fill_width);
             let mut head = std::mem::take(&mut self.head);
             head.clear();
-            head.extend(std::iter::repeat_n(
-                ' ',
-                ctx.layout.body_indent(current_level),
-            ));
+            let indent = ctx.layout.body_indent(current_level);
+            let text_start = head.len() + indent;
+            for run in &mut self.line_provenance {
+                run.rendered.start += text_start;
+                run.rendered.end += text_start;
+            }
+            push_spaces(&mut head, indent);
+            if MAPPED && indent > 0 {
+                self.line_provenance.insert(
+                    0,
+                    super::provenance::Run {
+                        kind: super::provenance::Kind::Decoration,
+                        rendered: 0..indent,
+                        source: 0..0,
+                    },
+                );
+            }
             head.push_str(&text);
             let count = push_formatted(
                 &mut self.text,
@@ -2857,7 +2983,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 color,
                 style,
                 None,
-                None,
+                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
             );
             self.push_rows(line_no, count);
             self.head = head;
@@ -2931,15 +3057,29 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 return Err(error);
             }
             if folded {
-                text.push_str(Fold::Drawer.mark());
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut text,
+                    &mut self.line_provenance,
+                    Fold::Drawer.mark(),
+                );
             }
             let mut head = std::mem::take(&mut self.head);
             head.clear();
             let indent = ctx.layout.body_indent(level);
-            head.extend(std::iter::repeat_n(' ', indent));
             for run in &mut self.line_provenance {
                 run.rendered.start += indent;
                 run.rendered.end += indent;
+            }
+            push_spaces(&mut head, indent);
+            if MAPPED && indent > 0 {
+                self.line_provenance.insert(
+                    0,
+                    super::provenance::Run {
+                        kind: super::provenance::Kind::Decoration,
+                        rendered: 0..indent,
+                        source: 0..0,
+                    },
+                );
             }
             head.push_str(&text);
             let count = push_formatted(
@@ -2951,7 +3091,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 ctx.color,
                 "",
                 None,
-                Some((&self.line_provenance, &mut self.provenance)),
+                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
             );
             self.push_rows(line_no, count);
             self.head = head;

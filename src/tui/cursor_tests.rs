@@ -797,6 +797,97 @@ fn visible_heading_stars_supply_painted_cursor_cells() {
 }
 
 #[test]
+fn styled_heading_and_checkbox_content_survives_presentation_and_reflow() {
+    for cookie in ["[#A]", "[#λ]"] {
+        let text = format!(
+            "* TODO {cookie} Heading\n* COMMENT Comment heading\n- [X] checked *content*\n"
+        );
+        for width in [100, 54] {
+            let mut nav = document(&text, "classified-content.org", width);
+            nav.app.set_show_drawers(true);
+            nav.app.reflow(width, 30);
+            let (mut canvas, mut witness) = present(&mut nav, width);
+            for word in [cookie, "COMMENT", "TODO", "[X]"] {
+                let byte = text.find(word).unwrap();
+                let mut previous = None;
+                for (offset, _) in word.char_indices() {
+                    let state = at(&canvas, &witness, byte + offset);
+                    if let Some(before) = previous {
+                        assert_eq!(
+                            step(&canvas, &witness, before, CursorCommand::ForwardCell).target,
+                            state.target
+                        );
+                        assert_eq!(
+                            step(&canvas, &witness, state, CursorCommand::BackwardCell).target,
+                            before.target
+                        );
+                        assert_eq!(state.target.column, before.target.column + 1);
+                    }
+                    super::cursor_dispatch::install_stop(
+                        &mut nav.app,
+                        VisualPoint {
+                            witness: witness.clone(),
+                            target: state.target,
+                            goal_column: None,
+                        },
+                    );
+                    (canvas, witness) = present(&mut nav, width);
+                    assert_eq!(
+                        canvas.cursor(),
+                        Some((state.target.column, state.target.row))
+                    );
+                    assert_eq!(canvas.cursor_point(), Some(state.target.hit));
+                    previous = Some(state);
+                }
+                let state = previous.unwrap();
+                let start = step(&canvas, &witness, state, CursorCommand::RowStart);
+                assert_eq!(start.target.row, state.target.row);
+                assert!(start.target.column < state.target.column);
+                let end = step(&canvas, &witness, start, CursorCommand::RowEnd);
+                assert_eq!(end.target.row, state.target.row);
+                assert!(end.target.column > state.target.column);
+            }
+            let priority = at(&canvas, &witness, text.find(cookie).unwrap() + 2);
+            // The heading layout inserts a separator before the cookie, which
+            // is chrome rather than a second source spelling of that cookie.
+            let first = at(&canvas, &witness, text.find(cookie).unwrap());
+            assert!(canvas
+                .positions
+                .cell_at(&witness, first.target.row, first.target.column - 1)
+                .is_none());
+            let star = at(&canvas, &witness, 0);
+            assert_eq!(
+                step(&canvas, &witness, star, CursorCommand::RowEnd)
+                    .target
+                    .row,
+                star.target.row
+            );
+            super::cursor_dispatch::install_stop(
+                &mut nav.app,
+                VisualPoint {
+                    witness,
+                    target: priority.target,
+                    goal_column: None,
+                },
+            );
+            let mark = nav.app.current_mark().unwrap();
+            nav.app.push_mark(mark);
+            let other_width = if width == 100 { 54 } else { 100 };
+            nav.app.reflow(other_width, 30);
+            let (painted, witness) = present(&mut nav, other_width);
+            let carried = at(&painted, &witness, priority.target.hit.byte);
+            assert_eq!(nav.app.underlying_point(), Some(priority.target.hit));
+            assert_eq!(
+                painted.cursor(),
+                Some((carried.target.column, carried.target.row))
+            );
+            assert!(nav.app.pop_mark());
+            assert_eq!(nav.app.underlying_point(), Some(priority.target.hit));
+        }
+    }
+}
+
+#[test]
 fn focused_document_and_source_trees_move_down_and_back_up_at_both_widths() {
     use super::{
         keymap::Command,
