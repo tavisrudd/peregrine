@@ -108,7 +108,9 @@ The canonical fact owner also permits changes to
 [[file-rev:33dcd1e4:src/org_scan.rs][the shared structural scanner]]. Reuse existing semantic face types
 and cancellation/publication contracts; no canvas migration belongs here.
 
-After [[file:../C218/index.org][C218]]. Gate: instrumented resize performs no source-fact scan;
+The complete cache gate follows [[file:../C218/index.org][C218]]. The bounded row-layout seam
+can begin on its accepted prepared-owner foundation while structural consumer
+migration remains open. Gate: instrumented resize performs no source-fact scan;
 a color-only theme change performs no layout; changed bytes, layout settings and theme generation
 invalidate only the appropriate cache. Test refused revisions, source replacement, width changes and
 setting changes. Preserve output/source mappings and record retained resize/theme comparisons,
@@ -149,8 +151,9 @@ rediscover their grammar. Classification and layout counters prove that boundary
 independently rather than inferring it from a faster benchmark.
 
 #+begin_example
-C218 canonical construction -> C307 saved positions
+Accepted canonical preparation -> C307 producer classification
   -> C219 reusable row-layout seam -> C307 bounded maps and cursor
+     -> C218 remaining structural consumers
      -> C59 typed style protocol
         -> C219 broader conversion caches and color-only restyle
            -> C220 remaining coverage
@@ -161,7 +164,7 @@ before this card closes. Prioritize the narrow reusable row-layout seam needed
 for C307 storage acceptance; entity/math caches and typed styling are separate
 gates, not prerequisites for beginning character motion.
 
-The first two batches must expose reusable layout and compact source-run access
+The row-layout batches below must expose reusable layout and compact source-run access
 that C307 can consume without another whole-document render on ordinary scroll.
 C307 still owns viewport/margin map bounds, transformed correspondence, saved
 positions and cursor commands. C219 does not close those gates or duplicate its
@@ -179,6 +182,63 @@ Reuse table row admission checkpoints: rejecting emitted coverage must also
 discard its canonical placements, so later recipe replay cannot restore authority.
 The styling batch remains gated on C59; do not add an
 interim ANSI restyling protocol merely to mark this card done.
+
+* TODO Reusable row correspondence
+:PROPERTIES:
+:ID: org:01a10d2e-1f4c-714b-b661-44955855a39e
+:ADDED: [2026-10-05 Mon 10:48]
+:END:
+The current layout recipes cover joined paragraphs and fused table cells. They
+coexist with complete rendered provenance, which row indexing expands again into
+plain-byte position runs and lookup indices. Painting and global point queries
+still consume those expanded maps. Direct structured writers and reference
+fallback do not yet supply universal recipes. Removing their maps before query
+equivalence would lose source authority and hidden-point restoration.
+
+The reusable seam permits changes to
+[[file-rev:21463978:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
+Existing [[file-rev:21463978:src/render/table.rs][table writers]] and
+[[file-rev:21463978:src/render/code.rs][block writers]] are also allowed for producer integration.
+Keep
+viewport capture, cursor consumers and final storage removal on
+[[file:../C307/index.org][C307]].
+
+Deliver the seam in two coherent batches:
+
+1. Capture reusable recipes for every admitted mapped row, including reference
+   fallback, using existing immutable conversion leases and window-owned layout.
+   Add a row-range directory to that layout. Rejected proof rolls back both
+   temporary correspondence and recipe placements. Keep complete maps only as
+   the temporary production path and comparison oracle; require exact replay
+   equivalence across structured output, sections, title insertion and refusal.
+2. Make that layout support source-to-row lookup, affinity, nearest visible
+   content, row membership, replacement fragments and blank boundaries. A cold
+   reverse index may refer into existing leases and placements; it must not copy
+   another run stream or acquire another owner. Prove reordered tables, repeated
+   replacement endpoints, hidden content, section bases and offscreen stops.
+   Preserve global nearest-visible lookup rather than substituting the nearest
+   point in the current viewport.
+
+C307 then switches painting to bounded row-window replay into existing reusable
+capture scratch. Bound the decoded visible byte window as well as row count:
+a single unwrapped row can contain arbitrarily many spans. Remove full producer
+provenance and expanded position maps only after every point, restoration, Enter
+and drawing consumer uses the proved recipe interface. Retain row offsets,
+plain text, style-decoding segments and link hits while their separate consumers
+still need them. An unsupported producer retains an explicitly unproved row;
+never infer a replacement recipe from finished strings.
+
+Review storage growth during the temporary dual representation and compare
+mapped preparation and replay costs. Row-local capture must allocate nothing
+after warmup; replacement and cancellation must respect existing publication
+witnesses. This delivers bounded correspondence materialization, not bounded
+total document memory: source facts and row directories still scale with the
+source. Recipe capture alone does not eliminate repeated conversion on resize
+or satisfy the broader cache and styling gate. Current conversion interning
+rebuilds values before comparing them under the cache lock; its single active
+marker/plain/color/theme policy is deduplication, not completed scan-free resize
+or color-only reuse. Existing immutable leases survive policy replacement.
 
 * TODO Source facts, layout and style caches
 :PROPERTIES:
