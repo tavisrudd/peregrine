@@ -120,10 +120,11 @@ cache hits and misses; a color-only restyle retains geometry and source runs.
 :ID: org:01a1098b-eaf2-7e1a-8a2b-e4fbb48cfa54
 :ADDED: [2026-10-04 Sun 17:52]
 :END:
-The active outline extraction proposes SourceFacts under the existing prepared
-owner and opaque PreparedRevision; its branch work still requires admission. Refresh its exact interface and
-implementation links after C218 lands; no new fact registry or per-window parse
-is proposed. Section-local DocumentFacts and raw resource identity remain
+The admitted [[file-rev:659bbded:src/document/structure.rs][SourceFacts]] and
+[[file-rev:659bbded:src/document.rs][canonical prepared owner]] provide shared
+outline/property records under the opaque PreparedRevision. Remaining C218
+consumer migration stays open. Extend that owner for conversion facts rather
+than adding a registry or a per-window source parse. Section-local DocumentFacts and raw resource identity remain
 insufficient revision keys.
 
 | Product                     | Owner                          | Inputs that invalidate it                                   |

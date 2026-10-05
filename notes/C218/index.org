@@ -191,7 +191,7 @@ both executables; default six rounds rotate arm order and corpus path lengths.
 #+begin_src sh
 # Build the control and this batch's committed candidate with the same compiler.
 RUSTUP_TOOLCHAIN=1.93.1 scripts/retain-bin.sh 4d4d49be
-RUSTUP_TOOLCHAIN=1.93.1 scripts/retain-bin.sh HEAD
+RUSTUP_TOOLCHAIN=1.93.1 scripts/retain-bin.sh 659bbded
 # Assign the printed executable paths to OV_CONTROL and OV_CANDIDATE.
 # Compare outline preparation and output; --uncolored removes inherited color force.
 choom -n 1000 -- python3 scripts/bench_ab.py "$OV_CONTROL" "$OV_CANDIDATE" \
