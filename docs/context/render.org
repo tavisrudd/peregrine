@@ -71,11 +71,15 @@ inputs count toward the query byte budget.
   the existing reference converter and retain fragment bytes. Inferred labels and
   converted entities, scripts and math expose their real syntax endpoints rather
   than fabricated interior source bytes. Pure decorations remain unaddressable.
-  Hidden zero-output associations, tabs, reordered tables and block mappings
-  remain open. Canonical reverse lookup chooses represented endpoints; addressed
-  row validation also accepts a later wrapped fragment of the same replacement.
-  Producers currently preserve source-end ordering. Reordered producers require
-  a source lookup index before binding their maps.
+  Hidden syntax retains zero-output boundary associations without painted hits.
+  Interior hidden bytes canonically select the first associated boundary;
+  endpoint affinity distinguishes repeated fragments. Heading, table and literal
+  block tabs expose original syntax boundaries. Existing table and block writers
+  carry copied bytes through cell reordering, comma unescaping and label conversion.
+  Canonical reverse lookup chooses represented endpoints; addressed row validation
+  also accepts a later wrapped fragment of the same replacement. A source-order
+  index contains offsets into the sole producer run arena for reordered layouts;
+  monotone prose needs no such index. Row rebuilding refreshes the index.
   Per-line output preserves its prepared runs. Heading composition visits only
   overlapping runs rather than rescanning every run for each row. Copied runs
   merge; reusable arenas and warm lookups allocate nothing. Each run is 40 bytes

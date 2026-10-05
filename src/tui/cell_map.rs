@@ -161,9 +161,11 @@ pub(super) fn correspondence_boundaries(
     range: Range<usize>,
 ) -> Option<(usize, usize)> {
     let at = runs.partition_point(|run| run.rendered.end <= range.start);
-    let run = runs
-        .get(at)
-        .filter(|run| run.rendered.start <= range.start && range.end <= run.rendered.end)?;
+    let run = runs.get(at).filter(|run| {
+        run.kind != crate::render::provenance::Kind::Hidden
+            && run.rendered.start <= range.start
+            && range.end <= run.rendered.end
+    })?;
     Some((
         run.boundary(range.start, false),
         run.boundary(range.end, true),
@@ -388,6 +390,82 @@ mod tests {
         nav.app.reflow(100, 30);
         assert_eq!(nav.app.exact_point().unwrap().byte(), syntax);
         assert_eq!(nav.app.editor_origin().unwrap().offset, syntax);
+    }
+
+    #[test]
+    fn c307_presented_table_tab_and_block_positions_are_exact_and_warm() {
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+        let source = "* Heading\n| tableleft | tab\ttableword |\n#+begin_example\n,* blockword λ界\n#+end_example\n";
+        for width in [100, 54] {
+            let mut nav = navigation(source);
+            nav.app.reflow(width, 30);
+            let mut canvas = Canvas::new(width, 30);
+            let mut presenter = ScreenPresenter::default();
+            let draw = |nav: &mut Navigation, canvas: &mut Canvas| {
+                canvas.begin_frame(width, 30);
+                let id = buffer(nav);
+                canvas.positions.buffer = Some(id);
+                let layout = nav.app.frame_layout();
+                nav.app.draw_in(canvas, layout).unwrap();
+                nav.app.position_witness(id, layout)
+            };
+            for word in ["tableword", "blockword", "λ界"] {
+                let witness = draw(&mut nav, &mut canvas);
+                presenter.present(&mut io::sink(), &mut canvas).unwrap();
+                let byte = source.find(word).unwrap();
+                let (row, column, hit) = (0..witness.body.height)
+                    .find_map(|row| {
+                        (0..witness.body.width).find_map(|column| {
+                            let hit = canvas.positions.hit(
+                                &witness,
+                                witness.body.y + row,
+                                witness.body.x + column,
+                            )?;
+                            (hit.byte == byte && hit.affinity == Affinity::Before)
+                                .then_some((row, column, hit))
+                        })
+                    })
+                    .expect("actual painted producer has exact source cell");
+                nav.app.mouse_in_with_position(
+                    MouseEvent {
+                        kind: MouseEventKind::Down(MouseButton::Left),
+                        column: (witness.body.x + column) as u16,
+                        row: (witness.body.y + row) as u16,
+                        modifiers: KeyModifiers::NONE,
+                    },
+                    nav.app.frame_layout(),
+                    super::super::window::MouseTarget::Window(super::super::window::WindowId(0)),
+                    Some(hit),
+                );
+                assert_eq!(nav.app.exact_point().unwrap().byte(), byte);
+                assert_eq!(nav.app.editor_origin().unwrap().offset, byte);
+            }
+            let witness = draw(&mut nav, &mut canvas);
+            presenter.present(&mut io::sink(), &mut canvas).unwrap();
+            let comma = source.find(",*").unwrap();
+            for row in 0..witness.body.height {
+                for column in 0..witness.body.width {
+                    if let Some(hit) = canvas.positions.hit(
+                        &witness,
+                        witness.body.y + row,
+                        witness.body.x + column,
+                    ) {
+                        assert_ne!(hit.byte, comma, "omitted comma never gains a painted hit");
+                    }
+                }
+            }
+            for _ in 0..3 {
+                draw(&mut nav, &mut canvas);
+                presenter.present(&mut io::sink(), &mut canvas).unwrap();
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..8 {
+                    draw(&mut nav, &mut canvas);
+                    presenter.present(&mut io::sink(), &mut canvas).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
     }
 
     #[test]

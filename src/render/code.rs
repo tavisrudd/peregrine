@@ -122,6 +122,9 @@ pub(super) struct CodeBlock {
     fenced_highlighter: Option<HighlightLines<'static>>,
     /// The colours of this block and of the blocks fenced inside it.
     theme: &'static Theme,
+    display_runs: Vec<super::provenance::Run>,
+    source_runs: Vec<super::provenance::Run>,
+    content_runs: Vec<super::provenance::Run>,
 }
 
 fn block_highlighter(language: &str, theme: &'static Theme) -> HighlightLines<'static> {
@@ -136,8 +139,19 @@ fn block_highlighter(language: &str, theme: &'static Theme) -> HighlightLines<'s
 /// `source` with each bracket link shown as its label, and per link the
 /// label's range of the shown text and the target's range of `source`.
 #[allow(clippy::type_complexity)] // Two ranges per link, used together.
-fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<((usize, usize), (usize, usize))>) {
+fn block_link_labels<'a, const MAPPED: bool>(
+    source: &'a str,
+    runs: &mut Vec<super::provenance::Run>,
+) -> (Cow<'a, str>, Vec<((usize, usize), (usize, usize))>) {
+    runs.clear();
     if !source.contains("[[") {
+        if MAPPED && !source.is_empty() {
+            runs.push(super::provenance::Run {
+                kind: super::provenance::Kind::Copied,
+                rendered: 0..source.len(),
+                source: 0..source.len(),
+            });
+        }
         return (Cow::Borrowed(source), Vec::new());
     }
     let mut display = String::with_capacity(source.len());
@@ -149,7 +163,7 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<((usize, usize), (usize
             break;
         };
         let end = start + 2 + relative_end + 2;
-        display.push_str(&source[cursor..start]);
+        super::provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..start], cursor);
         let raw = &source[start + 2..end - 2];
         let (target, raw_label) = raw.split_once("][").unwrap_or((raw, raw));
         let label = if raw_label.is_empty() {
@@ -158,7 +172,14 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<((usize, usize), (usize
             raw_label
         };
         let label_start = display.len();
-        display.push_str(label);
+        let label_source = label.as_ptr() as usize - source.as_ptr() as usize;
+        super::provenance::hidden_if::<MAPPED>(runs, display.len(), start..label_source);
+        super::provenance::copy_if::<MAPPED>(&mut display, runs, label, label_source);
+        super::provenance::hidden_if::<MAPPED>(
+            runs,
+            display.len(),
+            label_source + label.len()..end,
+        );
         let target_start = start + 2;
         links.push((
             (label_start, display.len()),
@@ -166,7 +187,7 @@ fn block_link_labels(source: &str) -> (Cow<'_, str>, Vec<((usize, usize), (usize
         ));
         cursor = end;
     }
-    display.push_str(&source[cursor..]);
+    super::provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..], cursor);
     (Cow::Owned(display), links)
 }
 
@@ -212,6 +233,9 @@ impl CodeBlock {
             fence: None,
             fenced_highlighter: None,
             theme,
+            display_runs: Vec::new(),
+            source_runs: Vec::new(),
+            content_runs: Vec::new(),
         }
     }
 
@@ -243,8 +267,21 @@ impl CodeBlock {
         &mut self,
         source: &str,
         color: bool,
-        mut drawn: Option<(usize, &mut Vec<Drawn>)>,
+        drawn: Option<(usize, &mut Vec<Drawn>)>,
     ) -> Vec<String> {
+        self.content_mapped::<false>(source, color, drawn, (0, &mut Vec::new()))
+    }
+    pub(super) fn content_mapped<const MAPPED: bool>(
+        &mut self,
+        source: &str,
+        color: bool,
+        mut drawn: Option<(usize, &mut Vec<Drawn>)>,
+        positions: (usize, &mut Vec<super::provenance::Run>),
+    ) -> Vec<String> {
+        let (base, mapped) = positions;
+        mapped.clear();
+        self.source_runs.clear();
+        self.content_runs.clear();
         let line_len = source.len();
         let source = comma_unescape(source);
         let source = source.as_ref();
@@ -259,7 +296,28 @@ impl CodeBlock {
                 open == marker && marker_len >= len && trimmed[marker_len..].trim().is_empty()
             });
         let opens_fence = is_fence && self.fence.is_none();
-        let (display, links) = block_link_labels(source);
+        let (display, links) = block_link_labels::<MAPPED>(source, &mut self.display_runs);
+        if MAPPED {
+            let lead = source.len() - source.trim_start().len();
+            let original = [
+                super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: 0..lead,
+                    source: base..base + lead,
+                },
+                super::provenance::Run {
+                    kind: super::provenance::Kind::Hidden,
+                    rendered: lead..lead,
+                    source: base + lead..base + lead + unescaped,
+                },
+                super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: lead..source.len(),
+                    source: base + lead + unescaped..base + line_len,
+                },
+            ];
+            super::provenance::compose(&mut self.source_runs, &self.display_runs, &original);
+        }
         let source = display.as_ref();
         let targets = color.then(|| literal_target_ranges(source));
         let segments = if self.fence.is_some() && !closes_fence {
@@ -285,6 +343,14 @@ impl CodeBlock {
                 .then(|| block_highlighter(language, self.theme));
         }
         let mut rows = Vec::new();
+        let prefix = if !MAPPED {
+            0
+        } else if color {
+            FRAME_BG.ansi.len() * 2 + FRAME_COLOR.ansi.len() + "│\x1b[0m ".len()
+        } else {
+            "│ ".len()
+        };
+        let mut written = 0;
         let mut content = String::new();
         let mut columns = 0;
         let mut active = None;
@@ -336,7 +402,18 @@ impl CodeBlock {
                         UnicodeWidthStr::width(shown)
                     };
                     if columns + char_width > capacity && columns > 0 {
-                        rows.push(self.content_row(&content, columns, color));
+                        let row = self.content_row(&content, columns, color);
+                        if MAPPED {
+                            let copy = super::provenance::Run {
+                                kind: super::provenance::Kind::Copied,
+                                rendered: written + prefix..written + prefix + content.len(),
+                                source: 0..content.len(),
+                            };
+                            super::provenance::compose(mapped, &[copy], &self.content_runs);
+                        }
+                        written += row.len();
+                        self.content_runs.clear();
+                        rows.push(row);
                         content = if color {
                             format!("{WRAP_SIGIL_COLOR}↳\x1b[39m ")
                         } else {
@@ -391,11 +468,35 @@ impl CodeBlock {
                             target_active = false;
                         }
                     }
+                    if MAPPED {
+                        let copy = super::provenance::Run {
+                            kind: if spaces > 0 {
+                                super::provenance::Kind::Replacement
+                            } else {
+                                super::provenance::Kind::Copied
+                            },
+                            rendered: content.len()..content.len() + shown.len(),
+                            source: byte_offset..byte_offset + glyph.len(),
+                        };
+                        super::provenance::compose(
+                            &mut self.content_runs,
+                            &[copy],
+                            &self.source_runs,
+                        );
+                    }
                     content.push_str(shown);
                     columns += char_width;
                 }
                 byte_offset += glyph.len();
             }
+        }
+        if MAPPED {
+            let copy = super::provenance::Run {
+                kind: super::provenance::Kind::Copied,
+                rendered: written + prefix..written + prefix + content.len(),
+                source: 0..content.len(),
+            };
+            super::provenance::compose(mapped, &[copy], &self.content_runs);
         }
         rows.push(self.content_row(&content, columns, color));
         rows

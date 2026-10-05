@@ -6,6 +6,8 @@ use std::ops::Range;
 pub(crate) enum Kind {
     Copied,
     Replacement,
+    /// Omitted syntax is associated with an output boundary, never a cell.
+    Hidden,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Run {
@@ -20,13 +22,13 @@ impl Run {
                 self.source.start + rendered.start - self.rendered.start
                     ..self.source.start + rendered.end - self.rendered.start
             }
-            Kind::Replacement => self.source.clone(),
+            Kind::Replacement | Kind::Hidden => self.source.clone(),
         }
     }
     pub(crate) fn boundary(&self, rendered: usize, after: bool) -> usize {
         match self.kind {
             Kind::Copied => self.source.start + rendered - self.rendered.start,
-            Kind::Replacement => {
+            Kind::Replacement | Kind::Hidden => {
                 if after {
                     self.source.end
                 } else {
@@ -57,6 +59,71 @@ pub(super) fn replacement_if<const RECORD: bool>(
         );
     }
 }
+/// Table normalization replaces each tab by one space without moving bytes.
+pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
+    out.clear();
+    for run in runs {
+        if run.kind != Kind::Copied {
+            push(out, run.clone());
+            continue;
+        }
+        let mut from = run.source.start;
+        let end = run.source.end;
+        while let Some(tab) = source.as_bytes()[from - base..end - base]
+            .iter()
+            .position(|byte| *byte == b'\t')
+        {
+            let tab = from + tab;
+            if from < tab {
+                push(
+                    out,
+                    Run {
+                        kind: Kind::Copied,
+                        rendered: run.rendered.start + from - run.source.start
+                            ..run.rendered.start + tab - run.source.start,
+                        source: from..tab,
+                    },
+                );
+            }
+            push(
+                out,
+                Run {
+                    kind: Kind::Replacement,
+                    rendered: run.rendered.start + tab - run.source.start
+                        ..run.rendered.start + tab - run.source.start + 1,
+                    source: tab..tab + 1,
+                },
+            );
+            from = tab + 1;
+        }
+        if from < end {
+            push(
+                out,
+                Run {
+                    kind: Kind::Copied,
+                    rendered: run.rendered.start + from - run.source.start..run.rendered.end,
+                    source: from..end,
+                },
+            );
+        }
+    }
+}
+pub(super) fn hidden_if<const RECORD: bool>(
+    runs: &mut Vec<Run>,
+    rendered: usize,
+    source: Range<usize>,
+) {
+    if RECORD && !source.is_empty() {
+        push(
+            runs,
+            Run {
+                kind: Kind::Hidden,
+                rendered: rendered..rendered,
+                source,
+            },
+        );
+    }
+}
 pub(super) fn push(runs: &mut Vec<Run>, run: Run) {
     if let Some(previous) = runs.last_mut().filter(|previous| {
         previous.kind == Kind::Copied
@@ -71,6 +138,19 @@ pub(super) fn push(runs: &mut Vec<Run>, run: Run) {
     }
 }
 /// Compose a plain output segment with the colored producer map while indexing.
+pub(super) fn translate_window(
+    out: &mut Vec<Run>,
+    sources: &[Run],
+    window: Range<usize>,
+    destination: usize,
+) {
+    let copy = Run {
+        kind: Kind::Copied,
+        rendered: destination..destination + window.len(),
+        source: window,
+    };
+    compose(out, &[copy], sources);
+}
 pub(super) fn index_segment(
     out: &mut Vec<Run>,
     sources: &[Run],
@@ -157,14 +237,39 @@ fn compose_window_visit(
 }
 
 fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
-    // Wrapping records byte copies from the intermediate text. Replacement
-    // semantics belong to `sources`, never to that transport through wrapping.
-    debug_assert_eq!(copy.kind, Kind::Copied);
-    let first = sources.partition_point(|run| run.rendered.end <= copy.source.start);
+    if copy.kind != Kind::Copied {
+        let at = sources.partition_point(|run| run.rendered.end <= copy.source.start);
+        let Some(source) = sources.get(at).filter(|run| {
+            run.kind != Kind::Hidden
+                && run.rendered.start <= copy.source.start
+                && copy.source.end <= run.rendered.end
+        }) else {
+            return;
+        };
+        push(
+            output,
+            Run {
+                kind: copy.kind,
+                rendered: copy.rendered.clone(),
+                source: source.boundary(copy.source.start, false)
+                    ..source.boundary(copy.source.end, true),
+            },
+        );
+        return;
+    }
+    let first = sources.partition_point(|run| run.rendered.end < copy.source.start);
     for source in sources[first..]
         .iter()
-        .take_while(|run| run.rendered.start < copy.source.end)
+        .take_while(|run| run.rendered.start <= copy.source.end)
     {
+        if source.kind == Kind::Hidden {
+            let boundary = source.rendered.start;
+            if copy.source.start <= boundary && boundary <= copy.source.end {
+                let rendered = copy.rendered.start + boundary - copy.source.start;
+                hidden_if::<true>(output, rendered, source.source.clone());
+            }
+            continue;
+        }
         let start = copy.source.start.max(source.rendered.start);
         let end = copy.source.end.min(source.rendered.end);
         if start < end {
@@ -196,6 +301,187 @@ pub(super) fn copy_if<const RECORD: bool>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        let source = "* Heading\tλ界\nText *hiddenword* suffix.\n| leftone lefttwo leftthree leftfour leftfive leftsix leftseven leftfinal | rightone righttwo rightthree rightfour rightfive rightsix rightseven rightfinal |\n| tablebefore\ttableafter | othercell |\n#+begin_example\n,* commaword λ界\tblockafter and long block content extending to later rows for the copied ending token.\nblockfinal independently addressable.\n[[file:else.org][blocklabel]]\n#+end_example\n";
+        let document = OutlineDocument::from_source(
+            &ORG_MODE,
+            source,
+            std::path::Path::new("all-producers.org"),
+        );
+        for width in [100, 54] {
+            let input = RenderInput {
+                source,
+                width,
+                color: true,
+                folded: &Folds::new(),
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(&ORG_MODE),
+                literals: document.literals().view(0..source.len()),
+            };
+            for reference in [false, true] {
+                let mut output = if reference {
+                    render_reference_impl::<true>(&input)
+                } else {
+                    let mut out = RenderOutput::default();
+                    PositionRenderer::default().render(&input, &mut out);
+                    out
+                };
+                output.index_rows();
+                output.bind_positions(&document, 0);
+                for word in [
+                    "λ界",
+                    "hiddenword",
+                    "leftfinal",
+                    "rightfinal",
+                    "tablebefore",
+                    "tableafter",
+                    "othercell",
+                    "commaword",
+                    "blockafter",
+                    "blockfinal",
+                    "blocklabel",
+                ] {
+                    let (row, byte) = (0..output.row_count())
+                        .find_map(|row| output.plain_row(row).find(word).map(|byte| (row, byte)))
+                        .unwrap_or_else(|| panic!("missing {word}: {}", output.index.plain));
+                    let at = output
+                        .position_at_plain_byte(&document, 0, row, byte)
+                        .unwrap_or_else(|| panic!("unmapped {word}, {width}, {reference}"));
+                    assert_eq!(
+                        at.byte(),
+                        source.find(word).unwrap(),
+                        "{word}, {width}, {reference}"
+                    );
+                    assert_eq!(
+                        output.row_for_position(&document, 0, &at),
+                        Some(row),
+                        "reverse {word}, {width}, {reference}"
+                    );
+                }
+                let comma = source.find(",*").unwrap();
+                let hidden = document.position(comma, Affinity::Before).unwrap();
+                assert!(output.row_for_position(&document, 0, &hidden).is_some());
+                assert!(
+                    output
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == super::Kind::Hidden
+                            && run.source == (comma..comma + 1))
+                );
+                assert!(output
+                    .provenance
+                    .iter()
+                    .any(|run| run.kind == super::Kind::Replacement
+                        && source[run.source.clone()].contains('\t')));
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..128 {
+                        std::hint::black_box(output.row_for_position(&document, 0, &hidden));
+                    }
+                });
+                assert_eq!(allocations, 0);
+                let headless = render_reference_impl::<false>(&input);
+                assert!(headless.provenance.is_empty());
+                assert_eq!(headless.text, output.text);
+            }
+        }
+    }
+
+    #[test]
+    fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        let source = "* Heading\n| leftone lefttwo leftthree leftfour leftfive leftsix leftseven leftfinal | rightone righttwo rightthree rightfour rightfive rightsix rightseven rightfinal |\n#+begin_example\n  ,* commaword λ界 and long example content across several wrapped output rows.\nblockfinal independently addressable.\n#+end_example\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("fused.org"));
+        for width in [100, 54] {
+            let folds = Folds::new();
+            let input = RenderInput {
+                source,
+                width,
+                color: true,
+                folded: &folds,
+                show_drawers: false,
+                highlight_source_blocks: false,
+                layout: ParagraphLayout::for_mode(&ORG_MODE),
+                literals: document.literals().view(0..source.len()),
+            };
+            let mut renderer = fused::FusedImpl::<true>::default();
+            renderer
+                .render(&input)
+                .expect("fixture exercises the fused writer");
+            let mut output = RenderOutput::default();
+            PositionRenderer::default().render(&input, &mut output);
+            assert!(output.fallback.is_none());
+            output.index_rows();
+            output.bind_positions(&document, 0);
+            assert!(
+                !output.index.source_order.is_empty(),
+                "wrapped table reorders cell source spans"
+            );
+            for word in ["leftfinal", "rightfinal", "commaword", "λ界", "blockfinal"] {
+                let (row, byte) = (0..output.row_count())
+                    .find_map(|row| output.plain_row(row).find(word).map(|byte| (row, byte)))
+                    .unwrap();
+                let position = output
+                    .position_at_plain_byte(&document, 0, row, byte)
+                    .unwrap();
+                assert_eq!(position.byte(), source.find(word).unwrap());
+                assert_eq!(output.row_for_position(&document, 0, &position), Some(row));
+            }
+            let headless = render_reference_impl::<false>(&input);
+            assert_eq!(headless.text, output.text);
+            let first = source.find("leftfinal").unwrap();
+            let position = document
+                .position(first, crate::document::Affinity::Before)
+                .unwrap();
+            let row = output.row_for_position(&document, 0, &position).unwrap();
+            // Title insertion rebuilds row/source indices, rather than reusing
+            // indices that describe the previous emitted image.
+            output.text.insert_str(0, "Title\n");
+            for run in &mut output.provenance {
+                run.rendered.start += 6;
+                run.rendered.end += 6;
+            }
+            output.source_first_lines.insert(0, None);
+            output.source_lines.insert(0, None);
+            output.index_rows();
+            assert_eq!(
+                output.row_for_position(&document, 0, &position),
+                Some(row + 1)
+            );
+            let canonical_source = format!("preamble\n{source}");
+            let canonical = OutlineDocument::from_source(
+                &ORG_MODE,
+                &canonical_source,
+                std::path::Path::new("canonical.org"),
+            );
+            let base = "preamble\n".len();
+            output.bind_positions(&canonical, base);
+            assert!(output.row_for_position(&document, 0, &position).is_none());
+            let position = canonical
+                .position(base + first, crate::document::Affinity::Before)
+                .unwrap();
+            assert_eq!(
+                output.row_for_position(&canonical, base, &position),
+                Some(row + 1)
+            );
+            assert!(output.row_for_position(&canonical, 0, &position).is_none());
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..128 {
+                    std::hint::black_box(output.row_for_position(&canonical, base, &position));
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+
     #[test]
     fn c307_replacement_composes_only_syntax_boundaries() {
         use super::*;

@@ -277,7 +277,12 @@ pub(super) fn table_layouts(
     layouts
 }
 
-fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
+fn wrap_table_cell<const MAPPED: bool>(
+    content: &str,
+    width: usize,
+    sources: &[super::provenance::Run],
+    mapped: &mut Vec<super::provenance::Run>,
+) -> Vec<String> {
     let link_style = faces::LINK.ansi;
     // Each glyph holds an index into `styles`, which grows only when the
     // active SGR style changes, so no string is copied per character.
@@ -369,6 +374,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
         rows.push(current);
     }
     let mut previous_ended_link = false;
+    let mut written = 0;
     rows.into_iter()
         .map(|row| {
             let mut rendered = String::new();
@@ -397,11 +403,21 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
                     }
                     active = style;
                 }
+                if MAPPED {
+                    let source = ch.as_ptr() as usize - content.as_ptr() as usize;
+                    let copy = super::provenance::Run {
+                        kind: super::provenance::Kind::Copied,
+                        rendered: written + rendered.len()..written + rendered.len() + ch.len(),
+                        source: source..source + ch.len(),
+                    };
+                    super::provenance::compose(mapped, &[copy], sources);
+                }
                 rendered.push_str(ch);
             }
             if !active.is_empty() {
                 rendered.push_str("\x1b[0m");
             }
+            written += rendered.len();
             rendered
         })
         .collect()
@@ -410,7 +426,7 @@ fn wrap_table_cell(content: &str, width: usize) -> Vec<String> {
 /// A table line's rows. A coloured render adds the links and anchors they
 /// draw to `drawn`, in the order the rows show them.
 #[allow(clippy::too_many_arguments)] // Each is one input of the row.
-pub(super) fn render_table_row(
+pub(super) fn render_table_row<const MAPPED: bool>(
     line: &str,
     offset: usize,
     widths: &[usize],
@@ -418,8 +434,10 @@ pub(super) fn render_table_row(
     color: bool,
     decorations: Decorations,
     labels: &StableHashMap<String, String>,
-    drawn: &mut Vec<Drawn>,
+    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
 ) -> Vec<String> {
+    let (drawn, mapped) = output;
+    mapped.clear();
     let plain = decorations.is_plain();
     let border = if color {
         &format!("{}│\x1b[0m", faces::ORG_TABLE_BORDER)
@@ -458,15 +476,25 @@ pub(super) fn render_table_row(
         let cell = cells.next().unwrap_or("");
         let leading = cell.len() - cell.trim_start().len();
         let mut links = Vec::new();
-        let content = inline_text(
+        let mut cell_runs = Vec::new();
+        let mut normalized_runs = Vec::new();
+        let content = super::inline_text_mapped::<MAPPED>(
             &untab(cell.trim()),
             cell_offset + leading,
             markup,
             color,
             labels,
             "",
-            &mut links,
+            (&mut links, &mut cell_runs),
         );
+        if MAPPED {
+            super::provenance::table_tabs(
+                &cell_runs,
+                cell.trim(),
+                cell_offset + leading,
+                &mut normalized_runs,
+            );
+        }
         if !links.is_empty() {
             cell_drawn.push((index, links, 0));
         }
@@ -475,20 +503,31 @@ pub(super) fn render_table_row(
                 .trim()
                 .chars()
                 .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
-        wrapped.push((wrap_table_cell(&content, *width), right_align));
+        let mut wrapped_runs = Vec::new();
+        let rows = wrap_table_cell::<MAPPED>(&content, *width, &normalized_runs, &mut wrapped_runs);
+        let mut starts = Vec::new();
+        if MAPPED {
+            let mut start = 0;
+            for row in &rows {
+                starts.push(start);
+                start += row.len();
+            }
+        }
+        wrapped.push((rows, right_align, wrapped_runs, starts));
         cell_offset += cell.len() + 1;
     }
     debug_assert!(trimmed.starts_with('|'));
     let height = wrapped
         .iter()
-        .map(|(lines, _)| lines.len())
+        .map(|(lines, _, _, _)| lines.len())
         .max()
         .unwrap_or(1);
+    let mut written = 0;
     (0..height)
         .map(|row| {
             let mut out = String::from(border);
             for (index, width) in widths.iter().enumerate() {
-                let (lines, right_align) = &wrapped[index];
+                let (lines, right_align, cell_runs, starts) = &wrapped[index];
                 let content = lines.get(row).map(String::as_str).unwrap_or("");
                 if let Some((_, links, next)) =
                     cell_drawn.iter_mut().find(|(cell, _, _)| *cell == index)
@@ -500,6 +539,15 @@ pub(super) fn render_table_row(
                 if *right_align {
                     out.push_str(&" ".repeat(padding));
                 }
+                if MAPPED {
+                    let start = starts.get(row).copied().unwrap_or(0);
+                    super::provenance::translate_window(
+                        mapped,
+                        cell_runs,
+                        start..start + content.len(),
+                        written + out.len(),
+                    );
+                }
                 out.push_str(content);
                 if !*right_align {
                     out.push_str(&" ".repeat(padding));
@@ -507,6 +555,7 @@ pub(super) fn render_table_row(
                 out.push(' ');
                 out.push_str(border);
             }
+            written += out.len();
             out
         })
         .collect()

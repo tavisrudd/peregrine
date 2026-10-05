@@ -147,6 +147,8 @@ pub(crate) struct FusedImpl<const MAPPED: bool> {
 struct TableArena {
     /// The rendered cells of the group, packed.
     cells: String,
+    cell_provenance: Vec<super::provenance::Run>,
+    visual_provenance: Vec<super::provenance::Run>,
     /// Each cell: its range of `cells`, its width, its widest word and
     /// whether it is a number (drawn right-aligned).
     cell_recs: Vec<(usize, usize, usize, usize, bool)>,
@@ -1207,6 +1209,9 @@ fn render_range<const RECORD: bool>(
                 } else if color {
                     out.push_str(style);
                 }
+                if !markers {
+                    super::provenance::hidden_if::<RECORD>(runs, out.len(), start..start + 1);
+                }
                 styles.push(style);
                 render_range::<RECORD>(
                     out,
@@ -1218,6 +1223,9 @@ fn render_range<const RECORD: bool>(
                     (start + 1, end - 1),
                 )?;
                 styles.pop();
+                if !markers {
+                    super::provenance::hidden_if::<RECORD>(runs, out.len(), end - 1..end);
+                }
                 if markers {
                     push_marker::<RECORD>(
                         out,
@@ -2984,11 +2992,20 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             } else {
                 self.rows.wrap(&text, ctx.fill_width, false, None, false);
                 let count = self.rows.rows().count();
-                for row in self.rows.rows() {
+                for (index, row) in self.rows.rows().enumerate() {
                     if !ctx.layout.decorations.is_plain() {
                         push_spaces(
                             &mut self.text,
                             ctx.width.saturating_sub(visible_width(row)) / 2,
+                        );
+                    }
+                    if MAPPED {
+                        super::provenance::compose_window(
+                            &mut self.provenance,
+                            &self.rows.provenance,
+                            &self.line_provenance,
+                            self.rows.ranges[index].0..self.rows.ranges[index].1,
+                            self.text.len(),
                         );
                     }
                     self.text.push_str(row);
@@ -3034,6 +3051,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         let source = ctx.source;
         let color = ctx.color;
         table.cells.clear();
+        table.cell_provenance.clear();
         table.cell_recs.clear();
         table.lines.clear();
         table.widths.clear();
@@ -3075,6 +3093,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     let written = table.cells.len();
                     let drawn_before = self.drawn.len();
                     self.inline(ctx, &mut table.cells, from, to)?;
+                    if MAPPED {
+                        table
+                            .cell_provenance
+                            .extend_from_slice(&self.line_provenance);
+                    }
                     // The cell's links wait for its rows (`take_cell_drawn`).
                     let cell_drawn = table.drawn.len();
                     if self.drawn.len() > drawn_before {
@@ -3174,6 +3197,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 continue;
             }
             table.visual.clear();
+            table.visual_provenance.clear();
             table.visual_rows.clear();
             table.column_rows.clear();
             if !table.drawn.is_empty() {
@@ -3189,9 +3213,16 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     (0, 0, 0)
                 };
                 table.column_rows.push(table.visual_rows.len());
-                let fits = width <= table.widths[column] && copy_cell(table, from, to, column);
+                let fits =
+                    width <= table.widths[column] && copy_cell::<MAPPED>(table, from, to, column);
                 if !fits {
-                    height = height.max(wrap_cell(table, from, to, table.widths[column], column));
+                    height = height.max(wrap_cell::<MAPPED>(
+                        table,
+                        from,
+                        to,
+                        table.widths[column],
+                        column,
+                    ));
                 }
             }
             for visual in 0..height {
@@ -3233,6 +3264,17 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     self.text.push(' ');
                     if number {
                         push_spaces(&mut self.text, padding);
+                    }
+                    if MAPPED {
+                        if let Some(row) = row {
+                            super::provenance::compose_window(
+                                &mut self.provenance,
+                                &table.visual_provenance,
+                                &table.cell_provenance,
+                                row.1..row.2,
+                                self.text.len(),
+                            );
+                        }
                     }
                     self.text.push_str(text);
                     if !number {
@@ -3489,7 +3531,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
     ) -> Result<usize> {
         let source = ctx.source;
         let (begin_end, _) = line_bounds(source, begin);
-        self.plain_row(indent, source[begin..begin_end].trim(), line_no);
+        let first = source[begin..begin_end].trim();
+        self.plain_row(
+            indent,
+            first,
+            begin + source[begin..begin_end].len() - source[begin..begin_end].trim_start().len(),
+            line_no,
+        );
         let mut at = first_content;
         while at < end_line {
             let (end, next) = line_bounds(source, at);
@@ -3504,18 +3552,24 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 at = skip_to;
                 continue;
             }
-            self.plain_row(indent, line, line_no);
+            self.plain_row(indent, line, at, line_no);
             at = next;
         }
         line_no += 1;
         let (end, _) = line_bounds(source, end_line);
-        self.plain_row(indent, source[end_line..end].trim(), line_no);
+        let last = source[end_line..end].trim();
+        self.plain_row(
+            indent,
+            last,
+            end_line + source[end_line..end].len() - source[end_line..end].trim_start().len(),
+            line_no,
+        );
         Ok(line_no)
     }
 
-    fn plain_row(&mut self, indent: usize, text: &str, line_no: usize) {
+    fn plain_row(&mut self, indent: usize, text: &str, source: usize, line_no: usize) {
         push_spaces(&mut self.text, indent);
-        self.text.push_str(text);
+        super::provenance::copy_if::<MAPPED>(&mut self.text, &mut self.provenance, text, source);
         self.text.push('\n');
         self.push_rows(line_no, 1);
     }
@@ -3556,7 +3610,14 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         self.start_block_row(indent, color);
         let mut columns = 0;
         let mut rows = 1;
-        for piece in [head, tail] {
+        for (part, piece) in [head, tail].into_iter().enumerate() {
+            if part == 1 && !tail.is_empty() {
+                super::provenance::hidden_if::<MAPPED>(
+                    &mut self.provenance,
+                    self.text.len(),
+                    offset + lead..offset + lead + 1,
+                );
+            }
             let mut rest = piece;
             while !rest.is_empty() {
                 let glyph = &rest[..super::glyph_len(rest)];
@@ -3586,7 +3647,22 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                         }
                         columns = 2;
                     }
-                    self.text.push_str(shown);
+                    let source = offset + glyph.as_ptr() as usize - line.as_ptr() as usize;
+                    if spaces > 0 {
+                        super::provenance::replacement_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            shown,
+                            source..source + 1,
+                        );
+                    } else {
+                        super::provenance::copy_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            shown,
+                            source,
+                        );
+                    }
                     columns += width;
                 }
             }
@@ -3630,12 +3706,18 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
 /// reset), in one pass over the cell's text, without glyph records or a
 /// style table. A cell that starts with a blank, which `wrap_cell` drops,
 /// is left to it: returns false having written nothing.
-fn copy_cell(table: &mut TableArena, from: usize, to: usize, column: usize) -> bool {
+fn copy_cell<const MAPPED: bool>(
+    table: &mut TableArena,
+    from: usize,
+    to: usize,
+    column: usize,
+) -> bool {
     let TableArena {
         cells,
         style,
         active,
         visual,
+        visual_provenance,
         visual_rows,
         ..
     } = table;
@@ -3671,7 +3753,7 @@ fn copy_cell(table: &mut TableArena, from: usize, to: usize, column: usize) -> b
             visual.push_str(style);
             active.clone_from(style);
         }
-        visual.push_str(text);
+        super::provenance::copy_if::<MAPPED>(visual, visual_provenance, text, from + at);
         at += run;
     }
     if !active.is_empty() {
@@ -3685,7 +3767,13 @@ fn copy_cell(table: &mut TableArena, from: usize, to: usize, column: usize) -> b
 /// `wrap_table_cell` over `table.cells[from..to]` into `table.visual`: the
 /// cell's glyphs, each with the style it is drawn in, broken into rows of
 /// `width` columns at spaces. Returns the number of rows.
-fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, column: usize) -> usize {
+fn wrap_cell<const MAPPED: bool>(
+    table: &mut TableArena,
+    from: usize,
+    to: usize,
+    width: usize,
+    column: usize,
+) -> usize {
     let TableArena {
         cells,
         glyphs,
@@ -3697,6 +3785,7 @@ fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, colum
         style_ranges,
         style,
         visual,
+        visual_provenance,
         visual_rows,
         ..
     } = table;
@@ -3843,7 +3932,12 @@ fn wrap_cell(table: &mut TableArena, from: usize, to: usize, width: usize, colum
                 }
                 active = glyph.2;
             }
-            visual.push_str(&content[glyph.0..glyph.1]);
+            super::provenance::copy_if::<MAPPED>(
+                visual,
+                visual_provenance,
+                &content[glyph.0..glyph.1],
+                from + glyph.0,
+            );
         }
         if active != 0 {
             visual.push_str("\x1b[0m");

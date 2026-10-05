@@ -11,7 +11,7 @@ mod table;
 use code::CodeBlock;
 pub(crate) use code::{install_worker_panic_hook, is_expected_worker_panic, CodeHighlightCache};
 pub(crate) use fused::Unsupported;
-use table::{render_table_row, table_layouts};
+use table::table_layouts;
 
 use crate::document::{LiteralKind, LiteralSpan, LiteralView};
 use crate::folds::{Fold, Folds};
@@ -461,6 +461,7 @@ pub(crate) struct RowIndex {
     plain: String,
     plain_rows: Vec<(usize, usize)>,
     position_runs: Vec<provenance::Run>,
+    source_order: Vec<usize>,
     links: Vec<RowLink>,
     /// The link each table cell of the current table line drew last, which
     /// that cell's continuation rows go on.
@@ -528,13 +529,6 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
     ) {
-        // Current paragraph/heading producers preserve source-end order, even
-        // when several wrapped fragments share one replacement syntax range.
-        // Reordered producers require a separate source index before binding.
-        debug_assert!(self
-            .provenance
-            .windows(2)
-            .all(|runs| runs[0].source.end <= runs[1].source.end));
         self.map_revision = Some((document.revision(), base));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -598,30 +592,36 @@ impl RenderOutput {
             return None;
         }
         let byte = position.byte().checked_sub(base)?;
-        let index = self
-            .provenance
-            .partition_point(|run| run.source.end <= byte);
+        let order = &self.index.source_order;
+        let index = if order.is_empty() {
+            self.provenance
+                .partition_point(|run| run.source.end <= byte)
+        } else {
+            order.partition_point(|index| self.provenance[*index].source.end <= byte)
+        };
+        let at = |index: usize| {
+            self.provenance.get(if order.is_empty() {
+                index
+            } else {
+                *order.get(index)?
+            })
+        };
         let previous = index
             .checked_sub(1)
-            .and_then(|index| self.provenance.get(index))
+            .and_then(at)
             .filter(|run| run.source.end == byte);
+        let following = at(index).filter(|run| run.source.contains(&byte));
         let run = if position.affinity() == crate::document::Affinity::After {
-            previous.or_else(|| {
-                self.provenance
-                    .get(index)
-                    .filter(|run| run.source.contains(&byte))
-            })
+            previous.or(following)
         } else {
-            self.provenance
-                .get(index)
-                .filter(|run| run.source.contains(&byte))
-                .or(previous)
+            following.or(previous)
         }?;
         let rendered = match run.kind {
             provenance::Kind::Copied => run.rendered.start + byte - run.source.start,
             provenance::Kind::Replacement if byte == run.source.start => run.rendered.start,
             provenance::Kind::Replacement if byte == run.source.end => run.rendered.end,
             provenance::Kind::Replacement => return None,
+            provenance::Kind::Hidden => run.rendered.start,
         };
         let row = self.index.rows.partition_point(|(_, end)| {
             if position.affinity() == crate::document::Affinity::After {
@@ -758,7 +758,19 @@ impl RenderOutput {
             links,
             cell_links,
             position_runs,
+            source_order,
         } = index;
+        source_order.clear();
+        if source_positions
+            .windows(2)
+            .any(|runs| runs[0].source.end > runs[1].source.end)
+        {
+            source_order.extend(0..source_positions.len());
+            source_order.sort_unstable_by_key(|index| {
+                let run = &source_positions[*index];
+                (run.source.end, run.rendered.end, run.rendered.start)
+            });
+        }
         rows.clear();
         position_runs.clear();
         plain.clear();
@@ -2734,6 +2746,9 @@ fn inline_text_mapped<const RECORD: bool>(
                 } else if color {
                     out.push_str(style);
                 }
+                if !markers {
+                    provenance::hidden_if::<RECORD>(runs, out.len(), *span_start..*span_start + 1);
+                }
                 let nested_style = format!("{parent_style}{style}");
                 append_range::<RECORD>(
                     &mut out,
@@ -2747,6 +2762,9 @@ fn inline_text_mapped<const RECORD: bool>(
                     &nested_style,
                     drawn,
                 );
+                if !markers {
+                    provenance::hidden_if::<RECORD>(runs, out.len(), *span_end - 1..*span_end);
+                }
                 if markers {
                     push_marker::<RECORD>(
                         &mut out,
@@ -3634,6 +3652,8 @@ type WrapRows = WrapArena<false>;
 #[derive(Default)]
 struct WrapArena<const MAPPED: bool> {
     provenance: Vec<provenance::Run>,
+    tab_provenance: Vec<provenance::Run>,
+    translated: Vec<provenance::Run>,
     ranges: Vec<(usize, usize)>,
     /// A row holding no word start continues a word broken at the edge and
     /// names that word.
@@ -3924,7 +3944,21 @@ fn untab(text: &str) -> Cow<'_, str> {
 /// Expand tabs to spaces at 8-column stops measured from the start of the
 /// row, so the row looks the same wherever the window draws it.
 fn expand_tabs(row: &str) -> Cow<'_, str> {
+    expand_tabs_mapped::<false>(row, &mut Vec::new())
+}
+fn expand_tabs_mapped<'a, const MAPPED: bool>(
+    row: &'a str,
+    runs: &mut Vec<provenance::Run>,
+) -> Cow<'a, str> {
+    runs.clear();
     if !row.contains('\t') {
+        if MAPPED && !row.is_empty() {
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
+                rendered: 0..row.len(),
+                source: 0..row.len(),
+            });
+        }
         return Cow::Borrowed(row);
     }
     let mut out = String::with_capacity(row.len() + 8);
@@ -3932,13 +3966,25 @@ fn expand_tabs(row: &str) -> Cow<'_, str> {
     let mut column = 0;
     while let Some(tab) = rest.find('\t') {
         column += visible_width(&rest[..tab]);
-        out.push_str(&rest[..tab]);
+        let source = row.len() - rest.len();
+        provenance::copy_if::<MAPPED>(&mut out, runs, &rest[..tab], source);
         let spaces = 8 - column % 8;
+        let from = out.len();
         out.extend(std::iter::repeat_n(' ', spaces));
+        if MAPPED {
+            provenance::push(
+                runs,
+                provenance::Run {
+                    kind: provenance::Kind::Replacement,
+                    rendered: from..out.len(),
+                    source: source + tab..source + tab + 1,
+                },
+            );
+        }
         column += spaces;
         rest = &rest[tab + 1..];
     }
-    out.push_str(rest);
+    provenance::copy_if::<MAPPED>(&mut out, runs, rest, row.len() - rest.len());
     Cow::Owned(out)
 }
 
@@ -4090,22 +4136,85 @@ fn push_formatted<const MAPPED: bool>(
     color: bool,
     style: &str,
     hang_under: Option<&str>,
+    correspondence: Option<(&[provenance::Run], &mut Vec<provenance::Run>)>,
+) -> usize {
+    if MAPPED && text.contains('\t') {
+        push_formatted_with::<MAPPED, true>(
+            out,
+            rows,
+            text,
+            width,
+            preserve,
+            color,
+            style,
+            hang_under,
+            correspondence,
+        )
+    } else {
+        push_formatted_with::<MAPPED, false>(
+            out,
+            rows,
+            text,
+            width,
+            preserve,
+            color,
+            style,
+            hang_under,
+            correspondence,
+        )
+    }
+}
+#[allow(clippy::too_many_arguments)] // Same heading inputs, policy selected outside its row loop.
+fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
+    out: &mut String,
+    rows: &mut WrapArena<MAPPED>,
+    text: &str,
+    width: usize,
+    preserve: bool,
+    color: bool,
+    style: &str,
+    hang_under: Option<&str>,
     mut correspondence: Option<(&[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
-    correspondence = if MAPPED {
-        correspondence.filter(|_| !text.contains('\t'))
-    } else {
-        None
-    };
+    if !MAPPED {
+        correspondence = None;
+    }
     rows.wrap(text, width, preserve, hang_under, false);
-    for (piece, &(from, to)) in rows.rows().zip(&rows.ranges) {
-        let piece = expand_tabs(piece);
+    for row in 0..rows.ranges.len() {
+        let (from, to) = rows.ranges[row];
+        let piece = if TABS {
+            expand_tabs_mapped::<MAPPED>(&rows.text[from..to], &mut rows.tab_provenance)
+        } else {
+            expand_tabs(&rows.text[from..to])
+        };
         if color && !style.is_empty() {
             out.push_str(style);
         }
         if MAPPED {
             if let Some((source, output)) = correspondence.as_mut() {
-                provenance::compose_window(output, &rows.provenance, source, from..to, out.len());
+                if TABS {
+                    rows.translated.clear();
+                    provenance::compose_window(
+                        &mut rows.translated,
+                        &rows.provenance,
+                        source,
+                        from..to,
+                        0,
+                    );
+                    for run in &mut rows.tab_provenance {
+                        run.rendered.start += out.len();
+                        run.rendered.end += out.len();
+                    }
+                    provenance::compose(output, &rows.tab_provenance, &rows.translated);
+                } else {
+                    provenance::compose_window(
+                        output,
+                        &rows.provenance,
+                        source,
+                        from..to,
+                        out.len(),
+                    );
+                }
             }
         }
         out.push_str(&piece);
@@ -4637,7 +4746,8 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
             blank_count = 0;
             let plain = layout.decorations.is_plain();
             let indent = " ".repeat(if plain { 0 } else { current_level });
-            for (index, visual) in render_table_row(
+            let mut table_written = 0;
+            for (index, visual) in table::render_table_row::<MAPPED>(
                 line,
                 offset,
                 widths,
@@ -4645,7 +4755,7 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 color,
                 layout.decorations,
                 &labels,
-                &mut drawn,
+                (&mut drawn, &mut line_provenance),
             )
             .into_iter()
             .enumerate()
@@ -4661,12 +4771,22 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 } else {
                     rendered.push_str("↳ ");
                 }
+                let visual_prefix = rendered.len();
                 rendered.push_str(&visual);
                 if in_center && !plain {
                     out.push_str(&" ".repeat(width.saturating_sub(visible_width(&rendered)) / 2));
                 } else {
                     out.push_str(&indent);
                 }
+                if MAPPED {
+                    provenance::translate_window(
+                        &mut provenance,
+                        &line_provenance,
+                        table_written..table_written + visual.len(),
+                        out.len() + visual_prefix,
+                    );
+                }
+                table_written += visual.len();
                 out.push_str(&rendered);
                 out.push('\n');
                 source_first_lines.push(Some(source_line));
@@ -4699,9 +4819,31 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
             if let Some(block) = block_start {
                 code_end_line = block.end_line;
             }
+            line_provenance.clear();
             let lines = if layout.decorations.is_plain() {
                 // Plain rows keep the block's own lines: the `#+begin_` and
                 // `#+end_` lines trimmed, the content as typed.
+                let shown = if block_start.is_some() || is_end {
+                    trimmed.trim_end()
+                } else {
+                    line.trim_end()
+                };
+                if MAPPED && !shown.is_empty() {
+                    let start = offset
+                        + if block_start.is_some() || is_end {
+                            line.len() - line.trim_start().len()
+                        } else {
+                            0
+                        };
+                    provenance::push(
+                        &mut line_provenance,
+                        provenance::Run {
+                            kind: provenance::Kind::Copied,
+                            rendered: 0..shown.len(),
+                            source: start..start + shown.len(),
+                        },
+                    );
+                }
                 if block_start.is_some() {
                     let folded = folded_lines.binary_search(&offset).is_ok();
                     plain_block = !folded;
@@ -4716,7 +4858,12 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 if is_end {
                     vec![block.border(false, color)]
                 } else {
-                    block.content(line, color, Some((offset, &mut drawn)))
+                    block.content_mapped::<MAPPED>(
+                        line,
+                        color,
+                        Some((offset, &mut drawn)),
+                        (offset, &mut line_provenance),
+                    )
                 }
             } else {
                 let kind = trimmed[8..]
@@ -4760,8 +4907,18 @@ fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderO
                 }
                 vec![header]
             };
+            let mut block_written = 0;
             for visual in lines {
                 out.push_str(&indent);
+                if MAPPED {
+                    provenance::translate_window(
+                        &mut provenance,
+                        &line_provenance,
+                        block_written..block_written + visual.len(),
+                        out.len(),
+                    );
+                }
+                block_written += visual.len();
                 out.push_str(&visual);
                 out.push('\n');
                 source_first_lines.push(Some(source_line));

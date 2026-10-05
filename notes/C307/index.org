@@ -449,6 +449,67 @@ The comparisons use rustc 1.93.1 release builds, six interleaved rounds after
 warmup, one pinned core and a repeated-control comparison. No hot-loop budget
 or whole-pipeline storage guarantee is inferred from these preparation results.
 
+*** DONE Hidden syntax, tabs and structured rows
+:PROPERTIES:
+:ID: org:01a1097a-96db-75bb-b769-eb545fcdc717
+:ADDED: [2026-10-04 Sun 17:33]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:37] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Hidden syntax retains a zero-output association and never gains a painted hit.
+Interior hidden bytes canonically select the first associated boundary; endpoint
+affinity distinguishes repeated fragments. Heading, table and literal-block tabs
+expose the original tab boundaries. Existing table and block writers carry copied
+bytes through reordering, comma unescaping and label conversion. Pure borders,
+padding and sigils remain explicit gaps.
+
+The compact source-order index refers to the same producer run arena. Title
+insertion rebuilds row/source indices; canonical section retagging rejects the
+previous preparation. Presented table and block clicks hand the exact physical
+line and column to the editor at desktop and phone widths, including after resize.
+The terminal screenshots preserve wrapping and styling. Warm mapped lookup and
+actual draw/present remain allocation-free; ordinary headless output is unchanged
+and does not build correspondence. Independent review and combined workspace
+checks pass. Org scroll/jump replay reports no inconsistent observed frames at
+both widths; jump references leave 2% of rows unclassified. Source scrolling
+preserves output with no failed runs; occasional cold frames exceed 8 ms on
+control, candidate and repeated control, so no latency improvement is claimed.
+
+The mapped relayout comparison completed at approximately 17:34 PDT on October 4,
+within an hour of the previous comparison. Against clean =d8628595=, instructions
+increase by 0.84–0.90% on the review report and 5.38–6.73% on the table-heavy
+window plan at 100 and 54 columns. Repeated-control differences remain below
+0.002%. This is an accepted cold preparation cost for new source correspondence,
+not a speed improvement. Review found no whole-run scan per output row; tables
+now carry correspondence and reordered projections build a source-order index.
+This is a credible cost explanation, not profile attribution. Headless decorated
+output remains identical and instruction medians differ by less than 0.1%.
+
+On a roughly 0.8 MB repeated table/block fixture, median peak resident memory
+rises from 24,776 to 28,148 KiB at 100 columns and from 23,816 to 27,956 KiB at
+54 columns. Repeated control agrees with control. These results reinforce the
+remaining storage requirement; screen-sized cell maps do not bound producer
+correspondence. The comparison uses rustc 1.93.1 release retention, six interleaved
+rounds after warmup, CPU 18, disabled address randomization and fully enabled
+counters. Warm mapped drawing and lookup still allocate nothing.
+
+For a useful repeat from Git, retain =d8628595= and the commit containing this
+outcome with =scripts/retain-bin.sh --tests=. Run the committed ignored
+=relayout_harness= on the review report and window plan from =aaf98c99= at widths
+100 and 54, comparing 4 and 8 repetitions to remove opening cost. Use six
+interleaved control/candidate/repeated-control rounds and varied corpus paths
+per the measurement rules. The committed =bench_ab.py= supplies decorated output
+parity and the source-scroll comparison with both retained test executables.
+
+Run size remains 40 bytes. Reordered layouts add an 8-byte index per producer run;
+monotone prose needs no source-order index allocation. Source wrapping/sanitation
+completeness, viewport-only map retention, cooperative construction/index
+cancellation, saved-position transfer and persistent cursor remain open.
+
 ** TODO Bounded construction
 :PROPERTIES:
 :ID: org:01a10920-5674-78c7-bceb-63082de7e3eb
