@@ -1662,8 +1662,9 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   search-helper assertion are removed. The vacuous title-prefix assertion is
   removed while breadcrumb geometry and click coverage remain. Existing echo
   painting, input policy and shared helper tests retain meaningful coverage.
-  The candidate-click test now verifies painted rows. Tool-execution proof and
-  the remaining historical test claims still require individual review.
+  The candidate-click test now verifies painted rows. Git preview now checks
+  delta output before source highlighting, with plain fallback when delta is
+  absent. Remaining historical test claims still require individual review.
 
 - =mouse_wheel_scrolls_and_candidate_click_selects= asserts the off-by-one
   click row (see [[id:org:01a0eb90-b18e-7a95-9911-afa6a0a929c0][the search click finding]]).
@@ -1703,6 +1704,13 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ID: org:01a0eb90-b1ab-750c-9905-dcf0de731b1d
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- Current disposition (2026-10-04): the document-coupled ADR smoke input is
+  replaced by a durable committed title/table/block fixture with actual phone
+  drawing and shifted metadata assertions. Git preview fixtures clean up on
+  failure, and setup commands isolate global/system configuration. Missing delta
+  preserves plain fallback coverage. Other tool-dependent tests and palette
+  coupling retain their existing owners and gates.
+
 - Many assertions compare raw truecolour escape strings, and production code
   repeats the same literals without named constants, so a palette change
   breaks unrelated tests.

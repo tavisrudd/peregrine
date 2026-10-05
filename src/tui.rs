@@ -10650,7 +10650,9 @@ mod tests {
 
     #[test]
     fn title_row_shifts_headings_code_links_and_folds_together() {
-        let mut app = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
+        let (_, source) = crate::test_fixtures::fixture!("tests/fixtures/org-title-phone.org");
+        let source = std::str::from_utf8(source).unwrap();
+        let mut app = App::new(source, Path::new("phone.org"), 54, 18);
         let check = |app: &App| {
             let rows = plain_rows(app);
             assert!(rows[0].starts_with("Title: "));
@@ -10666,11 +10668,20 @@ mod tests {
         };
         check(&app);
         let rows = plain_rows(&app);
+        assert!(rows.iter().any(|row| row.contains("Key")));
         let block = &app.view.code_blocks[0];
         assert!(block.start_row > 0);
         assert!(rows[block.start_row..=block.end_row]
             .iter()
             .any(|row| row.contains("echo hi")));
+        let mut frame = Canvas::new(54, 18);
+        app.draw(&mut frame).unwrap();
+        let drawn: Vec<_> = (0..frame.height())
+            .map(|row| strip_ansi(&frame.row_text(row)))
+            .collect();
+        assert!(drawn.iter().any(|row| row.contains("Late title")));
+        assert!(drawn.iter().any(|row| row.contains("Key")));
+        assert!(drawn.iter().any(|row| row.contains("echo hi")));
         let hit = app
             .link_hits()
             .into_iter()
@@ -11084,13 +11095,6 @@ mod tests {
                 expected
             );
         }
-    }
-
-    #[test]
-    fn render_system_adr_draws_at_phone_width() {
-        let source = include_str!("../docs/adr-0001-render-system.org");
-        let mut app = App::new(source, Path::new("docs/adr-0001-render-system.org"), 54, 18);
-        app.draw(&mut Canvas::new(200, 60)).unwrap();
     }
 
     #[test]
@@ -19271,51 +19275,54 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
     }
 
     #[test]
-    fn commit_target_renders_git_show_through_delta() {
+    fn commit_target_renders_git_show_and_draws_current_line() {
+        use crate::test_fixtures::FixtureDir;
         use std::process::Command;
-        let root = std::env::temp_dir().join(format!("ov-git-show-{}", std::process::id()));
+        let fixture = FixtureDir::new(&[("global-git-config", b"")]);
+        let root = fixture.path().join("repo");
+        let template = fixture.path().join("empty-template");
         std::fs::create_dir_all(&root).unwrap();
-        assert!(Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["init", "-q"])
-            .status()
-            .unwrap()
-            .success());
+        std::fs::create_dir(&template).unwrap();
+        let global_config = fixture.path().join("global-git-config");
+        let git = |args: &[&str]| {
+            let mut command = Command::new("git");
+            command
+                .env("GIT_CONFIG_GLOBAL", &global_config)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .arg("-C")
+                .arg(&root)
+                .args(args);
+            command
+        };
+        let mut init = git(&["init", "-q", "--initial-branch=main"]);
+        init.arg(format!("--template={}", template.display()));
+        assert!(init.status().unwrap().success());
         let large = (0..2_000)
             .map(|line| format!("record {line:04} {}\n", "x".repeat(64)))
             .collect::<String>();
         std::fs::write(root.join("example.txt"), large).unwrap();
-        assert!(Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["add", "example.txt"])
-            .status()
-            .unwrap()
-            .success());
-        assert!(Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args([
-                "-c",
-                "commit.gpgsign=false",
-                "-c",
-                "user.name=Test",
-                "-c",
-                "user.email=test@example.invalid",
-                "commit",
-                "-qm",
-                "preview fixture"
-            ])
-            .status()
-            .unwrap()
-            .success());
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(["rev-parse", "--short", "HEAD"])
-            .output()
-            .unwrap();
+        assert!(git(&["add", "example.txt"]).status().unwrap().success());
+        assert!(git(&[
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "preview fixture"
+        ])
+        .status()
+        .unwrap()
+        .success());
+        assert!(
+            git(&["config", "--local", "core.attributesFile", "/dev/null"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let output = git(&["rev-parse", "--short", "HEAD"]).output().unwrap();
         let sha = String::from_utf8(output.stdout).unwrap().trim().to_owned();
         let path = crate::mode::git_show_virtual_path(&root, &sha);
         let (plain, colored) = super::git_show_content(&path, 80).unwrap();
@@ -19323,11 +19330,21 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(String::from_utf8_lossy(&plain).contains("record 1999"));
         assert!(colored.iter().any(|line| line.contains("example.txt")));
         assert!(String::from_utf8_lossy(&plain).contains("1 file changed"));
+        let delta_available = Command::new("delta")
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if delta_available {
+            // The input file is plain text and git_show_content requests
+            // --color=never; these escape codes can only come from delta.
+            assert!(colored.iter().any(|line| line.contains("\x1b[")));
+        } else {
+            assert!(colored.iter().all(|line| !line.contains("\x1b[")));
+        }
         let outline = crate::source_outline::parse(&crate::mode::GIT_SHOW_MODE, &plain);
         let labels: Vec<&str> = outline.iter().map(|symbol| symbol.label.as_str()).collect();
         assert_eq!(labels[0], "Summary: preview fixture");
         assert!(labels.contains(&"example.txt"), "{labels:?}");
-        assert!(colored.iter().any(|line| line.contains("\x1b[")));
         // The commit view draws point's row through the one current-line
         // highlight, over delta's colours.
         let link = super::FileLink {
@@ -19350,7 +19367,6 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             })
             .collect();
         assert_eq!(line_rows.len(), 1, "one current line: {line_rows:?}");
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

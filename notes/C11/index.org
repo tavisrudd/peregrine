@@ -122,3 +122,28 @@ Finding: [[id:org:01a0eb90-b1aa-7e71-8562-86f7170a9504][Coverage gaps]]
 :END:
 
 Finding: [[id:org:01a0eb90-b1ab-750c-9905-dcf0de731b1d][Brittle tests]]
+
+** DONE Durable fixtures and Git preview assertions
+:PROPERTIES:
+:ID: org:01a10985-a408-7b16-bfd4-8320915f2c03
+:ADDED: [2026-10-04 Sun 17:45]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:45] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+The phone-width title regression uses a small committed fixture rather than
+changing architecture prose. It verifies actual drawing and shifted heading,
+block, link and fold metadata; the separate long-title coverage remains.
+
+The Git preview fixture has automatic cleanup and isolated setup commands,
+including an empty template and configuration. The preview still exercises the
+real Git/delta path. Its ANSI assertion runs before source highlighting can add
+colors, and missing delta retains plain fallback coverage. This improves test
+reliability without changing runtime behavior. Combined workspace checks pass
+against the newly integrated source mappings.
+
+Palette-coupled assertions and the remaining tool/coverage findings retain their
+existing owners and gates.
