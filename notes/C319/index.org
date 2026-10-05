@@ -54,11 +54,13 @@ whichever link is now eligible.
 
 The user specifies target precedence, right/bottom placement and bottom hiding.
 Recommended defaults still to validate are automatic activation in Org contents,
-a passive preview with no focus or acceptance gesture, a target label/loading
-indication, tree priority, usable size thresholds and hiding on an unusably tiny
-frame. These defaults are proposals. Validate them in the first contract batch
-against the requested experience; record a concrete user choice only if the request leaves a material
-product conflict unresolved. Routine details need no separate approval.
+a passive preview with no focus or acceptance gesture, selected displayed-row
+interpretation, a target label/loading indication, tree priority, usable size
+thresholds and hiding on an unusably tiny frame. These defaults are proposals.
+Validate them in the first contract batch
+against the requested experience; record a concrete user choice only if the
+request leaves a material product conflict unresolved. Routine details need no
+separate approval.
 
 Use Org link facts with shared preview, frame geometry and window APIs rather
 than a custom Org painter or a second preview controller. Read
@@ -132,14 +134,18 @@ string. Includes and generated member text resolve relative links against that
 origin's resource and revision rather than the host file. Generic code owns
 precedence, resolution, preparation and publication; it does not branch on modes.
 Hover wins only while a valid contents link is under the pointer. Leaving that
-link returns to the selected-row target. When no link is eligible, the proposed
-default hides the companion, releases its allocation and clears stale content.
-Returning to a linked row restores it. Wrapped-row semantics follow the existing
-Enter command;
-source-line or cursor-based selection is a separate decision. A continuation row
-without a displayed link therefore hides preview even if another part of its
-physical source line contains one. Repeated selection of the same resolved target
-and landing reuses the current preview without a new load or landing reset.
+link, including moving into the header, tree, preview or minibuffer, clears hover
+precedence and returns to the current selected-line target. When no link is
+eligible, the proposed default hides the companion, releases its allocation and clears stale content.
+Returning to a linked row restores it. The recommended initial interpretation
+of selected line is the selected displayed row, matching the existing Enter
+command. Under that proposal, a continuation row without a displayed link hides
+preview even if another part of its physical source line contains one. The
+alternative is to preview the first link of the physical source line across all
+its wraps. Settle this interpretation in the contract batch before implementation;
+the user request does not distinguish the two. Repeated selection of the same
+resolved target and landing reuses the current preview without a new load or
+landing reset.
 
 Reuse supported internal, file, historical and ID target resolution with the
 existing providers. Passive preview never invokes browser/editor handoff or
@@ -182,17 +188,20 @@ warm drawing and unchanged target checks allocate nothing.
 :ADDED: [2026-10-04 Sun 17:48]
 :END:
 Preserve pickers' existing ready-superseded-candidate behavior through an explicit
-controller option. For the companion, keep a complete displayed preview while a
-new selection prepares only if its label still names its actual target; show the
-selected target/loading state separately. Never relabel old rows as the new link.
+controller option. For the companion, the recommended default keeps a complete
+displayed preview
+while a new selection prepares, with its label still naming its actual target.
+Show the selected target and loading state separately. With no previous preview,
+show only the selected target and loading indication until a result arrives.
+Never relabel old rows as the new link.
 After input settles, the newest eligible target must win. Clearing the target,
 cancelling or closing the origin immediately revokes publication eligibility.
 No focus, accept, toggle or independent scrolling interaction is requested here;
 any necessary named command belongs in the appropriate map and is proposed
 before adding user-visible interaction. The recommended initial companion is
 passive: pointer hover, clicking or wheel events within it do not change focus,
-move contents or scroll preview. Use the existing named input dispatch for that policy; no view handles raw
-events independently.
+move contents or scroll preview. Use the existing named input dispatch for that
+policy; no view handles raw events independently.
 
 #+begin_example
 Org link facts + presented hover + contents point
