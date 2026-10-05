@@ -229,6 +229,13 @@ inputs count toward the query byte budget.
   producer maps across folded and expanded views, widths, decorations, section bases
   and every legal UTF-8 source boundary. Title insertion preserves content identity
   while leaving title rows without recipe authority; stale bindings are rejected.
+  The test-only consumer selector distinguishes unsupported coverage from proved
+  absence, retains an independent legacy oracle and audits exact source proof.
+  Overlapping source intervals conservatively retain the oracle. Requested-row
+  queries assign canonical boundaries through the full raw row directory before
+  replacement-fragment lookup; source-free gaps need no fabricated recipe.
+  Production methods continue to use the original maps. C307 must replace the
+  temporary legacy-dependent audit before promoting these consumers.
 
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.

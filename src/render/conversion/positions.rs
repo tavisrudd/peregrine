@@ -2,7 +2,6 @@
 //! source ranges are derived from their owners, never retained as another map.
 
 use super::{Kind, Layout, Operation};
-#[cfg(test)]
 use crate::document::Affinity;
 use std::ops::Range;
 
@@ -28,7 +27,6 @@ struct Resolved {
     rendered: Range<usize>,
 }
 
-#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::render) struct RawBoundary {
     pub kind: Kind,
@@ -36,7 +34,6 @@ pub(in crate::render) struct RawBoundary {
     pub rendered: usize,
 }
 
-#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::render) struct SourceBoundary {
     pub byte: usize,
@@ -430,6 +427,86 @@ impl Index {
 }
 
 impl Layout {
+    /// Temporary audit against the retained producer proof until C307 supplies
+    /// explicit complete coverage. Overlap remains unsupported: source-end
+    /// selection can depend on copied partition shape when intervals overlap.
+    pub(in crate::render) fn covers_source_rows(&self, runs: &[super::Run], base: usize) -> bool {
+        let index = &self.positions;
+        if !index.ready {
+            return false;
+        }
+        let mut previous_end = None;
+        for reference in &index.source_order {
+            let value = index.resolve(self, *reference);
+            if previous_end.is_some_and(|end| value.source.start < end) {
+                return false;
+            }
+            previous_end = Some(value.source.end);
+        }
+        if runs
+            .iter()
+            .any(|run| run.kind == Kind::Copied && run.source.len() != run.rendered.len())
+        {
+            return false;
+        }
+        let mut old = runs.iter().filter(|run| run.kind.has_source());
+        let mut current = old.next();
+        let mut consumed = 0;
+        for reference in 0..index.occurrences.len() {
+            let value = index.resolve(self, reference);
+            let row = &self.rows[index.occurrences[reference].row];
+            if value.rendered.start < row.rendered.start || value.rendered.end > row.rendered.end {
+                return false;
+            }
+            if value.kind != Kind::Copied || value.rendered.is_empty() {
+                let Some(run) = current else {
+                    return false;
+                };
+                if consumed != 0
+                    || run.kind != value.kind
+                    || run.rendered != value.rendered
+                    || run.source.start.checked_add(base) != Some(value.source.start)
+                    || run.source.end.checked_add(base) != Some(value.source.end)
+                {
+                    return false;
+                }
+                current = old.next();
+                continue;
+            }
+            let mut raw = value.rendered.start;
+            let mut source = value.source.start;
+            while raw < value.rendered.end {
+                let Some(run) = current else {
+                    return false;
+                };
+                if run.kind != Kind::Copied
+                    || run.rendered.is_empty()
+                    || run.rendered.start.checked_add(consumed) != Some(raw)
+                    || run
+                        .source
+                        .start
+                        .checked_add(base)
+                        .and_then(|at| at.checked_add(consumed))
+                        != Some(source)
+                {
+                    return false;
+                }
+                let length = (run.rendered.len() - consumed).min(value.rendered.end - raw);
+                raw += length;
+                source += length;
+                consumed += length;
+                if consumed == run.rendered.len() {
+                    current = old.next();
+                    consumed = 0;
+                }
+            }
+            if source != value.source.end {
+                return false;
+            }
+        }
+        current.is_none()
+    }
+
     pub(in crate::render) fn positions_ready(&self) -> bool {
         self.positions.ready
     }
@@ -446,7 +523,6 @@ impl Layout {
     }
 }
 
-#[cfg(test)]
 impl Index {
     fn selected(&self, layout: &Layout, byte: usize, affinity: Affinity) -> Option<usize> {
         if !self.ready {
@@ -488,6 +564,7 @@ impl Index {
         })
     }
 
+    #[cfg(test)]
     fn boundary_row(&self, layout: &Layout, rendered: usize, affinity: Affinity) -> Option<usize> {
         let row = self.raw_ends.partition_point(|end| {
             if affinity == Affinity::After {
@@ -522,7 +599,6 @@ impl Index {
     }
 }
 
-#[cfg(test)]
 impl Layout {
     pub(in crate::render) fn source_boundary(
         &self,
@@ -533,6 +609,7 @@ impl Layout {
             .boundary(self, self.positions.selected(self, byte, affinity)?, byte)
     }
 
+    #[cfg(test)]
     pub(in crate::render) fn boundary_on_row(
         &self,
         window: Range<usize>,
@@ -551,6 +628,16 @@ impl Layout {
                 }
             }
         }
+        self.replacement_boundary_on_row(window, byte, affinity)
+    }
+
+    pub(in crate::render) fn replacement_boundary_on_row(
+        &self,
+        window: Range<usize>,
+        byte: usize,
+        affinity: Affinity,
+    ) -> Option<RawBoundary> {
+        let row = self.positions.row_index(self, &window)?;
         let range = self.positions.row_replacement_ranges[row].clone();
         let order = if affinity == Affinity::Before {
             &self.positions.row_replacements_start
@@ -571,6 +658,7 @@ impl Layout {
         self.positions.boundary(self, occurrence, byte)
     }
 
+    #[cfg(test)]
     pub(in crate::render) fn contains_on_row(
         &self,
         window: Range<usize>,
@@ -580,6 +668,7 @@ impl Layout {
         self.boundary_on_row(window, byte, affinity).is_some()
     }
 
+    #[cfg(test)]
     pub(in crate::render) fn row_authority(&self, window: Range<usize>) -> RowAuthority {
         let Some(row) = self.positions.row_index(self, &window) else {
             return RowAuthority::Unavailable;
@@ -1027,6 +1116,52 @@ mod tests {
         assert!(layout.positions_ready()); // Unterminated final row.
         layout.index_positions(&[], &[(0, 1)], 2);
         assert!(!layout.positions_ready());
+    }
+
+    #[test]
+    fn coverage_requires_exact_zero_width_proofs_and_disjoint_sources() {
+        let joined = prepare_joined("abcd", "abcd", &[copied(0..4, 0..4)], 41);
+        let mut layout = Layout::default();
+        let first = joined.capture(&[copied(0..2, 0..2), copied(2..4, 2..4)], &mut layout);
+        layout.register_row(0..5, first);
+        layout.index_positions(&[(0, 4, 0)], &[(0, 4)], 5);
+        assert!(layout.covers_source_rows(&[copied(0..4, 0..4)], 41));
+        let old = [copied(0..4, 0..4)];
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(layout.covers_source_rows(&old, 41));
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert!(!layout.covers_source_rows(&[copied(0..4, 1..5)], 41));
+        assert!(!layout.covers_source_rows(&[copied(0..4, 0..5)], 41));
+        let first = joined.capture(&[copied(6..7, 1..2)], &mut layout);
+        layout.register_row(6..8, first);
+        layout.index_positions(&[(0, 4, 0), (6, 7, 4)], &[(0, 4), (5, 5), (6, 7)], 8);
+        assert!(!layout.covers_source_rows(&[copied(0..4, 0..4), copied(6..7, 1..2)], 41));
+
+        let proof = [
+            copied(0..1, 0..1),
+            Run {
+                kind: Kind::Hidden,
+                rendered: 1..1,
+                source: 1..2,
+            },
+            copied(1..2, 2..3),
+        ];
+        let joined = prepare_joined("ac", "abc", &proof, 41);
+        let mut layout = Layout::default();
+        let first = joined.capture_edges(&[copied(0..1, 0..1)], &mut layout, HiddenEdges::NEITHER);
+        layout.register_row(0..2, first);
+        layout.index_positions(&[(0, 1, 0)], &[(0, 1)], 2);
+        assert!(!layout.covers_source_rows(&proof[..2], 41));
+        let mut layout = Layout::default();
+        let first = joined.capture_edges(&[copied(0..1, 0..1)], &mut layout, HiddenEdges::BOTH);
+        layout.register_row(0..2, first);
+        layout.index_positions(&[(0, 1, 0)], &[(0, 1)], 2);
+        assert!(layout.covers_source_rows(&proof[..2], 41));
+        let duplicates = [proof[0].clone(), proof[1].clone(), proof[1].clone()];
+        assert!(!layout.covers_source_rows(&duplicates, 41));
     }
 
     #[test]

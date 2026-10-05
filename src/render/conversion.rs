@@ -28,7 +28,9 @@ pub(super) fn push_emission_slice(output: &mut Vec<Run>, copy: Run, proof: &[Run
 #[cfg(test)]
 mod positions;
 #[cfg(test)]
-pub(super) use positions::{RawBoundary, RowAuthority, SourceBoundary};
+pub(super) use positions::RawBoundary;
+#[cfg(test)]
+pub(super) use positions::{RowAuthority, SourceBoundary};
 
 fn appearance_only(mut text: &str) -> bool {
     while !text.is_empty() {

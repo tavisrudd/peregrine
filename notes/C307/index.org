@@ -37,6 +37,13 @@
 :ID: org:01a0fe74-813f-70e9-914f-dd1c722ea4ec
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
+
+The [[file:../C219/index.org][global query prototype]] now has producer-row capture and
+validated consumer parity. Its production promotion is coupled to removing old
+correspondence maps because retaining both representations failed the cost gate.
+The next bounded-construction step owns that cutover; saved positions,
+cooperative cancellation and complete cursor acceptance remain open.
+
 Delivered: validated prepared positions, copied-byte correspondence and source
 authority tied to successful presentation. Joined-paragraph search and clicks
 preserve the included source line and column through staged resize. The renderer
@@ -677,6 +684,36 @@ cancellation, saved-position transfer and persistent cursor remain open.
 :END:
 Replace duplicate whole-projection correspondence with bounded retention and
 cooperative cancellation. A bounded visible arena alone does not pass.
+
+The [[file:../C219/index.org][source-query prototype]] is validated only in tests.
+Its additive production build was rejected because retained mapped relayout
+roughly doubled literal-block instructions. Promote the query interface together
+with old-map removal; do not deploy a second full representation as an interim step.
+The remaining implementation has three bounded parts:
+
+1. Replace global queries, row capture and plain-byte hit lookup together. Remove
+   production producer-run retention and expanded plain correspondence, while
+   preserving raw/plain row geometry, styles, search and link data for their own
+   consumers. Replace the prototype's legacy-dependent completeness audit with
+   producer-owned coverage. Prove unsupported rows, hidden boundaries, source
+   overlap and affinity without deriving authority from finished strings.
+2. Bound capture by viewport rows plus margin and by decoded bytes or operations
+   within each row. Obtain painted glyph intervals from the canvas; terminal
+   columns alone cannot bound a long row's source proof. Retained scratch capacity
+   also needs a bounded policy. Keep pending and accepted cell maps with their
+   existing complete-frame witness and publication owner.
+3. Add cooperative cancellation to enumeration, capture and index construction.
+   A cancelled build never becomes ready or replaces an accepted view. Measure
+   the single representation's preparation cost and retained storage before
+   production admission, then complete saved-position and cursor acceptance.
+
+Global canonical operations and query indexes still scale with document content;
+removing expanded maps does not make those records viewport-bounded. Report their
+retained storage separately from bounded visible correspondence. Preserve the
+current source-order, replacement-endpoint and nearest-visible tie policies;
+partition changes under overlapping source intervals need explicit equivalence
+proof rather than a new selection policy. Ordinary scrolling across the margin
+must replay canonical rows without a whole-document relayout.
 
 * TODO Persistent point and cursor
 :PROPERTIES:

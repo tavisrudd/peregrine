@@ -25,6 +25,13 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
+Reusable producer-row capture is on main. The source-query indexes and validated
+consumer interface are test-only: their additive production build failed the
+preparation-cost gate. [[file:../C307/index.org][C307]] must promote the interface together with
+old-map removal and measure the single representation. Broader source, conversion
+and style caches remain open; the query prototype does not complete this card.
+
+
 A document resize currently scans source again, and =App::restyle= calls
 =reflow= for every theme-generation change. Color-only restyling should reuse
 layout as well as parsed facts. Keep immutable text facts with the canonical
@@ -657,6 +664,38 @@ method, four and eight repetitions, six rotating orders and a discarded warmup,
 CPU 18 and address randomization off. The test-only index deliberately runs in
 this harness so its prospective production cost remains observable. This measures
 preparation, not terminal presentation or SSH latency.
+
+
+*** DONE Shadow consumer queries
+:PROPERTIES:
+:ID: org:01a10e31-f537-72d7-b38a-da9a505970e3
+:ADDED: [2026-10-05 Mon 15:31]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 15:33] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+The test-only RenderOutput consumer interface uses one validated selector for
+prepared revision, section base, layout generation and index readiness. Unsupported
+coverage keeps the independent legacy path. A proved absence remains authoritative;
+stale generations refuse rather than falling back to an older map.
+
+A temporary streaming audit compares canonical occurrence proof with producer
+proof without another retained run arena. Hidden ranges, empty copied anchors and
+replacement boundaries must match exactly; copied subdivisions must preserve
+source slope and extent. Overlapping source intervals remain unsupported because
+partition shape can change the current source-order selection. C307 must replace
+this legacy-dependent audit with producer-owned coverage before removing the maps.
+
+Canonical source boundaries use the full raw row directory before row-local
+replacement lookup. A copied newline can therefore land on a source-free row
+without a recipe, while sparse recipe ordinals never become displayed row numbers.
+Differential coverage includes Markdown, incomplete producers, repeated source,
+source-free gaps, both affinities and stale layout rebinding. Warm consumer and
+audit calls allocate nothing. Ordinary builds retain the existing production
+queries; this is a validated migration interface, not a deployed cursor change.
 
 * TODO Source facts, layout and style caches
 :PROPERTIES:

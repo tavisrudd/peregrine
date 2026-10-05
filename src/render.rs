@@ -557,6 +557,8 @@ pub(crate) struct RenderOutput {
     map_layout: u64,
     #[cfg(test)]
     recipe_index_layout: Option<u64>,
+    #[cfg(test)]
+    recipe_source_complete: bool,
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
@@ -570,6 +572,12 @@ pub(crate) struct RenderOutput {
     pub(crate) drawn: Vec<Drawn>,
     /// Filled by [`RenderOutput::index_rows`].
     index: RowIndex,
+}
+
+#[cfg(test)]
+enum RecipeQuery<T> {
+    Unsupported,
+    Proved(Option<T>),
 }
 
 impl RenderOutput {
@@ -586,17 +594,15 @@ impl RenderOutput {
         self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         #[cfg(test)]
         {
-            self.recipe_index_layout = self
+            self.recipe_source_complete = self
                 .conversion_layout
-                .positions_ready()
-                .then_some(self.map_layout);
+                .covers_source_rows(&self.provenance, base);
+            if self.conversion_layout.positions_ready() {
+                self.recipe_index_layout = Some(self.map_layout);
+            }
         }
     }
     pub(crate) fn position_layout(&self) -> u64 {
-        #[cfg(test)]
-        debug_assert!(self
-            .recipe_index_layout
-            .is_none_or(|generation| generation == self.map_layout));
         self.map_layout
     }
     #[cfg(test)]
@@ -618,6 +624,292 @@ impl RenderOutput {
         self.conversion_layout
             .source_boundary(position.byte(), position.affinity())
     }
+    #[cfg(test)]
+    fn recipe_query<T>(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: Option<&crate::document::PreparedPosition>,
+        query: impl FnOnce(&conversion::Layout) -> Option<T>,
+    ) -> RecipeQuery<T> {
+        let Some((revision, map_base)) = self.map_revision.as_ref() else {
+            return RecipeQuery::Proved(None);
+        };
+        if *revision != document.revision()
+            || *map_base != base
+            || position.is_some_and(|point| point.revision() != revision)
+        {
+            return RecipeQuery::Proved(None);
+        }
+        if self
+            .recipe_index_layout
+            .is_some_and(|generation| generation != self.map_layout)
+            || (self.recipe_index_layout.is_some() && !self.conversion_layout.positions_ready())
+        {
+            return RecipeQuery::Proved(None);
+        }
+        // An initial, unindexed output has no recorded recipe generation.
+        // Unsupported producers may use retained maps; a stale index may not.
+        if self.recipe_index_layout.is_none() || !self.recipe_source_complete {
+            return RecipeQuery::Unsupported;
+        }
+        RecipeQuery::Proved(query(&self.conversion_layout))
+    }
+
+    #[cfg(test)]
+    fn recipe_window(&self, row: usize) -> Option<std::ops::Range<usize>> {
+        let &(start, _) = self.index.rows.get(row)?;
+        let end = self
+            .index
+            .rows
+            .get(row + 1)
+            .map_or(self.text.len(), |(start, _)| *start);
+        Some(start..end)
+    }
+
+    #[cfg(test)]
+    fn mapped_boundary(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<conversion::RawBoundary> {
+        match self.recipe_query(document, base, Some(position), |layout| {
+            layout.source_boundary(position.byte(), position.affinity())
+        }) {
+            RecipeQuery::Proved(result) => result,
+            RecipeQuery::Unsupported => {
+                self.positioned_boundary(document, base, position)
+                    .map(|(run, rendered)| conversion::RawBoundary {
+                        kind: run.kind,
+                        source: position.byte(),
+                        rendered,
+                    })
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn nearest_visible_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<crate::document::PreparedPosition> {
+        self.nearest_visible_position_legacy(document, base, position)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn nearest_visible_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<crate::document::PreparedPosition> {
+        match self.recipe_query(document, base, Some(position), |layout| {
+            layout.nearest_visible(
+                position.byte(),
+                position.affinity(),
+                &self.index.plain_segments,
+            )
+        }) {
+            RecipeQuery::Proved(result) => {
+                result.and_then(|value| document.position(value.byte, value.affinity))
+            }
+            RecipeQuery::Unsupported => {
+                self.nearest_visible_position_legacy(document, base, position)
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<usize> {
+        self.row_for_position_legacy(document, base, position)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<usize> {
+        let boundary = self.mapped_boundary(document, base, position)?;
+        self.row_at_boundary(boundary.rendered, position.affinity())
+    }
+
+    fn row_at_boundary(
+        &self,
+        rendered: usize,
+        affinity: crate::document::Affinity,
+    ) -> Option<usize> {
+        let row = self.index.rows.partition_point(|(_, end)| {
+            if affinity == crate::document::Affinity::After {
+                *end < rendered
+            } else {
+                *end <= rendered
+            }
+        });
+        self.index
+            .rows
+            .get(row)
+            .filter(|(start, end)| *start <= rendered && rendered <= *end)
+            .map(|_| row)
+            .or_else(|| {
+                row.checked_sub(1)
+                    .filter(|previous| self.index.rows[*previous].1 == rendered)
+            })
+    }
+
+    #[cfg(not(test))]
+    fn plain_boundary_for_position_kind(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        include_copied: bool,
+    ) -> Option<(usize, usize)> {
+        self.plain_boundary_for_position_kind_legacy(document, base, position, include_copied)
+    }
+
+    #[cfg(test)]
+    fn plain_boundary_for_position_kind(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        include_copied: bool,
+    ) -> Option<(usize, usize)> {
+        let boundary = self.mapped_boundary(document, base, position)?;
+        if !include_copied
+            && !matches!(
+                boundary.kind,
+                provenance::Kind::Hidden | provenance::Kind::Replacement
+            )
+        {
+            return None;
+        }
+        let row = self.row_at_boundary(boundary.rendered, position.affinity())?;
+        self.plain_boundary_at(row, boundary.rendered)
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn plain_boundary_on_row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        row: usize,
+    ) -> Option<(usize, usize)> {
+        self.plain_boundary_on_row_for_position_legacy(document, base, position, row)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn plain_boundary_on_row_for_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+        row: usize,
+    ) -> Option<(usize, usize)> {
+        match self.recipe_query(document, base, Some(position), |layout| {
+            if let Some(boundary) = layout.source_boundary(position.byte(), position.affinity()) {
+                if self.row_at_boundary(boundary.rendered, position.affinity()) == Some(row) {
+                    return Some(boundary);
+                }
+            }
+            layout.replacement_boundary_on_row(
+                self.recipe_window(row)?,
+                position.byte(),
+                position.affinity(),
+            )
+        }) {
+            RecipeQuery::Proved(result) => {
+                result.and_then(|value| self.plain_boundary_at(row, value.rendered))
+            }
+            RecipeQuery::Unsupported => {
+                self.plain_boundary_on_row_for_position_legacy(document, base, position, row)
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn contains_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> bool {
+        self.contains_position_legacy(document, base, row, position)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn contains_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> bool {
+        match self.recipe_query(document, base, Some(position), |layout| {
+            if layout
+                .source_boundary(position.byte(), position.affinity())
+                .is_some_and(|boundary| {
+                    self.row_at_boundary(boundary.rendered, position.affinity()) == Some(row)
+                })
+            {
+                return Some(true);
+            }
+            Some(self.recipe_window(row).is_some_and(|window| {
+                layout
+                    .replacement_boundary_on_row(window, position.byte(), position.affinity())
+                    .is_some()
+            }))
+        }) {
+            RecipeQuery::Proved(result) => result.unwrap_or(false),
+            RecipeQuery::Unsupported => {
+                self.contains_position_legacy(document, base, row, position)
+            }
+        }
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn row_boundary_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        after: bool,
+    ) -> Option<crate::document::PreparedPosition> {
+        self.row_boundary_position_legacy(document, base, row, after)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn row_boundary_position(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        row: usize,
+        after: bool,
+    ) -> Option<crate::document::PreparedPosition> {
+        match self.recipe_query(document, base, None, |layout| {
+            layout.row_endpoint(self.recipe_window(row)?, after, &self.index.plain_segments)
+        }) {
+            RecipeQuery::Proved(result) => {
+                result.and_then(|value| document.position(value.byte, value.affinity))
+            }
+            RecipeQuery::Unsupported => {
+                self.row_boundary_position_legacy(document, base, row, after)
+            }
+        }
+    }
+
     fn visible_run(&self, encoded: usize) -> &provenance::Run {
         if encoded.is_multiple_of(2) {
             &self.index.position_runs[encoded / 2]
@@ -627,7 +919,7 @@ impl RenderOutput {
     }
     /// Reconcile a hidden source point with the nearest proved visible source
     /// boundary. The cold row index owns all sorting; UI lookup allocates nothing.
-    pub(crate) fn nearest_visible_position(
+    fn nearest_visible_position_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
@@ -819,7 +1111,7 @@ impl RenderOutput {
     }
     /// First or last painted source boundary on an indexed row. Decorations
     /// and hidden syntax do not supply a point. No row decoding is repeated.
-    pub(crate) fn row_boundary_position(
+    fn row_boundary_position_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
@@ -919,29 +1211,14 @@ impl RenderOutput {
         Some((run, rendered))
     }
 
-    pub(crate) fn row_for_position(
+    fn row_for_position_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
         position: &crate::document::PreparedPosition,
     ) -> Option<usize> {
         let (_, rendered) = self.positioned_boundary(document, base, position)?;
-        let row = self.index.rows.partition_point(|(_, end)| {
-            if position.affinity() == crate::document::Affinity::After {
-                *end < rendered
-            } else {
-                *end <= rendered
-            }
-        });
-        self.index
-            .rows
-            .get(row)
-            .filter(|(start, end)| *start <= rendered && rendered <= *end)
-            .map(|_| row)
-            .or_else(|| {
-                row.checked_sub(1)
-                    .filter(|previous| self.index.rows[*previous].1 == rendered)
-            })
+        self.row_at_boundary(rendered, position.affinity())
     }
     /// A display proxy exists only where producer evidence proves hidden syntax
     /// or an endpoint of a converted value. Source point remains unchanged.
@@ -955,7 +1232,7 @@ impl RenderOutput {
     }
 
     /// Resolve a replacement fragment within the addressed displayed row.
-    pub(crate) fn plain_boundary_on_row_for_position(
+    fn plain_boundary_on_row_for_position_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
@@ -963,7 +1240,7 @@ impl RenderOutput {
         row: usize,
     ) -> Option<(usize, usize)> {
         if let Some(boundary) =
-            self.plain_boundary_for_position_kind(document, base, position, true)
+            self.plain_boundary_for_position_kind_legacy(document, base, position, true)
         {
             if boundary.0 == row {
                 return Some(boundary);
@@ -997,7 +1274,7 @@ impl RenderOutput {
         self.plain_boundary_at(row, rendered)
     }
 
-    fn plain_boundary_for_position_kind(
+    fn plain_boundary_for_position_kind_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
@@ -1013,7 +1290,7 @@ impl RenderOutput {
         {
             return None;
         }
-        let row = self.row_for_position(document, base, position)?;
+        let row = self.row_for_position_legacy(document, base, position)?;
         self.plain_boundary_at(row, rendered)
     }
 
@@ -1032,14 +1309,14 @@ impl RenderOutput {
         (plain_start <= plain && plain <= plain_end).then_some((row, plain - plain_start))
     }
 
-    pub(crate) fn contains_position(
+    fn contains_position_legacy(
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
         row: usize,
         position: &crate::document::PreparedPosition,
     ) -> bool {
-        if self.row_for_position(document, base, position) == Some(row) {
+        if self.row_for_position_legacy(document, base, position) == Some(row) {
             return true;
         }
         let Some((revision, map_base)) = self.map_revision.as_ref() else {
@@ -1426,6 +1703,10 @@ impl RenderOutput {
                 &self.index.rows,
                 self.text.len(),
             );
+            self.recipe_source_complete = self.map_revision.as_ref().is_some_and(|(_, base)| {
+                self.conversion_layout
+                    .covers_source_rows(&self.provenance, *base)
+            });
             self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
         }
     }
@@ -5532,6 +5813,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
     /// kept in `out.fallback`.
     pub(crate) fn render(&mut self, input: &RenderInput<'_>, out: &mut RenderOutput) {
         out.map_revision = None;
+        #[cfg(test)]
+        {
+            out.recipe_index_layout = None;
+            out.recipe_source_complete = false;
+        }
         self.fused.conversions = self.conversions.clone();
         match self.fused.render(input) {
             Ok(()) => self.fused.move_into(input.source, out),
@@ -7061,6 +7347,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         map_layout: 0,
         #[cfg(test)]
         recipe_index_layout: None,
+        #[cfg(test)]
+        recipe_source_complete: false,
         code_blocks,
         fallback: None,
         drawn,
