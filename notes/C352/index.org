@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C352
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C351 frame-check comparison: candidate and retained installed ov both keep TODO Item 4 when the expected header is empty at 54 columns
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+:ID: org:01a10cff-2eeb-73f6-9d60-7e1ab05be88a
+:ADDED: [2026-10-05 Mon 09:56]
+:END:
+#+title: C352 — Resolve retained narrow Org scroll header mismatch
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10cff-2eeb-73f6-9d60-7e19ce7a8cba
+:ADDED: [2026-10-05 Mon 09:56]
+:END:
+
+The C351 candidate and retained installed control both reproduce one identical
+Org scroll header mismatch at width 54. At frame 218/219 the header remains
+TODO Item 4 while the reference expects an empty header, beyond the fast-scroll
+hold allowance. Width 100 scroll and 54/100 fold checks pass. This is inherited
+and independent of C351 socket print/context changes.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10cff-2eeb-73f6-9d60-7e18ecae672a
+:ADDED: [2026-10-05 Mon 09:56]
+:END:
+
+Define allowed paths and acceptance evidence before implementation.
+
+* TODO Resolve retained narrow Org scroll header mismatch
+:PROPERTIES:
+:ID: org:01a10cff-2eeb-73f6-9d60-7e17be725004
+:ADDED: [2026-10-05 Mon 09:56]
+:END:
+
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
+
+Scope: header hold/point synchronization and the frame checker. Gate: explain
+the mismatch using retained control and candidate, then correct the viewer or
+the checker authority without weakening real mixed-frame detection.
+Reproduce: nix Python with pyte/wcwidth, scripts/frame_check.py --binary PATH
+--only org --runs scroll --widths 54. The installed control was retained from
+/nix/store/hw7sj1y1dqj90i8z8vqg3m0fg9l59kqw-org-view-0.1.0.
