@@ -100,6 +100,16 @@ inputs count toward the query byte budget.
   a parser or cache mutex. Title-row insertion shifts recipe placements with the
   existing producer coordinates. Reference-table conversion remains local;
   other mapped producers have not all acquired canonical leases and recipes.
+  Inline writers explicitly classify copied text, transformed text, hidden syntax,
+  decoration and styling. Canonical paragraph and table admission validates
+  complete, nonoverlapping coverage, UTF-8 source ranges and copied-byte equality
+  before mutating or caching operations. Styling must contain only SGR sequences;
+  omitted classification cannot become decoration. Rejected legacy output stays
+  visible without canonical authority. A non-Joined accumulator retires all its
+  correspondence after rejection so later fragments cannot shift onto unknown
+  text; Joined placements retain absolute output starts. This validates converted
+  fragments, not every structured layout or fallback producer. Source-only replay
+  excludes styling and chrome rather than retaining duplicate correspondence.
   Conversion still runs before cache lookup. Retained recipes currently coexist
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.

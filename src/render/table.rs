@@ -500,9 +500,12 @@ pub(super) fn render_table_row<const MAPPED: bool>(
         }
         let mut conversion = super::conversion::Conversion::default();
         if MAPPED {
-            let operations = conversion.append(&content, &normalized_runs, 0..content.len());
-            content.clear();
-            conversion.write_at(line, offset, operations, &mut content);
+            let operations =
+                conversion.append(&content, &normalized_runs, 0..content.len(), line, offset);
+            if let Some(operations) = operations {
+                content.clear();
+                conversion.write_at(line, offset, operations, &mut content);
+            }
         }
         let right_align = cell.trim().bytes().any(|byte| byte.is_ascii_digit())
             && cell

@@ -673,6 +673,7 @@ impl LiteralLine {
                     Affinity::After => byte == run.source.end,
                 },
                 Kind::Hidden => run.source.start <= byte && byte <= run.source.end,
+                Kind::Appearance | Kind::Decoration => false,
             })
             .then_some(row)
     }

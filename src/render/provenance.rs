@@ -1,4 +1,5 @@
-//! Producer-emitted byte correspondence. Unproved output remains a gap.
+//! Producer-emitted content and appearance classification.
+//! Only source-bearing kinds can supply point or cursor authority.
 use std::ops::Range;
 /// Copied spans are byte-linear. Replacements expose their original endpoints,
 /// without asserting that any interior displayed byte exists in the source.
@@ -8,6 +9,10 @@ pub(crate) enum Kind {
     Replacement,
     /// Omitted syntax is associated with an output boundary, never a cell.
     Hidden,
+    /// Explicit visual chrome with no source position.
+    Decoration,
+    /// Producer-emitted styling bytes, never content or cursor authority.
+    Appearance,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Run {
@@ -22,13 +27,15 @@ impl Run {
                 self.source.start + rendered.start - self.rendered.start
                     ..self.source.start + rendered.end - self.rendered.start
             }
-            Kind::Replacement | Kind::Hidden => self.source.clone(),
+            Kind::Replacement | Kind::Hidden | Kind::Decoration | Kind::Appearance => {
+                self.source.clone()
+            }
         }
     }
     pub(crate) fn boundary(&self, rendered: usize, after: bool) -> usize {
         match self.kind {
             Kind::Copied => self.source.start + rendered - self.rendered.start,
-            Kind::Replacement | Kind::Hidden => {
+            Kind::Replacement | Kind::Hidden | Kind::Decoration | Kind::Appearance => {
                 if after {
                     self.source.end
                 } else {
@@ -38,8 +45,43 @@ impl Run {
         }
     }
 }
-/// Pure decoration is deliberately not recorded. A replacement has real source
-/// syntax and maps only to its before/after boundaries.
+impl Kind {
+    pub(crate) fn has_source(self) -> bool {
+        matches!(self, Self::Copied | Self::Replacement | Self::Hidden)
+    }
+}
+
+/// Classify intentional chrome at emission, never by filling a missing mapping.
+pub(super) fn decoration_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
+    unaddressable_if::<RECORD>(out, runs, text, Kind::Decoration);
+}
+
+/// Styling participates in conversion coverage without claiming source bytes.
+pub(super) fn appearance_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
+    unaddressable_if::<RECORD>(out, runs, text, Kind::Appearance);
+}
+
+fn unaddressable_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    text: &str,
+    kind: Kind,
+) {
+    let start = out.len();
+    out.push_str(text);
+    if RECORD && !text.is_empty() {
+        push(
+            runs,
+            Run {
+                kind,
+                rendered: start..out.len(),
+                source: 0..0,
+            },
+        );
+    }
+}
+
+/// A replacement has real source syntax and maps only to its endpoints.
 pub(super) fn replacement_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
@@ -290,6 +332,9 @@ pub(super) fn index_segment(
         .iter()
         .take_while(|run| run.rendered.start < rendered.end)
     {
+        if !source.kind.has_source() {
+            continue;
+        }
         let start = source.rendered.start.max(rendered.start);
         let end = source.rendered.end.min(rendered.end);
         if start < end {
@@ -365,10 +410,14 @@ fn compose_window_visit(
 }
 
 fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
+    if !copy.kind.has_source() {
+        return;
+    }
     if copy.kind != Kind::Copied {
         let at = sources.partition_point(|run| run.rendered.end <= copy.source.start);
         let Some(source) = sources.get(at).filter(|run| {
-            run.kind != Kind::Hidden
+            run.kind.has_source()
+                && run.kind != Kind::Hidden
                 && run.rendered.start <= copy.source.start
                 && copy.source.end <= run.rendered.end
         }) else {
@@ -390,6 +439,9 @@ fn compose_one(output: &mut Vec<Run>, copy: &Run, sources: &[Run]) {
         .iter()
         .take_while(|run| run.rendered.start <= copy.source.end)
     {
+        if !source.kind.has_source() {
+            continue;
+        }
         if source.kind == Kind::Hidden {
             let boundary = source.rendered.start;
             if copy.source.start <= boundary && boundary <= copy.source.end {
@@ -429,6 +481,32 @@ pub(super) fn copy_if<const RECORD: bool>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unaddressable_classification_cannot_manufacture_source_zero() {
+        use super::{Kind, Run};
+        use crate::{document::OutlineDocument, mode::ORG_MODE, render::RenderOutput};
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, "source", std::path::Path::new("proof.org"));
+        for kind in [Kind::Decoration, Kind::Appearance] {
+            let mut output = RenderOutput {
+                text: "chrome\n".into(),
+                ..RenderOutput::default()
+            };
+            output.provenance.push(Run {
+                kind,
+                rendered: 0..6,
+                source: 0..0,
+            });
+            output.index_rows();
+            output.bind_positions(&document, 0);
+            assert!(output.position_at_plain_byte(&document, 0, 0, 0).is_none());
+            assert!(output.position_at_plain_byte(&document, 0, 0, 6).is_none());
+            assert!(output
+                .row_boundary_position(&document, 0, 0, false)
+                .is_none());
+        }
+    }
+
     #[test]
     fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
         use crate::{

@@ -5051,6 +5051,7 @@ impl PointMotion for SourceView {
     }
 
     fn set_window_rows(&mut self, rows: WindowRows, _moved: Moved) {
+        let changed = rows.top.max(0) as usize != self.top || rows.point != self.visible_row();
         self.clear_hover();
         self.top = rows.top.max(0) as usize;
         if rows.point != self.visible_row() {
@@ -5063,7 +5064,12 @@ impl PointMotion for SourceView {
                 .map_or(1, |columns| columns[part]);
             self.set_source_column(self.point, column);
         }
-        self.request_visible();
+        // Installing another cell on the same displayed row does not change
+        // syntax demand. In particular, do not rebuild a pending chunk request
+        // for each interior cell of a wide glyph or tab.
+        if changed {
+            self.request_visible();
+        }
     }
 
     fn recenter_cycle(&mut self) -> &mut RecenterCycle {

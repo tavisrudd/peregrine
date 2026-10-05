@@ -662,9 +662,13 @@ struct Ctx<'a> {
     rules: &'a Rules,
 }
 
-fn push_all(out: &mut String, styles: &[&'static str]) {
+fn push_all_mapped<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<super::provenance::Run>,
+    styles: &[&str],
+) {
     for style in styles {
-        out.push_str(style);
+        super::provenance::appearance_if::<RECORD>(out, runs, style);
     }
 }
 
@@ -682,16 +686,16 @@ fn push_marker<const RECORD: bool>(
 ) {
     if color {
         if closing {
-            out.push_str("\x1b[0m");
-            push_all(out, styles);
+            super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+            push_all_mapped::<RECORD>(out, runs, styles);
         }
-        out.push_str(ORG_MARKER_COLOR.ansi);
+        super::provenance::appearance_if::<RECORD>(out, runs, ORG_MARKER_COLOR.ansi);
     }
     super::provenance::copy_if::<RECORD>(out, runs, marker, source);
     if color {
-        out.push_str("\x1b[0m");
-        push_all(out, styles);
-        out.push_str(resume);
+        super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+        push_all_mapped::<RECORD>(out, runs, styles);
+        super::provenance::appearance_if::<RECORD>(out, runs, resume);
     }
 }
 
@@ -1088,30 +1092,30 @@ fn render_range<const RECORD: bool>(
             && bare_url_len(text) == Some(text.len())
         {
             if color {
-                out.push_str(faces::LINK.ansi);
+                super::provenance::appearance_if::<RECORD>(out, runs, faces::LINK.ansi);
                 drawn.push(Drawn::link(start, end));
             }
             super::provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
-                out.push_str("\x1b[0m");
-                push_all(out, styles);
+                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else if kind == SyntaxKind::LINK {
             link_labels::<RECORD>(out, ctx, nested, styles, drawn, runs, start, text)?;
             if color {
-                push_all(out, styles);
+                push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else if matches!(
             kind,
             SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
         ) {
             if color {
-                out.push_str(inline_style(kind));
+                super::provenance::appearance_if::<RECORD>(out, runs, inline_style(kind));
             }
             super::provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
-                out.push_str("\x1b[0m");
-                push_all(out, styles);
+                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
             let inner = (start + 2, end - 1);
@@ -1127,14 +1131,14 @@ fn render_range<const RECORD: bool>(
                 }
                 .ansi;
                 if color {
-                    out.push_str(style);
+                    super::provenance::appearance_if::<RECORD>(out, runs, style);
                 }
                 styles.push(style);
                 render_range::<RECORD>(out, ctx, nested, styles, drawn, runs, inner)?;
                 styles.pop();
                 if color {
-                    out.push_str("\x1b[0m");
-                    push_all(out, styles);
+                    super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                    push_all_mapped::<RECORD>(out, runs, styles);
                 }
             } else if RECORD {
                 super::provenance::push(
@@ -1170,7 +1174,7 @@ fn render_range<const RECORD: bool>(
                         start,
                     );
                 } else if color {
-                    out.push_str(style);
+                    super::provenance::appearance_if::<RECORD>(out, runs, style);
                 }
                 if !markers {
                     super::provenance::hidden_if::<RECORD>(runs, out.len(), start..start + 1);
@@ -1201,8 +1205,8 @@ fn render_range<const RECORD: bool>(
                         end - 1,
                     );
                 } else if color {
-                    out.push_str("\x1b[0m");
-                    push_all(out, styles);
+                    super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                    push_all_mapped::<RECORD>(out, runs, styles);
                 }
             }
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET)
@@ -1211,17 +1215,17 @@ fn render_range<const RECORD: bool>(
             super::provenance::copy_if::<RECORD>(out, runs, text, start);
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
             if color {
-                out.push_str(super::ORG_ANCHOR_STYLE.ansi);
+                super::provenance::appearance_if::<RECORD>(out, runs, super::ORG_ANCHOR_STYLE.ansi);
                 // The anchor's target as the viewer names it: the text
                 // after the first `<<`, up to the first `>>`.
                 let name = start + 2;
                 let close = source[name..end].find(">>").map_or(end, |at| name + at);
                 drawn.push(Drawn::anchor(name, close));
             }
-            out.push_str(super::ORG_ANCHOR_GLYPH);
+            super::provenance::decoration_if::<RECORD>(out, runs, super::ORG_ANCHOR_GLYPH);
             if color {
-                out.push_str("\x1b[0m");
-                push_all(out, styles);
+                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else {
             return unsupported(start, "inline object");
@@ -1309,7 +1313,7 @@ fn link_labels<const RECORD: bool>(
             continue;
         }
         if ctx.color {
-            out.push_str(faces::LINK.ansi);
+            super::provenance::appearance_if::<RECORD>(out, runs, faces::LINK.ansi);
             let from = rest_offset + start + 2;
             let target = link.split_once("][").map_or(link, |(target, _)| target);
             drawn.push(Drawn::link(from, from + target.len()));
@@ -1363,7 +1367,7 @@ fn link_labels<const RECORD: bool>(
             visible_source.end..rest_offset + start + 2 + end + 2,
         );
         if ctx.color {
-            out.push_str("\x1b[0m");
+            super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
         }
         rest_offset += start + 2 + end + 2;
         rest = &after[end + 2..];
@@ -3168,15 +3172,21 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                             &table.cells,
                             &self.line_provenance,
                             written..table.cells.len(),
+                            ctx.source,
+                            0,
                         );
-                        table.cells.truncate(written);
-                        if table.joined.enabled() && !operations.is_empty() {
-                            let segment = table.joined.admit(&table.conversion, written);
-                            segment.write_at(ctx.source, base, operations, &mut table.cells);
+                        if let Some(operations) = operations {
+                            table.cells.truncate(written);
+                            if table.joined.enabled() && !operations.is_empty() {
+                                let segment = table.joined.admit(&table.conversion, written);
+                                segment.write_at(ctx.source, base, operations, &mut table.cells);
+                            } else {
+                                table
+                                    .conversion
+                                    .write(ctx.source, operations, &mut table.cells);
+                            }
                         } else {
-                            table
-                                .conversion
-                                .write(ctx.source, operations, &mut table.cells);
+                            table.conversion.reject();
                         }
                     }
                     // The cell's links wait for its rows (`take_cell_drawn`).

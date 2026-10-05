@@ -9,6 +9,25 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+fn appearance_only(mut text: &str) -> bool {
+    while !text.is_empty() {
+        let Some(rest) = text.strip_prefix("\x1b[") else {
+            return false;
+        };
+        let Some(end) = rest.find('m') else {
+            return false;
+        };
+        if !rest[..end]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b':'))
+        {
+            return false;
+        }
+        text = &rest[end + 1..];
+    }
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Operation {
     Copy(Range<usize>),
@@ -18,6 +37,7 @@ enum Operation {
     },
     Hidden(Range<usize>),
     Decoration(Range<usize>),
+    Appearance(Range<usize>),
 }
 
 #[cfg(test)]
@@ -57,6 +77,123 @@ mod tests {
     }
 
     #[test]
+    fn generated_inline_classification_rejects_missing_producer_proof() {
+        let fragments = [
+            "plain 漢字 a\u{301}",
+            "*bold /nested/*",
+            "[[file:x][long *label*]]",
+            "<<anchor>>",
+            "\\alpha x_{12}",
+            "\\(x\\label{math}\\)",
+            "tab\there",
+            "",
+        ];
+        for left in fragments {
+            for right in fragments {
+                let source = format!("prefix {left} middle {right} suffix");
+                let structure = render::visible_source(&source, &Folds::new(), true);
+                for color in [false, true] {
+                    for hidden in [false, true] {
+                        let mut markup = structure.markup();
+                        markup.hide_markers = hidden;
+                        let mut runs = Vec::new();
+                        let text = render::inline_text_mapped::<true>(
+                            &source,
+                            0,
+                            markup,
+                            color,
+                            &render::StableHashMap::default(),
+                            "",
+                            (&mut Vec::new(), &mut runs),
+                        );
+                        let mut conversion = Conversion::default();
+                        let operations = conversion.append(&text, &runs, 0..text.len(), &source, 0)
+                            .unwrap_or_else(|| panic!("unclassified output: {source:?}, color {color}, hidden {hidden}"));
+                        let mut replay = String::new();
+                        conversion.write(&source, operations, &mut replay);
+                        assert_eq!(replay, text);
+                        let before = conversion.clone();
+                        for removed in 0..runs.len() {
+                            if runs[removed].rendered.is_empty() {
+                                continue;
+                            }
+                            let mut incomplete = runs.clone();
+                            incomplete.remove(removed);
+                            assert!(conversion
+                                .append(&text, &incomplete, 0..text.len(), &source, 0)
+                                .is_none());
+                            assert!(conversion == before, "rejection must be transactional");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rejected_accumulator_cannot_shift_later_authority() {
+        let source = "firstlast";
+        let first = Run {
+            kind: Kind::Copied,
+            rendered: 0..5,
+            source: 0..5,
+        };
+        let last = Run {
+            kind: Kind::Copied,
+            rendered: 0..4,
+            source: 5..9,
+        };
+        let mut conversion = Conversion::default();
+        assert!(conversion
+            .append("first", &[first], 0..5, source, 0)
+            .is_some());
+        assert!(conversion.append("missing", &[], 0..7, source, 0).is_none());
+        conversion.reject();
+        assert!(conversion
+            .append("last", std::slice::from_ref(&last), 0..4, source, 0)
+            .is_none());
+        let mut authority = Vec::new();
+        conversion.positions_window(0..20, 0, &mut authority);
+        assert!(authority.is_empty());
+        conversion.clear();
+        assert!(conversion
+            .append("last", &[last], 0..4, source, 0)
+            .is_some());
+    }
+
+    #[test]
+    fn false_copy_or_appearance_classification_is_rejected() {
+        let mut conversion = Conversion::default();
+        for run in [
+            Run {
+                kind: Kind::Copied,
+                rendered: 0..4,
+                source: 0..4,
+            },
+            Run {
+                kind: Kind::Appearance,
+                rendered: 0..4,
+                source: 0..0,
+            },
+            Run {
+                kind: Kind::Replacement,
+                rendered: 0..4,
+                source: 1..99,
+            },
+        ] {
+            assert!(conversion
+                .append("text", &[run], 0..4, "other", 0)
+                .is_none());
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(!Conversion::covered("text", &[], &(0..4), "text", 0));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+
+    #[test]
     fn converter_operations_preserve_bytes_and_slice_boundaries() {
         let source = "漢字 *marked* [[file:other.org][long label]] \\alpha and x_{12}.";
         let structure = render::visible_source(source, &Folds::new(), true);
@@ -75,7 +212,9 @@ mod tests {
                     (&mut Vec::new(), &mut original_runs),
                 );
                 let mut conversion = Conversion::default();
-                let operations = conversion.append(&text, &original_runs, 0..text.len());
+                let operations = conversion
+                    .append(&text, &original_runs, 0..text.len(), source, 0)
+                    .expect("classified inline output");
                 let mut replayed = String::new();
                 conversion.write(source, operations, &mut replayed);
                 assert_eq!(replayed, text);
@@ -92,6 +231,7 @@ mod tests {
                         }],
                         &original_runs,
                     );
+                    expected.retain(|run| run.kind.has_source());
                     let mut actual = Vec::new();
                     conversion.positions_window(start..text.len(), 0, &mut actual);
                     assert_eq!(
@@ -110,6 +250,7 @@ pub(crate) struct Conversion {
     starts: Vec<usize>,
     bytes: usize,
     values: String,
+    rejected: bool,
 }
 
 impl Conversion {
@@ -123,7 +264,7 @@ impl Conversion {
                     source.start += base;
                     source.end += base;
                 }
-                Operation::Decoration(_) => {}
+                Operation::Decoration(_) | Operation::Appearance(_) => {}
             }
         }
         result
@@ -153,7 +294,8 @@ impl Conversion {
                                 value: b,
                             },
                         ) => same(left, right) && a == b,
-                        (Operation::Decoration(left), Operation::Decoration(right)) => {
+                        (Operation::Decoration(left), Operation::Decoration(right))
+                        | (Operation::Appearance(left), Operation::Appearance(right)) => {
                             left == right
                         }
                         _ => false,
@@ -165,13 +307,23 @@ impl Conversion {
         self.starts.clear();
         self.bytes = 0;
         self.values.clear();
+        self.rejected = false;
+    }
+
+    /// A legacy fragment failed coverage. Suppress the accumulator's authority
+    /// until reset so later accepted fragments cannot slide over rejected bytes.
+    pub(super) fn reject(&mut self) {
+        self.clear();
+        self.rejected = true;
     }
 
     fn push(&mut self, operation: Operation) {
         self.starts.push(self.bytes);
         self.bytes += match &operation {
             Operation::Copy(source) => source.len(),
-            Operation::Converted { value, .. } | Operation::Decoration(value) => value.len(),
+            Operation::Converted { value, .. }
+            | Operation::Decoration(value)
+            | Operation::Appearance(value) => value.len(),
             Operation::Hidden(_) => 0,
         };
         self.operations.push(operation);
@@ -190,20 +342,82 @@ impl Conversion {
         }
     }
 
-    /// Admit a slice of the converter's immediate output. The temporary runs
-    /// are consumed here as producer evidence, never retained in the facts.
-    /// Paragraph trimming uses the same source-slice rules as composition.
-    pub(super) fn append(&mut self, text: &str, runs: &[Run], slice: Range<usize>) -> Range<usize> {
-        let first = self.operations.len();
+    /// Reject missing, overlapping or malformed producer coverage before mutation.
+    /// Styling is explicit evidence, not a license to infer decoration from gaps.
+    fn covered(text: &str, runs: &[Run], slice: &Range<usize>, source: &str, base: usize) -> bool {
+        if slice.start > slice.end
+            || !text.is_char_boundary(slice.start)
+            || !text.is_char_boundary(slice.end)
+        {
+            return false;
+        }
         let mut at = slice.start;
+        for run in runs {
+            if run.kind.has_source() {
+                let Some(start) = run.source.start.checked_sub(base) else {
+                    return false;
+                };
+                let Some(end) = run.source.end.checked_sub(base) else {
+                    return false;
+                };
+                let Some(original) = source.get(start..end) else {
+                    return false;
+                };
+                if run.kind == Kind::Copied && text.get(run.rendered.clone()) != Some(original) {
+                    return false;
+                }
+            }
+            if run.rendered.start > run.rendered.end
+                || !text.is_char_boundary(run.rendered.start)
+                || !text.is_char_boundary(run.rendered.end)
+            {
+                return false;
+            }
+            if run.kind == Kind::Appearance && !appearance_only(&text[run.rendered.clone()]) {
+                return false;
+            }
+            if run.kind == Kind::Hidden || run.rendered.is_empty() {
+                if !run.rendered.is_empty() {
+                    return false;
+                }
+                continue;
+            }
+            let start = run.rendered.start.max(slice.start);
+            let end = run.rendered.end.min(slice.end);
+            if start >= end {
+                continue;
+            }
+            if start != at {
+                return false;
+            }
+            if run.kind == Kind::Copied && run.rendered.len() != run.source.len() {
+                return false;
+            }
+            at = end;
+        }
+        at == slice.end
+    }
+
+    /// Admit completely classified converter output. Failure leaves no operations.
+    pub(super) fn append(
+        &mut self,
+        text: &str,
+        runs: &[Run],
+        slice: Range<usize>,
+        source: &str,
+        base: usize,
+    ) -> Option<Range<usize>> {
+        if self.rejected || !Self::covered(text, runs, &slice, source, base) {
+            return None;
+        }
+        Some(self.append_covered(text, runs, slice))
+    }
+
+    fn append_covered(&mut self, text: &str, runs: &[Run], slice: Range<usize>) -> Range<usize> {
+        let first = self.operations.len();
         for run in runs {
             if run.kind == Kind::Hidden {
                 if slice.start <= run.rendered.start && run.rendered.start <= slice.end {
-                    let boundary = run.rendered.start;
-                    if at < boundary {
-                        self.decoration(&text[at..boundary]);
-                        at = boundary;
-                    }
                     self.push(Operation::Hidden(run.source.clone()));
                 }
                 continue;
@@ -213,22 +427,25 @@ impl Conversion {
             if start >= end {
                 continue;
             }
-            if at < start {
-                self.decoration(&text[at..start]);
-            }
-            let source = run.source_slice(start..end);
             match run.kind {
-                Kind::Copied => self.push(Operation::Copy(source)),
+                Kind::Copied => self.push(Operation::Copy(run.source_slice(start..end))),
                 Kind::Replacement => {
                     let value = self.value(&text[start..end]);
-                    self.push(Operation::Converted { source, value });
+                    self.push(Operation::Converted {
+                        source: run.source.clone(),
+                        value,
+                    });
+                }
+                Kind::Decoration | Kind::Appearance => {
+                    let value = self.value(&text[start..end]);
+                    self.push(if run.kind == Kind::Appearance {
+                        Operation::Appearance(value)
+                    } else {
+                        Operation::Decoration(value)
+                    });
                 }
                 Kind::Hidden => unreachable!(),
             }
-            at = end;
-        }
-        if at < slice.end {
-            self.decoration(&text[at..slice.end]);
         }
         first..self.operations.len()
     }
@@ -240,12 +457,17 @@ impl Conversion {
         text: &str,
         runs: &[Run],
         slice: Range<usize>,
-    ) -> Range<usize> {
+        source: &str,
+        base: usize,
+    ) -> Option<Range<usize>> {
+        if self.rejected || !Self::covered(text, runs, &slice, source, base) {
+            return None;
+        }
         let first = self.operations.len();
         self.hidden_edge(runs, 0..slice.start, true);
-        self.append(text, runs, slice.clone());
+        self.append_covered(text, runs, slice.clone());
         self.hidden_edge(runs, slice.end..text.len(), false);
-        first..self.operations.len()
+        Some(first..self.operations.len())
     }
 
     fn hidden_edge(&mut self, runs: &[Run], edge: Range<usize>, leading: bool) {
@@ -257,7 +479,7 @@ impl Conversion {
                 {
                     self.push(Operation::Hidden(run.source.clone()));
                 }
-            } else {
+            } else if run.kind.has_source() {
                 let start = run.rendered.start.max(edge.start);
                 let end = run.rendered.end.min(edge.end);
                 if start < end {
@@ -285,7 +507,9 @@ impl Conversion {
                 Operation::Copy(range) => {
                     output.push_str(&source[range.start - base..range.end - base])
                 }
-                Operation::Converted { value, .. } | Operation::Decoration(value) => {
+                Operation::Converted { value, .. }
+                | Operation::Decoration(value)
+                | Operation::Appearance(value) => {
                     output.push_str(&self.values[value.clone()]);
                 }
                 Operation::Hidden(_) => {}
@@ -314,7 +538,7 @@ impl Conversion {
                 Operation::Copy(source) => (Kind::Copied, source, source.len()),
                 Operation::Converted { source, value } => (Kind::Replacement, source, value.len()),
                 Operation::Hidden(source) => (Kind::Hidden, source, 0),
-                Operation::Decoration(_) => continue,
+                Operation::Decoration(_) | Operation::Appearance(_) => continue,
             };
             if kind == Kind::Hidden {
                 if window.start <= at && at <= window.end {
@@ -413,7 +637,7 @@ impl Facts {
                 | Operation::Converted { source, .. } => {
                     Some(source.start + base..source.end + base)
                 }
-                Operation::Decoration(_) => None,
+                Operation::Decoration(_) | Operation::Appearance(_) => None,
             })
             .fold(None, |span: Option<Range<usize>>, next| {
                 Some(span.map_or(next.clone(), |span| {
@@ -605,7 +829,15 @@ impl Joined {
         output: &mut String,
     ) {
         self.scratch.clear();
-        let operations = self.scratch.append_trimmed(text, runs, slice);
+        let Some(operations) = self
+            .scratch
+            .append_trimmed(text, runs, slice.clone(), source, 0)
+        else {
+            // Legacy producers remain visible, but cannot acquire canonical
+            // conversion authority from incomplete classification.
+            output.push_str(&text[slice]);
+            return;
+        };
         if let Some(cache) = &self.cache {
             let conversion = cache.intern(
                 &self.scratch,

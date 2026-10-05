@@ -983,6 +983,235 @@ fn unproved_body_clicks_preserve_point_viewport_marks_and_hidden_restoration() {
 }
 
 #[test]
+fn warm_presented_click_admission_allocates_nothing_for_documents_and_sources() {
+    use super::{
+        buffer_store::{BufferStore, Provisional},
+        window::MouseTarget,
+        FileLink, SourceView,
+    };
+    use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    let mouse = |point: &VisualPoint| MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: point.target.column as u16,
+        row: point.target.row as u16,
+        modifiers: KeyModifiers::NONE,
+    };
+    for width in [100, 54] {
+        // Two individual cells of one glyph exercise successful admission and
+        // installation without manufacturing navigation marks in the warm loop.
+        let text = "* Heading\ninside 界 content\n* Other\nother body\n";
+        let mut nav = document(text, "click-alloc.org", width);
+        let (canvas, witness) = present(&mut nav, width);
+        let first = at(&canvas, &witness, text.find('界').unwrap());
+        let second = step(&canvas, &witness, first, CursorCommand::ForwardCell);
+        assert_eq!(first.target.hit, second.target.hit);
+        assert_eq!(second.target.column, first.target.column + 1);
+        let accepted = [first, second].map(|state| VisualPoint {
+            witness: witness.clone(),
+            target: state.target,
+            goal_column: None,
+        });
+        let pointer = |point: &VisualPoint| VisualPoint {
+            target: canvas
+                .positions
+                .pointer_cell(&witness, point.target.row, point.target.column)
+                .unwrap(),
+            ..point.clone()
+        };
+        let mut stale = accepted[0].clone();
+        stale.witness.layout = stale.witness.layout.wrapping_add(1);
+        let layout = nav.app.frame_layout();
+        let click = |app: &mut App, point: Option<VisualPoint>, event: MouseEvent| {
+            app.mouse_in_with_position(
+                event,
+                layout,
+                MouseTarget::Window(layout.window),
+                point.clone(),
+            );
+            if let Some(point) = point {
+                super::cursor_dispatch::install_stop(app, point);
+            }
+        };
+        for _ in 0..4 {
+            for point in &accepted {
+                click(&mut nav.app, Some(pointer(point)), mouse(point));
+            }
+            click(&mut nav.app, None, mouse(&accepted[0]));
+            click(&mut nav.app, Some(stale.clone()), mouse(&stale));
+        }
+        let marks = nav.app.own_marks().len();
+        let top = nav.app.top;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                for point in &accepted {
+                    click(&mut nav.app, Some(pointer(point)), mouse(point));
+                    assert_eq!(nav.app.underlying_point(), Some(point.target.hit));
+                    assert_eq!(nav.app.visual_point().unwrap().target, point.target);
+                }
+                click(&mut nav.app, None, mouse(&accepted[0]));
+                click(&mut nav.app, Some(stale.clone()), mouse(&stale));
+                assert_eq!(nav.app.visual_point().unwrap().target, accepted[1].target);
+                assert_eq!(nav.app.top, top);
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "warm App accepted and rejected click admission"
+        );
+        assert_eq!(nav.app.own_marks().len(), marks);
+        nav.app.set_fold(Some(true));
+        let (_, hidden) = present(&mut nav, width);
+        let proxy = nav.app.underlying_point();
+        let hidden_click = MouseEvent {
+            row: hidden.body.y as u16,
+            column: hidden.body.x as u16,
+            ..mouse(&accepted[0])
+        };
+        let layout = nav.app.frame_layout();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                nav.app.mouse_in_with_position(
+                    hidden_click,
+                    layout,
+                    MouseTarget::Window(layout.window),
+                    None,
+                );
+                super::cursor_dispatch::install_stop(&mut nav.app, stale.clone());
+                assert_eq!(nav.app.underlying_point(), proxy);
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "rejected App clicks while content restoration is parked"
+        );
+        nav.app.folded = Default::default();
+        nav.app.reflow(width, 30);
+        present(&mut nav, width);
+        assert_eq!(nav.app.underlying_point(), Some(first.target.hit));
+        assert_eq!(nav.app.own_marks().len(), marks);
+
+        let text = "fn example() {\n    let value = \"界 content\";\n}\nfn other() {}\n";
+        let path = Path::new("click-alloc.rs");
+        let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+        let link = FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+        };
+        let mut view = SourceView::from_resource(
+            &link,
+            &crate::mode::RUST_MODE,
+            width,
+            30,
+            None,
+            resource.clone(),
+        )
+        .unwrap();
+        view.wait_for_outline();
+        let mut store = BufferStore::default();
+        let registered = store
+            .register(
+                Provisional {
+                    key: (path.to_owned(), None).into(),
+                    payload: (),
+                },
+                &crate::mode::RUST_MODE,
+            )
+            .unwrap();
+        let runtime = registered.lease.runtime();
+        store.admit_resource(runtime, resource).unwrap();
+        store.activate(runtime).unwrap();
+        let mut canvas = Canvas::new(width, 30);
+        canvas.positions.buffer = Some(runtime.buffer);
+        let layout = view.frame_layout();
+        view.reconcile_cursor(layout, Some(runtime.buffer));
+        view.draw(&mut canvas).unwrap();
+        let witness = view.position_witness(runtime.buffer, layout);
+        ScreenPresenter::default()
+            .present(&mut io::sink(), &mut canvas)
+            .unwrap();
+        let first = at(&canvas, &witness, text.find('界').unwrap());
+        let second = step(&canvas, &witness, first, CursorCommand::ForwardCell);
+        assert_eq!(first.target.hit, second.target.hit);
+        assert_eq!(second.target.column, first.target.column + 1);
+        let accepted = [first, second].map(|state| VisualPoint {
+            witness: witness.clone(),
+            target: state.target,
+            goal_column: None,
+        });
+        let pointer = |point: &VisualPoint| VisualPoint {
+            target: canvas
+                .positions
+                .pointer_cell(&witness, point.target.row, point.target.column)
+                .unwrap(),
+            ..point.clone()
+        };
+        let mut stale = accepted[0].clone();
+        stale.witness.layout = stale.witness.layout.wrapping_add(1);
+        let click = |view: &mut SourceView, point: Option<VisualPoint>, event: MouseEvent| {
+            view.handle_in_with_position(
+                Event::Mouse(event),
+                Some((layout, MouseTarget::Window(layout.window))),
+                point.clone(),
+            );
+            if let Some(point) = point {
+                super::cursor_dispatch::install_stop(view, point);
+            }
+        };
+        for _ in 0..4 {
+            for point in &accepted {
+                click(&mut view, Some(pointer(point)), mouse(point));
+            }
+            click(&mut view, None, mouse(&accepted[0]));
+            click(&mut view, Some(stale.clone()), mouse(&stale));
+        }
+        let marks = view.own_marks().len();
+        let screen_offset = view.mark().screen_offset;
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                for point in &accepted {
+                    click(&mut view, Some(pointer(point)), mouse(point));
+                    assert_eq!(view.underlying_point(), Some(point.target.hit));
+                    assert_eq!(view.visual_point().unwrap().target, point.target);
+                }
+                click(&mut view, None, mouse(&accepted[0]));
+                click(&mut view, Some(stale.clone()), mouse(&stale));
+                assert_eq!(view.visual_point().unwrap().target, accepted[1].target);
+                assert_eq!(view.mark().screen_offset, screen_offset);
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "warm SourceView accepted and rejected click admission"
+        );
+        assert_eq!(view.own_marks().len(), marks);
+        view.set_fold_for_test(0, true);
+        view.reconcile_cursor(layout, Some(runtime.buffer));
+        let proxy = view.underlying_point();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                view.handle_in_with_position(
+                    Event::Mouse(mouse(&accepted[0])),
+                    Some((layout, MouseTarget::Window(layout.window))),
+                    None,
+                );
+                super::cursor_dispatch::install_stop(&mut view, stale.clone());
+                assert_eq!(view.underlying_point(), proxy);
+            }
+        });
+        assert_eq!(
+            allocations, 0,
+            "rejected SourceView clicks while content restoration is parked"
+        );
+        view.set_fold_for_test(0, false);
+        view.reconcile_cursor(layout, Some(runtime.buffer));
+        assert_eq!(view.underlying_point(), Some(first.target.hit));
+        assert_eq!(view.own_marks().len(), marks);
+    }
+}
+
+#[test]
 fn retained_keyboard_stop_reveals_its_content_after_continuation_scrolling() {
     let text = format!("* Heading\n{}", "word on a displayed row\n\n".repeat(80));
     let mut nav = document(&text, "retained-stop.org", 54);

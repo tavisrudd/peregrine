@@ -60,6 +60,13 @@ modes prepare different text from the same bytes or a query refresh replaces
 prepared text while keeping its host snapshot. Sections share canonical source
 facts and use range projections; their local facts cell is not revision identity.
 Build on [[file:../C307/index.org][the accepted prepared revision and producer maps]].
+Canonical conversion admission now requires explicit content, decoration and
+styling classification, complete rendered coverage and valid source proof.
+Carry that contract into reusable layout; missing mappings must not become
+implicit decoration. Reuse the existing conversion leases and placements,
+keeping source-only cursor correspondence separate from styling values. Structured
+layout and legacy fallback producers still need migration before coverage is
+complete.
 Its full cursor gate is not a prerequisite for canonical facts. The source-fact
 and reusable-layout batches here supply C307's viewport-bounded correspondence
 without another full render on ordinary scrolling. Keep both cards open until

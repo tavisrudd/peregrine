@@ -419,7 +419,8 @@ pub(super) fn correspondence_run(
 ) -> Option<&crate::render::provenance::Run> {
     let at = runs.partition_point(|run| run.rendered.end <= range.start);
     runs.get(at).filter(|run| {
-        run.kind != crate::render::provenance::Kind::Hidden
+        run.kind.has_source()
+            && run.kind != crate::render::provenance::Kind::Hidden
             && run.rendered.start <= range.start
             && range.end <= run.rendered.end
     })

@@ -41,6 +41,13 @@ heading titles through its existing shared wrapping contract. Multiline link
 fragments retain copied bytes, and displayed substitutions expose validated
 syntax endpoints through the same representation.
 
+Canonical inline, paragraph and table conversion now rejects incomplete
+classification, malformed source proof and styling that contains content.
+Missing presented authority preserves point and restoration state. These safety
+boundaries do not complete all layout mappings: paragraph join spaces still
+need transformed-source boundaries, and bounded retention and cancellation
+remain open.
+
 The admitted foundation retains exact snapshot positions and a focused-window
 cursor for proven mappings. The deployed viewport-cell engine replaces source-scalar cursor movement and
 adds displayed-row edges, persistent body-relative preferred columns and
@@ -780,18 +787,18 @@ changes a visible cell and that refused clicks preserve restoration state.
 Current tests establish the input safety boundary and block-label mapping; they
 do not establish complete renderer classification.
 
-The systemic gap is in
-[[file-rev:ffe9230b:src/render/conversion.rs][conversion admission]]:
-=Conversion::append= silently classifies unmapped output as decoration. This
-makes a forgotten source mapping indistinguishable from an intentional border.
-The next bounded batch extends the existing conversion writer so copied text,
-transformed text, hidden syntax and decoration are explicit producer operations.
-Migrated writers must reject unclassified visible output; they must not infer
-decoration from missing proof. ANSI styling changes appearance without changing
-content classification.
+The earlier
+[[file-rev:ffe9230b:src/render/conversion.rs][conversion admission]]
+classified unmapped output as decoration, making a forgotten source mapping
+indistinguishable from an intentional border. Canonical admission now requires
+explicit copied text, transformed text, hidden syntax, decoration and styling.
+Migrated writers reject unclassified output rather than inferring decoration
+from missing proof. Styling changes appearance without claiming source content.
 
-Migrate the shared structured writers together, covering heading and list
-markers, drawers, block labels/content and tables in both renderer paths.
+The remaining migration covers shared heading and list markers, drawers,
+block labels/content and table layout in both renderer paths. Inline table-cell
+conversion already uses the admitted contract; padding and separators still
+need explicit layout classification.
 Validate source boundaries, copied-byte equality and complete output coverage
 before layout. Preserve these operations through the existing conversion
 placements and reusable wrapping recipes from
@@ -805,6 +812,69 @@ validation to fail. Keep real presented-cell admission checks and zero warm
 allocation regressions. The gate is complete classification and bounded,
 cancelable replay with unchanged output; a collection of syntax-specific cursor
 fixes does not satisfy it.
+
+The admitted seam covers canonical inline, paragraph and table conversion.
+Its gate requires complete classification and valid source proof before caching;
+rejected fragments grant no shifted authority. Both renderer paths use shared
+appearance and decoration writers. Styling is checked as SGR only, copied bytes
+must equal their source ranges, and malformed or incomplete fragments leave
+admission unchanged. Legacy unclassified output remains visible without a
+canonical lease; non-Joined paragraph/table accumulators retire their mappings
+after rejection, while Joined placements preserve absolute output starts.
+Structured layout, unsupported fallback producers, viewport-only retention and
+cancellation remain open. This is not complete painted-output classification.
+Displayed paragraph join spaces remain unaddressable: cursor movement skips the
+cell replacing a physical newline inside a split link description. The deployed
+control and this batch behave identically. These spaces represent content
+whitespace and need transformed-source boundaries in the shared layout contract;
+treating every inserted space as decoration does not satisfy cell movement.
+
+The preparation cost model adds one linear validation pass over spans and their
+copied bytes. A working estimate is roughly 100 ns per span plus a sequential
+byte comparison, or about 1 ms for 10,000 spans before byte traffic and retained
+operation costs. This is an estimate to test, not a frame-latency result. It adds
+no validation pass to warm cursor lookup or presentation. Existing canonical
+operations retain classification; the source-only row map does not duplicate
+styling records.
+
+Independent review and combined workspace checks accept this boundary.
+Desktop and phone terminal checks preserve wrapped and physically split link
+description text, table content, block labels, fold restoration and source
+clicks. Explicit anchor decoration rejects point placement. Generated cases
+remove each emitted classification and require transactional rejection; false
+copied bytes and false styling also fail. The source-only lookup rejects
+unaddressable classifications before constructing a position. Full presented
+click admission allocates nothing after warmup in document and source views,
+including refused clicks while restoration is parked. Same-row source clicks
+no longer rebuild an identical pending syntax request.
+
+The October 5 comparison completed around 08:43 PDT, during this implementation
+batch and before its commit or deployment. Against retained clean =ffe9230b=,
+mapped relayout instructions increase 2.8–3.3% on the review report and window
+plan at widths 100 and 54, beyond the repeated-control spread. This is an
+accepted preparation cost for explicit source proof, not a speedup or profile
+attribution. Decorated output hashes agree; headless instruction differences
+remain within corpus-layout variation. Source-scroll p95 differs by at most one
+microsecond, with no failed runs. Cold frames occasionally exceed 8 ms in every
+arm. That harness checks visited rows and aggregate output, not complete cursor
+frames or event-loop cursor latency.
+
+On a roughly 1 MB styled copied/link/entity/script fixture, median peak memory
+is about 46 MiB at width 100 and 50 MiB at width 54; the candidate is no higher
+than control. This does not establish bounded producer-map storage. Both arms
+use rustc 1.93.1 release retention, six interleaved rounds and a repeated-control
+null. Instruction runs use CPU 18, disabled address randomization and fully
+enabled counters. The candidate was retained from the frozen source tree before
+commit; foreign changes were confined to C11 and the new C342–C350 cards and
+lane links, which are outside the compared frozen corpus.
+
+Repeat from =ffe9230b= and this outcome's commit using retained release tests,
+the review/window-plan files from =7f840a6a=, the committed mapped relayout
+harness at 4 and 8 repetitions, and the comparison script at widths 100 and 54.
+Use =ffe9230b:src/tui.rs= for the common source-scroll fixture. For the useful
+memory check, repeat 8,000 lines of copied Unicode text with a described link,
+=\alpha= and =H_{2}=, then measure peak resident memory during two relayouts
+at both widths with the same interleaved arms and built-in default faces.
 
 The click-admission and visible-label batch is deployed at =ffe9230b=.
 Its release comparison against =863a6634= completed around 00:04 PDT on

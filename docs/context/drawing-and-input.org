@@ -65,7 +65,11 @@ reuse their existing arenas without allocation.
   identity and global row membership, permitting continuation to reveal a stop
   that scrolled offscreen. Source-column fallback exists only in older
   direct adapter fixtures compiled for tests; those fixtures do not establish
-  presented click acceptance. Canvas supplies its existing decoded glyph geometry
+  presented click acceptance. Full presented-click admission for document and
+  source contents has zero warm allocations for accepted and rejected cells,
+  including retained fold restoration. Same-row source installation does not
+  recreate an unchanged pending syntax request.
+  Canvas supplies its existing decoded glyph geometry
   and erases authority when
   later text overwrites cells. Successful presentation commits cells and cursor
   source identity together; failed presentation invalidates both.

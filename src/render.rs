@@ -814,7 +814,7 @@ impl RenderOutput {
         let runs = &self.index.position_runs[first..];
         let mut selected = None;
         for run in runs.iter().take_while(|run| run.rendered.start < end) {
-            if run.kind == provenance::Kind::Hidden {
+            if !run.kind.has_source() || run.kind == provenance::Kind::Hidden {
                 continue;
             }
             let from = run.rendered.start.max(start);
@@ -879,6 +879,7 @@ impl RenderOutput {
             provenance::Kind::Replacement if byte == run.source.end => run.rendered.end,
             provenance::Kind::Replacement => return None,
             provenance::Kind::Hidden => run.rendered.start,
+            provenance::Kind::Decoration | provenance::Kind::Appearance => return None,
         };
         Some((run, rendered))
     }
@@ -1078,6 +1079,9 @@ impl RenderOutput {
                     .get(index.checked_sub(1)?)
                     .filter(|run| rendered == end && run.rendered.end == rendered)
             })?;
+        if !run.kind.has_source() || run.kind == provenance::Kind::Hidden {
+            return None;
+        }
         document.position(
             base + run.boundary(rendered, rendered == end),
             if rendered == end {
@@ -1123,11 +1127,15 @@ impl RenderOutput {
             visible_replacements,
         } = index;
         source_order.clear();
-        if source_positions
-            .windows(2)
-            .any(|runs| runs[0].source.end > runs[1].source.end)
+        if source_positions.iter().any(|run| !run.kind.has_source())
+            || source_positions
+                .windows(2)
+                .any(|runs| runs[0].source.end > runs[1].source.end)
         {
-            source_order.extend(0..source_positions.len());
+            source_order.extend(
+                (0..source_positions.len())
+                    .filter(|index| source_positions[*index].kind.has_source()),
+            );
             source_order.sort_unstable_by_key(|index| {
                 let run = &source_positions[*index];
                 (run.source.end, run.rendered.end, run.rendered.start)
@@ -1332,7 +1340,7 @@ impl RenderOutput {
                     .map(|(index, run)| (index * 2 + 1, run)),
             );
         for (index, run) in runs {
-            if run.kind == provenance::Kind::Hidden {
+            if !run.kind.has_source() || run.kind == provenance::Kind::Hidden {
                 continue;
             }
             visible_boundaries.push(index * 2);
@@ -2742,7 +2750,7 @@ fn link_labels_mapped<const RECORD: bool>(
             let label = link_label(target, raw_label, labels);
             let label_offset = rest_offset + start + 4 + target.len();
             if color {
-                out.push_str(faces::LINK.ansi);
+                provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
                 let from = rest_offset + start + 2;
                 drawn.push(Drawn::link(from, from + target.len()));
             }
@@ -2786,11 +2794,11 @@ fn link_labels_mapped<const RECORD: bool>(
                 }..rest_offset + start + 2 + end + 2,
             );
             if color {
-                out.push_str("\x1b[0m");
+                provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
             }
         } else {
             if color {
-                out.push_str(faces::LINK.ansi);
+                provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
                 let from = rest_offset + start + 2;
                 drawn.push(Drawn::link(from, from + link.len()));
             }
@@ -2818,7 +2826,7 @@ fn link_labels_mapped<const RECORD: bool>(
                 rest_offset + start + 2 + end..rest_offset + start + 2 + end + 2,
             );
             if color {
-                out.push_str("\x1b[0m");
+                provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
             }
         }
         rest_offset += start + 2 + end + 2;
@@ -2847,44 +2855,40 @@ const ORG_ANCHOR_STYLE: FaceId = faces::ORG_TARGET;
 const ORG_ANCHOR_GLYPH: &str = "🏳";
 
 /// An anchor's glyph; `target` is the range of its name in the source.
-fn append_anchor(
-    out: &mut String,
-    color: bool,
-    parent_style: &str,
-    target: (usize, usize),
-    drawn: &mut Vec<Drawn>,
-) {
-    if color {
-        out.push_str(ORG_ANCHOR_STYLE.ansi);
-        drawn.push(Drawn::anchor(target.0, target.1));
-    }
-    out.push_str(ORG_ANCHOR_GLYPH);
-    if color {
-        out.push_str("\x1b[0m");
-        out.push_str(parent_style);
-    }
-}
-
 /// The anchors of the `\label{}` commands in a LaTeX `fragment` at `offset`,
 /// which the rendered math leaves out: a glyph each, or in plain rows the
 /// label as typed.
-fn push_label_anchors(
+fn push_label_anchors_mapped<const RECORD: bool>(
     out: &mut String,
     (fragment, offset): (&str, usize),
     plain: bool,
     color: bool,
     parent: &str,
     drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<provenance::Run>,
 ) {
     for (at, _) in fragment.match_indices("\\label{") {
         let label = &fragment[at..];
         let close = label.find('}');
         if plain {
-            out.push_str(&label[..close.map_or(label.len(), |close| close + 1)]);
+            provenance::copy_if::<RECORD>(
+                out,
+                runs,
+                &label[..close.map_or(label.len(), |close| close + 1)],
+                offset + at,
+            );
         } else {
             let name = offset + at + "\\label{".len();
             let end = offset + at + close.unwrap_or(label.len());
-            append_anchor(out, color, parent, (name, end.max(name)), drawn);
+            if color {
+                provenance::appearance_if::<RECORD>(out, runs, ORG_ANCHOR_STYLE.ansi);
+                drawn.push(Drawn::anchor(name, end.max(name)));
+            }
+            provenance::decoration_if::<RECORD>(out, runs, ORG_ANCHOR_GLYPH);
+            if color {
+                provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                provenance::appearance_if::<RECORD>(out, runs, parent);
+            }
         }
     }
 }
@@ -2939,16 +2943,16 @@ fn inline_text_mapped<const RECORD: bool>(
     ) {
         if color {
             if closing {
-                out.push_str("\x1b[0m");
-                out.push_str(parent_style);
+                provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                provenance::appearance_if::<RECORD>(out, runs, parent_style);
             }
-            out.push_str(ORG_MARKER_COLOR.ansi);
+            provenance::appearance_if::<RECORD>(out, runs, ORG_MARKER_COLOR.ansi);
         }
         provenance::copy_if::<RECORD>(out, runs, marker, source);
         if color {
-            out.push_str("\x1b[0m");
-            out.push_str(parent_style);
-            out.push_str(resume);
+            provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+            provenance::appearance_if::<RECORD>(out, runs, parent_style);
+            provenance::appearance_if::<RECORD>(out, runs, resume);
         }
     }
     /// `markup.spans` holds this line's spans, rescanned links and math included.
@@ -3011,7 +3015,7 @@ fn inline_text_mapped<const RECORD: bool>(
                     );
                 }
                 if color {
-                    out.push_str(faces::ORG_CODE.ansi);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, faces::ORG_CODE.ansi);
                 }
                 provenance::copy_if::<RECORD>(
                     &mut out,
@@ -3020,8 +3024,8 @@ fn inline_text_mapped<const RECORD: bool>(
                     span_start + open,
                 );
                 if color {
-                    out.push_str("\x1b[0m");
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
                 if show_fences && close > 0 {
                     push_marker::<RECORD>(
@@ -3042,13 +3046,13 @@ fn inline_text_mapped<const RECORD: bool>(
                 // A bare URL shows as typed; other links orgize finds
                 // (angle links) keep their plain text.
                 if color {
-                    out.push_str(faces::LINK.ansi);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
                     drawn.push(Drawn::link(*span_start, *span_end));
                 }
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 if color {
-                    out.push_str("\x1b[0m");
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
             } else if *kind == SyntaxKind::LINK {
                 let first = runs.len();
@@ -3068,7 +3072,7 @@ fn inline_text_mapped<const RECORD: bool>(
                 }
                 out.push_str(&label);
                 if color {
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
             } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
                 if markup.plain {
@@ -3078,23 +3082,31 @@ fn inline_text_mapped<const RECORD: bool>(
                     // text after the first `<<`, up to the first `>>`.
                     let name = span_start + 2;
                     let close = text[2..].find(">>").map_or(*span_end, |at| name + at);
-                    append_anchor(&mut out, color, parent_style, (name, close), drawn);
+                    if color {
+                        provenance::appearance_if::<RECORD>(&mut out, runs, ORG_ANCHOR_STYLE.ansi);
+                        drawn.push(Drawn::anchor(name, close));
+                    }
+                    provenance::decoration_if::<RECORD>(&mut out, runs, ORG_ANCHOR_GLYPH);
+                    if color {
+                        provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                        provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
+                    }
                 }
             } else if matches!(
                 kind,
                 SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
             ) {
                 if color {
-                    out.push_str(ORG_DATE_COLOR.ansi);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, ORG_DATE_COLOR.ansi);
                 }
                 provenance::copy_if::<RECORD>(&mut out, runs, text, *span_start);
                 if color {
-                    out.push_str("\x1b[0m");
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
             } else if *kind == SyntaxKind::LATEX_FRAGMENT {
                 if color {
-                    out.push_str(ORG_LATEX_COLOR.ansi);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, ORG_LATEX_COLOR.ansi);
                 }
                 provenance::replacement_if::<RECORD>(
                     &mut out,
@@ -3103,18 +3115,19 @@ fn inline_text_mapped<const RECORD: bool>(
                     *span_start..*span_end,
                 );
                 if color {
-                    out.push_str("\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
                 }
-                push_label_anchors(
+                push_label_anchors_mapped::<RECORD>(
                     &mut out,
                     (text, *span_start),
                     markup.plain,
                     color,
                     "",
                     drawn,
+                    runs,
                 );
                 if color {
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
             } else if *kind == SyntaxKind::ENTITY {
                 // `org-pretty-entities`: `\alpha` and `\alpha{}` show as α.
@@ -3166,7 +3179,7 @@ fn inline_text_mapped<const RECORD: bool>(
                             ORG_SUBSCRIPT_COLOR
                         };
                         if color {
-                            out.push_str(style.ansi);
+                            provenance::appearance_if::<RECORD>(&mut out, runs, style.ansi);
                         }
                         let nested_style = format!("{parent_style}{style}");
                         append_range::<RECORD>(
@@ -3182,8 +3195,8 @@ fn inline_text_mapped<const RECORD: bool>(
                             drawn,
                         );
                         if color {
-                            out.push_str("\x1b[0m");
-                            out.push_str(parent_style);
+                            provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                            provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                         }
                     }
                 }
@@ -3204,7 +3217,7 @@ fn inline_text_mapped<const RECORD: bool>(
                         *span_start,
                     );
                 } else if color {
-                    out.push_str(style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, style);
                 }
                 if !markers {
                     provenance::hidden_if::<RECORD>(runs, out.len(), *span_start..*span_start + 1);
@@ -3237,8 +3250,8 @@ fn inline_text_mapped<const RECORD: bool>(
                         span_end - 1,
                     );
                 } else if color {
-                    out.push_str("\x1b[0m");
-                    out.push_str(parent_style);
+                    provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(&mut out, runs, parent_style);
                 }
             }
             cursor = *span_end;
@@ -3513,7 +3526,7 @@ impl MultilineLinks<'_> {
                         continue;
                     }
                     if color {
-                        out.push_str(faces::LINK.ansi);
+                        provenance::appearance_if::<RECORD>(&mut out, runs, faces::LINK.ansi);
                         drawn.push(Drawn::link(start + 2, start + 2 + target.len()));
                     }
                     append_inline_mapped::<RECORD>(
@@ -3528,7 +3541,7 @@ impl MultilineLinks<'_> {
                         drawn,
                     );
                     if color {
-                        out.push_str("\x1b[0m");
+                        provenance::appearance_if::<RECORD>(&mut out, runs, "\x1b[0m");
                     }
                 }
             }
@@ -3638,7 +3651,7 @@ fn org_text_with_display_math_mapped<const RECORD: bool>(
             let fragment = &math.source[math_start..math_end];
             display |= is_display_fragment(fragment);
             if color {
-                output.push_str(ORG_LATEX_COLOR.ansi);
+                provenance::appearance_if::<RECORD>(&mut output, runs, ORG_LATEX_COLOR.ansi);
             }
             provenance::replacement_if::<RECORD>(
                 &mut output,
@@ -3647,15 +3660,16 @@ fn org_text_with_display_math_mapped<const RECORD: bool>(
                 math_start..math_end,
             );
             if color {
-                output.push_str("\x1b[0m");
+                provenance::appearance_if::<RECORD>(&mut output, runs, "\x1b[0m");
             }
-            push_label_anchors(
+            push_label_anchors_mapped::<RECORD>(
                 &mut output,
                 (fragment, math_start),
                 markup.plain,
                 color,
                 "",
                 drawn,
+                runs,
             );
         }
         if math_end > end {
@@ -4835,18 +4849,16 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         };
         if MAPPED {
             if self.joined.enabled() {
-                if runs.is_empty() {
-                    // Unmapped producers have no converter source evidence.
-                    // Keep their existing text, rather than retain it as a
-                    // source-less canonical value disguised as decoration.
-                    self.text.push_str(trimmed);
-                } else {
-                    self.joined
-                        .append(text, source, runs, copy.source, &mut self.text);
-                }
-            } else {
-                let operations = self.conversion.append_trimmed(text, runs, copy.source);
+                self.joined
+                    .append(text, source, runs, copy.source, &mut self.text);
+            } else if let Some(operations) =
+                self.conversion
+                    .append_trimmed(text, runs, copy.source, source, 0)
+            {
                 self.conversion.write(source, operations, &mut self.text);
+            } else {
+                self.conversion.reject();
+                self.text.push_str(trimmed);
             }
         } else {
             self.text.push_str(trimmed);

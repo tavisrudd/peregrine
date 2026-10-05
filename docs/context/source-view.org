@@ -167,6 +167,11 @@ document facade. Resize continues to retain source caches and native owners.
   parked hide/reveal restoration. The shared cursor installer validates again
   before recording deliberate movement. Source-column click guessing is
   available only to legacy adapter fixtures compiled for tests.
+  Installing another cell on the same displayed row does not rebuild syntax
+  demand. Row or viewport changes still request visible syntax; resize, picker
+  capacity changes, reload and syntax/projection adoption keep their independent
+  demand paths. Full presented-click admission remains allocation-free after
+  warmup for accepted and rejected cells, including parked fold restoration.
   Wrapped literal preparation emits copied spans and tab/control replacement
   endpoints during its existing decoding pass. Painting adds the raw line base
   to those cached spans. The existing cancellable worker retains physical
