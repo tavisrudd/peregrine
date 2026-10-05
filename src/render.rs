@@ -7,6 +7,8 @@ mod code;
 pub(crate) mod conversion;
 mod fused;
 pub(crate) mod provenance;
+#[cfg(test)]
+mod recipe_queries;
 mod table;
 
 use code::CodeBlock;
@@ -553,6 +555,8 @@ pub(crate) struct RenderOutput {
     pub(crate) provenance: Vec<provenance::Run>,
     map_revision: Option<(crate::document::PreparedRevision, usize)>,
     map_layout: u64,
+    #[cfg(test)]
+    recipe_index_layout: Option<u64>,
     pub(crate) text: String,
     pub(crate) headings: Vec<HeadingRow>,
     pub(crate) source_first_lines: Vec<Option<usize>>,
@@ -580,9 +584,39 @@ impl RenderOutput {
         self.map_revision = Some((document.revision(), base));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.map_layout = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(test)]
+        {
+            self.recipe_index_layout = self
+                .conversion_layout
+                .positions_ready()
+                .then_some(self.map_layout);
+        }
     }
     pub(crate) fn position_layout(&self) -> u64 {
+        #[cfg(test)]
+        debug_assert!(self
+            .recipe_index_layout
+            .is_none_or(|generation| generation == self.map_layout));
         self.map_layout
+    }
+    #[cfg(test)]
+    fn recipe_source_boundary(
+        &self,
+        document: &crate::document::OutlineDocument,
+        base: usize,
+        position: &crate::document::PreparedPosition,
+    ) -> Option<conversion::RawBoundary> {
+        let (revision, map_base) = self.map_revision.as_ref()?;
+        if revision != position.revision()
+            || *revision != document.revision()
+            || *map_base != base
+            || self.recipe_index_layout != Some(self.map_layout)
+            || !self.conversion_layout.positions_ready()
+        {
+            return None;
+        }
+        self.conversion_layout
+            .source_boundary(position.byte(), position.affinity())
     }
     fn visible_run(&self, encoded: usize) -> &provenance::Run {
         if encoded.is_multiple_of(2) {
@@ -1382,6 +1416,17 @@ impl RenderOutput {
             };
             *prefix = next;
             longest = Some(next);
+        }
+        // Keep the additive query prototype out of production until the old
+        // correspondence maps are removed and aggregate preparation cost passes.
+        #[cfg(test)]
+        {
+            self.conversion_layout.index_positions(
+                &self.index.plain_segments,
+                &self.index.rows,
+                self.text.len(),
+            );
+            self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
         }
     }
 
@@ -7014,6 +7059,8 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         provenance,
         map_revision: None,
         map_layout: 0,
+        #[cfg(test)]
+        recipe_index_layout: None,
         code_blocks,
         fallback: None,
         drawn,

@@ -505,7 +505,7 @@ Initial peak RSS rises from 12.1 MiB to 14.4 MiB for literal blocks and from
 preparation and memory cost of the source-authority bridge, not an improvement.
 C307 must compare aggregate cost after removing the expanded maps.
 
-Comparison completed at 15:42 PDT on 2026-10-05; the preceding comparison was
+Comparison completed at 14:42 PDT on 2026-10-05; the preceding comparison was
 at 14:18 PDT. Reproduce using the retained mapped relayout method above, widths
 100 and 54, and four/eight reflows. Repeat 700 groups: literal groups contain a
 heading, example block, comma-quoted line, tab, wide character, blank line and
@@ -601,11 +601,61 @@ scrolling alone retains them. Reject stale generations before lookup. Reflow,
 folds and changed projections invalidate them. Cold enumeration and sorting
 remain document-proportional and require cancellation review on C307.
 
-The storage estimate is about 4 MB per 100,000 full runs, versus 1.6 MB for
-100,000 pairs of 64-bit reference indices before clipping references and sorted
-orders. Measure aggregate retained capacities: occurrence counts can grow with
-wrapping and overlap. Removing full run streams does not make global indexes
+The storage estimate is about 4 MB per 100,000 full runs. Current occurrence
+references contain four machine words: 3.2 MB per 100,000 occurrences on this
+host, before visible references, row records and sorted orders. Visible references
+contain two machine words, adding 1.6 MB per 100,000 visible intersections.
+Measure aggregate retained capacities: occurrence counts can grow with wrapping
+and overlap. Removing full run streams does not make global indexes
 or total document storage viewport-bounded.
+
+*** DONE Occurrence indexes and shadow queries
+:PROPERTIES:
+:ID: org:01a10e20-7a3b-7691-a097-aff082d33423
+:ADDED: [2026-10-05 Mon 15:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 15:27] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+The test-only Layout prototype references admitted placement occurrences rather
+than retaining another stream of source and rendered ranges. It derives boundaries from immutable
+operations and existing raw/plain geometry. Replacement endpoints are retained as
+operation references, so lookup does not rescan long converted fragments. Exact
+final raw row ranges prove row identity; missing proof remains unavailable.
+
+Differential coverage checks both affinities at every UTF-8 boundary across
+wrapped and reordered tables, links, hidden syntax, blank rows, folds, section
+bases and title insertion. Stale revision, section and generation bindings reject
+lookup. Warm index rebuilding and lookup allocate nothing. Existing production
+maps remain the production authority. Promotion of the validated RenderOutput
+interface must accompany map removal and an accepted aggregate cost comparison;
+cooperative cancellation remains C307 work.
+
+
+The unconditional production index build is rejected. Against control =67110d74=,
+release native relayout uses 101.68% and 107.91% more instructions on the literal
+block corpus at widths 100 and 54; the long-label/table corpus uses 46.31% and
+51.68% more. The maximum A/A null deviation is 0.004%, with counters fully enabled.
+Initial peak RSS rises from 12.1 MiB to 16.3–16.5 MiB for literal blocks and from
+12.8–13.0 MiB to 16.1–16.5 MiB for labels and tables. Decorated output is identical.
+These costs include the earlier producer leases and temporary duplicate maps;
+they are not a production improvement or a viewport-memory bound.
+
+The accepted boundary retains the index and binding prototype only in test builds.
+Ordinary builds do not construct or retain it. The next shadow batch verifies the
+consumer interface; C307 must promote that interface together with removal of old
+correspondence maps, then measure the combined result before production admission.
+
+Comparison completed at 15:22 PDT on 2026-10-05, after the preceding comparison at
+14:42 PDT. Reproduce with the literal and long-label corpora above and retained
+release test executables under Rust 1.93.1. Use the committed mapped relayout
+method, four and eight repetitions, six rotating orders and a discarded warmup,
+CPU 18 and address randomization off. The test-only index deliberately runs in
+this harness so its prospective production cost remains observable. This measures
+preparation, not terminal presentation or SSH latency.
 
 * TODO Source facts, layout and style caches
 :PROPERTIES:

@@ -25,6 +25,11 @@ pub(super) fn push_emission_slice(output: &mut Vec<Run>, copy: Run, proof: &[Run
     }
 }
 
+#[cfg(test)]
+mod positions;
+#[cfg(test)]
+pub(super) use positions::{RawBoundary, RowAuthority, SourceBoundary};
+
 fn appearance_only(mut text: &str) -> bool {
     while !text.is_empty() {
         let Some(rest) = text.strip_prefix("\x1b[") else {
@@ -2263,6 +2268,8 @@ struct RowRecipe {
 
 #[derive(Default)]
 pub(super) struct Layout {
+    #[cfg(test)]
+    positions: positions::Index,
     placements: Vec<Placement>,
     // Only rows emitted through canonical leases are registered. Missing rows
     // remain unproved; the complete producer map is still the production owner.
@@ -2270,6 +2277,8 @@ pub(super) struct Layout {
 }
 impl Layout {
     pub(super) fn share_capacity(&mut self, other: &mut Self) {
+        #[cfg(test)]
+        self.positions.share_capacity(&mut other.positions);
         let placements = self.placements.capacity().max(other.placements.capacity());
         self.placements
             .reserve_exact(placements.saturating_sub(self.placements.len()));
@@ -2292,11 +2301,15 @@ impl Layout {
     }
 
     pub(super) fn rollback(&mut self, checkpoint: Checkpoint) {
+        #[cfg(test)]
+        self.positions.invalidate();
         self.placements.truncate(checkpoint.placements);
         self.rows.truncate(checkpoint.rows);
     }
 
     pub(super) fn register_row(&mut self, window: Range<usize>, first: usize) -> usize {
+        #[cfg(test)]
+        self.positions.invalidate();
         let index = self.rows.len();
         self.rows.push(RowRecipe {
             rendered: window,
@@ -2326,6 +2339,8 @@ impl Layout {
         window: Range<usize>,
         destination: usize,
     ) -> bool {
+        #[cfg(test)]
+        self.positions.invalidate();
         let index = local
             .rows
             .partition_point(|row| row.rendered.start < window.start);
@@ -2382,6 +2397,8 @@ impl Layout {
     }
 
     pub(super) fn trim(&mut self, end: usize) {
+        #[cfg(test)]
+        self.positions.invalidate();
         // Sparse directory entries do not own every valid partial placement.
         // Clip output bounds independently, preserving unproved-row suffixes.
         let retained = self
@@ -2447,6 +2464,8 @@ impl Layout {
         }
     }
     pub(super) fn shift(&mut self, bytes: usize) {
+        #[cfg(test)]
+        self.positions.invalidate();
         for row in &mut self.rows {
             row.rendered.start += bytes;
             row.rendered.end += bytes;
@@ -2457,6 +2476,8 @@ impl Layout {
         }
     }
     pub(super) fn clear(&mut self) {
+        #[cfg(test)]
+        self.positions.invalidate();
         self.placements.clear();
         self.rows.clear();
     }
@@ -2773,6 +2794,8 @@ impl Joined {
         layout: &mut Layout,
         edges: HiddenEdges,
     ) -> usize {
+        #[cfg(test)]
+        layout.positions.invalidate();
         let first_placement = layout.placements.len();
         for copy in copies
             .iter()

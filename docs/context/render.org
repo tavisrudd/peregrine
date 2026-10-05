@@ -209,6 +209,27 @@ inputs count toward the query byte budget.
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.
 
+- =src/render/conversion/positions.rs=: a test-only prototype gives window Layout
+  scalar occurrence indexes referencing its existing placements and immutable conversion operations.
+  Source and rendered ranges are derived at lookup; replacement endpoint references
+  avoid rescanning their converted fragments. Final raw row ranges must match the
+  recipe exactly, including the emitted newline. Sparse missing rows remain
+  unavailable, distinct from source-free and hidden-only rows. Empty copied anchors
+  supply visible blank positions; row endpoints use only the first anchor at an
+  actually empty row's start. Hidden syntax never supplies a painted stop.
+  Construction reuses warmed arenas and performs document-proportional enumeration
+  and sorting. Queries use sorted indexes without allocations, parsing or the Facts
+  lock. RenderOutput binds readiness to prepared revision, section base and layout
+  generation; clipping, shifts and recipe mutation invalidate readiness. Production
+  consumers still use the legacy maps. The prototype is excluded from production:
+  constructing both representations failed the cold-cost gate. Query promotion must
+  be measured together with removal of the expanded maps on C307; cancellation and
+  viewport-bounded correspondence remain open.
+- =src/render/recipe_queries.rs=: differential query checks against the independent
+  producer maps across folded and expanded views, widths, decorations, section bases
+  and every legal UTF-8 source boundary. Title insertion preserves content identity
+  while leaving title rows without recipe authority; stale bindings are rejected.
+
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.
   Document windows use the mapped renderer policy; ordinary headless rendering
