@@ -117,8 +117,18 @@ inputs count toward the query byte budget.
   exact producer-row placement ranges, which the reference caller transfers
   after indentation and validates again with the final newline. Blank anchors
   cannot migrate between touching local rows. Generic reference blanks and plain
-  block literals also publish explicit recipes. Direct fused block writers still
-  need equivalent capture before universal correspondence can be claimed.
+  block literals also publish explicit recipes. Direct fused blocks retain the
+  same pre-wrap line and complete label conversions. Shared label classification
+  supplies both block writers; width-dependent frames, padding, tab expansion
+  and truncation remain layout decisions. Hidden-edge flags select the actual
+  producer occurrence at a wrapped comma boundary without changing visible
+  operations or growing the placement stride. Physical blank rows preserve
+  genuine copied-empty anchors. Table rules and inserted separators publish
+  explicit source-free rows. Empty-document fallback creates such a row only
+  when no real producer row exists, preserving surviving blank anchors.
+  Whitespace-only inline output is validated before its source proof becomes
+  hidden; rejected proof remains unavailable and hidden-only output creates no
+  visible stop. Title rows and unsupported producers remain explicitly unproved.
   Shared glyph-slice packing preserves the producer's hidden-syntax and
   replacement occurrences. Table endpoint capture retains actual hidden boundary
   proof through the indexed conversion operations; an ordinary clipped glyph
@@ -194,7 +204,7 @@ inputs count toward the query byte budget.
   Resumed math tails retain their own source anchors. Markdown prose omission
   records the known prepared-line escape during emission, preserving indentation
   and later literal zero-width characters. Physical-source rebasing remains open.
-  Legacy fallback producers still need complete classification migration.
+  Rejected legacy producer proof remains explicitly unavailable.
   Conversion still runs before cache lookup. Retained recipes currently coexist
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.

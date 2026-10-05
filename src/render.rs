@@ -4950,6 +4950,30 @@ fn push_formatted_with<
     }
 }
 
+/// Emit an explicitly source-free row through the same proof publisher as
+/// source-bearing rows, without acquiring a canonical text lease.
+fn push_source_free_row<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
+    out: &mut String,
+    runs: &mut Vec<provenance::Run>,
+    layout: &mut conversion::Layout,
+    source: &str,
+) {
+    let start = out.len();
+    let first = runs.len();
+    let checkpoint = layout.checkpoint();
+    provenance::decoration_if::<MAPPED>(out, runs, "\n");
+    if MAPPED {
+        layout.publish_row::<KEEP_CLASSIFIED>(
+            out,
+            runs,
+            start..out.len(),
+            first,
+            checkpoint,
+            source,
+        );
+    }
+}
+
 struct FormattedCapture<'a> {
     wrapped: &'a [provenance::Run],
     expanded: &'a [provenance::Run],
@@ -5847,7 +5871,12 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             );
             row += count;
             if !in_table && last_visible_was_table && !out.ends_with("\n\n") {
-                out.push('\n');
+                push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
+                    &mut out,
+                    &mut provenance,
+                    &mut paragraph.layout,
+                    source,
+                );
                 source_first_lines.push(None);
                 source_lines.push(None);
                 row += 1;
@@ -6962,7 +6991,16 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     // End with exactly one newline, in place: the text is the whole
     // document, so a copy or a line count per use would scan it again.
     out.truncate(out.trim_end_matches('\n').len());
-    out.push('\n');
+    if out.is_empty() && source_lines.is_empty() {
+        push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
+            &mut out,
+            &mut provenance,
+            &mut paragraph.layout,
+            source,
+        );
+    } else {
+        out.push('\n');
+    }
     paragraph.layout.trim(out.len());
     let lines = out.bytes().filter(|byte| *byte == b'\n').count();
     source_first_lines.resize(lines, None);
@@ -8456,6 +8494,82 @@ mod tests {
                     run.rendered.end += 9;
                 }
                 assert_eq!(after, before);
+            }
+        }
+    }
+
+    #[test]
+    fn reference_all_blank_separator_and_math_rows_have_recipes() {
+        // orgize rejects a center block containing only whitespace before
+        // reference rendering. Keep a visible line here; fused tests exercise
+        // the blank-only block and its surviving first-row authority directly.
+        let fixtures = [
+            "",
+            "\n \t\n",
+            "#+title: Hidden\n#+options: toc:nil\n",
+            "* H\nBody\n \t\nNext\n",
+            "* H\n#+begin_center\n\n \t\nCentered\n#+end_center\n",
+            "#+begin_example\n\n \t\n\n#+end_example\n",
+            "* H\n| a | b |\n|---+---|\n#+name: second\n| c | d |\n|---+---|\n",
+            "* H\n:PROPERTIES:\n:ID: value\n\n:END:\nBody\n",
+            "* Math\nBefore\n\\[\nx^2 + y^2\n\\]\nAfter $x^2$.\n",
+        ];
+        for source in fixtures {
+            for width in [100, 54, 18] {
+                for color in [false, true] {
+                    for plain in [false, true] {
+                        for drawers in [false, true] {
+                            let folds = Folds::new();
+                            let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                            if plain {
+                                layout.decorations = super::Decorations::Plain;
+                            }
+                            let input = super::RenderInput {
+                                source,
+                                width,
+                                color,
+                                folded: &folds,
+                                show_drawers: drawers,
+                                highlight_source_blocks: false,
+                                layout,
+                                literals: LiteralView::NONE,
+                            };
+                            let actual = super::render_reference_with_policy::<true, true>(
+                                &input,
+                                Some((
+                                    std::sync::Arc::new(super::conversion::Facts::default()),
+                                    41,
+                                )),
+                            );
+                            assert!(actual.conversion_layout.has_disjoint_rows());
+                            let oracle =
+                                super::render_reference_with_policy::<true, true>(&input, None);
+                            assert_eq!(actual.text, oracle.text);
+                            assert_eq!(actual.provenance, oracle.provenance);
+                            let mut start = 0;
+                            for row in actual.text.split_inclusive('\n') {
+                                let end = start + row.len();
+                                let mut replay = Vec::new();
+                                assert!(actual.conversion_layout.replay_window(start..end, &mut replay), "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}");
+                                let mut expected = Vec::new();
+                                super::provenance::compose(
+                                    &mut expected,
+                                    &[super::provenance::Run {
+                                        kind: super::provenance::Kind::Copied,
+                                        rendered: start..end,
+                                        source: start..end,
+                                    }],
+                                    &oracle.provenance[..oracle
+                                        .provenance
+                                        .partition_point(|run| run.rendered.start < end)],
+                                );
+                                expected.retain(|run| run.kind.has_source());
+                                assert_eq!(replay, expected, "source {source:?}, row {row:?}");
+                                start = end;
+                            }
+                        }
+                    }
+                }
             }
         }
     }

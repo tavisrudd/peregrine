@@ -191,6 +191,70 @@ fn block_link_labels<'a, const MAPPED: bool>(
     (Cow::Owned(display), links)
 }
 
+/// Classify the complete block label before either writer truncates it.
+/// Label spelling and frame geometry remain explicit caller inputs.
+pub(super) fn block_label_mapped<const MAPPED: bool>(
+    label: &str,
+    positions: Option<(&str, usize)>,
+    text: &mut String,
+    runs: &mut Vec<super::provenance::Run>,
+) {
+    text.clear();
+    runs.clear();
+    let fields = positions.and_then(|(opener, base)| {
+        let kind = opener.trim_start().get(8..)?.split_whitespace().next()?;
+        let qualifier = opener.split_whitespace().nth(1);
+        let fields = if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
+            [Some(qualifier.unwrap_or(kind)), None]
+        } else {
+            [Some(kind), qualifier]
+        };
+        Some((opener, base, fields))
+    });
+    for (at, ch) in label.char_indices() {
+        let mut proven = false;
+        if let Some((opener, base, fields)) = fields {
+            let mut start = 1;
+            for field in fields.into_iter().flatten() {
+                if start <= at && at < start + field.len() {
+                    if let Some(original) =
+                        field.get(at - start..).and_then(|rest| rest.chars().next())
+                    {
+                        if ch == original || ch.eq_ignore_ascii_case(&original) {
+                            let source =
+                                base + (field.as_ptr() as usize - opener.as_ptr() as usize) + at
+                                    - start;
+                            let mut buffer = [0; 4];
+                            let glyph = ch.encode_utf8(&mut buffer);
+                            if ch == original {
+                                super::provenance::copy_if::<MAPPED>(text, runs, glyph, source);
+                            } else {
+                                super::provenance::replacement_if::<MAPPED>(
+                                    text,
+                                    runs,
+                                    glyph,
+                                    source..source + original.len_utf8(),
+                                );
+                            }
+                            proven = true;
+                        }
+                    }
+                }
+                start += field.len() + 1;
+            }
+        }
+        if !proven {
+            let mut buffer = [0; 4];
+            let glyph = ch.encode_utf8(&mut buffer);
+            if positions.is_none() || ch.is_whitespace() || matches!(ch, '…' | '⤷') {
+                super::provenance::decoration_if::<MAPPED>(text, runs, glyph);
+            } else {
+                text.push_str(glyph);
+            }
+        }
+    }
+}
+
 /// Optional canonical placements use the same row emitter as raw-source proof.
 trait BlockRecipe {
     fn admit(
@@ -375,69 +439,7 @@ impl CodeBlock {
             let label = format!(" {} ", self.label);
             let mut label_text = String::new();
             let mut label_runs = Vec::new();
-            let fields = positions.and_then(|(opener, base)| {
-                let kind = opener.trim_start().get(8..)?.split_whitespace().next()?;
-                let qualifier = opener.split_whitespace().nth(1);
-                let fields =
-                    if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
-                        [Some(qualifier.unwrap_or(kind)), None]
-                    } else {
-                        [Some(kind), qualifier]
-                    };
-                Some((opener, base, fields))
-            });
-            for (at, ch) in label.char_indices() {
-                let mut proven = false;
-                if let Some((opener, base, fields)) = fields {
-                    let mut start = 1;
-                    for field in fields.into_iter().flatten() {
-                        if start <= at && at < start + field.len() {
-                            if let Some(original) =
-                                field.get(at - start..).and_then(|rest| rest.chars().next())
-                            {
-                                if ch == original || ch.eq_ignore_ascii_case(&original) {
-                                    let source = base
-                                        + (field.as_ptr() as usize - opener.as_ptr() as usize)
-                                        + at
-                                        - start;
-                                    let mut buffer = [0; 4];
-                                    let glyph = ch.encode_utf8(&mut buffer);
-                                    if ch == original {
-                                        super::provenance::copy_if::<MAPPED>(
-                                            &mut label_text,
-                                            &mut label_runs,
-                                            glyph,
-                                            source,
-                                        );
-                                    } else {
-                                        super::provenance::replacement_if::<MAPPED>(
-                                            &mut label_text,
-                                            &mut label_runs,
-                                            glyph,
-                                            source..source + original.len_utf8(),
-                                        );
-                                    }
-                                    proven = true;
-                                }
-                            }
-                        }
-                        start += field.len() + 1;
-                    }
-                }
-                if !proven {
-                    let mut buffer = [0; 4];
-                    let glyph = ch.encode_utf8(&mut buffer);
-                    if positions.is_none() || ch.is_whitespace() || matches!(ch, '…' | '⤷') {
-                        super::provenance::decoration_if::<MAPPED>(
-                            &mut label_text,
-                            &mut label_runs,
-                            glyph,
-                        );
-                    } else {
-                        label_text.push_str(glyph);
-                    }
-                }
-            }
+            block_label_mapped::<MAPPED>(&label, positions, &mut label_text, &mut label_runs);
             if let Some((opener, base)) = positions {
                 recipe.admit(&label_text, &label_runs, opener, base);
             }

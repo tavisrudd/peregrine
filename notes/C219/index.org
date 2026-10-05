@@ -69,9 +69,9 @@ Canonical conversion admission now requires explicit content, decoration and
 styling classification, complete rendered coverage and valid source proof.
 Carry that contract into reusable layout; missing mappings must not become
 implicit decoration. Reuse the existing conversion leases and placements,
-keeping source-only cursor correspondence separate from styling values. Structured
-layout and legacy fallback producers still need migration before coverage is
-complete.
+keeping source-only cursor correspondence separate from styling values. Reusable
+layout now captures admitted structured and reference producer rows; global
+query migration and bounded capture remain open.
 Its full cursor gate is not a prerequisite for canonical facts. The source-fact
 and reusable-layout batches here supply C307's viewport-bounded correspondence
 without another full render on ordinary scrolling. Keep both cards open until
@@ -193,12 +193,13 @@ interim ANSI restyling protocol merely to mark this card done.
 :ID: org:01a10d2e-1f4c-714b-b661-44955855a39e
 :ADDED: [2026-10-05 Mon 10:48]
 :END:
-The current layout recipes cover joined paragraphs and fused table cells. They
-coexist with complete rendered provenance, which row indexing expands again into
-plain-byte position runs and lookup indices. Painting and global point queries
-still consume those expanded maps. Direct structured writers and reference
-fallback do not yet supply universal recipes. Removing their maps before query
-equivalence would lose source authority and hidden-point restoration.
+The layout recipes capture admitted mapped rows through paragraph, formatted,
+table and block producers in both renderer paths. They coexist with complete
+rendered provenance, which row indexing expands again into plain-byte position
+runs and lookup indices. Painting and global point queries still consume those
+expanded maps. Rejected proof and the title row remain explicitly unavailable.
+Removing the production maps before query equivalence would lose source authority
+and hidden-point restoration.
 
 The reusable seam permits changes to
 [[file-rev:aba12e21:src/render/conversion.rs][conversion leases and layout recipes]] and
@@ -357,10 +358,15 @@ method described in the preceding task, replacing its corpus with the formatted
 groups above. Broader scan-free conversion caches and color-only styling remain
 open; this batch does not complete the card.
 
-** TODO Remaining producer recipes
+** DONE Remaining producer recipes
 :PROPERTIES:
 :ID: org:01a10db0-f11d-7436-96c0-03ebfca73e83
 :ADDED: [2026-10-05 Mon 13:11]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 Complete reference table leases and direct, framed and highlighted block rows
 as one remaining producer group. Preserve shared emission and admission rather
@@ -399,8 +405,9 @@ existing allocation debt; new warm replay must allocate nothing.
 :END:
 Reference tables, shared framed and highlighted blocks, plain block literals
 and generic blank rows now retain reusable correspondence. Independent review,
-workspace checks and desktop/phone terminal gates pass. Direct fused blocks
-remain below, so the producer group and the card are still open.
+workspace checks and desktop/phone terminal gates pass. The direct-producer
+batch below completes capture; global queries and broader cache gates keep
+the card open.
 
 Reference cells retain their existing pre-wrap conversion. Shared block lines
 admit comma unescaping and link labels before highlighting and wrapping; complete
@@ -427,12 +434,13 @@ and exact local-row transfer allocate nothing. Reference construction still
 allocates and this change does not complete bounded viewport storage.
 
 The cost model adds canonical pre-wrap leases and per-row placements while
-keeping the complete production maps. Against committed control =67110d74=,
+keeping the complete production maps. Retained candidate source corresponds
+to =aba12e21=. Against committed control =67110d74=,
 six interleaved release rounds under Rust 1.93.1 show table-heavy reference
 reflow using 7.10% more user instructions at width 100 and 6.66% more at width
 54. The block-heavy reference case uses 7.74% and 7.91% more. The A/A null
 medians stay within 0.054%; the largest individual null deviation is 0.122%.
-Peak RSS rises from about 12.2–13.1 MiB to 13.3–14.3 MiB across the two cases
+Peak RSS rises from about 12.2–13.2 MiB to 13.3–14.3 MiB across the two cases
 and widths. Decorated output matches the control exactly. This is accepted
 temporary cold dual-storage cost, not a speedup or a viewport bound; C307 must
 remeasure aggregate cost after removing expanded maps.
@@ -449,18 +457,79 @@ presenter or SSH latency measurement. Terminal checks cover cursor movement in
 cells and labels, row edges, tabbed and highlighted blocks, folds, resizing and
 narrowing. No cursor consumer has switched to these recipes yet.
 
-*** TODO Direct fused block capture
+*** DONE Direct producer coverage
 :PROPERTIES:
 :ID: org:01a10deb-c631-7471-9705-fc47cbf00696
 :ADDED: [2026-10-05 Mon 14:15]
 :END:
-Add the same pre-wrap lease and exact-row capture to direct fused block writers,
-including plain rows and complete headers. Preserve the direct writer's actual
-hidden-syntax occurrences: comma deletion is emitted once at the head/tail
-transition, whereas an inclusive canonical slice can otherwise replay it on both
-sides or on the preceding wrapped row. Introduce an explicit shared hidden-edge
-selection contract rather than changing point behavior or inferring authority
-from finished rows. Incomplete producers remain unavailable until proved.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Direct fused block lines, complete labels, physical blanks, table rules and
+inserted separators now publish reusable row recipes. The shared label classifier
+serves both renderer paths. Canonical admission precedes wrapping and truncation;
+frames, padding and tab expansion remain layout data. Hidden-edge flags preserve
+the producer's single comma-deletion occurrence at a wrapped boundary without
+increasing placement size.
+
+Blank rows distinguish a genuine copied-empty anchor from hidden-only proof,
+source-free decoration and rejected output. Whitespace output is validated before
+its source spans become hidden. Empty-document fallback adds a source-free row
+only when no real producer row exists, preserving surviving blank anchors.
+Independent review caught a duplicate fallback row and a fixture that followed
+the heading parser instead of the whitespace-output path; both are corrected.
+The reference parser still rejects whitespace-only center blocks before rendering;
+that existing limitation is outside this batch.
+
+Row replay matches the production oracle across both paths, including narrow
+layouts, folds, drawers, section bases, rules and transformed block content.
+Directory ranges are disjoint. Invalid proof remains unavailable without
+invalidating prior rows. Warm capture and replay allocate nothing. Full workspace
+checks and real desktop/phone terminal checks pass. Title rows and unsupported
+producers retain explicit unavailability; global queries still use the old maps.
+
+The cost estimate adds one conversion per physical line or complete label and
+placements proportional to wrapped rows. Source-free rows add directory entries
+without leases. Full label classification increases preparation for long labels;
+the temporary dual representation retains both recipes and production maps.
+Against control =67110d74=, six interleaved Rust 1.93.1 release rounds show literal
+block relayout using 13.44% more instructions at width 100 and 13.56% at width 54.
+The deliberately long-label/table case uses 27.48% and 31.84% more. The maximum
+individual A/A null deviation is 0.0063%; decorated output matches exactly.
+Initial peak RSS rises from 12.1 MiB to 14.4 MiB for literal blocks and from
+12.8–13.0 MiB to 14.2–14.5 MiB for labels and tables. This is an accepted temporary
+preparation and memory cost of the source-authority bridge, not an improvement.
+C307 must compare aggregate cost after removing the expanded maps.
+
+Comparison completed at 15:42 PDT on 2026-10-05; the preceding comparison was
+at 14:18 PDT. Reproduce using the retained mapped relayout method above, widths
+100 and 54, and four/eight reflows. Repeat 700 groups: literal groups contain a
+heading, example block, comma-quoted line, tab, wide character, blank line and
+following paragraph; label groups contain a heading, example block with a
+198-character qualifier, rule rows and two table groups. Use no syntax that
+forces reference fallback. This comparison covers preparation and initial peak
+memory; it does not claim new input, drawing or SSH latency behavior.
+
+The generated corpus SHA-256 prefixes are =453e078eaff43063= for
+literal blocks and =7e6938fbcdddce95= for labels and tables. Generate
+the exact inputs in a disposable directory before running the retained harness:
+
+#+begin_src python
+from pathlib import Path
+
+# Each input repeats one producer group, without triggering reference fallback.
+literal = "* Literal rows\n#+begin_example\ncomma, quoted literal text and wide 字 cells\n,* literal headline\n"
+literal += " " * 14 + ",* wrapped comma edge\n\tTabbed literal text " + "word " * 22
+literal += "\n\n#+end_example\nPlain paragraph follows.\n\n"
+labels = "* Labels and rows\n#+begin_example " + "qualifier" * 22
+labels += "\nword\n#+end_example\n\n| first | second |\n|-------+--------|\n| cell | |\n\n"
+labels += "| another | group |\n|---------+-------|\n| | value |\n\n"
+Path("fused-literal.org").write_text(literal * 700)
+Path("fused-labels.org").write_text(labels * 700)
+#+end_src
 
 ** TODO Global position queries
 :PROPERTIES:
@@ -499,6 +568,13 @@ reordered cells and hidden-edge policies are distinct occurrences. Bind global
 rows to exact final raw recipe ranges; directory ordinals are not display row
 numbers. Reuse RowIndex's scalar lookup buffers and plain-segment geometry,
 with operation authority remaining in Layout and immutable conversions.
+
+Implement the query seam in two batches: build occurrence indexes and shadow
+queries first, then switch validated global consumers after differential parity.
+Keep existing RenderOutput query signatures. Bind each final raw row using its
+exact range including the emitted newline; RowIndex stores content ranges that
+exclude that newline. Adjacent blank rows can share a plain-text offset. Neither
+directory order nor that offset supplies row identity.
 
 Index entries refer to existing placement and conversion-operation indices;
 derive source and rendered ranges rather than copying another run stream.

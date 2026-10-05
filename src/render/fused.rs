@@ -1471,6 +1471,34 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
     }
 
+    /// The caller supplies an explicit empty producer fragment. Physical
+    /// blanks own their Copy0 anchor; discarded inline text owns only the
+    /// source authority proved before its whitespace was removed.
+    fn push_blank_row(&mut self, source: &str, line: usize, width: usize) {
+        let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
+            &mut self.text,
+            &mut self.rows,
+            "",
+            width,
+            false,
+            false,
+            "",
+            None,
+            super::FormattedPlacement::Left,
+            Some((
+                source,
+                &self.line_provenance,
+                &mut self.provenance,
+                Some(super::FormattedRecipe {
+                    joined: &mut self.paragraph.joined,
+                    layout: &mut self.paragraph.layout,
+                    prefix: 0,
+                }),
+            )),
+        );
+        self.push_rows(line, count);
+    }
+
     fn fold_inside(&self, start: usize, end: usize) -> bool {
         let at = self.fold_offsets.partition_point(|offset| *offset < start);
         self.fold_offsets
@@ -1684,13 +1712,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.flush(fill_width);
                 self.blank_count += 1;
                 if self.blank_count <= 1 && !self.text.is_empty() {
+                    self.line_provenance.clear();
                     super::provenance::blank_if::<MAPPED>(
-                        &mut self.provenance,
-                        self.text.len(),
+                        &mut self.line_provenance,
+                        0,
                         offset..offset + line.len(),
                     );
-                    self.text.push('\n');
-                    self.push_rows(line_no, 1);
+                    self.push_blank_row(source, line_no, fill_width);
                 }
                 if self.blank_count >= 2 {
                     self.lists.clear();
@@ -1891,7 +1919,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         } else {
             rows + 1 - trailing
         };
-        self.text.push('\n');
+        if self.text.is_empty() && rows == 0 {
+            super::push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
+                &mut self.text,
+                &mut self.provenance,
+                &mut self.paragraph.layout,
+                source,
+            );
+        } else {
+            self.text.push('\n');
+        }
         self.paragraph.layout.trim(self.text.len());
         self.first_lines.resize(lines, None);
         self.last_lines.resize(lines, None);
@@ -2893,8 +2930,35 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.flush(fill_width);
             self.blank_count += 1;
             if self.blank_count <= 1 && !self.text.is_empty() {
-                self.text.push('\n');
-                self.push_rows(line_no, 1);
+                let proved = !MAPPED
+                    || super::conversion::Conversion::validates(
+                        &text,
+                        &self.line_provenance,
+                        ctx.source,
+                        0,
+                    );
+                if proved {
+                    // Discarding proved whitespace hides its source; it does
+                    // not create a copied-empty stop for a nonempty line.
+                    for run in &mut self.line_provenance {
+                        if run.kind.has_source() {
+                            if !(run.kind == super::provenance::Kind::Copied
+                                && run.rendered.is_empty()
+                                && run.source.is_empty())
+                            {
+                                run.kind = super::provenance::Kind::Hidden;
+                            }
+                            run.rendered = 0..0;
+                        }
+                    }
+                    self.line_provenance.retain(|run| run.kind.has_source());
+                    self.push_blank_row(ctx.source, line_no, fill_width);
+                } else {
+                    // A rejected producer remains unavailable even though
+                    // its discarded output happens to look like a blank row.
+                    self.text.push('\n');
+                    self.push_rows(line_no, 1);
+                }
             }
             self.line = text;
             return Ok(());
@@ -3434,7 +3498,12 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             );
         }
         if self.last_visible_was_table && !self.text.ends_with("\n\n") {
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+            super::push_source_free_row::<MAPPED, KEEP_CLASSIFIED>(
+                &mut self.text,
+                &mut self.provenance,
+                &mut self.paragraph.layout,
+                source,
+            );
             self.first_lines.push(None);
             self.last_lines.push(None);
         }
@@ -3457,6 +3526,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if !cells {
                 let row_start = self.text.len();
                 let first_run = self.provenance.len();
+                let checkpoint = self.paragraph.layout.checkpoint();
                 if !plain {
                     super::provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
@@ -3511,13 +3581,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     &mut self.provenance,
                     "\n",
                 );
-                super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                     &self.text,
                     &mut self.provenance,
                     row_start..self.text.len(),
                     first_run,
+                    checkpoint,
                     source,
-                    0,
                 );
                 self.push_rows(number, 1);
                 continue;
@@ -3756,35 +3826,15 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
         let indent = ctx.layout.body_indent(current_level);
         if folded && ctx.layout.decorations.is_plain() {
-            let row_start = self.text.len();
-            let first_run = self.provenance.len();
-            super::provenance::decoration_spaces_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                indent,
-            );
             let shown = begin_line.trim();
-            super::provenance::copy_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
+            self.plain_row_suffix(
+                source,
+                indent,
                 shown,
                 begin + shown.as_ptr() as usize - begin_line.as_ptr() as usize,
-            );
-            super::provenance::decoration_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
+                line_no,
                 Fold::Block.mark(),
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
-            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-                &self.text,
-                &mut self.provenance,
-                row_start..self.text.len(),
-                first_run,
-                source,
-                0,
-            );
-            self.push_rows(line_no, 1);
             return Ok(line_no + newlines(&source[first_content..after]));
         }
         if ctx.layout.decorations.is_plain() {
@@ -3802,6 +3852,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             .saturating_sub(indent + visible_width(mark))
             .max(8);
         // Header: `╭─ label ───╮`.
+        let recipes = MAPPED && self.paragraph.joined.enabled();
+        let checkpoint = self.paragraph.layout.checkpoint();
         let row_start = self.text.len();
         let first_run = self.provenance.len();
         super::provenance::decoration_spaces_if::<MAPPED>(
@@ -3823,66 +3875,67 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╭─");
         let label_start = self.text.len();
-        let limit = block_width.saturating_sub(4);
-        let mut taken = 0;
-        let mut take = |piece: &str, raw: Option<usize>, lower: bool| {
-            let mut buffer = [0; 4];
-            for (offset, original) in piece.char_indices() {
-                if taken == limit {
-                    return;
-                }
-                let shown = if lower {
-                    original.to_ascii_lowercase()
-                } else {
-                    original
-                };
-                let text = shown.encode_utf8(&mut buffer);
-                if let Some(start) = raw {
-                    if original == shown {
-                        super::provenance::copy_if::<MAPPED>(
-                            &mut self.text,
-                            &mut self.provenance,
-                            text,
-                            start + offset,
-                        );
-                    } else {
-                        super::provenance::replacement_if::<MAPPED>(
-                            &mut self.text,
-                            &mut self.provenance,
-                            text,
-                            start + offset..start + offset + original.len_utf8(),
-                        );
-                    }
-                } else {
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        text,
-                    );
-                }
-                taken += 1;
-            }
-        };
-        take(" ", None, false);
+        self.head.clear();
+        self.head.push(' ');
         let label = if is("src") || is("export") {
             qualifier.unwrap_or(kind)
         } else {
             kind
         };
-        let start = begin + label.as_ptr() as usize - begin_line.as_ptr() as usize;
-        take(
-            label,
-            Some(start),
-            qualifier.is_none() || !(is("src") || is("export")),
-        );
+        let lower = qualifier.is_none() || !(is("src") || is("export"));
+        self.head.push_str(label);
+        if lower {
+            self.head.make_ascii_lowercase();
+        }
         if !(is("src") || is("export")) {
             if let Some(language) = qualifier {
-                take(" ", None, false);
-                let start = begin + language.as_ptr() as usize - begin_line.as_ptr() as usize;
-                take(language, Some(start), false);
+                self.head.push(' ');
+                self.head.push_str(language);
             }
         }
-        take(" ", None, false);
+        self.head.push(' ');
+        super::code::block_label_mapped::<MAPPED>(
+            &self.head,
+            Some((begin_line, begin)),
+            &mut self.line,
+            &mut self.line_provenance,
+        );
+        if recipes {
+            self.paragraph.joined.admit_fragment_at(
+                &self.line,
+                &self.line_provenance,
+                begin_line,
+                begin,
+                0,
+            );
+        }
+        let end = self
+            .line
+            .char_indices()
+            .nth(block_width.saturating_sub(4))
+            .map_or(self.line.len(), |(at, _)| at);
+        if MAPPED {
+            super::provenance::compose_classified(
+                &mut self.provenance,
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: label_start..label_start + end,
+                    source: 0..end,
+                }],
+                &self.line_provenance,
+            );
+        }
+        if recipes {
+            self.paragraph.joined.capture(
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: label_start..label_start + end,
+                    source: 0..end,
+                }],
+                &mut self.paragraph.layout,
+            );
+        }
+        self.text.push_str(&self.line[..end]);
         let label_width = visible_width(&self.text[label_start..]);
         super::provenance::decoration_repeat_if::<MAPPED>(
             &mut self.text,
@@ -3900,14 +3953,26 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, mark);
         super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
-        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-            &self.text,
-            &mut self.provenance,
-            row_start..self.text.len(),
-            first_run,
-            source,
-            0,
-        );
+        if recipes {
+            self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                checkpoint,
+                source,
+            );
+            self.paragraph.joined.clear();
+        } else {
+            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                source,
+                0,
+            );
+        }
         if qualifier.is_some() && color && !folded {
             self.code_blocks.push(CodeBlockSpan {
                 start_row: self.rows(),
@@ -3945,6 +4010,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             )?
         };
         line_no += 1;
+        let checkpoint = self.paragraph.layout.checkpoint();
         let row_start = self.text.len();
         let first_run = self.provenance.len();
         super::provenance::decoration_spaces_if::<MAPPED>(
@@ -3980,14 +4046,25 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             );
         }
         super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
-        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-            &self.text,
-            &mut self.provenance,
-            row_start..self.text.len(),
-            first_run,
-            source,
-            0,
-        );
+        if recipes {
+            self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                checkpoint,
+                source,
+            );
+        } else {
+            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                source,
+                0,
+            );
+        }
         self.push_rows(line_no, 1);
         if qualifier.is_some() && color {
             let rows = self.rows();
@@ -4110,6 +4187,50 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     }
 
     fn plain_row(&mut self, raw: &str, indent: usize, text: &str, source: usize, line_no: usize) {
+        self.plain_row_suffix(raw, indent, text, source, line_no, "");
+    }
+
+    #[allow(clippy::too_many_arguments)] // Shared literal row adds only an explicit decoration suffix.
+    fn plain_row_suffix(
+        &mut self,
+        raw: &str,
+        indent: usize,
+        text: &str,
+        source: usize,
+        line_no: usize,
+        suffix: &str,
+    ) {
+        if MAPPED && self.paragraph.joined.enabled() {
+            self.plain_row_with::<true>(raw, indent, text, source, line_no, suffix);
+        } else {
+            self.plain_row_with::<false>(raw, indent, text, source, line_no, suffix);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)] // Source slice, row identity and explicit folded suffix.
+    fn plain_row_with<const RECIPES: bool>(
+        &mut self,
+        raw: &str,
+        indent: usize,
+        text: &str,
+        source: usize,
+        line_no: usize,
+        suffix: &str,
+    ) {
+        let checkpoint = self.paragraph.layout.checkpoint();
+        if RECIPES {
+            self.paragraph.joined.admit_fragment_at(
+                text,
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: 0..text.len(),
+                    source: source..source + text.len(),
+                }],
+                text,
+                source,
+                0,
+            );
+        }
         let row_start = self.text.len();
         let first_run = self.provenance.len();
         super::provenance::decoration_spaces_if::<MAPPED>(
@@ -4117,16 +4238,46 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             &mut self.provenance,
             indent,
         );
+        if text.is_empty() {
+            super::provenance::blank_if::<MAPPED>(
+                &mut self.provenance,
+                self.text.len(),
+                source..source,
+            );
+        }
+        if RECIPES {
+            self.paragraph.joined.capture(
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: self.text.len()..self.text.len() + text.len(),
+                    source: 0..text.len(),
+                }],
+                &mut self.paragraph.layout,
+            );
+        }
         super::provenance::copy_if::<MAPPED>(&mut self.text, &mut self.provenance, text, source);
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, suffix);
         super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
-        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-            &self.text,
-            &mut self.provenance,
-            row_start..self.text.len(),
-            first_run,
-            raw,
-            0,
-        );
+        if RECIPES {
+            self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                checkpoint,
+                raw,
+            );
+            self.paragraph.joined.clear();
+        } else {
+            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                raw,
+                0,
+            );
+        }
         self.push_rows(line_no, 1);
     }
 
@@ -4162,6 +4313,87 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             } else {
                 (line, "")
             };
+        if MAPPED && self.paragraph.joined.enabled() {
+            self.block_content_with::<true>(
+                ctx,
+                offset,
+                line,
+                (head, tail),
+                indent,
+                block_width,
+                line_no,
+            )
+        } else {
+            self.block_content_with::<false>(
+                ctx,
+                offset,
+                line,
+                (head, tail),
+                indent,
+                block_width,
+                line_no,
+            )
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)] // Existing source, frame geometry and classified literal pieces.
+    fn block_content_with<const RECIPES: bool>(
+        &mut self,
+        ctx: &Ctx<'_>,
+        offset: usize,
+        line: &str,
+        (head, tail): (&str, &str),
+        indent: usize,
+        block_width: usize,
+        line_no: usize,
+    ) -> Result<()> {
+        let color = ctx.color;
+        let lead = line.len() - line.trim_start().len();
+        if RECIPES {
+            if tail.is_empty() {
+                self.paragraph.joined.admit_fragment_at(
+                    line,
+                    &[super::provenance::Run {
+                        kind: super::provenance::Kind::Copied,
+                        rendered: 0..line.len(),
+                        source: offset..offset + line.len(),
+                    }],
+                    line,
+                    offset,
+                    0,
+                );
+            } else {
+                self.line.clear();
+                self.line_provenance.clear();
+                super::provenance::copy_if::<true>(
+                    &mut self.line,
+                    &mut self.line_provenance,
+                    head,
+                    offset,
+                );
+                super::provenance::hidden_if::<true>(
+                    &mut self.line_provenance,
+                    self.line.len(),
+                    offset + lead..offset + lead + 1,
+                );
+                super::provenance::copy_if::<true>(
+                    &mut self.line,
+                    &mut self.line_provenance,
+                    tail,
+                    offset + lead + 1,
+                );
+                self.paragraph.joined.admit_fragment_at(
+                    &self.line,
+                    &self.line_provenance,
+                    line,
+                    offset,
+                    0,
+                );
+            }
+            self.paragraph.rows.fragment_provenance.clear();
+        }
+        let mut checkpoint = self.paragraph.layout.checkpoint();
+        let mut converted = 0;
         let capacity = block_width.saturating_sub(4).max(1);
         let mut row_start = self.text.len();
         let mut first_run = self.provenance.len();
@@ -4173,6 +4405,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 offset..offset,
             );
         }
+        if RECIPES && line.is_empty() {
+            self.paragraph
+                .rows
+                .fragment_provenance
+                .push(super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: self.text.len()..self.text.len(),
+                    source: 0..0,
+                });
+        }
         let mut columns = 0;
         let mut rows = 1;
         for (part, piece) in [head, tail].into_iter().enumerate() {
@@ -4182,6 +4424,25 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     self.text.len(),
                     offset + lead..offset + lead + 1,
                 );
+                if RECIPES {
+                    // The direct producer emits deletion before checking the
+                    // first tail glyph's wrap. Capture it at that exact row.
+                    self.paragraph.joined.capture_edges(
+                        &self.paragraph.rows.fragment_provenance,
+                        &mut self.paragraph.layout,
+                        super::conversion::HiddenEdges::NEITHER,
+                    );
+                    self.paragraph.rows.fragment_provenance.clear();
+                    self.paragraph.joined.capture_edges(
+                        &[super::provenance::Run {
+                            kind: super::provenance::Kind::Copied,
+                            rendered: self.text.len()..self.text.len(),
+                            source: converted..converted,
+                        }],
+                        &mut self.paragraph.layout,
+                        super::conversion::HiddenEdges::BOTH,
+                    );
+                }
             }
             let mut rest = piece;
             while !rest.is_empty() {
@@ -4202,14 +4463,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     };
                     if columns + width > capacity && columns > 0 {
                         self.end_block_row(columns, block_width, color);
-                        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-                            &self.text,
-                            &mut self.provenance,
-                            row_start..self.text.len(),
-                            first_run,
-                            ctx.source,
-                            0,
+                        self.publish_block_row::<RECIPES>(
+                            ctx.source, row_start, first_run, checkpoint,
                         );
+                        checkpoint = self.paragraph.layout.checkpoint();
                         row_start = self.text.len();
                         first_run = self.provenance.len();
                         rows += 1;
@@ -4244,6 +4501,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         }
                         columns = 2;
                     }
+                    let proof_start = self.provenance.len();
+                    let glyph_start = self.text.len();
                     let source = offset + glyph.as_ptr() as usize - line.as_ptr() as usize;
                     if spaces > 0 {
                         super::provenance::replacement_if::<MAPPED>(
@@ -4260,21 +4519,67 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             source,
                         );
                     }
+                    if RECIPES {
+                        super::conversion::push_emission_slice(
+                            &mut self.paragraph.rows.fragment_provenance,
+                            super::provenance::Run {
+                                kind: if spaces > 0 {
+                                    super::provenance::Kind::Replacement
+                                } else {
+                                    super::provenance::Kind::Copied
+                                },
+                                rendered: glyph_start..self.text.len(),
+                                source: converted..converted + glyph.len(),
+                            },
+                            &self.provenance[proof_start..],
+                        );
+                    }
                     columns += width;
                 }
+                converted += glyph.len();
             }
         }
         self.end_block_row(columns, block_width, color);
-        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-            &self.text,
-            &mut self.provenance,
-            row_start..self.text.len(),
-            first_run,
-            ctx.source,
-            0,
-        );
+        self.publish_block_row::<RECIPES>(ctx.source, row_start, first_run, checkpoint);
+        if RECIPES {
+            self.paragraph.joined.clear();
+        }
         self.push_rows(line_no, rows);
         Ok(())
+    }
+
+    fn publish_block_row<const RECIPES: bool>(
+        &mut self,
+        source: &str,
+        row_start: usize,
+        first_run: usize,
+        checkpoint: super::conversion::Checkpoint,
+    ) {
+        if RECIPES {
+            self.paragraph.joined.capture_edges(
+                &self.paragraph.rows.fragment_provenance,
+                &mut self.paragraph.layout,
+                super::conversion::HiddenEdges::NEITHER,
+            );
+            self.paragraph.rows.fragment_provenance.clear();
+            self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                checkpoint,
+                source,
+            );
+        } else {
+            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                source,
+                0,
+            );
+        }
     }
 
     fn start_block_row(&mut self, indent: usize, color: bool) {
@@ -4685,6 +4990,161 @@ mod tests {
         }
     }
 
+    #[test]
+    fn all_blank_and_separator_rows_have_explicit_recipes() {
+        use super::super::{
+            conversion::Facts,
+            provenance::{self, Kind, Run},
+        };
+        let fixtures = [
+            "",
+            "\n \t\n",
+            "#+title: Hidden\n#+options: toc:nil\n",
+            "* H\nBody\n \t\nNext\n",
+            "#+begin_center\n\n \t\n\n#+end_center\n",
+            "#+begin_example\n\n \t\n\n#+end_example\n",
+            "* H\nBody\n[[file:x][ ]]\nNext\n",
+            "* H\n| a | b |\n|---+---|\n#+name: second\n| c | d |\n|---+---|\n",
+            "* H\n:PROPERTIES:\n:ID: value\n\n:END:\nBody\n",
+        ];
+        for source in fixtures {
+            for width in [100, 54, 18] {
+                for color in [false, true] {
+                    for plain in [false, true] {
+                        for drawers in [false, true] {
+                            let folds = Folds::new();
+                            let mut request = input(source, width, color, &folds);
+                            request.show_drawers = drawers;
+                            if plain {
+                                request.layout.decorations = Decorations::Plain;
+                            }
+                            let mut actual = super::FusedImpl::<true, true> {
+                                conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+                                ..Default::default()
+                            };
+                            let mut oracle = super::FusedImpl::<true, true>::default();
+                            actual.render(&request).unwrap();
+                            oracle.render(&request).unwrap();
+                            assert!(actual.paragraph.layout.has_disjoint_rows());
+                            assert_eq!(actual.text, oracle.text);
+                            assert_eq!(actual.provenance, oracle.provenance);
+                            let mut start = 0;
+                            let mut replay = Vec::new();
+                            for row in actual.text.split_inclusive('\n') {
+                                let end = start + row.len();
+                                replay.clear();
+                                assert!(actual.paragraph.layout.replay_window(start..end, &mut replay), "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}");
+                                let mut expected = Vec::new();
+                                provenance::compose(
+                                    &mut expected,
+                                    &[Run {
+                                        kind: Kind::Copied,
+                                        rendered: start..end,
+                                        source: start..end,
+                                    }],
+                                    &oracle.provenance[..oracle
+                                        .provenance
+                                        .partition_point(|run| run.rendered.start < end)],
+                                );
+                                expected.retain(|run| run.kind.has_source());
+                                assert_eq!(replay, expected, "source {source:?}, row {row:?}");
+                                start = end;
+                            }
+                            for _ in 0..2 {
+                                actual.render(&request).unwrap();
+                            }
+                            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                                actual.render(&request).unwrap();
+                            });
+                            assert_eq!(allocations, 0, "source {source:?}, width {width}, color {color}, plain {plain}, drawers {drawers}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
+        use super::super::{
+            conversion::Facts,
+            provenance::{Kind, Run},
+        };
+        let source = "Body\nsecret";
+        let folds = Folds::new();
+        let mut actual = super::FusedImpl::<true, true> {
+            conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+            ..Default::default()
+        };
+        actual.render(&input("Body\n", 54, false, &folds)).unwrap();
+        let blank = actual.text.len();
+        actual.line_provenance.clear();
+        actual.line_provenance.push(Run {
+            kind: Kind::Hidden,
+            rendered: 0..0,
+            source: 5..11,
+        });
+        actual.push_blank_row(source, 1, 54);
+        let mut replay = Vec::new();
+        assert!(actual
+            .paragraph
+            .layout
+            .replay_window(blank..blank + 1, &mut replay));
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Hidden,
+                rendered: blank..blank,
+                source: 5..11
+            }]
+        );
+
+        let whitespace_source = "Body\n[[file:x][ ]]\nNext\n";
+        actual
+            .render(&input(whitespace_source, 54, false, &folds))
+            .unwrap();
+        let whitespace_row = actual.text.find("\n\n").unwrap() + 1;
+        replay.clear();
+        assert!(actual
+            .paragraph
+            .layout
+            .replay_window(whitespace_row..whitespace_row + 1, &mut replay));
+        assert!(!replay.is_empty());
+        assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
+        assert!(replay.iter().any(|run| run.source == (15..16)));
+        actual.render(&input("Body\n", 54, false, &folds)).unwrap();
+        actual.line_provenance.clear();
+        actual.line_provenance.push(Run {
+            kind: Kind::Hidden,
+            rendered: 0..0,
+            source: 5..11,
+        });
+        actual.push_blank_row(source, 1, 54);
+
+        // The same writer refuses an invalid empty producer proof and leaves
+        // all previously admitted rows intact.
+        let checkpoint = actual.paragraph.layout.checkpoint();
+        let start = actual.text.len();
+        actual.line_provenance.clear();
+        actual.line_provenance.push(Run {
+            kind: Kind::Copied,
+            rendered: 0..0,
+            source: source.len() + 1..source.len() + 1,
+        });
+        actual.push_blank_row(source, 3, 54);
+        assert!(!actual
+            .paragraph
+            .layout
+            .replay_window(start..start + 1, &mut Vec::new()));
+        actual.paragraph.layout.rollback(checkpoint);
+        replay.clear();
+        assert!(actual
+            .paragraph
+            .layout
+            .replay_window(blank..blank + 1, &mut replay));
+        assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
+    }
+
     /// The `--plain` render of `source`: no colour, plain decorations, and
     /// source blocks rendered as they are printed.
     fn plain_input<'a>(source: &'a str, width: usize, folded: &'a Folds) -> RenderInput<'a> {
@@ -5017,6 +5477,222 @@ mod tests {
                     assert_eq!(mapped.text, shown);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn literal_block_and_plain_rows_replay_exact_producer_proof() {
+        use crate::render::{
+            conversion::Facts,
+            provenance::{self, Kind, Run},
+        };
+        let source = "* Section\n#+begin_example\nplain 界 e\u{301} words words words words words\nabcdefghijk\tZ\n\n              ,* edge words words words\n,* quoted words words words words\n#+end_example\nFollowing paragraph.\n";
+        let content_start = source.find("plain 界").unwrap();
+        let content_end = source.find("#+end_example").unwrap();
+        for width in [100, 54, 18] {
+            for color in [false, true] {
+                for plain in [false, true] {
+                    for folded in [false, true] {
+                        let mut folds = Folds::new();
+                        if folded {
+                            folds.set(source.find("#+begin_example").unwrap(), Some(Fold::Block));
+                        }
+                        let mut request = input(source, width, color, &folds);
+                        if plain {
+                            request.layout.decorations = Decorations::Plain;
+                        }
+                        let mut actual = super::FusedImpl::<true, true> {
+                            conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+                            ..Default::default()
+                        };
+                        let mut oracle = super::FusedImpl::<true, true>::default();
+                        actual.render(&request).unwrap();
+                        oracle.render(&request).unwrap();
+                        assert_eq!(actual.text, oracle.text);
+                        assert_eq!(actual.provenance, oracle.provenance);
+                        let mut start = 0;
+                        for row in actual.text.split_inclusive('\n') {
+                            let end = start + row.len();
+                            let mut expected = Vec::new();
+                            provenance::compose(
+                                &mut expected,
+                                &[Run {
+                                    kind: Kind::Copied,
+                                    rendered: start..end,
+                                    source: start..end,
+                                }],
+                                &oracle.provenance[..oracle
+                                    .provenance
+                                    .partition_point(|run| run.rendered.start < end)],
+                            );
+                            expected.retain(|run| run.kind.has_source());
+                            let body = expected.iter().any(|run| {
+                                content_start <= run.source.start && run.source.start < content_end
+                            });
+                            let plain_marker = plain
+                                && expected.iter().any(|run| {
+                                    run.source
+                                        .contains(&source.find("#+begin_example").unwrap())
+                                        || run.source.contains(&content_end)
+                                });
+                            if body || plain_marker {
+                                let mut replay = Vec::new();
+                                let admitted = actual
+                                    .paragraph
+                                    .layout
+                                    .replay_window(start..end, &mut replay);
+                                assert!(admitted, "width {width}, plain {plain}, row {row:?}");
+                                assert_eq!(
+                                    replay, expected,
+                                    "width {width}, plain {plain}, row {row:?}"
+                                );
+                            }
+                            start = end;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn complete_block_rows_replay_headers_frames_and_following_text() {
+        use crate::render::{
+            conversion::Facts,
+            provenance::{self, Kind, Run},
+        };
+        for source in [
+            "* Heading\n#+BEGIN_SRC extraordinarily-long-language\nbody 界\n#+END_SRC\nFollowing paragraph.\n",
+            "* Heading\n#+begin_EXAMPLE qualifier\nbody\n#+end_example\nFollowing paragraph.\n",
+        ] {
+            for width in [100, 54, 18, 8] {
+                for color in [false, true] {
+                    for plain in [false, true] {
+                        for folded in [false, true] {
+                            let mut folds = Folds::new();
+                            if folded { folds.set(source.find("#+").unwrap(), Some(Fold::Block)); }
+                            let mut request = input(source, width, color, &folds);
+                            if plain { request.layout.decorations = Decorations::Plain; }
+                            let mut actual = super::FusedImpl::<true, true> {
+                                conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+                                ..Default::default()
+                            };
+                            let mut oracle = super::FusedImpl::<true, true>::default();
+                            actual.render(&request).unwrap();
+                            oracle.render(&request).unwrap();
+                            assert_eq!(actual.text, oracle.text);
+                            assert_eq!(actual.provenance, oracle.provenance);
+                            let mut start = 0;
+                            for row in actual.text.split_inclusive('\n') {
+                                let end = start + row.len();
+                                let mut expected = Vec::new();
+                                provenance::compose(&mut expected, &[Run {
+                                    kind: Kind::Copied, rendered: start..end, source: start..end,
+                                }], &oracle.provenance[..oracle.provenance.partition_point(|run| run.rendered.start < end)]);
+                                expected.retain(|run| run.kind.has_source());
+                                let mut replay = Vec::new();
+                                assert!(actual.paragraph.layout.replay_window(start..end, &mut replay), "width {width}, plain {plain}, folded {folded}, row {row:?}");
+                                assert_eq!(replay, expected, "width {width}, plain {plain}, folded {folded}, row {row:?}");
+                                start = end;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn complete_block_recipes_reuse_warm_width_and_fold_layouts() {
+        use crate::render::conversion::Facts;
+        let source = "* Heading\n#+begin_EXAMPLE extraordinarily-long-qualifier\nbody 界 words words words words\n#+end_example\nFollowing paragraph.\n";
+        let mut folded = Folds::new();
+        folded.set(source.find("#+").unwrap(), Some(Fold::Block));
+        let unfolded = Folds::new();
+        for color in [false, true] {
+            for plain in [false, true] {
+                let mut actual = super::FusedImpl::<true, true> {
+                    conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+                    ..Default::default()
+                };
+                for _ in 0..2 {
+                    for width in [100, 54, 18, 8] {
+                        for folds in [&unfolded, &folded] {
+                            let mut request = input(source, width, color, folds);
+                            if plain {
+                                request.layout.decorations = Decorations::Plain;
+                            }
+                            actual.render(&request).unwrap();
+                        }
+                    }
+                }
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for width in [100, 54, 18, 8] {
+                        for folds in [&unfolded, &folded] {
+                            let mut request = input(source, width, color, folds);
+                            if plain {
+                                request.layout.decorations = Decorations::Plain;
+                            }
+                            actual.render(&request).unwrap();
+                        }
+                    }
+                });
+                assert_eq!(allocations, 0, "color {color}, plain {plain}");
+                let mut replay = Vec::new();
+                actual
+                    .paragraph
+                    .layout
+                    .positions_window(0..actual.text.len(), &mut replay);
+                let (_, replay_allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..8 {
+                        let mut start = 0;
+                        for row in actual.text.split_inclusive('\n') {
+                            replay.clear();
+                            assert!(actual
+                                .paragraph
+                                .layout
+                                .replay_window(start..start + row.len(), &mut replay));
+                            start += row.len();
+                        }
+                    }
+                });
+                assert_eq!(replay_allocations, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn warm_literal_block_recipes_do_not_allocate() {
+        use crate::render::conversion::Facts;
+        let source = "#+begin_example\nplain 界 words words words words words\nabcdefghijk\tZ\n\n              ,* edge words words\n,* quoted comma\n#+end_example\n";
+        let folds = Folds::new();
+        for plain in [false, true] {
+            let mut actual = super::FusedImpl::<true, true> {
+                conversions: Some((std::sync::Arc::new(Facts::default()), 41)),
+                ..Default::default()
+            };
+            let mut oracle = super::FusedImpl::<true, true>::default();
+            for _ in 0..2 {
+                for width in [100, 54, 18] {
+                    let mut request = input(source, width, true, &folds);
+                    if plain {
+                        request.layout.decorations = Decorations::Plain;
+                    }
+                    actual.render(&request).unwrap();
+                    oracle.render(&request).unwrap();
+                }
+            }
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for width in [100, 54, 18] {
+                    let mut request = input(source, width, true, &folds);
+                    if plain {
+                        request.layout.decorations = Decorations::Plain;
+                    }
+                    actual.render(&request).unwrap();
+                }
+            });
+            assert_eq!(allocations, 0, "plain {plain}");
+            assert_eq!(actual.text, oracle.text);
         }
     }
 

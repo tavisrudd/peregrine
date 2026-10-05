@@ -67,6 +67,304 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hidden_edges_select_occurrences_without_changing_visible_operations() {
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let proof = [
+            Run {
+                kind: Kind::Hidden,
+                rendered: 0..0,
+                source: 0..1,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 0..1,
+                source: 1..2,
+            },
+            Run {
+                kind: Kind::Hidden,
+                rendered: 1..1,
+                source: 2..3,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 1..2,
+                source: 3..4,
+            },
+            Run {
+                kind: Kind::Hidden,
+                rendered: 2..2,
+                source: 4..5,
+            },
+        ];
+        assert!(joined.admit_fragment("ab", &proof, "*a*b*", 0));
+        let copies = [Run {
+            kind: Kind::Copied,
+            rendered: 0..2,
+            source: 0..2,
+        }];
+        let mut local = Layout::default();
+        let checkpoint = local.checkpoint();
+        joined.capture_window_edges::<false>(&copies, 0..2, 10, &mut local, HiddenEdges::NEITHER);
+        local.register_since(10..12, checkpoint, true);
+        let mut replay = Vec::new();
+        assert!(local.replay_window(10..12, &mut replay));
+        assert_eq!(
+            replay
+                .iter()
+                .filter(|r| r.kind == Kind::Hidden)
+                .map(|r| r.source.clone())
+                .collect::<Vec<_>>(),
+            std::iter::once(2..3).collect::<Vec<_>>()
+        );
+        assert_eq!(replay.iter().filter(|r| r.kind == Kind::Copied).count(), 2);
+        // Query clipping exposes an interior hidden operation, rather than
+        // applying the original placement exclusion to the new query endpoint.
+        replay.clear();
+        local.positions_window(11..11, &mut replay);
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Hidden,
+                rendered: 11..11,
+                source: 2..3
+            }]
+        );
+        let mut final_layout = Layout::default();
+        let final_checkpoint = final_layout.checkpoint();
+        assert!(final_layout.transfer_window(&local, 10..12, 20));
+        final_layout.register_since(20..22, final_checkpoint, true);
+        replay.clear();
+        assert!(final_layout.replay_window(20..22, &mut replay));
+        assert_eq!(
+            replay
+                .iter()
+                .filter(|r| r.kind == Kind::Hidden)
+                .map(|r| r.source.clone())
+                .collect::<Vec<_>>(),
+            std::iter::once(2..3).collect::<Vec<_>>()
+        );
+        final_layout.rollback(final_checkpoint);
+        assert!(final_layout.placements.is_empty());
+        assert!(final_layout.rows.is_empty());
+        local.trim(11);
+        replay.clear();
+        local.positions_window(10..11, &mut replay);
+        assert_eq!(
+            replay.last().unwrap(),
+            &Run {
+                kind: Kind::Hidden,
+                rendered: 11..11,
+                source: 2..3
+            }
+        );
+
+        // A hidden-only occurrence requires both endpoint bits; no clipped
+        // nonempty Copy is promoted to a visible blank proof.
+        for (edges, count) in [
+            (HiddenEdges::BOTH, 1),
+            (HiddenEdges::START, 0),
+            (HiddenEdges::END, 0),
+            (HiddenEdges::NEITHER, 0),
+        ] {
+            let mut layout = Layout::default();
+            joined.capture_window_edges::<true>(&copies, 1..1, 30, &mut layout, edges);
+            replay.clear();
+            layout.positions_window(30..30, &mut replay);
+            assert_eq!(replay.len(), count);
+            assert!(replay.iter().all(|run| run.kind == Kind::Hidden));
+        }
+        let mut blank = Joined::default();
+        blank.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        assert!(blank.admit_fragment(
+            "",
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..0,
+                source: 0..0
+            }],
+            "",
+            0
+        ));
+        let mut layout = Layout::default();
+        blank.capture_edges(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..0,
+                source: 0..0,
+            }],
+            &mut layout,
+            HiddenEdges::NEITHER,
+        );
+        replay.clear();
+        layout.positions_window(0..0, &mut replay);
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Copied,
+                rendered: 0..0,
+                source: 0..0
+            }]
+        );
+
+        replay.reserve(16);
+        layout.placements.reserve(4);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                replay.clear();
+                local.positions_window(10..11, &mut replay);
+                layout.clear();
+                joined.capture_window_edges::<false>(
+                    &copies,
+                    0..2,
+                    10,
+                    &mut layout,
+                    HiddenEdges::NEITHER,
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+
+        let mut replaced = Joined::default();
+        replaced.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        assert!(replaced.admit_fragment(
+            "◆",
+            &[Run {
+                kind: Kind::Replacement,
+                rendered: 0..3,
+                source: 0..1
+            }],
+            "X",
+            0
+        ));
+        layout.clear();
+        replaced.capture_edges(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 0..3,
+            }],
+            &mut layout,
+            HiddenEdges::NEITHER,
+        );
+        replay.clear();
+        layout.positions_window(0..3, &mut replay);
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Replacement,
+                rendered: 0..3,
+                source: 0..1
+            }]
+        );
+    }
+
+    #[test]
+    fn split_leases_keep_only_requested_hidden_edge_exclusions() {
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        for (text, source) in [("a", "*a*"), ("b", "*b*")] {
+            let mut conversion = Conversion::default();
+            assert!(conversion
+                .append(
+                    text,
+                    &[
+                        Run {
+                            kind: Kind::Hidden,
+                            rendered: 0..0,
+                            source: 0..1
+                        },
+                        Run {
+                            kind: Kind::Copied,
+                            rendered: 0..1,
+                            source: 1..2
+                        },
+                        Run {
+                            kind: Kind::Hidden,
+                            rendered: 1..1,
+                            source: 2..3
+                        },
+                    ],
+                    0..text.len(),
+                    source,
+                    0
+                )
+                .is_some());
+            joined.admit(&conversion, joined.segments.len());
+        }
+        let mut layout = Layout::default();
+        joined.capture_edges(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..2,
+                source: 0..2,
+            }],
+            &mut layout,
+            HiddenEdges::NEITHER,
+        );
+        assert_eq!(layout.placements.len(), 2);
+        assert_eq!(layout.placements[0].hidden_edges.0, HiddenEdges::END.0);
+        assert_eq!(layout.placements[1].hidden_edges.0, HiddenEdges::START.0);
+        let mut replay = Vec::new();
+        layout.positions_window(0..2, &mut replay);
+        assert_eq!(replay.iter().filter(|r| r.kind == Kind::Hidden).count(), 2);
+    }
+
+    #[test]
+    fn hidden_edge_flags_preserve_placement_stride() {
+        // Match the previous fields to check actual Rust layout, rather than
+        // assuming the enum's representation supplies spare padding.
+        struct PreviousPlacement {
+            _kind: Kind,
+            _rendered: Range<usize>,
+            _converted: Range<usize>,
+            _segment: Arc<Conversion>,
+            _base: usize,
+        }
+        assert_eq!(
+            std::mem::size_of::<Placement>(),
+            std::mem::size_of::<PreviousPlacement>()
+        );
+        assert_eq!(std::mem::size_of::<Placement>(), 56);
+    }
+
+    #[test]
     fn endpoint_capture_keeps_only_proved_hidden_boundaries() {
         let mut joined = Joined::default();
         joined.configure(
@@ -1588,6 +1886,7 @@ impl Conversion {
 
     /// Replay only an addressed pre-layout byte slice. The index belongs to
     /// converted values, not to any window width or final rendered rows.
+    #[cfg(test)]
     pub(super) fn positions_window(
         &self,
         window: Range<usize>,
@@ -1602,6 +1901,23 @@ impl Conversion {
         window: Range<usize>,
         destination: usize,
         output: &mut Vec<Run>,
+    ) {
+        self.positions_window_edges::<CLASSIFIED>(
+            window.clone(),
+            destination,
+            output,
+            &window,
+            HiddenEdges::BOTH,
+        );
+    }
+
+    fn positions_window_edges<const CLASSIFIED: bool>(
+        &self,
+        window: Range<usize>,
+        destination: usize,
+        output: &mut Vec<Run>,
+        original: &Range<usize>,
+        edges: HiddenEdges,
     ) {
         let first = self
             .starts
@@ -1625,7 +1941,7 @@ impl Conversion {
                 Operation::Decoration(_) | Operation::Appearance(_) => continue,
             };
             if kind == Kind::Hidden {
-                if window.start <= at && at <= window.end {
+                if window.start <= at && at <= window.end && edges.admits(at, original) {
                     provenance::hidden_if::<true>(
                         output,
                         destination + at - window.start,
@@ -1663,14 +1979,16 @@ impl Conversion {
 
     /// Empty slices can retain hidden syntax or an explicit blank anchor, but
     /// clipping a nonempty operation at its endpoint supplies no visible stop.
-    fn has_boundary_proof(&self, boundary: usize) -> bool {
+    fn has_boundary_proof(&self, boundary: usize, edges: HiddenEdges) -> bool {
         let first = self.starts.partition_point(|start| *start < boundary);
         self.operations[first..]
             .iter()
             .zip(&self.starts[first..])
             .take_while(|(_, start)| **start == boundary)
             .any(|(operation, _)| match operation {
-                Operation::Hidden(source) => !source.is_empty(),
+                Operation::Hidden(source) => {
+                    !source.is_empty() && edges.admits(boundary, &(boundary..boundary))
+                }
                 Operation::Copy(source) => source.is_empty(),
                 _ => false,
             })
@@ -1894,8 +2212,36 @@ pub(super) struct Joined {
     policy: Option<Policy>,
 }
 
+/// Hidden endpoint occurrence policy; visible operations are unaffected.
+#[derive(Clone, Copy)]
+pub(super) struct HiddenEdges(u8);
+impl HiddenEdges {
+    pub(super) const BOTH: Self = Self(3);
+    pub(super) const NEITHER: Self = Self(0);
+    pub(super) const START: Self = Self(1);
+    pub(super) const END: Self = Self(2);
+    fn admits(self, at: usize, window: &Range<usize>) -> bool {
+        (at != window.start || self.0 & Self::START.0 != 0)
+            && (at != window.end || self.0 & Self::END.0 != 0)
+    }
+    fn clipped(self, original: &Range<usize>, piece: &Range<usize>) -> Self {
+        Self(
+            (if piece.start == original.start {
+                self.0 & Self::START.0
+            } else {
+                1
+            }) | (if piece.end == original.end {
+                self.0 & Self::END.0
+            } else {
+                2
+            }),
+        )
+    }
+}
+
 struct Placement {
     kind: Kind,
+    hidden_edges: HiddenEdges,
     rendered: Range<usize>,
     converted: Range<usize>,
     segment: Arc<Conversion>,
@@ -1989,6 +2335,7 @@ impl Layout {
         for piece in &local.placements[row.placements.clone()] {
             self.placements.push(Placement {
                 kind: piece.kind,
+                hidden_edges: piece.hidden_edges,
                 rendered: destination + piece.rendered.start - window.start
                     ..destination + piece.rendered.end - window.start,
                 converted: piece.converted.clone(),
@@ -2014,6 +2361,17 @@ impl Layout {
     }
 
     #[cfg(test)]
+    pub(super) fn has_disjoint_rows(&self) -> bool {
+        self.rows
+            .iter()
+            .all(|row| row.rendered.start < row.rendered.end)
+            && self
+                .rows
+                .windows(2)
+                .all(|rows| rows[0].rendered.end <= rows[1].rendered.start)
+    }
+
+    #[cfg(test)]
     pub(super) fn replay_row(&self, row: usize, output: &mut Vec<Run>) {
         let recipe = &self.rows[row];
         self.replay(
@@ -2031,6 +2389,9 @@ impl Layout {
             .partition_point(|piece| piece.rendered.start < end);
         self.placements.truncate(retained);
         for piece in &mut self.placements {
+            if piece.rendered.end > end {
+                piece.hidden_edges.0 |= 2;
+            }
             piece.rendered.end = piece.rendered.end.min(end);
             if piece.kind == Kind::Copied {
                 piece.converted.end = piece.converted.start + piece.rendered.len();
@@ -2141,7 +2502,13 @@ impl Layout {
             } else {
                 let from = piece.converted.start + start - piece.rendered.start;
                 let to = piece.converted.start + end - piece.rendered.start;
-                piece.segment.positions_window(from..to, start, output);
+                piece.segment.positions_window_edges::<false>(
+                    from..to,
+                    start,
+                    output,
+                    &piece.converted,
+                    piece.hidden_edges,
+                );
             }
             for run in &mut output[first..] {
                 run.source.start -= piece.base;
@@ -2347,6 +2714,23 @@ impl Joined {
         destination: usize,
         layout: &mut Layout,
     ) -> usize {
+        self.capture_window_edges::<ENDPOINTS>(
+            copies,
+            window,
+            destination,
+            layout,
+            HiddenEdges::BOTH,
+        )
+    }
+
+    pub(super) fn capture_window_edges<const ENDPOINTS: bool>(
+        &self,
+        copies: &[Run],
+        window: Range<usize>,
+        destination: usize,
+        layout: &mut Layout,
+        edges: HiddenEdges,
+    ) -> usize {
         let first = layout.placements.len();
         let begin = copies.partition_point(|copy| copy.rendered.end < window.start);
         for copy in copies[begin..]
@@ -2363,7 +2747,7 @@ impl Joined {
                     && start >= window.start
                     && start <= window.end)
             {
-                self.capture(
+                self.capture_edges(
                     &[Run {
                         kind: copy.kind,
                         source: copy.source_slice(start..end),
@@ -2371,6 +2755,7 @@ impl Joined {
                             ..destination + end - window.start,
                     }],
                     layout,
+                    edges.clipped(&window, &(start..end)),
                 );
             }
         }
@@ -2380,6 +2765,14 @@ impl Joined {
         self.cache.is_some()
     }
     pub(super) fn capture(&self, copies: &[Run], layout: &mut Layout) -> usize {
+        self.capture_edges(copies, layout, HiddenEdges::BOTH)
+    }
+    pub(super) fn capture_edges(
+        &self,
+        copies: &[Run],
+        layout: &mut Layout,
+        edges: HiddenEdges,
+    ) -> usize {
         let first_placement = layout.placements.len();
         for copy in copies
             .iter()
@@ -2397,6 +2790,7 @@ impl Joined {
                     if segment.represented_source(converted.clone()).is_some() {
                         layout.placements.push(Placement {
                             kind: Kind::Replacement,
+                            hidden_edges: edges,
                             rendered: copy.rendered.clone(),
                             converted,
                             segment: segment.clone(),
@@ -2415,12 +2809,16 @@ impl Joined {
             {
                 let from = copy.source.start.max(*start);
                 let to = copy.source.end.min(*start + segment.bytes);
-                if from > to || (from == to && !segment.has_boundary_proof(from - start)) {
+                let piece_edges = edges.clipped(&copy.source, &(from..to));
+                if from > to
+                    || (from == to && !segment.has_boundary_proof(from - start, piece_edges))
+                {
                     continue;
                 }
                 let destination = copy.rendered.start + from - copy.source.start;
                 layout.placements.push(Placement {
                     kind: Kind::Copied,
+                    hidden_edges: piece_edges,
                     rendered: destination..destination + to - from,
                     converted: from - start..to - start,
                     segment: segment.clone(),
