@@ -386,7 +386,7 @@ diagnostic figures, not a terminal frame-latency claim.
   Preserve those observations; record useful new evidence on its owning card or
   report, using committed revisions and the current comparison recipe.
 - The Elisp scroll and TSV diagnosis is historical evidence in
-  [[file-rev:4d4d49be:docs/source-scroll-profile-2026-09-27.org][the source-scroll profile]],
+  [[file-rev:36b0f90d:docs/source-scroll-profile-2026-09-27.org][the source-scroll profile]],
   including the limits of its exploratory measurements.
 
 * Invariants this area leans on

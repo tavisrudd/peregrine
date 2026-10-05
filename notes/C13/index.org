@@ -98,8 +98,8 @@ Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 The live finding distinguishes historical ownership/layout proposals from the
 current user decisions. Folds belong to buffers, and narrow frames show the
 focused window alone. The broader plan and context audit remains open. The
-[[file-rev:4d4d49be:docs/adr-0001-render-system.org][render ADR]] and
-[[file-rev:4d4d49be:docs/window-and-position-plan-2026-09-28.org][window plan]]
+[[file-rev:36b0f90d:docs/adr-0001-render-system.org][render ADR]] and
+[[file-rev:36b0f90d:docs/window-and-position-plan-2026-09-28.org][window plan]]
 now use the current =*log*= buffer name; =core/messages= remains the command name.
 
 * DONE [#C] Planning authority
@@ -141,9 +141,9 @@ window plan found no concrete stale line or test counts. Dated measurement
 evidence was preserved. The deleted picker rollback note is not restored; its
 current-file annotation requirement is superseded by the user's cleanup rule.
 This does not assert that every historical proposal was implemented. The
-[[file-rev:4d4d49be:docs/context/measurement.org][measurement context]] directs new
+[[file-rev:36b0f90d:docs/context/measurement.org][measurement context]] directs new
 evidence to its owning card or report. The historical
-[[file-rev:4d4d49be:docs/source-scroll-profile-2026-09-27.org][source-scroll profile]]
+[[file-rev:36b0f90d:docs/source-scroll-profile-2026-09-27.org][source-scroll profile]]
 points to current implementation owners while preserving its observations.
 Broader plan contradictions and historical measurement limitations remain open.
 
