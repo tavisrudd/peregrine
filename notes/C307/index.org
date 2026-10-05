@@ -780,6 +780,53 @@ changes a visible cell and that refused clicks preserve restoration state.
 Current tests establish the input safety boundary and block-label mapping; they
 do not establish complete renderer classification.
 
+The systemic gap is in
+[[file-rev:ffe9230b:src/render/conversion.rs][conversion admission]]:
+=Conversion::append= silently classifies unmapped output as decoration. This
+makes a forgotten source mapping indistinguishable from an intentional border.
+The next bounded batch extends the existing conversion writer so copied text,
+transformed text, hidden syntax and decoration are explicit producer operations.
+Migrated writers must reject unclassified visible output; they must not infer
+decoration from missing proof. ANSI styling changes appearance without changing
+content classification.
+
+Migrate the shared structured writers together, covering heading and list
+markers, drawers, block labels/content and tables in both renderer paths.
+Validate source boundaries, copied-byte equality and complete output coverage
+before layout. Preserve these operations through the existing conversion
+placements and reusable wrapping recipes from
+[[file:../C219/index.org][shared parsed facts]], without introducing another map
+owner or rerendering whole documents during ordinary scrolling. Legacy gaps
+cannot become fatal until their intentional decoration is explicitly migrated.
+
+Generated tests must combine syntax with wrapping, folding, Unicode, tabs and
+blank rows. Deliberately remove a producer classification and require coverage
+validation to fail. Keep real presented-cell admission checks and zero warm
+allocation regressions. The gate is complete classification and bounded,
+cancelable replay with unchanged output; a collection of syntax-specific cursor
+fixes does not satisfy it.
+
+The click-admission and visible-label batch is deployed at =ffe9230b=.
+Its release comparison against =863a6634= completed around 00:04 PDT on
+October 5, approximately 77 minutes after the previous comparison; urgent fixes
+and deployment extended the hourly interval. Both arms use rustc 1.93.1,
+six interleaved rounds, a repeated-control null and CPU 18. Mapped relayout
+instructions increase 1.07–1.14% on the review report and 0.21–0.41% on the
+window plan, beyond the null spread. This is an accepted cold preparation cost
+for additional correspondence, without claiming profile attribution.
+
+Decorated output hashes agree. Headless instruction medians change by
+0.02–0.20%; corpus-path variation prevents treating this as a general speed
+change. Source-scroll p95 samples differ by at most one microsecond, with no
+failed runs. Occasional cold frames exceed 8 ms in every arm. The scroll harness
+checks aggregate output and visited rows, not complete cursor equivalence or
+cursor-command admission; real-terminal checks provide separate coverage.
+Repeat from these Git revisions with retained release test executables, the
+=7f840a6a= review/window-plan corpus, the committed mapped relayout harness at
+4 and 8 repetitions, and the repository comparison script at widths 100 and 54.
+Use =ffe9230b:src/tui.rs= for the common source-scroll fixture. This comparison
+does not close complete classification, bounded construction or cancellation.
+
 
 *** Horizontal correction outcome
 :PROPERTIES:

@@ -161,6 +161,12 @@ document facade. Resize continues to retain source caches and native owners.
   physical-line prefix scan remains outside the bounded cursor-install path.
   A mapped contents click uses its proved byte directly rather than rescanning
   the physical line to rediscover the clicked column.
+  Production point targeting requires a complete presented witness matching
+  the current owner, snapshot and projection, a valid UTF-8 boundary and the
+  addressed row. Missing or stale proof preserves point, marks, viewport and
+  parked hide/reveal restoration. The shared cursor installer validates again
+  before recording deliberate movement. Source-column click guessing is
+  available only to legacy adapter fixtures compiled for tests.
   Wrapped literal preparation emits copied spans and tab/control replacement
   endpoints during its existing decoding pass. Painting adds the raw line base
   to those cached spans. The existing cancellable worker retains physical
