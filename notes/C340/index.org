@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C340
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: hide the header line if it is empty
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10a06-d7b2-76a3-974f-4d45ccf40cf2
+:ADDED: [2026-10-04 Sun 20:06]
+:END:
+#+title: C340 — Hide empty header lines
+#+date: 2026-10-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10a06-d7b2-7f2c-bd80-e84590d1812b
+:ADDED: [2026-10-04 Sun 20:06]
+:END:
+The user wants an empty header line hidden. Reclaim its row for contents;
+clearing the header text while reserving a blank row does not meet the request.
+
+The shared [[file-rev:7f840a6a:src/tui/header_line.rs][header painter]] already detects an empty
+breadcrumb but leaves its row allocated. The
+[[file-rev:7f840a6a:src/tui/window.rs][frame layout]] owns header and body rectangles.
+Keep the visibility decision shared across major modes and resolved before
+layout and drawing, using the header's current display state.
+
+Read [[file-rev:7f840a6a:docs/context/drawing-and-input.org][drawing and input]],
+[[file-rev:7f840a6a:performance.org][the performance rules]], and the terminal acceptance recipe.
+Coordinate with [[file:../C307/index.org][source positions and cursor work]] because changing
+the body origin invalidates presented cursor and mouse mappings.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10a06-d7b1-7171-9f92-0e7b424d169f
+:ADDED: [2026-10-04 Sun 20:06]
+:END:
+Allowed paths: shared header and frame-layout policy, document/source adapters
+that provide header state, focused regressions, README movement/header behavior,
+drawing and source context, and this card.
+
+Gate: an empty header occupies zero rows, while a nonempty header retains its
+normal appearance and interaction. Show and hide it when its current content
+changes, without changing source point or losing the viewport anchor. Header,
+body, cursor and mouse targets must belong to one presented layout. Preserve
+modeline, minibuffer, echo and companion allocations at desktop, phone and tiny
+sizes. Warm drawing must remain allocation-free.
+
+* TODO Hide empty header lines
+:PROPERTIES:
+:ID: org:01a10a06-d7b0-709c-b33e-b544b3bd1e6b
+:ADDED: [2026-10-04 Sun 20:06]
+:END:
+Expose the shared header's resolved visibility before frame allocation and
+let the layout assign its row to contents when hidden. Clear stale header hit
+records and invalidate dependent geometry through the existing layout contract.
+
+Verify empty and nonempty outlines, navigation across those states, buffer
+switching, tree focus, search panels and resize. Check screen text and opened
+screenshots at desktop and phone widths, plus tiny geometry. Review performance
+and run the required workspace checks before admission.
