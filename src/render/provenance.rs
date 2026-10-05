@@ -1525,8 +1525,25 @@ mod tests {
             .iter()
             .filter(|run| run.source.start >= body_start)
             .count();
-        assert!(body_runs < 1024 + output.row_count());
-        assert!(output.provenance.len() * std::mem::size_of::<super::Run>() <= 2 * large.len());
+        let physical_lines = large.lines().count() - 1;
+        let joins = output
+            .provenance
+            .iter()
+            .filter(|run| {
+                run.kind == super::Kind::Replacement
+                    && run.source.start >= body_start
+                    && large[run.source.clone()].chars().all(char::is_whitespace)
+            })
+            .count();
+        assert!(joins < physical_lines);
+        // Source-bearing paragraph separators add one run per represented
+        // physical join. Keep the original copied-run bound independently.
+        assert!(body_runs - joins < physical_lines + output.row_count());
+        let join_storage = joins * std::mem::size_of::<super::Run>();
+        assert!(
+            output.provenance.len() * std::mem::size_of::<super::Run>()
+                <= 2 * large.len() + join_storage
+        );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..5 {
                 renderer.render(&input, &mut output);

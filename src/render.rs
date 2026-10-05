@@ -4797,6 +4797,8 @@ struct ParagraphArena<const MAPPED: bool> {
     /// The wrap arena, reused across flushes.
     rows: WrapArena<MAPPED>,
     list_continuation_indent: Option<usize>,
+    /// Consumed source boundary of the last successfully admitted fragment.
+    previous_source_end: Option<usize>,
     /// Plain rows: each appended source line stays its own row, unwrapped.
     per_line: bool,
 }
@@ -4812,6 +4814,9 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         indent: usize,
         runs: &[provenance::Run],
     ) {
+        let join = (!self.per_line && !self.text.is_empty()).then_some(conversion::ParagraphJoin {
+            previous_source_end: self.previous_source_end,
+        });
         if self.per_line {
             if !self.text.is_empty() {
                 self.text.push('\n');
@@ -4834,9 +4839,6 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                 }
             } else {
                 self.text.push(' ');
-                if MAPPED {
-                    self.conversion.decoration(" ");
-                }
             }
             self.line_starts.push((self.text.len(), source_line));
         }
@@ -4848,18 +4850,28 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             source: from..from + trimmed.len(),
         };
         if MAPPED {
-            if self.joined.enabled() {
+            let admitted = if self.joined.enabled() {
                 self.joined
-                    .append(text, source, runs, copy.source, &mut self.text);
+                    .append(text, source, runs, copy.source, &mut self.text, join)
             } else if let Some(operations) =
                 self.conversion
-                    .append_trimmed(text, runs, copy.source, source, 0)
+                    .append_paragraph(text, runs, copy.source, source, 0, join)
             {
                 self.conversion.write(source, operations, &mut self.text);
+                true
             } else {
                 self.conversion.reject();
                 self.text.push_str(trimmed);
-            }
+                false
+            };
+            self.previous_source_end = admitted
+                .then(|| {
+                    runs.iter()
+                        .filter(|run| run.kind.has_source())
+                        .map(|run| run.source.end)
+                        .max()
+                })
+                .flatten();
         } else {
             self.text.push_str(trimmed);
         }
@@ -4904,6 +4916,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                 source_lines.push(Some(*line));
             }
             self.text.clear();
+            self.previous_source_end = None;
             self.line_starts.clear();
             self.conversion.clear();
             self.joined.clear();
@@ -4948,6 +4961,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             source_lines.push(last);
         }
         self.text.clear();
+        self.previous_source_end = None;
         self.line_starts.clear();
         self.conversion.clear();
         self.joined.clear();

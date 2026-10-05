@@ -361,6 +361,79 @@ fn copied_multiline_link_labels_keep_each_displayed_source_byte() {
 }
 
 #[test]
+fn paragraph_join_space_is_a_reversible_cell_and_reflows_with_its_source() {
+    let prefix = "prefix ".repeat(8);
+    for text in [
+        format!("* Heading\n{prefix}alpha\nbeta tail\n"),
+        format!("* Heading\n[[https://hidden.example][{prefix}alpha\nbeta]] tail\n"),
+    ] {
+        let mut nav = document(&text, "joined-cursor.org", 100);
+        let join_byte = text.find("alpha\nbeta").unwrap() + "alpha".len();
+        let (canvas, witness) = present(&mut nav, 100);
+        let last = at(&canvas, &witness, join_byte - 1);
+        let next = at(&canvas, &witness, join_byte + 1);
+        assert_eq!(last.target.row, next.target.row);
+        assert_eq!(next.target.column, last.target.column + 2);
+        let join = step(&canvas, &witness, last, CursorCommand::ForwardCell);
+        assert_eq!(join.target.row, last.target.row);
+        assert_eq!(join.target.column, last.target.column + 1);
+        assert_eq!(join.target.hit.byte, join_byte);
+        assert_eq!(
+            step(&canvas, &witness, join, CursorCommand::ForwardCell).target,
+            next.target
+        );
+        assert_eq!(
+            step(&canvas, &witness, next, CursorCommand::BackwardCell).target,
+            join.target
+        );
+        assert_eq!(
+            step(&canvas, &witness, join, CursorCommand::BackwardCell).target,
+            last.target
+        );
+        nav.app.put_cell_point(VisualPoint {
+            witness,
+            target: join.target,
+            goal_column: None,
+        });
+        let mark = nav.app.current_mark().unwrap();
+        nav.app.push_mark(mark);
+        for (width, expect_row_change) in [(54, true), (40, true), (100, false)] {
+            nav.app.reflow(width, 30);
+            let (canvas, witness) = present(&mut nav, width);
+            assert_eq!(nav.app.underlying_point(), Some(join.target.hit));
+            let carried = at(&canvas, &witness, join_byte);
+            let last = at(&canvas, &witness, join_byte - 1);
+            let next = at(&canvas, &witness, join_byte + 1);
+            assert_eq!(
+                canvas.positions.accepted_cursor(&witness, join.target.hit),
+                Some((carried.target.column, carried.target.row))
+            );
+            if expect_row_change {
+                assert_ne!(carried.target.row, join.target.row);
+            }
+            assert_eq!(
+                step(&canvas, &witness, last, CursorCommand::ForwardCell).target,
+                carried.target
+            );
+            assert_eq!(
+                step(&canvas, &witness, next, CursorCommand::BackwardCell).target,
+                carried.target
+            );
+            assert_eq!(
+                step(&canvas, &witness, carried, CursorCommand::ForwardCell).target,
+                next.target
+            );
+            assert_eq!(
+                step(&canvas, &witness, carried, CursorCommand::BackwardCell).target,
+                last.target
+            );
+        }
+        assert!(nav.app.pop_mark());
+        assert_eq!(nav.app.underlying_point(), Some(join.target.hit));
+    }
+}
+
+#[test]
 fn whitespace_and_empty_rows_have_proved_keyboard_stops() {
     let text = "* Heading\nalpha  beta\n\ngamma\n";
     let mut nav = document(text, "cursor.org", 80);

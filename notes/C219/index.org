@@ -165,7 +165,10 @@ The first two batches must expose reusable layout and compact source-run access
 that C307 can consume without another whole-document render on ordinary scroll.
 C307 still owns viewport/margin map bounds, transformed correspondence, saved
 positions and cursor commands. C219 does not close those gates or duplicate its
-cell-mapping pipeline. The styling batch remains gated on C59; do not add an
+cell-mapping pipeline. Preserve the admitted paragraph whitespace operations
+through wrapping and section placement; a painted join space must retain its
+source anchor, while a space removed by wrapping grants no painted cell.
+The styling batch remains gated on C59; do not add an
 interim ANSI restyling protocol merely to mark this card done.
 
 * TODO Source facts, layout and style caches

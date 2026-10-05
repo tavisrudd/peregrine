@@ -28,6 +28,12 @@ fn appearance_only(mut text: &str) -> bool {
     true
 }
 
+/// A paragraph separator follows an already admitted physical fragment.
+#[derive(Clone, Copy)]
+pub(super) struct ParagraphJoin {
+    pub previous_source_end: Option<usize>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Operation {
     Copy(Range<usize>),
@@ -159,6 +165,264 @@ mod tests {
         assert!(conversion
             .append("last", &[last], 0..4, source, 0)
             .is_some());
+    }
+
+    #[test]
+    fn paragraph_join_replays_source_whitespace_without_extra_text() {
+        for separator in ["\n", "\r\n", "  \n"] {
+            let source = format!("one{separator}  two");
+            let next = 3 + separator.len();
+            let mut conversion = Conversion::default();
+            let first = Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 0..3,
+            };
+            let second = Run {
+                kind: Kind::Copied,
+                rendered: 0..5,
+                source: next..source.len(),
+            };
+            let mut text = String::new();
+            let ops = conversion
+                .append_paragraph("one", &[first], 0..3, &source, 0, None)
+                .unwrap();
+            conversion.write(&source, ops, &mut text);
+            text.push(' ');
+            let ops = conversion
+                .append_paragraph(
+                    "  two",
+                    &[second],
+                    2..5,
+                    &source,
+                    0,
+                    Some(ParagraphJoin {
+                        previous_source_end: Some(3),
+                    }),
+                )
+                .unwrap();
+            conversion.write(&source, ops, &mut text);
+            assert_eq!(text, "one two");
+            let mut runs = Vec::new();
+            conversion.positions_window(3..4, 0, &mut runs);
+            assert!(runs.iter().any(|run| run.kind == Kind::Replacement
+                && run.rendered == (0..1)
+                && run.source == (3..next)));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..32 {
+                    runs.clear();
+                    conversion.positions_window(3..4, 0, &mut runs);
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+    }
+
+    #[test]
+    fn paragraph_joins_share_section_recipe_and_concealed_boundaries() {
+        let source = "[[x][one]]\n  *two*";
+        let first = [
+            Run {
+                kind: Kind::Hidden,
+                rendered: 0..0,
+                source: 0..5,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 5..8,
+            },
+            Run {
+                kind: Kind::Hidden,
+                rendered: 3..3,
+                source: 8..10,
+            },
+        ];
+        let second = [
+            Run {
+                kind: Kind::Hidden,
+                rendered: 0..0,
+                source: 13..14,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 14..17,
+            },
+            Run {
+                kind: Kind::Hidden,
+                rendered: 3..3,
+                source: 17..18,
+            },
+        ];
+        let mut direct = Conversion::default();
+        let mut expected = String::new();
+        let ops = direct
+            .append_paragraph("one", &first, 0..3, source, 0, None)
+            .unwrap();
+        direct.write(source, ops, &mut expected);
+        expected.push(' ');
+        let join = Some(ParagraphJoin {
+            previous_source_end: Some(10),
+        });
+        let ops = direct
+            .append_paragraph("two", &second, 0..3, source, 0, join)
+            .unwrap();
+        direct.write(source, ops, &mut expected);
+        assert_eq!(expected, "one two");
+        for base in [0, 23] {
+            let mut joined = Joined::default();
+            joined.configure(
+                Some(Arc::new(Facts::default())),
+                base,
+                Policy {
+                    theme: 1,
+                    plain: false,
+                    color: false,
+                    markers: true,
+                },
+            );
+            let mut actual = String::new();
+            assert!(joined.append("one", source, &first, 0..3, &mut actual, None));
+            actual.push(' ');
+            assert!(joined.append("two", source, &second, 0..3, &mut actual, join));
+            assert_eq!(actual, expected);
+            let mut layout = Layout::default();
+            joined.capture(
+                &[Run {
+                    kind: Kind::Copied,
+                    rendered: 0..7,
+                    source: 0..7,
+                }],
+                &mut layout,
+            );
+            for window in [0..7, 3..4, 4..7] {
+                let mut direct_runs = Vec::new();
+                direct.positions_window(window.clone(), window.start, &mut direct_runs);
+                let mut replay = Vec::new();
+                layout.positions_window(window.clone(), &mut replay);
+                assert_eq!(
+                    replay, direct_runs,
+                    "section base {base}, window {window:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn joined_rejection_never_proves_a_separator_to_later_content() {
+        let source = "one\nmissing\ntwo";
+        let first = [Run {
+            kind: Kind::Copied,
+            rendered: 0..3,
+            source: 0..3,
+        }];
+        let last = [Run {
+            kind: Kind::Copied,
+            rendered: 0..3,
+            source: 12..15,
+        }];
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            17,
+            Policy {
+                theme: 1,
+                plain: false,
+                color: false,
+                markers: true,
+            },
+        );
+        let mut output = String::new();
+        assert!(joined.append("one", source, &first, 0..3, &mut output, None));
+        output.push(' ');
+        assert!(!joined.append(
+            "missing",
+            source,
+            &[],
+            0..7,
+            &mut output,
+            Some(ParagraphJoin {
+                previous_source_end: Some(3)
+            })
+        ));
+        output.push(' ');
+        assert!(joined.append(
+            "two",
+            source,
+            &last,
+            0..3,
+            &mut output,
+            Some(ParagraphJoin {
+                previous_source_end: None
+            })
+        ));
+        assert_eq!(output, "one missing two");
+        let mut layout = Layout::default();
+        joined.capture(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..15,
+                source: 0..15,
+            }],
+            &mut layout,
+        );
+        let mut runs = Vec::new();
+        layout.positions_window(3..12, &mut runs);
+        assert!(
+            runs.is_empty(),
+            "rejected content and both separators remain unproved"
+        );
+        layout.positions_window(12..15, &mut runs);
+        assert!(runs.iter().any(|run| run.kind == Kind::Copied
+            && run.rendered == (12..15)
+            && run.source == (12..15)));
+    }
+
+    #[test]
+    fn unsupported_join_gaps_preserve_output_without_source_authority() {
+        for gap in [String::from("omitted"), " ".repeat(4097)] {
+            let source = format!("one{gap}two");
+            let next = 3 + gap.len();
+            let first = [Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: 0..3,
+            }];
+            let last = [Run {
+                kind: Kind::Copied,
+                rendered: 0..3,
+                source: next..next + 3,
+            }];
+            let mut conversion = Conversion::default();
+            let mut output = String::new();
+            let ops = conversion
+                .append_paragraph("one", &first, 0..3, &source, 0, None)
+                .unwrap();
+            conversion.write(&source, ops, &mut output);
+            output.push(' ');
+            let ops = conversion
+                .append_paragraph(
+                    "two",
+                    &last,
+                    0..3,
+                    &source,
+                    0,
+                    Some(ParagraphJoin {
+                        previous_source_end: Some(3),
+                    }),
+                )
+                .unwrap();
+            conversion.write(&source, ops, &mut output);
+            assert_eq!(output, "one two");
+            let mut runs = Vec::new();
+            conversion.positions_window(3..4, 0, &mut runs);
+            assert!(runs.is_empty());
+            conversion.positions_window(4..7, 0, &mut runs);
+            assert!(runs
+                .iter()
+                .any(|run| run.kind == Kind::Copied && run.source == (next..next + 3)));
+        }
     }
 
     #[test]
@@ -450,19 +714,45 @@ impl Conversion {
         first..self.operations.len()
     }
 
-    /// Paragraph whitespace is omitted presentation, with source authority
-    /// supplied by the inline converter rather than recovered from text.
-    pub(super) fn append_trimmed(
+    pub(super) fn append_paragraph(
         &mut self,
         text: &str,
         runs: &[Run],
         slice: Range<usize>,
         source: &str,
         base: usize,
+        join: Option<ParagraphJoin>,
     ) -> Option<Range<usize>> {
         if self.rejected || !Self::covered(text, runs, &slice, source, base) {
             return None;
         }
+        if let Some(join) = join {
+            let next = runs
+                .iter()
+                .filter(|run| run.kind.has_source())
+                .map(|run| run.source.start)
+                .min();
+            let gap = join.previous_source_end.zip(next).and_then(|(from, to)| {
+                let start = from.checked_sub(base)?;
+                let end = to.checked_sub(base)?;
+                let whitespace = source.get(start..end)?;
+                // Bound this preparation-local proof. Oversized or unsupported
+                // gaps retain the existing unaddressable separator policy until
+                // cancelable layout facts can prove them.
+                (!whitespace.is_empty()
+                    && whitespace.len() <= 4096
+                    && whitespace.chars().all(char::is_whitespace))
+                .then_some(from..to)
+            });
+            if let Some(source) = gap {
+                let value = self.value(" ");
+                self.push(Operation::Converted { source, value });
+            } else {
+                self.decoration(" ");
+            }
+        }
+        // The caller already emitted the separator. Replay only the fragment,
+        // while retaining the separator in the same conversion operation stream.
         let first = self.operations.len();
         self.hidden_edge(runs, 0..slice.start, true);
         self.append_covered(text, runs, slice.clone());
@@ -827,16 +1117,17 @@ impl Joined {
         runs: &[Run],
         slice: Range<usize>,
         output: &mut String,
-    ) {
+        join: Option<ParagraphJoin>,
+    ) -> bool {
         self.scratch.clear();
-        let Some(operations) = self
-            .scratch
-            .append_trimmed(text, runs, slice.clone(), source, 0)
+        let Some(operations) =
+            self.scratch
+                .append_paragraph(text, runs, slice.clone(), source, 0, join)
         else {
             // Legacy producers remain visible, but cannot acquire canonical
             // conversion authority from incomplete classification.
             output.push_str(&text[slice]);
-            return;
+            return false;
         };
         if let Some(cache) = &self.cache {
             let conversion = cache.intern(
@@ -844,11 +1135,12 @@ impl Joined {
                 self.base,
                 self.policy.expect("configured converter policy"),
             );
-            let start = output.len();
+            let start = output.len() - usize::from(join.is_some());
             conversion.write_at(source, self.base, operations, output);
             self.segments.push((start, conversion));
         } else {
             self.scratch.write(source, operations, output);
         }
+        true
     }
 }

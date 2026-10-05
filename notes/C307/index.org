@@ -44,9 +44,9 @@ syntax endpoints through the same representation.
 Canonical inline, paragraph and table conversion now rejects incomplete
 classification, malformed source proof and styling that contains content.
 Missing presented authority preserves point and restoration state. These safety
-boundaries do not complete all layout mappings: paragraph join spaces still
-need transformed-source boundaries, and bounded retention and cancellation
-remain open.
+boundaries do not complete all layout mappings. Proven paragraph join spaces
+carry transformed-source boundaries; structured layout, bounded retention and
+cancellation remain open.
 
 The admitted foundation retains exact snapshot positions and a focused-window
 cursor for proven mappings. The deployed viewport-cell engine replaces source-scalar cursor movement and
@@ -110,8 +110,8 @@ not passing checks. No speedup follows from a module move alone.
 The finish route preserves the full position and cursor gate:
 
 1. Complete explicit content and decoration classification for the remaining
-   structured layout and fallback producers. Paragraph join spaces need source
-   boundaries; the admitted inline contract and production refusal remain shared.
+   structured layout and fallback producers. Preserve the admitted paragraph
+   whitespace boundaries, inline contract and shared production refusal.
 2. Take the reusable row-layout seam from [[file:../C219/index.org][shared parsed
    facts]]. Prove joined paragraphs and reordered tables first, then replay each
    producer's correspondence for the viewport plus bounded margin. Use the
@@ -142,6 +142,22 @@ Splits, a new registry, general parser retirement, full typed styling and query
 redesign remain outside this card. After its gates pass, C218 finishes its
 structural consumers; [[file:../C59/index.org][typed styles]] and C219's broader
 cache/style gates precede [[file:../C220/index.org][remaining fused Org coverage]].
+
+The structured-layout batch extends the existing classified writers with shared
+spacing and repetition primitives. Cover heading and list markers, drawer
+content, table borders and padding, and block frames through those primitives;
+wrapping must preserve classification for continuation indentation, resumed
+styles and rendered row breaks. Reuse the existing run arenas and composition
+traversal. Source-only correspondence excludes appearance and decoration, so
+coverage validation must inspect classification before that filtering.
+
+Visible priority cookies are source content; retain their ranges in heading
+facts. Table tab expansion is a transformation, not a byte-for-byte copy.
+The acceptance fixture combines these structured families at narrow and wide
+widths, with folds, colors, tabs and Unicode. Deliberately omitted emission
+classification must fail before and after layout. These admitted source segments
+and layout operations then feed C219's reusable recipes without another map,
+parser cache or styling owner.
 
 Each batch closes its corresponding task only after review and acceptance.
 Keep one correspondence representation, parser path and presentation owner.
@@ -826,6 +842,8 @@ canonical lease; non-Joined paragraph/table accumulators retire their mappings
 after rejection, while Joined placements preserve absolute output starts.
 Structured layout, unsupported fallback producers, viewport-only retention and
 cancellation remain open. This is not complete painted-output classification.
+The join-space limitation below is superseded by [[paragraph-whitespace-outcome][the paragraph whitespace outcome]].
+
 Displayed paragraph join spaces remain unaddressable: cursor movement skips the
 cell replacing a physical newline inside a split link description. The deployed
 control and this batch behave identically. These spaces represent content
@@ -900,6 +918,64 @@ Repeat from these Git revisions with retained release test executables, the
 Use =ffe9230b:src/tui.rs= for the common source-scroll fixture. This comparison
 does not close complete classification, bounded construction or cancellation.
 
+
+*** Paragraph whitespace outcome
+:PROPERTIES:
+:ID: org:01a10ccf-0b44-7671-88ce-a31766fa3a0a
+:ADDED: [2026-10-05 Mon 09:04]
+:END:
+<<paragraph-whitespace-outcome>>
+Displayed paragraph join spaces represent source whitespace rather than decorative
+padding. The shared paragraph conversion maps a proved gap between admitted
+fragments to one visible space, including within a multiline link description.
+The point retains a source boundary and affinity through reflow; stepping forward
+or backward visits the displayed space without traversing concealed syntax.
+Both renderer paths use this contract, and canonical section placements apply
+the source base once.
+
+Admission validates the next fragment before adding separator authority. A
+rejected fragment clears the previous source boundary. Empty, non-whitespace,
+invalid or oversized gaps retain the existing unaddressable separator policy;
+whitespace inspection is limited to 4,096 bytes during preparation. Complete
+layout classification and cancelable construction remain open.
+
+The preparation estimate is two span-boundary scans and one bounded whitespace
+check per physical join, roughly 100 ns per short fragment before retained
+operation costs. This estimate adds no scan to warm input or presentation.
+
+Each represented physical join adds one source correspondence run, currently
+40 bytes on this host. This is linear preparation storage, not a warm allocation
+or a claim of viewport-bounded retention. Regression coverage retains the
+copied-run storage bound separately and requires allocation-free warm replay.
+
+Canonical replay checks cover section offsets, concealed syntax and rejection
+followed by valid content. Presented-cell tests verify reversible join movement,
+source and saved-mark retention, and actual cursor relocation when wrapping
+changes rows. Real terminal checks at widths 100 and 54 exercise ordinary and
+split-link joins, resize, displayed row edges and fold restoration. Full cursor
+frame replay and complete layout coverage remain separate open gates.
+
+The October 5 mapped-relayout comparison completed around 09:11 PDT, within
+an hour of the preceding 08:43 comparison. Against the retained source matching
+=69f0eaa4=, instructions increase 1.6–2.3% on the review report and 5.0–5.2%
+on the window plan at widths 100 and 54, beyond the repeated-control spread.
+The 8,000-line styled fixture increases median peak memory by 1,544 KiB at
+width 100 and 736 KiB at width 54. Independent review accepts these measured
+regressions as preparation costs for addressable join cells. They establish
+neither bounded total storage nor event-loop latency.
+
+Both arms use rustc 1.93.1 release retention, six rotating interleaved rounds,
+a repeated-control null, CPU 18 and disabled address randomization. Counter
+enabled fractions exceed 99.9%. The candidate was retained before commit;
+unrelated C11 and C342–C351 card/lane changes are outside the frozen corpus.
+Repeat from =69f0eaa4= and this outcome's commit, using the same frozen
+=7f840a6a= review/window-plan corpus and mapped-relayout and memory recipes
+recorded above. Warm allocation ceilings remain zero.
+Decorated output hashes agree; headless instruction shifts remain within null
+and corpus-layout variation. Source-scroll p95 differs by at most one microsecond,
+with no failed runs; occasional cold frames exceed 8 ms in every arm. This
+observer checks aggregate output and visited rows, not complete cursor frames.
+The combined comparison finished around 09:14 PDT before commit and deployment.
 
 *** Horizontal correction outcome
 :PROPERTIES:
