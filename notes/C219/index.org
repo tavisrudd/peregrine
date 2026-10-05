@@ -335,6 +335,21 @@ blank boundaries, folded headers, transformed fragments and reordered cells.
 Unsupported output remains explicitly unproved; it must not borrow nearby
 source authority. Complete producer replay equivalence before removing maps.
 
+Reference table cells already have a local width-independent conversion before
+wrapping. Retain that admitted conversion and carry converted-domain slices
+through wrapping and reordered assembly. Both shared table-row and outer
+publication failures must discard their recipes. Empty cells, missing
+continuation cells and rule rows have different proof: absent cells never
+borrow an earlier blank anchor.
+
+For blocks, admit each line after comma unescaping and link-label conversion,
+before highlighting and wrapping. Capture glyph and tab placements through
+the existing emission loop. Tabs depend on the current wrapped-row column;
+expanded tab strings, frames, continuation markers and padding stay out of
+Facts. Admit the complete header label before width-based truncation, retaining
+case-normalization replacements. Reference construction keeps its existing
+allocation debt; new warm replay must allocate nothing.
+
 ** TODO Global position queries
 :PROPERTIES:
 :ID: org:01a10db0-f11d-7436-96c0-03ea528cd719
@@ -346,6 +361,55 @@ its existing records; do not duplicate another correspondence stream. Prove
 offscreen lookup, hidden-point restoration, replacement endpoints, reordered
 tables and section bases against current queries. C307 consumes this seam and
 owns bounded viewport materialization and production-map removal.
+
+Keep the public validated interface on RenderOutput. Layout resolves global
+source positions, positions restricted to a requested row, nearest visible
+content and row endpoints; existing raw/plain row geometry translates those
+boundaries to display coordinates. Rows in the recipe directory are sparse raw
+byte ranges, not global row numbers. Canonical leases already include the
+prepared section base; avoid adding that base twice.
+
+#+begin_example
+Canonical Facts: immutable conversion operations
+                   ^
+Window Layout: placements -> admitted row directory
+                   ^
+              query references and sorted indexes
+                   |
+RenderOutput: revision + section base + layout generation
+                   |
+RowIndex: raw/plain geometry -> bounded C307 cell capture
+#+end_example
+
+Index entries refer to existing placement and conversion-operation indices;
+derive source and rendered ranges rather than copying another run stream.
+Replacement placements spanning several operations retain validated endpoint
+references so hot lookup does not scan a converted fragment again. Visible
+lookup also references existing plain-segment intersections or the exact blank
+anchor. Hidden proofs may resolve a raw boundary but grant no visible stop.
+Missing recipe proof is unavailable, not evidence that content was folded;
+preserve legacy query authority until all required producers are proved.
+
+Preserve existing affinity and tie policies by differential tests, including
+replacement interiors, repeated endpoints on wrapped rows, reordered cells,
+adjacent blanks sharing a plain offset and offscreen retained cursor fragments.
+Compare every legal UTF-8 boundary with both affinities. Hidden-point restoration
+must retain its original anchor until explicit movement, without extra marks.
+Instrument visited operations on long rows and overlapping intervals to detect
+whole-document query scans; warmed lookup allocates nothing and takes no Facts
+lock.
+
+Build indexes after final trim, title insertion and row indexing. Publish them
+with the exact source revision, section base and staged layout generation;
+scrolling alone retains them. Reject stale generations before lookup. Reflow,
+folds and changed projections invalidate them. Cold enumeration and sorting
+remain document-proportional and require cancellation review on C307.
+
+The storage estimate is about 4 MB per 100,000 full runs, versus 1.6 MB for
+100,000 pairs of 64-bit reference indices before clipping references and sorted
+orders. Measure aggregate retained capacities: occurrence counts can grow with
+wrapping and overlap. Removing full run streams does not make global indexes
+or total document storage viewport-bounded.
 
 * TODO Source facts, layout and style caches
 :PROPERTIES:
