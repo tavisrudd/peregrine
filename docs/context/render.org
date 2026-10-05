@@ -93,13 +93,15 @@ inputs count toward the query byte budget.
   policy replaces cache entries without changing immutable leases already held
   by a window. These converted values still contain the current ANSI style
   bridge and are separate from immutable grammar =SourceFacts=.
-  Paragraphs in both renderers and cells in the fused table writer consume these
-  canonical leases. Window-owned =Layout= recipes retain placement and converted
-  slice ranges referencing the leases, preserving joined paragraphs and
+  Paragraphs and shared formatted rows in both renderers, and cells in the
+  fused table writer, consume these canonical leases. Window-owned =Layout=
+  recipes retain placement and converted slice ranges referencing the leases,
+  preserving joined paragraphs and
   reordered/wrapped table cells. Recipe replay reads immutable operations without
   a parser or cache mutex. A sparse row-range directory records canonical
-  paragraph, per-line and fused table recipes. Paragraph registration requires
-  complete converted-slice coverage; unproved rows retain their existing partial
+  paragraph, per-line, shared formatted and fused table recipes. Paragraph
+  registration requires complete converted-slice coverage; unproved rows retain
+  their existing partial
   production maps. Explicit empty copied anchors survive conversion replay.
   Explicit paragraph indentation and separators are layout decorations, not
   canonical conversion facts. Exchanged layout arenas share their capacity
@@ -126,10 +128,21 @@ inputs count toward the query byte budget.
   Rejection clears that boundary; unproved gaps remain unaddressable decoration.
   Each represented join adds one source run; warm replay remains allocation-free.
   Headings, list edits and shared drawer writers classify copied content, styles
-  and added chrome at emission. The shared formatted writer validates prepared
-  source proof before wrapping, wrapper proof against its immediate input, and
-  composed row coverage before admitting correspondence. Failure keeps the text
-  visible and removes that row's authority. Full classified composition and
+  and added chrome at emission. Headings, direct text, shown drawers and centered
+  prose share pre-wrap fragment admission through existing Joined scratch.
+  Known body indentation is explicit layout metadata excluded from lease identity;
+  admission rejects a prefix that discards visible source content. Source-free
+  chrome does not allocate a canonical lease. Fragment scratch is cleared after
+  row capture, preserving the next paragraph's independent joining state.
+  A static recipe policy is selected before the one shared row-emission loop.
+  The shared formatted writer validates prepared source proof before wrapping,
+  wrapper proof against its immediate input, and composed row coverage before
+  admitting correspondence. Tab expansion composes wrapped-row coordinates back
+  to pre-wrap fragment coordinates before lease capture; raw-source production
+  maps remain the independent consumer path. Its existing tab writer reuses
+  WrapArena text scratch instead of allocating a String per expanded row.
+  Failure keeps the text visible and removes that row's authority. Full classified
+  composition and
   source-only composition share one traversal over the existing run arenas.
   Wrapping classifies continuation indentation, resumed faces and rendered row
   breaks. Its existing word scan retains consumed whitespace boundaries; tab
@@ -146,7 +159,8 @@ inputs count toward the query byte budget.
   production compacts that row in place to source-bearing runs. Styling and chrome
   proof remain transient; audit output retains them through the same validator.
   Intermediate composition keeps complete proof until final row admission.
-  Canonical table recipes roll back to the row's placement checkpoint on rejection, so replay cannot revive it.
+  Canonical table and formatted recipes roll back to the row's placement
+  checkpoint on rejection, so replay cannot revive it.
   Classified canonical replay shares the source-only traversal; transformed spans
   retain their displayed extent and require one containing lease.
   Block labels record opener-field ranges during emission, including truncation

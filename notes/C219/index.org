@@ -304,24 +304,57 @@ supplies print parity, path rotation and source-scroll checks. These figures
 are a cold-cost check of temporary dual storage, not an ongoing performance
 baseline.
 
-** TODO Formatted producer recipes
+** DONE Formatted producer recipes
 :PROPERTIES:
 :ID: org:01a10db0-f11d-7436-96c0-03ec4a1dc809
 :ADDED: [2026-10-05 Mon 13:11]
 :END:
-Migrate the shared =push_formatted= callers together: headings, direct text,
-shown drawers and centered prose. List items already use paragraph leases;
-preserve that route. Admit pre-wrap fragments through existing Joined scratch
-and canonical Facts, then register each emitted row through shared publication
-and rollback. No new cache or owner is needed. Reuse paragraph scratch only
-after its existing flush barrier.
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 13:42] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Headings, direct text, shown drawers and centered prose now retain canonical
+pre-wrap conversions and publish row recipes through the shared formatted
+writer. Known body indentation stays outside lease identity, and invalid prefix
+metadata cannot discard source content. Tab expansion composes back to fragment
+coordinates before capture. Admission and final publication retain complete
+proof; rejection discards both placements and directory entries.
 
-Keep known body indentation outside canonical fragment identity. Compose tab
-expansion and wrapping back to fragment coordinates before lease capture;
-already-rebased source coordinates are a different byte domain. Compare recipe
-replay with the existing raw-source oracle at widths 100, 54 and 18, including
-section bases, titles, tabs, blank rows, folds and rejected proof. Verify lease
-reuse and warm allocation rules before integration.
+A static recipe policy is selected before the row loop, with one shared emitter.
+Temporary Joined leases are cleared after capture so the next paragraph cannot
+inherit them. Source-free drawer chrome avoids creating an empty canonical
+lease. The existing per-row tab-string allocation is fixed through reusable
+WrapArena scratch and the shared tab writer. Tab-heavy canonical relayout
+allocates nothing after warmup across widths 100, 54 and 18.
+
+Independent review and workspace checks pass. Replay matches the existing
+source-map oracle across both renderers, color and plain policies, folds,
+section bases, title shifts, tabs and explicit centered blank anchors. Fused
+drawer blanks also have a proved decoration-only recipe; the reference generic
+blank path remains in the next producer group. Desktop and phone terminal
+checks cover headings, links, drawers, tabs, centered text, row edges and
+narrowing. Decorated print output matches the retained control.
+
+The cost model adds one fragment admission and immutable lease per formatted
+input, directory records per admitted row, and a tab composition pass where
+needed. Complete production maps remain, so extra retained memory is expected.
+Against =67110d74=, six interleaved release rounds under Rust 1.93.1 show 7.50%
+and 8.09% more mapped relayout instructions at widths 100 and 54 on a formatted
+Org fixture with 1,000 repeated heading, fixed-width tab, center and paragraph
+groups. The corresponding reference-fallback fixture adds an entity conversion
+and costs 4.50% and 4.90% more. The instruction null stays within 0.04%.
+Initial mapped peak RSS increases from 14.5–14.7 MiB to 18.2–18.4 MiB on the first
+fixture, and from 19.6–19.8 MiB to 20.8–21.1 MiB on fallback. These are temporary dual
+storage costs, accepted for complete row capture; no speedup is claimed. Check
+aggregate memory again when C307 removes the expanded maps. Drawer correctness
+is covered by the replay matrix; this cost corpus keeps drawers hidden.
+
+Comparison completed at 13:40 PDT on 2026-10-05, within the active hourly
+measurement cadence. Repeat with the retained relayout harness and comparison
+method described in the preceding task, replacing its corpus with the formatted
+groups above. Broader scan-free conversion caches and color-only styling remain
+open; this batch does not complete the card.
 
 ** TODO Remaining producer recipes
 :PROPERTIES:
@@ -347,8 +380,11 @@ before highlighting and wrapping. Capture glyph and tab placements through
 the existing emission loop. Tabs depend on the current wrapped-row column;
 expanded tab strings, frames, continuation markers and padding stay out of
 Facts. Admit the complete header label before width-based truncation, retaining
-case-normalization replacements. Reference construction keeps its existing
-allocation debt; new warm replay must allocate nothing.
+case-normalization replacements. Include the reference renderer's generic
+blank-line path: its drawer blanks bypass the shared formatted writer, while
+fused drawer blanks already use that writer. Preserve explicit copied blank
+anchors and decoration-only rows separately. Reference construction keeps its
+existing allocation debt; new warm replay must allocate nothing.
 
 ** TODO Global position queries
 :PROPERTIES:

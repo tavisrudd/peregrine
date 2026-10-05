@@ -4255,7 +4255,9 @@ type WrapRows = WrapArena<false>;
 struct WrapArena<const MAPPED: bool> {
     provenance: Vec<provenance::Run>,
     tab_provenance: Vec<provenance::Run>,
+    tab_text: String,
     translated: Vec<provenance::Run>,
+    fragment_provenance: Vec<provenance::Run>,
     ranges: Vec<(usize, usize)>,
     /// A row holding no word start continues a word broken at the edge and
     /// names that word.
@@ -4569,6 +4571,21 @@ fn expand_tabs_mapped<'a, const MAPPED: bool>(
     row: &'a str,
     runs: &mut Vec<provenance::Run>,
 ) -> Cow<'a, str> {
+    let has_tabs = row.contains('\t');
+    let mut out = String::with_capacity(if has_tabs { row.len() + 8 } else { 0 });
+    expand_tabs_in_arena::<MAPPED>(row, runs, &mut out);
+    if has_tabs {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(row)
+    }
+}
+
+fn expand_tabs_in_arena<'a, const MAPPED: bool>(
+    row: &'a str,
+    runs: &mut Vec<provenance::Run>,
+    out: &'a mut String,
+) -> &'a str {
     runs.clear();
     if !row.contains('\t') {
         if MAPPED && !row.is_empty() {
@@ -4578,15 +4595,15 @@ fn expand_tabs_mapped<'a, const MAPPED: bool>(
                 source: 0..row.len(),
             });
         }
-        return Cow::Borrowed(row);
+        return row;
     }
-    let mut out = String::with_capacity(row.len() + 8);
+    out.clear();
     let mut rest = row;
     let mut column = 0;
     while let Some(tab) = rest.find('\t') {
         column += visible_width(&rest[..tab]);
         let source = row.len() - rest.len();
-        provenance::copy_if::<MAPPED>(&mut out, runs, &rest[..tab], source);
+        provenance::copy_if::<MAPPED>(out, runs, &rest[..tab], source);
         let spaces = 8 - column % 8;
         let from = out.len();
         out.extend(std::iter::repeat_n(' ', spaces));
@@ -4603,8 +4620,8 @@ fn expand_tabs_mapped<'a, const MAPPED: bool>(
         column += spaces;
         rest = &rest[tab + 1..];
     }
-    provenance::copy_if::<MAPPED>(&mut out, runs, rest, row.len() - rest.len());
-    Cow::Owned(out)
+    provenance::copy_if::<MAPPED>(out, runs, rest, row.len() - rest.len());
+    out
 }
 
 /// Terminal columns of `text`, skipping SGR escapes. Text between escapes,
@@ -4751,6 +4768,20 @@ pub(super) enum FormattedPlacement {
     Centered { frame_width: usize },
 }
 
+struct FormattedRecipe<'a> {
+    joined: &'a mut conversion::Joined,
+    layout: &'a mut conversion::Layout,
+    /// Known layout indentation, excluded from canonical fragment identity.
+    prefix: usize,
+}
+
+type FormattedCorrespondence<'a> = (
+    &'a str,
+    &'a [provenance::Run],
+    &'a mut Vec<provenance::Run>,
+    Option<FormattedRecipe<'a>>,
+);
+
 #[allow(clippy::too_many_arguments)] // Shared row inputs and explicit placement policy.
 fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     out: &mut String,
@@ -4762,7 +4793,7 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     style: &str,
     hang_under: Option<&str>,
     placement: FormattedPlacement,
-    correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
+    correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
     match placement {
         FormattedPlacement::Left => push_formatted_placement::<MAPPED, KEEP_CLASSIFIED, false>(
@@ -4809,7 +4840,7 @@ fn push_formatted_placement<
     style: &str,
     hang_under: Option<&str>,
     frame_width: usize,
-    correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
+    correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
     if MAPPED && text.contains('\t') && !CENTERED {
         push_formatted_with::<MAPPED, true, KEEP_CLASSIFIED, CENTERED>(
@@ -4855,21 +4886,199 @@ fn push_formatted_with<
     style: &str,
     hang_under: Option<&str>,
     frame_width: usize,
-    mut correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
+    mut correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
     if !MAPPED {
         correspondence = None;
     }
-    if correspondence
-        .as_ref()
-        .is_some_and(|(source, runs, _)| !conversion::Conversion::validates(text, runs, source, 0))
-    {
+    if let Some((_, _, _, recipe)) = correspondence.as_mut() {
+        if recipe
+            .as_ref()
+            .is_some_and(|recipe| !recipe.joined.enabled())
+        {
+            *recipe = None;
+        }
+    }
+    let valid = correspondence
+        .as_mut()
+        .is_none_or(|(source, proof, _, recipe)| {
+            if let Some(recipe) = recipe {
+                recipe
+                    .joined
+                    .admit_fragment(text, proof, source, recipe.prefix)
+            } else {
+                conversion::Conversion::validates(text, proof, source, 0)
+            }
+        });
+    if !valid {
         correspondence = None;
     }
+    if !text.is_empty() {
+        rows.wrap(text, width, preserve, hang_under, false);
+        if MAPPED && !conversion::Conversion::validates(&rows.text, &rows.provenance, text, 0) {
+            if let Some((_, _, _, Some(recipe))) = correspondence.as_mut() {
+                recipe.joined.clear();
+            }
+            correspondence = None;
+        }
+    }
+    match correspondence {
+        Some((source, proof, output, Some(mut recipe))) => {
+            let count = emit_formatted_rows::<MAPPED, TABS, KEEP_CLASSIFIED, CENTERED, _>(
+                out,
+                rows,
+                text,
+                color,
+                style,
+                frame_width,
+                Some((source, proof, output)),
+                &mut recipe,
+            );
+            recipe.joined.clear();
+            count
+        }
+        other => emit_formatted_rows::<MAPPED, TABS, KEEP_CLASSIFIED, CENTERED, _>(
+            out,
+            rows,
+            text,
+            color,
+            style,
+            frame_width,
+            other.map(|(source, proof, output, _)| (source, proof, output)),
+            NoFormattedRecipe,
+        ),
+    }
+}
+
+struct FormattedCapture<'a> {
+    wrapped: &'a [provenance::Run],
+    expanded: &'a [provenance::Run],
+    translated: &'a mut Vec<provenance::Run>,
+    fragment: &'a mut Vec<provenance::Run>,
+    text_len: usize,
+    window: std::ops::Range<usize>,
+    destination: usize,
+}
+
+/// Fragment-constant recipe policy selected before shared row emission.
+trait FormattedRowRecipe {
+    type Checkpoint;
+    fn checkpoint(&self) -> Self::Checkpoint;
+    fn capture_blank(&mut self, destination: usize);
+    fn capture<const TABS: bool>(&mut self, input: FormattedCapture<'_>);
+    fn publish<const KEEP_CLASSIFIED: bool>(
+        &mut self,
+        text: &str,
+        runs: &mut Vec<provenance::Run>,
+        window: std::ops::Range<usize>,
+        first: usize,
+        checkpoint: Self::Checkpoint,
+        source: &str,
+    );
+}
+
+struct NoFormattedRecipe;
+impl FormattedRowRecipe for NoFormattedRecipe {
+    type Checkpoint = ();
+    fn checkpoint(&self) {}
+    fn capture_blank(&mut self, _destination: usize) {}
+    fn capture<const TABS: bool>(&mut self, _input: FormattedCapture<'_>) {}
+    fn publish<const KEEP_CLASSIFIED: bool>(
+        &mut self,
+        text: &str,
+        runs: &mut Vec<provenance::Run>,
+        window: std::ops::Range<usize>,
+        first: usize,
+        _checkpoint: (),
+        source: &str,
+    ) {
+        conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            text, runs, window, first, source, 0,
+        );
+    }
+}
+
+impl FormattedRowRecipe for &mut FormattedRecipe<'_> {
+    type Checkpoint = conversion::Checkpoint;
+    fn checkpoint(&self) -> Self::Checkpoint {
+        self.layout.checkpoint()
+    }
+    fn capture_blank(&mut self, destination: usize) {
+        self.joined.capture(
+            &[provenance::Run {
+                kind: provenance::Kind::Copied,
+                rendered: destination..destination,
+                source: 0..0,
+            }],
+            self.layout,
+        );
+    }
+    fn capture<const TABS: bool>(&mut self, input: FormattedCapture<'_>) {
+        if TABS {
+            // Tabs name row-local wrapped bytes. Compose to fragment bytes,
+            // before the producer oracle rebases them to raw source.
+            input.translated.clear();
+            let identity = [provenance::Run {
+                kind: provenance::Kind::Copied,
+                rendered: 0..input.text_len,
+                source: 0..input.text_len,
+            }];
+            provenance::compose_window_classified(
+                input.translated,
+                input.wrapped,
+                &identity,
+                input.window,
+                0,
+            );
+            input.fragment.clear();
+            provenance::compose_classified(input.fragment, input.expanded, input.translated);
+            for run in input.fragment.iter_mut() {
+                run.rendered.start += input.destination;
+                run.rendered.end += input.destination;
+            }
+            self.joined.capture(input.fragment, self.layout);
+        } else {
+            self.joined
+                .capture_window(input.wrapped, input.window, input.destination, self.layout);
+        }
+    }
+    fn publish<const KEEP_CLASSIFIED: bool>(
+        &mut self,
+        text: &str,
+        runs: &mut Vec<provenance::Run>,
+        window: std::ops::Range<usize>,
+        first: usize,
+        checkpoint: Self::Checkpoint,
+        source: &str,
+    ) {
+        self.layout
+            .publish_row::<KEEP_CLASSIFIED>(text, runs, window, first, checkpoint, source);
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // One emitter with a statically selected recipe policy.
+fn emit_formatted_rows<
+    const MAPPED: bool,
+    const TABS: bool,
+    const KEEP_CLASSIFIED: bool,
+    const CENTERED: bool,
+    R: FormattedRowRecipe,
+>(
+    out: &mut String,
+    rows: &mut WrapArena<MAPPED>,
+    text: &str,
+    color: bool,
+    style: &str,
+    frame_width: usize,
+    mut correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
+    mut recipe: R,
+) -> usize {
     if text.is_empty() {
         let start = out.len();
         if let Some((source, proof, output)) = correspondence.as_mut() {
             let first = output.len();
+            let checkpoint = recipe.checkpoint();
+            recipe.capture_blank(start);
             for run in *proof {
                 let mut run = run.clone();
                 run.rendered.start += start;
@@ -4877,31 +5086,32 @@ fn push_formatted_with<
                 output.push(run);
             }
             provenance::decoration_if::<MAPPED>(out, output, "\n");
-            conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            recipe.publish::<KEEP_CLASSIFIED>(
                 out,
                 output,
                 start..out.len(),
                 first,
+                checkpoint,
                 source,
-                0,
             );
         } else {
             out.push('\n');
         }
         return 1;
     }
-    rows.wrap(text, width, preserve, hang_under, false);
-    if MAPPED && !conversion::Conversion::validates(&rows.text, &rows.provenance, text, 0) {
-        correspondence = None;
-    }
     for row in 0..rows.ranges.len() {
         let start = out.len();
         let first_run = correspondence
             .as_ref()
             .map_or(0, |(_, _, output)| output.len());
+        let checkpoint = recipe.checkpoint();
         let (from, to) = rows.ranges[row];
         let piece = if TABS {
-            expand_tabs_mapped::<MAPPED>(&rows.text[from..to], &mut rows.tab_provenance)
+            Cow::Borrowed(expand_tabs_in_arena::<MAPPED>(
+                &rows.text[from..to],
+                &mut rows.tab_provenance,
+                &mut rows.tab_text,
+            ))
         } else if CENTERED {
             std::borrow::Cow::Borrowed(&rows.text[from..to])
         } else {
@@ -4922,6 +5132,15 @@ fn push_formatted_with<
                 out.push_str(style);
             }
         }
+        recipe.capture::<TABS>(FormattedCapture {
+            wrapped: &rows.provenance,
+            expanded: &rows.tab_provenance,
+            translated: &mut rows.translated,
+            fragment: &mut rows.fragment_provenance,
+            text_len: text.len(),
+            window: from..to,
+            destination: out.len(),
+        });
         if MAPPED {
             if let Some((_, source, output)) = correspondence.as_mut() {
                 if TABS {
@@ -4963,13 +5182,13 @@ fn push_formatted_with<
             out.push('\n');
         }
         if let Some((source, _, output)) = correspondence.as_mut() {
-            conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            recipe.publish::<KEEP_CLASSIFIED>(
                 out,
                 output,
                 start..out.len(),
                 first_run,
+                checkpoint,
                 source,
-                0,
             );
         }
     }
@@ -5928,7 +6147,16 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         width
                     },
                 },
-                Some((source, &line_provenance, &mut provenance)),
+                Some((
+                    source,
+                    &line_provenance,
+                    &mut provenance,
+                    Some(FormattedRecipe {
+                        joined: &mut paragraph.joined,
+                        layout: &mut paragraph.layout,
+                        prefix: 0,
+                    }),
+                )),
             );
             source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
             source_lines.extend(std::iter::repeat_n(Some(source_line), count));
@@ -6576,7 +6804,20 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     style,
                     title_offset.map(|end| &indented[..end]),
                     FormattedPlacement::Left,
-                    Some((source, &line_provenance, &mut provenance)),
+                    Some((
+                        source,
+                        &line_provenance,
+                        &mut provenance,
+                        Some(FormattedRecipe {
+                            joined: &mut paragraph.joined,
+                            layout: &mut paragraph.layout,
+                            prefix: if is_heading {
+                                0
+                            } else {
+                                layout.body_indent(current_level)
+                            },
+                        }),
+                    )),
                 );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
                 source_lines.extend(std::iter::repeat_n(Some(source_line), count));
@@ -7605,6 +7846,19 @@ mod tests {
         assert_eq!(view.source_lines[gamma], Some(3), "{plain:?}");
         let last = plain.len() - 1;
         assert_eq!(view.source_first_lines[last], Some(3), "{plain:?}");
+    }
+
+    #[test]
+    fn reusable_tab_expansion_preserves_standalone_text_and_proof() {
+        let mut scratch = String::new();
+        let mut proof = Vec::new();
+        for row in ["", "ordinary", "ab\tc", "\t\t", "\x1b[1m界\x1b[0m\tend"] {
+            let mut standalone = Vec::new();
+            let expected = super::expand_tabs_mapped::<true>(row, &mut standalone);
+            let actual = super::expand_tabs_in_arena::<true>(row, &mut proof, &mut scratch);
+            assert_eq!(actual, expected);
+            assert_eq!(proof, standalone);
+        }
     }
 
     #[test]

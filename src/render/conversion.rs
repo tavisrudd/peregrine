@@ -51,6 +51,110 @@ mod tests {
     use super::*;
 
     #[test]
+    fn formatted_width_changes_reuse_the_pre_wrap_lease() {
+        let source = "many long words that wrap across narrow terminal rows";
+        let proof = [Run {
+            kind: Kind::Copied,
+            rendered: 0..source.len(),
+            source: 0..source.len(),
+        }];
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut rows = crate::render::WrapArena::<true>::default();
+        let mut text = String::new();
+        let mut runs = Vec::new();
+        let mut lease = None;
+        for width in [100, 54, 18, 100] {
+            text.clear();
+            runs.clear();
+            layout.clear();
+            crate::render::push_formatted::<true, true>(
+                &mut text,
+                &mut rows,
+                source,
+                width,
+                false,
+                false,
+                "",
+                None,
+                crate::render::FormattedPlacement::Left,
+                Some((
+                    source,
+                    &proof,
+                    &mut runs,
+                    Some(crate::render::FormattedRecipe {
+                        joined: &mut joined,
+                        layout: &mut layout,
+                        prefix: 0,
+                    }),
+                )),
+            );
+            let first = &layout.placements[0].segment;
+            if let Some(previous) = &lease {
+                assert!(Arc::ptr_eq(first, previous));
+            } else {
+                lease = Some(first.clone());
+            }
+        }
+    }
+
+    #[test]
+    fn formatted_fragment_identity_excludes_layout_indent_and_survives_policy_change() {
+        let source = "words";
+        let facts = Arc::new(Facts::default());
+        let policy = Policy {
+            theme: 1,
+            plain: false,
+            color: false,
+            markers: false,
+        };
+        let mut joined = Joined::default();
+        joined.configure(Some(facts.clone()), 27, policy);
+        let proof = [Run {
+            kind: Kind::Copied,
+            rendered: 0..5,
+            source: 0..5,
+        }];
+        assert!(joined.admit_fragment(source, &proof, source, 0));
+        let lease = joined.segments[0].1.clone();
+        assert!(!joined.admit_fragment(source, &proof, source, 1));
+        assert!(
+            joined.segments.is_empty(),
+            "bad prefix cannot retain canonical authority"
+        );
+        let indented = [
+            Run {
+                kind: Kind::Decoration,
+                rendered: 0..3,
+                source: 0..0,
+            },
+            Run {
+                kind: Kind::Copied,
+                rendered: 3..8,
+                source: 0..5,
+            },
+        ];
+        assert!(joined.admit_fragment("   words", &indented, source, 3));
+        assert!(Arc::ptr_eq(&lease, &joined.segments[0].1));
+        joined.configure(Some(facts), 27, Policy { theme: 2, ..policy });
+        assert!(joined.admit_fragment(source, &proof, source, 0));
+        assert!(!Arc::ptr_eq(&lease, &joined.segments[0].1));
+        let mut replay = String::new();
+        lease.write_at(source, 27, 0..lease.operations.len(), &mut replay);
+        assert_eq!(replay, source);
+    }
+
+    #[test]
     fn layout_decoration_proves_padding_but_not_rejected_content_or_replacements() {
         let mut joined = Joined::default();
         joined.configure(
@@ -2091,6 +2195,52 @@ impl Joined {
         self.segments.clear();
         self.decorations.clear();
     }
+    /// Admit producer proof in its pre-wrap byte domain. The caller has flushed
+    /// paragraph scratch; known leading layout decoration is not lease identity.
+    pub(super) fn admit_fragment(
+        &mut self,
+        text: &str,
+        runs: &[Run],
+        source: &str,
+        prefix: usize,
+    ) -> bool {
+        self.clear();
+        if !Conversion::validates(text, runs, source, 0)
+            || !text.is_char_boundary(prefix)
+            || runs.iter().any(|run| {
+                run.kind.has_source() && !run.rendered.is_empty() && run.rendered.start < prefix
+            })
+        {
+            return false;
+        }
+        if !self.enabled() {
+            return true;
+        }
+        self.scratch.hidden_edge(runs, 0..prefix, true);
+        self.scratch.append_covered(text, runs, prefix..text.len());
+        // Source-free chrome needs no immutable lease. The row publisher can
+        // register its explicit decoration proof without allocating an empty
+        // canonical conversion on every relayout.
+        if self.scratch.operations.iter().all(|operation| {
+            matches!(
+                operation,
+                Operation::Decoration(_) | Operation::Appearance(_)
+            )
+        }) {
+            return true;
+        }
+        let segment = self.cache.as_ref().expect("enabled facts").intern(
+            &self.scratch,
+            self.base,
+            self.policy.expect("converter policy"),
+        );
+        self.segments.push((prefix, segment));
+        if prefix > 0 {
+            self.decorations.push(0..prefix);
+        }
+        true
+    }
+
     pub(super) fn append(
         &mut self,
         text: &str,

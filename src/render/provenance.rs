@@ -895,6 +895,21 @@ mod tests {
             let mut rows = WrapArena::<true>::default();
             let mut output = String::new();
             let mut mapped = Vec::new();
+            let mut joined = crate::render::conversion::Joined::default();
+            joined.configure(
+                Some(std::sync::Arc::new(
+                    crate::render::conversion::Facts::default(),
+                )),
+                23,
+                crate::render::conversion::Policy {
+                    theme: 0,
+                    plain: false,
+                    color: true,
+                    markers: false,
+                },
+            );
+            let mut layout = crate::render::conversion::Layout::default();
+            let checkpoint = layout.checkpoint();
             push_formatted::<true, true>(
                 &mut output,
                 &mut rows,
@@ -905,9 +920,22 @@ mod tests {
                 "\x1b[1m",
                 None,
                 crate::render::FormattedPlacement::Left,
-                Some((source, if missing { &[] } else { &proof }, &mut mapped)),
+                Some((
+                    source,
+                    if missing { &[] } else { &proof },
+                    &mut mapped,
+                    Some(crate::render::FormattedRecipe {
+                        joined: &mut joined,
+                        layout: &mut layout,
+                        prefix: 0,
+                    }),
+                )),
             );
             if missing {
+                let mut replay = Vec::new();
+                layout.positions_window(0..output.len(), &mut replay);
+                assert!(replay.is_empty());
+                assert!(!layout.replay_window(0..output.len(), &mut replay));
                 assert!(
                     mapped.is_empty(),
                     "unclassified source must grant no wrapped authority"
@@ -930,6 +958,27 @@ mod tests {
                         0
                     ));
                 }
+                let omitted = mapped
+                    .iter()
+                    .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                    .unwrap();
+                mapped.remove(omitted);
+                let visible = output.clone();
+                assert!(!layout.admit_row(
+                    &output,
+                    &mut mapped,
+                    0..output.len(),
+                    0,
+                    checkpoint,
+                    source
+                ));
+                let mut replay = Vec::new();
+                layout.positions_window(0..output.len(), &mut replay);
+                assert!(
+                    replay.is_empty(),
+                    "rejected formatted proof cannot replay old authority"
+                );
+                assert_eq!(output, visible);
             }
         }
     }

@@ -2816,7 +2816,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             style,
             Some(&head[..title_offset]),
             super::FormattedPlacement::Left,
-            Some((ctx.source, &self.line_provenance, &mut self.provenance)),
+            Some((
+                ctx.source,
+                &self.line_provenance,
+                &mut self.provenance,
+                Some(super::FormattedRecipe {
+                    joined: &mut self.paragraph.joined,
+                    layout: &mut self.paragraph.layout,
+                    prefix: 0,
+                }),
+            )),
         );
         self.push_rows(line_no, count);
         self.head = head;
@@ -2996,7 +3005,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 style,
                 None,
                 super::FormattedPlacement::Left,
-                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
+                Some((
+                    ctx.source,
+                    &self.line_provenance,
+                    &mut self.provenance,
+                    Some(super::FormattedRecipe {
+                        joined: &mut self.paragraph.joined,
+                        layout: &mut self.paragraph.layout,
+                        prefix: indent,
+                    }),
+                )),
             );
             self.push_rows(line_no, count);
             self.head = head;
@@ -3105,7 +3123,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 "",
                 None,
                 super::FormattedPlacement::Left,
-                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
+                Some((
+                    ctx.source,
+                    &self.line_provenance,
+                    &mut self.provenance,
+                    Some(super::FormattedRecipe {
+                        joined: &mut self.paragraph.joined,
+                        layout: &mut self.paragraph.layout,
+                        prefix: indent,
+                    }),
+                )),
             );
             self.push_rows(line_no, count);
             self.head = head;
@@ -3231,7 +3258,16 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 "",
                 None,
                 placement,
-                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
+                Some((
+                    ctx.source,
+                    &self.line_provenance,
+                    &mut self.provenance,
+                    Some(super::FormattedRecipe {
+                        joined: &mut self.paragraph.joined,
+                        layout: &mut self.paragraph.layout,
+                        prefix: 0,
+                    }),
+                )),
             );
             self.push_rows(line_no, count);
             self.line = text;
@@ -4657,6 +4693,230 @@ mod tests {
             layout: layout().with_decorations(Decorations::Plain),
             ..input(source, width, false, folded)
         }
+    }
+
+    #[test]
+    fn formatted_recipes_replay_the_raw_producer_oracle() {
+        use crate::render::{
+            conversion::{Facts, Layout},
+            provenance::{self, Kind, Run},
+        };
+        fn verify(text: &str, oracle: &[Run], layout: &Layout, shift: usize) {
+            let mut start = 0;
+            for row in text.split_inclusive('\n') {
+                let end = start + row.len();
+                let mut replay = Vec::new();
+                if layout.replay_window(shift + start..shift + end, &mut replay) {
+                    let mut expected = Vec::new();
+                    provenance::compose(
+                        &mut expected,
+                        &[Run {
+                            kind: Kind::Copied,
+                            rendered: start..end,
+                            source: start..end,
+                        }],
+                        oracle,
+                    );
+                    // A blank anchor at the next row's start belongs to that
+                    // row, while generic clipping includes both endpoints.
+                    expected.retain(|run| run.rendered.start < end);
+                    for run in &mut expected {
+                        run.rendered.start += shift;
+                        run.rendered.end += shift;
+                    }
+                    assert_eq!(replay, expected, "row {row:?}");
+                } else {
+                    assert!(row.trim().is_empty(), "missing formatted row {row:?}");
+                }
+                start = end;
+            }
+        }
+        fn verify_shared_blank_rows(
+            source: &str,
+            text: &str,
+            source_rows: &[Option<usize>],
+            layout: &Layout,
+            shift: usize,
+            producer: &str,
+        ) {
+            // These physical source rows are emitted by the shown drawer and
+            // center writer respectively, rather than document separators.
+            for (source_line, anchored) in [(4, false), (10, true)] {
+                // The reference loop emits drawer blanks through its earlier
+                // generic blank-line branch, outside this producer batch.
+                if !anchored && producer == "reference" {
+                    continue;
+                }
+                let source_byte = source
+                    .split_inclusive('\n')
+                    .take(source_line - 1)
+                    .map(str::len)
+                    .sum::<usize>();
+                let mut start = shift;
+                let mut found = false;
+                for (row_index, row) in text.split_inclusive('\n').enumerate() {
+                    if source_rows[row_index] == Some(source_line) {
+                        assert!(!found, "shared blank source row must be emitted once");
+                        found = true;
+                        assert!(row.trim().is_empty());
+                        let mut replay = Vec::new();
+                        assert!(
+                            layout.replay_window(start..start + row.len(), &mut replay),
+                            "missing {producer} shared blank recipe for source line {source_line}, shift {shift}, row {row:?}"
+                        );
+                        if anchored {
+                            assert!(
+                                replay.iter().any(|run| {
+                                    run.kind == Kind::Copied
+                                        && run.rendered == (start..start)
+                                        && run.source == (source_byte..source_byte)
+                                }),
+                                "center blank recipe must retain its copied source anchor"
+                            );
+                        } else {
+                            assert!(
+                                replay.is_empty(),
+                                "source-free drawer blank retains decoration-only recipe"
+                            );
+                        }
+                    }
+                    start += row.len();
+                }
+                assert!(
+                    found,
+                    "shared blank source line {source_line} must be emitted"
+                );
+            }
+        }
+        let source = "* TODO *heading* with long words and\ttabs in title :tag:\n:NOTES:\ninside drawer *words*\twith tabs\n\n:END:\n# direct comment *words*\twith tabs\nparagraph after direct text.\n#+begin_center\ncenter *words* and\ttabs\n\n#+end_center\nparagraph after center text.\n";
+        let facts = std::sync::Arc::new(Facts::default());
+        let mut leased = super::FusedImpl::<true, true> {
+            conversions: Some((facts.clone(), 41)),
+            ..Default::default()
+        };
+        for folded in [false, true] {
+            let mut folds = Folds::new();
+            if folded {
+                folds.insert(0);
+            }
+            for width in [100, 54, 18] {
+                for color in [false, true] {
+                    for plain in [false, true] {
+                        let request = RenderInput {
+                            show_drawers: true,
+                            layout: layout().with_decorations(if plain {
+                                Decorations::Plain
+                            } else {
+                                Decorations::Terminal
+                            }),
+                            ..input(source, width, color, &folds)
+                        };
+                        let mut oracle = super::FusedImpl::<true, true>::default();
+                        oracle.render(&request).unwrap();
+                        leased.render(&request).unwrap();
+                        assert_eq!(leased.text, oracle.text);
+                        assert_eq!(leased.provenance, oracle.provenance);
+                        verify(
+                            &leased.text,
+                            &oracle.provenance,
+                            &leased.paragraph.layout,
+                            0,
+                        );
+                        if !folded {
+                            verify_shared_blank_rows(
+                                source,
+                                &leased.text,
+                                &leased.first_lines,
+                                &leased.paragraph.layout,
+                                0,
+                                "fused",
+                            );
+                        }
+                        let oracle = crate::render::render_reference_with_policy::<true, true>(
+                            &request, None,
+                        );
+                        let mut reference = crate::render::render_reference_with_policy::<true, true>(
+                            &request,
+                            Some((facts.clone(), 41)),
+                        );
+                        assert_eq!(reference.text, oracle.text);
+                        assert_eq!(reference.provenance, oracle.provenance);
+                        verify(
+                            &reference.text,
+                            &oracle.provenance,
+                            &reference.conversion_layout,
+                            0,
+                        );
+                        if !folded {
+                            verify_shared_blank_rows(
+                                source,
+                                &reference.text,
+                                &reference.source_first_lines,
+                                &reference.conversion_layout,
+                                0,
+                                "reference",
+                            );
+                        }
+                        reference.shift_position_layout(9);
+                        assert!(!reference
+                            .conversion_layout
+                            .replay_window(0..9, &mut Vec::new()));
+                        verify(
+                            &reference.text,
+                            &oracle.provenance,
+                            &reference.conversion_layout,
+                            9,
+                        );
+                        if !folded {
+                            verify_shared_blank_rows(
+                                source,
+                                &reference.text,
+                                &reference.source_first_lines,
+                                &reference.conversion_layout,
+                                9,
+                                "reference",
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn formatted_recipes_reuse_warm_geometry_without_allocations() {
+        let source = "* TODO Heading\twith long long words and more title words\n:NOTES:\ninside *drawer*\tand long long drawer words\n\n:END:\n# direct\tcomment with long long words\nparagraph after formatted text.\n#+begin_center\ncenter *words* and\ttabs and long long words\n\n#+end_center\nparagraph after centered text.\n- list item continuation words\n  more words\n";
+        let folds = Folds::new();
+        let mut renderer = crate::render::PositionRenderer::default();
+        renderer.set_conversion_facts(
+            std::sync::Arc::new(crate::render::conversion::Facts::default()),
+            41,
+        );
+        let mut out = RenderOutput::default();
+        for _ in 0..3 {
+            for width in [100, 54, 18] {
+                renderer.render(
+                    &RenderInput {
+                        show_drawers: true,
+                        ..input(source, width, true, &folds)
+                    },
+                    &mut out,
+                );
+            }
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [100, 54, 18, 100] {
+                renderer.render(
+                    &RenderInput {
+                        show_drawers: true,
+                        ..input(source, width, true, &folds)
+                    },
+                    &mut out,
+                );
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(allocations, 0);
     }
 
     #[test]
