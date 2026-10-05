@@ -418,6 +418,10 @@ entries remain available for reloading. A partial document uses
   last matching glob wins. Explicit inclusions retain their existing ignore-file
   override; generated-directory exclusions stand independently of ignore files.
   Command execution, streaming and deadlines remain with the existing worker.
+- Definition snippets accept ripgrep's text or base64 byte representation.
+  Byte snippets reuse the source display's invalid-UTF-8 replacement, and both
+  forms enter shared control sanitization once during candidate preparation.
+  Display repair preserves the candidate's path and source line identity.
 - The xref picker paints and routes pointer/page input through the resolved
   frame panel. Its warmed draw uses eleven allocations per frame with one
   nonempty result, from shared prompt and row formatting; a repeated-frame

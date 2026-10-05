@@ -195,10 +195,15 @@ should be merged rather than repaired with another bespoke implementation.
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23ba-7ff9-89eb-f1c7b03fd713][current evidence and ownership]];
 remaining work owned by [[file:notes/C285/index.org][C285]].
 
-* TODO R5 — P2: Byte-encoded definition snippets
+* DONE R5 — P2: Byte-encoded definition snippets
 :PROPERTIES:
 :ID:       org:01a0f2f9-bbc4-7fd5-9594-41fed1713e0c
 :ADDED:    [2026-09-30 Wed 08:40]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Location: [[file-rev:0559501:src/tui/xref.rs][candidate_from_json]], lines 157–189.
@@ -222,7 +227,9 @@ No matching open remediation
 found. This is distinct from the file-type binary filtering rule.
 
 Reconciliation [2026-10-02 Fri]: disposition superseded by [[id:org:01a0fd0c-23ba-7588-a4e9-3482767a9a63][current evidence and ownership]];
-remaining work owned by [[file:notes/C286/index.org][C286]].
+remaining work owned by [[file:../C286/index.org][C286]].
+Resolution: text and byte snippets now use shared safe display conversion while
+retaining valid candidate paths and line numbers.
 
 * TODO R6 — P2: Quadratic block lookahead
 :PROPERTIES:

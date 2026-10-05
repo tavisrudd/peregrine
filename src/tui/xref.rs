@@ -177,11 +177,20 @@ fn candidate_from_json(line: &str, root: &Path) -> Option<Candidate> {
         root.join(path)
     };
     let line = data.get("line_number")?.as_u64()? as usize;
-    let snippet: String =
-        crate::input_safety::sanitize_label(data.get("lines")?.get("text")?.as_str()?.trim())
-            .chars()
-            .take(180)
-            .collect();
+    let lines = data.get("lines")?;
+    let mut decoded;
+    let text = match lines.get("text").and_then(Value::as_str) {
+        Some(text) => text,
+        None => {
+            decoded = base64_decode(lines.get("bytes")?.as_str()?)?;
+            crate::input_safety::replace_invalid_utf8(&mut decoded);
+            std::str::from_utf8(&decoded).ok()?
+        }
+    };
+    let snippet: String = crate::input_safety::sanitize_label(text.trim())
+        .chars()
+        .take(180)
+        .collect();
     Some(Candidate {
         path,
         line,
@@ -479,6 +488,73 @@ mod tests {
         let line = r#"{"type":"match","data":{"path":{"text":"evil.rs"},"lines":{"text":"fn x() {} // \u001b]2;PWNED\u0007\ttail\r\n"},"line_number":3}}"#;
         let candidate = candidate_from_json(line, Path::new("/repo")).unwrap();
         assert_eq!(candidate.snippet, "fn x() {} // ?]2;PWNED? tail");
+    }
+
+    #[test]
+    fn byte_snippets_keep_candidates_and_use_shared_safe_display() {
+        use std::os::unix::ffi::OsStrExt;
+        for path in [
+            serde_json::json!({"text": "ordinary.rs"}),
+            serde_json::json!({"bytes": "Y2Fm6S5ycw=="}),
+        ] {
+            let event = serde_json::json!({
+                "type": "match",
+                "data": {
+                    "path": path,
+                    "lines": {"bytes": "Zm4gbmVlZGxlKCkge30gLy8g/wkbXTI7QkFEByDChSDigK4NCg=="},
+                    "line_number": 7,
+                }
+            });
+            let candidate = candidate_from_json(&event.to_string(), Path::new("/repo")).unwrap();
+            let expected = if path.get("text").is_some() {
+                b"/repo/ordinary.rs".as_slice()
+            } else {
+                b"/repo/caf\xe9.rs".as_slice()
+            };
+            assert_eq!(candidate.path.as_os_str().as_bytes(), expected);
+            assert_eq!(candidate.line, 7);
+            assert_eq!(candidate.snippet, "fn needle() {} // ? ?]2;BAD? ? ?");
+        }
+    }
+
+    #[test]
+    fn definition_search_retains_real_byte_snippets() {
+        if Command::new("rg").arg("--version").output().is_err() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("ov-xref-bytes-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let byte_path = root.join("byte_comment.rs");
+        std::fs::write(
+            &byte_path,
+            b"// header\nfn needle() { /* \xff \xce\xbb */ }\n",
+        )
+        .unwrap();
+        let ordinary = root.join("ordinary.rs");
+        std::fs::write(&ordinary, "fn needle() {} // Unicode λ\n").unwrap();
+        let search_root = root.clone();
+        let origin = ordinary.clone();
+        let found = WorkerJob::spawn_with_deadline(
+            "Byte definition regression",
+            SEARCH_DEADLINE,
+            move |permit| search(permit, &search_root, &origin, &RUST_MODE, 1, "needle"),
+        )
+        .wait_result()
+        .unwrap();
+        assert_eq!(found.len(), 2, "{found:?}");
+        let bytes = found
+            .iter()
+            .find(|candidate| candidate.path == byte_path)
+            .unwrap();
+        assert_eq!(bytes.line, 2);
+        assert_eq!(bytes.snippet, "fn needle() { /* ? λ */ }");
+        let text = found
+            .iter()
+            .find(|candidate| candidate.path == ordinary)
+            .unwrap();
+        assert_eq!(text.line, 1);
+        assert_eq!(text.snippet, "fn needle() {} // Unicode λ");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

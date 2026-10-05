@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C286
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R5
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 16:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-04 Sun 16:55]
+  Note: Retain and safely display byte-encoded definition snippets.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -26,7 +30,7 @@
 :END:
 
 Finding: [[id:org:01a0f2f9-bbc4-7fd5-9594-41fed1713e0c][C211 R5]].
-[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+[[file:../C281/index.org][C281]] revalidated the remaining defect against
 revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
@@ -43,8 +47,31 @@ Use shared safe display rules. Cover byte snippets with byte paths and ordinary 
 controls once.
 
 
-* TODO Byte snippet decoding
+* DONE Byte snippet decoding
 :PROPERTIES:
 :ID: org:01a0fd0a-047a-7b28-8307-5889059e6ed7
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 16:55] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+
+Definition candidates retain valid paths and line numbers when ripgrep reports
+base64 line bytes. Decoding uses the existing helper, replaces invalid UTF-8
+with the shared source display's question mark, then sanitizes controls once
+before applying the existing label length limit. Ordinary text takes the same
+sanitization path. No worker, deadline or provider ownership changes.
+
+JSON coverage combines byte paths and byte snippets and checks exact path and
+line identity. Actual ripgrep coverage uses an ordinary filename containing
+invalid source bytes alongside an ordinary Unicode match. This filesystem
+rejects non-UTF-8 filenames, so on-disk byte-path behavior is not claimed;
+the decoder regression covers that representation directly.
+
+Desktop and phone definition panels show both the repaired byte snippet and the
+ordinary Unicode match with intact alignment. Opening the repaired candidate,
+returning to the caller and cancelling another search work in a real terminal.
+The fix changes cold candidate preparation only; shared warmed drawing and
+publication behavior are unchanged.
