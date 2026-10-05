@@ -25,7 +25,7 @@
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
 
-This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
+This card comes from the agent documentation audit in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]]. Each task below is one review finding; its full
 problem statement, failure scenario and suggested fix are in the linked
 finding.
@@ -74,6 +74,10 @@ review does not replace the remaining documentation work.
 
 Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors]]
 
+The README documents =FZF_PREVIEW_COLUMNS=, its precedence after =--width=,
+the four-column allowance and minimum width. It also links the standing
+performance rules. The remaining factual audit and package descriptions stay open.
+
 * TODO [#B] Plan status
 :PROPERTIES:
 :ID:       org:01a0eba6-c791-732a-a043-530da04ea638
@@ -81,6 +85,10 @@ Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors]]
 :END:
 
 Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
+
+The live finding distinguishes historical ownership/layout proposals from the
+current user decisions. Folds belong to buffers, and narrow frames show the
+focused window alone. The broader plan and context audit remains open.
 
 * TODO [#C] Planning authority
 :PROPERTIES:
@@ -90,6 +98,10 @@ Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 
 Finding: [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][Stale backlog]]
 
+The historical backlog-maintenance requirement is superseded by card-only
+planning. Individual old items still need verified dispositions; this does
+not close their feature gates.
+
 * TODO [#C] Doc hygiene
 :PROPERTIES:
 :ID:       org:01a0eba6-c79b-79dd-8683-e2ca4c8a6483
@@ -98,48 +110,43 @@ Finding: [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][Stale backlog]]
 
 Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Doc hygiene]]
 
-* TODO [#B] Truncated help
+* DONE [#B] Truncated help
 :PROPERTIES:
 :ID:       org:01a0eba6-c7a0-7002-9e97-8c4cf4799e5e
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 
 Finding: [[id:org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a][Truncated help]]
 
-* TODO Help screen gaps
+The generated [[file:../C132/index.org][help buffer]] replaces the old overlay.
+Its original truncation, missing source help and any-key-close defects are
+resolved by the shared buffer behavior, not another help controller.
+
+* DONE Help screen gaps
 :PROPERTIES:
 :ID:       org:01a0ec40-ed2e-7bcf-b35b-2cef92dc9bfd
 :ADDED:    [2026-09-29 Tue 01:21]
 :END:
-
-The historical QA cases below must be reconciled with the completed
-keymap-generated and scrollable help work in C129/C132/C154. Reproduce any
-unproved subcase before changing code; no new help controller is required:
-
-- Any key closes the help, so it cannot be scrolled.
-- At 100x30 the last entries are below the screen and unreachable.
-- At 30x10 rows are cut off at the right edge.
-- The =q, M-/= entry is misaligned with the other rows.
-- The first row is blank.
-- =x i=, =C-x b= and =M-x messages= are missing.
-
-Repro: open =README.md= at 100x30 and press =?=; try =C-n= or =Space= to
-scroll; resize to 30 × 10 and press =?= again. Reproduce from the committed
-viewer; prior disposable screenshots are not required.
-
-** Current refinement
-:PROPERTIES:
-:ID: org:01a10962-2db0-7f61-8938-fd326f3107ad
-:ADDED: [2026-10-04 Sun 17:06]
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
-The original requirements come from an agent documentation audit. The first
-bounded slice reconciles planning authority and help against current code,
-then documents proved README omissions. Existing keymap-generated help covers
-binding names and document strings, but tiny-terminal navigation and full-text
-reachability still need a real terminal check before their findings close.
 
-Known omissions are the CLI's =FZF_PREVIEW_COLUMNS= fallback and a README link
-to the standing performance rules. Keep the wider design-document/hygiene audit
-open until its individual requirements are checked. Supersede historical
-window-owned folds and stacked phone layout with the recorded user decisions:
-folds belong to buffers, and narrow frames show the focused window alone.
+Help is readable and navigable at 100 × 30, 54 × 30 and 30 × 10 in the
+installed viewer. Down moves point, Space pages through the complete buffer,
+and the final description remains reachable. =q= returns to the originating
+Markdown or source buffer. Key tables wrap into the body without overwriting
+the modeline; generated rows include file information, buffer switching and
+=core/messages=.
+
+The old =C-n= reproduction is stale: that binding belongs to minibuffers;
+Down is a document movement key. The initially empty first terminal row is
+the reserved breadcrumb header, followed by =Title: Help=. The old combined
+=q, M-/= overlay row has been replaced by generated command rows and an
+explanation of =M-/= in the mouse-and-other-keys section.

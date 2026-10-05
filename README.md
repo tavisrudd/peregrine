@@ -79,6 +79,10 @@ An Org file opens interactively. These flags change what `ov` does:
 | `--org-fill-column N`, `--markdown-fill-column N` | Sets it for one mode only                                    |
 | `--stdin`, `--cwd`, `--mime`, `--name`, `--as`    | Read standard input as a buffer (see Standard input)         |
 
+For printed output, `--width N` selects the available columns. Without it,
+`FZF_PREVIEW_COLUMNS` supplies that width minus four columns; otherwise the
+default is 76. The resulting width has a minimum of 12 columns.
+
 `--help` and usage errors are colored like cargo's on a terminal, and plain when
 the output is piped or `NO_COLOR` is set.
 
@@ -1560,6 +1564,9 @@ files. `bench_tui.py`, `bench_scroll.py` and `bench_bursts.py` drive the TUI in
 a pseudo terminal; `python3 -m unittest bench_test` checks that they still
 detect its frames and parse `perf stat` output. org-view requires Rust 1.90
 or newer (`rust-version` in `Cargo.toml`).
+
+The [standing performance rules](performance.org) define the interaction budget,
+worker and cache requirements, and the control/candidate comparison recipe.
 
 The [performance review](docs/performance-review-2026-09-26.md) records the
 retained-control comparison and the remaining memory tradeoff.

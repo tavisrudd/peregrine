@@ -775,11 +775,23 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1b6-7a3d-8367-b33532f6c0a0][Navigation state]].
 - Card: [[file-rev:c132d5e:notes/C5/index.org][C5 Navigation state]].
 
-*** TODO [#B] Truncated help
+*** DONE [#B] Truncated help
 :PROPERTIES:
 :ID: org:01a0eb90-b190-7a7b-9d0a-cc33b915e69a
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+- Current disposition (2026-10-04): superseded by the generated help buffer in
+  [[file:../C132/index.org][C132]]. Help opens from Markdown and source buffers,
+  stays open during Down and Space, and reaches its final description at
+  100 × 30, 54 × 30 and 30 × 10. =q= restores the originating buffer.
+  The key list comes from the active keymaps and command descriptions.
+  The historical overlay and its clipping limit no longer exist.
+
 - Where: =HELP.iter().take(viewport)= near =src/tui.rs:4052=.
 - Problem: on a 24-row terminal the last part of the list, including the
   search keys, =d=, =?= and the close keys, is never visible, and any key
@@ -1790,6 +1802,13 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ID: org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- Current disposition (2026-10-04): the README now documents the
+  =FZF_PREVIEW_COLUMNS= width fallback and links the standing performance rules.
+  [[file:../C154/index.org][C154]] supplies the earlier readability correction.
+  The wider factual audit remains open, including the package descriptions.
+  The historical claim that =messages= must be renamed is superseded: the
+  current =core/messages= command deliberately opens =*log*=.
+
 - Wrong: "Alt-Enter opens a link externally" (Alt-Enter is =M-RET=, the
   editor); "=--print= writes a colored preview when stdout is a terminal";
   "=M-x messages=" (now =log=).
@@ -1815,6 +1834,15 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ID: org:01a0eb90-b1b0-72d4-9521-3cc2969495e2
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- Current disposition (2026-10-04): the historical window-owned folds and
+  stacked phone layout below are superseded by the user's
+  [[file-rev:db7b5f41:docs/window-and-position-plan-2026-09-28.org::decision-folds][buffer fold ownership]]
+  and [[file-rev:db7b5f41:docs/window-and-position-plan-2026-09-28.org::decision-tree-summoned][responsive companion policy]].
+  Folds belong to buffers; a narrow frame shows the focused window alone.
+  The architecture review already points to [[file:../C299/index.org][C299]]
+  as its current successor. Remaining plan and current-context claims still
+  require individual review; this note does not close that audit.
+
 - Architecture review (=docs/architecture-review-2026-09-26.org=): the gating
   first step, moving rendering and CLI out of =main.rs= into =lib.rs= and
   =cli.rs=, was not done, and both files have grown since. Navigation and
@@ -1851,6 +1879,12 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ID: org:01a0eb90-b1b1-701c-835c-49da5ae909b1
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- Current disposition (2026-10-04): the deleted backlog is not to be rebuilt
+  or maintained. The user's [[file-rev:db7b5f41:AGENTS.md][card workflow]] makes
+  =c= authoritative for work and status, with =sequence.org= as its sole ranked
+  queue input. Historical items below still need individual card dispositions;
+  removing the old list alone does not prove those features complete.
+
 - Done but still TODO: "Correct mark menu mouse row mapping" (=56a10ec=).
 - Probably done: "Move point before scrolling on arrows"; mostly done: "Keep
   multiline LaTeX spans intact".
@@ -1867,6 +1901,12 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ID: org:01a0eb90-b1b1-7ee1-a886-2cef191ea254
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+- Current disposition (2026-10-04): a separate roadmap and document-location
+  unification were review proposals, superseded by the user's card-only planning
+  rules and explicit documentation ownership. Design documents retain contracts
+  and decisions, dated reports retain evidence, and cards retain executable
+  work. The remaining stale-count and historical-note checks stay open.
+
 - Docs mix =.md= and =.org=; =performance.org= sits at the root while its
   companions are in =docs/=; =notes/= is a third location.
 - Living plans and dated logs are mixed, and living plans carry dates in their
