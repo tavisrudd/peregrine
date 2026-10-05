@@ -65,8 +65,8 @@ make a lowercase copy per candidate or add per-picker implementations.
 
 | Query   | Desired matching                                           |
 |---------+------------------------------------------------------------|
-| foo     | Matches foo, Foo and FOO.                                   |
-| Foo     | Matches Foo; rejects foo and FOO.                           |
+| foo     | Matches foo, Foo and FOO.                                  |
+| Foo     | Matches Foo; rejects foo and FOO.                          |
 | Foo bar | Requires Foo and lowercase bar, in either component order. |
 
 Cover uppercase Unicode, mixed components, exclusion and annotation matches,

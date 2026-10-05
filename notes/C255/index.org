@@ -24,6 +24,10 @@ The user requests Consult/Vertico-style refinements to minibuffer and menu
 input: vertical, buffer and reverse multiform displays; quick jump and exit;
 a shared completion base map with completion-specific maps or modes; and
 source narrowing for menus with several types or sections of candidates.
+[[file:../C339/index.org][Smart-case matching]] supplies a separate shared matching contract.
+Completion displays and selection sources must use that matcher without
+introducing their own case-folding policy.
+
 Completion UI names use our own =core/vertico-…= namespace. Category and
 command multiform configuration is explicitly deferred. The user also requests
 =consult-buffer= and =consult-project-buffer= equivalents: mixed-source
