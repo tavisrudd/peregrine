@@ -47,9 +47,12 @@ integrated its rows/link hits; both are complete. [[file:../C210/index.org][C210
 measurements are historical evidence, not a current acceptance ratio.
 
 [[file:../C306/index.org][Buffer/window owner separation]] is integrated.
-[[file:../C307/index.org][Source positions and producer maps]] currently owns the shared
-document and render boundaries. Start implementation after that boundary is
-admitted, or obtain an explicit path partition. Source records use the canonical
+[[file:../C307/index.org][Source positions and producer maps]] owns the shared
+document and render boundaries. Its accepted prepared revision and producer-map
+boundary is sufficient for this card; persistent cursor commands are not a
+prerequisite. Take this card after the reviewed mapping slice, with ownership
+of the canonical facts seam. Preserve its mappings and leave C307's bounds and
+cursor gates open. Source records use the canonical
 prepared revision, independent of raw resource identity and section-local
 =DocumentFacts=. Narrowing, metadata visibility and width-specific rows are
 projections over those records. Several windows share the records; folds stay
