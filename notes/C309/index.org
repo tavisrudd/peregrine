@@ -45,8 +45,10 @@ unproved causes.
 :ADDED: [2026-10-02 Fri 15:24]
 :END:
 
-First investigate in scripts/frame_check.py and focused replay tests, plus the current staged
-title-row/adoption path and its routed drawing, rendering, background and measurement contexts. Runtime
+First reduce the actual typed layout transfer and StageSlot installation with
+focused replay tests. Inspect scripts/frame_check.py only where classification
+requires observer support. Read the routed drawing, rendering, background and
+measurement contexts for the current staged title-row/adoption path. Runtime
 edits are limited to the confirmed staging/title-row defect after classification; no
 chrome/owner redesign. Read the current module map because safe extractions may move the path.
 
@@ -82,3 +84,36 @@ classified owner and deterministic regression, or a concrete reproducibility lim
 [[file:../C2/index.org][The original title-row mapping work]] and
 [[file:../C177/index.org][staged command replay]] provide prior requirements; preserve their
 gates rather than assuming either card fixes this new observation.
+
+** Delivery batches
+:PROPERTIES:
+:ID: org:01a1099f-e266-70a2-9cd9-1ea7dc380c3c
+:ADDED: [2026-10-04 Sun 18:13]
+:END:
+1. Classify with otherwise identical titled and untitled fixtures, frozen bytes
+   and the same
+   key sequence. Control producer and transfer completion separately. Record the
+   canonical prepared point, typed viewport anchor including Leading, title-row
+   identity, requested, adopted and presented geometry, and eligible revision.
+2. Correct only a confirmed leading-row restoration defect or observer assumption,
+   then add deterministic coverage and paired desktop/phone complete-frame checks.
+   If reproduction remains unavailable, record that limit and the inspected
+   boundary; do not infer a repair from another clean capture.
+
+** Acceptance boundaries
+:PROPERTIES:
+:ID: org:01a1099f-e265-7b3b-8914-2bac691cc626
+:ADDED: [2026-10-04 Sun 18:13]
+:END:
+The same eligible source point and retained leading-row viewport intent preserve
+title visibility through width changes and stage retries. When the title genuinely
+disappears, use the existing PointOffset fallback instead of fabricating a source
+position for a title row. Leading rows, including titles, remain unmapped in the shared cell
+map; modes without titles acquire no new title requirement.
+
+Compare only after staged work and queued input are drained and the eligible layout is actually
+presented. A different canonical point belongs to the linked point-ordering card.
+A missing current-line face alone belongs to the already delivered movement
+eligibility correction, not this title gate. Investigation is independent of the
+shared source facts and reusable layout prerequisites, while edits to their shared files still require
+coordination.

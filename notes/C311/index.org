@@ -75,6 +75,49 @@ inputs, source row/visual row mapping and valid complete-frame publication. Run 
 checks, allocation evidence and retained comparisons before landing. Do not call candidate-only
 absence of the timing-sensitive failure a fix.
 
+** Delivery batches
+:PROPERTIES:
+:ID: org:01a1099f-e256-7e61-b802-52fcc9428194
+:ADDED: [2026-10-04 Sun 18:13]
+:END:
+1. Reproduce through the actual StageSlot with controlled producer delivery and
+   transfer-worker completion. Begin at the prepared position corresponding to
+   historical Markdown line 10, then compare settled and burst resize, drawers
+   and depth-zero schedules. Observe the depth command's enclosing-heading
+   landing before installation and assert that it executes exactly once.
+2. Correct only the proved command, landing or transfer boundary and add a
+   deterministic regression. If the difference comes from the observer, fix its
+   classification instead of changing correct runtime behavior. Keep broader
+   saved-position and layout redesign on their existing cards.
+3. Preserve the original link-free Markdown fixture and historical RET recipe as
+   one comparison. Exercise equivalent schedules and the separate genuine-fold
+   recipe on titled and untitled Org and Markdown at desktop and phone widths.
+   Verify settled domain state, complete presented frames and affected cost;
+   cover changed warm loops with allocation checks.
+
+Before comparing final states, establish that the stage slot is empty, no waiting
+command, deferred event or typeahead remains, the requested geometry is adopted,
+and the eligible generation is styled and presented. Screen quiet and echo text
+alone do not establish these conditions. Use controlled test barriers; a new
+production status or tracing API is not required unless existing seams cannot
+establish completion.
+
+Compare prepared byte position, revision and affinity alongside historical source
+line labels. A rendered row alone is not a canonical point. Classify the result
+before choosing the fix:
+
+| Observed difference after completion | Owner of the finding                                        |
+|--------------------------------------+-------------------------------------------------------------|
+| Canonical prepared point differs     | This card's point or command-order regression               |
+| Same point, different title anchor   | The linked title-row classification card                    |
+| Same point, different folds          | This card's separate fold observation; cause still unproved |
+| Same final state, different capture  | Observer stopping or capture classification                 |
+
+This investigation can start before shared facts and reusable layout finish.
+Coordinate edits to adoption, transfer and orchestration with the core stream;
+being independently investigable does not make those files safe for concurrent
+implementation.
+
 * TODO Staged point regression
 :PROPERTIES:
 :ID: org:01a0fec7-4ea2-71e0-9c3f-1a6fd733019b
