@@ -201,7 +201,7 @@ fallback do not yet supply universal recipes. Removing their maps before query
 equivalence would lose source authority and hidden-point restoration.
 
 The reusable seam permits changes to
-[[file-rev:484adece:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:a950feea:src/render/conversion.rs][conversion leases and layout recipes]] and
 [[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
 Existing [[file-rev:21463978:src/render/table.rs][table writers]] and
 [[file-rev:21463978:src/render/code.rs][block writers]] are also allowed for producer integration.
@@ -339,7 +339,8 @@ narrowing. Decorated print output matches the retained control.
 The cost model adds one fragment admission and immutable lease per formatted
 input, directory records per admitted row, and a tab composition pass where
 needed. Complete production maps remain, so extra retained memory is expected.
-Against =67110d74=, six interleaved release rounds under Rust 1.93.1 show 7.50%
+The retained candidate source corresponds to =a950feea=. Against =67110d74=,
+six interleaved release rounds under Rust 1.93.1 show 7.50%
 and 8.09% more mapped relayout instructions at widths 100 and 54 on a formatted
 Org fixture with 1,000 repeated heading, fixed-width tab, center and paragraph
 groups. The corresponding reference-fallback fixture adds an entity conversion
