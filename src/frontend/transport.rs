@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-const MAX_RECORD: usize = 2 * 1024 * 1024;
+const MAX_RECORD: usize = 32 * 1024 * 1024;
 const MAX_PENDING: usize = 32;
 const MAX_CONTROL: usize = 16;
 const MAX_LIST_ENTRIES: usize = 4096;
@@ -246,6 +246,30 @@ impl Client {
         let request = self.ready.try_lock().ok()?.try_recv().ok()?;
         self.controls_waiting.fetch_sub(1, Ordering::Release);
         Some(request)
+    }
+
+    pub(crate) fn initialize_for_print(&self) -> io::Result<()> {
+        let request = self
+            .ready
+            .lock()
+            .unwrap()
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .map_err(|error| io::Error::other(format!("provider initialization: {error}")))?;
+        self.controls_waiting.fetch_sub(1, Ordering::Release);
+        let protocol::Control::Initialize(configuration) = request.control else {
+            return Err(io::Error::other(
+                "printing requires provider initialization",
+            ));
+        };
+        self.initialize(
+            configuration,
+            &request.id,
+            json!({
+                "connection": self.epoch,
+                "mode": "print",
+            }),
+        )
+        .map_err(io::Error::other)
     }
     /// The UI adapter supplies actual registry/session identities. Transport
     /// never invents handles or advertises commands on the adapter's behalf.
@@ -540,7 +564,17 @@ impl Client {
         pin: Option<&str>,
         fresh: bool,
     ) -> io::Result<Arc<ResourceData>> {
-        let operation = Operation::new(permit);
+        self.read_with_context(&Operation::new(permit), uri, pin, fresh, true)
+    }
+
+    fn read_with_context(
+        self: &Arc<Self>,
+        operation: &Operation<'_>,
+        uri: &str,
+        pin: Option<&str>,
+        fresh: bool,
+        allow_context: bool,
+    ) -> io::Result<Arc<ResourceData>> {
         operation.check()?;
         protocol::virtual_path(uri)?;
         let key = (uri.to_owned(), pin.map(str::to_owned));
@@ -556,6 +590,9 @@ impl Client {
                     .or_else(|| resources.get(&key))
                     .and_then(|slot| slot.snapshot.as_ref());
                 if let Some(snapshot) = retained {
+                    if !allow_context && snapshot.producer.is_some() {
+                        return Err(io::Error::other("nested producer context is unsupported"));
+                    }
                     return Ok(snapshot.clone());
                 }
             }
@@ -563,12 +600,12 @@ impl Client {
             slot.generation = self.next.fetch_add(1, Ordering::Relaxed);
             slot.generation
         };
-        let provider = self.provider(&operation, uri, false)?;
+        let provider = self.provider(operation, uri, false)?;
         let mut parameters = json!({"connection":self.epoch,"provider":provider,"uri":uri});
         if let Some(pin) = pin {
             parameters["revision"] = json!(pin);
         }
-        let result = self.request_operation(&operation, "fs.read", parameters)?;
+        let result = self.request_operation(operation, "fs.read", parameters)?;
         if result["uri"].as_str() != Some(uri) {
             return Err(io::Error::other("fs.read returned a different URI"));
         }
@@ -584,7 +621,7 @@ impl Client {
             .transpose()
             .map_err(io::Error::other)?
             .unwrap_or_else(|| uri.to_owned());
-        let canonical_provider = self.provider(&operation, &canonical, false)?;
+        let canonical_provider = self.provider(operation, &canonical, false)?;
         if canonical_provider != provider {
             return Err(io::Error::other("canonical URI changes provider"));
         }
@@ -594,6 +631,43 @@ impl Client {
             .map(crate::resource::OriginDescriptor::decode)
             .transpose()?
             .map(Arc::new);
+        let producer = if let Some(context) = result.get("producer_context") {
+            if !allow_context {
+                return Err(io::Error::other("nested producer context is unsupported"));
+            }
+            let context_uri = protocol::field(context, "uri", 8192).map_err(io::Error::other)?;
+            if context_uri == uri || context_uri == canonical {
+                return Err(io::Error::other("self-referential producer context"));
+            }
+            // Context shares the provider snapshot contract and never acquires
+            // generated packet positions or a disk-read authority.
+            let resource = self.read_with_context(operation, &context_uri, None, fresh, false)?;
+            let path = resource
+                .origin
+                .as_ref()
+                .map(|origin| origin.path.clone())
+                .unwrap_or(protocol::virtual_path(&context_uri)?);
+            Some(Arc::new(crate::producer::Context {
+                document: Arc::new(crate::document::origins::Snapshot { path, resource }),
+            }))
+        } else {
+            None
+        };
+        let modified = if origin.is_some() {
+            result
+                .get("mtime_ns")
+                .map(|value| {
+                    let nanos = value
+                        .as_u64()
+                        .ok_or_else(|| io::Error::other("invalid mtime_ns"))?;
+                    std::time::UNIX_EPOCH
+                        .checked_add(Duration::from_nanos(nanos))
+                        .ok_or_else(|| io::Error::other("mtime_ns exceeds clock range"))
+                })
+                .transpose()?
+        } else {
+            None
+        };
         let mut snapshot = ResourceData::from_backend(bytes, key.1.clone(), version.into());
         operation.check()?;
         let mut resources = self.resources.lock().unwrap();
@@ -634,6 +708,8 @@ impl Client {
         slot.observed = observed.clone();
         let at = observed.load(Ordering::Acquire);
         let data = Arc::get_mut(&mut snapshot).expect("new snapshot is private");
+        data.producer = producer;
+        data.modified = modified;
         data.authority = Some(Arc::new(Authority {
             client: Arc::downgrade(self),
             uri: canonical.clone(),

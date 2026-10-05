@@ -19,6 +19,13 @@ pub(crate) fn connect(fd: i32) -> io::Result<Connection> {
         .map_err(|_| io::Error::other("frontend already connected"))?;
     Ok(connection)
 }
+
+/// Register resource authority for a one-shot print without inventing UI handles.
+pub(crate) fn connect_for_print(fd: i32) -> io::Result<Connection> {
+    let connection = connect(fd)?;
+    connection.client.initialize_for_print()?;
+    Ok(connection)
+}
 pub(crate) fn active() -> Option<Arc<Client>> {
     ACTIVE.get()?.upgrade()
 }

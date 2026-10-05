@@ -346,16 +346,14 @@ impl Provider for Queries {
             return Ok(self.mode.prepare_with(source, Some(path), escapes).into());
         }
         permit.check()?;
-        if resource.authority.is_some()
-            && (resource.origin.is_none() || resource.revision.is_some())
-        {
-            return Err("Query filesystem scope is unavailable for this resource authority".into());
-        }
         let path = resource
             .origin
             .as_ref()
             .map_or(path, |origin| origin.path.as_path());
-        let path = if resource.producer.is_some() || crate::paths::is_stdin_buffer(path) {
+        let path = if resource.producer.is_some()
+            || resource.authority.is_some()
+            || crate::paths::is_stdin_buffer(path)
+        {
             path.to_owned()
         } else {
             path.canonicalize()

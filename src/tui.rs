@@ -127,6 +127,7 @@ use keymap::{
 use label::{label_width, push_elided, shorten_label};
 use mark_picker::{open_mark_picker, Action as MarkPickerAction, Ring as MarkRing};
 use message_log::{Echo, EchoKind, LinkEvent, MessageLog};
+#[cfg(test)]
 pub(super) use modeline::buffer_label;
 #[cfg(test)]
 use modeline::{compact_current_year_prefix, modeline};

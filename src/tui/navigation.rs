@@ -1725,6 +1725,16 @@ impl Navigation {
         next: impl IntoOwnedBuffer,
         leave: Leave,
     ) {
+        // The frontend bootstrap has no user content or navigation history.
+        // Its first installed resource replaces it rather than burying it.
+        let leave = if self.current_path == Path::new("*frontend*") {
+            Leave {
+                kill: true,
+                ..Leave::BACK
+            }
+        } else {
+            leave
+        };
         let next = next.into_owned(&key);
         if !self.installable(&next) {
             self.echo("Prepared buffer is no longer live".to_owned());

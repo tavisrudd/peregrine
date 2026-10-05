@@ -26,6 +26,20 @@ pub(crate) fn buffer_label(
     crate::input_safety::sanitize_label_owned(label)
 }
 
+/// Capture provider naming with the immutable resource, not a UI-time lookup.
+pub(crate) fn resource_label(
+    major_mode: &'static MajorMode,
+    path: &Path,
+    revision: Option<&str>,
+    resource: &crate::resource::ResourceData,
+) -> String {
+    match (resource.name.as_deref(), revision) {
+        (Some(name), Some(revision)) => format!("{name}@{revision}"),
+        (Some(name), None) => name.to_owned(),
+        (None, _) => buffer_label(major_mode, path, revision),
+    }
+}
+
 /// The modeline's path label, compacted to `max_width`. A document mode's
 /// file (`drop_extension`) may lose its extension first, since the icon and
 /// the mode name already say what it is.

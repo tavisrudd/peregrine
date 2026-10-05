@@ -313,3 +313,6 @@ document facade. Resize continues to retain source caches and native owners.
 :END:
 
 The [[id:org:ccfd8055-9201-48e2-9394-c2fdc38dc0af][frame and input invariants]] 2 and 4 in =performance.org=.
+
+Provider source modelines use the accepted resource name captured on construction;
+physical origins and immutable source byte coordinates remain distinct.

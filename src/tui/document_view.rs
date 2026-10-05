@@ -244,8 +244,12 @@ impl App {
     /// Label the buffer as `revision` of its file, as the source view does.
     pub(super) fn set_revision(&mut self, revision: Option<&str>) {
         if revision.is_some() {
-            self.buffer.path_label =
-                buffer_label(self.buffer.major_mode, &self.buffer.path, revision);
+            self.buffer.path_label = modeline::resource_label(
+                self.buffer.major_mode,
+                &self.buffer.path,
+                revision,
+                &self.buffer.resource,
+            );
         }
     }
 
@@ -305,7 +309,7 @@ impl App {
                 resource,
                 major_mode,
                 path: path.to_owned(),
-                path_label: buffer_label(major_mode, path, None),
+                path_label: modeline::resource_label(major_mode, path, None, document.resource()),
                 modified_label: modified.map(|modified| {
                     let local: DateTime<Local> = modified.into();
                     format_modified_label(local, Local::now())

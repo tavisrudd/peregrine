@@ -70,3 +70,13 @@ Record sizes, outstanding requests and retained snapshot bytes have explicit
 bounds. Reads have operation deadlines even when their owning connection is a
 long-lived service. Idle readiness checks allocate nothing after initialization;
 the UI does not decode JSON, probe source paths or wait for the socket.
+
+Resource-only print connections acknowledge =session.initialize= with
+=mode: print= and a connection identity, without session/frame/window handles.
+They retain the same worker loading and CLI preparation path. The negotiated
+record ceiling is at most 32 MiB; snapshot cache bounds remain 16 MiB/128.
+An optional =fs.read.producer_context.uri= loads one registered immutable
+original under the same absolute operation deadline. Self-reference and nested
+context are rejected. Generated resource origins remain absent; original
+metadata never lends its source positions to packet text. Source =mtime_ns=
+is optional metadata, separate from a disk freshness stamp.

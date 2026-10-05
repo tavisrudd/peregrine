@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C351
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C169 requires identical c UI with socket-driven ov including static pretty output
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 09:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+- Card state STARTED → DONE [2026-10-05 Mon 09:57]
+  Note: Generic socket print/context support passes workspace tests and Astra review; required by agentic-workflow C169
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :END:
@@ -33,11 +37,11 @@ Support socket-backed CLI printing and generated packet context
 :ADDED: [2026-10-05 Mon 09:03]
 :END:
 
-Allowed paths: src/cli.rs, src/frontend.rs, src/frontend/transport.rs, src/producer.rs, controller integration tests and routed CLI/provider documentation.
+Allowed paths: src/cli.rs, src/frontend.rs, src/frontend/transport.rs, src/producer.rs, mode.rs, render.rs, tui.rs, tui/modeline.rs, tui/document_view.rs, tui/source_view.rs, src/query.rs, src/query/provider.rs, src/tui/navigation.rs, src/frontend/protocol.rs, controller integration tests and routed context documentation.
 
 Gate: registered resource printing respects existing plain/pretty decisions instead of forcing TUI, preserves source-context behavior on generated packets and adds no fake window/session registry. Worker-only bounded provider reads and real CLI output parity tests pass. Required by agentic-workflow C169.
 
-* STARTED Support socket-backed CLI printing and generated packet context
+* DONE Support socket-backed CLI printing and generated packet context
 :PROPERTIES:
 :ID: org:01a10cce-353f-74d2-bdcd-8a5d6ae911f5
 :ADDED: [2026-10-05 Mon 09:03]
@@ -46,6 +50,35 @@ Gate: registered resource printing respects existing plain/pretty decisions inst
 - State "STARTED"       from "TODO" [2026-10-05 Mon 09:05] \\
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+- State "DONE"       from "STARTED" [2026-10-05 Mon 09:57] \\
+  Socket print and bounded query context implemented; workspace, strict Clippy and provider contracts pass; inherited frame finding tracked C352
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
 :END:
 
 Implement generic resource-only initialization and shared CLI preparation. Extend generated provider snapshots with a bounded containing-document reference; preserve source/editor coordinates for real files and omit them for packets. Test socket-backed output against existing file/stdin rendering.
+
+Evidence: generic socket printing registers resource authority without fictional
+session/frame/window handles. A single bounded producer_context reference
+shares the parent absolute deadline. Resource names are captured at print/view
+construction; no redraw provider lookup. Literal query examples bypass native
+query authority checks, while real generated blocks require original context.
+The frontend bootstrap is killed when its first resource replaces it. Raw file
+batches remain the ordinary CLI path; agentic-workflow C169 uses VFS only for
+synthetic views per the user clarification.
+
+Validation: cargo fmt --check; workspace tests 1635 passed, 8 ignored
+(Rust 1.98.1; TMPDIR=/tmp avoids the inherited modeline test depending on
+Nix-shell path length); strict workspace/all-target Clippy passes with the
+repository Rust 1.93.1 toolchain. All 3 new provider-output contracts pass.
+Agentic-workflow real-viewer query/context/TTY checks: 6 passed. Astra
+reviewed source twice; corrected shared context deadline; final review found
+no concrete blocker. C169 retained colored-output comparison matched bytes
+across list, brief, pretty full and ordinary full. Socket startup adds work
+and scheduling latency; the separate test build is not a performance claim.
+
+Frame acceptance: width 100 scroll and width 54/100 folds pass. Width 54
+scroll reports one held TODO Item 4 header where the reference expects empty.
+A repeat matches, and the retained installed control produces the identical
+row/header finding (frame 218 versus 219); recorded separately in C352.
+No drawing/input/header logic was changed for this inherited failure.

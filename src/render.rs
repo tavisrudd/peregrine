@@ -6473,6 +6473,7 @@ pub(crate) fn plain_title_text(title: &str) -> Cow<'_, str> {
     )
 }
 
+#[cfg(test)]
 pub(crate) fn render_document(
     source: &str,
     literals: LiteralView<'_>,
@@ -6481,8 +6482,22 @@ pub(crate) fn render_document(
     width: usize,
     color: bool,
 ) -> String {
+    render_document_named(source, literals, path, None, layout, width, color)
+}
+
+pub(crate) fn render_document_named(
+    source: &str,
+    literals: LiteralView<'_>,
+    path: &Path,
+    name: Option<&str>,
+    layout: ParagraphLayout,
+    width: usize,
+    color: bool,
+) -> String {
     let title = document_title(source);
-    let filename = display_path(path);
+    let filename = name
+        .map(str::to_owned)
+        .unwrap_or_else(|| display_path(path));
     let body =
         render_view_with_layout(source, width, color, &Folds::new(), false, layout, literals).text;
     // Plain text of standard input has no file to name: no `*stdin*` line.

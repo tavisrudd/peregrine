@@ -671,3 +671,8 @@ without restoring an obsolete buffer-wide fold/drawer snapshot; already admitted
 commands and peer edits remain canonical. [[file:../../notes/C306/index.org][Ownership acceptance]] covers managed
 window lifetimes, reload and frame replay; the existing wide Markdown observer
 finding remains [[file:../../notes/C310/index.org][a separate investigation]].
+
+Provider modeline names are captured with immutable resource snapshots during
+view construction/revision adoption. Redraw does no provider lookup or extra
+formatting. The inert frontend bootstrap is replaced rather than buried when
+the first resource is installed, so it adds no navigation history.

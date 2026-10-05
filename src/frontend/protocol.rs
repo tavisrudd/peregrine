@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 const ROOT: &str = "/@ov-frontend";
-const MAX_RECORD: usize = 2 * 1024 * 1024;
+const MAX_RECORD: usize = 32 * 1024 * 1024;
 const MAX_PENDING: usize = 32;
 #[derive(Clone)]
 pub(crate) struct Provider {

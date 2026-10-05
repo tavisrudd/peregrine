@@ -117,3 +117,9 @@ Initial diagnostics are immutable preparation facts shared by generic document
 and source owners. CLI output writes these messages to stderr and exits nonzero;
 there is no query-specific error branch. Literal stdin examples remain ordinary
 text. Active native blocks require the explicit version-1 original context.
+
+=--frontend-fd= supports single-resource plain/pretty/print output using
+resource-only initialization. Interactive frontend initialization still takes one URI; raw file batches
+keep ordinary CLI startup preloading. Provider =name= is
+captured for printed titles and modelines; raw source/editor identity stays
+with resource authority and optional physical origin.

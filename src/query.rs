@@ -170,12 +170,21 @@ fn evaluate(
     }
     let containing_source = match &host.resource.producer {
         Some(context) => context.document.clone(),
-        None if crate::paths::is_stdin_buffer(&host.path) => return Err(
-            "Native queries require an original-document context for stdin (use --source-context)"
-                .into(),
-        ),
+        None if crate::paths::is_stdin_buffer(&host.path)
+            || (host.resource.authority.is_some() && host.resource.origin.is_none()) =>
+        {
+            return Err(
+                "Native queries require an original-document context for generated input".into(),
+            )
+        }
         None => host.clone(),
     };
+    if containing_source.resource.authority.is_some()
+        && (containing_source.resource.origin.is_none()
+            || containing_source.resource.revision.is_some())
+    {
+        return Err("Query filesystem scope is unavailable for this resource authority".into());
+    }
     if document.len() > MAX_FILE {
         return Err("host document exceeds 4 MiB query budget".into());
     }

@@ -1661,7 +1661,8 @@ impl SourceView {
         }
         .clamp(1, total.max(1));
         let path = link.path.clone();
-        let path_label = super::buffer_label(major_mode, &path, link.revision.as_deref());
+        let path_label =
+            super::modeline::resource_label(major_mode, &path, link.revision.as_deref(), &resource);
         let modified = resource.modified;
         let modified_label = modified
             .map(|modified| super::format_modified_label(modified.into(), chrono::Local::now()));

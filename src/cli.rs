@@ -58,7 +58,7 @@ const HELP_STYLES: Styles = Styles::styled()
 )]
 struct Cli {
     /// Inherited duplex JSONL controller socket; terminal input remains separate
-    #[arg(long, value_name = "FD", conflicts_with_all = ["print", "plain", "pretty", "tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"])]
+    #[arg(long, value_name = "FD", conflicts_with_all = ["tree", "bench", "stdin", "jump", "search", "zoom", "cwd", "mime", "name", "as_path", "source_context", "width", "fill_column", "org_fill_column", "markdown_fill_column"])]
     frontend_fd: Option<i32>,
     /// Org, Markdown, or source files to open; the first is displayed, others open in the background
     #[arg(value_name = "FILE")]
@@ -405,25 +405,43 @@ pub(crate) fn run() {
         eprintln!("org-view: {error}");
         process::exit(2);
     }
+    let mut print_frontend = None;
     if let Some(fd) = args.frontend_fd {
         if args.frontend_error(peek).is_some() {
-            eprintln!("org-view: --frontend-fd requires exactly one initial URI and does not support peek");
+            eprintln!("org-view: --frontend-fd needs an initial URI; printing needs exactly one and peek is unsupported");
             process::exit(2);
         }
-        let result = crate::frontend::connect(fd).and_then(|_connection| {
-            let uri = args
-                .files
-                .first()
-                .and_then(|path| path.to_str())
-                .ok_or_else(|| io::Error::other("--frontend-fd needs an initial resource URI"))?;
-            tui::faces::load_user_faces();
-            tui::run_frontend(uri.to_owned())
-        });
-        if let Err(error) = result {
-            eprintln!("org-view: {error}");
-            process::exit(1);
+        let printing = !args.tui
+            && (args.print
+                || args.plain
+                || args.pretty
+                || args.tree
+                || !io::stdout().is_terminal());
+        if printing {
+            print_frontend = Some(
+                crate::frontend::connect_for_print(fd).unwrap_or_else(|error| {
+                    eprintln!("org-view: {error}");
+                    process::exit(1);
+                }),
+            );
+        } else {
+            let result = crate::frontend::connect(fd).and_then(|_connection| {
+                let uri = args
+                    .files
+                    .first()
+                    .and_then(|path| path.to_str())
+                    .ok_or_else(|| {
+                        io::Error::other("--frontend-fd needs an initial resource URI")
+                    })?;
+                tui::faces::load_user_faces();
+                tui::run_frontend(uri.to_owned())
+            });
+            if let Err(error) = result {
+                eprintln!("org-view: {error}");
+                process::exit(1);
+            }
+            return;
         }
-        return;
     }
     if peek {
         let directory = if args.files.is_empty() {
@@ -559,6 +577,15 @@ pub(crate) fn run() {
             eprintln!("org-view: {error}");
             process::exit(2);
         })
+    } else if print_frontend.is_some() {
+        Resolved {
+            path: crate::frontend::virtual_path(input_file.to_str().unwrap_or_default())
+                .unwrap_or_else(|error| {
+                    eprintln!("org-view: {error}");
+                    process::exit(2);
+                }),
+            duplicate: None,
+        }
     } else if let Some(option) = args.stdin_only_option() {
         eprintln!("org-view: {option} needs - or --stdin (standard input)");
         process::exit(2);
@@ -1217,6 +1244,16 @@ mod tests {
         let args =
             Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1", "cards:C2"]).unwrap();
         assert!(args.frontend_error(false).is_some());
+        let printed = Cli::try_parse_from([
+            "ov",
+            "--frontend-fd",
+            "3",
+            "--pretty",
+            "cards:C1",
+            "cards:C2",
+        ])
+        .unwrap();
+        assert!(printed.frontend_error(false).is_some());
         let args = Cli::try_parse_from(["ov", "--frontend-fd", "3", "cards:C1"]).unwrap();
         assert!(args.frontend_error(true).is_some());
         assert!(args.frontend_error(false).is_none());
