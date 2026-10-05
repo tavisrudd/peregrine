@@ -1,5 +1,11 @@
 #+TITLE: Source scrolling and TSV rendering, 2026-09-27
 
+This is a dated measurement record, not a description of current behavior.
+Its observations and limitations are preserved. Current highlighting, resize
+and drawing behavior belongs to
+[[file-rev:4d4d49be:docs/context/source-view.org][the source-view context]] and
+[[file-rev:4d4d49be:docs/context/drawing-and-input.org][the drawing context]].
+
 * Corpus and observation
 
 The local =~/.emacs.d/init.el= was 3,934 lines and 144,165 bytes, SHA-256

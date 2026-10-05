@@ -279,7 +279,7 @@ reparse source or refetch file metadata ([[faces-status][implemented for the fac
 - A worker result is installed only if all target handles and generations
   still match. Closing or replacing a buffer/window invalidates late work.
 - Deadline and cancellation are enforced on background jobs. A timed-out
-  result is logged with stage, target, and duration in =*messages*=; the
+  result is logged with stage, target, and duration in =*log*=; the
   active menu controls its own display and is not overwritten by the error.
 - The last good window surface remains available when parsing, styling,
   reflow, or a source adapter fails. Rendering errors cannot crash or hang

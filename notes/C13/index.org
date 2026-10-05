@@ -37,9 +37,8 @@ finding.
   remains the user decision log.
 - Add status lines and "superseded by" pointers to the architecture review,
   window plan and ADR; fix their contradictions; update the current-state sections of =docs/context/=.
-- Reconcile historical backlog proposals with cards, split living plans from dated logs, remove counts from
-  docs, and note in the picker rollback note that its patch no longer applies
-  to HEAD.
+- Reconcile historical proposals with their card owners and distinguish dated
+  observations from current implementation. Preserve historical evidence.
 
 Help generation, scrolling and README structure have completed evidence in
 [[file:../C132/index.org][C132]], [[file:../C129/index.org][C129]] and
@@ -98,19 +97,35 @@ Finding: [[id:org:01a0eb90-b1b0-72d4-9521-3cc2969495e2][Plan status]]
 
 The live finding distinguishes historical ownership/layout proposals from the
 current user decisions. Folds belong to buffers, and narrow frames show the
-focused window alone. The broader plan and context audit remains open.
+focused window alone. The broader plan and context audit remains open. The
+[[file-rev:4d4d49be:docs/adr-0001-render-system.org][render ADR]] and
+[[file-rev:4d4d49be:docs/window-and-position-plan-2026-09-28.org][window plan]]
+now use the current =*log*= buffer name; =core/messages= remains the command name.
 
-* TODO [#C] Planning authority
+* DONE [#C] Planning authority
 :PROPERTIES:
 :ID:       org:01a0eba6-c796-7230-8452-2985c4b983b4
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Finding: [[id:org:01a0eb90-b1b1-701c-835c-49da5ae909b1][Stale backlog]]
 
 The historical backlog-maintenance requirement is superseded by card-only
-planning. Individual old items still need verified dispositions; this does
-not close their feature gates.
+planning. Its original items remain in the
+[[file-rev:4d4d49be:notes/C316/report--legacy-feature-records.org][legacy feature records]].
+Current owners provide their implementation results and remaining gates:
+
+- [[file:../C16/index.org][Arrow point movement]] and [[file:../C24/index.org][fundamental-mode toggle]].
+- [[file:../C25/index.org][Responsive companion layout]] and [[file:../C66/index.org][source-comment link labels]].
+- [[file:../C8/index.org][Rendering fixes]], including multiline math.
+
+Planning authority is resolved through existing card ownership. Feature cards
+retain their actual acceptance gates.
 
 * TODO [#C] Doc hygiene
 :PROPERTIES:
@@ -125,8 +140,12 @@ and links. A bounded scan of standing rules, area contexts, the render ADR and
 window plan found no concrete stale line or test counts. Dated measurement
 evidence was preserved. The deleted picker rollback note is not restored; its
 current-file annotation requirement is superseded by the user's cleanup rule.
-This does not assert that every historical proposal was implemented. Broader
-plan contradictions and historical measurement limitations remain open.
+This does not assert that every historical proposal was implemented. The
+[[file-rev:4d4d49be:docs/context/measurement.org][measurement context]] directs new
+evidence to its owning card or report. The historical
+[[file-rev:4d4d49be:docs/source-scroll-profile-2026-09-27.org][source-scroll profile]]
+points to current implementation owners while preserving its observations.
+Broader plan contradictions and historical measurement limitations remain open.
 
 * DONE [#B] Truncated help
 :PROPERTIES:

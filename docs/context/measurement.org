@@ -380,15 +380,14 @@ diagnostic figures, not a terminal frame-latency claim.
   outside it with callgrind before calling it a regression. A rebuild of
   one revision with an unrelated text change repeated the control's counts
   exactly, so code placement alone does not move them.
-- =~/.cache/org-view/bin/control-86ffdd8= and =zoom-baseline-86ffdd8= predate
-  =MANIFEST.tsv= and have no manifest row; retain a fresh control instead of
-  citing them.
-- Prior measurements and corpora are in =docs/viewport-performance-2026-09-26.md=
-  and =docs/performance-review-2026-09-26.md=. Extend those with new retained
-  controls rather than replacing old observations.
-- The Elisp scroll and TSV rendering diagnosis is recorded in
-  =docs/source-scroll-profile-2026-09-27.org=, including the limits of its
-  exploratory profile.
+- Historical measurements and corpora are in
+  [[file-rev:4d4d49be:docs/viewport-performance-2026-09-26.md][the viewport review]] and
+  [[file-rev:4d4d49be:docs/performance-review-2026-09-26.md][the standalone performance review]].
+  Preserve those observations; record useful new evidence on its owning card or
+  report, using committed revisions and the current comparison recipe.
+- The Elisp scroll and TSV diagnosis is historical evidence in
+  [[file-rev:4d4d49be:docs/source-scroll-profile-2026-09-27.org][the source-scroll profile]],
+  including the limits of its exploratory measurements.
 
 * Invariants this area leans on
 :PROPERTIES:

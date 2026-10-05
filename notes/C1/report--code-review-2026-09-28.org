@@ -1866,7 +1866,11 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   Folds belong to buffers; a narrow frame shows the focused window alone.
   The architecture review already points to [[file:../C299/index.org][C299]]
   as its current successor. Remaining plan and current-context claims still
-  require individual review; this note does not close that audit.
+  require individual review; this note does not close that audit. The live ADR
+  and window-plan error contracts now name =*log*=, matching current code;
+  =core/messages= remains the command name. The current performance document
+  delegates implementation details to area contexts rather than retaining the
+  obsolete implementation summary described below.
 
 - Architecture review (=docs/architecture-review-2026-09-26.org=): the gating
   first step, moving rendering and CLI out of =main.rs= into =lib.rs= and
@@ -1899,16 +1903,28 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 - Plan: [[id:org:01a0eb90-b1bb-74d3-ad71-b482182fb290][Docs currency]].
 - Card: [[file-rev:c132d5e:notes/C13/index.org][C13 Docs currency]].
 
-** TODO [#C] Stale backlog
+** DONE [#C] Stale backlog
 :PROPERTIES:
 :ID: org:01a0eb90-b1b1-701c-835c-49da5ae909b1
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 - Current disposition (2026-10-04): the deleted backlog is not to be rebuilt
   or maintained. The user's [[file-rev:db7b5f41:AGENTS.md][card workflow]] makes
   =c= authoritative for work and status, with =sequence.org= as its sole ranked
-  queue input. Historical items below still need individual card dispositions;
-  removing the old list alone does not prove those features complete.
+  queue input. Removing the old list alone does not prove those features
+  complete. Their
+  retained [[file-rev:4d4d49be:notes/C316/report--legacy-feature-records.org][legacy records]]
+  and current card owners supply the dispositions:
+  - [[file:../C16/index.org][Point movement]] and [[file:../C24/index.org][fundamental-mode toggle]].
+  - [[file:../C25/index.org][Companion layout]] and [[file:../C66/index.org][source-comment links]].
+  - [[file:../C8/index.org][Rendering fixes]], including multiline math.
+  This resolves the separate backlog-maintenance proposal through card ownership;
+  it does not assert new feature acceptance.
 
 - Done but still TODO: "Correct mark menu mouse row mapping" (=56a10ec=).
 - Probably done: "Move point before scrolling on arrows"; mostly done: "Keep
@@ -1934,7 +1950,11 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   and window plan found no concrete stale line or test counts. The deleted
   rollback note is not recreated: its annotation requirement is superseded by
   the user's cleanup rule. This does not prove every historical proposal
-  implemented. Other historical-note and plan-currency checks remain open.
+  implemented. The measurement context now directs new evidence to the owning
+  card or report without disposable binary inventories. The dated source-scroll
+  profile points to current source and drawing contexts; its original
+  observations remain unchanged. Other historical-note and plan-currency checks
+  remain open.
 
 - Docs mix =.md= and =.org=; =performance.org= sits at the root while its
   companions are in =docs/=; =notes/= is a third location.

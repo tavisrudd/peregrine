@@ -1129,7 +1129,7 @@ The error boundary is per job and per window, not the whole frame. Worker
 panics, deadline expiry, invalid target handles, parse/highlight errors, and
 terminal write errors become typed results with target and generation. The
 frame retains the previous good surface, posts a bounded error to the
-frame's echo area when no menu is active, and logs detail to =*messages*=.
+frame's echo area when no menu is active, and logs detail to =*log*=.
 An open menu suppresses transient echo painting; it may show an error in its
 own candidate/status region. A failed inactive pane cannot steal focus or
 blank the active pane. Never wait for a worker while composing or holding a
