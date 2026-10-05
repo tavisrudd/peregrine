@@ -112,8 +112,8 @@ whole provenance into another owner does not satisfy that gate. Broader C219
 conversion caches and C59 styling need not block the remaining position work.
 Keep each card open until its own complete gate passes.
 
+- [[file:../C219/index.org][C219]] — Reusable row correspondence; broader caches and styling retain their gates.
 - [[file:../C218/index.org][C218]] — Remaining structural consumers after C307.
-- [[file:../C219/index.org][C219]] — Shared parsed facts, layout and style reuse.
 - [[file:../C220/index.org][C220]] — Remaining fused Org renderer coverage, once its dependencies pass.
 
 ** 2. Navigation correctness
