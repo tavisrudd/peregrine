@@ -268,6 +268,13 @@ inputs count toward the query byte budget.
   parsed from =git show --stat --patch= text, git's own or delta's rows.
 
 * Current implementation and debt
+- Shared producer correspondence retains omitted link delimiters and heading
+  prefixes, exact heading tag ranges, list item/continuation body runs and
+  paragraph whitespace removed by trimming. Bullet and checkbox formatting
+  adjusts the existing runs in place. Preserved blank rows emit an explicit
+  zero-width source boundary. Hidden source ranges select proven boundaries
+  without creating mouse hits; collapsed additional blank lines remain
+  incomplete coverage on [[file:../../notes/C307/index.org][the source-position card]].
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba6-72fe-8d7e-591d43e8fc52
 :ADDED:    [2026-09-30 Wed 12:28]

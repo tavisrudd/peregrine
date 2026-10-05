@@ -4546,6 +4546,20 @@ impl SourceView {
                     // Sanitized storage checks only the already painted prefix;
                     // clipped offscreen bytes never enter the draw-path comparison.
                     let painted = canvas.plain().len().min(raw.len());
+                    let body_end = raw
+                        .strip_suffix('\n')
+                        .map_or(raw, |body| body.strip_suffix('\r').unwrap_or(body))
+                        .len();
+                    // The raw line ending is omitted by the producer. Its
+                    // boundaries belong to the end of a fully proved body,
+                    // including EOF after the final newline. A clipped prefix
+                    // cannot establish that boundary.
+                    let terminator = self
+                        .buffer
+                        .resource
+                        .bytes
+                        .get(source_start + body_end..end)
+                        .filter(|tail| matches!(*tail, b"\n" | b"\r\n"));
                     let exact = literal.is_none()
                         && links.is_none()
                         && (Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes)
@@ -4568,6 +4582,15 @@ impl SourceView {
                                 kind: crate::render::provenance::Kind::Copied,
                                 rendered: 0..painted,
                                 source: source_start..source_start + painted,
+                            });
+                        }
+                        // Wrapped producers already supply their terminal
+                        // proof. Clipped rows prove it only at the full body.
+                        if exact && painted == body_end && terminator.is_some() {
+                            runs.push(crate::render::provenance::Run {
+                                kind: crate::render::provenance::Kind::Hidden,
+                                rendered: painted..painted,
+                                source: source_start + body_end..end,
                             });
                         }
                     });
@@ -4766,7 +4789,15 @@ impl SourceView {
             .get(index + 1)
             .copied()
             .unwrap_or(self.buffer.source.len());
-        std::str::from_utf8(&self.buffer.source[start..end]).unwrap_or("")
+        let text = self
+            .buffer
+            .source
+            .text()
+            .ok()
+            .and_then(|text| text.get(start..end))
+            .unwrap_or_else(|| std::str::from_utf8(&self.buffer.source[start..end]).unwrap_or(""));
+        text.strip_suffix('\n')
+            .map_or(text, |text| text.strip_suffix('\r').unwrap_or(text))
     }
 }
 
@@ -9288,6 +9319,299 @@ mod tests {
             crate::document::Affinity::After,
         );
         assert!(!state.still_current(&mut view, false));
+    }
+
+    #[test]
+    fn c307_source_terminator_commands_present_exact_points() {
+        use super::super::{
+            buffer_store::{BufferStore, Provisional},
+            motion::CharacterMotion,
+            presenter::ScreenPresenter,
+        };
+        for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+            for width in [100, 54, 12] {
+                for (raw, end_column) in [
+                    ("λ\r\n", 1),
+                    ("x\n", 1),
+                    ("\n", 0),
+                    ("\r\n", 0),
+                    ("λe\u{301}界\n", 4),
+                    ("λ界", 3),
+                    ("\t界\n", 10),
+                ] {
+                    let link = FileLink {
+                        path: PathBuf::from("terminators.rs"),
+                        revision: None,
+                        line: None,
+                        search: None,
+                    };
+                    let resource =
+                        crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+                    let mut view =
+                        SourceView::from_resource(&link, mode, width, 30, None, resource.clone())
+                            .unwrap();
+                    view.wait_for_first_viewport(&WorkerPermit::for_test())
+                        .unwrap();
+                    let mut store = BufferStore::default();
+                    let registered = store
+                        .register(
+                            Provisional {
+                                key: (link.path.clone(), None).into(),
+                                payload: (),
+                            },
+                            mode,
+                        )
+                        .unwrap();
+                    let runtime = registered.lease.runtime();
+                    store.admit_resource(runtime, resource.clone()).unwrap();
+                    store.activate(runtime).unwrap();
+                    let mut canvas = Canvas::new(width, 30);
+                    let mut presenter = ScreenPresenter::default();
+                    let mut output = Vec::new();
+                    let paint = |view: &mut SourceView,
+                                 canvas: &mut Canvas,
+                                 presenter: &mut ScreenPresenter,
+                                 output: &mut Vec<u8>| {
+                        canvas.begin_frame(width, 30);
+                        canvas.positions.buffer = Some(runtime.buffer);
+                        view.draw(canvas).unwrap();
+                        output.clear();
+                        presenter.present(output, canvas).unwrap();
+                    };
+                    view.move_line_boundary(true);
+                    let line_end = raw.find('\n').unwrap_or(raw.len());
+                    assert_eq!(view.source_point().unwrap().byte(), line_end);
+                    paint(&mut view, &mut canvas, &mut presenter, &mut output);
+                    let layout = view.frame_layout();
+                    assert_eq!(
+                        canvas.cursor(),
+                        Some((layout.rects.body.x + end_column, layout.rects.body.y,)),
+                        "mode {} width {width} raw {raw:?}",
+                        mode.label,
+                    );
+                    // Scalar motion visits CR, LF and trailing-newline EOF
+                    // without changing their raw position or saved affinity.
+                    view.put_character_point(0);
+                    for byte in raw.char_indices().map(|(byte, _)| byte).chain([raw.len()]) {
+                        assert_eq!(view.source_point().unwrap().byte(), byte);
+                        for affinity in [
+                            crate::document::Affinity::Before,
+                            crate::document::Affinity::After,
+                        ] {
+                            view.point_position =
+                                crate::position::LiteralPosition::new(&resource, byte, affinity);
+                            view.sync_point_part();
+                            let mark = view.current_mark();
+                            paint(&mut view, &mut canvas, &mut presenter, &mut output);
+                            // Expanded tabs retain the shared replacement
+                            // endpoint policy: their start proves Before.
+                            // Terminator boundaries prove either affinity.
+                            let replacement_start = mode.row_projection().wrap()
+                                && raw.as_bytes().get(byte) == Some(&b'\t')
+                                && affinity == crate::document::Affinity::After;
+                            assert_eq!(
+                                canvas.cursor().is_some(),
+                                !replacement_start,
+                                "{raw:?}: {byte} {affinity:?}",
+                            );
+                            assert_eq!(view.current_mark().exact, mark.exact);
+                        }
+                        view.move_character(true);
+                    }
+                    // Enter the actual warmed source command and presentation
+                    // paths, including the terminator proof on every frame.
+                    for _ in 0..3 {
+                        view.put_character_point(0);
+                        view.move_line_boundary(true);
+                        paint(&mut view, &mut canvas, &mut presenter, &mut output);
+                    }
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        for _ in 0..4 {
+                            view.put_character_point(0);
+                            view.move_line_boundary(true);
+                            view.move_character(true);
+                            view.move_character(false);
+                            view.move_line_boundary(false);
+                            view.move_word(true);
+                            view.move_word(false);
+                            paint(&mut view, &mut canvas, &mut presenter, &mut output);
+                        }
+                    });
+                    assert_eq!(allocations, 0, "{raw:?}, width {width}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
+        use super::super::{
+            buffer_store::{BufferStore, Provisional},
+            motion::CharacterMotion,
+            presenter::ScreenPresenter,
+        };
+        for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+            for width in [100, 54, 12] {
+                let raw = format!("\t界{}end\r\n", "x".repeat(width * 2));
+                let link = FileLink {
+                    path: PathBuf::from("wrapped-terminators.rs"),
+                    revision: None,
+                    line: None,
+                    search: None,
+                };
+                let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+                let mut view =
+                    SourceView::from_resource(&link, mode, width, 30, None, resource.clone())
+                        .unwrap();
+                view.wait_for_first_viewport(&WorkerPermit::for_test())
+                    .unwrap();
+                let mut store = BufferStore::default();
+                let registered = store
+                    .register(
+                        Provisional {
+                            key: (link.path.clone(), None).into(),
+                            payload: (),
+                        },
+                        mode,
+                    )
+                    .unwrap();
+                let runtime = registered.lease.runtime();
+                store.admit_resource(runtime, resource.clone()).unwrap();
+                store.activate(runtime).unwrap();
+                let mut canvas = Canvas::new(width, 30);
+                let mut presenter = ScreenPresenter::default();
+                view.move_line_boundary(true);
+                let lf = raw.len() - 1;
+                assert_eq!(view.source_point().unwrap().byte(), lf);
+                for byte in [lf - 1, lf, raw.len()] {
+                    view.put_character_point(byte);
+                    canvas.begin_frame(width, 30);
+                    canvas.positions.buffer = Some(runtime.buffer);
+                    view.draw(&mut canvas).unwrap();
+                    presenter
+                        .present(&mut std::io::sink(), &mut canvas)
+                        .unwrap();
+                    if let Some(literal) = view.literal_lines.first() {
+                        let part = literal.rows.len() - 1;
+                        assert_eq!(view.point_part, Some((1, part)));
+                        let last = &literal.rows[part];
+                        let layout = view.frame_layout();
+                        assert_eq!(
+                            canvas.cursor(),
+                            Some((
+                                layout.rects.body.x + last.columns.end - last.columns.start,
+                                layout.rects.body.y + part - view.top,
+                            )),
+                            "wrapped {width}: {byte}",
+                        );
+                    } else {
+                        assert_eq!(canvas.cursor(), None, "clipped {width}: {byte}");
+                        assert!(canvas
+                            .positions
+                            .scratch
+                            .iter()
+                            .all(|run| run.kind != crate::render::provenance::Kind::Hidden));
+                    }
+                }
+                // A bare CR is a sanitized source character. It cannot be
+                // treated as omitted CRLF syntax at the body boundary.
+                let raw = "x\r";
+                let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+                let mut bare =
+                    SourceView::from_resource(&link, mode, width, 30, None, resource).unwrap();
+                bare.wait_for_first_viewport(&WorkerPermit::for_test())
+                    .unwrap();
+                bare.move_line_boundary(true);
+                assert_eq!(bare.source_point().unwrap().byte(), raw.len());
+                canvas.begin_frame(width, 30);
+                canvas.positions.buffer = Some(runtime.buffer);
+                bare.draw(&mut canvas).unwrap();
+                assert!(canvas
+                    .positions
+                    .scratch
+                    .iter()
+                    .all(|run| run.kind != crate::render::provenance::Kind::Hidden));
+            }
+        }
+    }
+
+    #[test]
+    fn c307_source_newline_motion_keeps_blank_cursor_proved() {
+        use super::super::{
+            buffer_store::{BufferStore, Provisional},
+            motion::CharacterMotion,
+            presenter::ScreenPresenter,
+        };
+        for mode in [&crate::mode::RUST_MODE, &crate::mode::FUNDAMENTAL_MODE] {
+            for width in [100, 54, 12] {
+                let link = FileLink {
+                    path: PathBuf::from("boundaries.rs"),
+                    revision: None,
+                    line: None,
+                    search: None,
+                };
+                let raw = "λ\r\n\r\n\t界\nlast";
+                let resource = crate::resource::ResourceData::new(raw.as_bytes().to_vec(), None);
+                let mut view =
+                    SourceView::from_resource(&link, mode, width, 30, None, resource.clone())
+                        .unwrap();
+                view.wait_for_first_viewport(&WorkerPermit::for_test())
+                    .unwrap();
+                let mut store = BufferStore::default();
+                let registered = store
+                    .register(
+                        Provisional {
+                            key: (link.path.clone(), None).into(),
+                            payload: (),
+                        },
+                        mode,
+                    )
+                    .unwrap();
+                let runtime = registered.lease.runtime();
+                store.admit_resource(runtime, resource.clone()).unwrap();
+                store.activate(runtime).unwrap();
+                let mut canvas = Canvas::new(width, 30);
+                let mut presenter = ScreenPresenter::default();
+                let paint = |view: &mut SourceView,
+                             canvas: &mut Canvas,
+                             presenter: &mut ScreenPresenter| {
+                    canvas.begin_frame(width, 30);
+                    canvas.positions.buffer = Some(runtime.buffer);
+                    view.draw(canvas).unwrap();
+                    presenter.present(&mut std::io::sink(), canvas).unwrap();
+                };
+                // Raw CRLF is crossed one scalar at a time; both physical blank
+                // line boundaries and ordinary glyphs keep native authority.
+                for byte in [0, 2, 3, 4, 5, 6, 7, 10] {
+                    super::super::motion::CharacterMotion::put_character_point(&mut view, byte);
+                    assert_eq!(view.current_mark().exact.as_ref().unwrap().byte(), byte);
+                    paint(&mut view, &mut canvas, &mut presenter);
+                    if byte == 4 || byte == 6 {
+                        assert!(
+                            canvas.cursor().is_some(),
+                            "blank/source start: {width} {byte}"
+                        );
+                    }
+                }
+                view.put_character_point(2);
+                view.move_character(true);
+                view.move_character(true);
+                assert_eq!(view.current_mark().exact.unwrap().byte(), 4);
+                paint(&mut view, &mut canvas, &mut presenter);
+                assert!(canvas.cursor().is_some());
+                view.move_character(false);
+                view.move_character(false);
+                assert_eq!(view.current_mark().exact.unwrap().byte(), 2);
+                for _ in 0..3 {
+                    paint(&mut view, &mut canvas, &mut presenter);
+                }
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    view.move_character(true);
+                    view.move_character(false);
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
     }
 
     #[test]

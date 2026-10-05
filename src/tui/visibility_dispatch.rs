@@ -3,6 +3,89 @@
 
 use super::*;
 
+/// The point and fold state before an entry-fold command. Named dispatch and
+/// legacy window input share the same fold-return bookkeeping.
+pub(super) struct FoldCommandState {
+    folds: Folds,
+    mark: Option<Mark>,
+    position: (Option<usize>, isize, bool),
+    screen_offset: usize,
+}
+
+impl FoldCommandState {
+    pub(super) fn capture(app: &App) -> Self {
+        Self {
+            folds: app.folded.clone(),
+            mark: app.current_mark(),
+            position: interaction_position(app),
+            screen_offset: app.viewport_preview.as_ref().map_or_else(
+                || app.cursor.saturating_sub(app.top),
+                ViewportPreview::screen_offset,
+            ),
+        }
+    }
+
+    pub(super) fn finish(self, nav: &mut Navigation) {
+        if let Some(offset) = nav.app.folded.newly_folded(&self.folds) {
+            let heading_line = heading_source_line(&nav.app, offset);
+            nav.fold_return = Some(FoldReturn {
+                exact: self
+                    .mark
+                    .as_ref()
+                    .and_then(|mark| mark.exact.as_ref())
+                    .and_then(crate::position::SnapshotPosition::prepared)
+                    .cloned(),
+                heading_line,
+                point_line: self.position.0.unwrap_or(heading_line),
+                visual_row: self.mark.as_ref().map_or(0, |mark| mark.visual_row),
+                screen_offset: self.screen_offset,
+            });
+        } else if let Some(offset) = nav.app.folded.newly_opened(&self.folds) {
+            let heading_line = heading_source_line(&nav.app, offset);
+            if let Some(saved) = nav
+                .fold_return
+                .take()
+                .filter(|saved| saved.heading_line == heading_line)
+            {
+                restore_fold_point(&mut nav.app, &saved);
+                // A quick preview retains only structural placement. Keep the
+                // exact point until the complete opening projection lands.
+                if nav.staging() {
+                    nav.fold_return = Some(saved);
+                }
+            }
+        } else if interaction_position(&nav.app) != self.position {
+            nav.fold_return = None;
+        }
+    }
+}
+
+/// Complete an opening fold's saved-point restoration after stage adoption.
+pub(super) fn settle_fold_return(nav: &mut Navigation) {
+    if nav.staging() {
+        return;
+    }
+    let Some(saved) = nav.fold_return.as_ref() else {
+        return;
+    };
+    let Some(line) = saved.heading_line.checked_sub(nav.app.source_line_base) else {
+        return;
+    };
+    let Some(offset) = nav
+        .app
+        .facts
+        .source_line_offsets
+        .get(line.saturating_sub(1))
+        .and_then(|offset| offset.checked_add(nav.app.source_byte_base))
+    else {
+        return;
+    };
+    if !nav.app.shared.contains_fold(offset) {
+        let saved = nav.fold_return.take().unwrap();
+        restore_fold_point(&mut nav.app, &saved);
+    }
+}
+
 /// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
 /// buffer's fold depth (see [`App::depth_folds`]). A large buffer stages
 /// the change like the other fold commands. Source symbol nesting supplies
@@ -104,19 +187,45 @@ pub(super) fn run_visibility_command(
                 motion::CharacterMotion::move_character(&mut nav.app, forward);
             }
         }
+        ViewCommand::ForwardWord | ViewCommand::BackwardWord => {
+            let forward = command == ViewCommand::ForwardWord;
+            if let Some(view) = nav.source_view.as_mut() {
+                motion::CharacterMotion::move_word(view, forward);
+            } else {
+                motion::CharacterMotion::move_word(&mut nav.app, forward);
+            }
+        }
+        ViewCommand::BeginningOfLine | ViewCommand::EndOfLine => {
+            let end = command == ViewCommand::EndOfLine;
+            if let Some(view) = nav.source_view.as_mut() {
+                motion::CharacterMotion::move_line_boundary(view, end);
+            } else {
+                motion::CharacterMotion::move_line_boundary(&mut nav.app, end);
+            }
+        }
         ViewCommand::FoldLevel(_) | ViewCommand::FoldMoreLevels | ViewCommand::FoldFewerLevels => {
             run_fold_depth(nav, command);
         }
         ViewCommand::OrgCycle | ViewCommand::OrgShifttab => run_org_cycle(nav, command),
-        ViewCommand::ToggleFold => {
-            // Execute the named action directly: RET now names org-enter.
-            let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        ViewCommand::ToggleFold | ViewCommand::FoldEntry | ViewCommand::UnfoldEntry => {
+            // Execute the resolved action directly. Its legacy event belongs
+            // to the window adapter, not to the current keymap's bindings.
+            let code = match command {
+                ViewCommand::FoldEntry => KeyCode::Left,
+                ViewCommand::UnfoldEntry => KeyCode::Right,
+                _ => KeyCode::Enter,
+            };
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
             if let Some(view) = nav.source_view.as_mut() {
                 view.handle_in(Event::Key(key), None);
-            } else if let Some(change) = nav.app.viewport_change(key) {
-                stage_view_change(nav, change);
             } else {
-                nav.app.key(key);
+                let before = FoldCommandState::capture(&nav.app);
+                if let Some(change) = nav.app.viewport_change(key) {
+                    stage_view_change(nav, change);
+                } else {
+                    nav.app.key(key);
+                }
+                before.finish(nav);
             }
         }
         ViewCommand::NarrowToSubtreeToggle | ViewCommand::NarrowToSubtree | ViewCommand::Widen => {
@@ -189,8 +298,6 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         ViewCommand::FoldChildren => (KeyCode::Right, KeyModifiers::ALT),
         ViewCommand::UnfoldChildren => (KeyCode::Left, KeyModifiers::ALT),
         ViewCommand::ToggleFold => (KeyCode::Enter, KeyModifiers::NONE),
-        ViewCommand::FoldEntry => (KeyCode::Left, KeyModifiers::NONE),
-        ViewCommand::UnfoldEntry => (KeyCode::Right, KeyModifiers::NONE),
         ViewCommand::Recenter => (KeyCode::Char('l'), KeyModifiers::CONTROL),
         ViewCommand::PreviousBuffer => (KeyCode::Char('['), KeyModifiers::NONE),
         ViewCommand::NextBuffer => (KeyCode::Char(']'), KeyModifiers::NONE),
@@ -232,4 +339,75 @@ pub(super) fn palette_event(command: ViewCommand) -> Option<Event> {
         _ => return None,
     };
     Some(Event::Key(KeyEvent::new(code, modifiers)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_entry_folds_do_not_replay_rebound_arrows() {
+        for width in [100, 54] {
+            for (name, source) in [
+                (
+                    "named.org",
+                    "* Heading\nBody with an exact point.\n* Later\nTail\n",
+                ),
+                (
+                    "named.md",
+                    "# Heading\nBody with an exact point.\n# Later\nTail\n",
+                ),
+            ] {
+                let path = Path::new(name);
+                let document = OutlineDocument::from_source(mode_for(path), source, path);
+                let mut app = App::from_document(&document, path, width, 24);
+                motion::CharacterMotion::put_character_point(
+                    &mut app,
+                    document.find("exact").unwrap(),
+                );
+                let before = app.current_mark().unwrap();
+                let offset = app.outline[0].offset;
+                let mut nav = Navigation::new(app, None, false, path.to_owned());
+                let screen = ScreenSize { width, height: 24 };
+                for command in [ViewCommand::FoldEntry, ViewCommand::UnfoldEntry] {
+                    assert!(ViewCommand::named().any(|named| named == command));
+                    assert!(palette_event(command).is_none());
+                }
+                assert!(run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    ViewCommand::FoldEntry,
+                    screen
+                )
+                .is_none());
+                assert!(nav.app.folded.contains(&offset));
+                assert!(nav.fold_return.is_some());
+
+                // A resize queues the resolved unfold; replay performs the
+                // action itself and returns no newly interpreted arrow.
+                nav.app.record_resize(width, 24);
+                nav.stage_rx = Some(spawn_view_update(&nav.app));
+                assert!(run_visibility_command(
+                    &mut nav,
+                    &document,
+                    None,
+                    ViewCommand::PopMark,
+                    screen
+                )
+                .is_none());
+                assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
+                let stage = nav.stage_rx.take().unwrap().recv().unwrap();
+                nav.app.adopt_stage(stage);
+                assert_eq!(
+                    run_waiting_command(&mut nav, &document, None, screen),
+                    (true, None)
+                );
+                assert!(!nav.app.folded.contains(&offset));
+                assert_eq!(nav.app.current_mark().unwrap().exact, before.exact);
+                assert!(nav.app.buffer.marks.is_empty());
+                assert!(nav.fold_return.is_none());
+            }
+        }
+    }
 }

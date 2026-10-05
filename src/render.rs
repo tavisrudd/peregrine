@@ -598,6 +598,16 @@ impl RenderOutput {
         let Some(&(start, end)) = self.index.plain_rows.get(row) else {
             return;
         };
+        if start == end {
+            if let Some(run) = self.blank_row_run(row) {
+                runs.push(provenance::Run {
+                    kind: run.kind,
+                    rendered: 0..0,
+                    source: base + run.source.start..base + run.source.end,
+                });
+            }
+            return;
+        }
         let first = self
             .index
             .position_runs
@@ -620,6 +630,23 @@ impl RenderOutput {
             }
         }
     }
+    fn blank_row_run(&self, row: usize) -> Option<&provenance::Run> {
+        let &(start, end) = self.index.rows.get(row)?;
+        if start != end {
+            return None;
+        }
+        let first = self
+            .provenance
+            .partition_point(|run| run.rendered.end < start);
+        self.provenance[first..]
+            .iter()
+            .take_while(|run| run.rendered.start <= start)
+            .find(|run| {
+                run.kind == provenance::Kind::Copied
+                    && run.rendered == (start..start)
+                    && run.source.is_empty()
+            })
+    }
     /// First or last painted source boundary on an indexed row. Decorations
     /// and hidden syntax do not supply a point. No row decoding is repeated.
     pub(crate) fn row_boundary_position(
@@ -634,6 +661,17 @@ impl RenderOutput {
             return None;
         }
         let &(start, end) = self.index.plain_rows.get(row)?;
+        if start == end {
+            let run = self.blank_row_run(row)?;
+            return document.position(
+                base + run.source.start,
+                if after {
+                    crate::document::Affinity::After
+                } else {
+                    crate::document::Affinity::Before
+                },
+            );
+        }
         let first = self
             .index
             .position_runs
@@ -729,6 +767,10 @@ impl RenderOutput {
             .get(row)
             .filter(|(start, end)| *start <= rendered && rendered <= *end)
             .map(|_| row)
+            .or_else(|| {
+                row.checked_sub(1)
+                    .filter(|previous| self.index.rows[*previous].1 == rendered)
+            })
     }
     /// A display proxy exists only where producer evidence proves hidden syntax
     /// or an endpoint of a converted value. Source point remains unchanged.
@@ -2447,6 +2489,15 @@ fn link_labels_mapped<const RECORD: bool>(
                 let from = rest_offset + start + 2;
                 drawn.push(Drawn::link(from, from + target.len()));
             }
+            provenance::hidden_if::<RECORD>(
+                runs,
+                out.len(),
+                rest_offset + start..if raw_label.is_empty() {
+                    rest_offset + start + 2
+                } else {
+                    label_offset
+                },
+            );
             if raw_label.is_empty() {
                 let rendered = inline_text(label, label_offset, markup, false, labels, "", drawn);
                 provenance::replacement_if::<RECORD>(
@@ -2468,6 +2519,15 @@ fn link_labels_mapped<const RECORD: bool>(
                     drawn,
                 );
             }
+            provenance::hidden_if::<RECORD>(
+                runs,
+                out.len(),
+                if raw_label.is_empty() {
+                    rest_offset + start + 2 + target.len()
+                } else {
+                    label_offset + raw_label.len()
+                }..rest_offset + start + 2 + end + 2,
+            );
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -2477,6 +2537,11 @@ fn link_labels_mapped<const RECORD: bool>(
                 let from = rest_offset + start + 2;
                 drawn.push(Drawn::link(from, from + link.len()));
             }
+            provenance::hidden_if::<RECORD>(
+                runs,
+                out.len(),
+                rest_offset + start..rest_offset + start + 2,
+            );
             // A link without a description shows its target, or the heading
             // a `#custom-id` target names.
             let label = link_label(link, "", labels);
@@ -2490,6 +2555,11 @@ fn link_labels_mapped<const RECORD: bool>(
                     rest_offset + start + 2..rest_offset + start + 2 + link.len(),
                 );
             }
+            provenance::hidden_if::<RECORD>(
+                runs,
+                out.len(),
+                rest_offset + start + 2 + end..rest_offset + start + 2 + end + 2,
+            );
             if color {
                 out.push_str("\x1b[0m");
             }
@@ -3354,26 +3424,95 @@ fn org_text_with_display_math_mapped<const RECORD: bool>(
     (output, display)
 }
 
-fn prettify_list_bullet(line: String, color: bool) -> String {
-    let trimmed = line.trim_start_matches(' ');
-    let indent = line.len() - trimmed.len();
-    let (bullet, rest) = if let Some(rest) = trimmed.strip_prefix("- ") {
-        ("–", rest)
-    } else if let Some(rest) = trimmed.strip_prefix("+ ") {
-        ("➤", rest)
-    } else if let Some(rest) = trimmed.strip_prefix("* ") {
-        ("•", rest)
-    } else {
-        return line;
+/// Update producer correspondence when list presentation replaces a marker or
+/// inserts checkbox faces. Escape bytes are decorations, never source bytes.
+fn edit_list_output(
+    text: &mut String,
+    runs: &mut Vec<provenance::Run>,
+    range: std::ops::Range<usize>,
+    value: &str,
+) {
+    let removed = range.end - range.start;
+    for index in (0..runs.len()).rev() {
+        let run = runs[index].clone();
+        if run.rendered.end <= range.start && run.rendered.start < range.start {
+            continue;
+        }
+        if run.rendered.start >= range.end {
+            runs[index].rendered.start = run.rendered.start - removed + value.len();
+            runs[index].rendered.end = run.rendered.end - removed + value.len();
+            continue;
+        }
+        // Marker and checkbox edits only touch copied literal list syntax.
+        // Other converter operations retain their independently proved ranges.
+        let left_end = range.start.min(run.rendered.end);
+        let right_start = range.end.max(run.rendered.start);
+        runs.remove(index);
+        let mut at = index;
+        if run.rendered.start < left_end {
+            let rendered = run.rendered.start..left_end;
+            runs.insert(
+                at,
+                provenance::Run {
+                    source: run.source_slice(rendered.clone()),
+                    rendered,
+                    kind: run.kind,
+                },
+            );
+            at += 1;
+        }
+        if removed > 0 && run.kind == provenance::Kind::Copied {
+            let original = run.rendered.start.max(range.start)..run.rendered.end.min(range.end);
+            runs.insert(
+                at,
+                provenance::Run {
+                    source: run.source_slice(original),
+                    rendered: range.start..range.start + value.len(),
+                    kind: provenance::Kind::Replacement,
+                },
+            );
+            at += 1;
+        }
+        if right_start < run.rendered.end {
+            let original = right_start..run.rendered.end;
+            let source = run.source_slice(original.clone());
+            runs.insert(
+                at,
+                provenance::Run {
+                    source,
+                    rendered: original.start - removed + value.len()
+                        ..original.end - removed + value.len(),
+                    kind: run.kind,
+                },
+            );
+        }
+    }
+    text.replace_range(range, value);
+}
+
+fn prettify_list_bullet(
+    text: &mut String,
+    color: bool,
+    bullets: &[(&str, &str)],
+    runs: &mut Vec<provenance::Run>,
+) {
+    let indent = text.len() - text.trim_start_matches(' ').len();
+    let Some(&(marker, bullet)) = bullets
+        .iter()
+        .find(|(marker, _)| text[indent..].starts_with(marker))
+    else {
+        return;
     };
-    let rest = if color
-        && (rest.starts_with("[ ]") || rest.starts_with("[X]") || rest.starts_with("[-]"))
+    edit_list_output(text, runs, indent..indent + marker.len() - 1, bullet);
+    let rest = indent + bullet.len() + 1;
+    if color
+        && ["[ ]", "[X]", "[-]"]
+            .iter()
+            .any(|checkbox| text[rest..].starts_with(checkbox))
     {
-        format!("{}{}\x1b[0m{}", faces::ORG_CHECKBOX, &rest[..3], &rest[3..])
-    } else {
-        rest.to_owned()
-    };
-    format!("{}{} {}", " ".repeat(indent), bullet, rest)
+        edit_list_output(text, runs, rest + 3..rest + 3, "\x1b[0m");
+        edit_list_output(text, runs, rest..rest, faces::ORG_CHECKBOX.ansi);
+    }
 }
 
 fn looks_like_numbered_list(line: &str) -> bool {
@@ -4377,9 +4516,6 @@ struct ParagraphArena<const MAPPED: bool> {
 impl<const MAPPED: bool> ParagraphArena<MAPPED> {
     /// Appends a source line: joined to the paragraph's text with a space,
     /// or in plain rows started on a row of its own after `indent` spaces.
-    fn append(&mut self, text: &str, source_line: usize, indent: usize) {
-        self.append_mapped(text, "", source_line, indent, &[]);
-    }
     fn append_mapped(
         &mut self,
         text: &str,
@@ -4435,7 +4571,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
                         .append(text, source, runs, copy.source, &mut self.text);
                 }
             } else {
-                let operations = self.conversion.append(text, runs, copy.source);
+                let operations = self.conversion.append_trimmed(text, runs, copy.source);
                 self.conversion.write(source, operations, &mut self.text);
             }
         } else {
@@ -5373,7 +5509,25 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     &mut drawn,
                 );
             }
+            let mapped_title_start = title_start
+                + if keyword.is_none() && title.starts_with("COMMENT ") {
+                    8
+                } else {
+                    0
+                };
+            provenance::prefix_if::<MAPPED>(
+                &mut line_provenance,
+                title_offset.unwrap(),
+                offset..mapped_title_start,
+            );
             let tags = headings.tags(heading);
+            let title_end = title_start + title.len();
+            let tag_start = offset + line.trim_end().len() - tags.len();
+            provenance::hidden_if::<MAPPED>(
+                &mut line_provenance,
+                headline.len(),
+                title_end..tag_start,
+            );
             if !tags.is_empty() {
                 headline.push_str("  ");
                 if color {
@@ -5381,11 +5535,16 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     headline.push_str("\x1b[0m");
                     headline.push_str(ORG_TAG_COLOR.ansi);
                 }
-                headline.push_str(tags);
+                provenance::copy_if::<MAPPED>(&mut headline, &mut line_provenance, tags, tag_start);
                 if color {
                     headline.push_str("\x1b[0m");
                 }
             }
+            provenance::hidden_if::<MAPPED>(
+                &mut line_provenance,
+                headline.len(),
+                tag_start + tags.len()..offset + line.len(),
+            );
             if let Some(fold) = heading.fold {
                 headline.push_str(fold.mark());
             }
@@ -5473,7 +5632,16 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     !layout.decorations.is_plain() && list_marker(line, layout.markdown).is_some();
                 (
                     if bullet {
-                        prettify_list_bullet(body, color)
+                        {
+                            let mut body = body;
+                            prettify_list_bullet(
+                                &mut body,
+                                color,
+                                &[("- ", "–"), ("+ ", "➤"), ("* ", "•")],
+                                &mut line_provenance,
+                            );
+                            body
+                        }
                     } else {
                         body
                     },
@@ -5503,6 +5671,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             row += count;
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
+                provenance::blank_if::<MAPPED>(
+                    &mut provenance,
+                    out.len(),
+                    offset..offset + line.len(),
+                );
                 out.push('\n');
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
@@ -5557,10 +5730,12 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 if folded_lines.binary_search(&offset).is_ok() {
                     text.push_str(Fold::Subtree.mark());
                 }
-                paragraph.append(
+                paragraph.append_mapped(
                     &text,
+                    source,
                     source_line,
                     layout.body_indent(current_level) + source_indent,
+                    &line_provenance,
                 );
                 paragraph.list_continuation_indent = Some(continuation_indent);
                 if hard_break {
@@ -5577,10 +5752,12 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 }
             } else if list_continuation {
                 let needed = paragraph.list_continuation_indent.unwrap_or(0);
-                paragraph.append(
+                paragraph.append_mapped(
                     &text,
+                    source,
                     source_line,
                     layout.body_indent(current_level) + needed,
+                    &line_provenance,
                 );
                 if hard_break {
                     row += paragraph.flush(
@@ -5799,6 +5976,44 @@ pub(crate) fn render_document(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn list_glyph_and_checkbox_preserve_body_correspondence() {
+        use super::provenance::{Kind, Run};
+        for color in [false, true] {
+            let source = "  - [X] café";
+            let mut text = source.to_owned();
+            let mut runs = vec![Run {
+                kind: Kind::Copied,
+                rendered: 0..source.len(),
+                source: 10..10 + source.len(),
+            }];
+            super::prettify_list_bullet(&mut text, color, &[("- ", "–")], &mut runs);
+            let body = text.find("café").unwrap();
+            let copied = runs
+                .iter()
+                .find(|run| run.kind == Kind::Copied && run.rendered.contains(&body))
+                .unwrap();
+            assert_eq!(
+                copied.boundary(body, false),
+                10 + source.find("café").unwrap()
+            );
+            let bullet = runs
+                .iter()
+                .find(|run| run.kind == Kind::Replacement)
+                .unwrap();
+            assert_eq!(bullet.source, 12..13);
+            assert_eq!(&text[bullet.rendered.clone()], "–");
+            for run in &runs {
+                if run.kind == Kind::Copied {
+                    assert_eq!(
+                        &text[run.rendered.clone()],
+                        &source[run.source.start - 10..run.source.end - 10]
+                    );
+                }
+            }
+        }
+    }
+
     use super::bare_url_len;
     use super::{render_reference, Decorations, HeadingDisplay, RenderInput};
 
@@ -6922,6 +7137,57 @@ mod tests {
                         label.extend(shown.chars().skip(hit.start).take(hit.end - hit.start));
                     }
                     assert_eq!(label.split_whitespace().collect::<String>(), "C1report");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn paragraph_edges_keep_hidden_source_whitespace() {
+        let folds = Folds::new();
+        for source in ["Alpha  \nBeta\n", "- alpha\n  beta\n", "- café  \n  漢字\n"] {
+            for width in [8, 54] {
+                let input = super::RenderInput {
+                    source,
+                    width,
+                    color: false,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(&ORG_MODE),
+                    literals: LiteralView::NONE,
+                };
+                let facts = std::sync::Arc::new(super::conversion::Facts::default());
+                let mut renderer = super::PositionRenderer::default();
+                renderer.set_conversion_facts(facts, 20);
+                let mut actual = super::RenderOutput::default();
+                renderer.render(&input, &mut actual);
+                renderer.render(&input, &mut actual);
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..8 {
+                        renderer.render(&input, &mut actual);
+                    }
+                });
+                assert_eq!(allocations, 0, "warm whitespace render at width {width}");
+                let expected = super::render_reference_impl::<true>(&input);
+                assert_eq!(actual.text, expected.text);
+                assert_eq!(actual.provenance, expected.provenance);
+                for (byte, ch) in source.char_indices() {
+                    if ch == ' '
+                        && (source[..byte].ends_with("Alpha")
+                            || source[..byte].ends_with("Alpha ")
+                            || source[..byte].ends_with('\n')
+                            || source[..byte].ends_with("\n "))
+                    {
+                        assert!(
+                            actual
+                                .provenance
+                                .iter()
+                                .any(|run| run.kind == super::provenance::Kind::Hidden
+                                    && run.source.contains(&byte)),
+                            "missing hidden whitespace at {byte} in {source:?}"
+                        );
+                    }
                 }
             }
         }

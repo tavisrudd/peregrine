@@ -48,8 +48,9 @@ support code.
   wrap differently from the terminal and create false mixed-offset findings;
   the observer overrides inherited color suppression only in the print child. The observer reports unknown-row coverage; an
   inconclusive offset observation does not establish frame consistency.
-  Replay action =fold= sends Left (=core/outline-hide-entry=), and =unfold= sends
-  Right (=core/outline-show-entry=); paired steps hide and show an entry rather
+  Replay actions =fold= and =unfold= invoke =outline-hide-entry= and
+  =outline-show-entry= through M-x; plain arrows now move characters.
+  Paired steps hide and show an entry rather
   than toggling it. RET does not fold: its =search-accept= action accepts the
   active search, while outside search RET invokes =core/org-enter= to follow
   a link. The =page-down= and =page-up= actions send terminal Page Down and
@@ -57,6 +58,11 @@ support code.
   (=d=), narrowing (=z=), element cycling (TAB), global cycling (S-TAB), and
   child folding (M-Right/M-Left) retain their direct bindings. Stage replay
   keeps resize and command bursts and compares them with settled commands.
+  Command-palette focus exempts only the missing contents-highlight check;
+  duplicate highlights and other consistency checks remain enabled. Capture
+  waits for 1.2 seconds of quiet after named-command staging. A 0.4-second
+  capture ended before queued commands settled in the C307 acceptance run;
+  this quiet interval remains an observer heuristic, not a completion barrier.
   Historical streams recorded before C313 used RET for the action named
   =fold=; they remain historical reproductions and do not prove entry folding.
   Run cross-layer action-binding and reference regressions with

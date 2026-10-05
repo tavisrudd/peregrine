@@ -22,7 +22,7 @@ impl LiteralProjection {
             links: HashMap::new(),
             width,
         };
-        let mut raw_lines = raw_source.text().unwrap_or("").lines();
+        let mut raw_lines = raw_source.text().unwrap_or("").split_inclusive('\n');
         for (index, raw) in source.text().unwrap_or("").lines().enumerate() {
             if let Some(permit) = permit {
                 permit.check()?;

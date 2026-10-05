@@ -593,7 +593,42 @@ impl LiteralLine {
         if CHECKED {
             check()?;
         }
+        if let Some((raw, _)) = source.filter(|_| MAPPED) {
+            result.prove_terminator(raw);
+        }
         Ok(result)
+    }
+
+    /// Associate an omitted LF or CRLF with the final proved literal boundary.
+    /// The raw physical line supplies endings separately from display glyphs.
+    fn prove_terminator(&mut self, raw: &str) {
+        use crate::render::provenance::{Kind, Run};
+        if self.source_ends.len() != self.rows.len() {
+            return;
+        }
+        let Some(body) = raw.strip_suffix('\n') else {
+            return;
+        };
+        let body = body.strip_suffix('\r').unwrap_or(body);
+        let Some(row) = self.rows.last_mut().filter(|row| !row.continued) else {
+            return;
+        };
+        let Some(last) = row
+            .positions
+            .last()
+            .filter(|last| last.source.end == body.len())
+        else {
+            return;
+        };
+        let rendered = last.rendered.end;
+        row.positions.push(Run {
+            kind: Kind::Hidden,
+            rendered: rendered..rendered,
+            source: body.len()..raw.len(),
+        });
+        if let Some(end) = self.source_ends.last_mut() {
+            *end = raw.len();
+        }
     }
 
     /// Resolve against producer records, without scanning literal source text.
@@ -631,7 +666,7 @@ impl LiteralLine {
                     Affinity::Before => byte == run.source.start,
                     Affinity::After => byte == run.source.end,
                 },
-                Kind::Hidden => false,
+                Kind::Hidden => run.source.start <= byte && byte <= run.source.end,
             })
             .then_some(row)
     }

@@ -448,7 +448,8 @@ reuse their existing arenas without allocation.
 - Org and Markdown contents bind =RET= to =core/org-enter=, which follows
   the first link on the displayed line and leaves unlinked lines unchanged.
   The tree and minibuffer minor maps retain their accept commands. Folding
-  remains on =TAB=, =Left=, =Right= and the named =core/toggle-fold= command;
+  remains on =TAB= and the named =core/outline-hide-entry=,
+  =core/outline-show-entry= and =core/toggle-fold= commands;
   the latter resolves to its folding action independently of the =RET= binding.
 
 
@@ -494,10 +495,21 @@ reuse their existing arenas without allocation.
   once it holds more than 30,000 colours. There is no separate output
   backstop: nothing but decoded glyphs and SGR the presenter generates
   reaches the terminal.
+- Global Left/Right and C-b/C-f use shared source-character movement;
+  Ctrl-Left/Right reuse the minibuffer word classifier through byte-based
+  helpers, and C-a/C-e address physical source-line boundaries. Minibuffer
+  bindings retain precedence. Plain arrows no longer fold entries. Named
+  entry folding executes directly, including deferred fold-return handling,
+  rather than converting resolved commands back into rebound arrow keys.
+  Long word/separator scans remain input-budget debt: release helper scans
+  take about 7.8–9.7 ms for 8 MiB and 31–39 ms for 32 MiB, excluding
+  adapter/presentation cost. C307 retains cached or cancellable target lookup.
 - The focused contents window supplies a snapshot-validated cursor request
   before painting. Canvas resolves it through the same glyph geometry and
   producer correspondence as mouse hits, including wide and combining glyphs.
-  Inserted decoration and unproved text have no source cursor. Overlay writes
+  Producer-proven zero-output source ranges can select their exact decoded
+  boundary without granting mouse-hit authority. Inserted decoration and
+  unproved text have no source cursor. Overlay writes
   erase covered cursor authority. The presenter restores the cursor after cell
   writes inside the synchronized frame and admits its state only after a
   successful flush; failure forces both image and cursor state to be repainted.

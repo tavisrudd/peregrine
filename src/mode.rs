@@ -397,8 +397,6 @@ static OUTLINE_KEYS: &[KeyBinding] = &[
     ("k", Command::NextItem),
     ("j", Command::PreviousItem),
     ("RET", Command::OrgEnter),
-    ("<left>", Command::FoldEntry),
-    ("<right>", Command::UnfoldEntry),
     ("d", Command::ToggleDrawers),
     ("f 0", Command::FoldLevel(0)),
     ("f 1", Command::FoldLevel(1)),

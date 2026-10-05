@@ -162,6 +162,10 @@ pub(crate) enum Command {
     NextBuffer,
     ForwardChar,
     BackwardChar,
+    ForwardWord,
+    BackwardWord,
+    BeginningOfLine,
+    EndOfLine,
     LineDown,
     LineUp,
     PageDown,
@@ -451,6 +455,12 @@ impl Keymap {
             .unwrap();
         map.bind_kbd("C-f", Command::ForwardChar).unwrap();
         map.bind_kbd("C-b", Command::BackwardChar).unwrap();
+        map.bind_kbd("<left>", Command::BackwardChar).unwrap();
+        map.bind_kbd("<right>", Command::ForwardChar).unwrap();
+        map.bind_kbd("C-<left>", Command::BackwardWord).unwrap();
+        map.bind_kbd("C-<right>", Command::ForwardWord).unwrap();
+        map.bind_kbd("C-a", Command::BeginningOfLine).unwrap();
+        map.bind_kbd("C-e", Command::EndOfLine).unwrap();
         map.bind_kbd("g s", Command::Start).unwrap();
         map.bind_kbd("g e", Command::End).unwrap();
         map.bind_kbd("g m", Command::ShowFileMarks).unwrap();
@@ -936,6 +946,10 @@ impl Command {
             Self::NextBuffer => "next buffer",
             Self::ForwardChar => "forward character",
             Self::BackwardChar => "backward character",
+            Self::ForwardWord => "forward word",
+            Self::BackwardWord => "backward word",
+            Self::BeginningOfLine => "beginning of line",
+            Self::EndOfLine => "end of line",
             Self::LineDown => "next line",
             Self::LineUp => "previous line",
             Self::PageDown => "next page",
@@ -1039,6 +1053,10 @@ impl Command {
             Self::NextBuffer => "Step forward through the buffers this window showed.",
             Self::ForwardChar => "Move point forward one source character.",
             Self::BackwardChar => "Move point backward one source character.",
+            Self::ForwardWord => "Move point to the end of the next source word.",
+            Self::BackwardWord => "Move point to the beginning of the previous source word.",
+            Self::BeginningOfLine => "Move point to the beginning of the source line.",
+            Self::EndOfLine => "Move point to the end of the source line.",
             Self::LineDown => "Move point down a line; the window scrolls at its edge.",
             Self::LineUp => "Move point up a line; the window scrolls at its edge.",
             Self::PageDown => "Scroll down a page; point keeps its row on screen.",
@@ -1085,6 +1103,8 @@ impl Command {
         Self::FoldFewerLevels,
         Self::OrgEnter,
         Self::ToggleFold,
+        Self::FoldEntry,
+        Self::UnfoldEntry,
         Self::OrgCycle,
         Self::OrgShifttab,
         Self::Recenter,
@@ -1099,6 +1119,10 @@ impl Command {
         Self::IsearchReverse,
         Self::ForwardChar,
         Self::BackwardChar,
+        Self::ForwardWord,
+        Self::BackwardWord,
+        Self::BeginningOfLine,
+        Self::EndOfLine,
         Self::LineDown,
         Self::LineUp,
         Self::PageDown,
@@ -1126,8 +1150,6 @@ impl Command {
         Self::Execute,
         Self::NextItem,
         Self::PreviousItem,
-        Self::FoldEntry,
-        Self::UnfoldEntry,
         Self::FoldLevel(1),
         Self::MenuNext,
         Self::MenuPrevious,
@@ -1225,6 +1247,10 @@ impl Command {
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
             Self::ForwardChar => Id::global("forward-char"),
             Self::BackwardChar => Id::global("backward-char"),
+            Self::ForwardWord => Id::global("forward-word"),
+            Self::BackwardWord => Id::global("backward-word"),
+            Self::BeginningOfLine => Id::global("beginning-of-line"),
+            Self::EndOfLine => Id::global("end-of-line"),
             Self::LineDown => Id::global("next-line"),
             Self::LineUp => Id::global("previous-line"),
             Self::PageDown => Id::global("scroll-up-command"),
@@ -1354,6 +1380,10 @@ impl Command {
             self,
             Self::ForwardChar
                 | Self::BackwardChar
+                | Self::ForwardWord
+                | Self::BackwardWord
+                | Self::BeginningOfLine
+                | Self::EndOfLine
                 | Self::ToggleDrawers
                 | Self::FoldChildren
                 | Self::UnfoldChildren
@@ -2138,6 +2168,75 @@ mod tests {
     }
 
     #[test]
+    fn horizontal_source_keys_preserve_minibuffer_precedence() {
+        let mut map = Keymap::document_defaults();
+        let keys = [
+            (
+                KeyCode::Left,
+                KeyModifiers::NONE,
+                Command::BackwardChar,
+                Command::InputBackwardChar,
+            ),
+            (
+                KeyCode::Right,
+                KeyModifiers::NONE,
+                Command::ForwardChar,
+                Command::InputForwardChar,
+            ),
+            (
+                KeyCode::Left,
+                KeyModifiers::CONTROL,
+                Command::BackwardWord,
+                Command::InputBackwardWord,
+            ),
+            (
+                KeyCode::Right,
+                KeyModifiers::CONTROL,
+                Command::ForwardWord,
+                Command::InputForwardWord,
+            ),
+            (
+                KeyCode::Char('a'),
+                KeyModifiers::CONTROL,
+                Command::BeginningOfLine,
+                Command::InputStart,
+            ),
+            (
+                KeyCode::Char('e'),
+                KeyModifiers::CONTROL,
+                Command::EndOfLine,
+                Command::InputEnd,
+            ),
+        ];
+        for major in [
+            &ORG_MODE,
+            &MARKDOWN_MODE,
+            &RUST_MODE,
+            &FUNDAMENTAL_MODE,
+            &LOG_MODE,
+        ] {
+            map.set_modes(major, &[], &[]);
+            for (code, modifiers, command, _) in keys {
+                assert_eq!(
+                    map.feed(KeyEvent::new(code, modifiers)),
+                    Resolution::Command(command)
+                );
+                assert!(Command::EXECUTABLE.contains(&command));
+                assert!(command.changes_visibility());
+            }
+            for minor in [Mode::Isearch, Mode::FindFile, Mode::CommandPalette] {
+                map.set_modes(major, &[Mode::Minibuffer, minor], &[]);
+                for (code, modifiers, _, command) in keys {
+                    assert_eq!(
+                        map.feed(KeyEvent::new(code, modifiers)),
+                        Resolution::Command(command)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn half_page_aliases_resolve_in_windows_and_minibuffers() {
         let mut map = Keymap::document_defaults();
         let aliases = [
@@ -2382,11 +2481,11 @@ mod tests {
             );
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)),
-                Resolution::Command(Command::FoldEntry)
+                Resolution::Command(Command::BackwardChar)
             );
             assert_eq!(
                 map.feed(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
-                Resolution::Command(Command::UnfoldEntry)
+                Resolution::Command(Command::ForwardChar)
             );
             map.set_modes(mode, &[Mode::Tree], &[]);
             assert_eq!(
@@ -2437,7 +2536,13 @@ mod tests {
                 assert!(
                     command.passes_key_through()
                         || matches!(command, Command::HalfPageDown | Command::HalfPageUp)
-                        || matches!(command, Command::OrgEnter | Command::ReloadBuffer),
+                        || matches!(
+                            command,
+                            Command::OrgEnter
+                                | Command::ReloadBuffer
+                                | Command::BackwardChar
+                                | Command::ForwardChar
+                        ),
                     "{key:?} -> {command:?}"
                 );
             }

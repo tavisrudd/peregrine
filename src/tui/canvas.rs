@@ -1150,6 +1150,48 @@ impl Canvas {
         if let Some((start, end, from, to)) = group {
             capture(start, end, from, to);
         }
+        // Omitted source bytes have no painted hit, but a producer may prove
+        // their exact displayed boundary (for example a stripped CRLF). Use
+        // the existing decoder geometry, never an inferred source column.
+        if cursor.is_none() {
+            if let Some(request) = request {
+                if let CursorBoundary::Source { byte, .. } = request.boundary {
+                    let boundary = runs.iter().find_map(|run| {
+                        (run.kind == crate::render::provenance::Kind::Hidden
+                            && run.rendered.is_empty()
+                            && run.source.start <= byte
+                            && byte <= run.source.end
+                            && run.rendered.start <= plain_len)
+                            .then_some(run.rendered.start)
+                    });
+                    let column = boundary.and_then(|boundary| {
+                        if boundary == plain_len {
+                            Some(
+                                self.columns
+                                    .last()
+                                    .map_or(witness.body.x, |character| usize::from(character.end)),
+                            )
+                        } else {
+                            let index = self
+                                .columns
+                                .partition_point(|character| (character.byte as usize) < boundary);
+                            self.columns
+                                .get(index)
+                                .filter(|character| character.byte as usize == boundary)
+                                .map(|character| usize::from(character.start))
+                        }
+                    });
+                    if let Some(column) = column.filter(|column| {
+                        row >= witness.body.y
+                            && row < witness.body.y.saturating_add(witness.body.height)
+                            && *column >= witness.body.x
+                            && *column < witness.body.x.saturating_add(witness.body.width)
+                    }) {
+                        cursor = Some((column, row));
+                    }
+                }
+            }
+        }
         // Empty source lines still have a point. Only an explicit copied
         // zero-width source boundary can authorize their blank first cell.
         if cursor.is_none() && self.plain.is_empty() {

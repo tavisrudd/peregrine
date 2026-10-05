@@ -38,7 +38,8 @@ The registry protocol is described in
 Visible copied source cells use the shared frame arena and Canvas glyph geometry.
 The witness retains both raw ResourceData and sanitized display storage. Unchanged
 storage is exact by identity; sanitized rows validate only the painted prefix.
-Wrapped literal rows and transformed link labels remain explicitly unmapped.
+Wrapped literal rows carry copied bytes and explicit tab/control endpoints.
+Transformed source link labels and unsupported sanitized rows remain gaps.
 Physical offsets are validated against raw UTF-8 boundaries before handoff.
 
 SourceInterpretation retains generic preparation =Diagnostics= alongside its
@@ -145,10 +146,16 @@ document facade. Resize continues to retain source caches and native owners.
   =VisibleLines= maps display rows to source lines and row parts. Window point
   retains a validated raw-snapshot byte and affinity; character columns and row
   parts are projection hints. The shared =CharacterMotion= algorithm implements
-  =core/forward-char= and =core/backward-char=; =PointMotion= owns row movement.
+  =core/forward-char=, =core/backward-char=, word movement and physical
+  line-boundary commands; =PointMotion= owns row movement.
   Wrapped literal preparation emits copied spans and tab/control replacement
   endpoints during its existing decoding pass. Painting adds the raw line base
-  to those cached spans. Raw-byte row lookup preserves exact point across
+  to those cached spans. The existing cancellable worker retains physical
+  line endings while projecting, and the shared producer associates omitted
+  LF/CRLF bytes and final-newline EOF with the final proved row boundary.
+  Clipped rows prove that boundary only when the complete body is displayed;
+  bare CR retains its existing control policy. Blank lines keep explicit
+  boundary authority without painted mouse hits. Raw-byte row lookup preserves exact point across
   sanitized display expansion and resize. Clicks, links, search ranges and landing pulses map
   through the unwrapped display columns. Search selects the first matched
   row part, including matches across a wrap. Clipped source rows still land
@@ -166,7 +173,9 @@ document facade. Resize continues to retain source caches and native owners.
   demand and invalidated when their source chunk or theme changes.
   =wrapped_warm_drawing_and_motion_do_not_allocate= holds unlinked warm
   fundamental-mode drawing and row movement at zero allocations at desktop
-  and phone widths. Cold geometry and syntax slicing allocate; active search
+  and phone widths. Real source character, word and line-boundary motion
+  through LF/CRLF lines with draw/present also retains a zero warm ceiling;
+  large synchronous word scans remain measured input-budget debt on C307. Cold geometry and syntax slicing allocate; active search
   and linked-row hit collection retain the existing allocation debt.
 - Each source interpretation has one highlight worker shared by its windows.
   Workers share one immutable

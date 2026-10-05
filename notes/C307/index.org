@@ -41,8 +41,11 @@ heading titles through its existing shared wrapping contract. Multiline link
 fragments retain copied bytes, and displayed substitutions expose validated
 syntax endpoints through the same representation.
 
-The current batch adds exact snapshot positions, character commands and a
-focused-window cursor for proven mappings. The complete transformation map,
+The admitted foundation retains exact snapshot positions, character commands
+and a focused-window cursor for proven mappings. The current batch extends
+horizontal keys and repairs cursor gaps in ordinary text. Read the
+[[id:org:01a10a35-a234-715d-a42d-c09024123166][independent horizontal-motion review]]
+for findings, correction status and remaining acceptance. The complete transformation map,
 bounded whole-pipeline storage, cancellation, member-history transfer and
 vertical goal-column gates remain open.
 
@@ -319,7 +322,8 @@ member-history transfer still needs completion.
 
 The shared character-motion capability implements =core/forward-char= and
 =core/backward-char= once. =C-f= and =C-b= use it outside the minibuffer; existing
-minibuffer editing and Left/Right folding bindings retain their behavior.
+minibuffer editing retains its behavior. The horizontal-key follow-up removes
+plain-arrow folding and retains executable named fold commands.
 Unprojected positions in a narrowing or closed fold are refused. Vertical
 movement still has no persistent goal column.
 
@@ -658,3 +662,78 @@ commands, and present the focused cursor through the frame's proved cell
 geometry. Keep existing hidden-target display landing while retaining its exact
 source byte. This closes the horizontal and presentation foundation only;
 preferred-column vertical movement and the parent's complete mapping gate remain.
+
+** TODO Horizontal keys and mapping corrections
+:PROPERTIES:
+:ID: org:01a10a36-1960-7ab4-90f0-0bd16997bda6
+:ADDED: [2026-10-04 Sun 20:58]
+:END:
+
+Bind Left/Right to character movement, Ctrl-Left/Right to word movement, and
+C-a/C-e to physical source-line boundaries. Remove the plain-arrow folding
+bindings while retaining executable named folding commands and shared
+fold-return handling. Preserve minibuffer editing precedence.
+
+Resolve the [[id:org:01a10a35-a234-715d-a42d-c09024123166][review findings]] on
+hidden link and heading syntax, list body and indentation, trailing spaces,
+blank rows, raw terminators and EOF. Keep exact source bytes and affinity;
+extend the shared producer correspondence rather than guessing screen columns.
+Acceptance requires combined workspace checks, desktop/phone/tiny terminal
+cursor checks, staged named-fold replay, real-adapter warm allocation checks,
+and an affected-path comparison including the long word-scan concern.
+
+
+*** Horizontal correction outcome
+:PROPERTIES:
+:ID: org:01a10a47-15f3-7f1a-90ae-fe8309ee38a6
+:ADDED: [2026-10-04 Sun 21:16]
+:END:
+The new keys use shared character, word and physical-line movement. Producer
+correspondence retains hidden link/heading syntax, list bodies and indentation,
+trimmed spaces, blank rows and raw LF/CRLF/EOF boundaries. Named folding runs
+directly and preserves saved exact point until a staged opening lands.
+Combined workspace tests, formatting, warning-free clippy and focused real
+adapter allocation checks pass. Desktop, phone and tiny terminal checks retain
+the cursor and named folding behavior. The full card remains active.
+
+The comparison completed around 21:15 PDT on October 4, using rustc 1.93.1,
+six interleaved rounds at widths 100 and 54 and repeated control. It reuses the
+retained cursor-foundation candidate from the 20:17 comparison. That control
+matches the admitted converter/layout/canvas/presenter foundation, except for
+the later initial-target and pulse correction outside the measured paths.
+The preceding comparison was around 20:17; release preparation and the combined
+fixes slightly extended the interval beyond an hour.
+
+Mapped relayout instructions rise about 10.2–10.9% on the review report and
+10.2–11.1% on the window plan. Repeated-control differences remain below 0.02%.
+This is an accepted cold preparation cost for additional exact correspondence,
+not a speedup. Whole-map retention remains a separate open storage gate.
+Decorated print output hashes agree. Source-scroll p95 samples remain roughly
+23–32 microseconds, without a candidate-specific slowdown; occasional cold
+frames exceed 8 ms in every arm. The scroll observer compares aggregate emitted
+size and visited-line bounds, not full output or cursor equivalence; terminal
+and regression checks provide separate behavioral coverage.
+
+The release word-scan harness confirms that 8 MiB scans can exceed the 8 ms
+budget and 32 MiB scans take roughly 31–39 ms before adapter/presentation cost.
+The helper allocates nothing, but requires cached boundaries or cancellable
+snapshot-validated computation for large scans. Keep this task open until that
+optimization is accepted. The complete mapping and vertical-motion gates also
+remain open. Reproduce the helper cost with the committed ignored
+=word_motion_scan_harness= in a retained release test executable on CPU 18.
+
+For a useful affected-path repeat, use the repository retention and comparison
+scripts with the cursor-foundation commit and this outcome's commit, the review
+report and window plan from =7f840a6a=, six rounds and corpus layouts at widths
+100 and 54, and both retained test executables. Use the control's =src/tui.rs=
+for source scrolling and the committed relayout harness at 4 and 8 repetitions.
+
+
+Complete-frame replay preserves observed scrolling, jumps, narrowing and folding
+at widths 100 and 54; Org jump references leave 4% of rows unclassified.
+Named fold replay opens M-x, so its command-palette frames legitimately omit
+contents highlighting. The observer exempts that absence only while the palette
+prompt owns focus and keeps other checks enabled. The initial 0.4-second quiet
+capture also ended before the width-100 burst settled; the targeted 1.2-second
+capture converges with the same commands given one at a time. Quiet remains a
+heuristic, so this does not prove an explicit worker-completion barrier.

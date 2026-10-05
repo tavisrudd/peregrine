@@ -282,6 +282,28 @@ pub(super) fn scroll_key_move(code: KeyCode) -> Option<Move> {
 pub(super) trait CharacterMotion {
     fn character_point(&self) -> Option<(&str, usize)>;
     fn put_character_point(&mut self, byte: usize);
+    fn move_word(&mut self, forward: bool) {
+        let Some((text, byte)) = self.character_point() else {
+            return;
+        };
+        let next = if forward {
+            super::search_ui::next_word_end_byte(text, byte)
+        } else {
+            super::search_ui::previous_word_start_byte(text, byte)
+        };
+        self.put_character_point(next);
+    }
+    fn move_line_boundary(&mut self, end: bool) {
+        let Some((text, byte)) = self.character_point() else {
+            return;
+        };
+        let next = if end {
+            byte + text[byte..].find('\n').unwrap_or(text.len() - byte)
+        } else {
+            text[..byte].rfind('\n').map_or(0, |at| at + 1)
+        };
+        self.put_character_point(next);
+    }
     fn move_character(&mut self, forward: bool) {
         let Some((text, byte)) = self.character_point() else {
             return;
@@ -590,6 +612,75 @@ pub(super) trait OutlineMotion: PointMotion {
 
 #[cfg(test)]
 mod tests {
+    /// Diagnostic only: helper scan latency, excluding adapter admission and
+    /// presentation. Run the retained release test executable on a pinned core.
+    #[test]
+    #[ignore]
+    fn word_motion_scan_harness() {
+        for bytes in [1024 * 1024, 8 * 1024 * 1024, 32 * 1024 * 1024] {
+            for (label, ch) in [("word", 'x'), ("separators", '.')] {
+                let text = ch.to_string().repeat(bytes);
+                for forward in [true, false] {
+                    let mut samples = [0u128; 9];
+                    for sample in &mut samples {
+                        let start = std::time::Instant::now();
+                        let byte = if forward {
+                            super::super::search_ui::next_word_end_byte(&text, 0)
+                        } else {
+                            super::super::search_ui::previous_word_start_byte(&text, text.len())
+                        };
+                        std::hint::black_box(byte);
+                        *sample = start.elapsed().as_micros();
+                        assert_eq!(byte, if forward { text.len() } else { 0 });
+                    }
+                    samples.sort_unstable();
+                    println!("WORD_SCAN bytes={bytes} case={label} forward={forward} median_us={} max_us={}", samples[4], samples[8]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn source_word_and_line_motion_preserve_utf8_without_allocation() {
+        struct TextPoint<'a> {
+            text: &'a str,
+            byte: usize,
+        }
+        impl super::CharacterMotion for TextPoint<'_> {
+            fn character_point(&self) -> Option<(&str, usize)> {
+                Some((self.text, self.byte))
+            }
+            fn put_character_point(&mut self, byte: usize) {
+                self.byte = byte;
+            }
+        }
+        use super::CharacterMotion;
+        let text = "α_β, 界!\nsecond line\n";
+        let mut point = TextPoint { text, byte: 0 };
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            point.move_word(true);
+            assert_eq!(&text[..point.byte], "α_β");
+            point.move_word(true);
+            assert_eq!(&text[..point.byte], "α_β, 界");
+            point.move_word(false);
+            assert_eq!(&text[point.byte..], "界!\nsecond line\n");
+            point.move_word(false);
+            assert_eq!(point.byte, 0);
+            point.move_line_boundary(true);
+            assert_eq!(text.as_bytes()[point.byte], b'\n');
+            point.move_character(true);
+            assert_eq!(&text[point.byte..], "second line\n");
+            point.move_line_boundary(true);
+            assert_eq!(&text[point.byte..], "\n");
+            point.move_line_boundary(false);
+            assert_eq!(&text[point.byte..], "second line\n");
+            point.move_character(false);
+            point.move_line_boundary(false);
+            assert_eq!(point.byte, 0);
+        });
+        assert_eq!(allocations, 0);
+    }
+
     use super::*;
 
     fn rows(point: usize, top: isize, end: usize, height: usize) -> WindowRows {

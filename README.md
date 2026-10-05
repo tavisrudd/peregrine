@@ -575,7 +575,10 @@ the terminal, kills the child processes it started, and exits by that signal.
 | Key                       | Action                                                                 |
 |---------------------------|------------------------------------------------------------------------|
 | `j`, `k`                  | Move; in Org and Markdown `k` and `j` move by list item                |
-| `C-f`, `C-b`              | Move point forward or backward one source character                    |
+| `Right`, `C-f`           | Move point forward one source character                                |
+| `Left`, `C-b`            | Move point backward one source character                               |
+| `C-<right>`, `C-<left>`   | Move forward or backward one word                                      |
+| `C-a`, `C-e`             | Move to the beginning or end of the physical source line                |
 | Space                     | Scroll a page; point keeps its row on screen                           |
 | `C-v`, PageDown           | Move point down half a page                                            |
 | `M-v`, PageUp             | Move point up half a page                                              |
@@ -588,8 +591,10 @@ Point retains its source byte through wrapping and resizing. `C-f` and `C-b`
 are also available as `M-x forward-char` and `M-x backward-char`. The focused
 contents window shows the terminal cursor at a proven text boundary; borders
 and inserted decoration do not acquire source positions. In the minibuffer,
-these keys continue to move within the query. Left and Right retain their
-outline and folding commands.
+these keys continue to move within the query. Word movement treats Unicode
+letters, digits and underscore as word characters. `C-a` and `C-e` address the
+physical source line even when it wraps or joins a displayed paragraph. Plain
+Left and Right no longer fold entries.
 
 A jump to a heading or symbol (a followed link, `M-t`, a mark from `r` or
 `g m`, a match of the tree's search) places it the same way in every view:
@@ -663,7 +668,7 @@ the selected match and the number of matches (`2/7`).
 | `TAB`           | `org-cycle`: cycle the heading or list item at point, or fold the block or drawer                |
 | `S-TAB`         | `org-shifttab`: cycle the whole buffer, overview, contents, show all                             |
 | `RET`           | `org-enter`: follow the first link on the current displayed line                                 |
-| `Left`, `Right` | Fold and unfold the heading at point                                                             |
+| `M-x outline-hide-entry`, `M-x outline-show-entry` | Fold and unfold the heading at point                                      |
 | `M-<right>`     | `fold-children` in `M-x`: fold every heading below point                                         |
 | `M-<left>`      | `unfold-children`: unfold every heading below point                                              |
 | `f 1` to `f 5`  | Show headline levels 1 to the digit, with their text                                             |
@@ -731,7 +736,7 @@ only), CHILDREN (its text and its child headings, each folded) and SUBTREE
 (everything below it). A heading without child headings goes between FOLDED
 and open, and one with neither text nor children says EMPTY ENTRY. The next
 state follows from what is hidden now, so a heading folded some other way
-(by `Left`, `f` or the startup settings) starts again at FOLDED or, when
+(by `M-x outline-hide-entry`, `f` or the startup settings) starts again at FOLDED or, when
 nothing under it shows, at CHILDREN. On the first line of a plain list item,
 in Org and in Markdown, `TAB` cycles the item the same way: FOLDED shows only
 that line, with ` ⤷` after it, CHILDREN shows the item's text and its direct
@@ -798,13 +803,14 @@ is never lost and every key runs in the order given.
 A folded heading ends in `⤷`: its body and every heading below it are hidden.
 A heading ending in `…` has only its body hidden, the text before its first
 child heading; its child headings still show. A heading ending in `↴` shows
-its body and hides its child headings and everything under them. `Right` opens
-any of the three; opening a `↴` heading shows its child headings folded, as
-`f` left them. `Left` folds the subtree. `M-x toggle-fold` toggles the entry.
+its body and hides its child headings and everything under them.
+`M-x outline-show-entry` opens any of the three; opening a `↴` heading shows
+its child headings folded, as `f` left them. `M-x outline-hide-entry` folds
+the subtree. `M-x toggle-fold` toggles the entry.
 Only the startup settings below hide a body alone, and only `f` hides children
 alone. A search match or a mark inside
 a hidden body opens that body, and a match below a folded heading opens the
-fold, as `Right` would.
+fold, as `M-x outline-show-entry` would.
 
 #### Startup visibility
 

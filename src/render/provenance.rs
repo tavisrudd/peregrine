@@ -124,6 +124,42 @@ pub(super) fn hidden_if<const RECORD: bool>(
         );
     }
 }
+/// Prefix syntax consumed by a structured writer associates to its title boundary.
+pub(super) fn prefix_if<const RECORD: bool>(
+    runs: &mut Vec<Run>,
+    rendered: usize,
+    source: Range<usize>,
+) {
+    if RECORD && !source.is_empty() {
+        runs.insert(
+            0,
+            Run {
+                kind: Kind::Hidden,
+                rendered: rendered..rendered,
+                source,
+            },
+        );
+    }
+}
+
+/// A preserved blank source row has an explicit point, even without a glyph.
+pub(super) fn blank_if<const RECORD: bool>(
+    runs: &mut Vec<Run>,
+    rendered: usize,
+    source: Range<usize>,
+) {
+    if RECORD {
+        push(
+            runs,
+            Run {
+                kind: Kind::Copied,
+                rendered: rendered..rendered,
+                source: source.start..source.start,
+            },
+        );
+        hidden_if::<true>(runs, rendered, source);
+    }
+}
 pub(crate) fn push(runs: &mut Vec<Run>, run: Run) {
     if let Some(previous) = runs.last_mut().filter(|previous| {
         previous.kind == Kind::Copied
@@ -771,6 +807,213 @@ mod tests {
                 let mut unmapped = RenderOutput::default();
                 Renderer::default().render(&input, &mut unmapped);
                 assert_eq!(output.text, unmapped.text);
+            }
+        }
+    }
+
+    #[test]
+    fn c307_hidden_link_syntax_and_line_end_keep_display_boundaries() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        for source in [
+            "Lead [[target][λ label]] suffix.\n",
+            "[[target][λ label]]\n",
+            "[[target]]\n",
+        ] {
+            let document = OutlineDocument::from_source(
+                &ORG_MODE,
+                source,
+                std::path::Path::new("link-point.org"),
+            );
+            let folds = Folds::new();
+            for color in [false, true] {
+                for reference in [false, true] {
+                    let input = RenderInput {
+                        source,
+                        width: 100,
+                        color,
+                        folded: &folds,
+                        show_drawers: false,
+                        highlight_source_blocks: false,
+                        layout: ParagraphLayout::for_mode(&ORG_MODE),
+                        literals: document.literals().view(0..source.len()),
+                    };
+                    let mut output = if reference {
+                        render_reference_impl::<true>(&input)
+                    } else {
+                        let mut output = RenderOutput::default();
+                        PositionRenderer::default().render(&input, &mut output);
+                        output
+                    };
+                    output.index_rows();
+                    output.bind_positions(&document, 0);
+                    let start = source.find("[[").unwrap();
+                    let end = source.find("]]").unwrap() + 2;
+                    for byte in (start..=end).filter(|byte| source.is_char_boundary(*byte)) {
+                        let position = document.position(byte, Affinity::Before).unwrap();
+                        assert_eq!(
+                            output.row_for_position(&document, 0, &position),
+                            Some(0),
+                            "byte {byte}, color {color}, reference {reference}, {source:?}"
+                        );
+                        if byte < start + 2
+                            || source[byte..].starts_with(']')
+                            || (source.contains("][") && byte < source.find("][").unwrap() + 2)
+                        {
+                            assert!(
+                                output
+                                    .display_boundary_for_position(&document, 0, &position)
+                                    .is_some(),
+                                "hidden byte {byte}, color {color}, reference {reference}"
+                            );
+                        }
+                    }
+                    let eol = document
+                        .position(source.len() - 1, Affinity::Before)
+                        .unwrap();
+                    assert_eq!(output.row_for_position(&document, 0, &eol), Some(0));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        let source = "First.\n\nSecond.\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("blank.org"));
+        let folds = Folds::new();
+        for color in [false, true] {
+            for reference in [false, true] {
+                let input = RenderInput {
+                    source,
+                    width: 100,
+                    color,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(&ORG_MODE),
+                    literals: document.literals().view(0..source.len()),
+                };
+                let mut output = if reference {
+                    render_reference_impl::<true>(&input)
+                } else {
+                    let mut output = RenderOutput::default();
+                    PositionRenderer::default().render(&input, &mut output);
+                    output
+                };
+                output.index_rows();
+                output.bind_positions(&document, 0);
+                for (byte, row) in [(6, 0), (7, 1), (8, 2)] {
+                    for affinity in [Affinity::Before, Affinity::After] {
+                        let position = document.position(byte, affinity).unwrap();
+                        assert_eq!(
+                            output.row_for_position(&document, 0, &position),
+                            Some(row),
+                            "byte {byte}, {affinity:?}, color {color}, reference {reference}"
+                        );
+                    }
+                }
+                assert_eq!(output.plain_row(1), "");
+                let mut runs = Vec::new();
+                output.row_position_runs(&document, 1, 0, &mut runs);
+                assert_eq!(runs.len(), 1);
+                assert_eq!(runs[0].kind, super::Kind::Copied);
+                assert_eq!(runs[0].rendered, 0..0);
+                assert_eq!(runs[0].source, 7..7);
+                assert_eq!(
+                    output
+                        .row_boundary_position(&document, 0, 1, false)
+                        .unwrap()
+                        .byte(),
+                    7
+                );
+                let ((), allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..100 {
+                        output.row_position_runs(&document, 1, 0, &mut runs);
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn c307_heading_prefix_and_tags_keep_requested_source_positions() {
+        use crate::{
+            document::{Affinity, OutlineDocument},
+            folds::Folds,
+            mode::ORG_MODE,
+            render::*,
+        };
+        for source in [
+            "* H\nBody\n",
+            "Body\n* TODO [#A] λ heading :tag:other:\n",
+            "* TODO\n",
+        ] {
+            let document = OutlineDocument::from_source(
+                &ORG_MODE,
+                source,
+                std::path::Path::new("heading.org"),
+            );
+            let folds = Folds::new();
+            for color in [false, true] {
+                for reference in [false, true] {
+                    let input = RenderInput {
+                        source,
+                        width: 54,
+                        color,
+                        folded: &folds,
+                        show_drawers: false,
+                        highlight_source_blocks: false,
+                        layout: ParagraphLayout::for_mode(&ORG_MODE),
+                        literals: document.literals().view(0..source.len()),
+                    };
+                    let mut output = if reference {
+                        render_reference_impl::<true>(&input)
+                    } else {
+                        let mut output = RenderOutput::default();
+                        PositionRenderer::default().render(&input, &mut output);
+                        output
+                    };
+                    output.index_rows();
+                    output.bind_positions(&document, 0);
+                    let start = source.find('*').unwrap();
+                    let end = start + source[start..].find('\n').unwrap();
+                    let row = output.headings[0].row;
+                    for byte in (start..=end).filter(|byte| source.is_char_boundary(*byte)) {
+                        for affinity in [Affinity::Before, Affinity::After] {
+                            let position = document.position(byte, affinity).unwrap();
+                            assert_eq!(output.row_for_position(&document, 0, &position), Some(row),
+                                "byte {byte}, {affinity:?}, color {color}, reference {reference}, {source:?}");
+                            assert_eq!(position.byte(), byte);
+                        }
+                    }
+                    let prefix = document.position(start, Affinity::Before).unwrap();
+                    assert!(output
+                        .display_boundary_for_position(&document, 0, &prefix)
+                        .is_some());
+                    if let Some(tag) = source.find(":tag:") {
+                        let column = output.plain_row(row).find(":tag:").unwrap();
+                        assert_eq!(
+                            output
+                                .position_at_plain_byte(&document, 0, row, column)
+                                .unwrap()
+                                .byte(),
+                            tag
+                        );
+                    }
+                }
             }
         }
     }

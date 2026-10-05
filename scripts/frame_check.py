@@ -90,7 +90,10 @@ REFUSED = "Still loading"
 # The mark a folded heading's row ends with (src/render.rs): a fold change
 # redraws it without moving point.
 FOLD_MARK = re.compile(r" [⤷…↴]$")
-SETTLE_S = 0.4
+# Named fold replay opens a command palette before staging. A shorter quiet
+# interval can end capture while its queued resize/fold commands still run.
+# This remains an observation heuristic, not a worker-completion barrier.
+SETTLE_S = 1.2
 # HEADER_HOLD and FAST_SCROLL_GAP in src/tui/header_line.rs, and how late the
 # checker may see a frame or a key against the viewer's clock.
 HOLD_S = 0.25
@@ -106,8 +109,8 @@ KEYS = {
     "wheel-up": b"\x1b[<64;4;8M",
     "drawers": b"d",
     # Outline entries: RET follows a link; it does not fold.
-    "fold": b"\x1b[D",
-    "unfold": b"\x1b[C",
+    "fold": b"\x1bxoutline-hide-entry\r",
+    "unfold": b"\x1bxoutline-show-entry\r",
     "fold-children": b"\x1b[1;3C",
     "unfold-children": b"\x1b[1;3D",
     "end": b"ge",
@@ -433,8 +436,6 @@ class ReplayActionsTests(unittest.TestCase):
         source = (ROOT / "src/mode.rs").read_text()
         bindings = dict(re.findall(r'\("([^"\n]+)", Command::(\w+)\)', source))
         for action, terminal_bytes, binding, command in [
-            ("fold", b"\x1b[D", "<left>", "FoldEntry"),
-            ("unfold", b"\x1b[C", "<right>", "UnfoldEntry"),
             ("fold-children", b"\x1b[1;3C", "M-<right>", "FoldChildren"),
             ("unfold-children", b"\x1b[1;3D", "M-<left>", "UnfoldChildren"),
             ("drawers", b"d", "d", "ToggleDrawers"),
@@ -457,6 +458,15 @@ class ReplayActionsTests(unittest.TestCase):
         self.assertEqual(KEYS["search-accept"], b"\r")
         keymap = (ROOT / "src/tui/keymap.rs").read_text()
         self.assertIn('("RET", Command::MenuAccept)', keymap)
+        executable = keymap.split("const EXECUTABLE:", 1)[1].split("];", 1)[0]
+        for action, name, command in [
+            ("fold", "outline-hide-entry", "FoldEntry"),
+            ("unfold", "outline-show-entry", "UnfoldEntry"),
+        ]:
+            with self.subTest(action=action):
+                self.assertEqual(KEYS[action], b"\x1bx" + name.encode() + b"\r")
+                self.assertIn(f'Self::{command} => Id::global("{name}")', keymap)
+                self.assertIn(f"Self::{command}", executable)
 
     def test_fold_recipes_use_entry_commands_and_preserve_burst_order(self):
         self.assertNotEqual(KEYS["fold"], b"\r")
@@ -476,6 +486,14 @@ class ReplayActionsTests(unittest.TestCase):
 
 
 class ReferenceRowsTests(unittest.TestCase):
+    def test_command_palette_focus_only_exempts_missing_contents_highlight(self):
+        frame = Frame(1, 0.0, ["header", "M-x: typed in contents", "modeline", "1/96   M-x:", "candidate", "echo"], [], [])
+        self.assertTrue(command_palette_active(frame, 2))
+        frame.rows[3] = "1/96   /: query"
+        self.assertFalse(command_palette_active(frame, 2))
+        frame.rows[3] = "other prompt"
+        self.assertFalse(command_palette_active(frame, 2))
+
     def test_markdown_reference_matches_tty_color_for_literal_table_line(self):
         from unittest.mock import patch
 
@@ -659,6 +677,18 @@ def current_rows(frame: Frame, first: int, last: int) -> list[int]:
     return rows
 
 
+def command_palette_active(frame: Frame, modeline: int) -> bool:
+    """The palette owns focus; contents need not retain a current-line face.
+
+    Inspect its prompt immediately below the modeline, not arbitrary document
+    text. Other consistency checks remain enabled for these frames.
+    """
+    prompt = modeline + 1
+    return prompt < len(frame.rows) - 1 and bool(
+        re.match(r"^\s*\d+/\d+\s+M-x:", frame.rows[prompt])
+    )
+
+
 def colours(fg: tuple[str, ...], bg: tuple[str, ...], text: str) -> tuple[str, ...] | None:
     """The foreground of each visible character: a row's syntax colour.
     None for a row a search match's face covers in part, whose colours
@@ -768,7 +798,9 @@ def check(name: str, binary: Path, document: Path, width: int, height: int, sour
         current = current_rows(frame, first, last)
         # The current line is drawn from the first move of point on.
         highlighted |= bool(current)
-        if len(current) > 1 or (highlighted and not current):
+        if len(current) > 1 or (
+            highlighted and not current and not command_palette_active(frame, last)
+        ):
             report.add(frame, "current lines", f"{len(current)} at rows {current}")
         if k is None:
             continue

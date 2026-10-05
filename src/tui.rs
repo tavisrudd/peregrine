@@ -158,7 +158,10 @@ use source_view::{SourceMark, SourceView};
 use theme_picker::Action as ThemeAction;
 #[cfg(test)]
 use visibility_dispatch::run_org_cycle;
-use visibility_dispatch::{palette_event, run_visibility_command, run_waiting_command};
+use visibility_dispatch::{
+    palette_event, run_visibility_command, run_waiting_command, settle_fold_return,
+    FoldCommandState,
+};
 use xref::{Action as XrefAction, XrefPicker};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5921,6 +5924,7 @@ fn run_core(
                         Ok(done) => {
                             if done {
                                 runtime.navigation.stage_rx = None;
+                                settle_fold_return(&mut runtime.navigation);
                             }
                             runtime.frame.display.redraw = true;
                             continue;
@@ -8647,26 +8651,8 @@ fn run_core(
                     && key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::Enter | KeyCode::Left | KeyCode::Right)
         );
-        let previous_folds = folding.then(|| runtime.navigation.app.folded.clone());
-        let previous_mark = folding
-            .then(|| runtime.navigation.app.current_mark())
-            .flatten();
+        let previous_fold = folding.then(|| FoldCommandState::capture(&runtime.navigation.app));
         let previous_position = interaction_position(&runtime.navigation.app);
-        let previous_screen_offset = runtime
-            .navigation
-            .app
-            .viewport_preview
-            .as_ref()
-            .map_or_else(
-                || {
-                    runtime
-                        .navigation
-                        .app
-                        .cursor
-                        .saturating_sub(runtime.navigation.app.top)
-                },
-                ViewportPreview::screen_offset,
-            );
         if let Event::Key(key) = input {
             if key.kind != KeyEventKind::Release
                 && key.modifiers.is_empty()
@@ -8904,34 +8890,8 @@ fn run_core(
             }
             _ => runtime.frame.display.redraw = false,
         }
-        if let Some(previous_folds) = previous_folds {
-            if let Some(offset) = runtime.navigation.app.folded.newly_folded(&previous_folds) {
-                let heading_line = heading_source_line(&runtime.navigation.app, offset);
-                runtime.navigation.fold_return = Some(FoldReturn {
-                    exact: previous_mark
-                        .as_ref()
-                        .and_then(|mark| mark.exact.as_ref())
-                        .and_then(crate::position::SnapshotPosition::prepared)
-                        .cloned(),
-                    heading_line,
-                    point_line: previous_position.0.unwrap_or(heading_line),
-                    visual_row: previous_mark.as_ref().map_or(0, |mark| mark.visual_row),
-                    screen_offset: previous_screen_offset,
-                });
-            } else if let Some(offset) = runtime.navigation.app.folded.newly_opened(&previous_folds)
-            {
-                let heading_line = heading_source_line(&runtime.navigation.app, offset);
-                if let Some(saved) = runtime
-                    .navigation
-                    .fold_return
-                    .take()
-                    .filter(|saved| saved.heading_line == heading_line)
-                {
-                    restore_fold_point(&mut runtime.navigation.app, &saved);
-                }
-            } else if interaction_position(&runtime.navigation.app) != previous_position {
-                runtime.navigation.fold_return = None;
-            }
+        if let Some(previous_fold) = previous_fold {
+            previous_fold.finish(&mut runtime.navigation);
         } else if !resizing && interaction_position(&runtime.navigation.app) != previous_position {
             runtime.navigation.fold_return = None;
         }
@@ -13313,18 +13273,10 @@ mod tests {
         land_stage(&mut nav);
         let (ran, key) = run_waiting_command(&mut nav, &document, None, screen);
         assert!(ran);
-        assert_eq!(
-            key,
-            Some(Event::Key(KeyEvent::new(
-                KeyCode::Right,
-                KeyModifiers::NONE
-            )))
-        );
-        assert!(!nav
-            .app
-            .key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)));
+        assert_eq!(key, None);
         assert!(!nav.app.folded.contains(&outline_offset(&nav.app, "Child")));
-        super::restore_fold_point(&mut nav.app, &saved);
+        land_stage(&mut nav);
+        super::settle_fold_return(&mut nav);
         let restored = nav.app.current_mark().unwrap();
         assert_eq!(restored.exact, before.exact);
         assert_eq!(
@@ -18320,6 +18272,61 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             .app
             .projected_cursor(nav.app.frame_layout(), Some(id))
             .is_none());
+    }
+
+    #[test]
+    fn c307_paragraph_whitespace_motion_keeps_real_source_point() {
+        use super::{motion::CharacterMotion, window::WindowPaint};
+        for width in [18, 100] {
+            for (text, start, end, next) in [
+                ("Alpha  \nBeta\n", 0, 7, 8),
+                ("- alpha\n  beta\n", 8, 14, 15),
+            ] {
+                let app = App::new(text, Path::new("whitespace.org"), width, 30);
+                let mut nav = super::Navigation::new(
+                    app,
+                    None,
+                    false,
+                    std::path::PathBuf::from("whitespace.org"),
+                );
+                let id = nav
+                    .displayed_identity
+                    .as_ref()
+                    .unwrap()
+                    .runtime()
+                    .unwrap()
+                    .buffer;
+                nav.app.put_character_point(start);
+                assert_eq!(nav.app.source_point().unwrap().byte(), start);
+                nav.app.move_line_boundary(true);
+                assert_eq!(nav.app.source_point().unwrap().byte(), end);
+                assert!(nav
+                    .app
+                    .projected_cursor(nav.app.frame_layout(), Some(id))
+                    .is_some());
+                if next < text.len() {
+                    nav.app.move_character(true);
+                    assert_eq!(nav.app.source_point().unwrap().byte(), next);
+                    nav.app.move_character(false);
+                    assert_eq!(nav.app.source_point().unwrap().byte(), end);
+                }
+                nav.app.move_line_boundary(false);
+                assert_eq!(nav.app.source_point().unwrap().byte(), start);
+                assert!(nav
+                    .app
+                    .projected_cursor(nav.app.frame_layout(), Some(id))
+                    .is_some());
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..16 {
+                        nav.app.move_character(true);
+                        assert_eq!(nav.app.source_point().unwrap().byte(), start + 1);
+                        nav.app.move_character(false);
+                        assert_eq!(nav.app.source_point().unwrap().byte(), start);
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+        }
     }
 
     #[test]

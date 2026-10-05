@@ -20,25 +20,37 @@ fn is_word_char(ch: char) -> bool {
 }
 
 pub(in crate::tui) fn previous_word_start(text: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = text.chars().collect();
-    let mut at = cursor.min(chars.len());
-    while at > 0 && !is_word_char(chars[at - 1]) {
-        at -= 1;
+    let byte = previous_word_start_byte(text, char_to_byte(text, cursor));
+    text[..byte].chars().count()
+}
+
+pub(in crate::tui) fn next_word_end(text: &str, cursor: usize) -> usize {
+    let byte = next_word_end_byte(text, char_to_byte(text, cursor));
+    text[..byte].chars().count()
+}
+
+pub(in crate::tui) fn previous_word_start_byte(text: &str, cursor: usize) -> usize {
+    let mut chars = text[..cursor].char_indices().rev().peekable();
+    let mut at = cursor;
+    while chars.peek().is_some_and(|(_, ch)| !is_word_char(*ch)) {
+        at = chars.next().unwrap().0;
     }
-    while at > 0 && is_word_char(chars[at - 1]) {
-        at -= 1;
+    while chars.peek().is_some_and(|(_, ch)| is_word_char(*ch)) {
+        at = chars.next().unwrap().0;
     }
     at
 }
 
-pub(in crate::tui) fn next_word_end(text: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = text.chars().collect();
-    let mut at = cursor.min(chars.len());
-    while at < chars.len() && !is_word_char(chars[at]) {
-        at += 1;
+pub(in crate::tui) fn next_word_end_byte(text: &str, cursor: usize) -> usize {
+    let mut chars = text[cursor..].char_indices().peekable();
+    let mut at = cursor;
+    while chars.peek().is_some_and(|(_, ch)| !is_word_char(*ch)) {
+        let (byte, ch) = chars.next().unwrap();
+        at = cursor + byte + ch.len_utf8();
     }
-    while at < chars.len() && is_word_char(chars[at]) {
-        at += 1;
+    while chars.peek().is_some_and(|(_, ch)| is_word_char(*ch)) {
+        let (byte, ch) = chars.next().unwrap();
+        at = cursor + byte + ch.len_utf8();
     }
     at
 }

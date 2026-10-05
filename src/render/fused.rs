@@ -1314,6 +1314,21 @@ fn link_labels<const RECORD: bool>(
             let target = link.split_once("][").map_or(link, |(target, _)| target);
             drawn.push(Drawn::link(from, from + target.len()));
         }
+        let visible_source = match link.split_once("][") {
+            Some((target, label)) if !label.is_empty() => {
+                rest_offset + start + 4 + target.len()
+                    ..rest_offset + start + 4 + target.len() + label.len()
+            }
+            split => {
+                let target = split.map_or(link, |(target, _)| target);
+                rest_offset + start + 2..rest_offset + start + 2 + target.len()
+            }
+        };
+        super::provenance::hidden_if::<RECORD>(
+            runs,
+            out.len(),
+            rest_offset + start..visible_source.start,
+        );
         match link.split_once("][") {
             Some((target, label)) if !label.is_empty() => {
                 if label.contains('$') {
@@ -1342,6 +1357,11 @@ fn link_labels<const RECORD: bool>(
                 super::provenance::copy_if::<RECORD>(out, runs, target, rest_offset + start + 2);
             }
         }
+        super::provenance::hidden_if::<RECORD>(
+            runs,
+            out.len(),
+            visible_source.end..rest_offset + start + 2 + end + 2,
+        );
         if ctx.color {
             out.push_str("\x1b[0m");
         }
@@ -1650,6 +1670,11 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 self.flush(fill_width);
                 self.blank_count += 1;
                 if self.blank_count <= 1 && !self.text.is_empty() {
+                    super::provenance::blank_if::<MAPPED>(
+                        &mut self.provenance,
+                        self.text.len(),
+                        offset..offset + line.len(),
+                    );
                     self.text.push('\n');
                     self.push_rows(line_no, 1);
                 }
@@ -2576,17 +2601,47 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             self.head = head;
             return Err(error);
         }
+        let mapped_title_start = heading.title.0
+            + if heading.keyword == TodoKeyword::None
+                && source[heading.title.0..heading.title.1].starts_with("COMMENT ")
+            {
+                8
+            } else {
+                0
+            };
+        super::provenance::prefix_if::<MAPPED>(
+            &mut self.line_provenance,
+            title_offset,
+            heading.offset..mapped_title_start,
+        );
+        let (line_end, _) = line_bounds(source, heading.offset);
+        let tag_start = heading.tags.map_or(line_end, |(start, _)| start);
+        super::provenance::hidden_if::<MAPPED>(
+            &mut self.line_provenance,
+            head.len(),
+            heading.title.1..tag_start,
+        );
         if let Some((start, end)) = heading.tags {
             head.push_str("  ");
             if color {
                 head.push_str("\x1b[0m");
                 head.push_str(ORG_TAG_COLOR.ansi);
             }
-            head.push_str(&source[start..end]);
+            super::provenance::copy_if::<MAPPED>(
+                &mut head,
+                &mut self.line_provenance,
+                &source[start..end],
+                start,
+            );
             if color {
                 head.push_str("\x1b[0m");
             }
         }
+        super::provenance::hidden_if::<MAPPED>(
+            &mut self.line_provenance,
+            head.len(),
+            heading.tags.map_or(tag_start, |(_, end)| end)..line_end,
+        );
         if let Some(fold) = fold {
             head.push_str(fold.mark());
         }
@@ -2656,7 +2711,12 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         // Only a source list item gets a bullet glyph (a code span holding
         // `- ` is text); plain rows keep the bullet as typed.
         if !ctx.layout.decorations.is_plain() && list_marker(line, false).is_some() {
-            prettify_list_bullet(&mut text, color, ctx.rules);
+            super::prettify_list_bullet(
+                &mut text,
+                color,
+                &ctx.rules.bullets,
+                &mut self.line_provenance,
+            );
         }
         if text.trim().is_empty() {
             self.flush(fill_width);
@@ -2699,10 +2759,12 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 text.push_str(Fold::Subtree.mark());
             }
             self.flush(fill_width);
-            self.paragraph.append(
+            self.paragraph.append_mapped(
                 &text,
+                ctx.source,
                 line_no,
                 ctx.layout.body_indent(current_level) + source_indent,
+                &self.line_provenance,
             );
             self.paragraph.list_continuation_indent = Some(continuation);
             if hard_break {
@@ -2711,10 +2773,12 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             }
         } else if list_continuation {
             let needed = self.paragraph.list_continuation_indent.unwrap_or(0);
-            self.paragraph.append(
+            self.paragraph.append_mapped(
                 &text,
+                ctx.source,
                 line_no,
                 ctx.layout.body_indent(current_level) + needed,
+                &self.line_provenance,
             );
             if hard_break {
                 self.flush(fill_width);
@@ -3994,28 +4058,6 @@ fn push_lower_or(
                 take(out, char::from(lower).encode_utf8(&mut buffer));
             }
         }
-    }
-}
-
-/// `super::prettify_list_bullet` in place.
-fn prettify_list_bullet(text: &mut String, color: bool, rules: &Rules) {
-    let indent = text.len() - text.trim_start_matches(' ').len();
-    let Some(&(marker, bullet)) = rules
-        .bullets
-        .iter()
-        .find(|(marker, _)| text[indent..].starts_with(marker))
-    else {
-        return;
-    };
-    text.replace_range(indent..indent + marker.len() - 1, bullet);
-    let rest = indent + bullet.len() + 1;
-    if color
-        && ["[ ]", "[X]", "[-]"]
-            .iter()
-            .any(|checkbox| text[rest..].starts_with(checkbox))
-    {
-        text.insert_str(rest + 3, "\x1b[0m");
-        text.insert_str(rest, faces::ORG_CHECKBOX.ansi);
     }
 }
 

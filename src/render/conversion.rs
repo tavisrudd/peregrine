@@ -233,6 +233,40 @@ impl Conversion {
         first..self.operations.len()
     }
 
+    /// Paragraph whitespace is omitted presentation, with source authority
+    /// supplied by the inline converter rather than recovered from text.
+    pub(super) fn append_trimmed(
+        &mut self,
+        text: &str,
+        runs: &[Run],
+        slice: Range<usize>,
+    ) -> Range<usize> {
+        let first = self.operations.len();
+        self.hidden_edge(runs, 0..slice.start, true);
+        self.append(text, runs, slice.clone());
+        self.hidden_edge(runs, slice.end..text.len(), false);
+        first..self.operations.len()
+    }
+
+    fn hidden_edge(&mut self, runs: &[Run], edge: Range<usize>, leading: bool) {
+        for run in runs {
+            if run.kind == Kind::Hidden {
+                let at = run.rendered.start;
+                if (leading && edge.start <= at && at < edge.end)
+                    || (!leading && edge.start < at && at <= edge.end)
+                {
+                    self.push(Operation::Hidden(run.source.clone()));
+                }
+            } else {
+                let start = run.rendered.start.max(edge.start);
+                let end = run.rendered.end.min(edge.end);
+                if start < end {
+                    self.push(Operation::Hidden(run.source_slice(start..end)));
+                }
+            }
+        }
+    }
+
     /// Emit converted bytes from source-aware operations, without rescanning
     /// the source syntax or retaining copies of its literal text.
     pub(super) fn write(&self, source: &str, operations: Range<usize>, output: &mut String) {
@@ -571,7 +605,7 @@ impl Joined {
         output: &mut String,
     ) {
         self.scratch.clear();
-        let operations = self.scratch.append(text, runs, slice);
+        let operations = self.scratch.append_trimmed(text, runs, slice);
         if let Some(cache) = &self.cache {
             let conversion = cache.intern(
                 &self.scratch,

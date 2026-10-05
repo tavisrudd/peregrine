@@ -217,6 +217,64 @@ mod tests {
         }
     }
     #[test]
+    fn hidden_source_boundaries_use_painted_geometry_without_mouse_authority() {
+        use crate::{
+            render::provenance::{Kind, Run},
+            tui::canvas::{CursorBoundary, CursorRequest},
+        };
+        let nav = navigation("* Heading\nλ\r\n\r\n");
+        let witness = nav
+            .app
+            .position_witness(buffer(&nav), nav.app.frame_layout());
+        let row = witness.body.y;
+        let x = witness.body.x;
+        let mut canvas = Canvas::new(54, 30);
+        let mut presenter = ScreenPresenter::default();
+        for (text, source, boundary, column) in [("λ", 2..4, 2, 1), ("", 4..6, 0, 0)] {
+            for byte in source.clone().chain(std::iter::once(source.end)) {
+                for affinity in [Affinity::Before, Affinity::After] {
+                    canvas.begin_frame(54, 30);
+                    canvas.request_cursor(Some(CursorRequest {
+                        witness: witness.clone(),
+                        row,
+                        boundary: CursorBoundary::Source { byte, affinity },
+                    }));
+                    canvas.text_mapped(row, x, text, witness.body.width);
+                    canvas.capture_positions(row, &witness, |runs| {
+                        runs.push(Run {
+                            kind: Kind::Hidden,
+                            rendered: boundary..boundary,
+                            source: source.clone(),
+                        });
+                    });
+                    assert_eq!(canvas.cursor(), Some((x + column, row)));
+                    presenter.present(&mut io::sink(), &mut canvas).unwrap();
+                    assert!(canvas.positions.hit(&witness, row, x + column).is_none());
+                    canvas.region(witness.body).text(0, column, "overlay", 7);
+                    assert_eq!(canvas.cursor(), None);
+                }
+            }
+        }
+        canvas.begin_frame(54, 30);
+        canvas.request_cursor(Some(CursorRequest {
+            witness: witness.clone(),
+            row,
+            boundary: CursorBoundary::Source {
+                byte: 9,
+                affinity: Affinity::Before,
+            },
+        }));
+        canvas.text_mapped(row, x, "λ", witness.body.width);
+        canvas.capture_positions(row, &witness, |runs| {
+            runs.push(Run {
+                kind: Kind::Hidden,
+                rendered: 8..8,
+                source: 9..10,
+            });
+        });
+        assert_eq!(canvas.cursor(), None);
+    }
+    #[test]
     fn cursor_uses_proved_glyph_geometry_and_overlay_erases_it() {
         use crate::{
             render::provenance::{Kind, Run},

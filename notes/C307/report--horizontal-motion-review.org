@@ -1,0 +1,233 @@
+#+title: Horizontal movement and cursor review
+
+* Findings and current state
+:PROPERTIES:
+:ID: org:01a10a35-a234-715d-a42d-c09024123166
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+The horizontal cursor foundation landed in =6784c226=. This review covers the changes
+adding Left/Right character movement, Ctrl-Left/Right word movement, and C-a/C-e
+physical source-line boundaries. The batch also repairs lost correspondence in links,
+lists, headings and blank lines. The full [[file:index.org][source-position card]]
+remains active.
+
+Four independent Sol reviews covered source-position semantics, renderer and
+presented-cell correspondence, input dispatch and UI behavior, and performance,
+lifecycle and test coverage. They examined =21f28e59= plus the working changes. Their
+conclusions are static review findings; the reviewers did not run a candidate binary
+or terminal acceptance. Focused correction tests mentioned below were run by the
+implementers and do not replace combined acceptance.
+
+| Priority | Finding                                      | Current state                                        |
+|----------+----------------------------------------------+------------------------------------------------------|
+| High     | Trimmed whitespace blocks ordinary movement  | Correction passes focused renderer and App tests     |
+| High     | Heading syntax lacks source correspondence   | Correction passes focused renderer tests             |
+| High     | CRLF and final-newline positions hide cursor | Correction passes focused source cursor tests        |
+| Medium   | Deferred folding reinterprets arrow bindings | Correction passes focused staged replay tests        |
+| High     | Word motion can scan an entire snapshot      | Measured budget violation; optimization remains open |
+| Review   | Helper tests miss real command admission     | Real adapters and staged replay pass focused tests  |
+
+Priority reflects the consequence for the requested functionality. The reviewed
+corrections pass combined workspace checks, real-terminal cursor checks and the
+affected retained comparison. The long-scan budget violation remains open; the batch
+does not complete the full source-position gate.
+
+* Source positions and transformation coverage
+:PROPERTIES:
+:ID: org:01a10a35-a233-76ab-ad34-a53647ab5d0f
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+** Trimmed spaces and list indentation
+:PROPERTIES:
+:ID: org:01a10a35-a232-7c99-9220-5842532fe832
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+For =Alpha  \nBeta\n=, C-e requests the first newline byte, but paragraph trimming
+previously removed the correspondence for the trailing spaces. C-f could stop at the
+last retained letter. For =- alpha\n  beta\n=, C-a on the continuation line requests
+its first indentation byte; the same omission could reject the destination and prevent
+backward movement through that indentation.
+
+The correction retains omitted source whitespace as explicit zero-output associations
+in the existing converter representation. This means hidden source bytes have a proven
+displayed boundary without inventing a painted cell. Canonical conversion facts and
+both renderer paths use that representation. Focused tests pass for renderer parity,
+real App point admission, cursor projection, Unicode and narrow/wide wrapping. Warm
+character movement retains its zero-allocation ceiling.
+
+Lists had a separate cause: list items and continuation rows appended text without
+their prepared correspondence runs. Bullet and checkbox presentation also changed
+output byte lengths. The working correction carries those runs through the shared
+paragraph writer and adjusts the existing runs during the formatted edit. It does not
+reconstruct source positions from painted text.
+
+** Hidden link and heading syntax
+:PROPERTIES:
+:ID: org:01a10a35-a231-7674-ab63-05a848c74ff9
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+Described links retained label bytes but omitted the surrounding target and delimiter
+ranges. Moving into those bytes could install an exact source point that had no
+displayed cursor boundary. The working correction associates the omitted prefix and
+suffix with the actual label boundaries in the shared link converter.
+
+Heading stars, spacing, TODO keywords, priorities and tags exposed a similar gap. C-a
+or backward movement could reject the heading prefix; C-e could fail at its suffix.
+The correction records the consumed prefix and omitted suffix spacing as zero-output
+associations, and copies tags from their already-parsed source range. Focused tests
+pass across UTF-8 boundaries, decorated/plain output and both renderer paths. Inserted
+icons remain explicit source gaps.
+
+** Blank lines and raw terminators
+:PROPERTIES:
+:ID: org:01a10a35-a230-769c-8a4e-5cf5089b59aa
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+Preserved empty document rows need an explicit source boundary even though they paint
+no text. The working blank-row correction emits that boundary and passes focused
+renderer and warm lookup tests. Collapsed additional blank lines remain an uncovered
+case; one preserved blank row does not prove all blank source positions.
+
+Stripping LF and CRLF repaired source blank-row geometry but initially left the
+terminators outside cursor proof. For raw =λ\r\n=, C-e requests the LF at byte 3,
+while the displayed copy covers bytes 0 through 2. For =x\n=, forward movement can
+reach EOF at byte 2 while the last painted row proves only the visible body. Point can
+be valid while the cursor disappears.
+
+The working correction preserves the exact raw byte and affinity. The producer
+connects terminator and EOF boundaries to the fully displayed line end. That proof
+must also cover the final wrapped row, and must not grant authority to a clipped,
+offscreen line end. Focused real SourceView command and draw/present checks pass for
+ordinary and blank LF/CRLF lines, final-newline EOF, Unicode and desktop/phone/tiny
+widths. Focused wrapped-tab, Unicode-tail, clipping and bare-CR checks also pass.
+Terminator proof is prepared in the existing cancellable worker pass; no whole-file
+annotation loop is added during UI adoption. Desktop/phone/tiny terminal acceptance
+passes for these corrections. Earlier source tests asserted cursor presence at
+selected blank-line starts but did not establish terminator or EOF coverage.
+
+* Input dispatch and folding
+:PROPERTIES:
+:ID: org:01a10a35-a22f-740a-a78f-4e369a4a85d3
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+The new movement commands have qualified names, command documentation, help placement
+and visibility-stage registration. Minibuffer maps override the global arrows, word
+keys and C-a/C-e correctly. Exact modifier matching keeps other bindings distinct.
+
+Plain Left/Right no longer fold contents or the source tree, as requested by the user.
+When the companion tree owns focus, the character capability rejects those contents
+commands. This leaves those tree keys inactive; restoring plain arrow folding would
+contradict the requested unbinding. Existing named folding commands and their
+remaining bindings must stay usable.
+
+The reviewed fold-return path converted an already-resolved unfold command into a
+Right key event. Replaying it through the new global map incorrectly resolved
+forward-character movement. The working correction executes the named fold command
+directly and shares fold-return bookkeeping with the existing path. Resolved command
+identity no longer becomes an ambiguous terminal key. Saved exact point remains
+retained until a staged opening projection lands, then restoration uses that full map.
+
+FoldEntry and UnfoldEntry now have executable command registration after their
+plain-arrow bindings are removed, so M-x can invoke them. Focused deterministic staged
+fold-return tests pass for fold restoration and exact saved point. Tests that invoke
+the synthesized arrow directly bypass the keymap regression. A routine TAB followed by
+back has not been established as a reproducer.
+
+* Performance and architectural assessment
+:PROPERTIES:
+:ID: org:01a10a35-a22e-7569-b655-01e4be3e51e9
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+The shared character-motion capability preserves one generic implementation. Word
+movement reuses the minibuffer classifier: Unicode letters, digits and underscore form
+words. The helpers allocate nothing, but a long word or a separator-only snapshot can
+require a synchronous scan of the entire remaining text. Rejection of the resulting
+destination does not refund that input cost.
+
+The release helper-scan harness confirms the concern. A 1 MiB scan takes about 1.0–1.2
+ms; an 8 MiB scan takes about 7.8–9.7 ms, and a 32 MiB scan about 31–39 ms on CPU 18.
+These are helper-only wall samples, excluding adapter admission and presentation. They
+establish a budget violation on large text, not end-to-end responsiveness. Retain the
+shared primitive and use cached boundary facts or cancellable, snapshot-validated
+computation for large scans. Avoid a second parser, position registry or source-text
+copy. Ordinary short command tests cannot establish the large-buffer budget. The
+committed ignored =word_motion_scan_harness= repeats long-word and separator-only
+cases from a retained release test executable.
+
+The source accessor borrows previously validated UTF-8 storage; it does not validate
+the whole resource on each draw. List correspondence adjustment walks the current
+line's runs. The reviews found no concrete new quadratic composition path or new
+worker publication/cancellation owner in this patch.
+
+The existing snapshot and presented-frame authority remain essential: point identifies
+immutable source bytes, while the frame accepts cursor and cell authority only after
+successful presentation. Hidden syntax may have an explicit boundary association;
+inserted decoration must not gain an invented physical origin.
+
+* Acceptance and remaining scope
+:PROPERTIES:
+:ID: org:01a10a35-a22e-756e-bc88-7fc8a4cc2192
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+The helper allocation test proves UTF-8 arithmetic and helper behavior. Its
+always-accepting toy point does not prove actual adapter admission, source column
+updates, stage replay or presented cursor authority. The added App tests improve that
+coverage for trailing spaces and list indentation. Source character, word and line
+commands now pass corresponding real-adapter checks with repeated warm drawing and
+presentation and zero allocations. Clipped offscreen endpoints are explicitly refused.
+Global terminal checks pass for the movement keys and named folding at widths 100, 54
+and 12, with screen text and opened screenshots. The long-scan budget violation
+remains an open optimization requirement.
+
+Combined acceptance covers the following boundaries; the long-scan cost remains an
+explicit open requirement:
+
+- Character, word and physical line-boundary commands in document and source
+  buffers, including links, headings, lists and blank lines.
+- LF, CRLF and EOF cursor boundaries, wrapping, clipping, wide text and tabs.
+- Minibuffer precedence, companion focus and named folding with staged replay.
+- Successful presentation, stale witness refusal and warm allocation ceilings.
+- Affected render/draw comparisons and the concrete long-scan input workload.
+
+These findings do not close the card's broader gates. Whole-projection map storage,
+cooperative construction/index cancellation, remaining transformation coverage, exact
+member-history transfer and preferred-column vertical movement remain open. A
+displayed horizontal cursor is a useful foundation, not proof of complete
+source-position functionality.
+
+* Code and design references
+:PROPERTIES:
+:ID: org:01a10a35-a22c-7e5e-adc9-67802654dca2
+:ADDED: [2026-10-04 Sun 20:57]
+:END:
+
+The links open the working copy first and retain the reviewed foundation as a
+fallback. New corrections are described above as working changes.
+
+- [[file-rev:6784c226:src/tui/motion.rs][Shared character-motion capability]] and
+  [[file-rev:6784c226:src/tui/search_ui/editing.rs][shared word classification]].
+- [[file-rev:6784c226:src/render/conversion.rs][Converter correspondence]] and
+  [[file-rev:6784c226:src/render/provenance.rs][producer run semantics]].
+- [[file-rev:6784c226:src/tui/source_view.rs][Source point and painting]] and
+  [[file-rev:6784c226:src/tui/canvas.rs][presented cell and cursor authority]].
+- [[file-rev:6784c226:src/tui/keymap.rs][Named commands and keymaps]] and
+  [[file-rev:6784c226:src/tui/visibility_dispatch.rs][visibility command staging]].
+- [[file-rev:6784c226:performance.org][Performance rules]] and
+  [[id:org:01a0fe6f-c777-7126-a4ab-091cb7d4c987][desired-state model and glossary]].
+
+
+Frame replay initially misclassified command-palette focus as a missing contents
+highlight; all such captured frames contain the actual palette prompt below the
+modeline. The observer now exempts that absence only. A width-100 burst capture
+also ended before queued commands settled at 0.4 seconds of quiet. The targeted
+1.2-second capture converges with commands given individually. The longer quiet
+interval remains a heuristic, not an explicit completion barrier. Org jump
+references leave 4% of rows unclassified.

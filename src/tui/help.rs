@@ -66,6 +66,10 @@ const AREAS: &[Area] = &[
         commands: &[
             Command::ForwardChar,
             Command::BackwardChar,
+            Command::ForwardWord,
+            Command::BackwardWord,
+            Command::BeginningOfLine,
+            Command::EndOfLine,
             Command::LineDown,
             Command::LineUp,
             Command::PageDown,
