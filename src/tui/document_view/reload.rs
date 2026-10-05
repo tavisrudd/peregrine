@@ -343,12 +343,13 @@ impl State {
     fn apply_drawer_policy(&self, app: &mut App, permit: &WorkerPermit) -> Result<(), String> {
         if app.show_drawers != self.drawers {
             permit.check()?;
-            app.outline = buffer_outline_items(
-                &app.source,
+            app.outline = prepared_outline_items_checked(
+                &app.buffer.document,
+                app.source_byte_base..app.source_byte_base + app.source.len(),
                 self.drawers,
-                app.major_mode,
                 app.source_line_base == 0,
-            );
+                Some(permit),
+            )?;
             app.stage_show_drawers(self.drawers);
             permit.check()?;
         }

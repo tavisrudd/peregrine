@@ -387,6 +387,98 @@ impl outline_tree::PreambleEntry for OutlineItem {
     }
 }
 
+/// A section projects the canonical structural owner; visibility never deletes
+/// records from that owner and fold state is not an input to source facts.
+pub(super) fn prepared_outline_items(
+    document: &OutlineDocument,
+    range: std::ops::Range<usize>,
+    show_drawers: bool,
+    include_preamble: bool,
+) -> Vec<OutlineItem> {
+    prepared_outline_items_checked(document, range, show_drawers, include_preamble, None)
+        .expect("uncancelled outline projection")
+}
+
+pub(super) fn prepared_outline_items_checked(
+    document: &OutlineDocument,
+    range: std::ops::Range<usize>,
+    show_drawers: bool,
+    include_preamble: bool,
+    permit: Option<&async_open::WorkerPermit>,
+) -> Result<Vec<OutlineItem>, String> {
+    let mut check = || permit.map_or(Ok(()), async_open::WorkerPermit::check);
+    check()?;
+    let facts = document.structure();
+    let first = facts
+        .headings
+        .partition_point(|heading| heading.offset < range.start);
+    let end = facts
+        .headings
+        .partition_point(|heading| heading.offset < range.end);
+    let mut items: Vec<OutlineItem> = Vec::with_capacity(end - first);
+    let mut parents: Vec<(usize, usize)> = Vec::new();
+    for (relative, heading) in facts.headings[first..end].iter().enumerate() {
+        check()?;
+        debug_assert!(heading
+            .parent
+            .is_none_or(|parent| parent < first + relative));
+        debug_assert!(heading.title_range.end <= document.canonical_len());
+        if !show_drawers && heading.metadata {
+            continue;
+        }
+        while parents
+            .last()
+            .is_some_and(|(level, _)| *level >= heading.level)
+        {
+            check()?;
+            parents.pop();
+        }
+        let parent = parents.last().map(|(_, index)| *index);
+        let mut segments = Vec::new();
+        if let Some(index) = parent {
+            for (level, title) in &items[index].segments {
+                segments.push((
+                    *level,
+                    crate::document::structure::copy_text(title, &mut check)?,
+                ));
+            }
+        }
+        segments.push((
+            heading.level,
+            crate::document::structure::copy_text(&heading.title, &mut check)?,
+        ));
+        let mut path = String::new();
+        for (_, title) in &segments {
+            check()?;
+            if !path.is_empty() {
+                path.push_str(" / ");
+            }
+            path.push_str(&crate::document::structure::copy_text(title, &mut check)?);
+        }
+        if let Some(keyword) = &heading.keyword {
+            path.push(' ');
+            path.push_str(keyword);
+        }
+        items.push(OutlineItem {
+            preamble: false,
+            offset: heading.offset - range.start,
+            level: heading.level,
+            parent,
+            path,
+            segments,
+            keyword: heading.keyword.clone(),
+            custom_keyword_done: heading.custom_keyword_done,
+            id: heading.id.clone(),
+        });
+        parents.push((heading.level, items.len() - 1));
+    }
+    if include_preamble {
+        outline_tree::include_preamble(&mut items, document.mode(), 0);
+    }
+    check()?;
+    Ok(items)
+}
+
 /// Buffer outline data includes its preamble alongside ordinary headings.
 pub(super) fn buffer_outline_items(
     source: &str,
@@ -1043,4 +1135,77 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
         offset += text.len();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_projection_matches_reference_outline_and_section_offsets() {
+        let source = "Preamble\n#+TODO: NEXT | FINISHED\n* NEXT [#A] λ parent :tag:\n:PROPERTIES:\n:ID: parent-id\n:END:\n** FINISHED child\n* COMMENT hidden\n:PROPERTIES:\n:ID: secret-id\n:END:\n** secret child\n* Last\n";
+        let document = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("projection.org"),
+        );
+        let comparable = |items: Vec<OutlineItem>| {
+            items
+                .into_iter()
+                .map(|item| {
+                    (
+                        item.offset,
+                        item.level,
+                        item.parent,
+                        item.path,
+                        item.segments,
+                        item.keyword,
+                        item.custom_keyword_done,
+                        item.id,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        for show in [false, true] {
+            assert_eq!(
+                comparable(prepared_outline_items(
+                    &document,
+                    0..source.len(),
+                    show,
+                    false
+                )),
+                comparable(outline_items(source, show))
+            );
+        }
+        let start = source.find("* Last").unwrap();
+        let section = document.section(start..source.len());
+        let items = prepared_outline_items(&section, section.canonical_range(), false, false);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].offset, 0);
+        assert_eq!(items[0].path, "Last");
+        assert!(std::ptr::eq(section.structure(), document.structure()));
+    }
+
+    #[test]
+    fn worker_projection_propagates_cancelled_permit() {
+        let source = OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            "* Heading\n",
+            Path::new("cancel.org"),
+        );
+        let (send, receive) = std::sync::mpsc::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let job = crate::worker::WorkerJob::spawn("Projection permit", move |_| {
+            send.send(crate::worker::WorkerPermit::current().unwrap())
+                .unwrap();
+            wait.recv().unwrap();
+            Ok(())
+        });
+        let permit = receive.recv().unwrap();
+        drop(job);
+        let result =
+            prepared_outline_items_checked(&source, 0..source.len(), false, false, Some(&permit));
+        assert!(matches!(result, Err(error) if error == "cancelled"));
+        release.send(()).unwrap();
+    }
 }

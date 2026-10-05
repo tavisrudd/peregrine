@@ -1,0 +1,501 @@
+//! Canonical full-source structure. The reference provider supplies proven
+//! Org grammar; consumers project these records without parsing a window again.
+
+use crate::worker::WorkerPermit;
+use std::ops::Range;
+
+pub(crate) struct Heading {
+    pub(crate) offset: usize,
+    pub(crate) level: usize,
+    pub(crate) end: usize,
+    pub(crate) parent: Option<usize>,
+    pub(crate) title_range: Range<usize>,
+    pub(crate) title: String,
+    pub(crate) keyword: Option<String>,
+    pub(crate) custom_keyword_done: Option<bool>,
+    pub(crate) id: Option<String>,
+    pub(crate) custom_id: Option<String>,
+    pub(crate) metadata: bool,
+}
+
+pub(crate) struct SourceFacts {
+    pub(crate) headings: Vec<Heading>,
+    properties: Vec<Property>,
+    len: usize,
+}
+struct Property {
+    offset: usize,
+    owner: Option<usize>,
+    custom: bool,
+    value: String,
+}
+
+/// Worker copies poll between bounded UTF-8 chunks, including long labels.
+pub(crate) fn copy_text(
+    text: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<String, String> {
+    let mut output = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        check()?;
+        let mut end = (at + 4096).min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        output.push_str(&text[at..end]);
+        at = end;
+    }
+    Ok(output)
+}
+
+fn finish_records(
+    headings: &mut [Heading],
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut parents: Vec<usize> = Vec::new();
+    for index in 0..headings.len() {
+        check()?;
+        while parents
+            .last()
+            .is_some_and(|parent| headings[*parent].level >= headings[index].level)
+        {
+            check()?;
+            let ended = parents.pop().unwrap();
+            headings[ended].end = headings[index].offset;
+        }
+        let parent = parents.last().copied();
+        headings[index].parent = parent;
+        headings[index].metadata |= parent.is_some_and(|parent| headings[parent].metadata);
+        parents.push(index);
+    }
+    Ok(())
+}
+
+impl SourceFacts {
+    #[cfg(test)]
+    fn build(source: &str, permit: Option<&WorkerPermit>) -> Result<Self, String> {
+        Self::build_with_literals(source, crate::document::LiteralView::NONE, permit)
+    }
+
+    pub(crate) fn build_with_literals(
+        source: &str,
+        literals: crate::document::LiteralView<'_>,
+        permit: Option<&WorkerPermit>,
+    ) -> Result<Self, String> {
+        Self::build_checked(source, literals, || {
+            permit.map_or(Ok(()), WorkerPermit::check)
+        })
+    }
+
+    fn build_checked(
+        source: &str,
+        literals: crate::document::LiteralView<'_>,
+        mut check: impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        check()?;
+        let (todo, done) = crate::render::todo_keywords_checked(source, &mut check)?;
+        check()?;
+        let mut headings: Vec<Heading> = Vec::new();
+        let mut unproved = !literals.is_empty();
+        let mut drawer_open = false;
+        let mut drawer_proven = false;
+        let mut properties = Vec::new();
+        let mut drawer_properties = Vec::new();
+        let mut scanner = crate::org_scan::structure(source);
+        while let Some(line) = scanner.next_checked(&mut check)? {
+            match line.kind {
+                crate::org_scan::LineKind::Heading(scanned) => {
+                    let parts = crate::org_scan::heading_parts_checked(
+                        line.text,
+                        scanned.level,
+                        |word| {
+                            for (words, done) in [(&todo, false), (&done, true)] {
+                                for known in words {
+                                    if known == word {
+                                        return Ok(Some(done));
+                                    }
+                                }
+                            }
+                            Ok(None)
+                        },
+                        &mut check,
+                    )?;
+                    if drawer_open {
+                        unproved = true;
+                    }
+                    drawer_properties.clear();
+                    drawer_open = false;
+                    drawer_proven = false;
+                    let raw_title = &line.text[parts.title.clone()];
+                    let metadata = (scanned.level == 1 && raw_title == "meta")
+                        || raw_title == "COMMENT"
+                        || raw_title.starts_with("COMMENT ");
+                    // Markup conversion reuses the existing title converter; its
+                    // internal rendering remains cooperative-cancellation debt.
+                    let title = if unproved {
+                        copy_text(raw_title, &mut check)?
+                    } else {
+                        copy_text(&crate::render::plain_title_text(raw_title), &mut check)?
+                    };
+                    check()?;
+                    let keyword = parts
+                        .keyword
+                        .map(|range| copy_text(&line.text[range], &mut check))
+                        .transpose()?;
+                    let custom_keyword_done = keyword.as_deref().and_then(|word| {
+                        (!matches!(word, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED"))
+                            .then_some(parts.done.unwrap())
+                    });
+                    headings.push(Heading {
+                        offset: line.offset,
+                        level: scanned.level,
+                        end: source.len(),
+                        parent: None,
+                        title_range: line.offset + parts.title.start..line.offset + parts.title.end,
+                        title,
+                        keyword,
+                        custom_keyword_done,
+                        id: None,
+                        custom_id: None,
+                        metadata,
+                    });
+                }
+                crate::org_scan::LineKind::DrawerBegin => {
+                    drawer_open = true;
+                    drawer_proven = !literals.overlaps(line.offset, line.offset + line.text.len());
+                }
+                crate::org_scan::LineKind::Property { key, value } => {
+                    let custom = key.eq_ignore_ascii_case("CUSTOM_ID");
+                    if drawer_proven
+                        && !value.is_empty()
+                        && (custom || key.eq_ignore_ascii_case("ID"))
+                    {
+                        let key_start = key.as_ptr() as usize - source.as_ptr() as usize;
+                        if literals.overlaps(key_start - 1, key_start + key.len() + 1) {
+                            continue;
+                        }
+                        drawer_properties.push(Property {
+                            offset: line.offset,
+                            owner: headings.len().checked_sub(1),
+                            custom,
+                            value: copy_text(value, &mut check)?,
+                        });
+                    }
+                }
+                crate::org_scan::LineKind::DrawerEnd => {
+                    drawer_open = false;
+                    if literals.overlaps(line.offset, line.offset + line.text.len()) {
+                        drawer_properties.clear();
+                    }
+                    for property in drawer_properties.drain(..) {
+                        check()?;
+                        if let Some(owner) = property.owner {
+                            let heading = &mut headings[owner];
+                            if property.custom {
+                                heading.custom_id = Some(copy_text(&property.value, &mut check)?);
+                            } else {
+                                heading.id = Some(copy_text(&property.value, &mut check)?);
+                            }
+                        }
+                        properties.push(property);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if unproved || drawer_open {
+            // A dangling structural delimiter is outside the proven scanner
+            // provider. Reuse the existing reference parser for that source.
+            check()?;
+            let parsed = crate::render::visible_source_with_rules(
+                source,
+                &crate::folds::Folds::new(),
+                true,
+                crate::render::MarkupRules::Org,
+                literals,
+            );
+            check()?;
+            let previous = headings;
+            headings = Vec::with_capacity(parsed.headings.items.len());
+            for heading in &parsed.headings.items {
+                check()?;
+                if literals.overlaps(heading.offset, heading.offset + heading.level + 1) {
+                    continue;
+                }
+                let raw_title = parsed.headings.title(heading);
+                let title_range = heading.title_range();
+                headings.push(Heading {
+                    offset: heading.offset,
+                    level: heading.level,
+                    end: source.len(),
+                    parent: None,
+                    title_range,
+                    title: copy_text(&crate::render::plain_title_text(raw_title), &mut check)?,
+                    keyword: parsed.headings.keyword(heading, source).map(str::to_owned),
+                    custom_keyword_done: heading.custom_keyword_done(),
+                    id: None,
+                    custom_id: None,
+                    metadata: (heading.level == 1 && raw_title == "meta")
+                        || raw_title == "COMMENT"
+                        || raw_title.starts_with("COMMENT "),
+                });
+            }
+            let mut admitted = Vec::new();
+            let mut drawer_index = 0;
+            for mut property in properties {
+                check()?;
+                while let Some(drawer) = parsed.drawers.get(drawer_index) {
+                    check()?;
+                    if drawer.properties && drawer.end > property.offset {
+                        break;
+                    }
+                    drawer_index += 1;
+                }
+                if !parsed.drawers.get(drawer_index).is_some_and(|drawer| {
+                    drawer.start <= property.offset && property.offset < drawer.end
+                }) {
+                    continue;
+                }
+                if let Some(owner) = property.owner {
+                    let Ok(mapped) = headings
+                        .binary_search_by_key(&previous[owner].offset, |record| record.offset)
+                    else {
+                        // An omitted heading does not turn its properties into
+                        // a genuine file-level drawer.
+                        continue;
+                    };
+                    property.owner = Some(mapped);
+                }
+                if let Some(owner) = property.owner {
+                    if property.custom {
+                        headings[owner].custom_id = Some(copy_text(&property.value, &mut check)?);
+                    } else {
+                        headings[owner].id = Some(copy_text(&property.value, &mut check)?);
+                    }
+                }
+                admitted.push(property);
+            }
+            properties = admitted;
+        }
+        finish_records(&mut headings, &mut check)?;
+        check()?;
+        Ok(Self {
+            headings,
+            properties,
+            len: source.len(),
+        })
+    }
+    pub(crate) fn property_section(
+        &self,
+        wanted: &str,
+        custom: bool,
+        scope: Range<usize>,
+    ) -> Result<Option<(Range<usize>, bool)>, String> {
+        let mut selected = None;
+        for property in &self.properties {
+            if property.custom != custom || property.value != wanted {
+                continue;
+            }
+            let (range, heading) = property.owner.map_or((0..self.len, false), |owner| {
+                let heading = &self.headings[owner];
+                (heading.offset..heading.end, true)
+            });
+            if range.start < scope.start || range.start >= scope.end {
+                continue;
+            }
+            if selected.is_some() {
+                return Err(format!("Org ID {wanted:?} occurs more than once"));
+            }
+            selected = Some((range, heading));
+        }
+        Ok(selected)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_source_records_keep_hidden_descendants_and_properties() {
+        let source = "#+TODO: NEXT | FINISHED\n* NEXT [#A] λ title :tag:\n:PROPERTIES:\n:ID: visible\n:CUSTOM_ID: local\n:END:\n** FINISHED child\n* COMMENT secret\n:PROPERTIES:\n:ID: hidden\n:END:\n** secret child\n* meta\n** bookkeeping\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        assert_eq!(facts.headings.len(), 6);
+        let first = &facts.headings[0];
+        assert_eq!(&source[first.title_range.clone()], "λ title");
+        assert_eq!(first.keyword.as_deref(), Some("NEXT"));
+        assert_eq!(first.custom_keyword_done, Some(false));
+        assert_eq!(first.id.as_deref(), Some("visible"));
+        assert_eq!(first.custom_id.as_deref(), Some("local"));
+        assert_eq!(facts.headings[1].parent, Some(0));
+        assert_eq!(facts.headings[1].custom_keyword_done, Some(true));
+        assert!(facts.headings[2..].iter().all(|heading| heading.metadata));
+        assert_eq!(facts.headings[2].id.as_deref(), Some("hidden"));
+    }
+
+    #[test]
+    fn scanner_provider_agrees_with_reference_heading_records() {
+        for source in [
+            "* TODO\n* [#A] λ title :tag:\n** DONE final\n",
+            "#+TODO: NEXT(n) WAIT | FINISHED\n* NEXT [#λ] text :tag: :other:\n* FINISHED\n",
+            "*\tTab heading\n**  Empty :tag:\n* COMMENT hidden\n** Descendant\n",
+            "#+begin_src org\n* Block terminates here\n#+end_src\n* End\n",
+            "* Parent\n:PROPERTIES:\n:ID: p\n:END:\n*** skipped level\n** Sibling\n",
+        ] {
+            let facts = SourceFacts::build(source, None).unwrap();
+            let reference =
+                crate::render::visible_source(source, &crate::folds::Folds::new(), true);
+            assert_eq!(
+                facts.headings.len(),
+                reference.headings.items.len(),
+                "{source:?}"
+            );
+            for (record, heading) in facts.headings.iter().zip(&reference.headings.items) {
+                assert_eq!(record.offset, heading.offset, "{source:?}");
+                assert_eq!(record.level, heading.level);
+                if !reference.headings.title(heading).is_empty() {
+                    assert_eq!(record.title_range, heading.title_range(), "{source:?}");
+                }
+                assert_eq!(
+                    record.title,
+                    crate::render::plain_title_text(reference.headings.title(heading))
+                );
+                assert_eq!(
+                    record.keyword.as_deref(),
+                    reference.headings.keyword(heading, source)
+                );
+                assert_eq!(record.custom_keyword_done, heading.custom_keyword_done());
+            }
+        }
+    }
+
+    #[test]
+    fn property_lookup_keeps_file_scope_duplicates_and_custom_ids() {
+        let source = ":PROPERTIES:\n:ID: file-node\n:END:\n* First\n:PROPERTIES:\n:ID: duplicate\n:CUSTOM_ID: local\n:END:\n** Child\n* Last\n:PROPERTIES:\n:ID: duplicate\n:END:\n";
+        let facts = SourceFacts::build(source, None).unwrap();
+        let scope = 0..source.len();
+        assert_eq!(
+            facts
+                .property_section("file-node", false, scope.clone())
+                .unwrap(),
+            Some((scope.clone(), false))
+        );
+        assert_eq!(
+            facts
+                .property_section("local", true, scope.clone())
+                .unwrap(),
+            Some((
+                source.find("* First").unwrap()..source.find("* Last").unwrap(),
+                true
+            ))
+        );
+        assert!(facts
+            .property_section("duplicate", false, scope)
+            .unwrap_err()
+            .contains("more than once"));
+        let unclosed = "* Heading\n:PROPERTIES:\n:ID: unproved\n* Next\n";
+        assert!(SourceFacts::build(unclosed, None)
+            .unwrap()
+            .property_section("unproved", false, 0..unclosed.len())
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn literal_syntax_cannot_create_or_reassign_properties() {
+        let source = ":PROPERTIES:\n:ID: file\n:END:\n* Fake\n:PROPERTIES:\n:ID: fake\n:END:\n* Real\n:PROPERTIES:\n:ID: hidden-key\n:CUSTOM_ID: real\n:END:\n* Other\n:PROPERTIES:\n:ID: hidden-drawer\n:END:\n";
+        let spans = ["* Fake", ":ID: hidden-key", ":PROPERTIES:"];
+        let mut ranges = Vec::new();
+        for (index, needle) in spans.iter().enumerate() {
+            let start = if index == 2 {
+                source.rfind(needle).unwrap()
+            } else {
+                source.find(needle).unwrap()
+            };
+            ranges.push(crate::document::LiteralSpan {
+                start,
+                end: start + needle.len(),
+                kind: crate::document::LiteralKind::Text,
+            });
+        }
+        ranges.sort_by_key(|span| span.start);
+        let literals = crate::document::Literals::new(ranges);
+        let facts =
+            SourceFacts::build_with_literals(source, literals.view(0..source.len()), None).unwrap();
+        assert_eq!(
+            facts
+                .property_section("file", false, 0..source.len())
+                .unwrap(),
+            Some((0..source.len(), false))
+        );
+        for id in ["fake", "hidden-key", "hidden-drawer"] {
+            assert!(
+                facts
+                    .property_section(id, false, 0..source.len())
+                    .unwrap()
+                    .is_none(),
+                "{id}"
+            );
+        }
+        let real = facts
+            .headings
+            .iter()
+            .find(|heading| heading.title == "Real")
+            .unwrap();
+        assert!(real.id.is_none());
+        assert_eq!(real.custom_id.as_deref(), Some("real"));
+        assert!(
+            facts
+                .property_section("real", true, 0..source.len())
+                .unwrap()
+                .unwrap()
+                .1
+        );
+    }
+
+    #[test]
+    fn long_line_scan_and_copy_stop_on_cancellation() {
+        let line = "λ".repeat(100_000);
+        let mut checks = 0;
+        let mut scanner = crate::org_scan::structure(&line);
+        let result = scanner.next_checked(&mut || {
+            checks += 1;
+            if checks == 4 {
+                Err("cancelled".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(matches!(result, Err(error) if error == "cancelled"));
+        assert_eq!(checks, 4);
+        checks = 0;
+        let result = copy_text(&line, &mut || {
+            checks += 1;
+            if checks == 4 {
+                Err("cancelled".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(matches!(result, Err(error) if error == "cancelled"));
+        assert_eq!(checks, 4);
+    }
+
+    #[test]
+    fn cancellation_stops_new_record_traversal_without_partial_facts() {
+        let source = "* Heading\n".repeat(500);
+        let mut visits = 0;
+        let result =
+            SourceFacts::build_checked(&source, crate::document::LiteralView::NONE, || {
+                visits += 1;
+                if visits == 8 {
+                    Err("cancelled".into())
+                } else {
+                    Ok(())
+                }
+            });
+        assert!(matches!(result, Err(error) if error == "cancelled"));
+        assert_eq!(visits, 8);
+    }
+}

@@ -98,8 +98,8 @@ use confirm::{Answer, ConfirmAction, Confirmation, Response as ConfirmResponse, 
 use current_line::{CurrentLine, CurrentLineHighlight, CurrentLineOptions, LineContext};
 pub(crate) use document_outline::org_id_in_file;
 use document_outline::{
-    buffer_outline_items, build_tree_outline, colored_outline_path, outline_items, OutlineItem,
-    TreeOutline,
+    buffer_outline_items, build_tree_outline, colored_outline_path, outline_items,
+    prepared_outline_items, prepared_outline_items_checked, OutlineItem, TreeOutline,
 };
 #[cfg(test)]
 use document_outline::{clip_outline_path, DocumentTreeLabels};
@@ -1232,10 +1232,10 @@ impl App {
     /// search reveals matches from.
     fn set_show_drawers(&mut self, show: bool) {
         self.stage_show_drawers(show);
-        self.outline = buffer_outline_items(
-            &self.source,
+        self.outline = prepared_outline_items(
+            &self.buffer.document,
+            self.source_byte_base..self.source_byte_base + self.source.len(),
             show,
-            self.buffer.major_mode,
             self.source_line_base == 0,
         );
         self.outline_generation += 1;
@@ -1254,19 +1254,20 @@ impl App {
     /// The offset of the heading whose drawer sets the ID, or `None` for
     /// an ID in the file's own drawer before the first heading.
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<Option<usize>> {
-        let section = id_source_section(&self.source, wanted)?.ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("Org ID {wanted:?} not found"),
-            )
-        })?;
-        let offset = section.as_ptr() as usize - self.source.as_ptr() as usize;
-        let starts_heading = section
-            .lines()
-            .next()
-            .and_then(crate::org_scan::heading_level)
-            .is_some();
-        Ok(starts_heading.then_some(offset))
+        let scope = self.source_byte_base..self.source_byte_base + self.source.len();
+        let (section, heading) = self
+            .buffer
+            .document
+            .structure()
+            .property_section(wanted, false, scope)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("Org ID {wanted:?} not found"),
+                )
+            })?;
+        Ok(heading.then_some(section.start - self.source_byte_base))
     }
 
     fn highlighted_code_line(&mut self, row: usize) -> Option<&str> {
@@ -3294,9 +3295,9 @@ pub(super) fn print_tree(
         }
         None => None,
     };
-    let mut outline = outline_items(source, false);
+    let mut outline = prepared_outline_items(source, source.canonical_range(), false, false);
     if target_offset.is_some_and(|offset| !outline.iter().any(|item| item.offset == offset)) {
-        outline = outline_items(source, true);
+        outline = prepared_outline_items(source, source.canonical_range(), true, false);
     }
     let mut tree = build_tree_outline(
         source,
@@ -12956,10 +12957,8 @@ mod tests {
         let earlier = "* Earlier\nEarlier body.\n".repeat(50);
         let section = format!("* Target\n{}\n* After\nBody.\n", "word ".repeat(40));
         let source = format!("{earlier}{section}");
-        let mut app = App::new(&section, Path::new("x.org"), 35, 12);
-        app.source_byte_base = earlier.len();
-        app.source_line_base = earlier.lines().count();
-        app.total_source_lines = source.lines().count();
+        let full = App::new(&source, Path::new("x.org"), 35, 12);
+        let mut app = full.attached_view(35, 12, Some(earlier.len()..source.len()));
         let wrapped: Vec<_> = app
             .view
             .source_lines

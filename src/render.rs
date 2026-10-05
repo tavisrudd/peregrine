@@ -283,6 +283,35 @@ pub(crate) fn todo_keywords(source: &str) -> (Vec<String>, Vec<String>) {
     (todo, done)
 }
 
+/// Checked structural preparation reuses the keyword grammar above. Byte
+/// discovery is chunked so an ordinary long document is cancellable; parsing
+/// a single declaration retains the existing keyword helper's cold debt.
+pub(crate) fn todo_keywords_checked(
+    source: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let (mut todo, mut done) = todo_keywords("");
+    let mut at = 0;
+    while at < source.len() {
+        let len = crate::org_scan::checked_line_len(&source.as_bytes()[at..], check)?;
+        let line = &source[at..at + len];
+        if line.starts_with("#+") {
+            let (active, finished) = todo_keywords(line);
+            check()?;
+            for (target, words) in [(&mut todo, active), (&mut done, finished)] {
+                for word in words {
+                    check()?;
+                    if !target.contains(&word) {
+                        target.push(word);
+                    }
+                }
+            }
+        }
+        at += len;
+    }
+    Ok((todo, done))
+}
+
 #[repr(C)]
 pub(crate) struct HeadingMeta {
     pub(crate) offset: usize,
@@ -302,6 +331,10 @@ pub(crate) struct HeadingMeta {
 }
 
 impl HeadingMeta {
+    pub(crate) fn title_range(&self) -> std::ops::Range<usize> {
+        self.title_start..self.title_start + self.title_len
+    }
+
     pub(crate) fn custom_keyword_done(&self) -> Option<bool> {
         match self.keyword {
             TodoKeyword::OtherTodo => Some(false),

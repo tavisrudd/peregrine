@@ -477,9 +477,7 @@ fn bare_urls_in(
 }
 
 fn heading_level(line: &str) -> Option<usize> {
-    let bytes = line.as_bytes();
-    let level = bytes.iter().take_while(|byte| **byte == b'*').count();
-    (level > 0 && bytes.get(level) == Some(&b' ')).then_some(level)
+    crate::org_scan::heading_level(line)
 }
 
 fn is_blank(line: &str) -> bool {
@@ -627,43 +625,6 @@ fn element_start(line: &str) -> bool {
         }
         _ => false,
     }
-}
-
-/// orgize's heading tags: the trailing `:a:b:` of a heading's text, and the
-/// title before it.
-fn split_tags(rest: &str) -> (&str, Option<&str>) {
-    let bytes = rest.as_bytes();
-    if !rest.ends_with(':') {
-        return (rest, None);
-    }
-    let mut i = bytes.len() - 1;
-    let mut can_not_be_ws = true;
-    let mut children = 1;
-    for ii in (0..bytes.len() - 1).rev().filter(|at| bytes[*at] == b':') {
-        let item = &rest[ii + 1..i];
-        if item.is_empty() {
-            children += 1;
-            can_not_be_ws = false;
-            i = ii;
-        } else if item
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '@' | '#' | '%'))
-        {
-            children += 2;
-            can_not_be_ws = false;
-            i = ii;
-        } else if item.bytes().all(|byte| byte == b' ' || byte == b'\t') && !can_not_be_ws {
-            children += 2;
-            can_not_be_ws = true;
-            i = ii;
-        } else {
-            break;
-        }
-    }
-    if children <= 2 || (i != 0 && !matches!(bytes[i - 1], b' ' | b'\t')) {
-        return (rest, None);
-    }
-    (&rest[..i], Some(rest[i..].trim()))
 }
 
 /// A heading line, read as orgize reads it; offsets are the source's.
@@ -2449,55 +2410,20 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         )
     }
 
-    fn parse_heading(&self, source: &str, offset: usize, line: &str, level: usize) -> Heading {
-        let bytes = line.as_bytes();
-        let skip_space = |mut at: usize| {
-            while matches!(bytes.get(at), Some(b' ' | b'\t')) {
-                at += 1;
-            }
-            at
-        };
-        let mut at = skip_space(level);
-        let mut keyword = TodoKeyword::None;
-        let mut keyword_range = (0, 0);
-        let word_len = bytes[at..]
-            .iter()
-            .take_while(|byte| !byte.is_ascii_whitespace())
-            .count();
-        if word_len > 0 {
-            let word = &line[at..at + word_len];
-            if let Some(done) = self.todo.kind(word) {
-                keyword = TodoKeyword::from_str(Some(word), done);
-                keyword_range = (offset + at, offset + at + word_len);
-                at = skip_space(at + word_len);
-            }
-        }
-        let mut priority = 0;
-        if bytes.get(at) == Some(&b'[') && bytes.get(at + 1) == Some(&b'#') {
-            if let Some(ch) = line[at + 2..].chars().next() {
-                if bytes.get(at + 2 + ch.len_utf8()) == Some(&b']') {
-                    priority = bytes[at + 2];
-                    at = skip_space(at + 3 + ch.len_utf8());
-                }
-            }
-        }
-        let rest = line[at..].trim_end_matches([' ', '\t', '\r']);
-        let (title_raw, tags) = split_tags(rest);
-        let lead = title_raw.len() - title_raw.trim_start().len();
-        let title_start = offset + at + lead;
-        let base = source.as_ptr() as usize;
+    fn parse_heading(&self, _source: &str, offset: usize, line: &str, level: usize) -> Heading {
+        let parts = crate::org_scan::heading_parts(line, level, |word| self.todo.kind(word));
+        let range = |range: std::ops::Range<usize>| (offset + range.start, offset + range.end);
         Heading {
             offset,
             level,
-            keyword,
-            keyword_range,
-            priority,
-            title: (title_start, title_start + title_raw.trim().len()),
-            title_scope: (offset + at, offset + at + title_raw.len()),
-            tags: tags.map(|tags| {
-                let start = tags.as_ptr() as usize - base;
-                (start, start + tags.len())
+            keyword: parts.keyword.as_ref().map_or(TodoKeyword::None, |word| {
+                TodoKeyword::from_str(Some(&line[word.clone()]), parts.done.unwrap_or(false))
             }),
+            keyword_range: parts.keyword.map_or((0, 0), range),
+            priority: parts.priority,
+            title: range(parts.title),
+            title_scope: range(parts.title_scope),
+            tags: parts.tags.map(range),
         }
     }
 

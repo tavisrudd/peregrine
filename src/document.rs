@@ -7,6 +7,7 @@
 //! outline and bat highlighting.
 
 pub(crate) mod origins;
+pub(crate) mod structure;
 
 use crate::mode::{Document, MajorMode};
 use crate::org_scan::StartupVisibility;
@@ -232,6 +233,7 @@ pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
 /// shared outline renderer, with the mode that prepared it and its literal
 /// spans. A raw Markdown string cannot be passed to `App`.
 struct PreparedDocument {
+    structure: std::sync::OnceLock<Arc<structure::SourceFacts>>,
     diagnostics: crate::mode::runtime::Diagnostics,
     origins: origins::Origins,
     facts: Arc<std::sync::OnceLock<Arc<DocumentFacts>>>,
@@ -361,8 +363,27 @@ impl OutlineDocument {
         path: &Path,
         escapes: Escapes,
     ) -> Result<Prepared, String> {
+        Self::prepare_resource_with_structure(mode, resource, path, escapes, true)
+    }
+
+    /// Interactive and tree consumers need canonical structure before
+    /// publication; ordinary printed output leaves that cold work deferred.
+    pub(crate) fn prepare_resource_with_structure(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+        escapes: Escapes,
+        structure: bool,
+    ) -> Result<Prepared, String> {
         let runtime = mode.create_runtime(path);
-        let document = Self::from_runtime(mode, resource, path, runtime.clone(), escapes)?;
+        let document = Self::from_runtime_with_structure(
+            mode,
+            resource,
+            path,
+            runtime.clone(),
+            escapes,
+            structure,
+        )?;
         Ok(Prepared { document, runtime })
     }
 
@@ -390,6 +411,17 @@ impl OutlineDocument {
         path: &Path,
         runtime: crate::mode::runtime::Runtime,
         escapes: Escapes,
+    ) -> Result<Self, String> {
+        Self::from_runtime_with_structure(mode, resource, path, runtime, escapes, true)
+    }
+
+    fn from_runtime_with_structure(
+        mode: &'static MajorMode,
+        resource: Arc<crate::resource::ResourceData>,
+        path: &Path,
+        runtime: crate::mode::runtime::Runtime,
+        escapes: Escapes,
+        structure: bool,
     ) -> Result<Self, String> {
         let preparation = runtime.prepare(
             resource.text().map_err(|error| error.to_string())?,
@@ -428,14 +460,48 @@ impl OutlineDocument {
             None => origins::Origins::identity(&text, path, resource.clone()),
         };
         origins.validate(&text)?;
-        Ok(Self::build(
-            mode,
-            resource,
-            text,
-            literals,
-            origins,
-            diagnostics,
-        ))
+        let document = Self::build(mode, resource, text, literals, origins, diagnostics);
+        if structure {
+            document.prepare_structure()
+        } else {
+            Ok(document)
+        }
+    }
+
+    fn prepare_structure(self) -> Result<Self, String> {
+        let permit = crate::worker::WorkerPermit::current();
+        let facts = structure::SourceFacts::build_with_literals(
+            &self.prepared.text,
+            self.prepared.literals.view(0..self.prepared.text.len()),
+            permit.as_ref(),
+        )?;
+        let _ = self.prepared.structure.set(Arc::new(facts));
+        Ok(self)
+    }
+
+    /// Full canonical source structure, shared by every section and window.
+    /// Prepared loading populates this before publication. The fallback is for
+    /// direct already-prepared constructors, which retain their existing cold path.
+    pub(crate) fn structure(&self) -> &structure::SourceFacts {
+        self.prepared.structure.get_or_init(|| {
+            Arc::new(
+                structure::SourceFacts::build_with_literals(
+                    &self.prepared.text,
+                    self.prepared.literals.view(0..self.prepared.text.len()),
+                    None,
+                )
+                .expect("uncancelled structural preparation"),
+            )
+        })
+    }
+
+    pub(crate) fn canonical_len(&self) -> usize {
+        self.prepared.text.len()
+    }
+
+    pub(crate) fn canonical_range(&self) -> Range<usize> {
+        let base = self.text.as_ptr() as usize - self.prepared.text.as_ptr() as usize;
+        base..base + self.text.len()
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
@@ -502,14 +568,15 @@ impl OutlineDocument {
             None => return Err("Transformed mode content requires explicit source origins".into()),
         };
         origins.validate(&text)?;
-        Ok(Self::build(
+        Self::build(
             mode,
             content.resource.clone(),
             text,
             content.projection.literals.clone(),
             origins,
             content.diagnostics.clone(),
-        ))
+        )
+        .prepare_structure()
     }
 
     pub(crate) fn diagnostics(&self) -> &[String] {
@@ -524,6 +591,7 @@ impl OutlineDocument {
         &self.prepared.origins
     }
 
+    #[cfg(test)]
     pub(crate) fn from_prepared(
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,
@@ -543,6 +611,7 @@ impl OutlineDocument {
     ) -> Self {
         let facts = Arc::new(std::sync::OnceLock::new());
         let prepared = Arc::new(PreparedDocument {
+            structure: std::sync::OnceLock::new(),
             diagnostics,
             origins,
             facts: facts.clone(),
@@ -1630,6 +1699,62 @@ mod tests {
     use crate::render::StableHashMap;
     use pulldown_cmark::{Event, Parser};
     use std::path::Path;
+
+    #[test]
+    fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
+        let path = Path::new("deferred.org");
+        let resource =
+            crate::resource::ResourceData::from_file(b"* Heading\nBody\n".to_vec(), None, path);
+        let printed = OutlineDocument::prepare_resource_with_structure(
+            &crate::mode::ORG_MODE,
+            resource.clone(),
+            path,
+            Escapes::Dropped,
+            false,
+        )
+        .unwrap();
+        let viewed = OutlineDocument::prepare_resource_with_structure(
+            &crate::mode::ORG_MODE,
+            resource,
+            path,
+            Escapes::Dropped,
+            true,
+        )
+        .unwrap();
+        assert!(printed.prepared.structure.get().is_none());
+        assert!(viewed.prepared.structure.get().is_some());
+        assert_eq!(&**printed, &**viewed);
+        assert_eq!(printed.diagnostics(), viewed.diagnostics());
+    }
+
+    #[test]
+    fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing() {
+        let source = "* One\n** Child\n* Two\n";
+        let document =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("facts.org"));
+        let second = source.find("* Two").unwrap();
+        let section = document.section(second..source.len());
+        let whole = section.whole();
+        assert!(std::ptr::eq(document.structure(), section.structure()));
+        assert!(std::ptr::eq(document.structure(), whole.structure()));
+        assert_eq!(section.structure().headings.len(), 3);
+        assert_eq!(section.canonical_range(), second..source.len());
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..128 {
+                std::hint::black_box(section.structure().headings[1].parent);
+                std::hint::black_box(
+                    section
+                        .structure()
+                        .headings
+                        .partition_point(|record| record.offset < second),
+                );
+            }
+        });
+        assert_eq!(allocations, 0);
+        let changed =
+            OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("facts.org"));
+        assert!(!std::ptr::eq(document.structure(), changed.structure()));
+    }
 
     #[test]
     fn c307_affinity_distinguishes_adjacent_member_boundaries() {

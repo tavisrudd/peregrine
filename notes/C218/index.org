@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C218
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 3
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 17:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → TODO [2026-10-04 Sun 19:12]
+  Note: Canonical structure admitted; remaining consumers deferred while completing requested C307 cursor work.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -25,14 +29,15 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Document outlines currently call =visible_source= from
-[[file-rev:33dcd1e4:src/tui/document_outline.rs][outline_items]], which parses the prepared
-text with orgize independently of rendering. Construction, drawer changes,
-reload restoration and headless tree output repeat this work. This card makes
-canonical source outline facts the shared input for tree labels, breadcrumbs,
-heading search and jumps. The mode supplies small structural answers; generic
-consumers retain their behavior. Preserve synthetic Front Matter, hidden
-metadata, custom TODO words, IDs, CUSTOM_ID labels and parent relationships.
+Delivered: canonical immutable heading, parent, TODO, metadata and property
+records shared by prepared documents and their sections. Real App construction,
+drawer projections, heading-ID lookup and headless tree output consume that owner.
+Ordinary printed contents defer unused structure preparation.
+
+Remaining: raw heading/property jump consumers, reload outline matching and
+renderer lookup migration. The full card gate stays open while C307 saved
+positions and cursor work take priority. The mode supplies small structural
+answers; generic consumers retain their behavior.
 
 The card originates in the agent-proposed
 [[id:org:01a0f309-fc0a-78b0-93f2-1cd29f598dfc][fused-renderer migration]]. The user's spike constraints were no
@@ -64,8 +69,8 @@ projections over those records. Several windows share the records; folds stay
 with their buffer and point, zoom and presentation stay with each window.
 
 Reuse [[file-rev:33dcd1e4:src/org_scan.rs][the structural scanner]] and the renderer's existing heading rules.
-The scanner and fused renderer currently split headings separately; unify those
-small answers as part of this task rather than adding a third parser. Keep a
+The scanner and fused renderer now share the heading splitter. Preserve those
+small answers rather than adding another parser. Keep a
 reference provider for unproved structures. This card extracts outline facts;
 [[file:../C219/index.org][revision caching]] owns the broader inline, layout and style separation.
 
@@ -81,6 +86,11 @@ Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
 code in [[file-rev:4259954:src/tui.rs][parent adapters]], [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]]
 and [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], relevant mode/buffer outline interfaces,
 focused tests and affected context docs.
+
+The cold structural-preparation selection in
+[[file-rev:4d4d49be:src/cli.rs][the CLI initial-load call]] is also allowed: interactive viewing and
+=--tree= request canonical facts on the worker, while ordinary printed output
+leaves that work deferred. TTY =peek= keeps interactive preparation.
 
 The source-fact owner also permits changes to
 [[file-rev:33dcd1e4:src/document.rs][canonical prepared documents]] and
@@ -123,11 +133,11 @@ Deliver two coherent batches:
    Validate the combined consumer, fallback and ownership cases above.
 
 Construction must receive the real canonical document before outline creation.
-Current adapters can construct a provisional document before installing the
-canonical preparation; attaching facts there would retain the wrong authority.
+Construction now receives the actual canonical document; do not reintroduce a
+provisional owner and attach facts before replacing its authority.
 Keep one canonical fact cell and project sections through compact record indices.
-Shared heading rules need reference parity for tab delimiters, TODO-only headings,
-priority cookies and tags; existing scanner/fused rules differ at those edges.
+Shared heading rules retain reference parity for tab delimiters, TODO-only
+headings, priority cookies and tags.
 
 Replacement publishes facts only for the eligible prepared revision; retained
 old snapshots may keep their immutable facts, but cannot update a replaced or
@@ -136,3 +146,56 @@ does not own full renderer cancellation, streamed reflow or parser retirement.
 If outline extraction requires a wholesale grammar replacement, record the
 specific unsupported boundary and return its disposition to the coordinator
 instead of widening the card.
+
+** DONE Canonical structure foundation
+:PROPERTIES:
+:ID: org:01a109d5-458c-7181-b259-672f7317f4f8
+:ADDED: [2026-10-04 Sun 19:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 19:12] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+PreparedDocument owns one immutable SourceFacts set. Its scanner uses the shared
+heading splitter; literal or unproved structure uses the existing reference
+provider. Properties belonging to removed or literal headings are rejected rather
+than reassigned to file scope. Genuine file properties and duplicate-ID diagnostics
+are preserved. Ordered drawer lookup avoids a property-by-drawer quadratic scan.
+Sections project the same records and retain canonical offsets.
+
+Worker traversal checks cancellation, and only a complete fact set is published.
+The existing parser, title converter and unmatched-block lookahead still have cold
+cancellation or scaling limits; this batch does not claim to resolve them. Warm
+fact lookup allocates nothing. Plain print and printed peek do not build unused
+facts; interactive views, reloads and tree output prepare them before publication.
+
+Independent review, workspace checks and real desktop/phone terminal checks pass.
+Org tree labels, metadata hiding, drawer refresh, heading search and Markdown
+outline behavior remain usable.
+
+At 19:05 PDT on October 4, six interleaved control/candidate rounds with an A/A
+null compared the accepted preparation to 4d4d49be using Rust 1.93.1 release,
+CPU 18 and disabled address randomization. At widths 100 and 54, decorated but
+uncolored tree output remained identical: per-copy instruction ratios were about
+0.36 for the review report and 0.45 for the window plan. This is an outline-output
+cost improvement, not a measured interactive startup or frame-latency claim.
+Decorated colored contents also retained parity; median instruction changes were
+within 0.1 percent. The null remained close to one. The next meaningful runtime
+comparison is due within an hour of continued refactoring.
+
+The comparison can be repeated from Git with the retained control and candidate
+printed by the retain script. Use the same two committed corpus documents for
+both executables; default six rounds rotate arm order and corpus path lengths.
+
+#+begin_src sh
+# Build the control and this batch's committed candidate with the same compiler.
+RUSTUP_TOOLCHAIN=1.93.1 scripts/retain-bin.sh 4d4d49be
+RUSTUP_TOOLCHAIN=1.93.1 scripts/retain-bin.sh HEAD
+# Assign the printed executable paths to OV_CONTROL and OV_CANDIDATE.
+# Compare outline preparation and output; --uncolored removes inherited color force.
+choom -n 1000 -- python3 scripts/bench_ab.py "$OV_CONTROL" "$OV_CANDIDATE" \
+  --tree --uncolored --synthetic-blocks 0 --label canonical-outline \
+  --doc notes/C1/report--code-review-2026-09-28.org \
+  --doc docs/window-and-position-plan-2026-09-28.org
+#+end_src

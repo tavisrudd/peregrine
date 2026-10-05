@@ -190,11 +190,7 @@ impl App {
         runtime.initialize(source.resource());
         let startup = source.mode().startup_visibility(source);
         let mut app = Self::with_literals(
-            source.text_view(),
-            Arc::clone(source.resource()),
-            source.facts(),
-            source.literals().clone(),
-            source.mode(),
+            source.clone(),
             runtime,
             path,
             width,
@@ -266,11 +262,12 @@ impl App {
         folded: Folds,
     ) -> Self {
         Self::with_literals(
-            source.into(),
-            crate::resource::ResourceData::new(source.as_bytes().to_vec(), None),
-            crate::document::DocumentFacts::new(source),
-            crate::document::Literals::default(),
-            major_mode,
+            OutlineDocument::from_prepared(
+                major_mode,
+                crate::resource::ResourceData::new(source.as_bytes().to_vec(), None),
+                source.into(),
+                crate::document::Literals::default(),
+            ),
             major_mode.create_runtime(path),
             path,
             width,
@@ -282,13 +279,8 @@ impl App {
 
     /// A view of `source`, text `major_mode` has already prepared, and the
     /// spans of it the projection marked literal.
-    #[allow(clippy::too_many_arguments)] // The view's text and its initial state.
     pub(super) fn with_literals(
-        source: crate::resource::SharedText,
-        resource: Arc<crate::resource::ResourceData>,
-        facts: Arc<crate::document::DocumentFacts>,
-        literals: crate::document::Literals,
-        major_mode: &'static MajorMode,
+        document: OutlineDocument,
         runtime: crate::mode::runtime::Runtime,
         path: &Path,
         width: usize,
@@ -296,19 +288,20 @@ impl App {
         show_drawers: bool,
         folded: Folds,
     ) -> Self {
-        let outline = buffer_outline_items(&source, show_drawers, major_mode, true);
+        let range = document.canonical_range();
+        let outline = prepared_outline_items(&document, range.clone(), show_drawers, true);
+        let source = document.text_view();
+        let resource = document.resource().clone();
+        let facts = document.facts();
+        let literals = document.literals().clone();
+        let major_mode = document.mode();
         let modified = resource.modified;
         let mut app = Self {
             frame_id: window::FrameId(0),
             window_id: window::WindowId(0),
             buffer: DocumentInterpretation {
                 runtime,
-                document: OutlineDocument::from_prepared(
-                    major_mode,
-                    resource.clone(),
-                    source.clone(),
-                    literals.clone(),
-                ),
+                document: document.whole(),
                 resource,
                 major_mode,
                 path: path.to_owned(),
@@ -329,7 +322,7 @@ impl App {
             fold_range: 0..source.len(),
             source: source.clone(),
             literals,
-            source_byte_base: 0,
+            source_byte_base: range.start,
             facts,
             outline,
             source_line_base: 0,

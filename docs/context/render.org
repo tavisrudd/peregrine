@@ -22,6 +22,22 @@ owners. This changes hit geometry, not projection or source-position identity.
 :ID:       org:01a0f3ca-7ba0-7d8f-84c4-5b7557d1e28f
 :ADDED:    [2026-09-30 Wed 12:28]
 :END:
+Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
+section documents share it independently of their local =DocumentFacts= line
+indices. The structural provider reuses the shared Org scanner and heading
+splitter, retains hidden descendants and property ownership, and uses the
+existing reference parser where structural parity is unproved. Worker
+publication rejects cancelled preparation instead of publishing partial facts.
+
+App construction receives that canonical document before outline projection.
+Drawer visibility and sections select its records; the tree and formatted
+paths remain presentation data. Interactive and tree loading request facts
+before publication, while ordinary print leaves them deferred. The new
+=src/document/structure.rs= module contains the records and provider selection.
+Existing title-markup conversion, reference parsing and repeated unmatched
+block lookahead retain their cancellation and cold-cost limits. Remaining raw
+jump and renderer consumers have not yet been converted to canonical facts.
+
 Initial preparation and mode Content share immutable =Diagnostics= facts. A
 canonical PreparedDocument retains them across whole/section projections, while
 source interpretations retain the same fact for literal preparation. Empty

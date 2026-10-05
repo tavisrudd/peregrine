@@ -816,11 +816,7 @@ pub(super) fn refresh_generated_view(
     let at_tail = app.cursor + 1 >= app.content_range().1;
     let (cursor, top) = (app.cursor, app.top);
     let mut next = App::with_literals(
-        source.text_view(),
-        source.resource().clone(),
-        source.facts(),
-        source.literals().clone(),
-        app.major_mode,
+        source.clone(),
         app.buffer.runtime.clone(),
         &app.path,
         app.width,

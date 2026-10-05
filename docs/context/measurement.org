@@ -154,6 +154,11 @@ documents with the same file name stay apart. The default corpus reads the froze
 copies of =AGENTS.md= and =performance.org= in =tests/corpus/= (=agents-guide.md= and
 =performance.org=), not the live files, so shrinking the live files moves no baseline.
 
+The =--tree= comparison option measures canonical outline output through the
+same interleaved counter and parity machinery. =--tree --uncolored= retains
+decorated tree labels while removing forced color; its receipt names the tree
+output policy. This separates outline preparation from contents rendering.
+
 Print runs default to =--print --pretty= with =CLICOLOR_FORCE=1=, so piped stdout
 uses the decorated, coloured renderer. =--uncolored= selects plain =--print= and
 removes any inherited =CLICOLOR_FORCE=. The receipt's =print_policy= field records

@@ -5,7 +5,7 @@
 //! the renderer on what is a heading, a drawer or a block.
 //!
 //! The rules follow orgize, which the renderer uses:
-//! - a heading is a line of stars followed by a space or tab at column 0,
+//! - a heading is a line of stars followed by a space at column 0,
 //!   and it ends any open block or drawer;
 //! - `#+begin_KIND` opens a block only when a matching `#+end_KIND` line
 //!   (case-insensitive, surrounding blanks ignored) comes before the next
@@ -124,7 +124,225 @@ fn is_planning(line: &str) -> bool {
 /// The heading level of `line`, if it is a heading line.
 pub(crate) fn heading_level(line: &str) -> Option<usize> {
     let stars = line.bytes().take_while(|byte| *byte == b'*').count();
-    (stars > 0 && matches!(line.as_bytes().get(stars), Some(b' ' | b'\t'))).then_some(stars)
+    (stars > 0 && line.as_bytes().get(stars) == Some(&b' ')).then_some(stars)
+}
+
+/// The shared heading split used by structural facts and row formatting.
+/// All ranges address the supplied physical heading line.
+pub(crate) struct HeadingParts {
+    pub(crate) keyword: Option<std::ops::Range<usize>>,
+    pub(crate) done: Option<bool>,
+    pub(crate) priority: u8,
+    pub(crate) title: std::ops::Range<usize>,
+    pub(crate) title_scope: std::ops::Range<usize>,
+    pub(crate) tags: Option<std::ops::Range<usize>>,
+}
+
+pub(crate) fn heading_parts(
+    line: &str,
+    level: usize,
+    keyword: impl Fn(&str) -> Option<bool>,
+) -> HeadingParts {
+    heading_parts_with::<false>(line, level, |word| Ok(keyword(word)), &mut || Ok(()))
+        .expect("unchecked heading split")
+}
+
+pub(crate) fn heading_parts_checked(
+    line: &str,
+    level: usize,
+    keyword: impl FnMut(&str) -> Result<Option<bool>, String>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<HeadingParts, String> {
+    heading_parts_with::<true>(line, level, keyword, check)
+}
+
+fn skip_heading_space<const CHECKED: bool>(
+    bytes: &[u8],
+    mut at: usize,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<usize, String> {
+    while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+        if CHECKED && at.is_multiple_of(4096) {
+            check()?;
+        }
+        at += 1;
+    }
+    Ok(at)
+}
+
+fn trimmed_bounds(
+    text: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<std::ops::Range<usize>, String> {
+    let mut start = 0;
+    let mut checked = 0;
+    for (at, ch) in text.char_indices() {
+        if at - checked >= 4096 {
+            check()?;
+            checked = at;
+        }
+        if !ch.is_whitespace() {
+            start = at;
+            break;
+        }
+        start = at + ch.len_utf8();
+    }
+    let mut end = text.len();
+    let mut checked = end;
+    for (at, ch) in text[start..].char_indices().rev() {
+        let at = at + start;
+        if checked - at >= 4096 {
+            check()?;
+            checked = at;
+        }
+        if !ch.is_whitespace() {
+            break;
+        }
+        end = at;
+    }
+    Ok(start..end)
+}
+
+fn heading_parts_with<const CHECKED: bool>(
+    line: &str,
+    level: usize,
+    mut keyword: impl FnMut(&str) -> Result<Option<bool>, String>,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<HeadingParts, String> {
+    let bytes = line.as_bytes();
+    let mut at = skip_heading_space::<CHECKED>(bytes, level, check)?;
+    let mut word = None;
+    let mut done = None;
+    let mut len = 0;
+    while bytes
+        .get(at + len)
+        .is_some_and(|byte| !byte.is_ascii_whitespace())
+    {
+        if CHECKED && len.is_multiple_of(4096) {
+            check()?;
+        }
+        len += 1;
+    }
+    if len > 0 {
+        done = keyword(&line[at..at + len])?;
+        if done.is_some() {
+            word = Some(at..at + len);
+            at = skip_heading_space::<CHECKED>(bytes, at + len, check)?;
+        }
+    }
+    let mut priority = 0;
+    if bytes.get(at) == Some(&b'[') && bytes.get(at + 1) == Some(&b'#') {
+        if let Some(ch) = line[at + 2..].chars().next() {
+            if bytes.get(at + 2 + ch.len_utf8()) == Some(&b']') {
+                priority = bytes[at + 2];
+                at = skip_heading_space::<CHECKED>(bytes, at + 3 + ch.len_utf8(), check)?;
+            }
+        }
+    }
+    let rest = if CHECKED {
+        let mut end = line.len();
+        while end > at && matches!(bytes[end - 1], b' ' | b'\t' | b'\r') {
+            if (line.len() - end).is_multiple_of(4096) {
+                check()?;
+            }
+            end -= 1;
+        }
+        &line[at..end]
+    } else {
+        line[at..].trim_end_matches([' ', '\t', '\r'])
+    };
+    let (raw, tags) = split_heading_tags::<CHECKED>(rest, check)?;
+    let title = if CHECKED {
+        trimmed_bounds(raw, check)?
+    } else {
+        let lead = raw.len() - raw.trim_start().len();
+        lead..lead + raw.trim().len()
+    };
+    Ok(HeadingParts {
+        keyword: word,
+        done,
+        priority,
+        title: at + title.start..at + title.end,
+        title_scope: at..at + raw.len(),
+        tags: tags.map(|tags| {
+            let start = tags.as_ptr() as usize - line.as_ptr() as usize;
+            start..start + tags.len()
+        }),
+    })
+}
+
+/// Orgize's heading tags, shared with the fused heading writer.
+fn split_heading_tags<'a, const CHECKED: bool>(
+    rest: &'a str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<(&'a str, Option<&'a str>), String> {
+    let bytes = rest.as_bytes();
+    if !rest.ends_with(':') {
+        return Ok((rest, None));
+    }
+    let mut i = bytes.len() - 1;
+    let mut can_not_be_ws = true;
+    let mut children = 1;
+    for ii in (0..bytes.len() - 1).rev() {
+        if CHECKED && ii.is_multiple_of(4096) {
+            check()?;
+        }
+        if bytes[ii] != b':' {
+            continue;
+        }
+        let item = &rest[ii + 1..i];
+        if item.is_empty() {
+            children += 1;
+            can_not_be_ws = false;
+            i = ii;
+        } else if tag_item::<CHECKED>(item, check)? {
+            children += 2;
+            can_not_be_ws = false;
+            i = ii;
+        } else if tag_spaces::<CHECKED>(item, check)? && !can_not_be_ws {
+            children += 2;
+            can_not_be_ws = true;
+            i = ii;
+        } else {
+            break;
+        }
+    }
+    if children <= 2 || (i != 0 && !matches!(bytes[i - 1], b' ' | b'\t')) {
+        return Ok((rest, None));
+    }
+    Ok((&rest[..i], Some(&rest[i..])))
+}
+
+fn tag_spaces<const CHECKED: bool>(
+    item: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<bool, String> {
+    for (at, byte) in item.bytes().enumerate() {
+        if CHECKED && at.is_multiple_of(4096) {
+            check()?;
+        }
+        if byte != b' ' && byte != b'\t' {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn tag_item<const CHECKED: bool>(
+    item: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<bool, String> {
+    let mut checked = 0;
+    for (at, ch) in item.char_indices() {
+        if CHECKED && at - checked >= 4096 {
+            check()?;
+            checked = at;
+        }
+        if !ch.is_alphanumeric() && !matches!(ch, '_' | '@' | '#' | '%') {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The kind of a `#+begin_KIND` line, trimmed, if it is one with a kind.
@@ -161,59 +379,83 @@ impl<'a> OrgLines<'a> {
         false
     }
 
+    fn block_closes_checked(
+        &self,
+        mut at: usize,
+        kind: &str,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<bool, String> {
+        while at < self.source.len() {
+            let len = checked_line_len(&self.source.as_bytes()[at..], check)?;
+            let line = &self.source[at..at + len];
+            if heading_level(line).is_some() {
+                return Ok(false);
+            }
+            if line.trim_start().starts_with('#') && is_block_end(line, kind) {
+                return Ok(true);
+            }
+            at += len;
+        }
+        Ok(false)
+    }
+
     fn heading(&self, line: &'a str, level: usize) -> Heading<'a> {
-        let mut rest = line[level..].trim();
-        let Some(keywords) = &self.keywords else {
+        if self.keywords.is_none() {
             return Heading {
                 level,
                 keyword: None,
-                title: rest,
+                title: line[level..].trim(),
             };
-        };
-        let mut keyword = None;
-        if let Some((first, tail)) = rest.split_once([' ', '\t']).or(Some((rest, ""))) {
-            if keywords.iter().any(|word| word == first) {
-                keyword = Some(first);
-                rest = tail.trim_start();
-            }
         }
-        if let Some(tail) = rest.strip_prefix("[#") {
-            if let Some(close) = tail.find(']') {
-                if close <= 1 {
-                    rest = tail[close + 1..].trim_start();
-                }
-            }
-        }
-        // Trailing tags: a last word of the form `:a:b:` after a blank.
-        if let Some(space) = rest.rfind([' ', '\t']) {
-            let tags = &rest[space + 1..];
-            if tags.len() > 1
-                && tags.starts_with(':')
-                && tags.ends_with(':')
-                && !tags.contains(char::is_whitespace)
-            {
-                rest = rest[..space].trim_end();
-            }
-        } else if rest.len() > 1 && rest.starts_with(':') && rest.ends_with(':') {
-            rest = "";
-        }
+        let parts = heading_parts(line, level, |word| {
+            self.keywords
+                .as_ref()
+                .and_then(|keywords| keywords.iter().any(|known| known == word).then_some(false))
+        });
         Heading {
             level,
-            keyword,
-            title: rest,
+            keyword: parts.keyword.map(|range| &line[range]),
+            title: &line[parts.title],
         }
     }
 }
 
 impl<'a> Iterator for OrgLines<'a> {
     type Item = OrgLine<'a>;
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_with::<false>(&mut || Ok(()))
+            .expect("unchecked scanner")
+    }
+}
 
-    fn next(&mut self) -> Option<OrgLine<'a>> {
+impl<'a> OrgLines<'a> {
+    pub(crate) fn next_checked(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<OrgLine<'a>>, String> {
+        self.next_with::<true>(check)
+    }
+
+    fn next_with<const CHECKED: bool>(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<OrgLine<'a>>, String> {
+        if CHECKED {
+            check()?;
+        }
         if self.offset >= self.source.len() {
-            return None;
+            return Ok(None);
         }
         let rest = &self.source[self.offset..];
-        let raw = rest.split_inclusive('\n').next()?;
+        let len = if CHECKED {
+            checked_line_len(rest.as_bytes(), check)?
+        } else {
+            rest.split_inclusive('\n')
+                .next()
+                .expect("nonempty scanner remainder")
+                .len()
+        };
+        let raw = &rest[..len];
         let offset = self.offset;
         self.offset += raw.len();
         self.number += 1;
@@ -229,7 +471,17 @@ impl<'a> Iterator for OrgLines<'a> {
             self.seen_heading = true;
             self.after_heading = true;
             self.drawer_allowed = true;
-            LineKind::Heading(self.heading(text, level))
+            let heading = if CHECKED && self.keywords.is_none() {
+                let range = trimmed_bounds(&text[level..], check)?;
+                Heading {
+                    level,
+                    keyword: None,
+                    title: &text[level + range.start..level + range.end],
+                }
+            } else {
+                self.heading(text, level)
+            };
+            LineKind::Heading(heading)
         } else if let Some(kind) = self.block {
             if lead == Some(b'#') && is_block_end(text, kind) {
                 self.block = None;
@@ -255,7 +507,12 @@ impl<'a> Iterator for OrgLines<'a> {
                     })
             }
         } else if let Some(kind) = (lead == Some(b'#')).then(|| block_begin(text)).flatten() {
-            if self.block_closes(self.offset, kind) {
+            let closed = if CHECKED {
+                self.block_closes_checked(self.offset, kind, check)?
+            } else {
+                self.block_closes(self.offset, kind)
+            };
+            if closed {
                 self.block = Some(kind);
                 LineKind::BlockBegin { kind }
             } else {
@@ -270,13 +527,29 @@ impl<'a> Iterator for OrgLines<'a> {
             }
             LineKind::Text
         };
-        Some(OrgLine {
+        Ok(Some(OrgLine {
             offset,
             number: self.number,
             text,
             kind,
-        })
+        }))
     }
+}
+
+pub(crate) fn checked_line_len(
+    bytes: &[u8],
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<usize, String> {
+    let mut at = 0;
+    while at < bytes.len() {
+        check()?;
+        let end = (at + 4096).min(bytes.len());
+        if let Some(newline) = bytes[at..end].iter().position(|byte| *byte == b'\n') {
+            return Ok(at + newline + 1);
+        }
+        at = end;
+    }
+    Ok(at)
 }
 
 /// How a buffer first shows: its folds and whether drawers are open.

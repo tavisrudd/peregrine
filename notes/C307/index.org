@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -18,6 +18,9 @@
   Effort: medium
 - Card state STARTED → WAITING [2026-10-04 Sun 17:38]
   Note: Viewport-bounded correspondence needs C218 source facts and C219 reusable layout; saved positions and cursor remain open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state WAITING → STARTED [2026-10-04 Sun 19:12]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:

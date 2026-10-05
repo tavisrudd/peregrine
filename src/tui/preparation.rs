@@ -7,12 +7,10 @@ mod geometry;
 pub(super) use geometry::{StagePoll, StageSlot};
 
 pub(super) fn spawn_view_update(app: &App) -> StageSlot {
-    let source = app.source.clone();
-    let document = app.buffer.document.clone();
-    let resource = Arc::clone(&app.buffer.resource);
-    let facts = Arc::clone(&app.facts);
-    let literals = app.literals.clone();
-    let major_mode = app.major_mode;
+    let document = app
+        .buffer
+        .document
+        .section(app.source_byte_base..app.source_byte_base + app.source.len());
     let runtime = app.buffer.runtime.clone();
     let path = app.path.clone();
     let width = app.width;
@@ -30,11 +28,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let (tx, rx) = mpsc::channel();
     spawn_named("ov-view-update", move || {
         let mut prepared = App::with_literals(
-            source,
-            resource,
-            facts,
-            literals,
-            major_mode,
+            document,
             runtime,
             &path,
             render_width,
@@ -42,7 +36,6 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
             show_drawers,
             folded,
         );
-        prepared.buffer.document = document;
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
         prepared.source_byte_base = source_byte_base;

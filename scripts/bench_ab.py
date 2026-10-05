@@ -486,10 +486,14 @@ def benchmark_environment(out: Path) -> tuple[dict, dict]:
         {"path": str(path.resolve()), "sha256": sha256_file(path)} for path in (faces, state)]}
 
 
-def print_policy(uncolored: bool) -> dict:
+def print_policy(uncolored: bool, tree: bool = False) -> dict:
     """One explicit policy shared by commands, child environment and receipt."""
-    return {"style": "plain" if uncolored else "pretty",
-            "flags": ["--print"] if uncolored else ["--print", "--pretty"],
+    flags = ["--tree", "--pretty"] if tree else (
+        ["--print"] if uncolored else ["--print", "--pretty"])
+    style = "pretty-uncolored" if tree and uncolored else (
+        "plain" if uncolored else "pretty")
+    return {"style": style, "output": "tree" if tree else "contents",
+            "flags": flags,
             "environment": {"CLICOLOR_FORCE": None if uncolored else "1"},
             "stdout": "pipe", "legacy_fallback": False}
 
@@ -526,6 +530,14 @@ class PrintPolicyTests(unittest.TestCase):
         self.assertEqual(print_environment(policy, inherited), {"OV_FACES": "private.toml"})
         self.assertEqual(inherited["CLICOLOR_FORCE"], "1")
         self.assertEqual(policy["style"], "plain")
+
+    def test_tree_preserves_decorated_labels_without_forced_colour(self):
+        policy = print_policy(True, tree=True)
+        self.assertEqual(print_command(policy, "a.org", 54),
+                         ["--tree", "--pretty", "--width", "54", "a.org"])
+        self.assertEqual(print_environment(policy, {"CLICOLOR_FORCE": "1"}), {})
+        self.assertEqual(policy["style"], "pretty-uncolored")
+        self.assertEqual(policy["output"], "tree")
 
     def test_raw_observations_describe_output_not_requested_policy(self):
         from unittest.mock import patch
@@ -607,7 +619,7 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
     loads = []
     enabled_min = 100.0
 
-    policy = print_policy(args.uncolored)
+    policy = print_policy(args.uncolored, getattr(args, "tree", False))
 
     def command(entry, width, copies, layout=0):
         return print_command(policy, entry["paths"][(copies, layout)], width)
@@ -742,6 +754,8 @@ def main() -> int:
     parser.add_argument("candidate", type=Path, help="candidate executable")
     parser.add_argument("--doc", type=Path, action="append", dest="docs",
                         help="corpus document (repeatable; default: repository docs)")
+    parser.add_argument("--tree", action="store_true",
+                        help="compare canonical outline output instead of document contents")
     parser.add_argument("--synthetic-blocks", type=int, default=400,
                         help="source blocks in the generated Org file at size N (0 to skip)")
     parser.add_argument("--widths", type=lambda text: [int(x) for x in text.split(",")], default=[100, 54])
@@ -817,7 +831,7 @@ def main() -> int:
         "harness": {"path": str(Path(__file__).resolve()), "sha256": sha256_file(Path(__file__)),
                     "python": sys.version},
         "print_color": None if args.picker_only else not args.uncolored,
-        "print_policy": None if args.picker_only else print_policy(args.uncolored),
+        "print_policy": None if args.picker_only else print_policy(args.uncolored, args.tree),
         "faces": faces,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),

@@ -718,6 +718,7 @@ pub(crate) fn run() {
         document::Escapes::Dropped
     };
     let load_path = file.clone();
+    let prepare_structure = interactive || args.tree;
     let prepared = crate::worker::WorkerJob::spawn("Initial document", move |permit| {
         let envelope = crate::loading::load(
             &load_path,
@@ -733,11 +734,12 @@ pub(crate) fn run() {
             },
         )
         .map_err(|error| error.to_string())?;
-        let prepared = document::OutlineDocument::prepare_resource(
+        let prepared = document::OutlineDocument::prepare_resource_with_structure(
             envelope.mode,
             envelope.resource,
             &envelope.path,
             escapes,
+            prepare_structure,
         )?;
         Ok((envelope.path, prepared))
     })
