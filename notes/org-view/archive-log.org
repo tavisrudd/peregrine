@@ -242,6 +242,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 16:26] [[file:../C19/index.org][C19]] — Source parent breadcrumbs delivered in d8089147.
 - [2026-10-04 Sun 16:39] [[file:../C283/index.org][C283]] — Definition exclusion fix delivered in f90a08f1.
 - [2026-10-04 Sun 16:50] [[file:../C62/index.org][C62]] — Landed 1c022e0e; background collection continues during landing animations.
+- [2026-10-04 Sun 17:00] [[file:../C286/index.org][C286]] — Landed 81f71aed; byte snippets retain valid definition candidates.
 * meta
 :PROPERTIES:
 :LANE:     org-view
