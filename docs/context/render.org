@@ -80,7 +80,7 @@ inputs count toward the query byte budget.
   windows. Unique matching rejects ambiguous anchors; outline ancestry is a
   fallback for scope, not a substitute for an exact point.
 
-- [[file-rev:6a44cfdf:src/render/conversion.rs][src/render/conversion.rs]]: the partial [[file:../../notes/C307/index.org][source-position bridge]].
+- [[file-rev:e42c4e41:src/render/conversion.rs][src/render/conversion.rs]]: the partial [[file:../../notes/C307/index.org][source-position bridge]].
   Canonical =PreparedDocument= lazily owns =Arc<conversion::Facts>=; whole and
   section documents share it, while ordinary print leaves it deferred.
   Existing converter output admits copied source ranges, converted values,
