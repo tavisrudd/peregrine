@@ -49,6 +49,108 @@ enum Operation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn row_admission_preserves_text_and_prior_authority_when_proof_is_missing() {
+        let source = "first next";
+        let mut text = String::new();
+        let mut runs = Vec::new();
+        provenance::copy(&mut text, &mut runs, "first", 0);
+        provenance::decoration_if::<true>(&mut text, &mut runs, "\n");
+        assert!(Conversion::admit_row(
+            &text,
+            &mut runs,
+            0..text.len(),
+            0,
+            source,
+            0,
+        ));
+        let first = runs.len();
+        let start = text.len();
+        provenance::appearance_if::<true>(&mut text, &mut runs, "\x1b[32m");
+        provenance::copy(&mut text, &mut runs, "next", 6);
+        provenance::appearance_if::<true>(&mut text, &mut runs, "\x1b[0m");
+        provenance::decoration_if::<true>(&mut text, &mut runs, "\n");
+        let displayed = text.clone();
+        let admitted = runs.clone();
+        assert!(Conversion::admit_row(
+            &text,
+            &mut runs,
+            start..text.len(),
+            first,
+            source,
+            0,
+        ));
+        for removed in first..admitted.len() {
+            let mut omitted = admitted.clone();
+            omitted.remove(removed);
+            assert!(!Conversion::admit_row(
+                &text,
+                &mut omitted,
+                start..text.len(),
+                first,
+                source,
+                0,
+            ));
+            assert_eq!(omitted, admitted[..first]);
+            assert_eq!(text, displayed);
+        }
+    }
+
+    #[test]
+    fn publication_projects_only_the_admitted_row_after_identical_validation() {
+        fn exercise<const KEEP_CLASSIFIED: bool>() {
+            let source = "first next";
+            let mut text = String::new();
+            let mut proof = Vec::new();
+            provenance::copy(&mut text, &mut proof, "first", 0);
+            provenance::decoration_if::<true>(&mut text, &mut proof, "\n");
+            let first = proof.len();
+            let start = text.len();
+            provenance::appearance_if::<true>(&mut text, &mut proof, "\x1b[32m");
+            provenance::hidden_if::<true>(&mut proof, text.len(), 5..6);
+            provenance::copy(&mut text, &mut proof, "next", 6);
+            provenance::appearance_if::<true>(&mut text, &mut proof, "\x1b[0m");
+            provenance::decoration_if::<true>(&mut text, &mut proof, "\n");
+            let original = proof.clone();
+            let displayed = text.clone();
+            assert!(Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &text,
+                &mut proof,
+                start..text.len(),
+                first,
+                source,
+                0,
+            ));
+            let expected: Vec<_> = original
+                .iter()
+                .enumerate()
+                .filter(|(index, run)| *index < first || KEEP_CLASSIFIED || run.kind.has_source())
+                .map(|(_, run)| run.clone())
+                .collect();
+            assert_eq!(proof, expected);
+            assert_eq!(text, displayed);
+            for removed in first..original.len() {
+                if original[removed].kind == Kind::Hidden {
+                    continue;
+                }
+                let mut incomplete = original.clone();
+                incomplete.remove(removed);
+                assert!(!Conversion::publish_row::<KEEP_CLASSIFIED>(
+                    &text,
+                    &mut incomplete,
+                    start..text.len(),
+                    first,
+                    source,
+                    0,
+                ));
+                assert_eq!(incomplete, original[..first]);
+                assert_eq!(text, displayed);
+            }
+        }
+        exercise::<false>();
+        exercise::<true>();
+    }
     use crate::{folds::Folds, render};
 
     #[test]
@@ -489,6 +591,9 @@ mod tests {
                 let mut actual = Vec::new();
                 layout.positions_window(0..3, &mut actual);
                 assert_eq!(actual, expected);
+                let mut classified = Vec::new();
+                joined.compose_window_classified(&copies, 0..3, 0, &mut classified);
+                assert_eq!(classified, expected);
                 let mut clipped = Vec::new();
                 conversion.compose_window(&copies, 1..2, 0, &mut clipped);
                 assert_eq!(
@@ -504,6 +609,24 @@ mod tests {
                 actual.clear();
                 window_layout.positions_window(0..1, &mut actual);
                 assert_eq!(actual, clipped);
+                classified.clear();
+                joined.compose_window_classified(&copies, 1..2, 0, &mut classified);
+                assert_eq!(classified, clipped);
+
+                // Expansion and compression both retain the independent
+                // displayed extent, including a clipped interior window.
+                let expanded = [Run {
+                    kind: Kind::Replacement,
+                    rendered: 0..4,
+                    source: 1..end,
+                }];
+                actual.clear();
+                conversion.compose_window_classified(&expanded, 1..3, 7, &mut actual);
+                classified.clear();
+                joined.compose_window_classified(&expanded, 1..3, 7, &mut classified);
+                assert_eq!(classified, actual);
+                assert_eq!(classified[0].rendered, 7..9);
+                assert_eq!(classified[0].source, 1..end);
                 actual.reserve(8);
                 let (_, allocations) = crate::alloc_count::count_allocations(|| {
                     for _ in 0..32 {
@@ -555,6 +678,17 @@ mod tests {
             &mut layout,
         );
         layout.positions_window(0..1, &mut output);
+        assert!(output.is_empty());
+        joined.compose_window_classified(
+            &[Run {
+                kind: Kind::Replacement,
+                rendered: 0..1,
+                source: 0..2,
+            }],
+            0..1,
+            0,
+            &mut output,
+        );
         assert!(output.is_empty());
     }
 
@@ -810,6 +944,54 @@ impl Conversion {
         Self::covered(text, runs, &window, source, base)
     }
 
+    /// Grant row authority only after its complete emission proof validates.
+    /// Rejection preserves output bytes and previously admitted rows.
+    pub(super) fn admit_row(
+        text: &str,
+        runs: &mut Vec<Run>,
+        window: Range<usize>,
+        first_run: usize,
+        source: &str,
+        base: usize,
+    ) -> bool {
+        if Self::validates_window(text, &runs[first_run..], window, source, base) {
+            true
+        } else {
+            runs.truncate(first_run);
+            false
+        }
+    }
+
+    /// Full emission proof is required for either output form. Production
+    /// retains only source authority after admission; audits can keep all proof.
+    pub(super) fn publish_row<const KEEP_CLASSIFIED: bool>(
+        text: &str,
+        runs: &mut Vec<Run>,
+        window: Range<usize>,
+        first_run: usize,
+        source: &str,
+        base: usize,
+    ) -> bool {
+        if !Self::admit_row(text, runs, window, first_run, source, base) {
+            return false;
+        }
+        if !KEEP_CLASSIFIED {
+            // Compact only this row. A whole-output retain per row would
+            // revisit earlier proof and make preparation quadratic.
+            let mut written = first_run;
+            for index in first_run..runs.len() {
+                if runs[index].kind.has_source() {
+                    if written != index {
+                        runs.swap(written, index);
+                    }
+                    written += 1;
+                }
+            }
+            runs.truncate(written);
+        }
+        true
+    }
+
     /// Admit completely classified converter output. Failure leaves no operations.
     pub(super) fn append(
         &mut self,
@@ -963,6 +1145,15 @@ impl Conversion {
         destination: usize,
         output: &mut Vec<Run>,
     ) {
+        self.positions_window_with::<false>(window, destination, output);
+    }
+
+    fn positions_window_with<const CLASSIFIED: bool>(
+        &self,
+        window: Range<usize>,
+        destination: usize,
+        output: &mut Vec<Run>,
+    ) {
         let first = self
             .starts
             .partition_point(|start| *start < window.start)
@@ -976,6 +1167,12 @@ impl Conversion {
                 Operation::Copy(source) => (Kind::Copied, source, source.len()),
                 Operation::Converted { source, value } => (Kind::Replacement, source, value.len()),
                 Operation::Hidden(source) => (Kind::Hidden, source, 0),
+                Operation::Decoration(value) if CLASSIFIED => {
+                    (Kind::Decoration, &(0..0), value.len())
+                }
+                Operation::Appearance(value) if CLASSIFIED => {
+                    (Kind::Appearance, &(0..0), value.len())
+                }
                 Operation::Decoration(_) | Operation::Appearance(_) => continue,
             };
             if kind == Kind::Hidden {
@@ -1064,8 +1261,19 @@ impl Conversion {
     }
 
     fn compose_run(&self, copy: &Run, output: &mut Vec<Run>) {
+        self.compose_run_with::<false>(copy, output);
+    }
+
+    fn compose_run_with<const CLASSIFIED: bool>(&self, copy: &Run, output: &mut Vec<Run>) {
         match copy.kind {
-            Kind::Copied => self.positions_window(copy.source.clone(), copy.rendered.start, output),
+            Kind::Copied => self.positions_window_with::<CLASSIFIED>(
+                copy.source.clone(),
+                copy.rendered.start,
+                output,
+            ),
+            Kind::Decoration | Kind::Appearance if CLASSIFIED => {
+                provenance::push(output, copy.clone())
+            }
             Kind::Replacement => {
                 if let Some(source) = self.represented_source(copy.source.clone()) {
                     provenance::push(
@@ -1088,7 +1296,28 @@ impl Conversion {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn compose_window(
+        &self,
+        copies: &[Run],
+        window: Range<usize>,
+        destination: usize,
+        output: &mut Vec<Run>,
+    ) {
+        self.compose_window_with::<false>(copies, window, destination, output);
+    }
+
+    pub(super) fn compose_window_classified(
+        &self,
+        copies: &[Run],
+        window: Range<usize>,
+        destination: usize,
+        output: &mut Vec<Run>,
+    ) {
+        self.compose_window_with::<true>(copies, window, destination, output);
+    }
+
+    fn compose_window_with<const CLASSIFIED: bool>(
         &self,
         copies: &[Run],
         window: Range<usize>,
@@ -1103,7 +1332,7 @@ impl Conversion {
             let start = copy.rendered.start.max(window.start);
             let end = copy.rendered.end.min(window.end);
             if start < end {
-                self.compose_run(
+                self.compose_run_with::<CLASSIFIED>(
                     &Run {
                         kind: copy.kind,
                         rendered: destination + start - window.start
@@ -1209,6 +1438,43 @@ pub(super) struct Layout {
     placements: Vec<Placement>,
 }
 impl Layout {
+    pub(super) fn checkpoint(&self) -> usize {
+        self.placements.len()
+    }
+
+    pub(super) fn rollback(&mut self, checkpoint: usize) {
+        self.placements.truncate(checkpoint);
+    }
+
+    #[cfg(test)]
+    pub(super) fn admit_row(
+        &mut self,
+        text: &str,
+        runs: &mut Vec<Run>,
+        window: Range<usize>,
+        first_run: usize,
+        checkpoint: usize,
+        source: &str,
+    ) -> bool {
+        self.publish_row::<true>(text, runs, window, first_run, checkpoint, source)
+    }
+
+    pub(super) fn publish_row<const KEEP_CLASSIFIED: bool>(
+        &mut self,
+        text: &str,
+        runs: &mut Vec<Run>,
+        window: Range<usize>,
+        first_run: usize,
+        checkpoint: usize,
+        source: &str,
+    ) -> bool {
+        if Conversion::publish_row::<KEEP_CLASSIFIED>(text, runs, window, first_run, source, 0) {
+            true
+        } else {
+            self.rollback(checkpoint);
+            false
+        }
+    }
     pub(super) fn shift(&mut self, bytes: usize) {
         for piece in &mut self.placements {
             piece.rendered.start += bytes;
@@ -1279,6 +1545,94 @@ impl Joined {
             );
         self.segments.push((start, segment.clone()));
         segment
+    }
+    pub(super) fn compose_window_classified(
+        &self,
+        copies: &[Run],
+        window: Range<usize>,
+        destination: usize,
+        output: &mut Vec<Run>,
+    ) {
+        let first = copies.partition_point(|run| run.rendered.end <= window.start);
+        for copy in copies[first..]
+            .iter()
+            .take_while(|run| run.rendered.start < window.end)
+        {
+            let start = copy.rendered.start.max(window.start);
+            let end = copy.rendered.end.min(window.end);
+            if start >= end {
+                continue;
+            }
+            let clipped = Run {
+                kind: copy.kind,
+                rendered: destination + start - window.start..destination + end - window.start,
+                source: copy.source_slice(start..end),
+            };
+            if !clipped.kind.has_source() {
+                provenance::push(output, clipped);
+                continue;
+            }
+            if clipped.kind == Kind::Replacement {
+                // A transformed span must belong wholly to one immutable
+                // lease. Its displayed extent need not equal its input bytes.
+                let at = self
+                    .segments
+                    .partition_point(|(start, _)| *start <= clipped.source.start)
+                    .saturating_sub(1);
+                if let Some((offset, segment)) =
+                    self.segments.get(at).filter(|(offset, segment)| {
+                        *offset <= clipped.source.start
+                            && clipped.source.end <= *offset + segment.bytes
+                    })
+                {
+                    let first = output.len();
+                    segment.compose_run_with::<true>(
+                        &Run {
+                            kind: Kind::Replacement,
+                            rendered: clipped.rendered,
+                            source: clipped.source.start - offset..clipped.source.end - offset,
+                        },
+                        output,
+                    );
+                    for run in &mut output[first..] {
+                        if run.kind.has_source() {
+                            run.source.start -= self.base;
+                            run.source.end -= self.base;
+                        }
+                    }
+                }
+                continue;
+            }
+            let begin = self
+                .segments
+                .partition_point(|(start, segment)| *start + segment.bytes < clipped.source.start);
+            for (offset, segment) in self.segments[begin..]
+                .iter()
+                .take_while(|(start, _)| *start <= clipped.source.end)
+            {
+                let from = clipped.source.start.max(*offset);
+                let to = clipped.source.end.min(*offset + segment.bytes);
+                if from > to {
+                    continue;
+                }
+                let first = output.len();
+                segment.compose_run_with::<true>(
+                    &Run {
+                        kind: clipped.kind,
+                        rendered: clipped.rendered.start + from - clipped.source.start
+                            ..clipped.rendered.start + to - clipped.source.start,
+                        source: from - offset..to - offset,
+                    },
+                    output,
+                );
+                for run in &mut output[first..] {
+                    if run.kind.has_source() {
+                        run.source.start -= self.base;
+                        run.source.end -= self.base;
+                    }
+                }
+            }
+        }
     }
     pub(super) fn capture_window(
         &self,

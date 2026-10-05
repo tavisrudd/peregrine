@@ -130,7 +130,23 @@ inputs count toward the query byte budget.
   it is preparation work, not a constant-time lookup or bounded total build.
   Priority cookies retain their parsed source range, including Unicode content;
   reference heading records use one additional machine word, with stride asserted.
-  Table/block frames and legacy fallback layout still need classification migration.
+  Table and block row writers classify padding, borders, styles and content in
+  their existing arenas. Shared row admission validates only newly emitted proof;
+  rejection keeps bytes and discards row authority. After successful admission,
+  production compacts that row in place to source-bearing runs. Styling and chrome
+  proof remain transient; audit output retains them through the same validator.
+  Intermediate composition keeps complete proof until final row admission.
+  Canonical table recipes roll back to the row's placement checkpoint on rejection, so replay cannot revive it.
+  Classified canonical replay shares the source-only traversal; transformed spans
+  retain their displayed extent and require one containing lease.
+  Block labels record opener-field ranges during emission, including truncation
+  and case normalization. Highlighted content composes through raw, unescaped,
+  labelled and styled byte domains. Explicit blank-content anchors remain ordered;
+  empty transform partitions are excluded. Swapped fused producer/output arenas
+  reserve the same prior maximum capacity exactly, preventing alternating growth.
+  Reference table/block construction retains its existing cold allocation debt;
+  warm fused reuse and row admission allocate nothing. Legacy fallback producers
+  still need complete classification migration.
   Conversion still runs before cache lookup. Retained recipes currently coexist
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.

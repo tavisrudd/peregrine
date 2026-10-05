@@ -171,6 +171,12 @@ source anchor, while a space removed by wrapping grants no painted cell.
 Reuse classified layout composition and transformed placements for normalized
 whitespace. Preserve explicit emission and each byte-domain admission check;
 source-only cursor projection must not become the coverage audit.
+Reuse the shared publication contract: validate complete row proof before
+compacting final output to source-bearing runs. Intermediate composition must
+retain complete classification; audit output preserves it through the same
+validator.
+Reuse table row admission checkpoints: rejecting emitted coverage must also
+discard its canonical placements, so later recipe replay cannot restore authority.
 The styling batch remains gated on C59; do not add an
 interim ANSI restyling protocol merely to mark this card done.
 

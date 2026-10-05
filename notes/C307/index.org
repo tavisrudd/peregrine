@@ -47,7 +47,9 @@ Missing presented authority preserves point and restoration state. These safety
 boundaries do not complete all layout mappings. Proven paragraph join spaces
 carry transformed-source boundaries. Headings, list edits, drawers and shared
 wrapping now validate emission in each byte domain before granting row authority.
-Table/block frames, fallback layout, bounded retention and cancellation remain open.
+Table and block frames also validate complete emitted rows; rejected canonical
+table recipes cannot restore their authority. Legacy fallback layout, bounded
+retention and cancellation remain open.
 
 The admitted foundation retains exact snapshot positions and a focused-window
 cursor for proven mappings. The deployed viewport-cell engine replaces source-scalar cursor movement and
@@ -110,10 +112,12 @@ not passing checks. No speedup follows from a module move alone.
 :END:
 The finish route preserves the full position and cursor gate:
 
-1. Complete explicit content and decoration classification for the remaining
-   table/block frames and fallback producers. Preserve the admitted heading,
-   list, drawer and wrapping contract together with paragraph
+1. Close mapped-adapter bypasses for centered rows, multiline-math tails and
+   escaped Markdown prose. Preserve admitted table/block rows, headings,
+   lists, drawers and wrapping together with paragraph
    whitespace boundaries, inline contract and shared production refusal.
+   Uncommon unsupported producers remain explicit and refuse authority; finish
+   reusable row layout before expanding their grammar coverage.
 2. Take the reusable row-layout seam from [[file:../C219/index.org][shared parsed
    facts]]. Prove joined paragraphs and reordered tables first, then replay each
    producer's correspondence for the viewport plus bounded margin. Use the
@@ -816,10 +820,9 @@ explicit copied text, transformed text, hidden syntax, decoration and styling.
 Migrated writers reject unclassified output rather than inferring decoration
 from missing proof. Styling changes appearance without claiming source content.
 
-The remaining migration covers shared heading and list markers, drawers,
-block labels/content and table layout in both renderer paths. Inline table-cell
-conversion already uses the admitted contract; padding and separators still
-need explicit layout classification.
+Shared headings, list edits, drawers, block rows and table frames now use the
+admitted classification contract. Unsupported fallback producers still need
+complete emission proof; inline conversion coverage alone cannot establish it.
 Validate source boundaries, copied-byte equality and complete output coverage
 before layout. Preserve these operations through the existing conversion
 placements and reusable wrapping recipes from
@@ -842,7 +845,7 @@ must equal their source ranges, and malformed or incomplete fragments leave
 admission unchanged. Legacy unclassified output remains visible without a
 canonical lease; non-Joined paragraph/table accumulators retire their mappings
 after rejection, while Joined placements preserve absolute output starts.
-Structured layout, unsupported fallback producers, viewport-only retention and
+Unsupported fallback producers, viewport-only retention and
 cancellation remain open. This is not complete painted-output classification.
 The join-space limitation below is superseded by [[paragraph-whitespace-outcome][the paragraph whitespace outcome]].
 
@@ -1065,6 +1068,125 @@ on =src/tui.rs= at 100 by 30 and 54 by 30. For the memory diagnostic, repeat a
 paragraph containing copied Unicode text, a described link, an entity and a
 subscript 8,000 times, then measure two relayout repetitions at each width with
 the same rotating arms. Disposable local outputs are not required context.
+
+*** Table and block admission
+:PROPERTIES:
+:ID: org:01a10d11-1e24-71d8-bf52-a1a761b3efaf
+:ADDED: [2026-10-05 Mon 10:16]
+:END:
+Table and block frames now emit explicit content, styling and decoration proof
+through their existing arenas. The shared row validator checks complete coverage
+and copied-byte equality before publication. Rejection preserves displayed bytes
+and removes both the row's proof and its canonical table placements. Recipe replay
+cannot revive rejected authority. These are preparation contracts; ownership of
+source facts, window layout and successful presentation is unchanged.
+
+Block labels record source ranges as they are written, including shortened labels
+and case normalization. Highlighted content preserves raw-source anchors through
+comma unescaping, link labels, tabs and styled wrapping. Actual blank block lines
+retain an ordered content anchor; empty transform partitions cannot manufacture
+one. Canonical table replay preserves compressed or expanded displayed spans and
+refuses ambiguous lease crossings. Padding, borders and styles never gain source
+authority.
+
+The cost model adds linear validation and in-place compaction over each assembled
+row. Complete frame, padding and style proof costs 40 bytes per record while
+composing a row; final publication retains source-bearing runs only. Audit output
+keeps complete proof through the same validator and must match production text,
+metadata and source anchors. At roughly 100 ns per span, 10,000 additional spans
+would add about 1 ms of preparation before copied-byte traffic. It adds no row
+validation to warm input or drawing. Whole-projection retention remains debt
+even when its warm lookup allocates nothing.
+
+An initial variant retained complete proof in the final map. On a 797,400-byte
+styled table/block fixture, peak resident memory rose from 30,700 to 40,244 KiB
+at width 100 and from 31,660 to 45,236 KiB at width 54. That variant was rejected.
+Complete classification is required for admission, not for published cursor
+lookup; retiring styling and chrome after admission removes that avoidable
+lifetime without weakening validation.
+
+Independent review found and resolved transformed-span geometry, blank-anchor
+ordering and rejected-recipe retention issues. A presented-cell regression also
+caught an empty transform partition being treated as a blank anchor inside a
+nonempty block row. Exact capacity synchronization prevents repeated growth of
+swapped arenas at different widths. Strict warm allocation guards remain intact.
+
+Combined output audits cover styled/plain rows, narrow/wide tables and blocks,
+folded/truncated labels, tabs, Unicode, comma quoting and highlighting. Removing
+emission proof refuses authority while preserving text and previously admitted
+rows. The existing presented table/tab/block regression retains exact source
+cells and editor positions. Legacy fallback classification, bounded retention,
+cancellation, saved-position transfer and full cursor acceptance remain open.
+
+Combined workspace tests, formatting and warning-denied clippy pass. Independent
+review accepts row-local compaction after validation, with intermediate proof
+intact. Desktop and phone terminal checks preserve table and block cursor
+roundtrips, blank-line movement, folded labels, nearby links and point through
+resize. Targeted checks on the final compact runtime confirm the same behavior.
+
+The accepted comparison completed around 10:44 PDT on October 5, about 19 minutes
+after the rejected full-retention comparison. Control source is equivalent to
+=e42c4e41=; candidate source is this outcome's commit. Both retained arms use
+rustc 1.93.1, the release profile and the same retention target. Foreign dirty
+files are unrelated card and lane documentation; executable source is frozen.
+The report and window-plan corpus comes from =7f840a6a=.
+
+Six rotating interleaved rounds, CPU 18, address randomization disabled and
+built-in default faces give the following mapped relayout instruction costs:
+
+| Corpus      | Width 100 | Width 54 |
+|-------------+-----------+----------|
+| Review      | +0.50%    | +0.89%   |
+| Window plan | +4.70%    | +8.81%   |
+
+The mapped null stays within 0.014%. These are accepted cold preparation costs
+for complete row validation, not a speedup. Decorated print output is identical;
+headless instruction medians range from -0.12% to -0.86%, without a general
+performance claim. Source-scroll p95 differs by at most 1 microsecond, with no
+failed runs. Occasional cold frames exceed 8 ms in every arm; this observer does
+not measure complete cursor-command frames or SSH latency.
+
+On the same 797,400-byte styled table/block fixture, accepted peak resident memory
+is 30,236 KiB at both widths, compared with control values of 30,700 KiB at width
+100 and 31,660 KiB at width 54. The null matches control. Row-local proof retirement
+removes the rejected storage growth. This fixture result does not establish
+viewport-bounded retention; whole-projection storage remains open work.
+
+Reproduce with the repository retention and comparison scripts, control
+=e42c4e41= and this outcome's source commit. Freeze the report and window plan
+from =7f840a6a=. Use six rounds and six path layouts, widths 100 and 54, CPU 18,
+default faces and both retained test executables. Difference mapped relayout at
+four and eight repetitions; compare source scroll at 100 by 30 and 54 by 30.
+For the memory diagnostic, generate this fixture and measure initial mapped
+preparation with =OV_RELAYOUT_REPS=0= under =/usr/bin/time -f %M=, using the same
+rotating control, candidate and null order:
+
+#+begin_src sh
+# Write the repeated table/block fixture to the path supplied by the caller.
+python3 - "$fixture" <<'PYTHON'
+import sys
+from pathlib import Path
+unit = """* Heading\tλ界
+Text *hiddenword* suffix.
+| leftone lefttwo leftthree leftfour leftfive leftsix leftseven leftfinal | rightone righttwo rightthree rightfour rightfive rightsix rightseven rightfinal |
+| tablebefore\ttableafter | othercell |
+#+begin_example
+,* commaword λ界\tblockafter and long block content extending to later rows for the copied ending token.
+blockfinal independently addressable.
+[[file:else.org][blocklabel]]
+#+end_example
+"""
+Path(sys.argv[1]).write_text(unit * 1800)
+PYTHON
+#+end_src
+
+The next adapter batch clears correspondence before converting a multiline-math
+tail, maps centered content through shared wrapping and removes Markdown's prose
+escape during emission. The math-tail regression must distinguish the same glyph
+in a converted fragment from a following literal glyph on its closing line;
+stale replacement endpoints cannot supply the literal's source anchor. LaTeX
+environment rows and unsupported cross-line compositions remain coverage gaps.
+Take the reusable row-layout seam next, before expanding those uncommon grammars.
 
 *** Horizontal correction outcome
 :PROPERTIES:

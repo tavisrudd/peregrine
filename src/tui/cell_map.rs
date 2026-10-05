@@ -1008,7 +1008,11 @@ mod tests {
                                 .then_some((row, column, hit))
                         })
                     })
-                    .expect("actual painted producer has exact source cell");
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "actual painted producer lacks source cell for {word} at width {width}"
+                        )
+                    });
                 nav.app.mouse_in_with_position(
                     MouseEvent {
                         kind: MouseEventKind::Down(MouseButton::Left),

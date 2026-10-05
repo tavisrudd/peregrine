@@ -277,10 +277,45 @@ pub(super) fn table_layouts(
     layouts
 }
 
+fn table_chrome<const MAPPED: bool>(
+    out: &mut String,
+    mapped: &mut Vec<super::provenance::Run>,
+    text: &str,
+    appearance: bool,
+    base: usize,
+) {
+    let first = mapped.len();
+    if appearance {
+        super::provenance::appearance_if::<MAPPED>(out, mapped, text);
+    } else {
+        super::provenance::decoration_if::<MAPPED>(out, mapped, text);
+    }
+    for run in &mut mapped[first..] {
+        run.rendered.start += base;
+        run.rendered.end += base;
+    }
+}
+
+fn table_border<const MAPPED: bool>(
+    out: &mut String,
+    mapped: &mut Vec<super::provenance::Run>,
+    glyph: &str,
+    color: bool,
+    base: usize,
+) {
+    if color {
+        table_chrome::<MAPPED>(out, mapped, faces::ORG_TABLE_BORDER.ansi, true, base);
+    }
+    table_chrome::<MAPPED>(out, mapped, glyph, false, base);
+    if color {
+        table_chrome::<MAPPED>(out, mapped, "\x1b[0m", true, base);
+    }
+}
+
 fn wrap_table_cell<const MAPPED: bool>(
     content: &str,
     width: usize,
-    sources: &super::conversion::Conversion,
+    sources: &[super::provenance::Run],
     mapped: &mut Vec<super::provenance::Run>,
 ) -> Vec<String> {
     let link_style = faces::LINK.ansi;
@@ -390,16 +425,35 @@ fn wrap_table_cell<const MAPPED: bool>(
                 let style = styles[*style].as_str();
                 if style != active {
                     if !active.is_empty() {
-                        rendered.push_str("\x1b[0m");
+                        let first = mapped.len();
+                        super::provenance::appearance_if::<MAPPED>(
+                            &mut rendered,
+                            mapped,
+                            "\x1b[0m",
+                        );
+                        for run in &mut mapped[first..] {
+                            run.rendered.start += written;
+                            run.rendered.end += written;
+                        }
                     }
                     if index == 0 && continues_link {
-                        rendered.push_str(&style.replacen(
-                            link_style,
-                            faces::link_continuation(),
-                            1,
-                        ));
+                        let first = mapped.len();
+                        super::provenance::appearance_if::<MAPPED>(
+                            &mut rendered,
+                            mapped,
+                            &style.replacen(link_style, faces::link_continuation(), 1),
+                        );
+                        for run in &mut mapped[first..] {
+                            run.rendered.start += written;
+                            run.rendered.end += written;
+                        }
                     } else {
-                        rendered.push_str(style);
+                        let first = mapped.len();
+                        super::provenance::appearance_if::<MAPPED>(&mut rendered, mapped, style);
+                        for run in &mut mapped[first..] {
+                            run.rendered.start += written;
+                            run.rendered.end += written;
+                        }
                     }
                     active = style;
                 }
@@ -410,12 +464,17 @@ fn wrap_table_cell<const MAPPED: bool>(
                         rendered: written + rendered.len()..written + rendered.len() + ch.len(),
                         source: source..source + ch.len(),
                     };
-                    sources.compose(&[copy], mapped);
+                    super::provenance::compose_classified(mapped, &[copy], sources);
                 }
                 rendered.push_str(ch);
             }
             if !active.is_empty() {
-                rendered.push_str("\x1b[0m");
+                let first = mapped.len();
+                super::provenance::appearance_if::<MAPPED>(&mut rendered, mapped, "\x1b[0m");
+                for run in &mut mapped[first..] {
+                    run.rendered.start += written;
+                    run.rendered.end += written;
+                }
             }
             written += rendered.len();
             rendered
@@ -439,34 +498,29 @@ pub(super) fn render_table_row<const MAPPED: bool>(
     let (drawn, mapped) = output;
     mapped.clear();
     let plain = decorations.is_plain();
-    let border = if color {
-        &format!("{}│\x1b[0m", faces::ORG_TABLE_BORDER)
-    } else if plain {
-        "|"
-    } else {
-        "│"
-    };
     let trimmed = line.trim();
     let Some(mut cells) = table_cells(line, offset, markup) else {
-        let separator = if color {
-            faces::ORG_TABLE_BORDER.ansi
-        } else {
-            ""
-        };
-        let reset = if color { "\x1b[0m" } else { "" };
         let (left, dash, cross, right) = if plain {
             ("|", "-", "+", "|")
         } else {
             ("├", "─", "┼", "┤")
         };
-        return vec![format!(
-            "{separator}{left}{}{right}{reset}",
-            widths
-                .iter()
-                .map(|width| dash.repeat(width + 2))
-                .collect::<Vec<_>>()
-                .join(cross)
-        )];
+        let mut out = String::new();
+        if color {
+            table_chrome::<MAPPED>(&mut out, mapped, faces::ORG_TABLE_BORDER.ansi, true, 0);
+        }
+        table_chrome::<MAPPED>(&mut out, mapped, left, false, 0);
+        for (index, width) in widths.iter().enumerate() {
+            if index > 0 {
+                table_chrome::<MAPPED>(&mut out, mapped, cross, false, 0);
+            }
+            super::provenance::decoration_repeat_if::<MAPPED>(&mut out, mapped, dash, width + 2);
+        }
+        table_chrome::<MAPPED>(&mut out, mapped, right, false, 0);
+        if color {
+            table_chrome::<MAPPED>(&mut out, mapped, "\x1b[0m", true, 0);
+        }
+        return vec![out];
     };
     let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
     let mut wrapped = Vec::new();
@@ -513,7 +567,7 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 .chars()
                 .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
         let mut wrapped_runs = Vec::new();
-        let rows = wrap_table_cell::<MAPPED>(&content, *width, &conversion, &mut wrapped_runs);
+        let rows = wrap_table_cell::<MAPPED>(&content, *width, &normalized_runs, &mut wrapped_runs);
         let mut starts = Vec::new();
         if MAPPED {
             let mut start = 0;
@@ -534,7 +588,15 @@ pub(super) fn render_table_row<const MAPPED: bool>(
     let mut written = 0;
     (0..height)
         .map(|row| {
-            let mut out = String::from(border);
+            let first = mapped.len();
+            let mut out = String::new();
+            table_border::<MAPPED>(
+                &mut out,
+                mapped,
+                if plain && !color { "|" } else { "│" },
+                color,
+                written,
+            );
             for (index, width) in widths.iter().enumerate() {
                 let (lines, right_align, cell_runs, starts) = &wrapped[index];
                 let content = lines.get(row).map(String::as_str).unwrap_or("");
@@ -544,25 +606,51 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                     take_cell_drawn(content, links, next, drawn);
                 }
                 let padding = width.saturating_sub(visible_width(content));
-                out.push(' ');
+                table_chrome::<MAPPED>(&mut out, mapped, " ", false, written);
                 if *right_align {
-                    out.push_str(&" ".repeat(padding));
+                    table_chrome::<MAPPED>(&mut out, mapped, &" ".repeat(padding), false, written);
                 }
                 if MAPPED {
                     let start = starts.get(row).copied().unwrap_or(0);
-                    super::provenance::translate_window(
+                    super::provenance::compose_window_classified(
                         mapped,
+                        &[super::provenance::Run {
+                            kind: super::provenance::Kind::Copied,
+                            rendered: written + out.len()..written + out.len() + content.len(),
+                            source: start..start + content.len(),
+                        }],
                         cell_runs,
-                        start..start + content.len(),
+                        written + out.len()..written + out.len() + content.len(),
                         written + out.len(),
                     );
                 }
                 out.push_str(content);
                 if !*right_align {
-                    out.push_str(&" ".repeat(padding));
+                    table_chrome::<MAPPED>(&mut out, mapped, &" ".repeat(padding), false, written);
                 }
-                out.push(' ');
-                out.push_str(border);
+                table_chrome::<MAPPED>(&mut out, mapped, " ", false, written);
+                table_border::<MAPPED>(
+                    &mut out,
+                    mapped,
+                    if plain && !color { "|" } else { "│" },
+                    color,
+                    written,
+                );
+            }
+            if MAPPED {
+                for run in &mut mapped[first..] {
+                    run.rendered.start -= written;
+                    run.rendered.end -= written;
+                }
+                let valid =
+                    super::conversion::Conversion::validates(&out, &mapped[first..], line, offset);
+                for run in &mut mapped[first..] {
+                    run.rendered.start += written;
+                    run.rendered.end += written;
+                }
+                if !valid {
+                    mapped.truncate(first);
+                }
             }
             written += out.len();
             out
@@ -587,6 +675,56 @@ mod tests {
     use crate::mode::MARKDOWN_MODE;
     use crate::render::{ParagraphLayout, LITERAL_CODE, LITERAL_ESCAPED};
     use std::path::Path;
+
+    #[test]
+    fn shared_table_rows_have_complete_classification_and_source_proof() {
+        use crate::render::{conversion::Conversion, provenance::Kind};
+        for line in [
+            "| *alpha beta gamma* | 12 |",
+            "| tab\tvalue | [[file:x][label words]] |",
+            "|---+---|",
+        ] {
+            let structure = super::super::visible_source(line, &crate::folds::Folds::new(), true);
+            for color in [false, true] {
+                for widths in [[12, 12], [6, 6]] {
+                    let mut runs = Vec::new();
+                    let rows = render_table_row::<true>(
+                        line,
+                        0,
+                        &widths,
+                        structure.markup(),
+                        color,
+                        Decorations::Terminal,
+                        &StableHashMap::default(),
+                        (&mut Vec::new(), &mut runs),
+                    );
+                    let text = rows.concat();
+                    assert!(
+                        Conversion::validates(&text, &runs, line, 0),
+                        "line={line:?}, widths={widths:?}, color={color}"
+                    );
+                    assert!(runs
+                        .iter()
+                        .filter(|run| run.kind == Kind::Copied)
+                        .all(|run| text.get(run.rendered.clone()) == line.get(run.source.clone())));
+                    for omitted in 0..runs.len() {
+                        if runs[omitted].rendered.is_empty() {
+                            continue;
+                        }
+                        let mut incomplete = runs.clone();
+                        incomplete.remove(omitted);
+                        assert!(!Conversion::validates(&text, &incomplete, line, 0));
+                    }
+                    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                        for _ in 0..32 {
+                            assert!(Conversion::validates(&text, &runs, line, 0));
+                        }
+                    });
+                    assert_eq!(allocations, 0);
+                }
+            }
+        }
+    }
 
     #[test]
     fn only_projected_literal_pipes_are_cell_text_without_allocating() {

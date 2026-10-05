@@ -240,25 +240,103 @@ impl CodeBlock {
     }
 
     pub(super) fn border(&self, top: bool, color: bool) -> String {
-        let middle = if top {
-            let label = format!(" {} ", self.label);
-            let label: String = label.chars().take(self.width.saturating_sub(4)).collect();
-            let label_width = visible_width(&label);
-            format!(
-                "─{}{}",
-                label,
-                "─".repeat(self.width.saturating_sub(3 + label_width))
-            )
-        } else {
-            "─".repeat(self.width.saturating_sub(2))
-        };
-        let (left, right) = if top { ('╭', '╮') } else { ('╰', '╯') };
-        let line = format!("{left}{middle}{right}");
+        self.border_mapped::<false>(top, color, None, &mut Vec::new())
+    }
+
+    pub(super) fn border_mapped<const MAPPED: bool>(
+        &self,
+        top: bool,
+        color: bool,
+        positions: Option<(&str, usize)>,
+        runs: &mut Vec<super::provenance::Run>,
+    ) -> String {
+        runs.clear();
+        let mut out = String::new();
         if color {
-            format!("{FRAME_BG}{FRAME_COLOR}{line}\x1b[0m")
-        } else {
-            line
+            super::provenance::appearance_if::<MAPPED>(&mut out, runs, FRAME_BG.ansi);
+            super::provenance::appearance_if::<MAPPED>(&mut out, runs, FRAME_COLOR.ansi);
         }
+        super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╭─" } else { "╰" });
+        if top {
+            let label: String = format!(" {} ", self.label)
+                .chars()
+                .take(self.width.saturating_sub(4))
+                .collect();
+            let fields = positions.and_then(|(opener, base)| {
+                let kind = opener.trim_start().get(8..)?.split_whitespace().next()?;
+                let qualifier = opener.split_whitespace().nth(1);
+                let fields =
+                    if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
+                        [Some(qualifier.unwrap_or(kind)), None]
+                    } else {
+                        [Some(kind), qualifier]
+                    };
+                Some((opener, base, fields))
+            });
+            for (at, ch) in label.char_indices() {
+                let mut proven = false;
+                if let Some((opener, base, fields)) = fields {
+                    let mut start = 1;
+                    for field in fields.into_iter().flatten() {
+                        if start <= at && at < start + field.len() {
+                            if let Some(original) =
+                                field.get(at - start..).and_then(|rest| rest.chars().next())
+                            {
+                                if ch == original || ch.eq_ignore_ascii_case(&original) {
+                                    let source = base
+                                        + (field.as_ptr() as usize - opener.as_ptr() as usize)
+                                        + at
+                                        - start;
+                                    let mut buffer = [0; 4];
+                                    let glyph = ch.encode_utf8(&mut buffer);
+                                    if ch == original {
+                                        super::provenance::copy_if::<MAPPED>(
+                                            &mut out, runs, glyph, source,
+                                        );
+                                    } else {
+                                        super::provenance::replacement_if::<MAPPED>(
+                                            &mut out,
+                                            runs,
+                                            glyph,
+                                            source..source + original.len_utf8(),
+                                        );
+                                    }
+                                    proven = true;
+                                }
+                            }
+                        }
+                        start += field.len() + 1;
+                    }
+                }
+                if !proven {
+                    let mut buffer = [0; 4];
+                    let glyph = ch.encode_utf8(&mut buffer);
+                    if positions.is_none() || ch.is_whitespace() {
+                        super::provenance::decoration_if::<MAPPED>(&mut out, runs, glyph);
+                    } else {
+                        out.push_str(glyph);
+                    }
+                }
+            }
+            super::provenance::decoration_repeat_if::<MAPPED>(
+                &mut out,
+                runs,
+                "─",
+                self.width.saturating_sub(3 + visible_width(&label)),
+            );
+        } else {
+            super::provenance::decoration_repeat_if::<MAPPED>(
+                &mut out,
+                runs,
+                "─",
+                self.width.saturating_sub(2),
+            );
+        }
+        super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╮" } else { "╯" });
+        if color {
+            super::provenance::appearance_if::<MAPPED>(&mut out, runs, "\x1b[0m");
+        }
+        out
     }
 
     /// One content line's rows. With `drawn` (the line's source offset and
@@ -282,6 +360,7 @@ impl CodeBlock {
         mapped.clear();
         self.source_runs.clear();
         self.content_runs.clear();
+        let original_source = source;
         let line_len = source.len();
         let source = comma_unescape(source);
         let source = source.as_ref();
@@ -316,7 +395,15 @@ impl CodeBlock {
                     source: base + lead + unescaped..base + line_len,
                 },
             ];
-            super::provenance::compose(&mut self.source_runs, &self.display_runs, &original);
+            // Empty transform partitions are placeholders, not preserved
+            // blank-content anchors. Only the row writer emits that proof.
+            let first = usize::from(lead == 0);
+            let last = original.len() - usize::from(lead == source.len());
+            super::provenance::compose(
+                &mut self.source_runs,
+                &self.display_runs,
+                &original[first..last],
+            );
         }
         let source = display.as_ref();
         let targets = color.then(|| literal_target_ranges(source));
@@ -343,13 +430,6 @@ impl CodeBlock {
                 .then(|| block_highlighter(language, self.theme));
         }
         let mut rows = Vec::new();
-        let prefix = if !MAPPED {
-            0
-        } else if color {
-            FRAME_BG.ansi.len() * 2 + FRAME_COLOR.ansi.len() + "│\x1b[0m ".len()
-        } else {
-            "│ ".len()
-        };
         let mut written = 0;
         let mut content = String::new();
         let mut columns = 0;
@@ -402,23 +482,43 @@ impl CodeBlock {
                         UnicodeWidthStr::width(shown)
                     };
                     if columns + char_width > capacity && columns > 0 {
-                        let row = self.content_row(&content, columns, color);
-                        if MAPPED {
-                            let copy = super::provenance::Run {
-                                kind: super::provenance::Kind::Copied,
-                                rendered: written + prefix..written + prefix + content.len(),
-                                source: 0..content.len(),
-                            };
-                            super::provenance::compose(mapped, &[copy], &self.content_runs);
-                        }
+                        let row = self.content_row_mapped::<MAPPED>(
+                            &content,
+                            columns,
+                            color,
+                            written,
+                            mapped,
+                            original_source,
+                            base,
+                        );
                         written += row.len();
                         self.content_runs.clear();
                         rows.push(row);
-                        content = if color {
-                            format!("{WRAP_SIGIL_COLOR}↳\x1b[39m ")
-                        } else {
-                            "↳ ".to_owned()
-                        };
+                        content.clear();
+                        if color {
+                            super::provenance::appearance_if::<MAPPED>(
+                                &mut content,
+                                &mut self.content_runs,
+                                WRAP_SIGIL_COLOR.ansi,
+                            );
+                        }
+                        super::provenance::decoration_if::<MAPPED>(
+                            &mut content,
+                            &mut self.content_runs,
+                            "↳",
+                        );
+                        if color {
+                            super::provenance::appearance_if::<MAPPED>(
+                                &mut content,
+                                &mut self.content_runs,
+                                "\x1b[39m",
+                            );
+                        }
+                        super::provenance::decoration_if::<MAPPED>(
+                            &mut content,
+                            &mut self.content_runs,
+                            " ",
+                        );
                         columns = 2;
                         active = None;
                         target_active = false;
@@ -428,11 +528,15 @@ impl CodeBlock {
                     if color {
                         if is_link {
                             if !link_active {
-                                content.push_str(if link_continuation {
-                                    faces::link_continuation()
-                                } else {
-                                    faces::LINK.ansi
-                                });
+                                super::provenance::appearance_if::<MAPPED>(
+                                    &mut content,
+                                    &mut self.content_runs,
+                                    if link_continuation {
+                                        faces::link_continuation()
+                                    } else {
+                                        faces::LINK.ansi
+                                    },
+                                );
                                 if let (false, Some((offset, drawn))) =
                                     (link_continuation, drawn.as_mut())
                                 {
@@ -446,7 +550,11 @@ impl CodeBlock {
                             }
                         } else if is_target {
                             if !target_active {
-                                content.push_str(ORG_TARGET_COLOR.ansi);
+                                super::provenance::appearance_if::<MAPPED>(
+                                    &mut content,
+                                    &mut self.content_runs,
+                                    ORG_TARGET_COLOR.ansi,
+                                );
                                 target_active = true;
                             }
                         } else if link_active
@@ -454,16 +562,28 @@ impl CodeBlock {
                             || (segments.is_some() && active != Some(style.foreground))
                         {
                             if link_active {
-                                content.push_str("\x1b[0m");
+                                super::provenance::appearance_if::<MAPPED>(
+                                    &mut content,
+                                    &mut self.content_runs,
+                                    "\x1b[0m",
+                                );
                                 link_active = false;
                                 active = None;
                             }
                             if segments.is_some() {
                                 let Color { r, g, b, .. } = style.foreground;
-                                content.push_str(&format!("\x1b[38;2;{r};{g};{b}m"));
+                                super::provenance::appearance_if::<MAPPED>(
+                                    &mut content,
+                                    &mut self.content_runs,
+                                    &format!("\x1b[38;2;{r};{g};{b}m"),
+                                );
                                 active = Some(style.foreground);
                             } else {
-                                content.push_str("\x1b[39m");
+                                super::provenance::appearance_if::<MAPPED>(
+                                    &mut content,
+                                    &mut self.content_runs,
+                                    "\x1b[39m",
+                                );
                             }
                             target_active = false;
                         }
@@ -478,7 +598,7 @@ impl CodeBlock {
                             rendered: content.len()..content.len() + shown.len(),
                             source: byte_offset..byte_offset + glyph.len(),
                         };
-                        super::provenance::compose(
+                        super::provenance::compose_classified(
                             &mut self.content_runs,
                             &[copy],
                             &self.source_runs,
@@ -490,28 +610,84 @@ impl CodeBlock {
                 byte_offset += glyph.len();
             }
         }
-        if MAPPED {
-            let copy = super::provenance::Run {
-                kind: super::provenance::Kind::Copied,
-                rendered: written + prefix..written + prefix + content.len(),
-                source: 0..content.len(),
-            };
-            super::provenance::compose(mapped, &[copy], &self.content_runs);
-            if source.is_empty() {
-                super::provenance::blank_if::<true>(mapped, written + prefix, base..base);
-            }
-        }
-        rows.push(self.content_row(&content, columns, color));
+        let row = self.content_row_mapped::<MAPPED>(
+            &content,
+            columns,
+            color,
+            written,
+            mapped,
+            original_source,
+            base,
+        );
+
+        rows.push(row);
         rows
     }
 
-    fn content_row(&self, content: &str, columns: usize, color: bool) -> String {
-        let padding = " ".repeat(self.width.saturating_sub(columns + 3));
+    #[allow(clippy::too_many_arguments)] // Existing row geometry and immutable source-proof domain.
+    fn content_row_mapped<const MAPPED: bool>(
+        &self,
+        content: &str,
+        columns: usize,
+        color: bool,
+        written: usize,
+        mapped: &mut Vec<super::provenance::Run>,
+        source: &str,
+        base: usize,
+    ) -> String {
+        let first = mapped.len();
+        let mut out = String::new();
         if color {
-            format!("{FRAME_BG}{FRAME_COLOR}│\x1b[0m{FRAME_BG} {content}\x1b[0m{FRAME_BG}{padding}{FRAME_COLOR}│\x1b[0m")
-        } else {
-            format!("│ {content}{padding}│")
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_COLOR.ansi);
         }
+        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
+        if color {
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
+        }
+        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, " ");
+        if MAPPED && source.is_empty() && content.is_empty() {
+            super::provenance::blank_if::<true>(mapped, out.len(), base..base);
+        }
+        if MAPPED {
+            super::provenance::compose_classified(
+                mapped,
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: out.len()..out.len() + content.len(),
+                    source: 0..content.len(),
+                }],
+                &self.content_runs,
+            );
+        }
+        out.push_str(content);
+        if color {
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_BG.ansi);
+        }
+        super::provenance::decoration_spaces_if::<MAPPED>(
+            &mut out,
+            mapped,
+            self.width.saturating_sub(columns + 3),
+        );
+        if color {
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, FRAME_COLOR.ansi);
+        }
+        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
+        if color {
+            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+        }
+        if MAPPED {
+            if !super::conversion::Conversion::validates(&out, &mapped[first..], source, base) {
+                mapped.truncate(first);
+            }
+            for run in &mut mapped[first..] {
+                run.rendered.start += written;
+                run.rendered.end += written;
+            }
+        }
+        out
     }
 }
 
@@ -728,6 +904,104 @@ mod tests {
             std::thread::yield_now();
         }
         cache.line(BLOCK, 1).unwrap().to_owned()
+    }
+
+    #[test]
+    fn framed_block_rows_classify_labels_tabs_unescape_and_highlight() {
+        use crate::render::{conversion::Conversion, provenance::Kind};
+        for width in [54, 18, 8] {
+            for color in [false, true] {
+                for highlight in [false, true] {
+                    let opener = "#+begin_src rust";
+                    let mut block = CodeBlock::new("src", "rust", Some("rust"), width, highlight);
+                    let mut runs = Vec::new();
+                    let header =
+                        block.border_mapped::<true>(true, color, Some((opener, 7)), &mut runs);
+                    assert!(Conversion::validates(&header, &runs, opener, 7));
+                    assert!(runs
+                        .iter()
+                        .any(|run| run.kind == Kind::Copied && run.source.start == 19));
+                    for omitted in 0..runs.len() {
+                        let mut incomplete = runs.clone();
+                        incomplete.remove(omitted);
+                        assert!(!Conversion::validates(&header, &incomplete, opener, 7));
+                    }
+                    for source in [",* copied", "fn main() {\tlet value = 1; }", ""] {
+                        let rows =
+                            block.content_mapped::<true>(source, color, None, (7, &mut runs));
+                        let text = rows.concat();
+                        assert!(Conversion::validates(&text, &runs, source, 7), "width={width}, color={color}, highlight={highlight}, source={source:?}");
+                        assert!(runs
+                            .iter()
+                            .filter(|run| run.kind == Kind::Copied)
+                            .all(|run| text.get(run.rendered.clone())
+                                == source.get(run.source.start - 7..run.source.end - 7)));
+                        if !source.is_empty() {
+                            assert!(
+                                runs.iter().all(|run| {
+                                    run.kind != Kind::Copied || !run.rendered.is_empty()
+                                }),
+                                "transform placeholders cannot become blank-content anchors"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn framed_empty_content_proof_is_ordered_at_its_painted_boundary() {
+        use crate::render::provenance::{self, Kind, Run};
+        for color in [false, true] {
+            let mut block = CodeBlock::new("example", "example", None, 18, false);
+            let mut runs = Vec::new();
+            let rows = block.content_mapped::<true>("", color, None, (23, &mut runs));
+            let row = &rows[0];
+            assert!(runs
+                .windows(2)
+                .all(|pair| pair[0].rendered.start <= pair[1].rendered.start
+                    && pair[0].rendered.end <= pair[1].rendered.end));
+            let blank = runs
+                .iter()
+                .find(|run| run.kind == Kind::Copied && run.rendered.is_empty())
+                .unwrap();
+            assert_eq!(blank.source, 23..23);
+            let prefix = if color {
+                FRAME_BG.ansi.len() * 2 + FRAME_COLOR.ansi.len() + "│\x1b[0m ".len()
+            } else {
+                "│ ".len()
+            };
+            assert_eq!(blank.rendered, prefix..prefix);
+            let mut composed = Vec::new();
+            provenance::compose_classified(
+                &mut composed,
+                &[Run {
+                    kind: Kind::Copied,
+                    rendered: 5..5 + row.len(),
+                    source: 0..row.len(),
+                }],
+                &runs,
+            );
+            assert!(composed.iter().any(|run| run.kind == Kind::Copied
+                && run.rendered == (5 + prefix..5 + prefix)
+                && run.source == (23..23)));
+        }
+    }
+
+    #[test]
+    fn warm_classified_frame_admission_has_no_allocations() {
+        use crate::render::conversion::Conversion;
+        let block = CodeBlock::new("example", "example", None, 54, false);
+        let opener = "#+begin_example";
+        let mut runs = Vec::new();
+        let text = block.border_mapped::<true>(true, true, Some((opener, 0)), &mut runs);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                assert!(Conversion::validates(&text, &runs, opener, 0));
+            }
+        });
+        assert_eq!(allocations, 0);
     }
 
     #[test]

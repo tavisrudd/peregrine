@@ -71,7 +71,7 @@ const DROPPED: SyntaxKind = SyntaxKind::FN_REF;
 pub(crate) type Fused = FusedImpl<false>;
 
 #[derive(Default)]
-pub(crate) struct FusedImpl<const MAPPED: bool> {
+pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
     pub(super) conversions: Option<(std::sync::Arc<super::conversion::Facts>, usize)>,
     provenance: Vec<super::provenance::Run>,
     line_provenance: Vec<super::provenance::Run>,
@@ -1390,7 +1390,7 @@ fn hides_links(kind: SyntaxKind) -> bool {
     )
 }
 
-impl<const MAPPED: bool> FusedImpl<MAPPED> {
+impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLASSIFIED> {
     fn clear(&mut self) {
         self.text.clear();
         self.first_lines.clear();
@@ -1431,6 +1431,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         std::mem::swap(&mut self.last_lines, &mut out.source_lines);
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
         std::mem::swap(&mut self.drawn, &mut out.drawn);
+        // Either width can need more classified runs. Both exchanged buffers
+        // retain the largest warm capacity, independent of resize order.
+        let capacity = self.provenance.capacity().max(out.provenance.capacity());
+        self.provenance
+            .reserve_exact(capacity.saturating_sub(self.provenance.len()));
+        out.provenance
+            .reserve_exact(capacity.saturating_sub(out.provenance.len()));
         std::mem::swap(&mut self.provenance, &mut out.provenance);
         std::mem::swap(&mut self.paragraph.layout, &mut out.conversion_layout);
         out.headings.truncate(self.headings.len());
@@ -2795,7 +2802,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             level,
             title: heading.title,
         });
-        let count = push_formatted(
+        let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
             &mut self.text,
             &mut self.rows,
             &head,
@@ -2974,7 +2981,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 );
             }
             head.push_str(&text);
-            let count = push_formatted(
+            let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
                 &mut self.rows,
                 &head,
@@ -3082,7 +3089,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 );
             }
             head.push_str(&text);
-            let count = push_formatted(
+            let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                 &mut self.text,
                 &mut self.rows,
                 &head,
@@ -3386,7 +3393,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             );
         }
         if self.last_visible_was_table && !self.text.ends_with("\n\n") {
-            self.text.push('\n');
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
             self.first_lines.push(None);
             self.last_lines.push(None);
         }
@@ -3407,23 +3414,70 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         for index in 0..table.lines.len() {
             let (_, number, first_cell, count, cells) = table.lines[index];
             if !cells {
+                let row_start = self.text.len();
+                let first_run = self.provenance.len();
                 if !plain {
-                    push_spaces(&mut self.text, placement);
-                    self.text.push_str("  ");
+                    super::provenance::decoration_spaces_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        placement,
+                    );
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "  ",
+                    );
                 }
-                self.text.push_str(border);
-                self.text.push_str(if plain { "|" } else { "├" });
+                super::provenance::appearance_if::<MAPPED>(
+                    &mut self.text,
+                    &mut self.provenance,
+                    border,
+                );
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut self.text,
+                    &mut self.provenance,
+                    if plain { "|" } else { "├" },
+                );
                 for (column, width) in table.widths.iter().enumerate() {
                     if column > 0 {
-                        self.text.push_str(if plain { "+" } else { "┼" });
+                        super::provenance::decoration_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            if plain { "+" } else { "┼" },
+                        );
                     }
-                    push_repeat(&mut self.text, if plain { "-" } else { "─" }, width + 2);
+                    super::provenance::decoration_repeat_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        if plain { "-" } else { "─" },
+                        width + 2,
+                    );
                 }
-                self.text.push_str(if plain { "|" } else { "┤" });
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut self.text,
+                    &mut self.provenance,
+                    if plain { "|" } else { "┤" },
+                );
                 if color {
-                    self.text.push_str("\x1b[0m");
+                    super::provenance::appearance_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "\x1b[0m",
+                    );
                 }
-                self.text.push('\n');
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut self.text,
+                    &mut self.provenance,
+                    "\n",
+                );
+                super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                    &self.text,
+                    &mut self.provenance,
+                    row_start..self.text.len(),
+                    first_run,
+                    source,
+                    0,
+                );
                 self.push_rows(number, 1);
                 continue;
             }
@@ -3457,18 +3511,59 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 }
             }
             for visual in 0..height {
+                let layout_checkpoint = self.paragraph.layout.checkpoint();
+                let row_start = self.text.len();
+                let first_run = self.provenance.len();
                 if plain {
                     // Table rows start at the margin.
                 } else if visual == 0 {
-                    push_spaces(&mut self.text, placement);
-                    self.text.push_str("  ");
+                    super::provenance::decoration_spaces_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        placement,
+                    );
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "  ",
+                    );
                 } else if color {
-                    push_spaces(&mut self.text, placement);
-                    self.text.push_str(WRAP_SIGIL_COLOR.ansi);
-                    self.text.push_str("↳\x1b[0m ");
+                    super::provenance::decoration_spaces_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        placement,
+                    );
+                    super::provenance::appearance_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        WRAP_SIGIL_COLOR.ansi,
+                    );
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "↳",
+                    );
+                    super::provenance::appearance_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "\x1b[0m",
+                    );
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        " ",
+                    );
                 } else {
-                    push_spaces(&mut self.text, placement);
-                    self.text.push_str("↳ ");
+                    super::provenance::decoration_spaces_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        placement,
+                    );
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        "↳ ",
+                    );
                 }
                 self.push_table_border(color, plain);
                 for column in 0..table.widths.len() {
@@ -3492,9 +3587,17 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                             &mut self.drawn,
                         );
                     }
-                    self.text.push(' ');
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        " ",
+                    );
                     if number {
-                        push_spaces(&mut self.text, padding);
+                        super::provenance::decoration_spaces_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            padding,
+                        );
                     }
                     if MAPPED {
                         if let Some(row) = row {
@@ -3506,13 +3609,15 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                                     start,
                                     &mut self.paragraph.layout,
                                 );
-                                self.paragraph.layout.positions_since(
-                                    first,
-                                    start..start + row.2 - row.1,
+                                let _ = first;
+                                table.joined.compose_window_classified(
+                                    &table.visual_provenance,
+                                    row.1..row.2,
+                                    start,
                                     &mut self.provenance,
                                 );
                             } else {
-                                table.conversion.compose_window(
+                                table.conversion.compose_window_classified(
                                     &table.visual_provenance,
                                     row.1..row.2,
                                     self.text.len(),
@@ -3523,12 +3628,32 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     }
                     self.text.push_str(text);
                     if !number {
-                        push_spaces(&mut self.text, padding);
+                        super::provenance::decoration_spaces_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            padding,
+                        );
                     }
-                    self.text.push(' ');
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        " ",
+                    );
                     self.push_table_border(color, plain);
                 }
-                self.text.push('\n');
+                super::provenance::decoration_if::<MAPPED>(
+                    &mut self.text,
+                    &mut self.provenance,
+                    "\n",
+                );
+                self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                    &self.text,
+                    &mut self.provenance,
+                    row_start..self.text.len(),
+                    first_run,
+                    layout_checkpoint,
+                    source,
+                );
                 self.push_rows(number, 1);
             }
         }
@@ -3537,12 +3662,21 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
 
     fn push_table_border(&mut self, color: bool, plain: bool) {
         if color {
-            self.text.push_str(faces::ORG_TABLE_BORDER.ansi);
-            self.text.push_str("│\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                faces::ORG_TABLE_BORDER.ansi,
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
         } else if plain {
-            self.text.push('|');
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "|");
         } else {
-            self.text.push('│');
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
         }
     }
 
@@ -3581,7 +3715,13 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         let greater = !(is("src") || is("example") || is("export") || is("comment") || is("verse"));
         let indent = ctx.layout.body_indent(current_level);
         if folded && ctx.layout.decorations.is_plain() {
-            push_spaces(&mut self.text, indent);
+            let row_start = self.text.len();
+            let first_run = self.provenance.len();
+            super::provenance::decoration_spaces_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                indent,
+            );
             let shown = begin_line.trim();
             super::provenance::copy_if::<MAPPED>(
                 &mut self.text,
@@ -3589,8 +3729,20 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 shown,
                 begin + shown.as_ptr() as usize - begin_line.as_ptr() as usize,
             );
-            self.text.push_str(Fold::Block.mark());
-            self.text.push('\n');
+            super::provenance::decoration_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                Fold::Block.mark(),
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+            super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                &self.text,
+                &mut self.provenance,
+                row_start..self.text.len(),
+                first_run,
+                source,
+                0,
+            );
             self.push_rows(line_no, 1);
             return Ok(line_no + newlines(&source[first_content..after]));
         }
@@ -3609,55 +3761,112 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             .saturating_sub(indent + visible_width(mark))
             .max(8);
         // Header: `╭─ label ───╮`.
-        push_spaces(&mut self.text, indent);
+        let row_start = self.text.len();
+        let first_run = self.provenance.len();
+        super::provenance::decoration_spaces_if::<MAPPED>(
+            &mut self.text,
+            &mut self.provenance,
+            indent,
+        );
         if color {
-            self.text.push_str(FRAME_BG.ansi);
-            self.text.push_str(FRAME_COLOR.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_BG.ansi,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_COLOR.ansi,
+            );
         }
-        self.text.push_str("╭─");
-        let header_start = self.text.len() - "╭─".len();
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╭─");
         let label_start = self.text.len();
         let limit = block_width.saturating_sub(4);
         let mut taken = 0;
-        let mut take = |text: &mut String, piece: &str| {
-            for ch in piece.chars() {
+        let mut take = |piece: &str, raw: Option<usize>, lower: bool| {
+            let mut buffer = [0; 4];
+            for (offset, original) in piece.char_indices() {
                 if taken == limit {
                     return;
                 }
-                text.push(ch);
+                let shown = if lower {
+                    original.to_ascii_lowercase()
+                } else {
+                    original
+                };
+                let text = shown.encode_utf8(&mut buffer);
+                if let Some(start) = raw {
+                    if original == shown {
+                        super::provenance::copy_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            text,
+                            start + offset,
+                        );
+                    } else {
+                        super::provenance::replacement_if::<MAPPED>(
+                            &mut self.text,
+                            &mut self.provenance,
+                            text,
+                            start + offset..start + offset + original.len_utf8(),
+                        );
+                    }
+                } else {
+                    super::provenance::decoration_if::<MAPPED>(
+                        &mut self.text,
+                        &mut self.provenance,
+                        text,
+                    );
+                }
                 taken += 1;
             }
         };
-        take(&mut self.text, " ");
-        if is("src") || is("export") {
-            push_lower_or(&mut self.text, qualifier, kind, &mut take);
+        take(" ", None, false);
+        let label = if is("src") || is("export") {
+            qualifier.unwrap_or(kind)
         } else {
-            push_lower_or(&mut self.text, None, kind, &mut take);
+            kind
+        };
+        let start = begin + label.as_ptr() as usize - begin_line.as_ptr() as usize;
+        take(
+            label,
+            Some(start),
+            qualifier.is_none() || !(is("src") || is("export")),
+        );
+        if !(is("src") || is("export")) {
             if let Some(language) = qualifier {
-                take(&mut self.text, " ");
-                take(&mut self.text, language);
+                take(" ", None, false);
+                let start = begin + language.as_ptr() as usize - begin_line.as_ptr() as usize;
+                take(language, Some(start), false);
             }
         }
-        take(&mut self.text, " ");
+        take(" ", None, false);
         let label_width = visible_width(&self.text[label_start..]);
-        push_repeat(
+        super::provenance::decoration_repeat_if::<MAPPED>(
             &mut self.text,
+            &mut self.provenance,
             "─",
             block_width.saturating_sub(3 + label_width),
         );
-        self.text.push('╮');
-        super::provenance::block_label_if::<MAPPED>(
-            &mut self.provenance,
-            &self.text[header_start..],
-            header_start,
-            begin_line,
-            begin,
-        );
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╮");
         if color {
-            self.text.push_str("\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
         }
-        self.text.push_str(mark);
-        self.text.push('\n');
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, mark);
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            &self.text,
+            &mut self.provenance,
+            row_start..self.text.len(),
+            first_run,
+            source,
+            0,
+        );
         if qualifier.is_some() && color && !folded {
             self.code_blocks.push(CodeBlockSpan {
                 start_row: self.rows(),
@@ -3695,18 +3904,49 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             )?
         };
         line_no += 1;
-        push_spaces(&mut self.text, indent);
+        let row_start = self.text.len();
+        let first_run = self.provenance.len();
+        super::provenance::decoration_spaces_if::<MAPPED>(
+            &mut self.text,
+            &mut self.provenance,
+            indent,
+        );
         if color {
-            self.text.push_str(FRAME_BG.ansi);
-            self.text.push_str(FRAME_COLOR.ansi);
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_BG.ansi,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_COLOR.ansi,
+            );
         }
-        self.text.push('╰');
-        push_repeat(&mut self.text, "─", block_width.saturating_sub(2));
-        self.text.push('╯');
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╰");
+        super::provenance::decoration_repeat_if::<MAPPED>(
+            &mut self.text,
+            &mut self.provenance,
+            "─",
+            block_width.saturating_sub(2),
+        );
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╯");
         if color {
-            self.text.push_str("\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
         }
-        self.text.push('\n');
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            &self.text,
+            &mut self.provenance,
+            row_start..self.text.len(),
+            first_run,
+            source,
+            0,
+        );
         self.push_rows(line_no, 1);
         if qualifier.is_some() && color {
             let rows = self.rows();
@@ -3792,6 +4032,7 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         let (begin_end, _) = line_bounds(source, begin);
         let first = source[begin..begin_end].trim();
         self.plain_row(
+            source,
             indent,
             first,
             begin + source[begin..begin_end].len() - source[begin..begin_end].trim_start().len(),
@@ -3811,13 +4052,14 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 at = skip_to;
                 continue;
             }
-            self.plain_row(indent, line, at, line_no);
+            self.plain_row(source, indent, line, at, line_no);
             at = next;
         }
         line_no += 1;
         let (end, _) = line_bounds(source, end_line);
         let last = source[end_line..end].trim();
         self.plain_row(
+            source,
             indent,
             last,
             end_line + source[end_line..end].len() - source[end_line..end].trim_start().len(),
@@ -3826,10 +4068,24 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
         Ok(line_no)
     }
 
-    fn plain_row(&mut self, indent: usize, text: &str, source: usize, line_no: usize) {
-        push_spaces(&mut self.text, indent);
+    fn plain_row(&mut self, raw: &str, indent: usize, text: &str, source: usize, line_no: usize) {
+        let row_start = self.text.len();
+        let first_run = self.provenance.len();
+        super::provenance::decoration_spaces_if::<MAPPED>(
+            &mut self.text,
+            &mut self.provenance,
+            indent,
+        );
         super::provenance::copy_if::<MAPPED>(&mut self.text, &mut self.provenance, text, source);
-        self.text.push('\n');
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            &self.text,
+            &mut self.provenance,
+            row_start..self.text.len(),
+            first_run,
+            raw,
+            0,
+        );
         self.push_rows(line_no, 1);
     }
 
@@ -3866,6 +4122,8 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                 (line, "")
             };
         let capacity = block_width.saturating_sub(4).max(1);
+        let mut row_start = self.text.len();
+        let mut first_run = self.provenance.len();
         self.start_block_row(indent, color);
         if line.is_empty() {
             super::provenance::blank_if::<MAPPED>(
@@ -3903,13 +4161,45 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
                     };
                     if columns + width > capacity && columns > 0 {
                         self.end_block_row(columns, block_width, color);
+                        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                            &self.text,
+                            &mut self.provenance,
+                            row_start..self.text.len(),
+                            first_run,
+                            ctx.source,
+                            0,
+                        );
+                        row_start = self.text.len();
+                        first_run = self.provenance.len();
                         rows += 1;
                         self.start_block_row(indent, color);
                         if color {
-                            self.text.push_str(WRAP_SIGIL_COLOR.ansi);
-                            self.text.push_str("↳\x1b[39m ");
+                            super::provenance::appearance_if::<MAPPED>(
+                                &mut self.text,
+                                &mut self.provenance,
+                                WRAP_SIGIL_COLOR.ansi,
+                            );
+                            super::provenance::decoration_if::<MAPPED>(
+                                &mut self.text,
+                                &mut self.provenance,
+                                "↳",
+                            );
+                            super::provenance::appearance_if::<MAPPED>(
+                                &mut self.text,
+                                &mut self.provenance,
+                                "\x1b[39m",
+                            );
+                            super::provenance::decoration_if::<MAPPED>(
+                                &mut self.text,
+                                &mut self.provenance,
+                                " ",
+                            );
                         } else {
-                            self.text.push_str("↳ ");
+                            super::provenance::decoration_if::<MAPPED>(
+                                &mut self.text,
+                                &mut self.provenance,
+                                "↳ ",
+                            );
                         }
                         columns = 2;
                     }
@@ -3934,36 +4224,90 @@ impl<const MAPPED: bool> FusedImpl<MAPPED> {
             }
         }
         self.end_block_row(columns, block_width, color);
+        super::conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+            &self.text,
+            &mut self.provenance,
+            row_start..self.text.len(),
+            first_run,
+            ctx.source,
+            0,
+        );
         self.push_rows(line_no, rows);
         Ok(())
     }
 
     fn start_block_row(&mut self, indent: usize, color: bool) {
-        push_spaces(&mut self.text, indent);
+        super::provenance::decoration_spaces_if::<MAPPED>(
+            &mut self.text,
+            &mut self.provenance,
+            indent,
+        );
         if color {
-            self.text.push_str(FRAME_BG.ansi);
-            self.text.push_str(FRAME_COLOR.ansi);
-            self.text.push_str("│\x1b[0m");
-            self.text.push_str(FRAME_BG.ansi);
-            self.text.push(' ');
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_BG.ansi,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_COLOR.ansi,
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_BG.ansi,
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
         } else {
-            self.text.push_str("│ ");
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│ ");
         }
     }
 
     fn end_block_row(&mut self, columns: usize, block_width: usize, color: bool) {
         let padding = block_width.saturating_sub(columns + 3);
         if color {
-            self.text.push_str("\x1b[0m");
-            self.text.push_str(FRAME_BG.ansi);
-            push_spaces(&mut self.text, padding);
-            self.text.push_str(FRAME_COLOR.ansi);
-            self.text.push_str("│\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_BG.ansi,
+            );
+            super::provenance::decoration_spaces_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                padding,
+            );
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                FRAME_COLOR.ansi,
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            super::provenance::appearance_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                "\x1b[0m",
+            );
         } else {
-            push_spaces(&mut self.text, padding);
-            self.text.push('│');
+            super::provenance::decoration_spaces_if::<MAPPED>(
+                &mut self.text,
+                &mut self.provenance,
+                padding,
+            );
+            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
         }
-        self.text.push('\n');
+        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
     }
 }
 
@@ -4014,16 +4358,16 @@ fn copy_cell<const MAPPED: bool>(
         }
         if *active != *style {
             if !active.is_empty() {
-                visual.push_str("\x1b[0m");
+                super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
             }
-            visual.push_str(style);
+            super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, style);
             active.clone_from(style);
         }
         super::provenance::copy_if::<MAPPED>(visual, visual_provenance, text, from + at);
         at += run;
     }
     if !active.is_empty() {
-        visual.push_str("\x1b[0m");
+        super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
     }
     let shown = visible_width(&visual[written..]);
     visual_rows.push((column, written, visual.len(), shown));
@@ -4185,16 +4529,34 @@ fn wrap_cell<const MAPPED: bool>(
         for (index, glyph) in row.iter().enumerate() {
             if glyph.2 != active {
                 if active != 0 {
-                    visual.push_str("\x1b[0m");
+                    super::provenance::appearance_if::<MAPPED>(
+                        visual,
+                        visual_provenance,
+                        "\x1b[0m",
+                    );
                 }
                 let style = style_of(glyph.2);
                 match style.find(link).filter(|_| index == 0 && continues_link) {
                     Some(at) => {
-                        visual.push_str(&style[..at]);
-                        visual.push_str(faces::link_continuation());
-                        visual.push_str(&style[at + link.len()..]);
+                        super::provenance::appearance_if::<MAPPED>(
+                            visual,
+                            visual_provenance,
+                            &style[..at],
+                        );
+                        super::provenance::appearance_if::<MAPPED>(
+                            visual,
+                            visual_provenance,
+                            faces::link_continuation(),
+                        );
+                        super::provenance::appearance_if::<MAPPED>(
+                            visual,
+                            visual_provenance,
+                            &style[at + link.len()..],
+                        );
                     }
-                    None => visual.push_str(style),
+                    None => {
+                        super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, style)
+                    }
                 }
                 active = glyph.2;
             }
@@ -4206,7 +4568,7 @@ fn wrap_cell<const MAPPED: bool>(
             );
         }
         if active != 0 {
-            visual.push_str("\x1b[0m");
+            super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
         }
         let shown = visible_width(&visual[written..]);
         visual_rows.push((column, written, visual.len(), shown));
@@ -4251,32 +4613,6 @@ fn push_spaces(out: &mut String, count: usize) {
     out.extend(std::iter::repeat_n(' ', count));
 }
 
-fn push_repeat(out: &mut String, piece: &str, count: usize) {
-    for _ in 0..count {
-        out.push_str(piece);
-    }
-}
-
-/// The block's kind in lower case (or `qualifier` as written), through
-/// `take`, which stops at the label's room.
-fn push_lower_or(
-    out: &mut String,
-    qualifier: Option<&str>,
-    kind: &str,
-    take: &mut impl FnMut(&mut String, &str),
-) {
-    match qualifier {
-        Some(language) => take(out, language),
-        None => {
-            let mut buffer = [0u8; 4];
-            for byte in kind.bytes() {
-                let lower = byte.to_ascii_lowercase();
-                take(out, char::from(lower).encode_utf8(&mut buffer));
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Fused;
@@ -4315,6 +4651,106 @@ mod tests {
             highlight_source_blocks: true,
             layout: layout().with_decorations(Decorations::Plain),
             ..input(source, width, false, folded)
+        }
+    }
+
+    #[test]
+    fn rejected_table_row_discards_canonical_layout_replay() {
+        use crate::render::{conversion::Facts, provenance::Kind};
+        let source = "| *visible* | other |\n";
+        let folds = Folds::new();
+        let mut mapped = super::FusedImpl::<true, true> {
+            conversions: Some((std::sync::Arc::new(Facts::default()), 0)),
+            ..super::FusedImpl::<true, true>::default()
+        };
+        mapped.render(&input(source, 54, true, &folds)).unwrap();
+        let mut replay = Vec::new();
+        mapped
+            .paragraph
+            .layout
+            .positions_window(0..mapped.text.len(), &mut replay);
+        assert!(replay.iter().any(|run| run.kind.has_source()));
+        let omitted = mapped
+            .provenance
+            .iter()
+            .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+            .unwrap();
+        mapped.provenance.remove(omitted);
+        let visible = mapped.text.clone();
+        assert!(!mapped.paragraph.layout.admit_row(
+            &mapped.text,
+            &mut mapped.provenance,
+            0..mapped.text.len(),
+            0,
+            0,
+            source,
+        ));
+        assert!(mapped.provenance.is_empty());
+        replay.clear();
+        mapped
+            .paragraph
+            .layout
+            .positions_window(0..mapped.text.len(), &mut replay);
+        assert!(replay.is_empty());
+        assert_eq!(mapped.text, visible);
+    }
+
+    #[test]
+    fn structured_table_and_block_rows_are_fully_classified_before_admission() {
+        use crate::render::{conversion::Conversion, provenance::Kind};
+        let folds = Folds::new();
+        for source in [
+            "| *first* | [[https://hidden.example][long linked cell words]] |\n|---------+--------------------------------------------------|\n| 123 | other cell words |\n",
+            "#+begin_SRC RuSt\n\twide 界 content that wraps near the frame edge\n,* quoted\n\n#+end_SRC\n",
+        ] {
+            for width in [100, 54, 24] {
+                for color in [false, true] {
+                    let request = input(source, width, color, &folds);
+                    let mut mapped = super::FusedImpl::<true, true>::default();
+                    let mut unmapped = super::FusedImpl::<false>::default();
+                    mapped.render(&request).unwrap();
+                    unmapped.render(&request).unwrap();
+                    assert_eq!(mapped.text, unmapped.text);
+                    let mut production = super::FusedImpl::<true>::default();
+                    production.render(&request).unwrap();
+                    assert_eq!(production.text, mapped.text);
+                    assert_eq!(production.first_lines, mapped.first_lines);
+                    assert_eq!(production.last_lines, mapped.last_lines);
+                    assert_eq!(production.drawn, mapped.drawn);
+                    let audit_source: Vec<_> = mapped.provenance.iter().filter(|run| run.kind.has_source()).collect();
+                    let production_source: Vec<_> = production.provenance.iter().collect();
+                    assert_eq!(production_source, audit_source);
+                    assert!(production.provenance.iter().all(|run| run.kind.has_source()));
+                    let mut start = 0;
+                    for row in mapped.text.split_inclusive('\n') {
+                        let end = start + row.len();
+                        assert!(Conversion::validates_window(
+                            &mapped.text, &mapped.provenance, start..end, source, 0,
+                        ), "unclassified row {row:?}");
+                        start = end;
+                    }
+                    assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Decoration));
+                    assert!(mapped.provenance.iter().filter(|run| !run.kind.has_source()).all(|run| run.source.is_empty()));
+                    if color {
+                        assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Appearance));
+                    }
+                    if source.contains('\t') {
+                        let tab = source.find('\t').unwrap();
+                        assert!(mapped.provenance.iter().any(|run| run.kind == Kind::Replacement && run.source == (tab..tab + 1)));
+                        assert!(!mapped.provenance.iter().any(|run| run.kind == Kind::Copied && run.source.contains(&tab)));
+                    }
+                    // Removing real emitted chrome leaves the visible bytes
+                    // intact, but no row may retain cursor authority afterward.
+                    let row_end = mapped.text.find('\n').unwrap() + 1;
+                    let first = mapped.provenance.iter().position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty()).unwrap();
+                    let mut incomplete = mapped.provenance.clone();
+                    incomplete.remove(first);
+                    let shown = mapped.text.clone();
+                    assert!(!Conversion::admit_row(&mapped.text, &mut incomplete, 0..row_end, 0, source, 0));
+                    assert!(incomplete.is_empty());
+                    assert_eq!(mapped.text, shown);
+                }
+            }
         }
     }
 
@@ -5487,6 +5923,25 @@ mod tests {
         assert!(rows > 1000);
         assert!(out.headings.len() > 50);
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn unequal_provenance_buffers_retain_a_bounded_warm_capacity() {
+        let mut fused = super::FusedImpl::<true>::default();
+        let mut out = RenderOutput::default();
+        fused.provenance = Vec::with_capacity(60);
+        out.provenance = Vec::with_capacity(40);
+        fused.move_into("", &mut out);
+        assert_eq!(fused.provenance.capacity(), 60);
+        assert_eq!(out.provenance.capacity(), 60);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..32 {
+                fused.move_into("", &mut out);
+            }
+        });
+        assert_eq!(allocations, 0);
+        assert_eq!(fused.provenance.capacity(), 60);
+        assert_eq!(out.provenance.capacity(), 60);
     }
 
     #[test]

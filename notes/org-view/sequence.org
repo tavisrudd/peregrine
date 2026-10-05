@@ -70,8 +70,9 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C307 viewport cursor acceptance and member history -> C219 reusable row-layout seam
-  -> C307 bounded maps and cursor -> C218 remaining structural consumers
+C307 remaining producer classification -> C219 reusable row-layout seam
+  -> C307 bounded maps, cancellation, saved positions and cursor acceptance
+  -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 
 Eligible bounded fixes can proceed independently on disjoint paths.

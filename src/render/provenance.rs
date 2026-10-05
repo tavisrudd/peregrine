@@ -146,64 +146,6 @@ pub(super) fn heading_star_if<const RECORD: bool>(
     }
 }
 
-/// Frame labels expose their visible kind/language bytes, not hidden begin syntax.
-pub(super) fn block_label_if<const RECORD: bool>(
-    runs: &mut Vec<Run>,
-    header: &str,
-    rendered_base: usize,
-    opener: &str,
-    source_base: usize,
-) {
-    if !RECORD {
-        return;
-    }
-    let Some(label) = header.find("╭─ ").map(|at| at + "╭─ ".len()) else {
-        return;
-    };
-    let trimmed = opener.trim_start();
-    let Some(kind) = trimmed
-        .get(8..)
-        .and_then(|rest| rest.split_whitespace().next())
-    else {
-        return;
-    };
-    let qualifier = opener.split_whitespace().nth(1);
-    let fields = if kind.eq_ignore_ascii_case("src") || kind.eq_ignore_ascii_case("export") {
-        [Some(qualifier.unwrap_or(kind)), None]
-    } else {
-        [Some(kind), qualifier]
-    };
-    let mut rendered = label;
-    for field in fields.into_iter().flatten() {
-        let source = source_base + field.as_ptr() as usize - opener.as_ptr() as usize;
-        for (offset, original) in field.char_indices() {
-            let Some(shown) = header[rendered..].chars().next() else {
-                return;
-            };
-            if shown != original && !shown.eq_ignore_ascii_case(&original) {
-                return;
-            }
-            let length = shown.len_utf8();
-            push(
-                runs,
-                Run {
-                    kind: if shown == original {
-                        Kind::Copied
-                    } else {
-                        Kind::Replacement
-                    },
-                    rendered: rendered_base + rendered..rendered_base + rendered + length,
-                    source: source + offset..source + offset + original.len_utf8(),
-                },
-            );
-            rendered += length;
-        }
-        if header[rendered..].starts_with(' ') {
-            rendered += 1;
-        }
-    }
-}
-
 /// Table normalization replaces each tab by one space without moving bytes.
 pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
     out.clear();
@@ -338,8 +280,8 @@ pub(crate) fn push(runs: &mut Vec<Run>, run: Run) {
         runs.push(run);
     }
 }
-/// Compose a plain output segment with the colored producer map while indexing.
-pub(super) fn translate_window(
+/// Keep frame and styling proof while placing a fully classified output row.
+pub(super) fn translate_window_classified(
     out: &mut Vec<Run>,
     sources: &[Run],
     window: Range<usize>,
@@ -350,7 +292,7 @@ pub(super) fn translate_window(
         rendered: destination..destination + window.len(),
         source: window,
     };
-    compose(out, &[copy], sources);
+    compose_classified(out, &[copy], sources);
 }
 pub(super) fn index_segment(
     out: &mut Vec<Run>,
@@ -512,11 +454,26 @@ fn compose_one<const CLASSIFIED: bool>(output: &mut Vec<Run>, copy: &Run, source
         if !CLASSIFIED && !source.kind.has_source() {
             continue;
         }
-        if source.kind == Kind::Hidden {
+        if source.kind == Kind::Hidden
+            || (source.kind == Kind::Copied
+                && source.rendered.is_empty()
+                && source.source.is_empty())
+        {
             let boundary = source.rendered.start;
             if copy.source.start <= boundary && boundary <= copy.source.end {
                 let rendered = copy.rendered.start + boundary - copy.source.start;
-                hidden_if::<true>(output, rendered, source.source.clone());
+                if source.kind == Kind::Hidden {
+                    hidden_if::<true>(output, rendered, source.source.clone());
+                } else {
+                    push(
+                        output,
+                        Run {
+                            kind: source.kind,
+                            rendered: rendered..rendered,
+                            source: source.source.clone(),
+                        },
+                    );
+                }
             }
             continue;
         }
@@ -551,6 +508,65 @@ pub(super) fn copy_if<const RECORD: bool>(
 
 #[cfg(test)]
 mod tests {
+    fn audit_publication_parity(
+        audit: &crate::render::RenderOutput,
+        production: &crate::render::RenderOutput,
+    ) {
+        assert_eq!(audit.text, production.text);
+        assert_eq!(audit.source_lines, production.source_lines);
+        assert_eq!(audit.source_first_lines, production.source_first_lines);
+        assert_eq!(audit.drawn, production.drawn);
+        assert_eq!(
+            audit
+                .headings
+                .iter()
+                .map(|heading| (heading.row, heading.offset, heading.level, &heading.title))
+                .collect::<Vec<_>>(),
+            production
+                .headings
+                .iter()
+                .map(|heading| (heading.row, heading.offset, heading.level, &heading.title))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            audit
+                .code_blocks
+                .iter()
+                .map(|block| (
+                    block.start_row,
+                    block.end_row,
+                    block.start_byte,
+                    block.end_byte,
+                    block.indent
+                ))
+                .collect::<Vec<_>>(),
+            production
+                .code_blocks
+                .iter()
+                .map(|block| (
+                    block.start_row,
+                    block.end_row,
+                    block.start_byte,
+                    block.end_byte,
+                    block.indent
+                ))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            audit
+                .provenance
+                .iter()
+                .filter(|run| run.kind.has_source())
+                .cloned()
+                .collect::<Vec<_>>(),
+            production.provenance
+        );
+        assert!(production
+            .provenance
+            .iter()
+            .all(|run| run.kind.has_source()));
+    }
+
     #[test]
     fn classified_composition_preserves_chrome_without_source_authority() {
         use super::*;
@@ -648,14 +664,24 @@ mod tests {
                     layout,
                     literals: document.literals().view(0..source.len()),
                 };
-                let mut renderer = PositionRenderer::default();
+                let mut renderer = RendererImpl::<true, true>::default();
                 renderer.set_conversion_facts(document.conversion_facts(), 0);
                 let mut fused = RenderOutput::default();
                 renderer.render(&input, &mut fused);
-                let reference = super::super::render_reference_with_conversions::<true>(
+                let reference = super::super::render_reference_with_policy::<true, true>(
                     &input,
                     Some((document.conversion_facts(), 0)),
                 );
+                let mut production_renderer = PositionRenderer::default();
+                production_renderer.set_conversion_facts(document.conversion_facts(), 0);
+                let mut production = RenderOutput::default();
+                production_renderer.render(&input, &mut production);
+                audit_publication_parity(&fused, &production);
+                let production_reference = super::super::render_reference_with_policy::<true, false>(
+                    &input,
+                    Some((document.conversion_facts(), 0)),
+                );
+                audit_publication_parity(&reference, &production_reference);
                 for (name, mut output) in [("fused", fused), ("reference", reference)] {
                     output.index_rows();
                     output.bind_positions(&document, 0);
@@ -710,6 +736,100 @@ mod tests {
     }
 
     #[test]
+    fn actual_table_and_block_rows_require_complete_emission_proof() {
+        use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
+        let source = "* TODO Structured rows\n| left *styled* words [[file:x][visible-label]] with a long continuation | 123 |\n|-----+-----|\n| tablebefore\ttableafter café 界 | |\n#+begin_example\n,* quoted heading\n[[file:x][block-label]]\nwide 界 café\t words long enough to wrap at phone width with a final token\n\n#+end_example\n#+begin_src rust\nlet text = \"café 界\";\n\tlet next = text;\n#+end_src\n";
+        let document =
+            OutlineDocument::from_source(&ORG_MODE, source, std::path::Path::new("frames.org"));
+        for width in [100, 54, 18] {
+            for color in [false, true] {
+                for plain in [false, true] {
+                    for folded in [false, true] {
+                        let mut folds = Folds::new();
+                        if folded {
+                            for (at, _) in source.match_indices("#+begin_") {
+                                folds.set(at, Some(crate::folds::Fold::Block));
+                            }
+                        }
+                        let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                        layout.decorations = if plain {
+                            Decorations::Plain
+                        } else {
+                            Decorations::Terminal
+                        };
+                        let input = RenderInput {
+                            source,
+                            width,
+                            color,
+                            folded: &folds,
+                            show_drawers: false,
+                            highlight_source_blocks: false,
+                            layout,
+                            literals: document.literals().view(0..source.len()),
+                        };
+                        let mut renderer = RendererImpl::<true, true>::default();
+                        renderer.set_conversion_facts(document.conversion_facts(), 0);
+                        let mut fused = RenderOutput::default();
+                        renderer.render(&input, &mut fused);
+                        let reference = super::super::render_reference_with_policy::<true, true>(
+                            &input,
+                            Some((document.conversion_facts(), 0)),
+                        );
+                        let mut production_renderer = PositionRenderer::default();
+                        production_renderer.set_conversion_facts(document.conversion_facts(), 0);
+                        let mut production = RenderOutput::default();
+                        production_renderer.render(&input, &mut production);
+                        audit_publication_parity(&fused, &production);
+                        let production_reference =
+                            super::super::render_reference_with_policy::<true, false>(
+                                &input,
+                                Some((document.conversion_facts(), 0)),
+                            );
+                        audit_publication_parity(&reference, &production_reference);
+                        assert_eq!(fused.text, reference.text);
+                        for (name, output) in [("fused", fused), ("reference", reference)] {
+                            let mut start = 0;
+                            for (row, text) in output.text.split_inclusive('\n').enumerate() {
+                                let end = start + text.len();
+                                if !crate::tui::strip_ansi(text).trim().is_empty() {
+                                    assert!(
+                                        crate::render::conversion::Conversion::validates_window(
+                                            &output.text,
+                                            &output.provenance,
+                                            start..end,
+                                            source,
+                                            0,
+                                        ),
+                                        "{name}: width {width}, color {color}, plain {plain}, folded {folded}, row {row}: {text:?}"
+                                    );
+                                    let addressed: Vec<_> = output
+                                        .provenance
+                                        .iter()
+                                        .filter(|run| {
+                                            !run.rendered.is_empty()
+                                                && run.rendered.start >= start
+                                                && run.rendered.end <= end
+                                        })
+                                        .cloned()
+                                        .collect();
+                                    for omitted in 0..addressed.len() {
+                                        let mut proof = addressed.clone();
+                                        proof.remove(omitted);
+                                        assert!(!crate::render::conversion::Conversion::validates_window(
+                                            &output.text, &proof, start..end, source, 0,
+                                        ));
+                                    }
+                                }
+                                start = end;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
         use super::*;
         use crate::render::{push_formatted, WrapArena};
@@ -723,7 +843,7 @@ mod tests {
             let mut rows = WrapArena::<true>::default();
             let mut output = String::new();
             let mut mapped = Vec::new();
-            push_formatted(
+            push_formatted::<true, true>(
                 &mut output,
                 &mut rows,
                 source,

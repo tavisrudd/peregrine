@@ -4725,7 +4725,7 @@ pub(crate) fn glyph_len(text: &str) -> usize {
 }
 
 #[allow(clippy::too_many_arguments)] // Each is one input of the heading's rows.
-fn push_formatted<const MAPPED: bool>(
+fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     out: &mut String,
     rows: &mut WrapArena<MAPPED>,
     text: &str,
@@ -4737,7 +4737,7 @@ fn push_formatted<const MAPPED: bool>(
     correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
     if MAPPED && text.contains('\t') {
-        push_formatted_with::<MAPPED, true>(
+        push_formatted_with::<MAPPED, true, KEEP_CLASSIFIED>(
             out,
             rows,
             text,
@@ -4749,7 +4749,7 @@ fn push_formatted<const MAPPED: bool>(
             correspondence,
         )
     } else {
-        push_formatted_with::<MAPPED, false>(
+        push_formatted_with::<MAPPED, false, KEEP_CLASSIFIED>(
             out,
             rows,
             text,
@@ -4763,7 +4763,7 @@ fn push_formatted<const MAPPED: bool>(
     }
 }
 #[allow(clippy::too_many_arguments)] // Same heading inputs, policy selected outside its row loop.
-fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
+fn push_formatted_with<const MAPPED: bool, const TABS: bool, const KEEP_CLASSIFIED: bool>(
     out: &mut String,
     rows: &mut WrapArena<MAPPED>,
     text: &str,
@@ -4846,15 +4846,14 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool>(
             out.push('\n');
         }
         if let Some((source, _, output)) = correspondence.as_mut() {
-            if !conversion::Conversion::validates_window(
+            conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
                 out,
-                &output[first_run..],
+                output,
                 start..out.len(),
+                first_run,
                 source,
                 0,
-            ) {
-                output.truncate(first_run);
-            }
+            );
         }
     }
     rows.ranges.len()
@@ -5073,12 +5072,12 @@ pub(crate) type Renderer = RendererImpl<false>;
 pub(crate) type PositionRenderer = RendererImpl<true>;
 
 #[derive(Default)]
-pub(crate) struct RendererImpl<const MAPPED: bool> {
-    fused: fused::FusedImpl<MAPPED>,
+pub(crate) struct RendererImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
+    fused: fused::FusedImpl<MAPPED, KEEP_CLASSIFIED>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
 }
 
-impl<const MAPPED: bool> RendererImpl<MAPPED> {
+impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_CLASSIFIED> {
     pub(crate) fn set_conversion_facts(&mut self, facts: Arc<conversion::Facts>, base: usize) {
         self.conversions = Some((facts, base));
     }
@@ -5091,11 +5090,10 @@ impl<const MAPPED: bool> RendererImpl<MAPPED> {
         match self.fused.render(input) {
             Ok(()) => self.fused.move_into(input.source, out),
             Err(refused) => {
-                *out = if self.conversions.is_some() {
-                    render_reference_with_conversions::<MAPPED>(input, self.conversions.clone())
-                } else {
-                    render_reference_impl::<MAPPED>(input)
-                };
+                *out = render_reference_with_policy::<MAPPED, KEEP_CLASSIFIED>(
+                    input,
+                    self.conversions.clone(),
+                );
                 out.fallback = Some(refused);
             }
         }
@@ -5199,10 +5197,19 @@ fn render_reference(input: &RenderInput<'_>) -> RenderOutput {
     render_reference_impl::<false>(input)
 }
 
+#[cfg(test)]
 fn render_reference_impl<const MAPPED: bool>(input: &RenderInput<'_>) -> RenderOutput {
     render_reference_with_conversions::<MAPPED>(input, None)
 }
+#[cfg(test)]
 fn render_reference_with_conversions<const MAPPED: bool>(
+    input: &RenderInput<'_>,
+    conversions: Option<(Arc<conversion::Facts>, usize)>,
+) -> RenderOutput {
+    render_reference_with_policy::<MAPPED, false>(input, conversions)
+}
+
+fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     input: &RenderInput<'_>,
     conversions: Option<(Arc<conversion::Facts>, usize)>,
 ) -> RenderOutput {
@@ -5484,35 +5491,61 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             .into_iter()
             .enumerate()
             {
-                let mut rendered = String::new();
-                if plain {
-                    // Table rows start at the margin.
-                } else if index == 0 {
-                    rendered.push_str("  ");
-                } else if color {
-                    rendered.push_str(WRAP_SIGIL_COLOR.ansi);
-                    rendered.push_str("↳\x1b[0m ");
-                } else {
-                    rendered.push_str("↳ ");
-                }
-                let visual_prefix = rendered.len();
-                rendered.push_str(&visual);
+                let row_start = out.len();
+                let first_run = provenance.len();
+                let prefix_width = if plain { 0 } else { 2 };
                 if in_center && !plain {
-                    out.push_str(&" ".repeat(width.saturating_sub(visible_width(&rendered)) / 2));
+                    provenance::decoration_spaces_if::<MAPPED>(
+                        &mut out,
+                        &mut provenance,
+                        width.saturating_sub(prefix_width + visible_width(&visual)) / 2,
+                    );
                 } else {
-                    out.push_str(&indent);
+                    provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, &indent);
+                }
+                if !plain {
+                    if index == 0 {
+                        provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "  ");
+                    } else {
+                        if color {
+                            provenance::appearance_if::<MAPPED>(
+                                &mut out,
+                                &mut provenance,
+                                WRAP_SIGIL_COLOR.ansi,
+                            );
+                        }
+                        provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "↳");
+                        if color {
+                            provenance::appearance_if::<MAPPED>(
+                                &mut out,
+                                &mut provenance,
+                                "\x1b[0m",
+                            );
+                        }
+                        provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, " ");
+                    }
                 }
                 if MAPPED {
-                    provenance::translate_window(
+                    provenance::translate_window_classified(
                         &mut provenance,
                         &line_provenance,
                         table_written..table_written + visual.len(),
-                        out.len() + visual_prefix,
+                        out.len(),
                     );
                 }
                 table_written += visual.len();
-                out.push_str(&rendered);
-                out.push('\n');
+                out.push_str(&visual);
+                provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "\n");
+                if MAPPED {
+                    conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                        &out,
+                        &mut provenance,
+                        row_start..out.len(),
+                        first_run,
+                        source,
+                        0,
+                    );
+                }
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
@@ -5572,6 +5605,16 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     let folded = folded_lines.binary_search(&offset).is_ok();
                     plain_block = !folded;
                     let mark = if folded { Fold::Block.mark() } else { "" };
+                    if MAPPED && !mark.is_empty() {
+                        provenance::push(
+                            &mut line_provenance,
+                            provenance::Run {
+                                kind: provenance::Kind::Decoration,
+                                rendered: shown.len()..shown.len() + mark.len(),
+                                source: 0..0,
+                            },
+                        );
+                    }
                     vec![format!("{}{mark}", trimmed.trim_end())]
                 } else if is_end {
                     vec![trimmed.trim_end().to_owned()]
@@ -5580,7 +5623,7 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 }
             } else if let Some(block) = code.as_mut() {
                 if is_end {
-                    vec![block.border(false, color)]
+                    vec![block.border_mapped::<MAPPED>(false, color, None, &mut line_provenance)]
                 } else {
                     block.content_mapped::<MAPPED>(
                         line,
@@ -5614,15 +5657,13 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                     width.saturating_sub(indent.len() + visible_width(mark)),
                     color && highlight_source_blocks && !folded,
                 );
-                let mut header = block.border(true, color);
-                provenance::block_label_if::<MAPPED>(
+                let mut header = block.border_mapped::<MAPPED>(
+                    true,
+                    color,
+                    Some((line, offset)),
                     &mut line_provenance,
-                    &header,
-                    0,
-                    line,
-                    offset,
                 );
-                header.push_str(mark);
+                provenance::decoration_if::<MAPPED>(&mut header, &mut line_provenance, mark);
                 if !folded {
                     code = Some(block);
                 }
@@ -5640,9 +5681,11 @@ fn render_reference_with_conversions<const MAPPED: bool>(
             };
             let mut block_written = 0;
             for visual in lines {
-                out.push_str(&indent);
+                let row_start = out.len();
+                let first_run = provenance.len();
+                provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, &indent);
                 if MAPPED {
-                    provenance::translate_window(
+                    provenance::translate_window_classified(
                         &mut provenance,
                         &line_provenance,
                         block_written..block_written + visual.len(),
@@ -5651,7 +5694,17 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 }
                 block_written += visual.len();
                 out.push_str(&visual);
-                out.push('\n');
+                provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "\n");
+                if MAPPED {
+                    conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                        &out,
+                        &mut provenance,
+                        row_start..out.len(),
+                        first_run,
+                        source,
+                        0,
+                    );
+                }
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
@@ -6358,7 +6411,7 @@ fn render_reference_with_conversions<const MAPPED: bool>(
                 } else {
                     fill_width
                 };
-                let count = push_formatted(
+                let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
                     &mut out,
                     &mut heading_rows,
                     &indented,
