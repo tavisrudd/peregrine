@@ -246,6 +246,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 17:05] [[file:../C310/index.org][C310]] — Landed 2c78383e; classified and repaired the reference-color mismatch.
 - [2026-10-04 Sun 18:55] [[file:../C13/index.org][C13]] — Documentation reconciled in aaf98c99, 36b0f90d and final current-plan corrections.
 - [2026-10-04 Sun 21:16] [[file:../C341/index.org][C341]] — Read-only whole-codebase review delivered within 15 minutes; findings remain open for remediation
+- [2026-10-05 Mon 09:57] [[file:../C351/index.org][C351]] — Integrated generic socket print/context for agentic-workflow C169; preserved concurrent renderer work
 * meta
 :PROPERTIES:
 :LANE:     org-view
