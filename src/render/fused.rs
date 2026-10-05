@@ -2811,6 +2811,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             color,
             style,
             Some(&head[..title_offset]),
+            super::FormattedPlacement::Left,
             Some((ctx.source, &self.line_provenance, &mut self.provenance)),
         );
         self.push_rows(line_no, count);
@@ -2990,6 +2991,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 color,
                 style,
                 None,
+                super::FormattedPlacement::Left,
                 Some((ctx.source, &self.line_provenance, &mut self.provenance)),
             );
             self.push_rows(line_no, count);
@@ -3098,6 +3100,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 ctx.color,
                 "",
                 None,
+                super::FormattedPlacement::Left,
                 Some((ctx.source, &self.line_provenance, &mut self.provenance)),
             );
             self.push_rows(line_no, count);
@@ -3203,32 +3206,30 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 return Err(error);
             }
             if text.trim().is_empty() {
-                self.text.push('\n');
-                self.push_rows(line_no, 1);
-            } else {
-                self.rows.wrap(&text, ctx.fill_width, false, None, false);
-                let count = self.rows.rows().count();
-                for (index, row) in self.rows.rows().enumerate() {
-                    if !ctx.layout.decorations.is_plain() {
-                        push_spaces(
-                            &mut self.text,
-                            ctx.width.saturating_sub(visible_width(row)) / 2,
-                        );
-                    }
-                    if MAPPED {
-                        super::provenance::compose_window(
-                            &mut self.provenance,
-                            &self.rows.provenance,
-                            &self.line_provenance,
-                            self.rows.ranges[index].0..self.rows.ranges[index].1,
-                            self.text.len(),
-                        );
-                    }
-                    self.text.push_str(row);
-                    self.text.push('\n');
-                }
-                self.push_rows(line_no, count);
+                text.clear();
+                self.line_provenance.clear();
+                super::provenance::blank_if::<MAPPED>(&mut self.line_provenance, 0, offset..stop);
             }
+            let placement = super::FormattedPlacement::Centered {
+                frame_width: if ctx.layout.decorations.is_plain() {
+                    0
+                } else {
+                    ctx.width
+                },
+            };
+            let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
+                &mut self.text,
+                &mut self.rows,
+                &text,
+                ctx.fill_width,
+                false,
+                ctx.color,
+                "",
+                None,
+                placement,
+                Some((ctx.source, &self.line_provenance, &mut self.provenance)),
+            );
+            self.push_rows(line_no, count);
             self.line = text;
             offset = next;
         }
@@ -4834,6 +4835,146 @@ mod tests {
             assert_eq!(&source[fused.title.0..fused.title.1], expected.title);
         }
         assert_eq!(fused.code_blocks.len(), expected.code_blocks.len());
+    }
+
+    #[test]
+    fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
+        use crate::render::{conversion::Conversion, provenance::Kind};
+        let source = "#+begin_center\ntabs:\tend\nUnicode λ界 *bold words* [[https://hidden.example][linked words]] wrapping tail\n\n| First | Second |\n|-------+--------|\n| tableword | other |\n#+end_center\n";
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("center.org"),
+        );
+        let folds = Folds::new();
+        for (width, check_tab_endpoints) in [(100, true), (54, true), (18, false)] {
+            for color in [false, true] {
+                for plain in [false, true] {
+                    let mut request = input(source, width, color, &folds);
+                    if plain {
+                        request.layout.decorations = Decorations::Plain;
+                    }
+                    let mut audit = super::FusedImpl::<true, true>::default();
+                    audit.render(&request).unwrap();
+                    let mut production = super::FusedImpl::<true>::default();
+                    production.render(&request).unwrap();
+                    let mut reference =
+                        crate::render::render_reference_with_policy::<true, true>(&request, None);
+                    assert_eq!(audit.text, production.text);
+                    assert_eq!(audit.text, reference.text);
+                    assert_eq!(audit.first_lines, reference.source_first_lines);
+                    assert_eq!(audit.last_lines, reference.source_lines);
+                    let source_runs: Vec<_> = audit
+                        .provenance
+                        .iter()
+                        .filter(|run| run.kind.has_source())
+                        .collect();
+                    assert_eq!(
+                        source_runs,
+                        production.provenance.iter().collect::<Vec<_>>()
+                    );
+                    let mut start = 0;
+                    for row in audit.text.split_inclusive('\n') {
+                        let end = start + row.len();
+                        assert!(
+                            Conversion::validates_window(
+                                &audit.text,
+                                &audit.provenance,
+                                start..end,
+                                source,
+                                0
+                            ),
+                            "width={width} plain={plain} row={row:?}"
+                        );
+                        start = end;
+                    }
+                    assert!(audit
+                        .provenance
+                        .iter()
+                        .any(|run| run.kind == Kind::Copied && run.rendered.is_empty()));
+                    let mut painted = RenderOutput::default();
+                    production.move_into(source, &mut painted);
+                    painted.index_rows();
+                    painted.bind_positions(&document, 0);
+                    reference.index_rows();
+                    reference.bind_positions(&document, 0);
+                    for (row, text) in painted.plain_rows().enumerate() {
+                        assert_eq!(text, reference.plain_row(row));
+                        for (byte, _) in text.char_indices() {
+                            assert_eq!(
+                                painted.position_at_plain_byte(&document, 0, row, byte),
+                                reference.position_at_plain_byte(&document, 0, row, byte),
+                                "row={row}, byte={byte}"
+                            );
+                        }
+                    }
+                    // Centered rows retain their existing raw tab bytes,
+                    // including plain placement without centered padding.
+                    if check_tab_endpoints {
+                        let (row, text) = painted
+                            .plain_rows()
+                            .enumerate()
+                            .find(|(_, text)| text.contains("tabs:"))
+                            .unwrap();
+                        let first = text.find("tabs:").unwrap() + "tabs:".len();
+                        let tab_cells = 1;
+                        assert_eq!(&text[first..first + tab_cells], "\t");
+                        let tab = source.find('\t').unwrap();
+                        for byte in first..first + tab_cells {
+                            assert_eq!(
+                                painted
+                                    .position_at_plain_byte(&document, 0, row, byte)
+                                    .unwrap()
+                                    .byte(),
+                                tab
+                            );
+                        }
+                        assert_eq!(
+                            painted
+                                .position_at_plain_byte(&document, 0, row, first + tab_cells)
+                                .unwrap()
+                                .byte(),
+                            tab + 1
+                        );
+                    }
+                    let first = audit
+                        .provenance
+                        .iter()
+                        .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                        .unwrap();
+                    audit.provenance.remove(first);
+                    let row_end = audit.text.find('\n').unwrap() + 1;
+                    let visible = audit.text.clone();
+                    assert!(!Conversion::admit_row(
+                        &audit.text,
+                        &mut audit.provenance,
+                        0..row_end,
+                        0,
+                        source,
+                        0
+                    ));
+                    assert!(audit.provenance.is_empty());
+                    assert_eq!(audit.text, visible);
+                }
+            }
+        }
+        let source = source.repeat(20);
+        let mut renderer = crate::render::PositionRenderer::default();
+        renderer.set_conversion_facts(
+            std::sync::Arc::new(crate::render::conversion::Facts::default()),
+            0,
+        );
+        let mut out = RenderOutput::default();
+        for width in [100, 54, 18, 100, 54, 18] {
+            renderer.render(&input(&source, width, true, &folds), &mut out);
+        }
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for width in [54, 100, 18, 54] {
+                renderer.render(&input(&source, width, true, &folds), &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(allocations, 0);
     }
 
     #[test]

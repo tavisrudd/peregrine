@@ -84,7 +84,10 @@ a cell arena, return fitting cells whole, write rows into the output.
 :ID:       org:01a0f2c6-127e-7513-b78e-0716217981cc
 :ADDED:    [2026-09-30 Wed 07:44]
 :END:
-=org_text_with_display_math= (1904) and =render_range= (1565) each build
+The historical =org_text_with_display_math= cost now belongs to
+[[file-rev:21463978:src/render.rs][org_text_with_display_math_mapped and its append-only fragment helper]].
+Fresh correspondence ownership does not eliminate its per-line strings.
+Revalidate the remaining cost alongside =render_range=; both historically build
 a =String= per line that is copied onward, then =Paragraph::append= copies
 it again; nested spans and links recurse with fresh strings and a
 =format!= of the parent style, rewalking all the line's spans. Write into

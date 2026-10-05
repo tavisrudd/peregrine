@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -21,6 +21,10 @@
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 - Card state WAITING → STARTED [2026-10-04 Sun 19:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → WAITING [2026-10-05 Mon 11:03]
+  Note: Requires C219 reusable row correspondence before bounded capture.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -1187,6 +1191,112 @@ in a converted fragment from a following literal glyph on its closing line;
 stale replacement endpoints cannot supply the literal's source anchor. LaTeX
 environment rows and unsupported cross-line compositions remain coverage gaps.
 Take the reusable row-layout seam next, before expanding those uncommon grammars.
+
+*** Common layout adapters
+:PROPERTIES:
+:ID: org:01a10d35-06fa-76ca-9f8b-95848254b377
+:ADDED: [2026-10-05 Mon 10:55]
+:END:
+Centered content now uses the same formatted-row conversion, wrapping, coverage
+validation and publication as other structured content. Placement is explicit
+and selected before the row loop. Center padding is decoration; actual blank
+and whitespace-only lines supply their own source-backed stops. Both renderer
+paths preserve existing plain and decorated tab output. No separate center map
+or cache owner is introduced.
+
+The display-math fragment entry owns fresh scratch proof. Its subfragment writers
+append, so they retain preceding content proof. Closing-line tails now use the
+mapped entry with their actual source offset; stale correspondence from the
+converted fragment cannot claim a later byte-equal literal. A resumed Markdown
+tail cannot authorize omission merely because its mode is Markdown.
+
+Markdown's known prepared-line prose escape is omitted during emission, with an
+explicit hidden-source range. Leading indentation and later literal zero-width
+characters remain source-backed. This removes post-render string replacement
+that changed output offsets after correspondence was written. Tests use one
+prepared document consistently. Exact physical-source rebasing remains open.
+
+The cost estimate adds linear coverage and composition work to centered rows,
+using existing arenas. Fresh fragment clearing is constant-time; prefix scanning
+is limited to escaped prose. No extra parse, full-output scan or validation is
+added to warm input and drawing. Review accepts the common source authority,
+blank stops, compact/audit parity and dispatch outside row loops. Focused renderer
+checks pass, including exact stale math aliases, prepared Markdown offsets,
+centered source positions, missing-proof rejection and zero warm allocations.
+
+Combined workspace tests, formatting and warning-denied clippy pass. Desktop
+and phone terminal checks preserve centered wrapped-link movement and Enter,
+blank and whitespace-only stops, closing-line math tails and escaped Markdown.
+
+The affected comparison completed around 11:02 PDT on October 5, 18 minutes
+after the previous major-step comparison. Both retained arms use rustc 1.93.1
+release builds from the same target. Control source is =21463978=; candidate
+source is this outcome's commit. Foreign dirty files are unrelated card/lane
+documentation. Six rotating interleaved rounds use CPU 18, disabled address
+randomization and built-in default faces. The fixtures repeat 250 units each:
+52,500 bytes of centered Org and math tails, and 31,000 bytes of escaped Markdown.
+
+| Mapped relayout | Width 100 | Width 54 |
+|-----------------+-----------+----------|
+| Centered Org    | +20.71%   | +22.67%  |
+| Escaped Markdown | +31.77%   | +31.77%  |
+
+The mapped repeated-control null stays within 0.002%. These are substantial
+accepted cold regressions for source authority the control omitted or refused.
+Review finds no added parser pass, new cache owner or quadratic traversal.
+Existing repeated conversion and expansion into full source maps remain the
+cost-removal target; skipping byte-domain validation is not an alternative.
+Decorated output matches. Centered headless instruction differences are within
+the control's heap-layout spread; Markdown's headless null is noisy, so no
+instruction claim is made for that arm. Source-scroll p95 differs by at most
+1 microsecond, with no failed runs; occasional cold frames exceed 8 ms in every
+arm. These checks do not establish event-loop cursor latency or bounded work.
+
+Initial mapped preparation retains modestly more memory on these fixtures:
+centered Org rises from 8,320 to 8,456 KiB at width 100 and 8,128 to 8,456 KiB
+at width 54; escaped Markdown rises from 7,356 to 7,856 KiB at both widths.
+The memory null matches control. These are fixture-specific source-map costs,
+not a bound on large-file memory.
+
+Reproduce using =21463978= and this outcome's source commit with the retention
+and comparison scripts. Use six rounds and six path layouts at widths 100 and
+54, default faces and CPU 18. Difference the mapped relayout harness at four
+and eight repetitions; measure initial-preparation memory with zero repetitions.
+Generate the affected fixtures with the following script, supplying an output
+directory. Source-scroll comparison uses =21463978:src/tui.rs= at 100 by 30 and
+54 by 30.
+
+#+begin_src sh
+# Generate the repeated centered Org and escaped Markdown workloads.
+python3 - "$fixture_directory" <<'PYTHON'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+root.mkdir(parents=True, exist_ok=True)
+org = """* Adapter fixture
+#+begin_center
+Centered *styled* λ界 text with [[https://example.org/][a long described link that wraps across phone rows]] and copied-tail.
+
+WHITESPACE_LINE
+left\twide界 endpoint
+#+end_center
+$$x
+$$ x
+"""
+markdown = """\\- literal *styled* and later \u200b tail with [described-link](https://example.org/)
+
+\\* escaped heading-looking prose λ界
+
+"""
+(root / "center.org").write_text(org.replace("WHITESPACE_LINE", "   ") * 250)
+(root / "escaped.md").write_text(markdown * 250)
+PYTHON
+#+end_src
+
+Remaining work uses [[file:../C219/index.org][reusable row correspondence]] before
+removing whole-projection maps. Unsupported LaTeX environments and cross-line
+compositions remain explicit coverage gaps; bounded construction, cancellation,
+saved-position transfer and complete cursor acceptance remain open.
 
 *** Horizontal correction outcome
 :PROPERTIES:

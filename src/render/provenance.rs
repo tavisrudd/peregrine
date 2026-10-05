@@ -360,17 +360,7 @@ pub(super) fn compose_window_classified(
     compose_window_visit_with::<true>(output, copies, sources, window, destination, || {});
 }
 
-/// Carry one wrapped row through the same copied-run composition.
-pub(crate) fn compose_window(
-    output: &mut Vec<Run>,
-    copies: &[Run],
-    sources: &[Run],
-    window: Range<usize>,
-    destination: usize,
-) {
-    compose_window_visit(output, copies, sources, window, destination, || {});
-}
-
+#[cfg(test)]
 fn compose_window_visit(
     output: &mut Vec<Run>,
     copies: &[Run],
@@ -642,6 +632,68 @@ mod tests {
     }
 
     #[test]
+    fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
+        use super::Kind;
+        use crate::{
+            document::OutlineDocument,
+            folds::Folds,
+            mode::{MARKDOWN_MODE, ORG_MODE},
+            render::*,
+        };
+        for (original, mode, word) in [
+            ("$$x\n$$ tailword\nnextword\n", &ORG_MODE, "tailword"),
+            ("$$x\n$$ x\n", &ORG_MODE, "x"),
+            (
+                "$$x\n$$ \u{200b}literal-tail\n",
+                &MARKDOWN_MODE,
+                "literal-tail",
+            ),
+            ("x\n", &ORG_MODE, "x"),
+            (
+                "\\- literal *styled* and later \u{200b} tail\n",
+                &MARKDOWN_MODE,
+                "literal",
+            ),
+        ] {
+            let document =
+                OutlineDocument::from_source(mode, original, std::path::Path::new("fragment.org"));
+            let source: &str = &document;
+            let folds = Folds::new();
+            for color in [false, true] {
+                let input = RenderInput {
+                    source,
+                    width: 54,
+                    color,
+                    folded: &folds,
+                    show_drawers: false,
+                    highlight_source_blocks: false,
+                    layout: ParagraphLayout::for_mode(mode),
+                    literals: document.literals().view(0..source.len()),
+                };
+                let output = super::super::render_reference_with_policy::<true, false>(
+                    &input,
+                    Some((document.conversion_facts(), 0)),
+                );
+                let byte = source.rfind(word).unwrap();
+                for at in byte..byte + word.len() {
+                    let run = output
+                        .provenance
+                        .iter()
+                        .find(|run| run.kind == Kind::Copied && run.source.contains(&at))
+                        .unwrap_or_else(|| panic!("missing {word} byte {at}: {:?}", output.text));
+                    assert_eq!(
+                        output.text.as_bytes()[run.rendered.start + at - run.source.start],
+                        source.as_bytes()[at]
+                    );
+                }
+                if mode == &MARKDOWN_MODE {
+                    assert_eq!(output.text.matches('\u{200b}').count(), 1);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn actual_heading_and_drawer_rows_have_complete_classification() {
         use crate::{document::OutlineDocument, folds::Folds, mode::ORG_MODE, render::*};
         let source = "* TODO [#A] Heading *styled title with many words wrapping across narrow rows*\t tail :tag:\n:PROPERTIES:\n:VALUE: property-value [[file:x][linked-value]]\n:END:\n** COMMENT Comment-title\n* [#λ] Unicode-priority\n";
@@ -852,6 +904,7 @@ mod tests {
                 true,
                 "\x1b[1m",
                 None,
+                crate::render::FormattedPlacement::Left,
                 Some((source, if missing { &[] } else { &proof }, &mut mapped)),
             );
             if missing {

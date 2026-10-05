@@ -3575,30 +3575,6 @@ impl MultilineLinks<'_> {
 /// verbatim. It is converted whole on the line where it starts, and
 /// `math.resume` is set to its end so the caller skips the lines it covers.
 /// Returns the text and whether a display fragment starts here.
-#[allow(clippy::too_many_arguments)] // Existing inline inputs plus the two forward object cursors.
-fn org_text_with_display_math(
-    line: &str,
-    offset: usize,
-    markup: Markup<'_>,
-    color: bool,
-    labels: &StableHashMap<String, String>,
-    math: &mut DisplayMath<'_>,
-    links: &mut MultilineLinks<'_>,
-    drawn: &mut Vec<Drawn>,
-) -> (String, bool) {
-    org_text_with_display_math_mapped::<false>(
-        line,
-        offset,
-        markup,
-        color,
-        labels,
-        math,
-        links,
-        drawn,
-        &mut Vec::new(),
-    )
-}
-
 fn shift_and_append(out: &mut String, runs: &mut [provenance::Run], first: usize, text: &str) {
     let base = out.len();
     for run in &mut runs[first..] {
@@ -3610,6 +3586,50 @@ fn shift_and_append(out: &mut String, runs: &mut [provenance::Run], first: usize
 
 #[allow(clippy::too_many_arguments)] // Existing object cursors and shared correspondence sink.
 fn org_text_with_display_math_mapped<const RECORD: bool>(
+    line: &str,
+    offset: usize,
+    escaped_prose: bool,
+    markup: Markup<'_>,
+    color: bool,
+    labels: &StableHashMap<String, String>,
+    math: &mut DisplayMath<'_>,
+    links: &mut MultilineLinks<'_>,
+    drawn: &mut Vec<Drawn>,
+    runs: &mut Vec<provenance::Run>,
+) -> (String, bool) {
+    runs.clear();
+    let leading = if escaped_prose {
+        line.len() - line.trim_start().len()
+    } else {
+        0
+    };
+    if escaped_prose && line[leading..].starts_with(crate::document::MARKDOWN_PROSE_ESCAPE) {
+        let mut output = String::new();
+        provenance::copy_if::<RECORD>(&mut output, runs, &line[..leading], offset);
+        let after = leading + crate::document::MARKDOWN_PROSE_ESCAPE.len_utf8();
+        provenance::hidden_if::<RECORD>(runs, output.len(), offset + leading..offset + after);
+        let first = runs.len();
+        let (tail, display) = append_org_text_with_display_math_mapped::<RECORD>(
+            &line[after..],
+            offset + after,
+            markup,
+            color,
+            labels,
+            math,
+            links,
+            drawn,
+            runs,
+        );
+        shift_and_append(&mut output, runs, first, &tail);
+        return (output, display);
+    }
+    append_org_text_with_display_math_mapped::<RECORD>(
+        line, offset, markup, color, labels, math, links, drawn, runs,
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Append-only subfragments share the outer fragment sink.
+fn append_org_text_with_display_math_mapped<const RECORD: bool>(
     line: &str,
     offset: usize,
     markup: Markup<'_>,
@@ -4262,7 +4282,8 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         self.text = text;
     }
 
-    /// The rows of the last `wrap`.
+    /// The rows of the last `wrap` for test fixtures.
+    #[cfg(test)]
     fn rows(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
         self.ranges
             .iter()
@@ -4724,7 +4745,13 @@ pub(crate) fn glyph_len(text: &str) -> usize {
     len
 }
 
-#[allow(clippy::too_many_arguments)] // Each is one input of the heading's rows.
+#[derive(Clone, Copy)]
+pub(super) enum FormattedPlacement {
+    Left,
+    Centered { frame_width: usize },
+}
+
+#[allow(clippy::too_many_arguments)] // Shared row inputs and explicit placement policy.
 fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     out: &mut String,
     rows: &mut WrapArena<MAPPED>,
@@ -4734,10 +4761,11 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     color: bool,
     style: &str,
     hang_under: Option<&str>,
+    placement: FormattedPlacement,
     correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
-    if MAPPED && text.contains('\t') {
-        push_formatted_with::<MAPPED, true, KEEP_CLASSIFIED>(
+    match placement {
+        FormattedPlacement::Left => push_formatted_placement::<MAPPED, KEEP_CLASSIFIED, false>(
             out,
             rows,
             text,
@@ -4746,24 +4774,32 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
             color,
             style,
             hang_under,
+            0,
             correspondence,
-        )
-    } else {
-        push_formatted_with::<MAPPED, false, KEEP_CLASSIFIED>(
-            out,
-            rows,
-            text,
-            width,
-            preserve,
-            color,
-            style,
-            hang_under,
-            correspondence,
-        )
+        ),
+        FormattedPlacement::Centered { frame_width } => {
+            push_formatted_placement::<MAPPED, KEEP_CLASSIFIED, true>(
+                out,
+                rows,
+                text,
+                width,
+                preserve,
+                color,
+                style,
+                hang_under,
+                frame_width,
+                correspondence,
+            )
+        }
     }
 }
-#[allow(clippy::too_many_arguments)] // Same heading inputs, policy selected outside its row loop.
-fn push_formatted_with<const MAPPED: bool, const TABS: bool, const KEEP_CLASSIFIED: bool>(
+
+#[allow(clippy::too_many_arguments)] // Fragment-constant placement and tab policies precede row emission.
+fn push_formatted_placement<
+    const MAPPED: bool,
+    const KEEP_CLASSIFIED: bool,
+    const CENTERED: bool,
+>(
     out: &mut String,
     rows: &mut WrapArena<MAPPED>,
     text: &str,
@@ -4772,6 +4808,53 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool, const KEEP_CLASSIFI
     color: bool,
     style: &str,
     hang_under: Option<&str>,
+    frame_width: usize,
+    correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
+) -> usize {
+    if MAPPED && text.contains('\t') && !CENTERED {
+        push_formatted_with::<MAPPED, true, KEEP_CLASSIFIED, CENTERED>(
+            out,
+            rows,
+            text,
+            width,
+            preserve,
+            color,
+            style,
+            hang_under,
+            frame_width,
+            correspondence,
+        )
+    } else {
+        push_formatted_with::<MAPPED, false, KEEP_CLASSIFIED, CENTERED>(
+            out,
+            rows,
+            text,
+            width,
+            preserve,
+            color,
+            style,
+            hang_under,
+            frame_width,
+            correspondence,
+        )
+    }
+}
+#[allow(clippy::too_many_arguments)] // Same heading inputs, policy selected outside its row loop.
+fn push_formatted_with<
+    const MAPPED: bool,
+    const TABS: bool,
+    const KEEP_CLASSIFIED: bool,
+    const CENTERED: bool,
+>(
+    out: &mut String,
+    rows: &mut WrapArena<MAPPED>,
+    text: &str,
+    width: usize,
+    preserve: bool,
+    color: bool,
+    style: &str,
+    hang_under: Option<&str>,
+    frame_width: usize,
     mut correspondence: Option<(&str, &[provenance::Run], &mut Vec<provenance::Run>)>,
 ) -> usize {
     if !MAPPED {
@@ -4782,6 +4865,30 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool, const KEEP_CLASSIFI
         .is_some_and(|(source, runs, _)| !conversion::Conversion::validates(text, runs, source, 0))
     {
         correspondence = None;
+    }
+    if text.is_empty() {
+        let start = out.len();
+        if let Some((source, proof, output)) = correspondence.as_mut() {
+            let first = output.len();
+            for run in *proof {
+                let mut run = run.clone();
+                run.rendered.start += start;
+                run.rendered.end += start;
+                output.push(run);
+            }
+            provenance::decoration_if::<MAPPED>(out, output, "\n");
+            conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                out,
+                output,
+                start..out.len(),
+                first,
+                source,
+                0,
+            );
+        } else {
+            out.push('\n');
+        }
+        return 1;
     }
     rows.wrap(text, width, preserve, hang_under, false);
     if MAPPED && !conversion::Conversion::validates(&rows.text, &rows.provenance, text, 0) {
@@ -4795,9 +4902,19 @@ fn push_formatted_with<const MAPPED: bool, const TABS: bool, const KEEP_CLASSIFI
         let (from, to) = rows.ranges[row];
         let piece = if TABS {
             expand_tabs_mapped::<MAPPED>(&rows.text[from..to], &mut rows.tab_provenance)
+        } else if CENTERED {
+            std::borrow::Cow::Borrowed(&rows.text[from..to])
         } else {
             expand_tabs(&rows.text[from..to])
         };
+        if CENTERED {
+            let padding = frame_width.saturating_sub(visible_width(&piece)) / 2;
+            if let Some((_, _, output)) = correspondence.as_mut() {
+                provenance::decoration_spaces_if::<MAPPED>(out, output, padding);
+            } else {
+                push_spaces(out, padding);
+            }
+        }
         if color && !style.is_empty() {
             if let Some((_, _, output)) = correspondence.as_mut() {
                 provenance::appearance_if::<MAPPED>(out, output, style);
@@ -5364,15 +5481,17 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 // The tail continues the fragment's paragraph: it is body
                 // text, never a list item, table row, keyword or heading.
                 let break_marker = explicit_paragraph_break(line, layout.markdown);
-                let (text, display) = org_text_with_display_math(
+                let (text, display) = org_text_with_display_math_mapped::<MAPPED>(
                     &line[..line.len() - break_marker],
                     line_offset,
+                    false,
                     inline,
                     color,
                     &labels,
                     &mut math,
                     &mut links,
                     &mut drawn,
+                    &mut line_provenance,
                 );
                 if display {
                     row += paragraph.flush(
@@ -5413,6 +5532,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             let (text, _) = org_text_with_display_math_mapped::<MAPPED>(
                 line,
                 offset,
+                false,
                 inline,
                 color,
                 &labels,
@@ -5729,38 +5849,50 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 fill_width,
             );
             let leading = line.len() - trimmed.len();
-            let (text, _) = org_text_with_display_math(
+            let (text, _) = org_text_with_display_math_mapped::<MAPPED>(
                 trimmed,
                 line_offset + leading,
+                layout.markdown,
                 inline,
                 color,
                 &labels,
                 &mut math,
                 &mut links,
                 &mut drawn,
+                &mut line_provenance,
             );
-            if text.trim().is_empty() {
-                if link_range.is_some() && !layout.decorations.is_plain() {
-                    offset = line_end;
-                    continue;
-                }
-                out.push('\n');
-                source_first_lines.push(Some(source_line));
-                source_lines.push(Some(source_line));
-                row += 1;
-            } else {
-                heading_rows.wrap(&text, fill_width, false, None, false);
-                for visual in heading_rows.rows() {
-                    if !layout.decorations.is_plain() {
-                        push_spaces(&mut out, width.saturating_sub(visible_width(visual)) / 2);
-                    }
-                    out.push_str(visual);
-                    out.push('\n');
-                    source_first_lines.push(Some(source_line));
-                    source_lines.push(Some(source_line));
-                    row += 1;
-                }
+            if text.trim().is_empty() && link_range.is_some() && !layout.decorations.is_plain() {
+                offset = line_end;
+                continue;
             }
+            if text.is_empty() {
+                provenance::blank_if::<MAPPED>(
+                    &mut line_provenance,
+                    0,
+                    line_offset..line_offset + line.len(),
+                );
+            }
+            let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
+                &mut out,
+                &mut heading_rows,
+                &text,
+                fill_width,
+                false,
+                false,
+                "",
+                None,
+                FormattedPlacement::Centered {
+                    frame_width: if layout.decorations.is_plain() {
+                        0
+                    } else {
+                        width
+                    },
+                },
+                Some((source, &line_provenance, &mut provenance)),
+            );
+            source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
+            source_lines.extend(std::iter::repeat_n(Some(source_line), count));
+            row += count;
             offset = line_end;
             continue;
         }
@@ -6146,32 +6278,18 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         } else {
             let body_line = &line[..line.len() - break_marker];
             line_provenance.clear();
-            let (body, display) = if math.ranges.is_empty() && links.ranges.is_empty() {
-                (
-                    inline_text_mapped::<MAPPED>(
-                        body_line,
-                        line_offset,
-                        inline,
-                        color,
-                        &labels,
-                        "",
-                        (&mut drawn, &mut line_provenance),
-                    ),
-                    false,
-                )
-            } else {
-                org_text_with_display_math_mapped::<MAPPED>(
-                    body_line,
-                    line_offset,
-                    inline,
-                    color,
-                    &labels,
-                    &mut math,
-                    &mut links,
-                    &mut drawn,
-                    &mut line_provenance,
-                )
-            };
+            let (body, display) = org_text_with_display_math_mapped::<MAPPED>(
+                body_line,
+                line_offset,
+                layout.markdown,
+                inline,
+                color,
+                &labels,
+                &mut math,
+                &mut links,
+                &mut drawn,
+                &mut line_provenance,
+            );
             if display {
                 // Display math gets its own row: end the paragraph before it
                 // now, and the one containing it at the fragment's last line.
@@ -6187,10 +6305,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             // An escaped Markdown line is literal text: drop the escape and
             // do not turn a leading `*`, `-` or `+` into a bullet.
             if layout.markdown && trimmed.starts_with(crate::document::MARKDOWN_PROSE_ESCAPE) {
-                (
-                    body.replacen(crate::document::MARKDOWN_PROSE_ESCAPE, "", 1),
-                    false,
-                )
+                (body, false)
             } else {
                 // Only a source list item gets a bullet glyph: a code span
                 // holding `- ` at the start of a line is text. Plain rows
@@ -6420,6 +6535,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     color,
                     style,
                     title_offset.map(|end| &indented[..end]),
+                    FormattedPlacement::Left,
                     Some((source, &line_provenance, &mut provenance)),
                 );
                 source_first_lines.extend(std::iter::repeat_n(Some(source_line), count));
@@ -6636,6 +6752,67 @@ mod tests {
         assert_eq!(url("https://"), None);
         assert_eq!(url("https://."), None);
         assert_eq!(url("ftp://x.org"), None);
+    }
+
+    #[test]
+    fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
+        for base in [0, 17] {
+            let line = "  \u{200b}- literal \u{200b} tail";
+            let source = format!("{}{}", " ".repeat(base), line);
+            let mut math = super::DisplayMath {
+                source: &source,
+                ranges: &[],
+                cursor: 0,
+                resume: 0,
+            };
+            let mut links = super::MultilineLinks {
+                source: &source,
+                ranges: &[],
+                cursor: 0,
+            };
+            let mut runs = vec![super::provenance::Run {
+                kind: super::provenance::Kind::Copied,
+                rendered: 0..99,
+                source: 0..99,
+            }];
+            let (text, display) = super::org_text_with_display_math_mapped::<true>(
+                line,
+                base,
+                true,
+                super::Markup::new(&[], &[], &[]),
+                false,
+                &super::StableHashMap::default(),
+                &mut math,
+                &mut links,
+                &mut Vec::new(),
+                &mut runs,
+            );
+            assert!(!display);
+            assert_eq!(text, "  - literal \u{200b} tail");
+            assert!(super::conversion::Conversion::validates(
+                &text, &runs, &source, 0
+            ));
+            assert!(runs
+                .iter()
+                .any(|run| run.kind == super::provenance::Kind::Hidden
+                    && run.source == (base + 2..base + 5)));
+            let (literal, _) = super::org_text_with_display_math_mapped::<true>(
+                line,
+                base,
+                false,
+                super::Markup::new(&[], &[], &[]),
+                false,
+                &super::StableHashMap::default(),
+                &mut math,
+                &mut links,
+                &mut Vec::new(),
+                &mut runs,
+            );
+            assert_eq!(literal, line);
+            assert!(super::conversion::Conversion::validates(
+                &literal, &runs, &source, 0
+            ));
+        }
     }
 
     use super::{

@@ -145,8 +145,15 @@ inputs count toward the query byte budget.
   empty transform partitions are excluded. Swapped fused producer/output arenas
   reserve the same prior maximum capacity exactly, preventing alternating growth.
   Reference table/block construction retains its existing cold allocation debt;
-  warm fused reuse and row admission allocate nothing. Legacy fallback producers
-  still need complete classification migration.
+  warm fused reuse and row admission allocate nothing. Centered rows use the
+  shared formatted writer with explicit placement, including blank-row proof and
+  final admission. Plain and decorated center retain their existing raw tabs;
+  placement is selected outside the row loop. The mapped display-math fragment
+  entry clears its scratch proof once; subfragments append without clearing.
+  Resumed math tails retain their own source anchors. Markdown prose omission
+  records the known prepared-line escape during emission, preserving indentation
+  and later literal zero-width characters. Physical-source rebasing remains open.
+  Legacy fallback producers still need complete classification migration.
   Conversion still runs before cache lookup. Retained recipes currently coexist
   with whole-output producer and plain-byte run maps; viewport-only map storage,
   cooperative cancellation and conversion-free relayout are not delivered.
