@@ -66,17 +66,27 @@ review does not replace the remaining documentation work.
 - Gate: every task and its corresponding live C1 finding has a verified
   resolution or explicit disposition. Keep unproved subcases open.
 
-* TODO [#B] README errors
+* DONE [#B] README errors
 :PROPERTIES:
 :ID:       org:01a0eba6-c78c-74ce-876f-33a50622539a
 :ADDED:    [2026-09-28 Mon 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
 Finding: [[id:org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7][README errors]]
 
 The README documents =FZF_PREVIEW_COLUMNS=, its precedence after =--width=,
 the four-column allowance and minimum width. It also links the standing
-performance rules. The remaining factual audit and package descriptions stay open.
+performance rules. The package descriptions now name Org, Markdown and source files consistently.
+The named CLI flags, preview alias, source outline output, project-file binding
+and file-information skin key are documented against their current implementations.
+The README finding is resolved against current behavior. Historical requests
+to rename =messages= or introduce GNU =timeout= are superseded by the named
+command and deadline-bound worker contracts.
 
 * TODO [#B] Plan status
 :PROPERTIES:
@@ -109,6 +119,14 @@ not close their feature gates.
 :END:
 
 Finding: [[id:org:01a0eb90-b1b1-7ee1-a886-2cef191ea254][Doc hygiene]]
+
+Current documentation has distinct owners for architecture, keymaps, configuration
+and links. A bounded scan of standing rules, area contexts, the render ADR and
+window plan found no concrete stale line or test counts. Dated measurement
+evidence was preserved. The deleted picker rollback note is not restored; its
+current-file annotation requirement is superseded by the user's cleanup rule.
+This does not assert that every historical proposal was implemented. Broader
+plan contradictions and historical measurement limitations remain open.
 
 * DONE [#B] Truncated help
 :PROPERTIES:

@@ -1804,15 +1804,25 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
 
-** TODO [#B] README errors
+** DONE [#B] README errors
 :PROPERTIES:
 :ID: org:01a0eb90-b1af-79fe-ac81-2c8a1bef73e7
 :ADDED:    [2026-09-28 Mon 22:29]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:24] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
 - Current disposition (2026-10-04): the README now documents the
   =FZF_PREVIEW_COLUMNS= width fallback and links the standing performance rules.
   [[file:../C154/index.org][C154]] supplies the earlier readability correction.
-  The wider factual audit remains open, including the package descriptions.
+  Package and CLI descriptions now cover Org, Markdown and source files.
+  The named CLI flags, preview alias, source-tree line numbers, =C-x C-f= and
+  file-information =s= behavior are documented against current implementations.
+  The named factual omissions are resolved against current behavior. The
+  requested GNU =timeout= dependency is superseded by deadline-bound workers;
+  default workspace members already cover both crates.
   The historical claim that =messages= must be renamed is superseded: the
   current =core/messages= command deliberately opens =*log*=.
 
@@ -1912,7 +1922,11 @@ Plain =cargo test= skips the =ov-render= crate because the workspace has no
   unification were review proposals, superseded by the user's card-only planning
   rules and explicit documentation ownership. Design documents retain contracts
   and decisions, dated reports retain evidence, and cards retain executable
-  work. The remaining stale-count and historical-note checks stay open.
+  work. A bounded scan of current standing rules, area contexts, the render ADR
+  and window plan found no concrete stale line or test counts. The deleted
+  rollback note is not recreated: its annotation requirement is superseded by
+  the user's cleanup rule. This does not prove every historical proposal
+  implemented. Other historical-note and plan-currency checks remain open.
 
 - Docs mix =.md= and =.org=; =performance.org= sits at the root while its
   companions are in =docs/=; =notes/= is a third location.

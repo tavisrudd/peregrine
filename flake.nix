@@ -1,5 +1,5 @@
 {
-  description = "Standalone read-only Org viewer";
+  description = "Read-only terminal viewer for Org, Markdown, and source files";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

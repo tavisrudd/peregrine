@@ -53,7 +53,7 @@ const HELP_STYLES: Styles = Styles::styled()
     name = "org-view",
     version,
     styles = HELP_STYLES,
-    about = "Read-only Org and Markdown preview and outline explorer",
+    about = "Read-only terminal viewer for Org, Markdown, and source files",
     after_help = "Peek: ov peek TARGET [FILE] [OPTIONS] narrows to TARGET. Only an Org ID may omit FILE; lookup starts at the current Git root, or current directory outside Git. Use ./peek to open a file named peek."
 )]
 struct Cli {

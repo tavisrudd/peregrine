@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
 publish = false
-description = "Fast read-only Org preview and interactive explorer"
+description = "Read-only terminal viewer for Org, Markdown, and source files"
 
 [workspace]
 members = ["crates/ov-render"]

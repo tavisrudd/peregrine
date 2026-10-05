@@ -19,7 +19,8 @@ the same steps under the host build lock. `make deploy` runs
 branch of the flake, so uncommitted work is not deployed.
 
 The Nix package installs `org-view`, `ov`, and a `c-org-preview` compatibility
-alias.
+alias that prints a preview by default, including on a terminal. Pass `--tui`
+to open the viewer through that alias.
 
 ### Runtime tools
 
@@ -65,19 +66,23 @@ ov src/main.rs --tree
 
 An Org file opens interactively. These flags change what `ov` does:
 
-| Flag                                              | Effect                                                       |
-|---------------------------------------------------|--------------------------------------------------------------|
-| `--print`                                         | Writes to standard output instead of opening the viewer      |
-| `--plain`, `--no-pretty`                          | Token-lean style with no color, for agents (see below)       |
-| `--pretty`                                        | Decorated style, colored by the `CLICOLOR` rules             |
-| `--tree`                                          | Prints the outline as Org stars with IDs, plain, and exits   |
-| `--tree --pretty`                                 | Prints the decorated outline (bullets, colored like `--pretty`) |
-| `--jump`                                          | Opens at a target (see Jump targets)                         |
-| `--zoom --print`                                  | Renders only the matching subtree                            |
-| `--tree --zoom --jump TARGET`                     | Prints only the target's subtree                             |
-| `--fill-column N`                                 | Sets the reflow width of Org and Markdown (see Reflow below) |
-| `--org-fill-column N`, `--markdown-fill-column N` | Sets it for one mode only                                    |
-| `--stdin`, `--cwd`, `--mime`, `--name`, `--as`    | Read standard input as a buffer (see Standard input)         |
+| Flag                                                | Effect                                                          |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| `--print`                                           | Writes to standard output instead of opening the viewer         |
+| `--plain`, `--no-pretty`                            | Token-lean style with no color, for agents (see below)          |
+| `--pretty`                                          | Decorated style, colored by the `CLICOLOR` rules                |
+| `--tree`                                            | Prints the outline and exits (Org IDs or source line numbers)   |
+| `--tree --pretty`                                   | Prints the decorated outline (bullets, colored like `--pretty`) |
+| `--jump`                                            | Opens at a target (see Jump targets)                            |
+| `--search QUERY`                                    | Opens the viewer with incremental search active                 |
+| `--tui`                                             | Opens the viewer; also works through `c-org-preview`            |
+| `--width N`                                         | Sets the static preview width in terminal columns               |
+| `--bench [N]`                                       | Times N plain renders (default: 1000); prints timing to stderr  |
+| `--zoom --print`                                    | Renders only the matching subtree                               |
+| `--tree --zoom --jump TARGET`                       | Prints only the target's subtree                                |
+| `--fill-column N`                                   | Sets the reflow width of Org and Markdown (see Reflow below)    |
+| `--org-fill-column N`, `--markdown-fill-column N`   | Sets it for one mode only                                       |
+| `--stdin`, `--cwd`, `--mime`, `--name`, `--as`      | Read standard input as a buffer (see Standard input)            |
 
 For printed output, `--width N` selects the available columns. Without it,
 `FZF_PREVIEW_COLUMNS` supplies that width minus four columns; otherwise the
@@ -972,7 +977,7 @@ to show the full label and query.
 
 #### Project files
 
-`x f` opens a project file picker. Recently viewed files appear first; `rg`
+`x f` or `C-x C-f` opens a project file picker. Recently viewed files appear first; `rg`
 fills in the other project files in the background, honoring Git ignore rules.
 
 A project-root `.fzfxinclude` can list additional ignored files or directories
@@ -1066,7 +1071,8 @@ as `(Org)`.
 `x i` opens temporary file information with the path, permissions, modified time
 (with its UTC offset), available Org ID, and recent Git commits (outside a Git
 repository that section is left out). `q`, `ESC`, or `C-g` closes it. The file
-facts are fetched once; its layout adapts to terminal resizes.
+facts are fetched once; its layout adapts to terminal resizes. `s` cycles the
+information panel's visual skin without fetching those facts again.
 
 ### Source files
 
@@ -1111,6 +1117,9 @@ keeps its names for up to 250 ms, so it does not flicker empty. The modeline sho
 the filename.
 
 ### Links and definitions
+
+`M-.` searches the project for the definition of the symbol at point. A unique
+result opens directly; multiple results open a picker with a live preview.
 
 In Org documents, link descriptions may span source lines. The viewer renders
 the label before wrapping the surrounding paragraph, and each wrapped part
