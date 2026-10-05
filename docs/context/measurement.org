@@ -41,9 +41,12 @@ support code.
   (search, =g e=, =g s=), toggles drawers and folds, and narrows (=z=) then toggles
   drawers and folds inside the narrowing in a pseudo-terminal, and replays every synchronized update with pyte (run
   it through =nix shell= with a Python that has pyte; the script's docstring has the command).
-  Document references use decorated =--print --pretty= output with SGR removed;
+  Document references force =CLICOLOR_FORCE=1= for the print child and use
+  decorated =--print --pretty= output with SGR removed;
   source references retain source-line clipping. Plain source serialization is
-  not a wrapped-view reference. The observer reports unknown-row coverage; an
+  not a wrapped-view reference. Piped pretty output without forced color can
+  wrap differently from the terminal and create false mixed-offset findings;
+  the observer overrides inherited color suppression only in the print child. The observer reports unknown-row coverage; an
   inconclusive offset observation does not establish frame consistency.
   Replay action =fold= sends Left (=core/outline-hide-entry=), and =unfold= sends
   Right (=core/outline-show-entry=); paired steps hide and show an entry rather

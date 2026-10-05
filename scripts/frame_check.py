@@ -410,11 +410,14 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
                 row.append(char)
             index["".join(row).rstrip()].append(number)
         return index
+    env = os.environ.copy()
+    env["CLICOLOR_FORCE"] = "1"
     text = subprocess.run(
         [str(binary), "--print", "--pretty", "--width", str(width), *args, str(document)],
         check=True,
         capture_output=True,
         text=True,
+        env=env,
     ).stdout
     text = re.sub(r"\x1b\[[0-9;:]*m", "", text)
     for number, line in enumerate(text.splitlines()):
@@ -473,6 +476,47 @@ class ReplayActionsTests(unittest.TestCase):
 
 
 class ReferenceRowsTests(unittest.TestCase):
+    def test_markdown_reference_matches_tty_color_for_literal_table_line(self):
+        from unittest.mock import patch
+
+        # The README's prose contains this literal pipe line. With uncolored
+        # print output it wraps across two rows at reference width 99 in a
+        # 100-column terminal; TTY color keeps
+        # the complete line together. Model both CLI policies at the subprocess
+        # boundary so this test also proves the parent environment is preserved.
+        literal = "lone | x | line) stay literal."
+
+        def print_file(_command, **kwargs):
+            if kwargs["env"].get("CLICOLOR_FORCE") == "1":
+                output = f"{literal}\n"
+            else:
+                output = "lone\n| x | line) stay literal.\n"
+            return subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+
+        with patch.dict(os.environ, {"CLICOLOR_FORCE": "0"}), \
+                patch(__name__ + ".subprocess.run", side_effect=print_file) as run:
+            rows = reference_rows(Path("viewer"), Path("README.md"), 100, False)
+            self.assertEqual(os.environ["CLICOLOR_FORCE"], "0")
+
+        self.assertEqual(run.call_args.kwargs["env"]["CLICOLOR_FORCE"], "1")
+        self.assertEqual(rows[literal], [0])
+
+    def test_offset_still_rejects_rows_from_different_document_slices(self):
+        consistent = Frame(1, 0.0, ["header", "first", "second"], [], [])
+        accepted = Report("consistent")
+        self.assertEqual(offset(
+            consistent, 1, 3, {"first": [10], "second": [11]}, accepted,
+        ), 9)
+        self.assertEqual(accepted.findings, [])
+
+        mixed = Frame(2, 0.1, ["header", "first", "second"], [], [])
+        rejected = Report("mixed")
+        self.assertIsNone(offset(
+            mixed, 1, 3, {"first": [10], "second": [30]}, rejected,
+        ))
+        self.assertEqual(len(rejected.findings), 1)
+        self.assertIn("rows from several scroll offsets", rejected.findings[0])
+
     def test_decorated_rows_strip_sgr_keep_unicode_indentation_and_positions(self):
         from unittest.mock import patch
 

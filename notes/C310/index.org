@@ -24,10 +24,10 @@
 :ID: org:01a0febd-f098-72c1-8c0a-1ba1cc15222c
 :ADDED: [2026-10-02 Fri 15:30]
 :END:
-The desktop Markdown scroll replay reports rows attributed to offsets one row
-apart. The observation remains unclassified: it may be a viewer inconsistency
-or a reference-model mismatch. Phone-width replay has useful coverage without
-that finding. This is an agent finding from
+The desktop Markdown scroll replay's mixed-offset finding is a reference-policy
+defect. Its print reference lacked forced color and wrapped a literal pipe line
+differently from the terminal. Corrected wide and phone replay has no findings;
+phone row coverage remains incomplete. This is an agent finding from
 [[file:../C302/index.org][chrome-extraction acceptance]], not a user bug report.
 
 The [[file:../C308/index.org][decorated-reference repair]] makes row matching
@@ -66,10 +66,15 @@ frames and add a counterexample regression. If the viewer is wrong, fix the
 confirmed row/state mismatch with a regression, retained comparison and
 desktop/phone terminal/frame proof. Preserve uncertainty when unreproduced.
 
-* TODO Offset classification
+* DONE Offset classification
 :PROPERTIES:
 :ID: org:01a0febd-f096-7153-b8ed-9c315bc86dfd
 :ADDED: [2026-10-02 Fri 15:30]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:04] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 Isolate the first reported row pair, reference width and frame geometry.
 Verify actual source and visual positions independently of text matching.
@@ -87,15 +92,21 @@ an observer finding.
 If investigating the intermittent breadcrumb observation, retain both schedules
 and inspect source point and viewport before changing runtime behavior.
 
-Refinement identifies a concrete observer mismatch: piped =--print --pretty=
-without =CLICOLOR_FORCE= uses uncolored wrapping, while the real terminal uses
-colored wrapping. On the frozen README at 100 columns, the uncolored reference
-splits the literal table explanation across two rows; forced-color output and
-the terminal keep it on one row. The conflicting rows have unique matches, so
-repeated-row ambiguity does not explain this case. Verify every reported frame
-against the forced-color reference before closing the task.
+The wide mixed-offset observation is an observer defect. The print child lacked
+=CLICOLOR_FORCE=1=, so piped pretty output wrapped a literal Markdown pipe line
+differently from the colored terminal. For the saved control replay, all six
+reported mixed frames disappear under the forced-color reference, with every
+nonblank content row matched. The conflicting row texts are unique; repeated
+rows were not the cause.
 
-The bounded implementation route sets the print child's color policy
-explicitly and adds a regression for that subprocess environment and the
-literal Markdown counterexample. Source-file references keep their existing
-clipped-source path. Preserve mixed-frame detection and report unknown coverage.
+Reference generation now forces color in a copied child environment before
+stripping SGR. Source references retain their clipped-source path. The offset
+intersection and mixed-frame detector remain unchanged. A regression verifies
+color-policy override without mutating the caller's environment. A negative
+control still rejects genuinely incompatible unique row offsets.
+
+Fresh corrected scroll replay on the clean =a3bd0af= binary and its frozen
+README has no findings at 100 or 54 columns. Wide row coverage is complete;
+phone coverage leaves 1% unclassified and observes four held breadcrumbs.
+This closes the mixed-offset classification, not the separate intermittent
+stage breadcrumb observation or the title/source-point investigations.
