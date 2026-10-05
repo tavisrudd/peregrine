@@ -9,6 +9,22 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// Preserve the producer's correspondence occurrences when packing converted
+/// glyph slices. A hidden start or replacement prevents joining the preceding
+/// copy; otherwise adjacent copies share one placement without changing replay.
+pub(super) fn push_emission_slice(output: &mut Vec<Run>, copy: Run, proof: &[Run]) {
+    let merge = !copy.rendered.is_empty()
+        && !proof.iter().any(|run| {
+            run.kind == Kind::Replacement
+                || run.kind == Kind::Hidden && run.rendered.start == copy.rendered.start
+        });
+    if merge {
+        provenance::push(output, copy);
+    } else {
+        output.push(copy);
+    }
+}
+
 fn appearance_only(mut text: &str) -> bool {
     while !text.is_empty() {
         let Some(rest) = text.strip_prefix("\x1b[") else {
@@ -49,6 +65,165 @@ enum Operation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn endpoint_capture_keeps_only_proved_hidden_boundaries() {
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        assert!(joined.admit_fragment(
+            "ab",
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..2,
+                source: 0..2
+            }],
+            "ab",
+            0
+        ));
+        joined.capture_window_with::<true>(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..2,
+                source: 0..2,
+            }],
+            0..0,
+            0,
+            &mut layout,
+        );
+        assert!(layout.placements.is_empty());
+        assert!(joined.admit_fragment(
+            "ab",
+            &[
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 0..1,
+                    source: 0..1
+                },
+                Run {
+                    kind: Kind::Hidden,
+                    rendered: 1..1,
+                    source: 1..2
+                },
+                Run {
+                    kind: Kind::Copied,
+                    rendered: 1..2,
+                    source: 2..3
+                },
+            ],
+            "a*b",
+            0
+        ));
+        joined.capture_window_with::<true>(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 1..2,
+                source: 1..2,
+            }],
+            1..1,
+            9,
+            &mut layout,
+        );
+        assert_eq!(layout.placements.len(), 1);
+        let mut replay = Vec::new();
+        layout.positions_window(9..9, &mut replay);
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Hidden,
+                rendered: 9..9,
+                source: 1..2
+            }]
+        );
+    }
+
+    #[test]
+    fn transfer_preserves_adjacent_blank_row_ownership() {
+        let source = "ab";
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut local = Layout::default();
+        for (source_byte, window, rendered) in [(0, 0..1, 1), (1, 1..2, 1)] {
+            let proof = [Run {
+                kind: Kind::Copied,
+                rendered: 0..0,
+                source: source_byte..source_byte,
+            }];
+            assert!(joined.admit_fragment("", &proof, source, 0));
+            let checkpoint = local.checkpoint();
+            joined.capture(
+                &[Run {
+                    kind: Kind::Copied,
+                    rendered: rendered..rendered,
+                    source: 0..0,
+                }],
+                &mut local,
+            );
+            local.register_since(window, checkpoint, true);
+        }
+        let mut output = Layout::default();
+        let first = output.checkpoint();
+        assert!(output.transfer_window(&local, 0..1, 10));
+        output.register_since(10..11, first, true);
+        let second = output.checkpoint();
+        assert!(output.transfer_window(&local, 1..2, 20));
+        output.register_since(20..21, second, true);
+        let mut replay = Vec::new();
+        assert!(output.replay_window(10..11, &mut replay));
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Copied,
+                rendered: 11..11,
+                source: 0..0
+            }]
+        );
+        replay.clear();
+        assert!(output.replay_window(20..21, &mut replay));
+        assert_eq!(
+            replay,
+            [Run {
+                kind: Kind::Copied,
+                rendered: 20..20,
+                source: 1..1
+            }]
+        );
+        output.rollback(second);
+        replay.clear();
+        assert!(!output.replay_window(20..21, &mut replay));
+        assert!(output.transfer_window(&local, 1..2, 20));
+        assert!(!output.transfer_window(&local, 0..2, 0));
+        // Failed outer publication cannot remove another retained local row.
+        output.rollback(second);
+        output.clear();
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..20 {
+                output.clear();
+                let checkpoint = output.checkpoint();
+                assert!(output.transfer_window(&local, 0..1, 10));
+                output.register_since(10..11, checkpoint, true);
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
 
     #[test]
     fn formatted_width_changes_reuse_the_pre_wrap_lease() {
@@ -1486,6 +1661,21 @@ impl Conversion {
         }
     }
 
+    /// Empty slices can retain hidden syntax or an explicit blank anchor, but
+    /// clipping a nonempty operation at its endpoint supplies no visible stop.
+    fn has_boundary_proof(&self, boundary: usize) -> bool {
+        let first = self.starts.partition_point(|start| *start < boundary);
+        self.operations[first..]
+            .iter()
+            .zip(&self.starts[first..])
+            .take_while(|(_, start)| **start == boundary)
+            .any(|(operation, _)| match operation {
+                Operation::Hidden(source) => !source.is_empty(),
+                Operation::Copy(source) => source.is_empty(),
+                _ => false,
+            })
+    }
+
     /// Endpoints represented by a wholly source-backed converted byte slice.
     fn represented_source(&self, window: Range<usize>) -> Option<Range<usize>> {
         if window.is_empty() {
@@ -1767,6 +1957,46 @@ impl Layout {
             placements: first..self.placements.len(),
         });
         index
+    }
+
+    /// Register a locally validated row without admitting source-bearing rows
+    /// whose producer did not acquire a canonical lease.
+    pub(super) fn register_since(
+        &mut self,
+        window: Range<usize>,
+        checkpoint: Checkpoint,
+        source_bearing: bool,
+    ) {
+        if self.placements.len() > checkpoint.placements || !source_bearing {
+            self.register_row(window, checkpoint.placements);
+        }
+    }
+
+    /// Transfer exactly one admitted local row. Zero-width anchors belong to
+    /// its recorded placement range, rather than a neighboring byte window.
+    pub(super) fn transfer_window(
+        &mut self,
+        local: &Self,
+        window: Range<usize>,
+        destination: usize,
+    ) -> bool {
+        let index = local
+            .rows
+            .partition_point(|row| row.rendered.start < window.start);
+        let Some(row) = local.rows.get(index).filter(|row| row.rendered == window) else {
+            return false;
+        };
+        for piece in &local.placements[row.placements.clone()] {
+            self.placements.push(Placement {
+                kind: piece.kind,
+                rendered: destination + piece.rendered.start - window.start
+                    ..destination + piece.rendered.end - window.start,
+                converted: piece.converted.clone(),
+                segment: piece.segment.clone(),
+                base: piece.base,
+            });
+        }
+        true
     }
 
     /// Address an actual producer row range. Missing ranges (including title
@@ -2103,6 +2333,20 @@ impl Joined {
         destination: usize,
         layout: &mut Layout,
     ) -> usize {
+        self.capture_window_with::<false>(copies, window, destination, layout)
+    }
+
+    /// Some producers compose touching wrapped-row endpoints inclusively.
+    /// Endpoint-only slices replay hidden operations, never a nonempty copy or
+    /// replacement as a new visible stop. Explicit empty copied proofs remain
+    /// distinct and are retained by the default policy as well.
+    pub(super) fn capture_window_with<const ENDPOINTS: bool>(
+        &self,
+        copies: &[Run],
+        window: Range<usize>,
+        destination: usize,
+        layout: &mut Layout,
+    ) -> usize {
         let first = layout.placements.len();
         let begin = copies.partition_point(|copy| copy.rendered.end < window.start);
         for copy in copies[begin..]
@@ -2113,6 +2357,7 @@ impl Joined {
             let start = copy.rendered.start.max(window.start);
             let end = copy.rendered.end.min(window.end);
             if start < end
+                || (ENDPOINTS && copy.kind == Kind::Copied && start == end)
                 || (copy.rendered.is_empty()
                     && start == end
                     && start >= window.start
@@ -2170,7 +2415,7 @@ impl Joined {
             {
                 let from = copy.source.start.max(*start);
                 let to = copy.source.end.min(*start + segment.bytes);
-                if from > to {
+                if from > to || (from == to && !segment.has_boundary_proof(from - start)) {
                     continue;
                 }
                 let destination = copy.rendered.start + from - copy.source.start;
@@ -2204,8 +2449,21 @@ impl Joined {
         source: &str,
         prefix: usize,
     ) -> bool {
+        self.admit_fragment_at(text, runs, source, 0, prefix)
+    }
+
+    /// Physical producer slices retain section-local source coordinates. The
+    /// canonical section base is applied only by interning, not validation.
+    pub(super) fn admit_fragment_at(
+        &mut self,
+        text: &str,
+        runs: &[Run],
+        source: &str,
+        source_base: usize,
+        prefix: usize,
+    ) -> bool {
         self.clear();
-        if !Conversion::validates(text, runs, source, 0)
+        if !Conversion::validates(text, runs, source, source_base)
             || !text.is_char_boundary(prefix)
             || runs.iter().any(|run| {
                 run.kind.has_source() && !run.rendered.is_empty() && run.rendered.start < prefix

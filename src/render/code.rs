@@ -191,6 +191,74 @@ fn block_link_labels<'a, const MAPPED: bool>(
     (Cow::Owned(display), links)
 }
 
+/// Optional canonical placements use the same row emitter as raw-source proof.
+trait BlockRecipe {
+    fn admit(
+        &mut self,
+        _text: &str,
+        _runs: &[super::provenance::Run],
+        _source: &str,
+        _base: usize,
+    ) {
+    }
+    fn glyph(&mut self, _run: super::provenance::Run, _proof: &[super::provenance::Run]) {}
+    fn row(&mut self, _bytes: usize, _destination: usize) {}
+    fn finish_row(
+        &mut self,
+        _accepted: bool,
+        _window: std::ops::Range<usize>,
+        _source_bearing: bool,
+    ) {
+    }
+}
+struct NoBlockRecipe;
+impl BlockRecipe for NoBlockRecipe {}
+struct BorrowedBlockRecipe<'a> {
+    joined: &'a mut super::conversion::Joined,
+    layout: &'a mut super::conversion::Layout,
+    copies: &'a mut Vec<super::provenance::Run>,
+    checkpoint: Option<super::conversion::Checkpoint>,
+}
+impl BlockRecipe for BorrowedBlockRecipe<'_> {
+    fn admit(&mut self, text: &str, runs: &[super::provenance::Run], source: &str, base: usize) {
+        self.copies.clear();
+        if text.is_empty() && source.is_empty() {
+            self.joined.admit_fragment_at(
+                text,
+                &[super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: 0..0,
+                    source: base..base,
+                }],
+                source,
+                base,
+                0,
+            );
+        } else {
+            self.joined.admit_fragment_at(text, runs, source, base, 0);
+        }
+    }
+    fn glyph(&mut self, run: super::provenance::Run, proof: &[super::provenance::Run]) {
+        super::conversion::push_emission_slice(self.copies, run, proof);
+    }
+    fn row(&mut self, bytes: usize, destination: usize) {
+        self.checkpoint = Some(self.layout.checkpoint());
+        self.joined
+            .capture_window(self.copies, 0..bytes, destination, self.layout);
+        self.copies.clear();
+    }
+    fn finish_row(&mut self, accepted: bool, window: std::ops::Range<usize>, source_bearing: bool) {
+        if let Some(checkpoint) = self.checkpoint.take() {
+            if accepted {
+                self.layout
+                    .register_since(window, checkpoint, source_bearing);
+            } else {
+                self.layout.rollback(checkpoint);
+            }
+        }
+    }
+}
+
 impl CodeBlock {
     /// A block in the active theme's syntax colours.
     pub(crate) fn new(
@@ -240,7 +308,7 @@ impl CodeBlock {
     }
 
     pub(super) fn border(&self, top: bool, color: bool) -> String {
-        self.border_mapped::<false>(top, color, None, &mut Vec::new())
+        self.border_mapped::<false>(top, color, None, &mut Vec::new(), None)
     }
 
     pub(super) fn border_mapped<const MAPPED: bool>(
@@ -249,6 +317,52 @@ impl CodeBlock {
         color: bool,
         positions: Option<(&str, usize)>,
         runs: &mut Vec<super::provenance::Run>,
+        recipe: Option<(
+            &mut super::conversion::Joined,
+            &mut super::conversion::Layout,
+            &mut Vec<super::provenance::Run>,
+        )>,
+    ) -> String {
+        match recipe {
+            Some((joined, layout, copies)) => {
+                joined.clear();
+                copies.clear();
+                let mut recipe = BorrowedBlockRecipe {
+                    joined,
+                    layout,
+                    copies,
+                    checkpoint: None,
+                };
+                let output = self.border_mapped_recipe::<MAPPED, _>(
+                    top,
+                    color,
+                    positions,
+                    runs,
+                    &mut recipe,
+                );
+                // Block leases have been captured into layout; paragraph scratch
+                // must not inherit this producer's converted byte domain.
+                recipe.joined.clear();
+                recipe.copies.clear();
+                output
+            }
+            None => self.border_mapped_recipe::<MAPPED, _>(
+                top,
+                color,
+                positions,
+                runs,
+                &mut NoBlockRecipe,
+            ),
+        }
+    }
+
+    fn border_mapped_recipe<const MAPPED: bool, R: BlockRecipe>(
+        &self,
+        top: bool,
+        color: bool,
+        positions: Option<(&str, usize)>,
+        runs: &mut Vec<super::provenance::Run>,
+        recipe: &mut R,
     ) -> String {
         runs.clear();
         let mut out = String::new();
@@ -258,10 +372,9 @@ impl CodeBlock {
         }
         super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╭─" } else { "╰" });
         if top {
-            let label: String = format!(" {} ", self.label)
-                .chars()
-                .take(self.width.saturating_sub(4))
-                .collect();
+            let label = format!(" {} ", self.label);
+            let mut label_text = String::new();
+            let mut label_runs = Vec::new();
             let fields = positions.and_then(|(opener, base)| {
                 let kind = opener.trim_start().get(8..)?.split_whitespace().next()?;
                 let qualifier = opener.split_whitespace().nth(1);
@@ -291,12 +404,15 @@ impl CodeBlock {
                                     let glyph = ch.encode_utf8(&mut buffer);
                                     if ch == original {
                                         super::provenance::copy_if::<MAPPED>(
-                                            &mut out, runs, glyph, source,
+                                            &mut label_text,
+                                            &mut label_runs,
+                                            glyph,
+                                            source,
                                         );
                                     } else {
                                         super::provenance::replacement_if::<MAPPED>(
-                                            &mut out,
-                                            runs,
+                                            &mut label_text,
+                                            &mut label_runs,
                                             glyph,
                                             source..source + original.len_utf8(),
                                         );
@@ -311,18 +427,51 @@ impl CodeBlock {
                 if !proven {
                     let mut buffer = [0; 4];
                     let glyph = ch.encode_utf8(&mut buffer);
-                    if positions.is_none() || ch.is_whitespace() {
-                        super::provenance::decoration_if::<MAPPED>(&mut out, runs, glyph);
+                    if positions.is_none() || ch.is_whitespace() || matches!(ch, '…' | '⤷') {
+                        super::provenance::decoration_if::<MAPPED>(
+                            &mut label_text,
+                            &mut label_runs,
+                            glyph,
+                        );
                     } else {
-                        out.push_str(glyph);
+                        label_text.push_str(glyph);
                     }
                 }
             }
+            if let Some((opener, base)) = positions {
+                recipe.admit(&label_text, &label_runs, opener, base);
+            }
+            let end = label
+                .char_indices()
+                .nth(self.width.saturating_sub(4))
+                .map_or(label.len(), |(at, _)| at);
+            let label = &label_text[..end];
+            if MAPPED {
+                super::provenance::compose_classified(
+                    runs,
+                    &[super::provenance::Run {
+                        kind: super::provenance::Kind::Copied,
+                        rendered: out.len()..out.len() + end,
+                        source: 0..end,
+                    }],
+                    &label_runs,
+                );
+            }
+            recipe.glyph(
+                super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: 0..end,
+                    source: 0..end,
+                },
+                &[],
+            );
+            recipe.row(end, out.len());
+            out.push_str(label);
             super::provenance::decoration_repeat_if::<MAPPED>(
                 &mut out,
                 runs,
                 "─",
-                self.width.saturating_sub(3 + visible_width(&label)),
+                self.width.saturating_sub(3 + visible_width(label)),
             );
         } else {
             super::provenance::decoration_repeat_if::<MAPPED>(
@@ -336,6 +485,15 @@ impl CodeBlock {
         if color {
             super::provenance::appearance_if::<MAPPED>(&mut out, runs, "\x1b[0m");
         }
+        if !top {
+            recipe.row(0, 0);
+        }
+        let (source, base) = positions.unwrap_or(("", 0));
+        recipe.finish_row(
+            super::conversion::Conversion::validates(&out, runs, source, base),
+            0..out.len(),
+            runs.iter().any(|run| run.kind.has_source()),
+        );
         out
     }
 
@@ -347,14 +505,60 @@ impl CodeBlock {
         color: bool,
         drawn: Option<(usize, &mut Vec<Drawn>)>,
     ) -> Vec<String> {
-        self.content_mapped::<false>(source, color, drawn, (0, &mut Vec::new()))
+        self.content_mapped::<false>(source, color, drawn, (0, &mut Vec::new()), None)
     }
     pub(super) fn content_mapped<const MAPPED: bool>(
         &mut self,
         source: &str,
         color: bool,
+        drawn: Option<(usize, &mut Vec<Drawn>)>,
+        positions: (usize, &mut Vec<super::provenance::Run>),
+        recipe: Option<(
+            &mut super::conversion::Joined,
+            &mut super::conversion::Layout,
+            &mut Vec<super::provenance::Run>,
+        )>,
+    ) -> Vec<String> {
+        match recipe {
+            Some((joined, layout, copies)) => {
+                joined.clear();
+                copies.clear();
+                let mut recipe = BorrowedBlockRecipe {
+                    joined,
+                    layout,
+                    copies,
+                    checkpoint: None,
+                };
+                let output = self.content_mapped_recipe::<MAPPED, _>(
+                    source,
+                    color,
+                    drawn,
+                    positions,
+                    &mut recipe,
+                );
+                // Block leases have been captured into layout; paragraph scratch
+                // must not inherit this producer's converted byte domain.
+                recipe.joined.clear();
+                recipe.copies.clear();
+                output
+            }
+            None => self.content_mapped_recipe::<MAPPED, _>(
+                source,
+                color,
+                drawn,
+                positions,
+                &mut NoBlockRecipe,
+            ),
+        }
+    }
+
+    fn content_mapped_recipe<const MAPPED: bool, R: BlockRecipe>(
+        &mut self,
+        source: &str,
+        color: bool,
         mut drawn: Option<(usize, &mut Vec<Drawn>)>,
         positions: (usize, &mut Vec<super::provenance::Run>),
+        recipe: &mut R,
     ) -> Vec<String> {
         let (base, mapped) = positions;
         mapped.clear();
@@ -406,6 +610,7 @@ impl CodeBlock {
             );
         }
         let source = display.as_ref();
+        recipe.admit(source, &self.source_runs, original_source, base);
         let targets = color.then(|| literal_target_ranges(source));
         let segments = if self.fence.is_some() && !closes_fence {
             self.fenced_highlighter
@@ -482,7 +687,7 @@ impl CodeBlock {
                         UnicodeWidthStr::width(shown)
                     };
                     if columns + char_width > capacity && columns > 0 {
-                        let row = self.content_row_mapped::<MAPPED>(
+                        let row = self.content_row_mapped::<MAPPED, _>(
                             &content,
                             columns,
                             color,
@@ -490,6 +695,7 @@ impl CodeBlock {
                             mapped,
                             original_source,
                             base,
+                            recipe,
                         );
                         written += row.len();
                         self.content_runs.clear();
@@ -588,6 +794,7 @@ impl CodeBlock {
                             target_active = false;
                         }
                     }
+                    let proof_start = self.content_runs.len();
                     if MAPPED {
                         let copy = super::provenance::Run {
                             kind: if spaces > 0 {
@@ -604,13 +811,25 @@ impl CodeBlock {
                             &self.source_runs,
                         );
                     }
+                    recipe.glyph(
+                        super::provenance::Run {
+                            kind: if spaces > 0 {
+                                super::provenance::Kind::Replacement
+                            } else {
+                                super::provenance::Kind::Copied
+                            },
+                            rendered: content.len()..content.len() + shown.len(),
+                            source: byte_offset..byte_offset + glyph.len(),
+                        },
+                        &self.content_runs[proof_start..],
+                    );
                     content.push_str(shown);
                     columns += char_width;
                 }
                 byte_offset += glyph.len();
             }
         }
-        let row = self.content_row_mapped::<MAPPED>(
+        let row = self.content_row_mapped::<MAPPED, _>(
             &content,
             columns,
             color,
@@ -618,6 +837,7 @@ impl CodeBlock {
             mapped,
             original_source,
             base,
+            recipe,
         );
 
         rows.push(row);
@@ -625,7 +845,7 @@ impl CodeBlock {
     }
 
     #[allow(clippy::too_many_arguments)] // Existing row geometry and immutable source-proof domain.
-    fn content_row_mapped<const MAPPED: bool>(
+    fn content_row_mapped<const MAPPED: bool, R: BlockRecipe>(
         &self,
         content: &str,
         columns: usize,
@@ -634,6 +854,7 @@ impl CodeBlock {
         mapped: &mut Vec<super::provenance::Run>,
         source: &str,
         base: usize,
+        recipe: &mut R,
     ) -> String {
         let first = mapped.len();
         let mut out = String::new();
@@ -661,6 +882,17 @@ impl CodeBlock {
                 &self.content_runs,
             );
         }
+        if source.is_empty() && content.is_empty() {
+            recipe.glyph(
+                super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: 0..0,
+                    source: 0..0,
+                },
+                &[],
+            );
+        }
+        recipe.row(content.len(), written + out.len());
         out.push_str(content);
         if color {
             super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
@@ -679,7 +911,14 @@ impl CodeBlock {
             super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
         }
         if MAPPED {
-            if !super::conversion::Conversion::validates(&out, &mapped[first..], source, base) {
+            let accepted =
+                super::conversion::Conversion::validates(&out, &mapped[first..], source, base);
+            recipe.finish_row(
+                accepted,
+                written..written + out.len(),
+                mapped[first..].iter().any(|run| run.kind.has_source()),
+            );
+            if !accepted {
                 mapped.truncate(first);
             }
             for run in &mut mapped[first..] {
@@ -915,8 +1154,13 @@ mod tests {
                     let opener = "#+begin_src rust";
                     let mut block = CodeBlock::new("src", "rust", Some("rust"), width, highlight);
                     let mut runs = Vec::new();
-                    let header =
-                        block.border_mapped::<true>(true, color, Some((opener, 7)), &mut runs);
+                    let header = block.border_mapped::<true>(
+                        true,
+                        color,
+                        Some((opener, 7)),
+                        &mut runs,
+                        None,
+                    );
                     assert!(Conversion::validates(&header, &runs, opener, 7));
                     assert!(runs
                         .iter()
@@ -928,7 +1172,7 @@ mod tests {
                     }
                     for source in [",* copied", "fn main() {\tlet value = 1; }", ""] {
                         let rows =
-                            block.content_mapped::<true>(source, color, None, (7, &mut runs));
+                            block.content_mapped::<true>(source, color, None, (7, &mut runs), None);
                         let text = rows.concat();
                         assert!(Conversion::validates(&text, &runs, source, 7), "width={width}, color={color}, highlight={highlight}, source={source:?}");
                         assert!(runs
@@ -956,7 +1200,7 @@ mod tests {
         for color in [false, true] {
             let mut block = CodeBlock::new("example", "example", None, 18, false);
             let mut runs = Vec::new();
-            let rows = block.content_mapped::<true>("", color, None, (23, &mut runs));
+            let rows = block.content_mapped::<true>("", color, None, (23, &mut runs), None);
             let row = &rows[0];
             assert!(runs
                 .windows(2)
@@ -995,13 +1239,328 @@ mod tests {
         let block = CodeBlock::new("example", "example", None, 54, false);
         let opener = "#+begin_example";
         let mut runs = Vec::new();
-        let text = block.border_mapped::<true>(true, true, Some((opener, 0)), &mut runs);
+        let text = block.border_mapped::<true>(true, true, Some((opener, 0)), &mut runs, None);
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..32 {
                 assert!(Conversion::validates(&text, &runs, opener, 0));
             }
         });
         assert_eq!(allocations, 0);
+    }
+
+    #[test]
+    fn block_recipe_replays_raw_source_oracle_across_widths() {
+        use crate::render::conversion::{Facts, Joined, Layout, Policy};
+        let facts = Arc::new(Facts::default());
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(facts),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: true,
+                markers: false,
+            },
+        );
+        for width in [100, 54, 18] {
+            for color in [false, true] {
+                let mut block = CodeBlock::new("src", "markdown", Some("markdown"), width, true);
+                for source in [
+                ",* 界 e\u{301} [[file:target][long label]]\tmore repeated words repeated words",
+                "",
+                "```rust",
+                "let x = 1;\t// 界",
+                "```",
+            ] {
+                let mut layout = Layout::default();
+                let mut recipe_runs = Vec::new();
+                let mut runs = Vec::new();
+                let rows = block.content_mapped::<true>(
+                    source,
+                    color,
+                    None,
+                    (7, &mut runs),
+                    Some((&mut joined, &mut layout, &mut recipe_runs)),
+                );
+                let text = rows.concat();
+                assert!(crate::render::conversion::Conversion::validates(
+                    &text, &runs, source, 7
+                ));
+                let mut replay = Vec::new();
+                layout.positions_window(0..text.len(), &mut replay);
+                let expected: Vec<_> = runs
+                    .iter()
+                    .filter(|run| run.kind.has_source())
+                    .cloned()
+                    .collect();
+                assert_eq!(replay, expected, "width {width}, source {source:?}");
+                let mut offset = 0;
+                for row in &rows {
+                    let mut row_replay = Vec::new();
+                    assert!(layout.replay_window(offset..offset + row.len(), &mut row_replay));
+                    let mut row_expected = Vec::new();
+                    crate::render::provenance::compose(
+                        &mut row_expected,
+                        &[crate::render::provenance::Run {
+                            kind: crate::render::provenance::Kind::Copied,
+                            rendered: offset..offset + row.len(),
+                            source: offset..offset + row.len(),
+                        }],
+                        &runs,
+                    );
+                    row_expected.retain(|run| run.kind.has_source());
+                    assert_eq!(row_replay, row_expected);
+                    offset += row.len();
+                }
+                let mut absent = Vec::new();
+                assert!(!layout.replay_window(text.len()..text.len() + 1, &mut absent));
+
+                replay.clear();
+                layout.positions_window(0..text.len(), &mut replay);
+                let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                    for _ in 0..32 {
+                        replay.clear();
+                        layout.positions_window(0..text.len(), &mut replay);
+                    }
+                });
+                assert_eq!(allocations, 0);
+            }
+            }
+            for (opener, label) in [
+                ("#+BEGIN_EXAMPLE qualifier", "example qualifier ⤷"),
+                (
+                    "#+begin_src extraordinarily-long-language",
+                    "extraordinarily-long-language",
+                ),
+            ] {
+                let block = CodeBlock::new("example", label, None, width, false);
+                let mut layout = Layout::default();
+                let mut recipe_runs = Vec::new();
+                let mut runs = Vec::new();
+                let text = block.border_mapped::<true>(
+                    true,
+                    false,
+                    Some((opener, 0)),
+                    &mut runs,
+                    Some((&mut joined, &mut layout, &mut recipe_runs)),
+                );
+                assert!(crate::render::conversion::Conversion::validates(
+                    &text, &runs, opener, 0
+                ));
+                let mut replay = Vec::new();
+                layout.positions_window(0..text.len(), &mut replay);
+                assert_eq!(
+                    replay,
+                    runs.into_iter()
+                        .filter(|run| run.kind.has_source())
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn rejected_block_row_cannot_republish_its_placements() {
+        use crate::render::conversion::{Facts, Joined, Layout, Policy};
+        let source = "\t界 [[file:target][label]]";
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut block = CodeBlock::new("src", "text", None, 18, false);
+        let mut layout = Layout::default();
+        let mut recipe_runs = Vec::new();
+        let checkpoint = layout.checkpoint();
+        let mut runs = Vec::new();
+        let text = block
+            .content_mapped::<true>(
+                source,
+                false,
+                None,
+                (0, &mut runs),
+                Some((&mut joined, &mut layout, &mut recipe_runs)),
+            )
+            .concat();
+        runs.remove(0);
+        assert!(!layout.publish_row::<false>(
+            &text,
+            &mut runs,
+            0..text.len(),
+            0,
+            checkpoint,
+            source
+        ));
+        let mut replay = Vec::new();
+        assert!(!layout.replay_window(0..text.len(), &mut replay));
+        assert!(replay.is_empty());
+        layout.positions_window(0..text.len(), &mut replay);
+        assert!(replay.is_empty());
+    }
+
+    #[test]
+    fn truncated_header_requires_complete_label_authority() {
+        use crate::render::conversion::{Facts, Joined, Layout, Policy};
+        let source = "#+begin_src rust";
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let block = CodeBlock::new("src", "rust unknown", None, 8, false);
+        let mut layout = Layout::default();
+        let mut recipe_runs = Vec::new();
+        let mut runs = Vec::new();
+        let text = block.border_mapped::<true>(
+            true,
+            false,
+            Some((source, 0)),
+            &mut runs,
+            Some((&mut joined, &mut layout, &mut recipe_runs)),
+        );
+        assert!(crate::render::conversion::Conversion::validates(
+            &text, &runs, source, 0
+        ));
+        let mut replay = Vec::new();
+        assert!(!layout.replay_window(0..text.len(), &mut replay));
+        layout.positions_window(0..text.len(), &mut replay);
+        assert!(replay.is_empty());
+    }
+
+    #[test]
+    fn warm_block_recipe_construction_keeps_reference_allocation_ceiling() {
+        use crate::render::conversion::{Facts, Joined, Layout, Policy};
+        let source = ",* 界 [[file:target][long label]]\twords words words words words words";
+        let mut block = CodeBlock::new("src", "text", None, 18, false);
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut recipe_runs = Vec::new();
+        let mut runs = Vec::new();
+        for _ in 0..2 {
+            layout.clear();
+            block.content_mapped::<true>(
+                source,
+                false,
+                None,
+                (0, &mut runs),
+                Some((&mut joined, &mut layout, &mut recipe_runs)),
+            );
+            layout.clear();
+            block.border_mapped::<true>(
+                true,
+                false,
+                Some(("#+begin_src text", 0)),
+                &mut runs,
+                Some((&mut joined, &mut layout, &mut recipe_runs)),
+            );
+        }
+        let (_, reference_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                block.content_mapped::<true>(source, false, None, (0, &mut runs), None);
+                block.border_mapped::<true>(
+                    true,
+                    false,
+                    Some(("#+begin_src text", 0)),
+                    &mut runs,
+                    None,
+                );
+            }
+        });
+        let (_, recipe_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                layout.clear();
+                block.content_mapped::<true>(
+                    source,
+                    false,
+                    None,
+                    (0, &mut runs),
+                    Some((&mut joined, &mut layout, &mut recipe_runs)),
+                );
+                layout.clear();
+                block.border_mapped::<true>(
+                    true,
+                    false,
+                    Some(("#+begin_src text", 0)),
+                    &mut runs,
+                    Some((&mut joined, &mut layout, &mut recipe_runs)),
+                );
+            }
+        });
+        assert!(reference_allocations <= 240, "reference construction exceeded its existing allocation ceiling: {reference_allocations}");
+        assert_eq!(recipe_allocations, reference_allocations);
+    }
+
+    #[test]
+    fn block_leases_end_at_dispatch_and_bottom_chrome_has_its_own_row() {
+        use crate::render::{
+            conversion::{Facts, Joined, Layout, Policy},
+            provenance::{Kind, Run},
+        };
+        let mut block = CodeBlock::new("src", "text", None, 18, false);
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(Arc::new(Facts::default())),
+            0,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut recipe_runs = Vec::new();
+        let mut runs = Vec::new();
+        block.content_mapped::<true>(
+            "body",
+            false,
+            None,
+            (0, &mut runs),
+            Some((&mut joined, &mut layout, &mut recipe_runs)),
+        );
+        assert!(!joined.covers_window(
+            &[Run {
+                kind: Kind::Copied,
+                rendered: 0..4,
+                source: 0..4
+            }],
+            0..4
+        ));
+        assert!(recipe_runs.is_empty());
+        layout.clear();
+        let border = block.border_mapped::<true>(
+            false,
+            false,
+            None,
+            &mut runs,
+            Some((&mut joined, &mut layout, &mut recipe_runs)),
+        );
+        let mut replay = Vec::new();
+        assert!(layout.replay_window(0..border.len(), &mut replay));
+        assert!(replay.is_empty());
     }
 
     #[test]

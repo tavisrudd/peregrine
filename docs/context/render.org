@@ -110,8 +110,25 @@ inputs count toward the query byte budget.
   preserves valid placements independently of sparse row registration. Directory
   lookup remains a test-only comparison interface until its consumer migration.
   Title-row insertion shifts the directory and recipe placements with the
-  existing producer coordinates. Reference-table conversion remains local;
-  other mapped producers have not all acquired canonical leases and recipes.
+  existing producer coordinates. Reference table cells retain their local
+  pre-wrap conversions as canonical leases. Shared block writers admit complete
+  line and label proof before highlighting, wrapping or truncation; tab expansion
+  and frame geometry remain layout decisions. A reusable local Layout records
+  exact producer-row placement ranges, which the reference caller transfers
+  after indentation and validates again with the final newline. Blank anchors
+  cannot migrate between touching local rows. Generic reference blanks and plain
+  block literals also publish explicit recipes. Direct fused block writers still
+  need equivalent capture before universal correspondence can be claimed.
+  Shared glyph-slice packing preserves the producer's hidden-syntax and
+  replacement occurrences. Table endpoint capture retains actual hidden boundary
+  proof through the indexed conversion operations; an ordinary clipped glyph
+  supplies no empty visible stop or meaningless placement. Independent producer
+  scratch is cleared after capture so later paragraphs cannot inherit its leases.
+  Reference construction retains allocation debt. Fixed sample ceilings are
+  1,064 allocations across eight table renders and 240 across eight block
+  content/header pairs; canonical capture adds none after warmup, and row replay
+  and local-row transfer allocate nothing. These are fixture ceilings, not
+  general limits for arbitrary documents.
   Inline writers explicitly classify copied text, transformed text, hidden syntax,
   decoration and styling. Canonical paragraph and table admission validates
   complete, nonoverlapping coverage, UTF-8 source ranges and copied-byte equality

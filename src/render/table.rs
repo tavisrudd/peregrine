@@ -312,11 +312,114 @@ fn table_border<const MAPPED: bool>(
     }
 }
 
-fn wrap_table_cell<const MAPPED: bool>(
+trait TableRecipeSink {
+    type Checkpoint;
+    fn cell_start(&self) -> usize;
+    fn cell_window(&self, start: usize) -> std::ops::Range<usize>;
+    fn copy(&mut self, copy: super::provenance::Run, proof: &[super::provenance::Run]);
+    fn admit(&mut self, conversion: &super::conversion::Conversion, start: usize);
+    fn checkpoint(&self) -> Self::Checkpoint;
+    fn rollback(&mut self, checkpoint: Self::Checkpoint);
+    fn register(
+        &mut self,
+        window: std::ops::Range<usize>,
+        checkpoint: Self::Checkpoint,
+        source_bearing: bool,
+    );
+    fn capture(
+        &mut self,
+        cell: &std::ops::Range<usize>,
+        window: std::ops::Range<usize>,
+        destination: usize,
+    ) -> bool;
+}
+struct NoTableRecipes;
+impl TableRecipeSink for NoTableRecipes {
+    type Checkpoint = ();
+    fn cell_start(&self) -> usize {
+        0
+    }
+    fn cell_window(&self, _start: usize) -> std::ops::Range<usize> {
+        0..0
+    }
+    fn copy(&mut self, _copy: super::provenance::Run, _proof: &[super::provenance::Run]) {}
+    fn admit(&mut self, _conversion: &super::conversion::Conversion, _start: usize) {}
+    fn checkpoint(&self) {}
+    fn rollback(&mut self, _checkpoint: ()) {}
+    fn register(
+        &mut self,
+        _window: std::ops::Range<usize>,
+        _checkpoint: (),
+        _source_bearing: bool,
+    ) {
+    }
+    fn capture(
+        &mut self,
+        _cell: &std::ops::Range<usize>,
+        _window: std::ops::Range<usize>,
+        _destination: usize,
+    ) -> bool {
+        true
+    }
+}
+impl TableRecipeSink
+    for (
+        &mut super::conversion::Joined,
+        &mut super::conversion::Layout,
+        &mut Vec<super::provenance::Run>,
+    )
+{
+    type Checkpoint = super::conversion::Checkpoint;
+    fn cell_start(&self) -> usize {
+        self.2.len()
+    }
+    fn cell_window(&self, start: usize) -> std::ops::Range<usize> {
+        start..self.2.len()
+    }
+    fn copy(&mut self, copy: super::provenance::Run, proof: &[super::provenance::Run]) {
+        super::conversion::push_emission_slice(self.2, copy, proof);
+    }
+    fn admit(&mut self, conversion: &super::conversion::Conversion, start: usize) {
+        self.0.admit(conversion, start);
+    }
+    fn checkpoint(&self) -> Self::Checkpoint {
+        self.1.checkpoint()
+    }
+    fn rollback(&mut self, checkpoint: Self::Checkpoint) {
+        self.1.rollback(checkpoint);
+    }
+    fn register(
+        &mut self,
+        window: std::ops::Range<usize>,
+        checkpoint: Self::Checkpoint,
+        source_bearing: bool,
+    ) {
+        self.1.register_since(window, checkpoint, source_bearing);
+    }
+    fn capture(
+        &mut self,
+        cell: &std::ops::Range<usize>,
+        window: std::ops::Range<usize>,
+        destination: usize,
+    ) -> bool {
+        let copies = &self.2[cell.clone()];
+        if !self.0.covers_window(copies, window.clone()) {
+            return false;
+        }
+        self.0
+            .capture_window_with::<true>(copies, window, destination, self.1);
+        true
+    }
+}
+
+fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
     content: &str,
     width: usize,
     sources: &[super::provenance::Run],
     mapped: &mut Vec<super::provenance::Run>,
+    blank: bool,
+    converted_start: usize,
+    recipe: &mut R,
 ) -> Vec<String> {
     let link_style = faces::LINK.ansi;
     // Each glyph holds an index into `styles`, which grows only when the
@@ -464,9 +567,35 @@ fn wrap_table_cell<const MAPPED: bool>(
                         rendered: written + rendered.len()..written + rendered.len() + ch.len(),
                         source: source..source + ch.len(),
                     };
+                    let first = mapped.len();
+                    let boundary = copy.rendered.start;
                     super::provenance::compose_classified(mapped, &[copy], sources);
+                    recipe.copy(
+                        super::provenance::Run {
+                            kind: super::provenance::Kind::Copied,
+                            rendered: boundary..boundary + ch.len(),
+                            source: converted_start + source..converted_start + source + ch.len(),
+                        },
+                        &mapped[first..],
+                    );
                 }
                 rendered.push_str(ch);
+            }
+            if MAPPED && row.is_empty() && blank {
+                let copy = super::provenance::Run {
+                    kind: super::provenance::Kind::Copied,
+                    rendered: written..written,
+                    source: 0..0,
+                };
+                super::provenance::compose_classified(mapped, &[copy], sources);
+                recipe.copy(
+                    super::provenance::Run {
+                        kind: super::provenance::Kind::Copied,
+                        rendered: written..written,
+                        source: converted_start..converted_start,
+                    },
+                    &[],
+                );
             }
             if !active.is_empty() {
                 let first = mapped.len();
@@ -494,12 +623,63 @@ pub(super) fn render_table_row<const MAPPED: bool>(
     decorations: Decorations,
     labels: &StableHashMap<String, String>,
     output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    recipes: Option<(
+        &mut super::conversion::Joined,
+        &mut super::conversion::Layout,
+        &mut Vec<super::provenance::Run>,
+    )>,
+) -> Vec<String> {
+    match recipes {
+        Some((joined, layout, scratch)) if MAPPED && joined.enabled() => {
+            joined.clear();
+            scratch.clear();
+            let rows = render_table_row_with::<MAPPED, _>(
+                line,
+                offset,
+                widths,
+                markup,
+                color,
+                decorations,
+                labels,
+                output,
+                (&mut *joined, layout, &mut *scratch),
+            );
+            joined.clear();
+            scratch.clear();
+            rows
+        }
+        _ => render_table_row_with::<MAPPED, _>(
+            line,
+            offset,
+            widths,
+            markup,
+            color,
+            decorations,
+            labels,
+            output,
+            NoTableRecipes,
+        ),
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // One emitter with a statically selected recipe sink.
+fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
+    line: &str,
+    offset: usize,
+    widths: &[usize],
+    markup: Markup<'_>,
+    color: bool,
+    decorations: Decorations,
+    labels: &StableHashMap<String, String>,
+    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    mut recipes: R,
 ) -> Vec<String> {
     let (drawn, mapped) = output;
     mapped.clear();
     let plain = decorations.is_plain();
     let trimmed = line.trim();
     let Some(mut cells) = table_cells(line, offset, markup) else {
+        let checkpoint = recipes.checkpoint();
         let (left, dash, cross, right) = if plain {
             ("|", "-", "+", "|")
         } else {
@@ -520,14 +700,22 @@ pub(super) fn render_table_row<const MAPPED: bool>(
         if color {
             table_chrome::<MAPPED>(&mut out, mapped, "\x1b[0m", true, 0);
         }
+        if MAPPED && super::conversion::Conversion::validates(&out, mapped, line, offset) {
+            recipes.register(0..out.len(), checkpoint, false);
+        } else {
+            recipes.rollback(checkpoint);
+        }
         return vec![out];
     };
     let mut cell_offset = offset + line.find('|').unwrap_or(0) + 1;
     let mut wrapped = Vec::new();
     // Each cell's links as it drew them, taken as its rows are written.
     let mut cell_drawn = Vec::new();
+    let mut converted_start = 0;
     for (index, width) in widths.iter().enumerate() {
-        let cell = cells.next().unwrap_or("");
+        let source_cell = cells.next();
+        let cell = source_cell.unwrap_or("");
+        let blank = source_cell.is_some() && cell.trim().is_empty();
         let leading = cell.len() - cell.trim_start().len();
         let mut links = Vec::new();
         let mut cell_runs = Vec::new();
@@ -549,6 +737,13 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 &mut normalized_runs,
             );
         }
+        if MAPPED && blank {
+            super::provenance::blank_if::<MAPPED>(
+                &mut normalized_runs,
+                0,
+                cell_offset + leading..cell_offset + leading,
+            );
+        }
         if !links.is_empty() {
             cell_drawn.push((index, links, 0));
         }
@@ -557,6 +752,9 @@ pub(super) fn render_table_row<const MAPPED: bool>(
             let operations =
                 conversion.append(&content, &normalized_runs, 0..content.len(), line, offset);
             if let Some(operations) = operations {
+                if source_cell.is_some() {
+                    recipes.admit(&conversion, converted_start);
+                }
                 content.clear();
                 conversion.write_at(line, offset, operations, &mut content);
             }
@@ -567,7 +765,17 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 .chars()
                 .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | ',' | '%'));
         let mut wrapped_runs = Vec::new();
-        let rows = wrap_table_cell::<MAPPED>(&content, *width, &normalized_runs, &mut wrapped_runs);
+        let recipe_start = recipes.cell_start();
+        let rows = wrap_table_cell::<MAPPED, _>(
+            &content,
+            *width,
+            &normalized_runs,
+            &mut wrapped_runs,
+            blank,
+            converted_start,
+            &mut recipes,
+        );
+        let recipe_slices = recipes.cell_window(recipe_start);
         let mut starts = Vec::new();
         if MAPPED {
             let mut start = 0;
@@ -576,18 +784,23 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 start += row.len();
             }
         }
-        wrapped.push((rows, right_align, wrapped_runs, starts));
+        wrapped.push((rows, right_align, wrapped_runs, starts, recipe_slices));
+        // Distinct cell domains cannot lend a neighboring lease to an empty
+        // anchor or to a cell whose admission failed.
+        converted_start += content.len() + 1;
         cell_offset += cell.len() + 1;
     }
     debug_assert!(trimmed.starts_with('|'));
     let height = wrapped
         .iter()
-        .map(|(lines, _, _, _)| lines.len())
+        .map(|(lines, _, _, _, _)| lines.len())
         .max()
         .unwrap_or(1);
     let mut written = 0;
     (0..height)
         .map(|row| {
+            let checkpoint = recipes.checkpoint();
+            let mut proved = true;
             let first = mapped.len();
             let mut out = String::new();
             table_border::<MAPPED>(
@@ -598,7 +811,7 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 written,
             );
             for (index, width) in widths.iter().enumerate() {
-                let (lines, right_align, cell_runs, starts) = &wrapped[index];
+                let (lines, right_align, cell_runs, starts, recipe_slices) = &wrapped[index];
                 let content = lines.get(row).map(String::as_str).unwrap_or("");
                 if let Some((_, links, next)) =
                     cell_drawn.iter_mut().find(|(cell, _, _)| *cell == index)
@@ -610,9 +823,14 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 if *right_align {
                     table_chrome::<MAPPED>(&mut out, mapped, &" ".repeat(padding), false, written);
                 }
-                if MAPPED {
-                    let start = starts.get(row).copied().unwrap_or(0);
-                    super::provenance::compose_window_classified(
+                if MAPPED && row < lines.len() {
+                    let start = starts[row];
+                    proved &= recipes.capture(
+                        recipe_slices,
+                        start..start + content.len(),
+                        written + out.len(),
+                    );
+                    super::provenance::compose_classified(
                         mapped,
                         &[super::provenance::Run {
                             kind: super::provenance::Kind::Copied,
@@ -620,8 +838,6 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                             source: start..start + content.len(),
                         }],
                         cell_runs,
-                        written + out.len()..written + out.len() + content.len(),
-                        written + out.len(),
                     );
                 }
                 out.push_str(content);
@@ -650,6 +866,15 @@ pub(super) fn render_table_row<const MAPPED: bool>(
                 }
                 if !valid {
                     mapped.truncate(first);
+                    recipes.rollback(checkpoint);
+                } else if proved {
+                    recipes.register(
+                        written..written + out.len(),
+                        checkpoint,
+                        mapped[first..].iter().any(|run| run.kind.has_source()),
+                    );
+                } else {
+                    recipes.rollback(checkpoint);
                 }
             }
             written += out.len();
@@ -677,6 +902,334 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
+        use crate::render::{
+            conversion::{Facts, Joined, Layout, Policy},
+            provenance::{self, Kind, Run},
+        };
+        use std::sync::Arc;
+        for line in [
+            "| *alpha beta 界👩‍💻 gamma* | [[file:x][linked words]] | 12 | |",
+            "| tab\tvalue and more words | 3.5 | short | |",
+            "| | | | |",
+            "| short | | 12 | |",
+            "|---+---+---+---|",
+        ] {
+            let structure = super::super::visible_source(line, &Folds::new(), true);
+            let facts = Arc::new(Facts::default());
+            let mut joined = Joined::default();
+            for color in [false, true] {
+                for decorations in [Decorations::Terminal, Decorations::Plain] {
+                    joined.configure(
+                        Some(facts.clone()),
+                        41,
+                        Policy {
+                            theme: 0,
+                            plain: decorations.is_plain(),
+                            color,
+                            markers: false,
+                        },
+                    );
+                    for available in [100, 54, 18] {
+                        let mut widths = [30, 14, 12, 2];
+                        fit_table_widths(&mut widths, &[4, 3, 2, 1], available);
+                        let mut oracle = Vec::new();
+                        let mut expected_links = Vec::new();
+                        let expected_rows = render_table_row::<true>(
+                            line,
+                            0,
+                            &widths,
+                            structure.markup(),
+                            color,
+                            decorations,
+                            &StableHashMap::default(),
+                            (&mut expected_links, &mut oracle),
+                            None,
+                        );
+                        let mut layout = Layout::default();
+                        let mut scratch = Vec::new();
+                        let mut emitted = Vec::new();
+                        let mut links = Vec::new();
+                        let rows = render_table_row::<true>(
+                            line,
+                            0,
+                            &widths,
+                            structure.markup(),
+                            color,
+                            decorations,
+                            &StableHashMap::default(),
+                            (&mut links, &mut emitted),
+                            Some((&mut joined, &mut layout, &mut scratch)),
+                        );
+                        assert_eq!(rows, expected_rows);
+                        assert_eq!(emitted, oracle);
+                        assert_eq!(links, expected_links);
+                        let mut start = 0;
+                        let mut replay = Vec::new();
+                        for row in &rows {
+                            replay.clear();
+                            assert!(layout.replay_window(start..start + row.len(), &mut replay));
+                            let mut expected = Vec::new();
+                            provenance::compose(
+                                &mut expected,
+                                &[Run {
+                                    kind: Kind::Copied,
+                                    rendered: start..start + row.len(),
+                                    source: start..start + row.len(),
+                                }],
+                                &oracle,
+                            );
+                            assert_eq!(replay, expected, "width {available}, row {row:?}");
+                            start += row.len();
+                        }
+                        // Replay consumes immutable leases after Joined scratch
+                        // clears, without parsing or a canonical Facts lock.
+                        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                            for _ in 0..32 {
+                                let mut start = 0;
+                                for row in &rows {
+                                    replay.clear();
+                                    assert!(
+                                        layout.replay_window(start..start + row.len(), &mut replay)
+                                    );
+                                    start += row.len();
+                                }
+                            }
+                        });
+                        assert_eq!(allocations, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
+        use crate::render::conversion::{Facts, Joined, Layout, Policy};
+        let line = "| *alpha beta* and plain words | [[file:x][linked words]] | |";
+        let structure = super::super::visible_source(line, &Folds::new(), true);
+        let labels = StableHashMap::default();
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(std::sync::Arc::new(Facts::default())),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: true,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut scratch = Vec::new();
+        let mut proof = Vec::new();
+        let mut links = Vec::new();
+        for _ in 0..3 {
+            layout.clear();
+            links.clear();
+            render_table_row::<true>(
+                line,
+                0,
+                &[8, 8, 2],
+                structure.markup(),
+                true,
+                Decorations::Terminal,
+                &labels,
+                (&mut links, &mut proof),
+                Some((&mut joined, &mut layout, &mut scratch)),
+            );
+        }
+        let (_, oracle_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                links.clear();
+                render_table_row::<true>(
+                    line,
+                    0,
+                    &[8, 8, 2],
+                    structure.markup(),
+                    true,
+                    Decorations::Terminal,
+                    &labels,
+                    (&mut links, &mut proof),
+                    None,
+                );
+            }
+        });
+        let (_, recipe_allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..8 {
+                layout.clear();
+                links.clear();
+                render_table_row::<true>(
+                    line,
+                    0,
+                    &[8, 8, 2],
+                    structure.markup(),
+                    true,
+                    Decorations::Terminal,
+                    &labels,
+                    (&mut links, &mut proof),
+                    Some((&mut joined, &mut layout, &mut scratch)),
+                );
+            }
+        });
+        // Existing reference construction uses 133 allocations per fixture render.
+        assert!(
+            oracle_allocations <= 1064,
+            "reference construction exceeded its warmed ceiling: {oracle_allocations}"
+        );
+        assert!(
+            recipe_allocations <= oracle_allocations,
+            "recipe capture added allocations: {recipe_allocations} versus {oracle_allocations}"
+        );
+    }
+
+    #[test]
+    fn missing_continuation_cells_do_not_borrow_empty_source_anchors() {
+        use crate::render::{
+            conversion::{Facts, Joined, Layout, Policy},
+            provenance::Kind,
+        };
+        let line = "| many long words that wrap | |";
+        let structure = super::super::visible_source(line, &Folds::new(), true);
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(std::sync::Arc::new(Facts::default())),
+            41,
+            Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut scratch = Vec::new();
+        let mut proof = Vec::new();
+        let rows = render_table_row::<true>(
+            line,
+            0,
+            &[6, 2, 2],
+            structure.markup(),
+            false,
+            Decorations::Terminal,
+            &StableHashMap::default(),
+            (&mut Vec::new(), &mut proof),
+            Some((&mut joined, &mut layout, &mut scratch)),
+        );
+        assert!(rows.len() > 1);
+        let mut start = 0;
+        for (index, row) in rows.iter().enumerate() {
+            let mut replay = Vec::new();
+            assert!(layout.replay_window(start..start + row.len(), &mut replay));
+            let anchors = replay
+                .iter()
+                .filter(|run| run.kind == Kind::Copied && run.rendered.is_empty())
+                .count();
+            assert_eq!(
+                anchors,
+                usize::from(index == 0),
+                "only the real empty cell has a source anchor"
+            );
+            start += row.len();
+        }
+    }
+
+    #[test]
+    fn a_refused_cell_lease_discards_the_entire_local_row_recipe() {
+        use crate::render::{
+            conversion::{Conversion, Facts, Joined, Layout},
+            provenance::Run,
+        };
+        struct RefuseSecond<'a> {
+            sink: (&'a mut Joined, &'a mut Layout, &'a mut Vec<Run>),
+            admitted: usize,
+        }
+        impl TableRecipeSink for RefuseSecond<'_> {
+            type Checkpoint = super::super::conversion::Checkpoint;
+            fn cell_start(&self) -> usize {
+                self.sink.cell_start()
+            }
+            fn cell_window(&self, start: usize) -> std::ops::Range<usize> {
+                self.sink.cell_window(start)
+            }
+            fn copy(&mut self, copy: Run, proof: &[Run]) {
+                self.sink.copy(copy, proof);
+            }
+            fn admit(&mut self, conversion: &Conversion, start: usize) {
+                self.admitted += 1;
+                if self.admitted != 2 {
+                    self.sink.admit(conversion, start);
+                }
+            }
+            fn checkpoint(&self) -> Self::Checkpoint {
+                self.sink.checkpoint()
+            }
+            fn rollback(&mut self, checkpoint: Self::Checkpoint) {
+                self.sink.rollback(checkpoint);
+            }
+            fn register(
+                &mut self,
+                window: std::ops::Range<usize>,
+                checkpoint: Self::Checkpoint,
+                source_bearing: bool,
+            ) {
+                self.sink.register(window, checkpoint, source_bearing);
+            }
+            fn capture(
+                &mut self,
+                cell: &std::ops::Range<usize>,
+                window: std::ops::Range<usize>,
+                destination: usize,
+            ) -> bool {
+                self.sink.capture(cell, window, destination)
+            }
+        }
+        let line = "| first words | second words |";
+        let structure = super::super::visible_source(line, &Folds::new(), true);
+        let mut joined = Joined::default();
+        joined.configure(
+            Some(std::sync::Arc::new(Facts::default())),
+            41,
+            super::super::conversion::Policy {
+                theme: 0,
+                plain: false,
+                color: false,
+                markers: false,
+            },
+        );
+        let mut layout = Layout::default();
+        let mut scratch = Vec::new();
+        let mut proof = Vec::new();
+        let rows = render_table_row_with::<true, _>(
+            line,
+            0,
+            &[6, 6],
+            structure.markup(),
+            false,
+            Decorations::Terminal,
+            &StableHashMap::default(),
+            (&mut Vec::new(), &mut proof),
+            RefuseSecond {
+                sink: (&mut joined, &mut layout, &mut scratch),
+                admitted: 0,
+            },
+        );
+        let text = rows.concat();
+        assert!(Conversion::validates(&text, &proof, line, 0));
+        let mut replay = Vec::new();
+        layout.positions_window(0..text.len(), &mut replay);
+        assert!(
+            replay.is_empty(),
+            "accepted neighboring cell cannot retain a partial recipe"
+        );
+        let mut start = 0;
+        for row in &rows {
+            assert!(!layout.replay_window(start..start + row.len(), &mut replay));
+            start += row.len();
+        }
+    }
+
+    #[test]
     fn shared_table_rows_have_complete_classification_and_source_proof() {
         use crate::render::{conversion::Conversion, provenance::Kind};
         for line in [
@@ -697,6 +1250,7 @@ mod tests {
                         Decorations::Terminal,
                         &StableHashMap::default(),
                         (&mut Vec::new(), &mut runs),
+                        None,
                     );
                     let text = rows.concat();
                     assert!(

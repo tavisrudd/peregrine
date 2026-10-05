@@ -387,6 +387,81 @@ fused drawer blanks already use that writer. Preserve explicit copied blank
 anchors and decoration-only rows separately. Reference construction keeps its
 existing allocation debt; new warm replay must allocate nothing.
 
+*** DONE Reference producer capture
+:PROPERTIES:
+:ID: org:01a10deb-c631-7471-9705-fc488fae1428
+:ADDED: [2026-10-05 Mon 14:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 14:22] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:END:
+Reference tables, shared framed and highlighted blocks, plain block literals
+and generic blank rows now retain reusable correspondence. Independent review,
+workspace checks and desktop/phone terminal gates pass. Direct fused blocks
+remain below, so the producer group and the card are still open.
+
+Reference cells retain their existing pre-wrap conversion. Shared block lines
+admit comma unescaping and link labels before highlighting and wrapping; complete
+header proof precedes truncation. Tab expansion, padding, frames and folded
+suffixes stay outside canonical source facts. Exact local row ranges transfer
+into the final layout after outer indentation; final publication can roll back
+both placements and the row directory without disturbing later local rows.
+
+Empty cells retain copied blank anchors, while missing columns and continuation
+padding remain source-free. Review found that the original empty-window assembly
+lost those anchors. Hidden operations at touching wrapped-cell boundaries must
+retain the existing inclusive source-map behavior. Shared glyph-slice packing
+also preserves repeated hidden associations from per-glyph block composition;
+joining every adjacent copy would silently remove an occurrence. Boundary
+capture filters operations through the existing index and retains no empty
+placement when nothing can replay.
+
+Temporary recipe slices use caller-owned reusable storage. Independent producers
+clear their Joined scratch after capture, preventing stale block authority from
+entering the following paragraph. Fixed construction samples retain the existing
+allocation ceilings: 1,064 allocations for eight table renders and 240 for eight
+block content/header pairs; recipe capture adds none after warmup. Warm replay
+and exact local-row transfer allocate nothing. Reference construction still
+allocates and this change does not complete bounded viewport storage.
+
+The cost model adds canonical pre-wrap leases and per-row placements while
+keeping the complete production maps. Against committed control =67110d74=,
+six interleaved release rounds under Rust 1.93.1 show table-heavy reference
+reflow using 7.10% more user instructions at width 100 and 6.66% more at width
+54. The block-heavy reference case uses 7.74% and 7.91% more. The A/A null
+medians stay within 0.054%; the largest individual null deviation is 0.122%.
+Peak RSS rises from about 12.2–13.1 MiB to 13.3–14.3 MiB across the two cases
+and widths. Decorated output matches the control exactly. This is accepted
+temporary cold dual-storage cost, not a speedup or a viewport bound; C307 must
+remeasure aggregate cost after removing expanded maps.
+
+Comparison completed at 14:18 PDT on 2026-10-05, within the hourly active-work
+cadence. Reproduce with the retained =relayout_harness= comparison method above,
+using 700 repeated groups. The table group contains a heading, described-link
+cell, empty cell, missing column, numeric cell and rule row; the block group
+contains a heading, comma-quoted described link, blank content row, tab and wide
+character line, and following styled paragraph. Include =\alpha= after each
+group to select reference fallback. Use widths 100 and 54 and difference four
+and eight reflows. The comparison covers mapped preparation; it is not a new
+presenter or SSH latency measurement. Terminal checks cover cursor movement in
+cells and labels, row edges, tabbed and highlighted blocks, folds, resizing and
+narrowing. No cursor consumer has switched to these recipes yet.
+
+*** TODO Direct fused block capture
+:PROPERTIES:
+:ID: org:01a10deb-c631-7471-9705-fc47cbf00696
+:ADDED: [2026-10-05 Mon 14:15]
+:END:
+Add the same pre-wrap lease and exact-row capture to direct fused block writers,
+including plain rows and complete headers. Preserve the direct writer's actual
+hidden-syntax occurrences: comma deletion is emitted once at the head/tail
+transition, whereas an inclusive canonical slice can otherwise replay it on both
+sides or on the preceding wrapped row. Introduce an explicit shared hidden-edge
+selection contract rather than changing point behavior or inferring authority
+from finished rows. Incomplete producers remain unavailable until proved.
+
 ** TODO Global position queries
 :PROPERTIES:
 :ID: org:01a10db0-f11d-7436-96c0-03ea528cd719
@@ -417,6 +492,13 @@ RenderOutput: revision + section base + layout generation
                    |
 RowIndex: raw/plain geometry -> bounded C307 cell capture
 #+end_example
+
+Each query reference identifies a placement occurrence as well as its canonical
+operation and clipping geometry. Repeated operations in different wrapped rows,
+reordered cells and hidden-edge policies are distinct occurrences. Bind global
+rows to exact final raw recipe ranges; directory ordinals are not display row
+numbers. Reuse RowIndex's scalar lookup buffers and plain-segment geometry,
+with operation authority remaining in Layout and immutable conversions.
 
 Index entries refer to existing placement and conversion-operation indices;
 derive source and rendered ranges rather than copying another run stream.

@@ -5198,6 +5198,7 @@ fn emit_formatted_rows<
 #[derive(Default)]
 struct ParagraphArena<const MAPPED: bool> {
     layout: conversion::Layout,
+    local_layout: conversion::Layout,
     conversion: conversion::Conversion,
     joined: conversion::Joined,
     text: String,
@@ -5857,6 +5858,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             let plain = layout.decorations.is_plain();
             let indent = " ".repeat(if plain { 0 } else { current_level });
             let mut table_written = 0;
+            paragraph.local_layout.clear();
             for (index, visual) in table::render_table_row::<MAPPED>(
                 line,
                 offset,
@@ -5866,12 +5868,18 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 layout.decorations,
                 &labels,
                 (&mut drawn, &mut line_provenance),
+                MAPPED.then_some((
+                    &mut paragraph.joined,
+                    &mut paragraph.local_layout,
+                    &mut paragraph.rows.fragment_provenance,
+                )),
             )
             .into_iter()
             .enumerate()
             {
                 let row_start = out.len();
                 let first_run = provenance.len();
+                let checkpoint = paragraph.layout.checkpoint();
                 let prefix_width = if plain { 0 } else { 2 };
                 if in_center && !plain {
                     provenance::decoration_spaces_if::<MAPPED>(
@@ -5912,18 +5920,35 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         out.len(),
                     );
                 }
+                let admitted = MAPPED
+                    && paragraph.layout.transfer_window(
+                        &paragraph.local_layout,
+                        table_written..table_written + visual.len(),
+                        out.len(),
+                    );
                 table_written += visual.len();
                 out.push_str(&visual);
                 provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "\n");
                 if MAPPED {
-                    conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-                        &out,
-                        &mut provenance,
-                        row_start..out.len(),
-                        first_run,
-                        source,
-                        0,
-                    );
+                    if admitted {
+                        paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                            &out,
+                            &mut provenance,
+                            row_start..out.len(),
+                            first_run,
+                            checkpoint,
+                            source,
+                        );
+                    } else {
+                        conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                            &out,
+                            &mut provenance,
+                            row_start..out.len(),
+                            first_run,
+                            source,
+                            0,
+                        );
+                    }
                 }
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
@@ -5956,6 +5981,9 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 code_end_line = block.end_line;
             }
             line_provenance.clear();
+            paragraph.local_layout.clear();
+            let mut recipe_suffix = 0;
+            let mut plain_content = None;
             let lines = if layout.decorations.is_plain() {
                 // Plain rows keep the block's own lines: the `#+begin_` and
                 // `#+end_` lines trimmed, the content as typed.
@@ -5964,6 +5992,15 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 } else {
                     line.trim_end()
                 };
+                let shown_start = offset + shown.as_ptr() as usize - line.as_ptr() as usize;
+                plain_content = MAPPED.then_some((shown.len(), shown_start));
+                if MAPPED && shown.is_empty() {
+                    provenance::blank_if::<MAPPED>(
+                        &mut line_provenance,
+                        0,
+                        shown_start..shown_start,
+                    );
+                }
                 if MAPPED && !shown.is_empty() {
                     let start = offset
                         + if block_start.is_some() || is_end {
@@ -6002,13 +6039,28 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 }
             } else if let Some(block) = code.as_mut() {
                 if is_end {
-                    vec![block.border_mapped::<MAPPED>(false, color, None, &mut line_provenance)]
+                    vec![block.border_mapped::<MAPPED>(
+                        false,
+                        color,
+                        None,
+                        &mut line_provenance,
+                        MAPPED.then_some((
+                            &mut paragraph.joined,
+                            &mut paragraph.local_layout,
+                            &mut paragraph.rows.fragment_provenance,
+                        )),
+                    )]
                 } else {
                     block.content_mapped::<MAPPED>(
                         line,
                         color,
                         Some((offset, &mut drawn)),
                         (offset, &mut line_provenance),
+                        MAPPED.then_some((
+                            &mut paragraph.joined,
+                            &mut paragraph.local_layout,
+                            &mut paragraph.rows.fragment_provenance,
+                        )),
                     )
                 }
             } else {
@@ -6041,7 +6093,13 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     color,
                     Some((line, offset)),
                     &mut line_provenance,
+                    MAPPED.then_some((
+                        &mut paragraph.joined,
+                        &mut paragraph.local_layout,
+                        &mut paragraph.rows.fragment_provenance,
+                    )),
                 );
+                recipe_suffix = mark.len();
                 provenance::decoration_if::<MAPPED>(&mut header, &mut line_provenance, mark);
                 if !folded {
                     code = Some(block);
@@ -6058,10 +6116,36 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 }
                 vec![header]
             };
+            if let Some((len, start)) = plain_content {
+                let proof = [provenance::Run {
+                    kind: provenance::Kind::Copied,
+                    rendered: 0..len,
+                    source: start..start + len,
+                }];
+                let checkpoint = paragraph.local_layout.checkpoint();
+                if paragraph
+                    .joined
+                    .admit_fragment(&lines[0][..len], &proof, source, 0)
+                {
+                    paragraph.joined.capture(
+                        &[provenance::Run {
+                            kind: provenance::Kind::Copied,
+                            rendered: 0..len,
+                            source: 0..len,
+                        }],
+                        &mut paragraph.local_layout,
+                    );
+                    paragraph
+                        .local_layout
+                        .register_since(0..lines[0].len(), checkpoint, true);
+                }
+                paragraph.joined.clear();
+            }
             let mut block_written = 0;
             for visual in lines {
                 let row_start = out.len();
                 let first_run = provenance.len();
+                let checkpoint = paragraph.layout.checkpoint();
                 provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, &indent);
                 if MAPPED {
                     provenance::translate_window_classified(
@@ -6071,18 +6155,35 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         out.len(),
                     );
                 }
+                let admitted = MAPPED
+                    && paragraph.layout.transfer_window(
+                        &paragraph.local_layout,
+                        block_written..block_written + visual.len() - recipe_suffix,
+                        out.len(),
+                    );
                 block_written += visual.len();
                 out.push_str(&visual);
                 provenance::decoration_if::<MAPPED>(&mut out, &mut provenance, "\n");
                 if MAPPED {
-                    conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
-                        &out,
-                        &mut provenance,
-                        row_start..out.len(),
-                        first_run,
-                        source,
-                        0,
-                    );
+                    if admitted {
+                        paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
+                            &out,
+                            &mut provenance,
+                            row_start..out.len(),
+                            first_run,
+                            checkpoint,
+                            source,
+                        );
+                    } else {
+                        conversion::Conversion::publish_row::<KEEP_CLASSIFIED>(
+                            &out,
+                            &mut provenance,
+                            row_start..out.len(),
+                            first_run,
+                            source,
+                            0,
+                        );
+                    }
                 }
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
@@ -6621,12 +6722,33 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             row += count;
             blank_count += 1;
             if blank_count <= 1 && !out.is_empty() {
+                line_provenance.clear();
                 provenance::blank_if::<MAPPED>(
-                    &mut provenance,
-                    out.len(),
+                    &mut line_provenance,
+                    0,
                     offset..offset + line.len(),
                 );
-                out.push('\n');
+                push_formatted::<MAPPED, KEEP_CLASSIFIED>(
+                    &mut out,
+                    &mut heading_rows,
+                    "",
+                    fill_width,
+                    false,
+                    false,
+                    "",
+                    None,
+                    FormattedPlacement::Left,
+                    Some((
+                        source,
+                        &line_provenance,
+                        &mut provenance,
+                        Some(FormattedRecipe {
+                            joined: &mut paragraph.joined,
+                            layout: &mut paragraph.layout,
+                            prefix: 0,
+                        }),
+                    )),
+                );
                 source_first_lines.push(Some(source_line));
                 source_lines.push(Some(source_line));
                 row += 1;
@@ -8334,6 +8456,76 @@ mod tests {
                     run.rendered.end += 9;
                 }
                 assert_eq!(after, before);
+            }
+        }
+    }
+
+    #[test]
+    fn reference_recipes_keep_block_table_and_following_paragraph_authority() {
+        let source = "* TODO Heading\n| | words with *markup* | 42 |\n| missing |\n|---+---+---|\n\n#+begin_example\n,* quoted [[file:target][label]]\n\n  tab\tand 漢字 wrap across a long long long physical line\n#+end_example\n\nFollowing *paragraph* with fresh source authority.\n";
+        for plain in [false, true] {
+            for color in [false, true] {
+                for width in [18, 54, 100] {
+                    for folded in [false, true] {
+                        let mut folds = Folds::new();
+                        if folded {
+                            folds.set(
+                                source.find("#+begin_example").unwrap(),
+                                Some(crate::folds::Fold::Block),
+                            );
+                        }
+                        let mut layout = ParagraphLayout::for_mode(&ORG_MODE);
+                        if plain {
+                            layout.decorations = super::Decorations::Plain;
+                        }
+                        let input = super::RenderInput {
+                            source,
+                            width,
+                            color,
+                            folded: &folds,
+                            show_drawers: false,
+                            highlight_source_blocks: true,
+                            layout,
+                            literals: LiteralView::NONE,
+                        };
+                        let actual = super::render_reference_with_policy::<true, true>(
+                            &input,
+                            Some((std::sync::Arc::new(super::conversion::Facts::default()), 41)),
+                        );
+                        let expected =
+                            super::render_reference_with_policy::<true, true>(&input, None);
+                        assert_eq!(actual.text, expected.text);
+                        assert_eq!(actual.provenance, expected.provenance);
+                        let mut at = 0;
+                        for row in actual.text.split_inclusive('\n') {
+                            let mut replay = Vec::new();
+                            assert!(
+                                actual
+                                    .conversion_layout
+                                    .replay_window(at..at + row.len(), &mut replay),
+                                "unproved {row:?} width {width} plain {plain} folded {folded}"
+                            );
+                            let mut oracle = Vec::new();
+                            super::provenance::compose_classified(
+                                &mut oracle,
+                                &[super::provenance::Run {
+                                    kind: super::provenance::Kind::Copied,
+                                    rendered: at..at + row.len(),
+                                    source: at..at + row.len(),
+                                }],
+                                &expected.provenance,
+                            );
+                            oracle.retain(|run| {
+                                run.kind.has_source() && run.rendered.start < at + row.len()
+                            });
+                            assert_eq!(
+                                replay, oracle,
+                                "row {row:?} width {width} plain {plain} folded {folded}"
+                            );
+                            at += row.len();
+                        }
+                    }
+                }
             }
         }
     }
