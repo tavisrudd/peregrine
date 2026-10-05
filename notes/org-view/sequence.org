@@ -107,7 +107,6 @@ to its saved positions and cursor gates, complete C219's styling through
 [[file:../C59/index.org][typed styles]], then finish C220. Cards stay open until
 their full gates pass.
 
-- [[file:../C218/index.org][C218]] — Canonical source outline facts.
 - [[file:../C219/index.org][C219]] — Shared parsed facts, layout and style reuse.
 - [[file:../C220/index.org][C220]] — Remaining fused Org renderer coverage, once its dependencies pass.
 

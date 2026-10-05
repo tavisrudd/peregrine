@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -16,6 +16,10 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
   Model: gpt-6.1-sol
   Effort: medium
+- Card state STARTED → WAITING [2026-10-04 Sun 17:38]
+  Note: Viewport-bounded correspondence needs C218 source facts and C219 reusable layout; saved positions and cursor remain open.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C307 — Complete source positions and visible cell mappings
 #+date: 2026-10-02
@@ -487,7 +491,7 @@ window plan at 100 and 54 columns. Repeated-control differences remain below
 not a speed improvement. Review found no whole-run scan per output row; tables
 now carry correspondence and reordered projections build a source-order index.
 This is a credible cost explanation, not profile attribution. Headless decorated
-output remains identical and instruction medians differ by less than 0.1%.
+output remains identical and instruction medians differ by less than 0.2%, within their corpus-layout spread.
 
 On a roughly 0.8 MB repeated table/block fixture, median peak resident memory
 rises from 24,776 to 28,148 KiB at 100 columns and from 23,816 to 27,956 KiB at

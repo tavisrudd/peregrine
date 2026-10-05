@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C218
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 3
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 59d4e64e-70db-4b49-8061-d13706f5ea6e
 :ID:       org:01a0f352-f560-70eb-aa6e-c759fa8e533f
 :ADDED:    [2026-09-30 Wed 10:18]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-04 Sun 17:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 #+title: C218 — Outline from the fused Org renderer
 #+date: 2026-09-30
@@ -116,6 +121,13 @@ Deliver two coherent batches:
    their visibility/section projections. Keep labels and formatted tree rows
    in their presentation owners; do not copy complete facts into each window.
    Validate the combined consumer, fallback and ownership cases above.
+
+Construction must receive the real canonical document before outline creation.
+Current adapters can construct a provisional document before installing the
+canonical preparation; attaching facts there would retain the wrong authority.
+Keep one canonical fact cell and project sections through compact record indices.
+Shared heading rules need reference parity for tab delimiters, TODO-only headings,
+priority cookies and tags; existing scanner/fused rules differ at those edges.
 
 Replacement publishes facts only for the eligible prepared revision; retained
 old snapshots may keep their immutable facts, but cannot update a replaced or
