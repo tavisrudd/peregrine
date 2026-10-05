@@ -247,6 +247,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-04 Sun 18:55] [[file:../C13/index.org][C13]] — Documentation reconciled in aaf98c99, 36b0f90d and final current-plan corrections.
 - [2026-10-04 Sun 21:16] [[file:../C341/index.org][C341]] — Read-only whole-codebase review delivered within 15 minutes; findings remain open for remediation
 - [2026-10-05 Mon 09:57] [[file:../C351/index.org][C351]] — Integrated generic socket print/context for agentic-workflow C169; preserved concurrent renderer work
+- [2026-10-05 Mon 10:18] [[file:../C353/index.org][C353]] — Diagnosis only recorded: virtual socket buffers excluded by local-file candidate filter; no ov implementation changes
 * meta
 :PROPERTIES:
 :LANE:     org-view
