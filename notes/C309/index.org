@@ -67,11 +67,19 @@ clean run is not a fix. No declared dependency on finishing the whole architectu
 Reconstruct the recorded initial state, final geometry and key sequence using the committed
 frame observer. Compare title visibility, source point, viewport top and asynchronous settling
 with and without a title. The current
-[[file-rev:b2fe80fd:src/tui/document_view/adoption.rs][document adoption adapter]] uses
-[[file-rev:b2fe80fd:src/tui/state_transfer.rs][typed point and viewport anchors]];
+[[file-rev:d17e7ded:src/tui/document_view/adoption.rs][document adoption adapter]] uses
+[[file-rev:d17e7ded:src/tui/state_transfer.rs][typed point and viewport anchors]];
 leading rows intentionally have no source location. Keep the original title-versus-blank
 observation separate from a missing current-line face: the latter has a concrete
 movement-before-adoption correction in C296.
+
+The observation came from an agent acceptance replay, rather than a direct user
+bug report. Freeze the original
+[[file-rev:c37174ea:notes/C1/report--code-review-2026-09-28.org][review document]]
+and observer recipe before comparison. The current frame observer is an adjacent
+probe unless its document snapshot and key bytes match that historical run. The
+Markdown reproduction helper on the point-ordering card does not reproduce this
+title fixture.
 
 Use the same committed document revision and key bytes in both schedules. A reduction
 must record the leading-row identity, source mark, viewport anchor, requested/presented
@@ -105,6 +113,11 @@ gates rather than assuming either card fixes this new observation.
 :ID: org:01a1099f-e265-7b3b-8914-2bac691cc626
 :ADDED: [2026-10-04 Sun 18:13]
 :END:
+
+A bounded transfer test should hold the canonical source point fixed while a
+Leading title-row viewport survives narrow/wide retries. Check title identity and
+viewport top separately from point. Then remove the title and verify the existing
+PointOffset fallback. No fabricated title source position belongs in the fix.
 The same eligible source point and retained leading-row viewport intent preserve
 title visibility through width changes and stage retries. When the title genuinely
 disappears, use the existing PointOffset fallback instead of fabricating a source

@@ -56,11 +56,15 @@ Allowed paths: the current staged document adoption, source/visual point restora
 replay paths under src/tui.rs or their extracted child modules; focused regression tests;
 diagnostic observer support only when needed to preserve both comparator streams; routed
 drawing, rendering, background-work, navigation and measurement contexts and this card. Read the then-current
-module map. The current
-[[file-rev:b2fe80fd:src/tui/document_view/adoption.rs][document adoption]],
-[[file-rev:b2fe80fd:src/tui/state_transfer.rs][typed layout transfer]] and
-[[file-rev:b2fe80fd:src/tui.rs][stage-wait/typeahead orchestration]] are the reduction boundary.
-Also inspect [[file-rev:1d6b46e4:src/tui/preparation/geometry.rs][the current StageSlot]]:
+module map. The current reduction boundary is:
+
+- [[file-rev:d17e7ded:src/tui/document_view/adoption.rs][document adoption]] and
+  [[file-rev:d17e7ded:src/tui/state_transfer.rs][typed layout transfer]].
+- [[file-rev:d17e7ded:src/tui/visibility_dispatch.rs][waiting visibility-command dispatch]].
+- [[file-rev:d17e7ded:src/tui/frame_state.rs][frame-owned typeahead state]].
+- [[file-rev:d17e7ded:src/tui.rs][the event loop]], which waits for eligible staged work before draining input.
+
+Also inspect [[file-rev:d17e7ded:src/tui/preparation/geometry.rs][the current StageSlot]]:
 it checks canonical preparation and captured window state before installation,
 retries changed window state, and rejects superseded preparations. The former
 =adopt_stage= body is now only a test adapter; trace actual =PreparedStage::install=
@@ -178,6 +182,15 @@ restoration mechanism.
 
 Coordinate with the core extraction stream before editing its shared files. This defect does
 not require completion of the entire architecture migration.
+
+Start with the actual StageSlot tests that control producer delivery and transfer
+readiness independently. The existing waiting-command regression tests dispatch
+after installation; the =land_stage= helper is only an adapter and does not prove
+queued command order. Assert that depth zero executes once, reaches the enclosing
+heading, and retains that source landing through an installation retry. Record
+the canonical point and affinity, fold state, typed viewport intent, geometry and
+pending command state. Keep the historical RET recipe distinct from the separate
+real-fold probe.
 
 Read-only chronology analysis preserves both arms reaching point 10 after the single Down
 input. The sequential arm returns to point 9 after its final =f 0= depth command; the burst arm
