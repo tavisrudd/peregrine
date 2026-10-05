@@ -31,8 +31,8 @@ layout as well as parsed facts. Keep immutable text facts with the canonical
 prepared revision: element boundaries, inline spans, TODO keywords, IDs,
 CUSTOM_ID labels and outline data. Separate source scanning from width-dependent
 layout and theme-dependent styling in
-[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]] and
-[[file-rev:4259954:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
+[[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]] and
+[[file-rev:cd0a6a94:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
 every window; width and style results remain keyed by their actual owners and generations.
 
 This card originates in the agent-proposed
@@ -99,8 +99,8 @@ not. [[file:../C106/index.org][Document render cancellation]] remains a separate
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
-[[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
+Allowed paths: [[file-rev:cd0a6a94:src/render.rs][src/render.rs]],
+[[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]],
 [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
 [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]] (App::restyle and document relayout),
 [[file-rev:4259954:src/tui.rs][remaining document adapters]],
@@ -202,10 +202,10 @@ Removing the production maps before query equivalence would lose source authorit
 and hidden-point restoration.
 
 The reusable seam permits changes to
-[[file-rev:aba12e21:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:cd0a6a94:src/render/conversion.rs][conversion leases and layout recipes]] and
 [[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
 Existing [[file-rev:aba12e21:src/render/table.rs][table writers]] and
-[[file-rev:aba12e21:src/render/code.rs][block writers]] are also allowed for producer integration.
+[[file-rev:cd0a6a94:src/render/code.rs][block writers]] are also allowed for producer integration.
 Keep
 viewport capture, cursor consumers and final storage removal on
 [[file:../C307/index.org][C307]].
@@ -495,7 +495,8 @@ The cost estimate adds one conversion per physical line or complete label and
 placements proportional to wrapped rows. Source-free rows add directory entries
 without leases. Full label classification increases preparation for long labels;
 the temporary dual representation retains both recipes and production maps.
-Against control =67110d74=, six interleaved Rust 1.93.1 release rounds show literal
+Candidate source is =cd0a6a94=. Against control =67110d74=, six interleaved
+Rust 1.93.1 release rounds show literal
 block relayout using 13.44% more instructions at width 100 and 13.56% at width 54.
 The deliberately long-label/table case uses 27.48% and 31.84% more. The maximum
 individual A/A null deviation is 0.0063%; decorated output matches exactly.
