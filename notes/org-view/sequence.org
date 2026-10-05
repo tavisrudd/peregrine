@@ -100,9 +100,12 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-The user's current priority is to finish and land
-[[file:../C307/index.org][source positions]], then take the following cards in order.
-Keep their actual gates; dependent work does not imply that C307 is complete.
+Admit the reviewed [[file:../C307/index.org][source mapping slice]], then take
+canonical facts and reusable layout below. That layout is needed to finish
+C307's viewport-bounded maps without repeated whole-document rendering. Return
+to its saved positions and cursor gates, complete C219's styling through
+[[file:../C59/index.org][typed styles]], then finish C220. Cards stay open until
+their full gates pass.
 
 - [[file:../C218/index.org][C218]] — Canonical source outline facts.
 - [[file:../C219/index.org][C219]] — Shared parsed facts, layout and style reuse.

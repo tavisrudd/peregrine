@@ -59,7 +59,11 @@ attachment contract. Raw resource identity alone is insufficient when two major
 modes prepare different text from the same bytes or a query refresh replaces
 prepared text while keeping its host snapshot. Sections share canonical source
 facts and use range projections; their local facts cell is not revision identity.
-Use the accepted [[file:../C307/index.org][prepared revision and producer maps]] when that card lands.
+Use the accepted [[file:../C307/index.org][prepared revision and producer maps]].
+Its full cursor gate is not a prerequisite for canonical facts. The source-fact
+and reusable-layout batches here supply C307's viewport-bounded correspondence
+without another full render on ordinary scrolling. Keep both cards open until
+their individual gates pass.
 
 [[file:../C220/index.org][Remaining fused Org coverage]] needs revision-owned resolved entity
 glyphs and LaTeX fragment projections. Orgize's entity table is private; its
@@ -143,7 +147,8 @@ Facts stored inside the prepared owner must not strongly retain that owner
 through a revision handle; avoid an ownership cycle. Tag worker envelopes and
 window projections at the boundary instead.
 
-If the styling gate requires the full canvas migration from C59, record the
-concrete prerequisite and have the coordinator resolve ordering. Do not claim
+The color-only styling gate depends on C59's shared typed style protocol.
+Deliver source facts and reusable layout first, finish C307 against that layout,
+then take C59 and finish this card's styling gate before C220. Do not claim
 this card complete from source caching alone or expand it into all typed-output,
 theme scheduling and render-cancellation work.

@@ -87,20 +87,38 @@ not passing checks. No speedup follows from a module move alone.
 :ID: org:01a108a0-d4c9-7374-a34f-d2dc7e26fa54
 :ADDED: [2026-10-04 Sun 13:35]
 :END:
-Completed slices have explicit DONE tasks below. The remaining finish route is:
+The finish route preserves the full position and cursor gate:
 
-1. Complete hidden zero-output associations and define their neighboring-boundary
-   affinity. Copied multiline descriptions and replacement syntax endpoints are
-   delivered; hidden text must not acquire a painted hit.
-2. Complete tabs, tables and block substitutions through the same representation.
-   Reordered table cells require a source-order lookup index; rendered ordering
-   must not be mistaken for source ordering.
-3. Bound retained correspondence and add cooperative cancellation to construction
-   and indexing. Reuse the accepted frame arena; a visible arena alone does not
-   bound whole-projection storage.
-4. Transfer saved positions and persistent window point through the proven map,
-   then add the generic named character commands and cursor. Define removed and
-   ambiguous anchor fallbacks before accepting replacement/rebasing behavior.
+1. Admit the reviewed hidden-syntax, tab, table and block mapping slice after
+   its combined performance and terminal checks.
+2. Deliver [[file:../C218/index.org][canonical outline facts]], then the source-fact
+   and reusable-layout batches of [[file:../C219/index.org][shared parsed facts]].
+3. Finish literal, generated and sanitized text correspondence through the same
+   producer contract. Bound retained maps to the viewport and margin, remove
+   duplicate correspondence storage and add cooperative construction/index
+   cancellation using the retained layout. A capacity cap on a whole-projection
+   map does not satisfy this gate.
+4. Transfer saved marks, history and window point to validated snapshot bytes
+   and affinity. Reuse existing replacement maps once; define unique, removed
+   and ambiguous anchor policies, keeping visual rows only as hints.
+5. Add generic named character movement, vertical goal-column behavior and the
+   focused-window cursor against the accepted presented map. Test Unicode,
+   folds, zoom, replacement and desktop/phone/tiny geometry together.
+
+The facts/layout dependency avoids a second preparation engine: today's renderer
+returns a complete projection and cannot replay one row independently. Retaining
+only visible correspondence now would require another full render when scrolling
+outside it. C218's outline records alone cannot solve this; C219 supplies reusable
+layout. C307 stays open while those prerequisite batches run. Its saved-position,
+bounded-map and cursor requirements are not transferred or weakened.
+
+Review each remaining implementation batch at a 60–90 minute checkpoint; that is
+an assessment interval, not a promise of completion. Keep literal mapping with
+bounded construction, and position consumers with their shared transfer policy.
+Splits, a new registry, general parser retirement, full typed styling and query
+redesign are outside this card. After its remaining gates pass, C219 finishes its
+styling gate through [[file:../C59/index.org][typed styles]], then
+[[file:../C220/index.org][remaining fused Org coverage]] proceeds.
 
 Each batch closes its corresponding task only after review and acceptance.
 Keep one correspondence representation, parser path and presentation owner.
