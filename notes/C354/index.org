@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C354
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request: card the ov x b bug diagnosed in C353; socket-backed buffers disappear from buffer search
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fe2e-7c5d-7910-9f53-da394c236876
+:ID: org:01a10d24-a245-708c-ba2c-ab9ee5d315f1
+:ADDED: [2026-10-05 Mon 10:37]
+:END:
+#+title: C354 — Fix empty buffer picker for socket resources
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10d24-a245-708c-ba2c-ab9d1e251c7b
+:ADDED: [2026-10-05 Mon 10:37]
+:END:
+
+In ov launched through the frontend socket, x b shows 0/0 and No match even
+with an empty query. The current buffer is displayed correctly, but the picker
+removes it before matching. This affects both synthetic packets (c-socket next)
+and raw resources opened explicitly through c fs view.
+
+[[file:../C353/index.org][C353]] records the confirmed diagnosis. Navigation::buffer_paths supplies
+virtual resource paths. FilePicker::marked_buffers calls buffer_candidates,
+which admits only path.is_file() or stdin buffers; /@ov-frontend/... resource
+paths have no local disk file and fail that filter. candidate_label already
+supports frontend URIs. No fix was made in C353, at the user's request.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10d24-a245-708c-ba2c-ab9c53615521
+:ADDED: [2026-10-05 Mon 10:37]
+:END:
+
+Allowed paths: src/tui/file_picker.rs, navigation/provider interfaces only if
+needed for registered buffer admission, their regression tests, routed context
+documentation and this card.
+
+Gate: x b lists and searches open socket resources, previews/selects them and
+retains query/selection through refresh. Deduplication and ordinary file/stdin
+buffer behavior remain correct. Use registered buffer/resource identity rather
+than inventing local files. Verify synthetic and raw socket resources in a real
+terminal at wide and narrow widths, add relevant regression coverage, pass
+rustfmt/workspace tests/strict Clippy and deploy the committed fix. Preserve
+concurrent work and keep c's raw full-file handoff unchanged.
+
+* TODO Fix empty buffer picker for socket resources
+:PROPERTIES:
+:ID: org:01a10d24-a244-772b-8aba-8b8e7b5f3c88
+:ADDED: [2026-10-05 Mon 10:37]
+:END:
+
+Correct buffer candidate admission at the shared picker boundary. Exercise
+initial population and refresh; cover URI search, duplicate paths and selection
+retention. Reproduce with c-socket next, wait for its document, then x b with an
+empty query. Also inspect a raw socket resource with c fs view cards:C<ID>.
+Record before/after terminal evidence and any performance implications under
+this task. The change should not require socket document I/O on the UI thread.
