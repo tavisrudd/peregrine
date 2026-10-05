@@ -80,10 +80,15 @@ c todo notes/C1/report--code-review-2026-09-28.org org:FINDING-ID DONE
 
 Finding: [[id:org:01a0eb90-b1aa-70f4-8c40-f0acb3adfc96][Wrong tests]]
 
-** TODO Misleading and duplicate assertions
+** DONE Misleading and duplicate assertions
 :PROPERTIES:
 :ID: org:01a10965-08f1-752f-ab81-311282b474a7
 :ADDED: [2026-10-04 Sun 17:09]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-04 Sun 17:16] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 Remove the literal open-notice test that claims to exercise navigation, the
 copied line-search helper test and the vacuous title-prefix assertion. Existing
@@ -95,6 +100,12 @@ Keep the corrected painted-candidate click test. Tool execution proof for Git
 commit views and the document-coupled ADR smoke fixture need separate review;
 leave their requirements open. The first slice is bounded to the named test
 blocks in [[file-rev:6099fae5:src/tui.rs][viewer tests]].
+
+The misleading navigation-notice test and duplicate helper test are removed;
+the breadcrumb test retains its geometry and actual hit assertions. Existing
+echo painting, command-clearing and shared search tests supply the retained
+coverage. Full workspace checks pass. Runtime behavior is unchanged. The
+remaining tool-execution and fixture-durability findings stay open.
 
 * TODO [#B] Coverage gaps
 :PROPERTIES:

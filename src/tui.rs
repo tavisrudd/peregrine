@@ -8920,11 +8920,11 @@ mod tests {
     use super::eof_max_top;
     use super::{
         canvas, clip_outline_path, colored_outline_path, elisp_string, first_visible_match,
-        frame_interval, frame_wait, half_page, initial_search_selection, input_pace,
-        line_search_result_rows, link_target_needle, paced_frame_interval, parse_jump, print_tree,
-        print_zoomed_contents, run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt,
-        FoldLanding, InitialTarget, JumpTarget, LinkPulse, Orderless, PageRamp, ScrollBurst,
-        SearchMode, ViewportPreview, WheelRamp, HEADER_ROWS,
+        frame_interval, frame_wait, half_page, input_pace, line_search_result_rows,
+        link_target_needle, paced_frame_interval, parse_jump, print_tree, print_zoomed_contents,
+        run_org_cycle, stage_ends, strip_ansi, App, Canvas, CycleAt, FoldLanding, InitialTarget,
+        JumpTarget, LinkPulse, Orderless, PageRamp, ScrollBurst, SearchMode, ViewportPreview,
+        WheelRamp, HEADER_ROWS,
     };
     use crate::folds::{Fold, Folds, GlobalCycle};
     use crate::tui::buffer::STYLE_HOLD_LIMIT as CODE_HOLD_LIMIT;
@@ -9784,14 +9784,6 @@ mod tests {
         )));
     }
 
-    #[test]
-    fn line_search_layout_and_initial_match_are_shared() {
-        assert_eq!(line_search_result_rows(24), 8);
-        assert_eq!(line_search_result_rows(12), 4);
-        assert_eq!(initial_search_selection(&[3, 9, 15], 10, false), 2);
-        assert_eq!(initial_search_selection(&[3, 9, 15], 2, true), 2);
-    }
-
     fn app() -> App {
         App::new(
             "* First\nA banana.\n** Child\nA berry.\n* Second\nA banana again.\n",
@@ -10491,28 +10483,6 @@ mod tests {
         // Once the time is gone the row is the message alone.
         let line = super::echo_with_right(Some("No outline for this file"), None, 60).unwrap();
         assert_eq!(line, "No outline for this file");
-    }
-
-    #[test]
-    fn open_notice_is_in_echo_row_and_navigation_clears_it() {
-        let mut app = App::new("* Heading\n", Path::new("note.org"), 40, 3);
-        app.echo_message = Some("Could not open file".to_owned().into());
-        assert!(!strip_ansi(&app.modeline(40)).contains("Could not open"));
-        let mut frame = frame_of(&["header", "modeline"], 40, 3);
-        super::draw_echo_area(&mut frame, None, Some("Opened notes/example.org"), None);
-        assert!(!frame.row_text(1).contains("Opened"));
-        assert!(frame.row_text(2).contains("Opened notes/example.org"));
-        assert!(super::clears_echo(&crossterm::event::Event::Key(
-            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE,)
-        )));
-        assert!(super::clears_echo(&crossterm::event::Event::Mouse(
-            MouseEvent {
-                kind: MouseEventKind::Moved,
-                column: 0,
-                row: 0,
-                modifiers: KeyModifiers::NONE,
-            }
-        )));
     }
 
     #[test]
@@ -18266,7 +18236,6 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(app.show_breadcrumb());
         let header = app.breadcrumb(80).0;
         assert!(strip_ansi(&header).contains("Root decision"));
-        assert!(!header.contains("Title:"));
         assert_eq!(super::visible_width(&header), 80);
         let (wide, hits) = app.breadcrumb(80);
         assert_eq!(hits.len(), 2);
