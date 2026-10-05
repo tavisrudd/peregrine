@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C219
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C210 spike 2026-09-30: migration step 4 (widened from buffer facts per a Codex review)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 11:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → WAITING [2026-10-05 Mon 15:34]
+  Note: Query parity is verified; production promotion requires C307 map replacement. Broader cache and style gates remain open.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -39,7 +43,7 @@ prepared revision: element boundaries, inline spans, TODO keywords, IDs,
 CUSTOM_ID labels and outline data. Separate source scanning from width-dependent
 layout and theme-dependent styling in
 [[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]] and
-[[file-rev:f63be2da:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
+[[file-rev:9501082f:src/render.rs][src/render.rs]]. Buffer-owned facts must not be duplicated for
 every window; width and style results remain keyed by their actual owners and generations.
 
 This card originates in the agent-proposed
@@ -106,7 +110,7 @@ not. [[file:../C106/index.org][Document render cancellation]] remains a separate
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Allowed paths: [[file-rev:f63be2da:src/render.rs][src/render.rs]],
+Allowed paths: [[file-rev:9501082f:src/render.rs][src/render.rs]],
 [[file-rev:cd0a6a94:src/render/fused.rs][src/render/fused.rs]],
 [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
 [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]] (App::restyle and document relayout),
@@ -209,7 +213,7 @@ Removing the production maps before query equivalence would lose source authorit
 and hidden-point restoration.
 
 The reusable seam permits changes to
-[[file-rev:f63be2da:src/render/conversion.rs][conversion leases and layout recipes]] and
+[[file-rev:9501082f:src/render/conversion.rs][conversion leases and layout recipes]] and
 [[file-rev:21463978:src/render/provenance.rs][shared correspondence composition]].
 Existing [[file-rev:aba12e21:src/render/table.rs][table writers]] and
 [[file-rev:cd0a6a94:src/render/code.rs][block writers]] are also allowed for producer integration.
@@ -677,7 +681,7 @@ preparation, not terminal presentation or SSH latency.
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
 
-The test-only RenderOutput consumer interface uses one validated selector for
+The [[file-rev:9501082f:src/render.rs][test-only RenderOutput consumer interface]] uses one validated selector for
 prepared revision, section base, layout generation and index readiness. Unsupported
 coverage keeps the independent legacy path. A proved absence remains authoritative;
 stale generations refuse rather than falling back to an older map.

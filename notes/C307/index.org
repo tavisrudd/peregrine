@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -25,6 +25,10 @@
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 - Card state STARTED → WAITING [2026-10-05 Mon 11:03]
   Note: Requires C219 reusable row correspondence before bounded capture.
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state WAITING → STARTED [2026-10-05 Mon 15:34]
+  Note: Use the validated C219 query prototype for the combined map replacement and production cost gate.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
