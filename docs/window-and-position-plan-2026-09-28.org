@@ -104,7 +104,7 @@ move to a window, remain explicitly frame-global, or become buffer-owned.
 | One terminal owns the application                             | size, cursor, pointer shape, and diff writer assume one terminal                                                                                                                                        | Keep terminal capabilities, cursor, pointer shape, and presenter with a display surface. A frame references that surface; future GUI/TTY frontends do not alter buffer or window identity. |
 | One =Keymap= owns bindings, active scopes, and pending prefix | =src/tui/keymap.rs= keeps =bindings=, =active=, and =pending= in one object created in =run_core=                                                                                                       | Split shared definitions from window-local active map stack and prefix state. The frame minibuffer gets its own activation state. Resolve against the focused target.                      |
 | Selected window implies keyboard focus                        | =Frame= privately retains selection and window focus; transitions clear the pending prefix and which-key (C251)                                                                                         | Each frame retains a selected content window; the session has one =FocusTarget= pointing to a window or a frame's minibuffer. Changing focus clears the old target's pending prefix.       |
-| One modeline style fits every pane                            | current presenter renders one global modeline                                                                                                                                                           | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, content modelines are inactive.                  |
+| One modeline style fits every pane                            | current presenter renders one global modeline                                                                                                                                                           | The focused content window uses the theme's active modeline face; all other content windows use its inactive face. With minibuffer focus, the origin window stays active.                  |
 
 These are deliberately frame-local: dimensions, output pacing, selected
 window ID, minibuffer/echo area, and the final screen diff. The buffer
@@ -707,6 +707,22 @@ Zoom is per window, including when two windows display the same buffer.
   companion panes like the tree), first two side by side, each able to show a
   different buffer, with Emacs's window commands and key bindings. Vertical
   splits, nesting and resize follow (user decision 2026-10-06, card C380).
+- <<decision-window-min-width>> A content window is at least 40 columns wide
+  beside another, so a side-by-side pair needs 81 columns. Narrower frames show
+  the selected window alone and keep the other's state; =C-x 3= refuses there,
+  and refuses a third window until vertical and nested splits land (user
+  decision 2026-10-06, card C380).
+- <<decision-window-companion>> Every window keeps its own summoned outline
+  tree, shown under the companion width rule applied to that window's own
+  width, whether or not it is selected (user decision 2026-10-06, card C380).
+- <<decision-minibuffer-modeline>> As in Emacs, the selected window's modeline
+  stays active while a picker, =M-x= or another minibuffer prompt it started
+  is open, so the one-window picker look is unchanged. This corrects the
+  earlier rule that minibuffer focus makes every content modeline inactive
+  (user decision 2026-10-06, card C380).
+- <<decision-quit-window>> In a split, =q= on a window's last buffer deletes
+  that window, like Emacs's =quit-window=; it exits the viewer only when one
+  window remains (user decision 2026-10-06, card C380).
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
@@ -860,10 +876,10 @@ state. Saved per-window views restore their mode activation when revisited.
 The composer receives focus identity and assigns semantic
 =mode-line-active= or =mode-line-inactive= faces to each leaf. Theme data
 defines the colors; the renderer does not choose hard-coded colors or infer
-active state from text. Only the focused content window gets the active face.
-If focus is in the minibuffer, all content modelines are inactive while the
-frame still remembers its selected content window. The spike models this
-policy without painting a live screen.
+active state from text. Only the selected content window gets the active face.
+As in Emacs, while the minibuffer is focused (a picker, =M-x= or a prompt) the
+selected window that started it keeps the active face; every other content
+window stays inactive ([[decision-minibuffer-modeline]]).
 
 ** Search and completion menu positioning
 
@@ -1003,8 +1019,8 @@ owners rather than adding zoom to shared buffer state.
   point and window-local zoom intact.
 - One window's search, tree, contextual maps, or unfinished prefix must not
   leak into another window showing the same buffer. Focus changes clear the
-  old prefix. Minibuffer focus leaves the origin selected but makes all
-  content modelines inactive. Active/inactive faces must be theme entries.
+  old prefix. Minibuffer focus leaves the origin selected and its modeline
+  active. Active/inactive faces must be theme entries.
 - Preserve the 8 ms interactive frame target. Measure first paint, repeated
   30/60 fps redraw, split, resize, and scrolling at phone and desktop sizes
   against a large file with many blocks and wrapped tables. Layout cost

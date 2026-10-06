@@ -104,6 +104,8 @@ Behaviour to match Emacs:
   shares width with two content windows is decided in the design task.
 - When the frame is too narrow for both windows, show the selected window
   alone and keep the other window's state; restore the pair when it fits.
+- In a split, =q= on a window's last buffer deletes that window, like
+  =quit-window=; it exits the viewer only when one window remains.
   =C-x 3= reports insufficient width instead of creating an invisible window.
 
 Gate:
@@ -111,7 +113,8 @@ Gate:
 - Code checks pass; regression tests cover split, other-window, delete,
   delete-other-windows, independent buffers and points, origin-captured
   pickers, prefix clearing on focus change, narrow-width suspension and
-  restore, and stale-handle rejection after delete.
+  restore, stale-handle rejection after delete, and =q= deleting a window
+  in a split.
 - Control and candidate release comparison per the measurement recipe; the
   one-window path shows no regression, and two-window redraw, split and
   scrolling stay within the frame budget at phone and desktop sizes.
@@ -186,7 +189,7 @@ Two routes were compared.
 Both routes are cheap at run time; the difference is the size and risk of the
 change. The recommended route is the second one. Its parked-window type is
 the future window slot, so moving to the equal-window arena later is a
-mechanical step that a follow-up card can take once enough =Navigation= code
+mechanical step that [[file:../C383/index.org][the equal window records card]] takes once enough =Navigation= code
 works on a window slot rather than its own fields.
 
 The live fields describe the selected window only. A parked window holds:
@@ -238,7 +241,8 @@ handling for parked windows:
 Killing a buffer that a parked window also shows replaces it in that window
 with the buffer the selected window lands on, at that window's remembered
 point there if it has one. =forget_killed_buffer= no longer removes parked
-windows. Emacs's per-window previous-buffer choice is a follow-up card.
+windows. Emacs's per-window previous-buffer choice is
+[[file:../C382/index.org][the per-window fallback buffer card]].
 
 ** Keymap state and focus
 :PROPERTIES:
@@ -476,27 +480,29 @@ records evidence and closes the plan's findings.
   opening a very large document.
 - A parked window does not reload or change mode until selected.
 
-** Questions for the user
+** User answers
 :PROPERTIES:
 :ID: org:01a11211-0774-74af-9972-f2d635c6fa02
 :ADDED: [2026-10-06 Tue 09:34]
 :END:
 
-- Minimum window width for side by side. The proposal is 40 columns per
-  window, so a pair needs 81: an 80-column terminal shows one window at a
-  time and a 54-column phone always does.
-- Inactive window's outline tree. The proposal keeps it visible under the
-  same rule; the alternative hides companions in every window except the
-  selected one.
-- Modelines while a picker or prompt is open. The plan makes every content
-  modeline inactive then, which also changes the one-window look during
-  pickers. Confirm, or keep the selected window active until the picker
-  closes.
-- More than two windows. The proposal refuses a third =C-x 3= until nested
-  splits have their own card.
-- =q= on the last buffer still exits the viewer with two windows open, as it
-  does today with one. Confirm, or make =q= in a split delete the window
-  instead.
+The user approved the design route on 2026-10-06 and answered its questions.
+The answers that change plan rules are recorded under the plan's user
+decisions.
+
+- A window is at least 40 columns wide beside another; a pair needs 81
+  (=decision-window-min-width=).
+- Every window, selected or not, keeps its own summoned tree under the same
+  width rule (=decision-window-companion=).
+- As in Emacs, the selected window's modeline stays active while a picker,
+  =M-x= or prompt it started is open; the one-window picker look is
+  unchanged. This corrects the plan's earlier minibuffer rule
+  (=decision-minibuffer-modeline=).
+- A third =C-x 3= refuses with an echo notice until
+  [[file:../C381/index.org][vertical and nested splits]] land.
+- In a split, =q= on a window's last buffer deletes that window, like
+  =quit-window=; it exits the viewer only when one window remains
+  (=decision-quit-window=).
 
 * TODO Frame split tree and multi-leaf layout
 :PROPERTIES:
