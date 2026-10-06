@@ -440,17 +440,15 @@ A buffer can have a fill column of its own, as an Emacs buffer-local
 `fill-column`. The commands change only the buffer on screen, in every window
 that shows it; other buffers keep theirs, and the buffer keeps its value while
 you switch away and back, and across a reload. The window reflows at once and
-point stays on its text. Each command says the new column; rows still never
-wrap wider than the window, so a column past the window width only changes
-the echo.
+point stays on its text. Rows still never wrap wider than the window, so a
+column past the window width only changes the echo.
 
 The commands have no key; run them with `M-x`:
 
-| Command                     | Effect                                                  |
-|-----------------------------|---------------------------------------------------------|
-| `core/fill-column-wider`    | Fill 10 columns wider (at most 500)                     |
-| `core/fill-column-narrower` | Fill 10 columns narrower (at least 20)                  |
-| `core/fill-column-reset`    | Back to the mode's column (80 or the command-line flag) |
+| Command                  | Effect                                                                                               |
+|--------------------------|------------------------------------------------------------------------------------------------------|
+| `core/set-fill-column`   | Ask for the column in the minibuffer, starting from the current one (20 to 500, clamped with a note) |
+| `core/fill-column-reset` | Back to the mode's column (80 or the command-line flag)                                              |
 
 Org paragraph reflow keeps an incidental numbered marker such as `1.` with its
 preceding word when they fit, so a continuation does not look like a new list

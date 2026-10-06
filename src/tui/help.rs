@@ -127,8 +127,7 @@ const AREAS: &[Area] = &[
         title: "Reflow",
         intro: "Org and Markdown paragraphs fill to a column; a buffer can have its own, which every window of it follows and other buffers do not.",
         commands: &[
-            Command::FillColumnWider,
-            Command::FillColumnNarrower,
+            Command::SetFillColumn,
             Command::FillColumnReset,
         ],
         mode: None,

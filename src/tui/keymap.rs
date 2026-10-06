@@ -183,10 +183,8 @@ pub(crate) enum Command {
     OutlineToggleIds,
     /// Cycle how TODO keywords show their markers: off, beside, instead.
     OrgCycleKeywordMarkers,
-    /// Fill this buffer's paragraphs to a wider column.
-    FillColumnWider,
-    /// Fill this buffer's paragraphs to a narrower column.
-    FillColumnNarrower,
+    /// Ask for the column this buffer's paragraphs fill to.
+    SetFillColumn,
     /// Give this buffer its mode's fill column again.
     FillColumnReset,
     ConfirmYes,
@@ -993,8 +991,7 @@ impl Command {
             Self::DisableTheme => "disable theme",
             Self::OrgToggleLevelNumbers => "level numbers",
             Self::OrgCycleKeywordMarkers => "keyword markers",
-            Self::FillColumnWider => "wider fill column",
-            Self::FillColumnNarrower => "narrower fill column",
+            Self::SetFillColumn => "set fill column",
             Self::FillColumnReset => "reset fill column",
             Self::OutlineToggleIds => "tree IDs",
             Self::ConfirmYes => "yes",
@@ -1112,8 +1109,7 @@ impl Command {
             Self::OrgToggleLevelNumbers => "Show or hide each heading's level in faint subscript digits after its bullet (●₁, ●₂), in every buffer of the session.",
             Self::OutlineToggleIds => "Show or hide each heading's Org ID (the [ID] after its title) in the heading tree, in every buffer of the session. The command-line --tree output always shows them.",
             Self::OrgCycleKeywordMarkers => "Cycle how headings show their TODO keyword, in every buffer of the session: the keyword alone, its marker beside it (☐ TODO, ◧ STARTED, ⧗ WAITING, ☑ DONE, ☒ CANCELLED), or the marker instead of it. A file's own #+TODO: words take the TODO or DONE marker by their side of the |.",
-            Self::FillColumnWider => "Fill this buffer's paragraphs and list items 10 columns wider (at most 500), and say the new column. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
-            Self::FillColumnNarrower => "Fill this buffer's paragraphs and list items 10 columns narrower (at least 20), and say the new column. Only this buffer changes, in every window that shows it; other buffers keep theirs.",
+            Self::SetFillColumn => "Ask in the minibuffer for the column this buffer's paragraphs and list items fill to, as Emacs's set-fill-column does, starting from the current column. A number is kept between 20 and 500, and the echo says when it was clamped; anything else changes nothing. Only this buffer changes, in every window that shows it; other buffers keep theirs. Rows still wrap at the window's width.",
             Self::FillColumnReset => "Give this buffer the fill column of its mode again: 80, or what --fill-column, --org-fill-column or --markdown-fill-column set.",
             Self::ConfirmYes => "Answer yes: do what the confirmation window asks about, such as opening the link in the browser.",
             Self::ConfirmNo => "Answer no and close the confirmation window; with no answer it says no by itself after 5 seconds.",
@@ -1169,8 +1165,7 @@ impl Command {
         Self::OrgToggleLevelNumbers,
         Self::OrgCycleKeywordMarkers,
         Self::OutlineToggleIds,
-        Self::FillColumnWider,
-        Self::FillColumnNarrower,
+        Self::SetFillColumn,
         Self::FillColumnReset,
         Self::SurveyMode,
         Self::IsearchReverse,
@@ -1308,8 +1303,7 @@ impl Command {
             Self::DisableTheme => Id::global("disable-theme"),
             Self::OrgToggleLevelNumbers => Id::global("org-toggle-level-numbers"),
             Self::OrgCycleKeywordMarkers => Id::global("org-cycle-keyword-markers"),
-            Self::FillColumnWider => Id::global("fill-column-wider"),
-            Self::FillColumnNarrower => Id::global("fill-column-narrower"),
+            Self::SetFillColumn => Id::global("set-fill-column"),
             Self::FillColumnReset => Id::global("fill-column-reset"),
             Self::OutlineToggleIds => Id::global("outline-toggle-ids"),
             Self::ForwardChar => Id::global("forward-char"),
@@ -1460,12 +1454,9 @@ impl Command {
     }
 
     /// Commands that set the buffer's own fill column (see
-    /// `run_fill_column_command`).
+    /// `fill_column::dispatch`).
     pub(super) fn changes_fill_column(self) -> bool {
-        matches!(
-            self,
-            Self::FillColumnWider | Self::FillColumnNarrower | Self::FillColumnReset
-        )
+        matches!(self, Self::SetFillColumn | Self::FillColumnReset)
     }
 
     /// Commands that change what the window shows of its buffer: its folds,

@@ -1,42 +1,65 @@
 //! The buffer-local fill column commands.
-use super::{keymap::Command, navigation::Navigation};
+use super::{
+    keymap::Command,
+    navigation::Navigation,
+    overlay::Overlay,
+    text_prompt::{Purpose, TextPrompt},
+};
 
-/// `core/fill-column-wider`, `core/fill-column-narrower` and
-/// `core/fill-column-reset`: set the fill column of the buffer on screen,
-/// which every window of it follows and no other buffer does, and say it.
-/// The window reflows now; its point stays on its source position.
-pub(super) fn run_command(nav: &mut Navigation, command: Command) {
-    use crate::render::{FILL_COLUMN_RANGE, FILL_COLUMN_STEP};
+/// `core/set-fill-column` and `core/fill-column-reset`: set the fill column
+/// of the buffer on screen, which every window of it follows and no other
+/// buffer does. Setting asks for the column in the minibuffer.
+pub(super) fn dispatch(nav: &mut Navigation, overlay: &mut Overlay, command: Command) {
     if nav.source_view.is_some() || nav.app.buffer.major_mode.document().is_none() {
         nav.echo("This buffer is not filled".to_owned());
         return;
     }
-    let current = nav.app.paragraph_layout.fill_column();
-    let next = match command {
-        Command::FillColumnWider => Some(
-            current
-                .saturating_add(FILL_COLUMN_STEP)
-                .min(*FILL_COLUMN_RANGE.end()),
-        ),
-        Command::FillColumnNarrower => Some(
-            current
-                .saturating_sub(FILL_COLUMN_STEP)
-                .max(*FILL_COLUMN_RANGE.start()),
-        ),
-        Command::FillColumnReset => None,
-        _ => return,
-    };
+    match command {
+        Command::SetFillColumn => {
+            let current = nav.app.paragraph_layout.fill_column();
+            TextPrompt::open(&mut nav.app, &mut nav.source_view);
+            *overlay = Overlay::TextPrompt(TextPrompt::new(
+                "Set fill column to:",
+                current.to_string(),
+                Purpose::FillColumn,
+            ));
+        }
+        Command::FillColumnReset => apply(nav, None),
+        _ => {}
+    }
+}
+
+/// The minibuffer's text for `Purpose::FillColumn` was accepted.
+pub(super) fn prompt_accepted(nav: &mut Navigation, text: &str) {
+    match text.trim().parse::<usize>() {
+        Ok(column) => apply(nav, Some(column)),
+        Err(_) => nav.echo(format!("Not a column number: {}", text.trim())),
+    }
+}
+
+/// Give the buffer `column` (kept within the allowed range) or, with
+/// `None`, its mode's column; the window reflows now and point stays on its
+/// source position.
+fn apply(nav: &mut Navigation, column: Option<usize>) {
+    let range = crate::render::FILL_COLUMN_RANGE;
+    let next = column.map(|column| column.clamp(*range.start(), *range.end()));
     nav.app.buffer.shared.set_fill_column(next);
     nav.app.refresh_buffer_state();
-    let column = nav.app.paragraph_layout.fill_column();
+    let shown = nav.app.paragraph_layout.fill_column();
     let width = nav.app.rendered_width.saturating_sub(1).max(20);
-    let mut message = format!("Fill column {column}");
-    if next.is_none() {
-        message.push_str(" (the mode's)");
-    } else if column == current {
-        message.push_str(" (the limit)");
+    let mut message = format!("Fill column {shown}");
+    match column {
+        None => message.push_str(" (the mode's)"),
+        Some(asked) if Some(asked) != next => {
+            message.push_str(&format!(
+                " (kept within {}..{})",
+                range.start(),
+                range.end()
+            ));
+        }
+        Some(_) => {}
     }
-    if column > width {
+    if shown > width {
         message.push_str(&format!(", rows wrap at {width}"));
     }
     nav.echo(message);
@@ -71,33 +94,107 @@ mod tests {
             .unwrap()
     }
 
+    /// Runs `core/set-fill-column` as the event loop does: the minibuffer
+    /// opens prefilled with the column, `typed` replaces it, and `RET`
+    /// (or `C-g` when `cancel`) ends it. Returns the prefilled text.
+    fn ask(nav: &mut Navigation, typed: &str, cancel: bool) -> String {
+        use crate::tui::text_prompt::Action;
+        use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+        let mut overlay = Overlay::default();
+        dispatch(nav, &mut overlay, Command::SetFillColumn);
+        let mut prompt = overlay.take_text_prompt().expect("the minibuffer opens");
+        assert_eq!(prompt.purpose, Purpose::FillColumn);
+        let key = |code, modifiers| Event::Key(KeyEvent::new(code, modifiers));
+        let prefilled = prompt.text().to_owned();
+        for _ in 0..prefilled.len() {
+            prompt.handle(&key(KeyCode::Backspace, KeyModifiers::NONE));
+        }
+        for ch in typed.chars() {
+            prompt.handle(&key(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        if cancel {
+            let ended = prompt.handle(&key(KeyCode::Char('g'), KeyModifiers::CONTROL));
+            assert_eq!(ended, Action::Cancel);
+            TextPrompt::close(&mut nav.app, &mut nav.source_view);
+        } else if let Action::Accept(text) = prompt.handle(&key(KeyCode::Enter, KeyModifiers::NONE))
+        {
+            TextPrompt::close(&mut nav.app, &mut nav.source_view);
+            prompt_accepted(nav, &text);
+        } else {
+            panic!("RET accepts");
+        }
+        prefilled
+    }
+
     #[test]
-    fn overriding_one_buffer_reflows_it_and_leaves_the_others_alone() {
+    fn setting_one_buffer_reflows_it_and_leaves_the_others_alone() {
         let mut org = navigation("one.org", &text(), 100);
         let other = navigation("two.org", &text(), 100);
         let markdown = navigation("three.md", &text(), 100);
         let before = (widest(&org), widest(&other), widest(&markdown));
         assert!(before.0 <= 80 && before.0 > 70, "{before:?}");
-        run_command(&mut org, Command::FillColumnNarrower);
-        assert_eq!(org.app.echo_message.as_deref(), Some("Fill column 70"));
-        assert!(widest(&org) <= 70 && widest(&org) > 60);
+        assert_eq!(
+            ask(&mut org, "60", false),
+            "80",
+            "prefilled with the column"
+        );
+        assert_eq!(org.app.echo_message.as_deref(), Some("Fill column 60"));
+        assert!(widest(&org) <= 60 && widest(&org) > 50);
         assert_eq!((widest(&other), widest(&markdown)), (before.1, before.2));
-        run_command(&mut org, Command::FillColumnNarrower);
-        assert!(widest(&org) <= 60);
-        run_command(&mut org, Command::FillColumnWider);
-        run_command(&mut org, Command::FillColumnWider);
-        assert_eq!(widest(&org), before.0);
-        assert_eq!(org.app.paragraph_layout.fill_column(), 80);
+        assert_eq!(
+            ask(&mut org, "70", false),
+            "60",
+            "prefilled with the override"
+        );
+        assert!(widest(&org) <= 70 && widest(&org) > 60);
+    }
+
+    #[test]
+    fn numbers_outside_the_range_are_clamped_and_say_so() {
+        let mut nav = navigation("clamp.org", &text(), 100);
+        ask(&mut nav, "5", false);
+        assert_eq!(nav.app.paragraph_layout.fill_column(), 20);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Fill column 20 (kept within 20..500)")
+        );
+        assert!(widest(&nav) <= 20);
+        ask(&mut nav, "9999", false);
+        assert_eq!(nav.app.paragraph_layout.fill_column(), 500);
+        assert_eq!(
+            nav.app.echo_message.as_deref(),
+            Some("Fill column 500 (kept within 20..500), rows wrap at 99")
+        );
+        assert!(widest(&nav) <= 99);
+    }
+
+    #[test]
+    fn a_non_number_or_a_cancel_changes_nothing() {
+        let mut nav = navigation("same.org", &text(), 100);
+        ask(&mut nav, "60", false);
+        let rows = nav.app.rows();
+        for typed in ["wide", "", "-3", "6 0"] {
+            ask(&mut nav, typed, false);
+            assert_eq!(nav.app.rows(), rows, "{typed:?}");
+            assert_eq!(nav.app.buffer.shared.fill_column(), Some(60));
+            assert!(nav
+                .app
+                .echo_message
+                .as_deref()
+                .is_some_and(|echo| echo.starts_with("Not a column number")));
+        }
+        ask(&mut nav, "40", true);
+        assert_eq!(nav.app.rows(), rows);
+        assert_eq!(nav.app.buffer.shared.fill_column(), Some(60));
     }
 
     #[test]
     fn reset_returns_to_the_mode_default() {
         let mut nav = navigation("one.org", &text(), 100);
         let default = widest(&nav);
-        run_command(&mut nav, Command::FillColumnNarrower);
-        run_command(&mut nav, Command::FillColumnNarrower);
+        ask(&mut nav, "40", false);
         assert!(widest(&nav) < default);
-        run_command(&mut nav, Command::FillColumnReset);
+        dispatch(&mut nav, &mut Overlay::default(), Command::FillColumnReset);
         assert_eq!(widest(&nav), default);
         assert_eq!(nav.app.buffer.shared.fill_column(), None);
         assert_eq!(
@@ -107,34 +204,13 @@ mod tests {
     }
 
     #[test]
-    fn the_override_never_exceeds_the_window() {
-        let mut nav = navigation("narrow.org", &text(), 54);
-        for _ in 0..60 {
-            run_command(&mut nav, Command::FillColumnWider);
-        }
-        assert_eq!(nav.app.paragraph_layout.fill_column(), 500);
-        assert!(widest(&nav) <= 53, "{}", widest(&nav));
-        assert_eq!(
-            nav.app.echo_message.as_deref(),
-            Some("Fill column 500 (the limit), rows wrap at 53")
-        );
-        for _ in 0..60 {
-            run_command(&mut nav, Command::FillColumnNarrower);
-        }
-        assert_eq!(nav.app.paragraph_layout.fill_column(), 20);
-        assert!(widest(&nav) <= 20);
-    }
-
-    #[test]
     fn point_stays_on_its_source_byte_across_the_reflow() {
         let source = text();
         let byte = source.find("alpha alpha alpha").unwrap() + 24;
         let mut nav = navigation("point.org", &source, 100);
         nav.app.put_character_point(byte);
-        let before = nav.app.character_hit().unwrap().byte;
-        assert_eq!(before, byte);
-        run_command(&mut nav, Command::FillColumnNarrower);
-        run_command(&mut nav, Command::FillColumnNarrower);
+        assert_eq!(nav.app.character_hit().unwrap().byte, byte);
+        ask(&mut nav, "50", false);
         assert_eq!(nav.app.character_hit().unwrap().byte, byte);
     }
 
@@ -142,7 +218,7 @@ mod tests {
     fn another_window_of_the_buffer_follows_the_override() {
         let mut nav = navigation("shared.org", &text(), 100);
         let mut peer = nav.app.attached_view(100, 30, None);
-        run_command(&mut nav, Command::FillColumnNarrower);
+        ask(&mut nav, "70", false);
         peer.refresh_buffer_state();
         assert_eq!(peer.paragraph_layout.fill_column(), 70);
         let late = nav.app.attached_view(100, 30, None);
@@ -150,21 +226,21 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_have_no_key_and_run_from_m_x_only() {
+    fn both_commands_are_in_m_x_and_have_no_key() {
         use crate::mode::{MARKDOWN_MODE, ORG_MODE};
-        use crate::tui::keymap::{Keymap, Resolution};
-        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-        let mut map = Keymap::document_defaults();
-        for mode in [&ORG_MODE, &MARKDOWN_MODE] {
-            map.set_modes(mode, &[], &[]);
-            for (key, command) in [
-                ('+', Command::FillColumnWider),
-                ('-', Command::FillColumnNarrower),
-                ('0', Command::FillColumnReset),
-            ] {
-                map.feed(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::SHIFT));
-                let resolved = map.feed(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
-                assert_ne!(resolved, Resolution::Command(command), "F {key}");
+        use crate::tui::{
+            help::keys_of,
+            keymap::{Keymap, NameDisplay, Namespace},
+        };
+        let map = Keymap::document_defaults();
+        for (command, name) in [
+            (Command::SetFillColumn, "core/set-fill-column"),
+            (Command::FillColumnReset, "core/fill-column-reset"),
+        ] {
+            assert!(Namespace::CORE.commands().any(|listed| listed == command));
+            assert_eq!(command.identity().render(NameDisplay::Qualified), name);
+            for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+                assert_eq!(keys_of(&map, mode, command), "", "{name}");
             }
         }
     }
@@ -172,7 +248,9 @@ mod tests {
     #[test]
     fn buffers_without_filled_text_say_so() {
         let mut nav = navigation("log.rs", "fn main() {}\n", 100);
-        run_command(&mut nav, Command::FillColumnNarrower);
+        let mut overlay = Overlay::default();
+        dispatch(&mut nav, &mut overlay, Command::SetFillColumn);
+        assert!(overlay.is_none(), "no minibuffer opens");
         assert_eq!(
             nav.app.echo_message.as_deref(),
             Some("This buffer is not filled")

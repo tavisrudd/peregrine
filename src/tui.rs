@@ -8110,7 +8110,11 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(command) if command.changes_fill_column() => {
-                        fill_column::run_command(&mut runtime.navigation, command);
+                        fill_column::dispatch(
+                            &mut runtime.navigation,
+                            &mut runtime.frame.input.overlay,
+                            command,
+                        );
                         runtime.frame.display.redraw = true;
                         continue;
                     }
@@ -8760,13 +8764,17 @@ fn run_core(
                             &mut runtime.navigation.app,
                             &mut runtime.navigation.source_view,
                         );
-                        survey::prompt_accepted(
-                            &mut runtime.navigation,
-                            prompt.purpose,
-                            &text,
-                            runtime.frame.display.requested,
-                            &mut pending_visit,
-                        );
+                        if prompt.purpose == text_prompt::Purpose::FillColumn {
+                            fill_column::prompt_accepted(&mut runtime.navigation, &text);
+                        } else {
+                            survey::prompt_accepted(
+                                &mut runtime.navigation,
+                                prompt.purpose,
+                                &text,
+                                runtime.frame.display.requested,
+                                &mut pending_visit,
+                            );
+                        }
                     }
                 }
                 runtime.frame.display.redraw = true;
@@ -8878,7 +8886,11 @@ fn run_core(
                     run_heading_display_command(&mut runtime.navigation, command);
                 }
                 PaletteAction::Run(command) if command.changes_fill_column() => {
-                    fill_column::run_command(&mut runtime.navigation, command);
+                    fill_column::dispatch(
+                        &mut runtime.navigation,
+                        &mut runtime.frame.input.overlay,
+                        command,
+                    );
                 }
                 PaletteAction::Run(ViewCommand::ToggleFundamentalMode) => {
                     let visit = runtime.navigation.toggle_fundamental_mode(

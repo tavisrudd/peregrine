@@ -484,7 +484,9 @@ pub(super) fn prompt_accepted(
     size: ScreenSize,
     pending: &mut Option<PendingVisit>,
 ) {
-    let Purpose::SurveyOther { question } = purpose;
+    let Purpose::SurveyOther { question } = purpose else {
+        return;
+    };
     let text = one_line(text);
     if text.is_empty() {
         nav.echo("No answer given; the question is unchanged".to_owned());

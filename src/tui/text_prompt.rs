@@ -18,6 +18,8 @@ use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 pub(super) enum Purpose {
     /// The other answer to the survey question that starts at this byte.
     SurveyOther { question: usize },
+    /// The fill column of the buffer on screen (`core/set-fill-column`).
+    FillColumn,
 }
 
 pub(super) struct TextPrompt {
@@ -65,6 +67,11 @@ impl TextPrompt {
         if let Some(view) = source_view {
             view.set_picker(None);
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn text(&self) -> &str {
+        &self.text
     }
 
     pub(super) fn handle(&mut self, input: &Event) -> Action {

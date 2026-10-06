@@ -1971,10 +1971,8 @@ impl Default for FillColumns {
 
 pub(crate) static FILL_COLUMNS: OnceLock<FillColumns> = OnceLock::new();
 
-/// The narrowest and widest fill column a buffer's override can take, and the
-/// step the widen and narrow commands move it by.
+/// The narrowest and widest fill column a buffer's override can take.
 pub(crate) const FILL_COLUMN_RANGE: std::ops::RangeInclusive<usize> = 20..=500;
-pub(crate) const FILL_COLUMN_STEP: usize = 10;
 
 /// How headings show their level, their TODO keyword and, in the heading
 /// tree, their Org ID: display settings

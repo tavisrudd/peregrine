@@ -275,8 +275,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   heading cookie counts every checkbox item in the heading's own section.
 - =src/tui/text_prompt.rs=: =TextPrompt=, a one-line minibuffer read (Emacs
   =read-string=) shown as =Overlay::TextPrompt= with the shared minibuffer map
-  and =edit_query=; its =Purpose= says what the text is for (today the survey's
-  other answer).
+  and =edit_query=; its =Purpose= says what the text is for (the survey's
+  other answer, and the column of =core/set-fill-column= in =fill_column.rs=).
 - =src/tui/confirm.rs=: =Confirmation=, the confirmation window of
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a
