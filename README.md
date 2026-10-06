@@ -1010,13 +1010,15 @@ shared, so two windows on one file show the same folds without parsing it
 twice. Keys act on the selected window. Pickers, prompts and the echo area
 span the whole frame and act on the window that opened them.
 
-The other window is dimmed, as with Emacs's auto-dim-other-buffers: the
-background of the `auto-dim-other-buffers` face replaces the default background
-of its body and tree, blank cells included. A source block's background mixes
-halfway toward it; the current line, search matches and link hover keep their
-own, and text keeps its colours. Its modeline takes `mode-line-inactive` and
-its current line `hl-line-inactive`. A theme turns the dimming off with
-`auto-dim-other-buffers = { bg = "default" }`.
+The other window keeps its normal background; only its modeline changes, taking
+`mode-line-inactive`, and its current line takes `hl-line-inactive`. Dimming
+the whole other window, as Emacs's auto-dim-other-buffers does, is off by
+default. A theme or `faces.toml` turns it on by giving the
+`auto-dim-other-buffers` face a background, for example
+`auto-dim-other-buffers = { bg = "#0c0c0c" }`: that colour then replaces the
+default background of the other window's body and tree, blank cells included.
+A source block's background mixes halfway toward it; the current line, search
+matches and link hover keep their own, and text keeps its colours.
 
 | Key              | Action                                                     |
 |------------------|------------------------------------------------------------|
@@ -1696,7 +1698,7 @@ buffer on screen again; `--print` follows it too.
 | `log-info`                      | #898c91                 | INFO entries in `*log*`.                                              |
 | `mode-line`                     | on #222222              | The mode line band; segments set their own foreground.                |
 | `mode-line-inactive`            | #767676 on #161616      | Laid over the mode line of every window but the selected one.         |
-| `auto-dim-other-buffers`        | on #0c0c0c              | The body background of every window but the selected one.             |
+| `auto-dim-other-buffers`        | terminal default        | The body background of the other windows; off by default.             |
 | `mode-line-directory`           | #a0a0a0                 | The directory in the mode line.                                       |
 | `mode-line-buffer-id`           | #e7e7e7 bold            | The file name in the mode line.                                       |
 | `mode-line-icon-org`            | #c57bdb                 | The Org mode icon in the mode line.                                   |

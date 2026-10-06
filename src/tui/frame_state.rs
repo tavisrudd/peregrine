@@ -2345,6 +2345,7 @@ mod tests {
         use super::super::current_line::cell_background;
         let fixture = Fixture::new("dim");
         let width = 210;
+        faces::activate_auto_dim("#0c0c0c");
         let mut session = session(&fixture, width);
         let dim = faces::AUTO_DIM.bg;
         assert!(dim.is_some());

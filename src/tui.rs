@@ -9788,6 +9788,7 @@ mod tests {
         use super::window::Placement;
         let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
                    #+begin_src sh\necho one\n#+end_src\n\nbody\n";
+        faces::activate_auto_dim("#0c0c0c");
         let mut app = App::new(raw, Path::new("dim.org"), 50, 12);
         app.current_line_frame();
         app.set_point_row(0);
@@ -9844,6 +9845,55 @@ mod tests {
         assert_eq!(foreground(&active), foreground(&canvas));
         assert_ne!(cell_background(&active, blank_y, body.x), Some(dim));
         assert_eq!(cell_background(&active, block_y, block_x), Some(block));
+    }
+
+    #[test]
+    fn by_default_an_inactive_window_keeps_its_body_background() {
+        use super::current_line::{cell_background, CurrentLine};
+        use super::faces;
+        use super::window::Placement;
+        let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
+                   #+begin_src sh\necho one\n#+end_src\n\nbody\n";
+        faces::activate(&[]);
+        assert_eq!(faces::AUTO_DIM.bg, None);
+        let mut app = App::new(raw, Path::new("nodim.org"), 50, 12);
+        app.current_line_frame();
+        app.set_point_row(0);
+        let mut drawn = |active: bool, x: usize| {
+            let mut canvas = Canvas::new(101, 12);
+            let mut layout = app.frame_layout().placed(Placement {
+                x,
+                frame_width: 101,
+            });
+            layout.active = active;
+            app.draw_in(&mut canvas, layout).unwrap();
+            (canvas, layout.rects)
+        };
+        let (active, active_rects) = drawn(true, 0);
+        let (inactive, rects) = drawn(false, 51);
+        let (active_body, body) = (active_rects.body, rects.body);
+        for dy in 0..body.height {
+            if dy == 0 {
+                // The current line takes its own inactive face.
+                continue;
+            }
+            for dx in 0..body.width {
+                assert_eq!(
+                    cell_background(&inactive, body.y + dy, body.x + dx),
+                    cell_background(&active, active_body.y + dy, active_body.x + dx),
+                    "{dx},{dy}"
+                );
+            }
+        }
+        // Only the modeline differs.
+        assert_ne!(
+            cell_background(
+                &active,
+                active_rects.modeline.y,
+                active_rects.modeline.x + 1
+            ),
+            cell_background(&inactive, rects.modeline.y, rects.modeline.x + 1)
+        );
     }
 
     #[test]

@@ -308,14 +308,17 @@ wake. Tree-only views and viewport previews always answer with point.
   Every divider, between windows or beside a tree, is drawn by
   =window::draw_vertical_line=, which lays the =header-line= band under it
   on the header row, so the header bands meet the same way.
-  Last, =draw_windows= dims every window but the selected one (=dim_body=):
+  Last, =draw_windows= dims every window but the selected one (=dim_body=),
+  but only when a theme gives =auto-dim-other-buffers= a background: the
+  built-in face sets none, so by default the pass returns before touching a
+  cell and the inactive window keeps its background
+  (=by_default_an_inactive_window_keeps_its_body_background=). When on:
   over its body, its tree's body and the tree border below the header row,
   =CanvasRegion::remap_backgrounds= gives cells on the default background the
   =auto-dim-other-buffers= background and cells on the =org-block= background
   the colour halfway between the two; every other background (current line,
   search matches, link hover, pulse) and every foreground stays. Headers and
-  modelines keep their bands, one window never dims, and a theme that sets
-  no background for the face turns it off. The remap compares each cell's
+  modelines keep their bands and one window never dims. The remap compares each cell's
   colour ID against at most four IDs looked up once per region, so it adds
   no allocation to a warm frame
   (=only_the_unselected_window_body_and_tree_take_the_dim_background= and

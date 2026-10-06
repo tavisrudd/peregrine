@@ -738,8 +738,9 @@ pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::
 /// background mixes halfway toward it, so the block still reads as a panel
 /// but darkens with the window. Every other background (the inactive current
 /// line, search matches, link hover, the landing pulse) keeps its own colour,
-/// and every foreground stays. A theme that sets no background for the face
-/// dims nothing.
+/// and every foreground stays. The face sets no background by default, so
+/// nothing dims and the pass returns before touching a cell; a theme turns
+/// dimming on by giving the face one.
 fn dim_body(canvas: &mut Canvas, layout: FrameLayout) {
     let Some(dim) = faces::AUTO_DIM.bg else {
         return;
