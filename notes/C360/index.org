@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C360
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request, 2026-10-05: answer y/n/other on Org list items with links to explore, writing answers back to the file
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :ID: org:01a10ec8-1ca2-7205-974a-9ec494f03ddc
 :ADDED: [2026-10-05 Mon 18:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 18:16]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C360 — Org survey mode
 #+date: 2026-10-05
