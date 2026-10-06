@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C360
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request, 2026-10-05: answer y/n/other on Org list items with links to explore, writing answers back to the file
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10ec8-1ca2-7205-974a-9ec494f03ddc
+:ADDED: [2026-10-05 Mon 18:15]
+:END:
+#+title: C360 — Org survey mode
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10ec8-1ca2-7205-974a-9ec3830abfd3
+:ADDED: [2026-10-05 Mon 18:05]
+:END:
+
+The user wants to answer a batch of questions from inside ov: each question is
+an Org list item carrying links to explore (cards, commits, reports), grouped
+under headings. The user answers yes, no or other and the answer is written to
+the file at once. The first use is the backlog grooming survey in
+[[file:report--backlog-survey.org][backlog survey]].
+
+This is the only place ov writes files
+([[file-rev:715b555b:docs/window-and-position-plan-2026-09-28.org::decision-survey-writes][survey writes decision]]).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10ec8-1ca2-7205-974a-9ec22b96b726
+:ADDED: [2026-10-05 Mon 18:05]
+:END:
+
+File format, decided here:
+
+#+begin_example
+#+ov_survey: t
+* Closes [0/2]
+- [ ] C123: close as delivered? [[file:../C123/index.org][card]] [[file-rev:fe53be68:src/tui.rs][fix]]
+- [X] C108: close as delivered? [[file:../C108/index.org][card]] → yes
+- [X] C59: park? [[file:../C59/index.org][card]] → other: keep only code-block styles
+#+end_example
+
+- A question is a plain list item with a checkbox. Answering sets =[X]= and
+  writes =→ yes=, =→ no= or =→ other: TEXT= at the end of the item's own last
+  text line (before any nested list). Answering again replaces the marker;
+  =core/survey-clear= restores =[ ]= and removes it.
+- A =[n/m]= or =[%]= cookie on the parent heading is updated with each answer.
+- =#+ov_survey: t= enables the minor mode on open; =M-x core/survey-mode=
+  toggles it on any Org buffer. Markdown task lists use the same item syntax and
+  may follow through the same trait later; not required here.
+
+Behaviour: =core/survey-mode= is a minor mode whose keymap binds =y=, =n=, =o=
+(minibuffer for the other text, prefilled with an existing other answer),
+=u= (clear) and =N=/=P= (next/previous unanswered). These shadow global keys only
+while the mode is on; the modeline shows the mode and answered/total. Commands
+act on the item at point (the item containing point, else the next item on the
+row); after answering, point moves to the next unanswered item. Links work as
+usual (Enter, click, =q= back) and return to the survey with point and folds kept.
+
+Writing: one shared write path, not per-mode code. Before writing, compare
+the file on disk with the buffer's prepared source (bytes or hash); refuse with
+an echo message if it changed. Write a temp file in the same directory and
+rename it over the original, keeping permissions. Then reload through the
+existing reload path, landing on the next unanswered item. Mode code only
+answers where list items, checkboxes and cookies are (generic traits per
+AGENTS.md); the edit itself is written once.
+
+Allowed paths: new survey module(s) under src/tui/, keymap and command
+registration, the Org mode's list-item facts, the reload/navigation path as
+needed, tests, README, =*help*= area, routed context docs and this card.
+
+Gate: unit tests for item location, marker replacement, clear, cookies,
+multi-line items, nested lists and refused writes on a changed file; a
+real-terminal check at desktop and phone width answering the backlog survey
+(on a copy) with y, n, o and u, following a link and returning; workspace
+checks clean.
+
+* TODO Survey mode prototype
+:PROPERTIES:
+:ID: org:01a10ec8-1ca2-7205-974a-9ec18a4a5a30
+:ADDED: [2026-10-05 Mon 18:05]
+:END:
+
+Build the minor mode, commands and the shared write path to the scope above.

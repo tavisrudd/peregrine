@@ -665,6 +665,11 @@ Zoom is per window, including when two windows display the same buffer.
   cancels the one before, so the landed selection's load starts at its
   own key, and its preview is published as soon as its rows are styled.
   Other views keep their rate. Status: done in card C193.
+- <<decision-survey-writes>> ov stays a viewer, with one exception: survey
+  mode writes answers back to the file being surveyed (user request
+  2026-10-05, card C360). The user answers yes, no or other on Org list
+  items that carry links to explore, and each answer is written to the file
+  as it is given. No other command edits files.
 
 * Source position model
 The [[file:../notes/C307/index.org][source-position foundation]] supplies
