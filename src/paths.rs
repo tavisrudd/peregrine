@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn listing_globs_come_from_the_mode_loaders_extension_list() {
-        let command = super::file_listing_command(Path::new("."), false);
+        let command = super::file_listing_command(Path::new("."), false, true);
         let args: Vec<_> = command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -419,7 +419,9 @@ mod tests {
         ] {
             fs::write(root.join(name), "x").unwrap();
         }
-        let output = super::file_listing_command(&root, false).output().unwrap();
+        let output = super::file_listing_command(&root, false, true)
+            .output()
+            .unwrap();
         let mut listed: Vec<_> = output
             .stdout
             .split(|byte| *byte == 0)
