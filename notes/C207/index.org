@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C207
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C206 agent 2026-09-30: rg_files' junk-extension globs duplicate part of mode::is_binary
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 22:11]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 22:30]
+  Note: 44f70688
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -44,10 +48,15 @@ filter alone is as fast.
 - Gate: one extension list feeds both; listing time on =~/src= unchanged
   or better; tests.
 
-* TODO One list
+* DONE One list
 :PROPERTIES:
 :ID:       org:01a0f167-2c9a-75d9-983a-d5c1c9075f02
 :ADDED:    [2026-09-30 Wed 01:21]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 22:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Feed the rg globs from the is_binary extension list.
