@@ -3960,6 +3960,10 @@ fn link_needs_source_base(target: &str) -> bool {
     link_scheme(target).is_none_or(|scheme| matches!(scheme, "id" | "coderef" | "fuzzy" | "radio"))
 }
 
+/// A `file-rev:REV:PATH` link names the file at `PATH`: it opens the current
+/// file whenever one resolves, and reads `PATH` at `REV` only when none does.
+/// The revision keeps the link working after the file moves or goes away; it
+/// never asks for historical content in place of a file that exists.
 fn file_link_target(current: &Path, target: &str) -> Option<FileLink> {
     file_link_target_in(current, target, None)
 }
@@ -3992,7 +3996,8 @@ fn file_link_target_in(
         .parse::<usize>()
         .ok()
         .filter(|line| *line > 0);
-    // A revision is a fallback, not the identity of an available file.
+    // Deliberate: the revision is only a fallback for a missing file, never
+    // the identity of a file that exists (see `file_link_target`).
     let revision = revision.filter(|_| !path.is_file());
     Some(FileLink {
         path: normalize_path(&path),

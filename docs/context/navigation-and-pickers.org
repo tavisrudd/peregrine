@@ -200,8 +200,10 @@ geometry alone does not establish old painted candidate or buffer identity.
   =[[file:PATH::*Heading][Heading]]=, else =[[file:PATH::LINE TEXT]]= with the
   nearest non-empty line at or above point, else =[[file:PATH]]=. Paths are
   absolute with =~/= for home; a revision-pinned buffer writes
-  =file-rev:REV:PATH=, which reopens the revision because such a buffer exists
-  only when the current file is missing. Heading text drops statistics cookies
+  =file-rev:REV:PATH=. Such a buffer exists only when the current file is
+  missing; following the link opens the current file if it returns and the
+  revision otherwise, because a =file-rev:= revision is only a fallback
+  (user decision 2026-10-06). Heading text drops statistics cookies
   and extra spaces (=org_scan::normalize_heading=, built on its statistics cookie matcher); a description gets a zero-width space
   after a =]= that ends it or precedes another, as =org-link-make-string= does; following a heading link, with
   or without =*=, compares headings the same way (=heading_named=). Line text is the longest bracket-free run that, cut

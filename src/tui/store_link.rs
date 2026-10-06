@@ -9,7 +9,9 @@
 //! - anything else: `[[file:PATH::LINE TEXT]]`, point's line as a search;
 //! - a file with no usable line: `[[file:PATH]]`.
 //!
-//! A revision-pinned buffer writes `file-rev:REV:PATH` for `file:PATH`.
+//! A revision-pinned buffer writes `file-rev:REV:PATH` for `file:PATH`. Such
+//! a buffer exists only because the file was missing, and following the link
+//! opens the current file again if it returns: the revision is a fallback.
 
 use super::{
     buffer::{self, PointHeading, PointPlace},

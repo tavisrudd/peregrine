@@ -1278,7 +1278,8 @@ would read as another kind of search (a number, `line:`, `id:`, `<<target>>`
 or `/regexp/`) counts as empty. `PATH` is absolute, written from `~/` under
 the home directory. A buffer showing a file at a revision (opened from a
 `file-rev:` link to a file no longer present) copies `file-rev:REV:PATH`, which
-opens that revision again. Generated buffers such as `*log*` and `*help*`, and
+opens the file again if it comes back and that revision otherwise, like every
+`file-rev:` link. Generated buffers such as `*log*` and `*help*`, and
 standard input, have no file to link to, and a file whose name holds control
 characters gets no link.
 
@@ -1329,6 +1330,11 @@ A `file-rev:REV:path` link first resolves `path` like an ordinary `file:`
 link and opens the current file without a revision label. Only when no current
 file resolves does `ov` look for it at `REV`, trying the document's repository
 and enclosing Git repositories before reporting a missing revision.
+
+This order is intentional. A `file-rev:` link names a file, and the revision
+is only a fallback that keeps the link working after the file moves or is
+deleted; it is not a way to view old content of a file that still exists.
+For that, pipe the revision in: `git show REV:path | ov --stdin --as path`.
 
 A `.ov-related-map` file next to the document or in a parent directory up to the project root can add other
 repositories and rewrite paths saved on another host. Paths on the right are

@@ -29,8 +29,9 @@ These forms, which =~/.emacs.d/lisp/dss-org-git-link.el= and =ov= both follow:
 :END:
 
 - =SHA= is the short hash of a commit that already contains the target. The
-  link opens the working-tree copy and falls back to that revision if the file
-  moves or goes away. To link a file or anchor added in the current change,
+  link opens the working-tree copy and falls back to that revision only if the
+  file moves or goes away; opening the current version is intentional, and the
+  pin never selects old content of a file that exists. To link a file or anchor added in the current change,
   commit first, then add the link pinned to that commit in a follow-up commit.
 - =c= packet expansion may read the pinned revision directly, unlike the
   viewer's working-copy-first navigation. Read live rules, context and design
