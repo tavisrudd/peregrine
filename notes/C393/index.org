@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C393
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: resize the side-by-side window split with the mouse
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 12:31]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 14:27]
+  Note: Merged 4ed787c1 (branch c393-drag)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -75,16 +79,25 @@ that the selected window and both points are unchanged; a real-terminal
 drag at 120 and 210 columns with opened screenshots; README (mouse section),
 =*help*= and the drawing-and-input context doc.
 
-* TODO Resize the window split by dragging the divider
+* DONE Resize the window split by dragging the divider
 :PROPERTIES:
 :ID: org:01a112b0-c8d9-7379-8924-804cbb8633f9
 :ADDED: [2026-10-06 Tue 12:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 14:27] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Add the divider target and command, then drag tracking with coalesced
 layout, then the face; verify per the gate.
 
 ** Delivered
+:PROPERTIES:
+:ID: org:01a1131c-fe9e-70ab-b9d1-4ea2c27b8ea0
+:ADDED: [2026-10-06 Tue 14:27]
+:END:
 
 A left-button press on the divider between two side-by-side windows runs
 =core/mouse-drag-vertical-line=, bound in the global map to
@@ -110,6 +123,10 @@ the last key, so after a picker closed the minibuffer map shadowed the global
 binding until the next key.
 
 ** Measurements
+:PROPERTIES:
+:ID: org:01a1131c-fe9e-70ab-b9d1-4ea13fd533b4
+:ADDED: [2026-10-06 Tue 14:27]
+:END:
 
 One-window path, control =0f649012= against candidate =7535e2b9= (Rust 1.99.0,
 six interleaved rounds with an A/A null, core 11, load about 1.3):
@@ -140,6 +157,10 @@ so the divider moved only when the pointer paused; the ghost path below
 replaced that.
 
 ** User decisions
+:PROPERTIES:
+:ID: org:01a1131c-fe9e-70ab-b9d1-4ea08fdd3846
+:ADDED: [2026-10-06 Tue 14:27]
+:END:
 
 - The tree companion's divider drags too, with the same command, face and
   coalescing; the tree keeps its 28-column minimum and the contents 40, and
