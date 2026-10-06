@@ -2784,29 +2784,37 @@ mod tests {
                 let canvas = &session.frame.display.canvas;
                 let inactive_line = faces::SELECTED_LINE_INACTIVE.bg;
                 // Every body cell of the other window, blank or not, its tree
-                // and the border beside it, is dim; its current line keeps
-                // the inactive current-line face, and the tree's selected row
-                // the current-line face the tree always draws it with.
+                // and the border beside it, is dim; its current line and the
+                // tree's selected row keep the inactive current-line face.
                 let tree_left = other.companion.map(|tree| tree.body.x);
                 assert_eq!(tree_left.is_some(), tree);
                 let mut dimmed = 0;
+                let mut tree_line = 0;
                 for y in other.rects.body.y..other.rects.body.y + other.rects.body.height {
                     let left = tree_left.unwrap_or(other.rects.body.x);
                     for x in left..other.rects.body.x + other.rects.body.width {
                         let background = cell_background(canvas, y, x);
                         if background != dim {
-                            let line = if x < other.rects.body.x {
-                                faces::SELECTED_LINE.bg
-                            } else {
-                                inactive_line
-                            };
-                            assert_eq!(background, line, "{x},{y}: {}", canvas.row_text(y));
+                            tree_line += usize::from(x < other.rects.body.x);
+                            assert_eq!(
+                                background,
+                                inactive_line,
+                                "{x},{y}: {}",
+                                canvas.row_text(y)
+                            );
                         } else {
                             dimmed += 1;
                         }
                     }
                 }
                 assert!(dimmed > other.rects.body.width * (other.rects.body.height - 1));
+                assert_eq!(tree_line > 0, tree, "the other tree's selected row");
+                // The selected window's tree keeps the active face.
+                if let Some(body) = layout.companion.map(|tree| tree.body) {
+                    assert!((body.y..body.y + body.height).any(|y| {
+                        cell_background(canvas, y, body.x) == faces::SELECTED_LINE.bg
+                    }));
+                }
                 // Its header and modeline keep their bands.
                 for y in [other.rects.header.y, other.rects.modeline.y] {
                     assert_ne!(cell_background(canvas, y, other.rects.body.x + 1), dim);

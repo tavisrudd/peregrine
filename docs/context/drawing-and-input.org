@@ -308,8 +308,9 @@ wake. Tree-only views and viewport previews always answer with point.
   so one window is placed without change. =FrameLayout::active= marks the
   selected window: only it reconciles and requests the cursor, and
   =draw_windows= lays =mode-line-inactive= over every other window's mode
-  line, whose current line takes =hl-line-inactive=
-  (=CurrentLine::current_line_frame_in=). The mode line band spans the
+  line, whose current line and tree selection take =hl-line-inactive=
+  (=CurrentLineFrame::in_window=, which =CurrentLine::current_line_frame_in=
+  and the shared tree painter's =active= argument apply). The mode line band spans the
   window's whole allocation: =draw_windows= lays =mode-line= over the
   modeline row before the painter writes its text, whose label budget
   reserves the last column. Dividers stop above the modelines, and on the
@@ -373,7 +374,8 @@ wake. Tree-only views and viewport previews always answer with point.
   keyboard focus: =outline-selected-active= makes the selected text bold, while =outline-inactive= dims inactive tree text. Attribute
   patches use the clipped row canvas without a color transformation. Pointer targeting does not
   change this cue. Tree and paired contents use the normal selected-line
-  face regardless of focus; search still uses its search face. =CompanionView= supplies outline locations,
+  face regardless of keyboard focus, and the inactive one in an unselected
+  window; search still uses its search face. =CompanionView= supplies outline locations,
   marks and focus primitives; shared commands own selection synchronization,
   preview origins, accept and cancel. Fold commands from the tree run the
   existing contents operation while retaining companion keyboard focus.

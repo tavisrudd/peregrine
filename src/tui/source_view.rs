@@ -4634,6 +4634,7 @@ impl SourceView {
                 },
                 tree_search,
                 self.tree_visible,
+                layout.active,
             );
             if let Some(search) = tree_search {
                 debug_assert_eq!(layout.panel.modeline.y, layout.rects.modeline.y);
@@ -6180,7 +6181,7 @@ mod tests {
         };
         for focused in [true, false] {
             let mut canvas = Canvas::new(80, 1);
-            tree.draw(&entries, &mut canvas, viewport, None, focused);
+            tree.draw(&entries, &mut canvas, viewport, None, focused, true);
             assert_eq!(
                 canvas.palette.rgb_of(canvas.row(0)[0].fg),
                 faces::OUTLINE_KEYWORD.get().fg
@@ -6206,7 +6207,14 @@ mod tests {
                     direction: 1,
                 };
                 canvas.begin_frame(80, 1);
-                tree.draw(&entries, &mut canvas, viewport, Some(&search), focused);
+                tree.draw(
+                    &entries,
+                    &mut canvas,
+                    viewport,
+                    Some(&search),
+                    focused,
+                    true,
+                );
                 assert_eq!(
                     canvas.palette.rgb_of(canvas.row(0)[at].fg),
                     faces::SEARCH_CURRENT_MATCH.get().fg

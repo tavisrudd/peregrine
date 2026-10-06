@@ -83,6 +83,7 @@ impl App {
                         },
                         tree_search,
                         self.tree_visible,
+                        layout.active,
                     );
                 }
             } else {

@@ -1017,10 +1017,10 @@ twice. Keys act on the selected window. Pickers, prompts and the echo area
 span the whole frame and act on the window that opened them.
 
 The other window keeps its normal background; only its modeline changes, taking
-`mode-line-inactive`, and its current line takes `hl-line-inactive`. Dimming
-the whole other window, as Emacs's auto-dim-other-buffers does, is off by
-default. A theme or `faces.toml` turns it on by giving the
-`auto-dim-other-buffers` face a background, for example
+`mode-line-inactive`, and its current line and its outline tree's selected row
+take `hl-line-inactive`. Dimming the whole other window, as Emacs's
+auto-dim-other-buffers does, is off by default. A theme or `faces.toml` turns it
+on by giving the `auto-dim-other-buffers` face a background, for example
 `auto-dim-other-buffers = { bg = "#0c0c0c" }`: that colour then replaces the
 default background of the other window's body and tree, blank cells included.
 A source block's background mixes halfway toward it; the current line, search
@@ -1749,7 +1749,7 @@ buffer on screen again; `--print` follows it too.
 | `file-picker-directory-far`     | #a3a3a3                 | The third directory of a file picker path.                            |
 | `file-picker-directory-distant` | #9a9a9a                 | Directories further out in a file picker path.                        |
 | `hl-line`                       | on #262626              | The current line's background.                                        |
-| `hl-line-inactive`              | on #1e1e1e              | The current line's background in every window but the selected one.   |
+| `hl-line-inactive`              | on #1e1e1e              | The current line and tree selection of every unselected window.       |
 | `link-hover`                    | on #403d39              | The background under a hovered link; the link keeps its foreground.   |
 | `lazy-highlight`                | #dfdfdf on #387aa7 bold | Search matches.                                                       |
 | `isearch`                       | #ffffff on #8b0000      | The current search match.                                             |

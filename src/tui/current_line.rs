@@ -108,14 +108,7 @@ pub(super) trait CurrentLine {
     /// This frame's highlight in a window that is `active` (selected) or not:
     /// an unselected window shows its line in the dimmer inactive face.
     fn current_line_frame_in(&mut self, active: bool) -> CurrentLineFrame {
-        let frame = self.current_line_frame();
-        if active {
-            frame
-        } else {
-            CurrentLineFrame {
-                background: frame.background.and(faces::SELECTED_LINE_INACTIVE.bg),
-            }
-        }
+        self.current_line_frame().in_window(active)
     }
 }
 
@@ -213,6 +206,19 @@ impl CurrentLineFrame {
         };
         Self {
             background: face.bg,
+        }
+    }
+
+    /// The line in a window that is `active` (selected) or not: an
+    /// unselected window draws a shown line in the dimmer inactive face,
+    /// its contents and its tree alike.
+    pub(super) fn in_window(self, active: bool) -> Self {
+        if active {
+            self
+        } else {
+            Self {
+                background: self.background.and(faces::SELECTED_LINE_INACTIVE.bg),
+            }
         }
     }
 

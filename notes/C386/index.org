@@ -33,7 +33,16 @@ With two windows each showing a summoned outline tree, the tree's selected row i
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Allowed paths and gate are set when the card is refined.
+Allowed paths: the current-line face choice (=src/tui/current_line.rs=), the
+shared tree painter (=src/tui/outline_tree.rs=) and its two callers
+(=src/tui/document_view/paint.rs=, =src/tui/source_view.rs=), their tests,
+README and the drawing-and-input context doc.
+
+Gate: the tree painter test asserts the selected row's background for a
+selected and an unselected window without allocating; the two-window
+composition test from C395 asserts that the unselected window's tree row takes
+=hl-line-inactive= while the selected window's keeps =hl-line=; a real-terminal
+check at 120 and 210 columns with opened screenshots.
 
 * TODO Dim the tree selection in an unselected window
 :PROPERTIES:
@@ -41,4 +50,10 @@ Allowed paths and gate are set when the card is refined.
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-Refine before dispatch.
+Delivered. =CurrentLineFrame::in_window= is the one rule for an unselected
+window's line: a shown line takes =hl-line-inactive=. The contents' current
+line already went through it (=CurrentLine::current_line_frame_in=); the shared
+tree painter now takes the window's =active= flag beside keyboard focus and
+applies the same rule to its selected row, for document and source trees
+alike. The C395 composition test, which asserted the old active face on the
+other window's tree row, now asserts the inactive one.
