@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C401
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found in C395 review, 2026-10-06
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a11342-8507-71a3-bef1-ee9dc571e7c3
 :ADDED: [2026-10-06 Tue 15:08]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 #+title: C401 — Link hover across windows
 #+date: 2026-10-06

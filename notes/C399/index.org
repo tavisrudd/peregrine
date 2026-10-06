@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C399
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Discovered during C395, 2026-10-06
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :ID: org:01a1133a-b9c9-752f-b6fc-bddb4c9738e9
 :ADDED: [2026-10-06 Tue 14:59]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-06 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 #+title: C399 — Ghost frame modeline at the new window width
 #+date: 2026-10-06
