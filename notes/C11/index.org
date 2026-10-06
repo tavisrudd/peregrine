@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C11
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     GATED
 :ORIGIN:   C1 remediation plan step: Strengthen the test suite
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-04 Sun 17:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-05 Mon 17:10]
+  Note: 16d0846f; real event-loop coverage and scoped test reliability fixes. Palette assertions remain on C202.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :END:
@@ -24,11 +28,11 @@
 :ID:       org:01a0eba6-c53e-7922-bb4c-c5c3b7322a83
 :ADDED:    [2026-09-28 Mon 22:32]
 :END:
-The misleading assertions, durable title fixture and Git preview isolation
-were fixed on main before this continuation. Direct event-loop dispatch
-coverage passes at desktop and phone widths. The scoped test cleanup is
-reviewed and integrated; palette-dependent assertions remain with C202.
-
+Real event-loop navigation, picker acceptance, message routing, tree focus and
+resize are covered at desktop and phone widths. Misleading assertions are
+corrected, and durable fixtures and isolated Git setup preserve useful tests.
+Runtime behavior is unchanged. Palette-dependent assertions remain with
+[[file:../C202/index.org][the palette-test follow-up]].
 
 This card carries one step of the remediation plan in [[file-rev:c132d5e:notes/C1/report--code-review-2026-09-28.org][the C1 code review]]:
 [[id:org:01a0eb90-b1b9-7a12-9267-663c205a4cb3][Test suite]]. Each task below is one review finding; its full

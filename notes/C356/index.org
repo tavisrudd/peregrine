@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C356
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Agent-discovered during C11 validation: Rust 1.99 adds warnings in existing runtime code; C11 is test-only and must not absorb unrelated cleanup.
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+:ID: org:01a10e75-7e2a-75a1-844d-7b45da33ced0
+:ADDED: [2026-10-05 Mon 16:45]
+:END:
+#+title: C356 — Keep the warnings gate clean on the current host Rust toolchain
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10e75-7e2a-75a1-844d-7b44c2d31243
+:ADDED: [2026-10-05 Mon 16:45]
+:END:
+
+Keep the warnings gate clean on the current host Rust toolchain
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10e75-7e2a-75a1-844d-7b436d09c8c3
+:ADDED: [2026-10-05 Mon 16:45]
+:END:
+
+Allowed paths: existing code named by current workspace clippy diagnostics,
+focused regression coverage where a rewrite changes semantics, affected context
+and build instructions, and this card. Do not suppress warnings broadly or change
+runtime behavior merely to satisfy a stylistic suggestion.
+
+Gate: formatting, workspace tests and all-target workspace clippy with warnings
+denied pass on the current host toolchain. Preserve atomic retry semantics,
+protocol byte handling, iteration order and allocation behavior. Inspect any
+suggestion affecting a hot path against the standing performance rules.
+
+* TODO Current-toolchain warnings
+:PROPERTIES:
+:ID: org:01a10e75-7e2a-75a1-844d-7b4204d84305
+:ADDED: [2026-10-05 Mon 16:45]
+:END:
+Reproduce the current warnings once, classify their semantic risk, and apply
+small equivalent rewrites in coherent groups. Record any compatibility or
+performance decision that prevents a mechanical rewrite. Keep newer compiler
+validation separate from comparisons retained with Rust 1.93.1.
