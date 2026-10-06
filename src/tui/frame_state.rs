@@ -168,6 +168,11 @@ impl SessionRuntime {
             }
             return false;
         }
+        // A picker or prompt opened during a drag ends it: it keeps the
+        // window layout it opened with.
+        if !self.frame.input.overlay.is_none() {
+            self.frame.input.divider_drag = None;
+        }
         if let Some(drag) = self.frame.input.divider_drag.as_mut() {
             match mouse.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
@@ -244,6 +249,9 @@ impl SessionRuntime {
     /// windows out for it, as a resize of the frame does: the drawing path
     /// calls this once per frame. True when the windows changed.
     pub(super) fn apply_divider_drag(&mut self) -> bool {
+        if !self.frame.input.overlay.is_none() {
+            self.frame.input.divider_drag = None;
+        }
         let Some(drag) = self.frame.input.divider_drag.as_mut() else {
             return false;
         };
@@ -1409,6 +1417,19 @@ mod tests {
         assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
         assert!(session.frame.input.divider_drag.is_none());
         session.divider_input(mouse(MouseEventKind::Drag(Left), 75, 5));
+        assert!(!session.apply_divider_drag());
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        // A picker opened during a drag ends it; the layout stays.
+        session.frame.input.overlay = Overlay::None;
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 65, 5));
+        session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
+            &session.frame.input.keymap,
+            &crate::mode::ORG_MODE,
+        ));
+        assert!(!session.apply_divider_drag());
+        assert!(session.frame.input.divider_drag.is_none());
+        assert!(!session.divider_input(mouse(MouseEventKind::Drag(Left), 90, 5)));
         assert!(!session.apply_divider_drag());
         assert_eq!(leaf_widths(&session), [60, 60]);
         // From M-x there is no divider to drag.
