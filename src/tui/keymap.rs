@@ -89,6 +89,14 @@ pub(crate) enum Command {
     Suspend,
     OpenProjectFile,
     OpenMarkedBuffer,
+    /// Split the selected window into two side by side.
+    SplitWindowRight,
+    /// Select the next window.
+    OtherWindow,
+    /// Delete the selected window.
+    DeleteWindow,
+    /// Keep only the selected window.
+    DeleteOtherWindows,
     ShowLog,
     FileInfo,
     Execute,
@@ -544,6 +552,15 @@ impl Keymap {
         map.bind_kbd("x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("C-x b", Command::OpenMarkedBuffer).unwrap();
         map.bind_kbd("<f7> m", Command::OpenMarkedBuffer).unwrap();
+        for (key, command) in [
+            ("3", Command::SplitWindowRight),
+            ("o", Command::OtherWindow),
+            ("0", Command::DeleteWindow),
+            ("1", Command::DeleteOtherWindows),
+        ] {
+            map.bind_kbd(&format!("C-x {key}"), command).unwrap();
+            map.bind_kbd(&format!("x {key}"), command).unwrap();
+        }
         map.bind_kbd("x i", Command::FileInfo).unwrap();
         map.bind_kbd("M-x", Command::Execute).unwrap();
         map.bind_kbd("M-r", Command::ToggleFundamentalMode).unwrap();
@@ -976,6 +993,10 @@ impl Command {
             Self::Suspend => "suspend",
             Self::OpenProjectFile => "project file",
             Self::OpenMarkedBuffer => "marked buffers",
+            Self::SplitWindowRight => "split right",
+            Self::OtherWindow => "other window",
+            Self::DeleteWindow => "delete window",
+            Self::DeleteOtherWindows => "only this window",
             Self::ShowLog => "messages",
             Self::FileInfo => "file info",
             Self::Execute => "execute command",
@@ -1093,6 +1114,10 @@ impl Command {
             Self::Suspend => "Suspend to the shell; fg resumes with a full redraw.",
             Self::OpenProjectFile => "Find a project file, with a live preview of the selection.",
             Self::OpenMarkedBuffer => "Switch among the files in the global mark ring.",
+            Self::SplitWindowRight => "Split the window into two side by side, showing the same buffer at the same point; the left one stays selected.",
+            Self::OtherWindow => "Select the next window; on a frame too narrow for both, it fills the frame.",
+            Self::DeleteWindow => "Delete the selected window and select the one left; its buffer stays loaded.",
+            Self::DeleteOtherWindows => "Delete every other window, keeping the selected one.",
             Self::ShowLog => "Show *log*: file opens, messages, warnings and errors.",
             Self::FileInfo => "Show the file's path, permissions, modified time, Org ID and Git history.",
             Self::Execute => "Search for a command by name and run it (M-x).",
@@ -1206,6 +1231,10 @@ impl Command {
         Self::FindDefinition,
         Self::OpenProjectFile,
         Self::OpenMarkedBuffer,
+        Self::SplitWindowRight,
+        Self::OtherWindow,
+        Self::DeleteWindow,
+        Self::DeleteOtherWindows,
         Self::ShowLog,
         Self::Help,
         Self::PreviousBuffer,
@@ -1358,6 +1387,10 @@ impl Command {
             Self::FindDefinition => Id::global("xref-find-definitions"),
             Self::OpenProjectFile => Id::global("find-project-file"),
             Self::OpenMarkedBuffer => Id::global("consult-buffers"),
+            Self::SplitWindowRight => Id::global("split-window-right"),
+            Self::OtherWindow => Id::global("other-window"),
+            Self::DeleteWindow => Id::global("delete-window"),
+            Self::DeleteOtherWindows => Id::global("delete-other-windows"),
             Self::ShowLog => Id::global("messages"),
             Self::Help => Id::global("describe-bindings"),
             Self::PreviousBuffer => Id::global("previous-buffer"),
@@ -1459,6 +1492,17 @@ impl Command {
 
     /// Focus and visibility actions owned by the shared companion interface.
     /// The commands of `core/survey-mode`, and the command that toggles it.
+    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`: commands on the frame's windows.
+    pub(super) fn is_window_command(self) -> bool {
+        matches!(
+            self,
+            Self::SplitWindowRight
+                | Self::OtherWindow
+                | Self::DeleteWindow
+                | Self::DeleteOtherWindows
+        )
+    }
+
     pub(super) fn is_survey(self) -> bool {
         matches!(
             self,
@@ -2986,7 +3030,7 @@ mod tests {
                 );
             }
         }
-        assert!(map.which_key(54).unwrap().contains("b marked buffers"));
+        assert!(map.which_key(54).unwrap().contains(entries[0]));
     }
 
     #[test]

@@ -82,12 +82,13 @@ pub(super) fn pointer_point(
     let witness = runtime
         .navigation
         .position_witness(runtime.frame.display.presented)?;
-    let target = runtime
-        .frame
-        .display
-        .canvas
-        .positions
-        .pointer_cell(&witness, row, column)?;
+    // Routed input is local to the window; presented cells are frame-wide.
+    let origin = runtime.frame.display.presented.rects.total;
+    let target = runtime.frame.display.canvas.positions.pointer_cell(
+        &witness,
+        row + origin.y,
+        column + origin.x,
+    )?;
     Some(VisualPoint {
         witness,
         target,

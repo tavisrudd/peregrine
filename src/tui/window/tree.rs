@@ -1,13 +1,14 @@
 //! A frame's split tree of content windows and its generational window arena.
 //! Layout walks only the visible leaves; minima are cached per node.
-// The live window commands and composition use the rest of this API from the
-// commits that add them; until then only tests and the spike exercise it.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::num::NonZeroUsize;
 
 use super::{Rect, WindowId};
 
+// Rows splits, `path_to` and `resize` serve `split-window-below` and the
+// resize keys, which land with vertical and nested splits (C381); the spike
+// and the tests use them now.
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::tui) enum Axis {
     Rows,
@@ -90,6 +91,7 @@ impl WindowTree {
     }
 
     /// The minimum (columns, rows) of the whole tree.
+    #[cfg_attr(not(test), allow(dead_code))] // used by the tests and the spike
     pub(in crate::tui) fn root_minimum(&self) -> (usize, usize) {
         self.minima[self.root]
     }
@@ -233,6 +235,7 @@ impl WindowTree {
         windows.next().or(Some(first))
     }
 
+    #[cfg_attr(not(test), allow(dead_code))] // resize keys land with C381
     pub(in crate::tui) fn path_to(&self, window: WindowId, path: &mut Vec<usize>) -> bool {
         let Some(leaf) = self.leaf_node(window) else {
             return false;
@@ -332,6 +335,7 @@ impl WindowTree {
     }
 
     /// Positive delta grows `selected` against its nearest split on this axis.
+    #[cfg_attr(not(test), allow(dead_code))] // resize keys land with C381
     pub(in crate::tui) fn resize(
         &mut self,
         root: Rect,

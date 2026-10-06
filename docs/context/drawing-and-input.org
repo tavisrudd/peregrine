@@ -243,6 +243,22 @@ wake. Tree-only views and viewport previews always answer with point.
   measured fitting and full-frame adapters delegate to its private fitting
   child. =window/input_region.rs= exposes clipped eligibility and original
   mapping origin from the same presented allocation.
+- Live windows: =FrameDisplay::surface= is the terminal and =requested= the
+  selected window's allocation, which every view sizing reads; a resize event
+  is rewritten to that allocation by =SessionRuntime::lay_out_windows=, which
+  also fits visible parked windows. Window commands that change the selected
+  allocation replay a resize of the frame through the one resize path.
+  =SessionRuntime::draw_other_windows= paints each other visible window into
+  its columns, sharing the selected window's frame rows
+  (=FrameLayout::sharing_rows=), then the dividers; =FrameDisplay::others=
+  keeps their presented layouts for routing. A press in another window selects
+  it through =SessionRuntime::select_window=, the one focus transition, and is
+  replayed after the next presented frame so it lands through that window's
+  cells; the wheel scrolls the window under the pointer without selecting it.
+  Only the selected window records presented positions and holds frames for
+  styling; other windows poll their own highlighting and may show plain rows
+  for a frame. Selection is refused while a search in the selected window is
+  open.
 - Window placement: each window lays itself out in its own allocated width
   as if alone; =FrameLayout::placed= then shifts its rectangles to its columns
   and widens the frame's prompt, candidate and echo rows to the whole frame,

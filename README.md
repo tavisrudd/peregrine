@@ -1002,6 +1002,33 @@ Editors that return at once and draw elsewhere (`emacsclient` with `-n` or
 background with `ov` still on screen; if one exits with an error, the echo area
 and `*log*` say so.
 
+### Windows
+
+The frame holds up to two windows side by side. Each shows its own buffer,
+with its own point, scroll, narrowing, search and outline tree; buffers are
+shared, so two windows on one file show the same folds without parsing it
+twice. Keys act on the selected window, whose modeline and current line are
+brighter (the `mode-line-inactive` and `hl-line-inactive` faces mark the
+other). Pickers, prompts and the echo area span the whole frame and act on
+the window that opened them.
+
+| Key              | Action                                                     |
+|------------------|------------------------------------------------------------|
+| `C-x 3`, `x 3`   | Split the window in two side by side; the left one stays   |
+| `C-x o`, `x o`   | Select the other window                                    |
+| `C-x 0`, `x 0`   | Delete the selected window; its buffer stays loaded        |
+| `C-x 1`, `x 1`   | Delete the other window                                    |
+
+A click in the other window selects it and lands there; the wheel scrolls the
+window under the pointer without selecting it. A window is at least 40 columns
+wide, so a pair needs 81 columns: on a narrower frame only the selected window
+shows, the other keeps its buffer and place, and the pair returns when the frame
+is wide enough again. `C-x 3` on a narrow frame, or with two windows already
+open, says why it does nothing. In a split, `q` on a window's last buffer
+deletes that window, as Emacs's `quit-window` does; it ends the viewer only when
+one window remains. Killing a buffer that the other window also shows moves that
+window to the buffer the killing window shows next.
+
 ### Marks
 
 | Key   | Action                                        |
@@ -1306,6 +1333,7 @@ Clicking beyond the text within a contents row moves point to its displayed
 end, as `C-e` does. Visible Org heading stars and TODO keywords accept point
 and cursor movement. Framing decoration leaves point unchanged.
 
+Clicking in the window that is not selected selects it first (see Windows).
 Clicking an Org, Markdown or source link follows it. In Org view, Alt-click
 opens a link externally. Clicking an `http` or `https` link opens the
 confirmation window (below).

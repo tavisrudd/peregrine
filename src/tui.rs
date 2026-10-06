@@ -6130,6 +6130,7 @@ fn run_core(
                 which_key_visible,
                 typeahead,
                 deferred_event,
+                replay_after_present: None,
                 deferred_command,
                 pending_cursor: None,
                 burst: input_burst,
@@ -6138,7 +6139,12 @@ fn run_core(
                 page_ramp,
             },
             display: frame_state::FrameDisplay {
+                surface: screen,
                 requested: screen,
+                leaves: Vec::with_capacity(4),
+                dividers: Vec::with_capacity(2),
+                layout_stack: Vec::with_capacity(8),
+                others: Vec::with_capacity(2),
                 presented: mouse_layout,
                 canvas: frame,
                 presenter,
@@ -6212,6 +6218,17 @@ fn run_core(
             );
         }
         survey::refresh_lighter(&mut runtime.navigation);
+        if !runtime.navigation.staging()
+            && runtime
+                .navigation
+                .stage_wait
+                .is_some_and(ViewCommand::is_window_command)
+        {
+            // A window command waited for the stage; run it through the keys.
+            runtime.frame.input.deferred_command = runtime.navigation.stage_wait.take();
+            runtime.frame.input.deferred_event =
+                Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
+        }
         if runtime.frame.input.deferred_event.is_none() {
             let (ran, key) = run_waiting_command(
                 &mut runtime.navigation,
@@ -6343,7 +6360,7 @@ fn run_core(
                         if !paths.is_empty() {
                             let message = navigation::startup_notice(
                                 &paths,
-                                runtime.frame.display.requested.width,
+                                runtime.frame.display.surface.width,
                             );
                             runtime.messages.push(message.clone());
                             runtime.messages.mark_echo_logged(&message);
@@ -6408,6 +6425,17 @@ fn run_core(
             .wheel_ramp
             .take_due(&mut runtime.navigation.pace, Instant::now())
         {
+            let other = runtime
+                .frame
+                .input
+                .wheel_window
+                .and_then(|target| target.focus())
+                .map(window::FocusTarget::window)
+                .filter(|window| *window != runtime.frame.selection.selected());
+            if let Some(other) = other {
+                runtime.scroll_other_window(other, amount);
+                continue;
+            }
             companion_view(&mut runtime.navigation).pointer_window(
                 runtime
                     .frame
@@ -6486,8 +6514,8 @@ fn run_core(
                 &runtime.navigation.current_path,
                 runtime.navigation.major_mode(),
                 (
-                    runtime.frame.display.requested.width,
-                    runtime.frame.display.requested.height,
+                    runtime.frame.display.surface.width,
+                    runtime.frame.display.surface.height,
                 ),
             );
             runtime.messages.poll_disk_log();
@@ -6662,7 +6690,7 @@ fn run_core(
             let frame_deadline = runtime.frame.display.last_frame.map(|drawn| {
                 drawn
                     + paced_frame_interval(
-                        runtime.frame.display.requested.width,
+                        runtime.frame.display.surface.width,
                         &runtime.navigation.pace,
                         previewing,
                         Instant::now(),
@@ -6717,7 +6745,7 @@ fn run_core(
                 let ScreenSize {
                     width: screen_width,
                     height: screen_height,
-                } = runtime.frame.display.requested;
+                } = runtime.frame.display.surface;
                 let which_key = (!menu_active && runtime.frame.input.which_key_visible)
                     .then(|| runtime.frame.input.keymap.which_key(screen_width))
                     .flatten();
@@ -6730,7 +6758,7 @@ fn run_core(
                         SourceView::frame_layout,
                     )
                     .placed(window::Placement {
-                        x: 0,
+                        x: runtime.selected_column(),
                         frame_width: screen_width,
                     });
                 runtime
@@ -6766,9 +6794,10 @@ fn run_core(
                             .app
                             .draw_in(&mut runtime.frame.display.canvas, layout)?;
                     }
+                    runtime.draw_other_windows(layout)?;
                     runtime.frame.input.overlay.draw(
                         &mut runtime.frame.display.canvas,
-                        runtime.frame.display.requested,
+                        runtime.frame.display.surface,
                         layout,
                     )?;
                 }
@@ -6852,6 +6881,10 @@ fn run_core(
                     .presenter
                     .present(&mut output, &mut runtime.frame.display.canvas)?;
                 runtime.frame.display.presented = layout;
+                if runtime.frame.input.deferred_event.is_none() {
+                    runtime.frame.input.deferred_event =
+                        runtime.frame.input.replay_after_present.take();
+                }
                 if let Some(outlier) = runtime
                     .frame
                     .display
@@ -6863,7 +6896,7 @@ fn run_core(
                         outlier,
                         &runtime.navigation,
                         &runtime.frame.input.keymap,
-                        runtime.frame.display.requested,
+                        runtime.frame.display.surface,
                         runtime.frame.display.presenter.last_written(),
                     ));
                 }
@@ -7459,6 +7492,10 @@ fn run_core(
                     continue;
                 }
             }
+            if runtime.poll_other_windows() {
+                runtime.frame.display.redraw = true;
+                continue;
+            }
             if let Some(view) = &mut runtime.navigation.source_view {
                 if view.poll() {
                     runtime.frame.display.redraw = true;
@@ -7622,7 +7659,7 @@ fn run_core(
             }
             match missed_resize(
                 &winch,
-                runtime.frame.display.requested,
+                runtime.frame.display.surface,
                 || key_input::poll(Duration::ZERO),
                 terminal::size,
             )? {
@@ -7632,8 +7669,8 @@ fn run_core(
         };
         if wake::is_wake(
             &input,
-            runtime.frame.display.requested.width,
-            runtime.frame.display.requested.height,
+            runtime.frame.display.surface.width,
+            runtime.frame.display.surface.height,
         ) {
             // The loop top already drained what the wake was for.
             runtime
@@ -7691,7 +7728,7 @@ fn run_core(
         let (resized, replay) = resize_on_size_change(
             input,
             checks_size,
-            runtime.frame.display.requested,
+            runtime.frame.display.surface,
             terminal::size,
         );
         input = resized;
@@ -7707,18 +7744,21 @@ fn run_core(
             if runtime
                 .navigation
                 .pace
-                .input(now, frame_interval(runtime.frame.display.requested.width))
+                .input(now, frame_interval(runtime.frame.display.surface.width))
             {
                 // The first input after a pause draws at once, even right
                 // after a background frame; only later inputs are paced.
                 runtime.frame.display.last_frame = None;
             }
         }
+        // The frame takes the terminal's size; the selected window's view
+        // takes its own allocation, so every resize path below fits it.
         if let Event::Resize(width, height) = input {
-            runtime.frame.display.requested = ScreenSize {
+            let size = runtime.lay_out_windows(ScreenSize {
                 width: width as usize,
                 height: height as usize,
-            };
+            });
+            input = Event::Resize(size.width as u16, size.height as u16);
         }
         if matches!(input, Event::Resize(..)) || focus_gained || manual_refresh {
             runtime.frame.display.presenter.invalidate();
@@ -7763,6 +7803,16 @@ fn run_core(
         // the geometry of the completed frame. All handlers below read local
         // coordinates; the frame's menus retain their own target and origin.
         let mouse_target = if let Event::Mouse(mouse) = input {
+            // A press in another window selects it, then lands there once
+            // the frame showing it selected is presented.
+            match runtime.other_window_input(mouse) {
+                frame_state::OtherWindowInput::Consumed => continue,
+                frame_state::OtherWindowInput::Selected => {
+                    runtime.frame.display.redraw = true;
+                    continue;
+                }
+                frame_state::OtherWindowInput::NotOther => {}
+            }
             let Some(routed) = runtime.frame.display.presented.route_mouse(mouse) else {
                 if mouse.kind == MouseEventKind::Moved && !runtime.frame.input.overlay.is_menu() {
                     runtime.frame.display.redraw |=
@@ -8049,6 +8099,19 @@ fn run_core(
                         continue;
                     }
                     KeyResolution::Command(ViewCommand::Quit) => return Ok(()),
+                    KeyResolution::Command(command) if command.is_window_command() => {
+                        if runtime.navigation.staging() {
+                            // The window's stage lands first; later input waits.
+                            runtime.navigation.stage_wait = Some(command);
+                        } else if runtime.run_window_command(command)
+                            == frame_state::WindowChange::Refit
+                        {
+                            runtime.frame.input.deferred_event =
+                                Some(runtime.frame.display.refit_event());
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(
                         command @ (ViewCommand::OpenProjectFile
                         | ViewCommand::OpenMarkedBuffer
@@ -8309,7 +8372,7 @@ fn run_core(
                             if terminal {
                                 resume_screen(
                                     &mut runtime.frame.display.presenter,
-                                    runtime.frame.display.requested,
+                                    runtime.frame.display.surface,
                                     &mut runtime.frame.input.deferred_event,
                                 );
                             }
@@ -8332,7 +8395,7 @@ fn run_core(
                                 .and_then(|stopped| stopped);
                         resume_screen(
                             &mut runtime.frame.display.presenter,
-                            runtime.frame.display.requested,
+                            runtime.frame.display.surface,
                             &mut runtime.frame.input.deferred_event,
                         );
                         if let Err(error) = stopped {
@@ -8390,6 +8453,18 @@ fn run_core(
                         command @ (ViewCommand::KillBuffer | ViewCommand::BuryBuffer),
                     ) => {
                         if pending_visit.is_some() {
+                            continue;
+                        }
+                        // In a split, `q` on a window's last buffer deletes
+                        // the window, as `quit-window` does.
+                        if command == ViewCommand::KillBuffer
+                            && runtime.frame.selection.windows().len() > 1
+                            && !runtime.navigation.has_kill_replacement()
+                        {
+                            if runtime.quit_window() == frame_state::WindowChange::Refit {
+                                runtime.frame.input.deferred_event =
+                                    Some(runtime.frame.display.refit_event());
+                            }
                             continue;
                         }
                         let visit = if command == ViewCommand::KillBuffer {
@@ -8991,7 +9066,9 @@ fn run_core(
                 }
                 // Survey commands go through the key dispatch, which checks
                 // the mode, as `M-x kill-buffer` does.
-                PaletteAction::Run(command) if command.is_survey() => {
+                PaletteAction::Run(command)
+                    if command.is_survey() || command.is_window_command() =>
+                {
                     runtime.frame.input.deferred_command = Some(command);
                     runtime.frame.input.deferred_event =
                         Some(Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)));
@@ -9348,7 +9425,7 @@ fn run_core(
                     .navigation
                     .pace
                     .resize(Instant::now(), RESIZE_BURST_GAP);
-                let (width, height) = if fast {
+                let size = if fast {
                     let batch = coalesce_ready_resizes(
                         width,
                         height,
@@ -9356,14 +9433,17 @@ fn run_core(
                     )?;
                     // The burst may have absorbed a wake's resize.
                     wake::clear();
-                    (batch.width, batch.height)
+                    runtime.lay_out_windows(ScreenSize {
+                        width: batch.width as usize,
+                        height: batch.height as usize,
+                    })
                 } else {
-                    (width, height)
+                    ScreenSize {
+                        width: width as usize,
+                        height: height as usize,
+                    }
                 };
-                runtime.frame.display.requested = ScreenSize {
-                    width: width as usize,
-                    height: height as usize,
-                };
+                runtime.frame.display.requested = size;
                 runtime.navigation.app.record_resize(
                     runtime.frame.display.requested.width,
                     runtime.frame.display.requested.height,

@@ -122,10 +122,23 @@ impl Frame {
     }
 
     /// Split the selected window; the original stays selected.
-    // The live window commands use this from the commit that binds them.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn split_selected(&mut self, axis: Axis) -> Option<WindowId> {
         self.windows.split(self.selected, axis)
+    }
+
+    /// The frame's split tree of content windows.
+    pub(super) fn windows(&self) -> &WindowTree {
+        &self.windows
+    }
+
+    /// Delete a window other than the selected one.
+    pub(super) fn delete_window(&mut self, window: WindowId) -> bool {
+        window != self.selected && self.windows.delete(window)
+    }
+
+    /// Keep only the selected window.
+    pub(super) fn delete_other_windows(&mut self) -> bool {
+        self.windows.delete_others(self.selected)
     }
 
     pub(super) fn id(&self) -> FrameId {
@@ -286,6 +299,57 @@ impl FrameLayout {
             rect.width = placement.frame_width;
         }
         self
+    }
+
+    /// Another window shares the selected window's frame rows: the same
+    /// header, body and modeline rows above the same prompt, candidate and
+    /// echo rows, whatever its own view would reserve.
+    pub(super) fn sharing_rows(mut self, selected: FrameLayout) -> Self {
+        let rows = |rect: &mut Rect, from: Rect| {
+            rect.y = from.y;
+            rect.height = from.height;
+        };
+        rows(&mut self.rects.total, selected.rects.total);
+        rows(&mut self.rects.header, selected.rects.header);
+        rows(&mut self.rects.body, selected.rects.body);
+        rows(&mut self.rects.modeline, selected.rects.modeline);
+        if let Some(tree) = &mut self.companion {
+            let height = selected.rects.modeline.y.saturating_sub(selected.surface.y);
+            tree.total.y = selected.surface.y;
+            tree.total.height = height;
+            tree.header.y = selected.surface.y;
+            tree.body.y = selected.surface.y + HEADER_ROWS;
+            tree.body.height = height.saturating_sub(HEADER_ROWS);
+            tree.modeline.y = selected.rects.modeline.y;
+            if let Some(divider) = &mut self.divider {
+                divider.y = selected.surface.y;
+                divider.height = height;
+            }
+        }
+        self.panel = PanelRects {
+            modeline: self.rects.modeline,
+            ..selected.panel
+        };
+        self.echo = selected.echo;
+        self.surface = selected.surface;
+        self
+    }
+
+    /// Whether a surface cell lies in this window's columns, from its header
+    /// row through its modeline, companion included.
+    pub(super) fn window_contains(self, column: usize, row: usize) -> bool {
+        let left = self
+            .companion
+            .map_or(self.rects.total.x, |tree| tree.total.x);
+        let right = self.rects.total.x + self.rects.total.width;
+        (left..right).contains(&column)
+            && (self.surface.y..=self.rects.modeline.y).contains(&row)
+            && self.rects.modeline.height != 0
+    }
+
+    /// The width of the frame this layout was placed in.
+    pub(super) fn surface_width(self) -> usize {
+        self.surface.width
     }
 
     /// Panel coordinates for input already routed to this frame's surface.

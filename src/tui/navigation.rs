@@ -212,6 +212,43 @@ impl Buffer {
         }
     }
 
+    /// The view's own layout, as if it were alone in its allocated width.
+    pub(super) fn frame_layout(&self) -> super::window::FrameLayout {
+        match self {
+            Buffer::Document(document) => document.app.frame_layout(),
+            Buffer::Source(view) => view.frame_layout(),
+        }
+    }
+
+    /// Paint the view in `layout`, a parked window's placed allocation.
+    pub(super) fn draw_in(
+        &mut self,
+        canvas: &mut super::canvas::Canvas,
+        layout: super::window::FrameLayout,
+    ) -> io::Result<()> {
+        match self {
+            Buffer::Document(document) => document.app.draw_in(canvas, layout),
+            Buffer::Source(view) => view.draw_in(canvas, layout, std::time::Instant::now()),
+        }
+    }
+
+    /// Collect finished background styling for a parked window; true when
+    /// its rows changed.
+    pub(super) fn poll_background(&mut self) -> bool {
+        match self {
+            Buffer::Document(document) => document.app.poll_code_highlighting(),
+            Buffer::Source(view) => view.poll(),
+        }
+    }
+
+    /// The view's point and viewport motion, for wheel input.
+    pub(super) fn motion(&mut self) -> &mut dyn super::motion::PointMotion {
+        match self {
+            Buffer::Document(document) => &mut document.app,
+            Buffer::Source(view) => &mut **view,
+        }
+    }
+
     /// The view the buffer shows, through the interfaces every view shares.
     pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
         match self {
@@ -562,6 +599,8 @@ pub(super) struct DisplayedParts {
 pub(super) struct Navigation {
     pub(super) store: BufferStore,
     pub(super) primary: WindowState,
+    /// The window whose state the live fields hold: the selected window.
+    selected: super::window::WindowRef,
     attached_windows: HashMap<super::window::WindowRef, AttachedWindow>,
     pub(super) displayed_identity: Option<ProviderIdentity>,
     /// The document on screen, or an empty placeholder while a source file
@@ -941,6 +980,7 @@ impl Navigation {
                 selected_id,
                 ..WindowState::default()
             },
+            selected: super::window::WindowRef::PRIMARY,
             attached_windows: HashMap::new(),
             displayed_identity: Some(displayed_identity),
             app,
@@ -2099,9 +2139,8 @@ impl Navigation {
                     Buffer::Source(source) => source.buffer.runtime.suspend(),
                 }
             }
+            // Windows that showed it stay; the next buffer shown adopts them.
             let _ = self.store.kill(id);
-            self.attached_windows
-                .retain(|_, window| window.state.selected_id != Some(id));
         }
         self.buffers.buried.retain(|entry| &entry.key != key);
         self.mode_views.buried.retain(|entry| &entry.key != key);

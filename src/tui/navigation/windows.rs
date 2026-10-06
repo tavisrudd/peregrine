@@ -18,6 +18,10 @@ pub(in crate::tui) struct AttachedWindow {
     pub(super) attachment: WindowAttachment,
     pub(in crate::tui) view: Buffer,
     parked: Option<ParkedView>,
+    /// The provider of the window's buffer when the selected window does not
+    /// show it: one displayed buffer has one provider, held by a window that
+    /// shows it (window plan, the C380 design route).
+    owner: Option<ProviderIdentity>,
 }
 struct ParkedView {
     attachment: WindowAttachment,
@@ -25,18 +29,7 @@ struct ParkedView {
 }
 impl AttachedWindow {
     fn location(&self) -> FileMark {
-        match &self.view {
-            Buffer::Document(doc) => file_location(
-                &doc.app,
-                None,
-                &doc.app.buffer.path,
-                doc.app.buffer.resource.revision.as_deref(),
-            ),
-            Buffer::Source(view) => {
-                let (path, revision) = view.mark_key();
-                FileMark::source(&path, revision.as_deref(), view.mark())
-            }
-        }
+        Self::view_location(&self.view)
     }
     fn clone_view(&self, reference: WindowRef, width: usize, height: usize) -> Buffer {
         match &self.view {
@@ -107,7 +100,7 @@ impl Navigation {
         if self.selected_id != Some(runtime.buffer) || !self.store.is_active(runtime) {
             return Err(IdentityError::Unavailable);
         }
-        if reference == WindowRef::PRIMARY {
+        if reference == self.selected {
             self.primary.runtime = Some(runtime);
             return Ok(());
         }
@@ -124,16 +117,24 @@ impl Navigation {
                 attachment,
                 view,
                 parked: None,
+                owner: None,
             },
         );
         Ok(())
     }
     pub(super) fn reuse_attached_buffer(&mut self, key: &BufferKey) -> Option<OwnedBuffer> {
         let id = self.store.canonical(&key.clone().into())?;
-        let window = self.attached_windows.values().find(|window| {
-            window.state.selected_id == Some(id) && self.store.window_applicable(&window.attachment)
+        let (width, height, selected) = (self.app.width, self.app.height, self.selected);
+        let store = &self.store;
+        let window = self.attached_windows.values_mut().find(|window| {
+            window.state.selected_id == Some(id) && store.window_applicable(&window.attachment)
         })?;
-        let payload = window.clone_view(WindowRef::PRIMARY, self.app.width, self.app.height);
+        let payload = window.clone_view(selected, width, height);
+        if let Some(owner) = window.owner.take() {
+            // The provider moves to the selected window; the parked window
+            // keeps its own view as an attachment.
+            return Some(Provider::join(owner, payload));
+        }
         let mode = payload.major_mode();
         let provider = self.store.add_interpretation(id, payload, mode).ok()?;
         self.store
@@ -162,6 +163,7 @@ impl Navigation {
         else {
             return;
         };
+        self.adopt_orphaned_windows(runtime);
         self.primary.runtime = Some(runtime);
         let resource = self.store.resource_data(runtime.buffer);
         let references: Vec<_> = self
@@ -224,6 +226,7 @@ impl Navigation {
                 attachment,
                 view,
                 parked,
+                owner: None,
             };
             // Existing parked facades already contain their own source point,
             // zoom/search and companion state. New mode facades land on the old
@@ -310,8 +313,265 @@ impl Navigation {
                     attachment,
                     view,
                     parked: None,
+                    owner: None,
                 },
             );
+        }
+    }
+}
+
+/// Live content windows: the selected window's state is in the live fields;
+/// every other window is parked here and exchanged on selection.
+impl Navigation {
+    /// A parked window's view, reconciled with its buffer's shared state.
+    pub(in crate::tui) fn parked_view_mut(&mut self, reference: WindowRef) -> Option<&mut Buffer> {
+        self.attached_window_mut(reference)
+            .ok()
+            .map(|window| &mut window.view)
+    }
+
+    /// The buffer a parked window shows.
+    fn parked_key(&self, window: &AttachedWindow) -> Option<BufferKey> {
+        let key = self.store.resource_snapshot(window.state.selected_id?)?;
+        Some((key.0.clone(), key.1.clone()))
+    }
+
+    /// Open `reference` as a new window showing the selected buffer at the
+    /// selected window's point and viewport, with a copy of its history. The
+    /// buffer's source, parse and syntax data are shared, not copied.
+    pub(in crate::tui) fn split_window(
+        &mut self,
+        reference: WindowRef,
+        width: usize,
+        height: usize,
+    ) -> bool {
+        if self.shows_transient() || self.attach_window(reference, width, height).is_err() {
+            return false;
+        }
+        let mark = self.location();
+        let (file_history, window_buffers) =
+            (self.file_history.clone(), self.window_buffers.clone());
+        let window = self
+            .attached_windows
+            .get_mut(&reference)
+            .expect("attached above");
+        window.restore(&mark);
+        window.state.file_history = file_history;
+        window.state.window_buffers = window_buffers;
+        true
+    }
+
+    /// The selected window's view, leaving a placeholder.
+    fn take_facade(&mut self) -> Buffer {
+        if let Some(view) = self.source_view.take() {
+            return Buffer::Source(Box::new(view));
+        }
+        let placeholder = App::placeholder(&self.current_path, self.app.width, self.app.height);
+        Buffer::Document(Box::new(DocumentBuffer {
+            app: std::mem::replace(&mut self.app, placeholder),
+            source: self.switched_source.take(),
+            stage_rx: self.stage_rx.take(),
+            partial_zoom: std::mem::take(&mut self.partial_zoom),
+            fold_return: self.fold_return.take(),
+        }))
+    }
+
+    /// Put a view of the displayed interpretation in the selected window.
+    fn put_facade(&mut self, view: Buffer) {
+        match view {
+            Buffer::Document(document) => {
+                self.app = document.app;
+                self.switched_source = document.source;
+                self.stage_rx = document.stage_rx;
+                self.partial_zoom = document.partial_zoom;
+                self.fold_return = document.fold_return;
+                self.source_view = None;
+            }
+            Buffer::Source(view) => {
+                self.app = App::placeholder(&self.current_path, self.app.width, self.app.height);
+                self.switched_source = None;
+                self.stage_rx = None;
+                self.partial_zoom = false;
+                self.fold_return = None;
+                self.source_view = Some(*view);
+            }
+        }
+        self.refresh_buffer_state();
+    }
+
+    /// Make parked window `target` the selected window, parking the selected
+    /// one with its own view. Each window keeps its view: only the buffer's
+    /// provider moves. Refused while the selected view waits for a stage.
+    pub(in crate::tui) fn select_parked(&mut self, target: WindowRef) -> bool {
+        let Some(window) = self.attached_windows.get(&target) else {
+            return false;
+        };
+        if self.stage_rx.is_some() || self.shows_transient() {
+            return false;
+        }
+        let left = self.selected;
+        if window.state.selected_id.is_some() && window.state.selected_id == self.selected_id {
+            let mut window = self.attached_windows.remove(&target).unwrap();
+            let facade = self.take_facade();
+            let view = std::mem::replace(&mut window.view, facade);
+            self.put_facade(view);
+            std::mem::swap(&mut self.primary, &mut window.state);
+            self.attached_windows.insert(left, window);
+            self.selected = target;
+            return true;
+        }
+        let Some(target_key) = self.parked_key(window) else {
+            return false;
+        };
+        let Some(runtime) = self
+            .displayed_identity
+            .as_ref()
+            .and_then(ProviderIdentity::runtime)
+        else {
+            return false;
+        };
+        let Ok(attachment) = self.store.attach_window(runtime) else {
+            return false;
+        };
+        // A parked attachment's provider is buried or held by no window:
+        // take it the way any switch to that buffer would.
+        let reused = if self.attached_windows[&target].owner.is_none() {
+            match self.reuse(&target_key) {
+                Some(provider) => Some(provider),
+                None => return false,
+            }
+        } else {
+            None
+        };
+        let Some((_, owned)) = self.take_shown_with_runtime(true) else {
+            return false;
+        };
+        let (identity, payload) = owned.split();
+        let mut window = self.attached_windows.remove(&target).unwrap();
+        let state = std::mem::replace(&mut self.primary, window.state);
+        match (window.owner.take(), reused) {
+            (Some(owner), _) => self.show(target_key, Provider::join(owner, window.view)),
+            (None, Some(provider)) => {
+                self.show(target_key, provider);
+                if self.shares_displayed_authorities(&window.view) {
+                    drop(self.take_facade());
+                    self.put_facade(window.view);
+                } else {
+                    let mark = AttachedWindow::view_location(&window.view);
+                    self.window_mut().restore_on_mark(&mark);
+                }
+            }
+            (None, None) => unreachable!("reused above"),
+        }
+        self.attached_windows.insert(
+            left,
+            AttachedWindow {
+                state,
+                attachment,
+                view: payload,
+                parked: None,
+                owner: Some(identity),
+            },
+        );
+        self.selected = target;
+        true
+    }
+
+    /// Delete parked window `reference`. A buffer whose provider it held is
+    /// buried, so it stays loaded, or killed when `kill` and no other window
+    /// shows it.
+    pub(in crate::tui) fn delete_parked(&mut self, reference: WindowRef, kill: bool) -> bool {
+        let Some(mut window) = self.attached_windows.remove(&reference) else {
+            return false;
+        };
+        let key = self.parked_key(&window);
+        let id = window.state.selected_id;
+        let shown = id.is_some()
+            && (self.selected_id == id
+                || self
+                    .attached_windows
+                    .values()
+                    .any(|other| other.state.selected_id == id));
+        if let (Some(key), Some(owner)) = (key.clone(), window.owner.take()) {
+            if !(kill && !shown) {
+                self.buffers.bury(key, Provider::join(owner, window.view));
+                return true;
+            }
+        }
+        if kill && !shown {
+            if let Some(key) = key {
+                self.forget_killed_buffer(&key);
+            }
+        }
+        true
+    }
+
+    /// Windows whose buffer was killed show the buffer now displayed, at
+    /// their own remembered place in it when they have one.
+    fn adopt_orphaned_windows(&mut self, runtime: RuntimeId) {
+        let orphans: Vec<_> = self
+            .attached_windows
+            .iter()
+            .filter(|(_, window)| {
+                window
+                    .state
+                    .selected_id
+                    .is_none_or(|id| self.store.resource_snapshot(id).is_none())
+            })
+            .map(|(reference, _)| *reference)
+            .collect();
+        if orphans.is_empty() {
+            return;
+        }
+        let key = self.key();
+        for reference in orphans {
+            let Ok(attachment) = self.store.attach_window(runtime) else {
+                continue;
+            };
+            let mut window = self.attached_windows.remove(&reference).unwrap();
+            let (width, height) = window.fitted();
+            window.view = self.build_window_view(reference, width, height);
+            window.attachment = attachment;
+            window.owner = None;
+            window.parked = None;
+            window.state.selected_id = Some(runtime.buffer);
+            window.state.runtime = Some(runtime);
+            let remembered = window
+                .state
+                .file_history
+                .iter()
+                .rev()
+                .find(|entry| marks_key(entry, &key))
+                .cloned()
+                .unwrap_or_else(|| self.location());
+            window.restore(&remembered);
+            self.attached_windows.insert(reference, window);
+        }
+    }
+
+    /// Whether `q` has a buffer to show in place of the one it kills.
+    pub(in crate::tui) fn has_kill_replacement(&self) -> bool {
+        let here = self.key();
+        self.file_history
+            .iter()
+            .chain(self.window_buffers.iter())
+            .any(|entry| !marks_key(entry, &here))
+    }
+}
+
+impl AttachedWindow {
+    pub(super) fn view_location(view: &Buffer) -> FileMark {
+        match view {
+            Buffer::Document(doc) => file_location(
+                &doc.app,
+                None,
+                &doc.app.buffer.path,
+                doc.app.buffer.resource.revision.as_deref(),
+            ),
+            Buffer::Source(view) => {
+                let (path, revision) = view.mark_key();
+                FileMark::source(&path, revision.as_deref(), view.mark())
+            }
         }
     }
 }

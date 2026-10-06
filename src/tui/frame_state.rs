@@ -23,6 +23,9 @@ pub(super) struct FrameInput {
     pub which_key_visible: bool,
     pub typeahead: VecDeque<Event>,
     pub deferred_event: Option<Event>,
+    /// A press that selected another window, replayed once the frame with
+    /// that window selected is presented, so it lands through its cells.
+    pub replay_after_present: Option<Event>,
     pub deferred_command: Option<ViewCommand>,
     pub pending_cursor: Option<super::cursor_dispatch::Pending>,
     pub burst: usize,
@@ -31,7 +34,16 @@ pub(super) struct FrameInput {
     pub page_ramp: PageRamp,
 }
 pub(super) struct FrameDisplay {
+    /// The terminal: the frame's whole surface.
+    pub surface: ScreenSize,
+    /// The selected window's allocation, which every view sizing reads.
     pub requested: ScreenSize,
+    /// The visible windows' columns and the dividers between them, reused.
+    pub leaves: Vec<(window::WindowId, canvas::Rect)>,
+    pub dividers: Vec<canvas::Rect>,
+    pub layout_stack: Vec<(usize, canvas::Rect)>,
+    /// The other visible windows' layouts as last presented, for routing.
+    pub others: Vec<window::FrameLayout>,
     pub presented: window::FrameLayout,
     pub canvas: Canvas,
     pub presenter: ScreenPresenter,
@@ -53,9 +65,374 @@ pub(super) struct FrameEcho {
     pub line: String,
 }
 
+/// Mouse input over a window other than the selected one.
+pub(super) enum OtherWindowInput {
+    /// The pointer is over the selected window or a frame row.
+    NotOther,
+    /// Handled there (the wheel scrolled it) or ignored (hover, a menu open).
+    Consumed,
+    /// A press selected that window; it is replayed after the next frame.
+    Selected,
+}
+
+/// What a window command asks of the event loop afterwards.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum WindowChange {
+    /// Nothing changed; the echo area may say why.
+    None,
+    /// The selected window's allocation or view changed: replay a resize of
+    /// the frame so the one resize path fits it.
+    Refit,
+}
+
+impl FrameDisplay {
+    /// A resize of the frame to its own size, replayed so the one resize path
+    /// fits the selected window to a changed allocation.
+    pub(super) fn refit_event(&self) -> Event {
+        Event::Resize(self.surface.width as u16, self.surface.height as u16)
+    }
+}
+
+impl SessionRuntime {
+    /// `q` on a window's last buffer in a split: delete the window and kill
+    /// its buffer unless another window shows it.
+    pub(super) fn quit_window(&mut self) -> WindowChange {
+        let deleted = self.delete_selected_window(true);
+        self.frame.display.redraw = true;
+        if deleted && self.selected_needs_fit() {
+            WindowChange::Refit
+        } else {
+            WindowChange::None
+        }
+    }
+
+    /// Route `mouse` to the other visible window under it, if any. A press
+    /// selects that window, as in Emacs, and continues there; the wheel
+    /// scrolls it without selecting it.
+    pub(super) fn other_window_input(&mut self, mouse: MouseEvent) -> OtherWindowInput {
+        let (column, row) = (mouse.column as usize, mouse.row as usize);
+        let Some(other) = self
+            .frame
+            .display
+            .others
+            .iter()
+            .copied()
+            .find(|other| other.window_contains(column, row))
+        else {
+            return OtherWindowInput::NotOther;
+        };
+        let Some(routed) = other.route_mouse(mouse) else {
+            return OtherWindowInput::Consumed;
+        };
+        if self.frame.input.overlay.is_menu() {
+            return OtherWindowInput::Consumed;
+        }
+        if let Some(burst) = ScrollBurst::from_event(&Event::Mouse(routed.event)) {
+            let direction = burst.wheel_direction().unwrap_or(0);
+            if self.frame.input.wheel_window != Some(routed.target) {
+                self.frame.input.wheel_ramp = WheelRamp::default();
+                self.frame.input.wheel_window = Some(routed.target);
+            }
+            let amount = self.frame.input.wheel_ramp.push(
+                &mut self.navigation.pace,
+                direction,
+                1,
+                Instant::now(),
+            );
+            self.scroll_other_window(other.window, amount);
+            return OtherWindowInput::Consumed;
+        }
+        if !matches!(mouse.kind, MouseEventKind::Down(_)) || !self.select_window(other.window) {
+            return OtherWindowInput::Consumed;
+        }
+        self.frame.display.others.clear();
+        self.frame.input.replay_after_present = Some(Event::Mouse(mouse));
+        OtherWindowInput::Selected
+    }
+
+    /// Scroll a window other than the selected one by `amount` wheel rows.
+    pub(super) fn scroll_other_window(&mut self, window: window::WindowId, amount: isize) {
+        let reference = self.reference(window);
+        if let Some(view) = self.navigation.parked_view_mut(reference) {
+            if amount != 0 {
+                view.motion()
+                    .apply_scroll_burst(ScrollBurst::Wheel(amount.signum(), 0), amount);
+            }
+            self.frame.display.redraw = true;
+        }
+    }
+
+    /// Collect finished background styling for every other visible window.
+    pub(super) fn poll_other_windows(&mut self) -> bool {
+        let selected = self.frame.selection.selected();
+        let mut changed = false;
+        for index in 0..self.frame.display.leaves.len() {
+            let (id, _) = self.frame.display.leaves[index];
+            if id == selected {
+                continue;
+            }
+            let reference = self.reference(id);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                changed |= view.poll_background();
+            }
+        }
+        changed
+    }
+
+    /// The selected window's first column on the surface.
+    pub(super) fn selected_column(&self) -> usize {
+        let selected = self.frame.selection.selected();
+        self.frame
+            .display
+            .leaves
+            .iter()
+            .find(|(id, _)| *id == selected)
+            .map_or(0, |(_, rect)| rect.x)
+    }
+
+    /// Paint every other visible window into its columns beside the
+    /// selected window's `layout`, sharing its frame rows, then the dividers.
+    /// Only the selected window owns the cursor and presented positions.
+    pub(super) fn draw_other_windows(&mut self, layout: window::FrameLayout) -> io::Result<()> {
+        self.frame.display.others.clear();
+        if self.frame.display.leaves.len() < 2 {
+            return Ok(());
+        }
+        let selected = self.frame.selection.selected();
+        let positions = self.frame.display.canvas.positions.buffer.take();
+        for index in 0..self.frame.display.leaves.len() {
+            let (id, rect) = self.frame.display.leaves[index];
+            if id == selected {
+                continue;
+            }
+            let reference = self.reference(id);
+            let Some(view) = self.navigation.parked_view_mut(reference) else {
+                continue;
+            };
+            let mut placed = view
+                .frame_layout()
+                .placed(window::Placement {
+                    x: rect.x,
+                    frame_width: layout.surface_width(),
+                })
+                .sharing_rows(layout);
+            placed.active = false;
+            view.draw_in(&mut self.frame.display.canvas, placed)?;
+            self.frame.display.others.push(placed);
+        }
+        self.frame.display.canvas.positions.buffer = positions;
+        // Dividers run down to the modelines, which meet as in Emacs.
+        let bottom = layout.rects.modeline.y;
+        let style = canvas::Patch::face(&faces::VERTICAL_BORDER);
+        for index in 0..self.frame.display.dividers.len() {
+            let divider = canvas::Rect {
+                height: bottom.saturating_sub(layout.rects.total.y),
+                y: layout.rects.total.y,
+                ..self.frame.display.dividers[index]
+            };
+            let mut region = self.frame.display.canvas.region(divider);
+            for row in 0..divider.height {
+                region.text(row, 0, "│", 1);
+                region.patch(row, 0, 1, style);
+            }
+        }
+        Ok(())
+    }
+
+    fn reference(&self, window: window::WindowId) -> window::WindowRef {
+        window::WindowRef {
+            frame: self.frame.selection.id(),
+            window,
+        }
+    }
+
+    /// Lay the frame's windows out on `surface`, the terminal, and fit every
+    /// visible parked window to its columns. Returns the selected window's
+    /// allocation, which becomes the size every view sizing reads.
+    pub(super) fn lay_out_windows(&mut self, surface: ScreenSize) -> ScreenSize {
+        let display = &mut self.frame.display;
+        display.surface = surface;
+        let selected = self.frame.selection.selected();
+        self.frame.selection.windows().layout_into(
+            canvas::Rect {
+                x: 0,
+                y: 0,
+                width: surface.width,
+                height: surface.height,
+            },
+            selected,
+            &mut display.leaves,
+            &mut display.dividers,
+            &mut display.layout_stack,
+        );
+        let mut width = surface.width;
+        for index in 0..self.frame.display.leaves.len() {
+            let (id, rect) = self.frame.display.leaves[index];
+            if id == selected {
+                width = rect.width;
+                continue;
+            }
+            let reference = self.reference(id);
+            if let Some(view) = self.navigation.parked_view_mut(reference) {
+                let view = view.view_mut();
+                if view.fitted() != (rect.width, surface.height) {
+                    view.fit(rect.width, surface.height);
+                }
+            }
+        }
+        self.frame.display.requested = ScreenSize {
+            width,
+            height: surface.height,
+        };
+        self.frame.display.requested
+    }
+
+    /// Whether the selected view needs fitting to its allocation.
+    fn selected_needs_fit(&self) -> bool {
+        self.navigation.window().fitted()
+            != (
+                self.frame.display.requested.width,
+                self.frame.display.requested.height,
+            )
+    }
+
+    /// The one focus transition between content windows: the old window's
+    /// prefix and which-key go, its state parks with its own view, and the
+    /// target's state becomes live.
+    pub(super) fn select_window(&mut self, target: window::WindowId) -> bool {
+        // A search open in the selected window keeps it selected until the
+        // search ends; its keys cannot reach the window commands either.
+        if target == self.frame.selection.selected()
+            || !self.frame.selection.windows().contains(target)
+            || self
+                .navigation
+                .input_mode()
+                .is_some_and(|mode| mode != keymap::Mode::Tree)
+        {
+            return false;
+        }
+        if !self.navigation.select_parked(self.reference(target)) {
+            return false;
+        }
+        select_input_window(
+            &mut self.frame.selection,
+            window::MouseTarget::Window(target),
+            &mut self.frame.input.keymap,
+            &mut self.frame.input.which_key_due,
+            &mut self.frame.input.which_key_visible,
+        );
+        self.frame.input.wheel_window = None;
+        // Selecting a window is not opening its file.
+        self.frame.echo.last_path = Some(self.navigation.current_path.clone());
+        self.lay_out_windows(self.frame.display.surface);
+        self.frame.display.redraw = true;
+        true
+    }
+
+    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`.
+    pub(super) fn run_window_command(&mut self, command: ViewCommand) -> WindowChange {
+        let selected = self.frame.selection.selected();
+        let changed = match command {
+            ViewCommand::SplitWindowRight => self.split_window_right(),
+            ViewCommand::OtherWindow => {
+                let next = self.frame.selection.windows().next(selected);
+                next.is_some_and(|next| self.select_window(next))
+            }
+            ViewCommand::DeleteWindow => self.delete_selected_window(false),
+            ViewCommand::DeleteOtherWindows => {
+                let others: Vec<_> = self
+                    .frame
+                    .selection
+                    .windows()
+                    .windows()
+                    .filter(|id| *id != selected)
+                    .collect();
+                for id in &others {
+                    self.navigation.delete_parked(self.reference(*id), false);
+                    self.frame.input.keymap.forget_window(*id);
+                }
+                self.frame.selection.delete_other_windows();
+                self.lay_out_windows(self.frame.display.surface);
+                !others.is_empty()
+            }
+            _ => false,
+        };
+        self.frame.display.redraw = true;
+        if changed && self.selected_needs_fit() {
+            WindowChange::Refit
+        } else {
+            WindowChange::None
+        }
+    }
+
+    fn split_window_right(&mut self) -> bool {
+        let surface = self.frame.display.surface;
+        if self.frame.selection.windows().len() >= 2 {
+            self.navigation
+                .echo("Only two windows side by side for now".to_owned());
+            return false;
+        }
+        if surface.width < 2 * window::MIN_WINDOW_COLUMNS + 1 {
+            self.navigation
+                .echo("Window too narrow to split".to_owned());
+            return false;
+        }
+        let Some(new) = self.frame.selection.split_selected(window::Axis::Columns) else {
+            return false;
+        };
+        self.lay_out_windows(surface);
+        let width = self
+            .frame
+            .display
+            .leaves
+            .iter()
+            .find(|(id, _)| *id == new)
+            .map_or(surface.width, |(_, rect)| rect.width);
+        if !self
+            .navigation
+            .split_window(self.reference(new), width, surface.height)
+        {
+            self.frame.selection.delete_window(new);
+            self.lay_out_windows(surface);
+            self.navigation
+                .echo("This buffer cannot be shown in two windows".to_owned());
+            return false;
+        }
+        self.frame.input.keymap.cancel();
+        true
+    }
+
+    /// Delete the selected window and select the next one. With `kill`, as
+    /// `q` on a window's last buffer, its buffer is killed unless another
+    /// window shows it. The sole window is never deleted.
+    pub(super) fn delete_selected_window(&mut self, kill: bool) -> bool {
+        let old = self.frame.selection.selected();
+        let Some(next) = self
+            .frame
+            .selection
+            .windows()
+            .next(old)
+            .filter(|next| *next != old)
+        else {
+            self.navigation
+                .echo("Attempt to delete minibuffer or sole ordinary window".to_owned());
+            return false;
+        };
+        if !self.select_window(next) {
+            return false;
+        }
+        self.navigation.delete_parked(self.reference(old), kill);
+        self.frame.input.keymap.forget_window(old);
+        self.frame.selection.delete_window(old);
+        self.lay_out_windows(self.frame.display.surface);
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use window::{FrameId, WindowId};
 
     fn frame(id: usize, width: usize) -> FrameRuntime {
@@ -86,6 +463,7 @@ mod tests {
                 which_key_visible: false,
                 typeahead: VecDeque::new(),
                 deferred_event: None,
+                replay_after_present: None,
                 deferred_command: None,
                 pending_cursor: None,
                 burst: 0,
@@ -94,7 +472,12 @@ mod tests {
                 page_ramp: PageRamp::default(),
             },
             display: FrameDisplay {
+                surface: screen,
                 requested: screen,
+                leaves: Vec::new(),
+                dividers: Vec::new(),
+                layout_stack: Vec::new(),
+                others: Vec::new(),
                 presented: layout,
                 canvas: Canvas::new(width, 12),
                 presenter: ScreenPresenter::default(),
@@ -116,6 +499,313 @@ mod tests {
                 line: String::new(),
             },
         }
+    }
+
+    struct Fixture {
+        root: PathBuf,
+    }
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("ov-windows-{name}-{}", std::process::id()));
+            fs::create_dir_all(&root).unwrap();
+            let root = root.canonicalize().unwrap();
+            for (file, heading) in [("a.org", "Alpha"), ("b.org", "Beta")] {
+                let mut text = format!("* {heading}\n");
+                for line in 0..80 {
+                    text.push_str(&format!("{heading} paragraph {line}\n\n"));
+                }
+                fs::write(root.join(file), text).unwrap();
+            }
+            Self { root }
+        }
+
+        fn path(&self, file: &str) -> PathBuf {
+            self.root.join(file)
+        }
+
+        fn document(&self, file: &str, width: usize) -> navigation::DocumentBuffer {
+            let path = self.path(file);
+            let raw = fs::read_to_string(&path).unwrap();
+            let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+            let app = App::from_document(&document, &path, width, 30);
+            navigation::DocumentBuffer::new(app, document)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn session(fixture: &Fixture, width: usize) -> SessionRuntime {
+        let document = fixture.document("a.org", width);
+        let mut navigation = Navigation::new(document.app, None, false, fixture.path("a.org"));
+        navigation.switched_source = document.source;
+        let mut frame = frame(0, width);
+        frame.display.requested.height = 30;
+        frame.display.surface = ScreenSize { width, height: 30 };
+        let mut session = SessionRuntime {
+            navigation,
+            frontend: None,
+            messages: MessageLog::default(),
+            file_monitor: file_monitor::FileMonitor::default(),
+            frame,
+        };
+        session.lay_out_windows(ScreenSize { width, height: 30 });
+        session
+    }
+
+    /// What the event loop's resize path does for the selected view.
+    fn refit(session: &mut SessionRuntime) {
+        let size = session.frame.display.requested;
+        session.navigation.window_mut().fit(size.width, size.height);
+    }
+
+    fn echo(session: &SessionRuntime) -> String {
+        session
+            .navigation
+            .app
+            .echo_message
+            .as_ref()
+            .map_or_else(String::new, |echo| echo.to_string())
+    }
+
+    fn show(session: &mut SessionRuntime, fixture: &Fixture, file: &str) {
+        let width = session.frame.display.requested.width;
+        let key = (fixture.path(file), None);
+        let next = navigation::Buffer::Document(Box::new(fixture.document(file, width)));
+        session
+            .navigation
+            .switch_buffer(key, next, navigation::Leave::BACK);
+    }
+
+    #[test]
+    fn split_select_and_delete_keep_each_window_buffer_and_point() {
+        let fixture = Fixture::new("split");
+        let mut session = session(&fixture, 101);
+        let first = session.frame.selection.selected();
+        assert_eq!(
+            session.run_window_command(ViewCommand::SplitWindowRight),
+            WindowChange::Refit
+        );
+        refit(&mut session);
+        assert_eq!(session.frame.selection.windows().len(), 2);
+        assert_eq!(
+            session.frame.selection.selected(),
+            first,
+            "the original stays selected"
+        );
+        assert_eq!(session.frame.display.requested.width, 50);
+        let second = session.frame.selection.windows().next(first).unwrap();
+        // Each window keeps its own point and, after a switch, its own buffer.
+        session.navigation.app.cursor = 20;
+        session.run_window_command(ViewCommand::OtherWindow);
+        assert_eq!(session.frame.selection.selected(), second);
+        assert_ne!(session.navigation.app.cursor, 20);
+        show(&mut session, &fixture, "b.org");
+        assert_eq!(session.navigation.current_path, fixture.path("b.org"));
+        session.navigation.app.cursor = 7;
+        session.run_window_command(ViewCommand::OtherWindow);
+        assert_eq!(session.frame.selection.selected(), first);
+        assert_eq!(session.navigation.current_path, fixture.path("a.org"));
+        assert_eq!(session.navigation.app.cursor, 20);
+        session.run_window_command(ViewCommand::OtherWindow);
+        assert_eq!(session.navigation.current_path, fixture.path("b.org"));
+        assert_eq!(session.navigation.app.cursor, 7);
+        // A third window waits for vertical and nested splits.
+        assert_eq!(
+            session.run_window_command(ViewCommand::SplitWindowRight),
+            WindowChange::None
+        );
+        assert_eq!(echo(&session), "Only two windows side by side for now");
+        // Deleting selects the other window; the deleted handle goes stale.
+        session.run_window_command(ViewCommand::DeleteWindow);
+        assert_eq!(session.frame.selection.selected(), first);
+        assert_eq!(session.navigation.current_path, fixture.path("a.org"));
+        assert_eq!(session.frame.display.requested.width, 101);
+        assert!(!session.frame.selection.windows().contains(second));
+        assert!(session
+            .navigation
+            .parked_view_mut(window::WindowRef {
+                frame: FrameId(0),
+                window: second,
+            })
+            .is_none());
+        assert!(
+            !session.select_window(second),
+            "a stale handle selects nothing"
+        );
+        session.run_window_command(ViewCommand::DeleteWindow);
+        assert_eq!(
+            echo(&session),
+            "Attempt to delete minibuffer or sole ordinary window"
+        );
+        // The deleted window's buffer stays loaded for a later visit.
+        assert!(session
+            .navigation
+            .buffers
+            .contains(&(fixture.path("b.org"), None)));
+    }
+
+    #[test]
+    fn a_narrow_frame_shows_the_selected_window_and_restores_the_pair() {
+        let fixture = Fixture::new("narrow");
+        let mut session = session(&fixture, 54);
+        assert_eq!(
+            session.run_window_command(ViewCommand::SplitWindowRight),
+            WindowChange::None
+        );
+        assert_eq!(echo(&session), "Window too narrow to split");
+        session.lay_out_windows(ScreenSize {
+            width: 100,
+            height: 30,
+        });
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let first = session.frame.selection.selected();
+        let second = session.frame.selection.windows().next(first).unwrap();
+        let narrow = session.lay_out_windows(ScreenSize {
+            width: 54,
+            height: 30,
+        });
+        assert_eq!(narrow.width, 54);
+        assert_eq!(session.frame.display.leaves.len(), 1);
+        assert!(
+            session.frame.selection.windows().contains(second),
+            "kept, not deleted"
+        );
+        // The other window can still be selected; it fills the frame.
+        assert_eq!(
+            session.run_window_command(ViewCommand::OtherWindow),
+            WindowChange::Refit
+        );
+        assert_eq!(
+            session.frame.display.leaves,
+            vec![(
+                second,
+                canvas::Rect {
+                    x: 0,
+                    y: 0,
+                    width: 54,
+                    height: 30,
+                }
+            )]
+        );
+        let wide = session.lay_out_windows(ScreenSize {
+            width: 100,
+            height: 30,
+        });
+        assert_eq!(wide.width, 50);
+        assert_eq!(session.frame.display.leaves.len(), 2);
+    }
+
+    #[test]
+    fn q_on_a_window_s_last_buffer_deletes_the_window_and_only_others() {
+        let fixture = Fixture::new("quit");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        let first = session.frame.selection.selected();
+        assert!(!session.navigation.has_kill_replacement());
+        assert_eq!(session.quit_window(), WindowChange::Refit);
+        assert_eq!(session.frame.selection.windows().len(), 1);
+        assert_ne!(session.frame.selection.selected(), first);
+        assert_eq!(
+            session.navigation.current_path,
+            fixture.path("a.org"),
+            "still shown"
+        );
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.run_window_command(ViewCommand::DeleteOtherWindows);
+        assert_eq!(session.frame.selection.windows().len(), 1);
+        assert_eq!(session.frame.display.requested.width, 101);
+    }
+
+    #[test]
+    fn a_click_in_the_right_window_lands_through_its_presented_cells() {
+        let fixture = Fixture::new("click");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        session.run_window_command(ViewCommand::OtherWindow);
+        refit(&mut session);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: session.selected_column(),
+                frame_width: 101,
+            });
+        assert_eq!(layout.rects.total.x, 51);
+        session.frame.display.canvas = Canvas::new(101, 30);
+        session.frame.display.canvas.begin_frame(101, 30);
+        session.frame.display.canvas.positions.buffer = session
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .and_then(|identity| identity.runtime())
+            .map(|runtime| runtime.buffer);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session
+            .frame
+            .display
+            .presenter
+            .present(&mut Vec::new(), &mut session.frame.display.canvas)
+            .unwrap();
+        session.frame.display.presented = layout;
+        // Routed input is window-local: column 3 of the body's third row.
+        let row = layout.rects.body.y - layout.rects.total.y + 2;
+        assert!(
+            crate::tui::cursor_dispatch::pointer_point(&session, row, 3).is_some(),
+            "a window-local click maps through frame-wide cells"
+        );
+    }
+
+    #[test]
+    fn warm_two_window_composition_does_not_allocate() {
+        let fixture = Fixture::new("compose");
+        let mut session = session(&fixture, 101);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: session.selected_column(),
+                frame_width: 101,
+            });
+        let draw = |session: &mut SessionRuntime| {
+            session.frame.display.canvas.begin_frame(101, 30);
+            session
+                .navigation
+                .app
+                .draw_in(&mut session.frame.display.canvas, layout)
+                .unwrap();
+            session.draw_other_windows(layout).unwrap();
+        };
+        session.frame.display.canvas = Canvas::new(101, 30);
+        for _ in 0..3 {
+            draw(&mut session);
+        }
+        let other = session.frame.display.others[0];
+        assert!(!other.active);
+        assert_eq!(other.rects.total.x, 51);
+        assert_eq!(other.rects.modeline.y, layout.rects.modeline.y);
+        assert!(session
+            .frame
+            .display
+            .canvas
+            .row_text(layout.rects.body.y)
+            .contains('│'));
+        let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
+        assert_eq!(allocations, 0);
     }
 
     #[test]

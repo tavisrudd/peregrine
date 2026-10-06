@@ -157,6 +157,17 @@ const AREAS: &[Area] = &[
         mode: None,
     },
     Area {
+        title: "Windows",
+        intro: "Two windows side by side, each with its own buffer, point and outline tree; keys act on the selected window, the mouse on the window under it. A frame narrower than two 40-column windows shows the selected one alone and keeps the other.",
+        commands: &[
+            Command::SplitWindowRight,
+            Command::OtherWindow,
+            Command::DeleteWindow,
+            Command::DeleteOtherWindows,
+        ],
+        mode: None,
+    },
+    Area {
         title: "Marks",
         intro: "Leaving a place by a link, a picker or a jump puts a mark on the global mark ring.",
         commands: &[Command::PopMark, Command::ShowMarks, Command::ShowFileMarks],
