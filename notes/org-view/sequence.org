@@ -183,6 +183,7 @@ Complete the remaining findings and documentation reconciliation before the late
 full review. C49 retains its broader future-design scope; C299 supplies the current
 architecture baseline and migration plan.
 
+- [[file:../C202/index.org][C202]] — Palette-independent test assertions.
 - [[file:../C48/index.org][C48]] — Org render and test gaps.
 - [[file:../C49/index.org][C49]] — Full review and architecture plan.
 
