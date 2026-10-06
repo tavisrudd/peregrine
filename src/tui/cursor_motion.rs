@@ -77,6 +77,20 @@ pub(super) enum Outcome {
     Unavailable,
 }
 
+// Cells the word and resume loops examine, counted so a test can prove the
+// work per frame depends on the viewport, never on the word or the file.
+#[cfg(test)]
+thread_local! {
+    static EXAMINED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(test)]
+fn examined_cell() {
+    EXAMINED.with(|count| count.set(count.get() + 1));
+}
+#[cfg(not(test))]
+#[inline(always)]
+fn examined_cell() {}
+
 fn placed(witness: &Witness, target: CellTarget) -> OwnedStop {
     OwnedStop {
         witness: witness.clone(),
@@ -177,6 +191,7 @@ fn next_after(
     );
     let mut target = cells.edge_cell(witness, forward)?;
     loop {
+        examined_cell();
         let at = (
             global_row(witness, target),
             target.column.saturating_sub(witness.body.x),
@@ -270,6 +285,7 @@ fn word(
     // itself is that previously unexamined cell.
     let mut examine_current = forward || resumed;
     loop {
+        examined_cell();
         let candidate = if examine_current {
             Some(current.target)
         } else {
@@ -395,6 +411,68 @@ mod tests {
         match outcome {
             Outcome::NeedRows(continuation) => continuation,
             _ => panic!("expected continuation"),
+        }
+    }
+    #[test]
+    fn word_motion_work_per_frame_is_bounded_by_the_viewport() {
+        // A word or a separator run spanning thousands of screens: each frame
+        // reveals one row edge, and the cells examined in it never exceed a
+        // small multiple of the viewport, however many frames have passed.
+        let (width, height) = (12usize, 3usize);
+        let viewport = width * height;
+        for (fill, forward) in [
+            ("xxxxxxxxxxxx", true),
+            ("xxxxxxxxxxxx", false),
+            ("............", true),
+            ("............", false),
+        ] {
+            let command = if forward {
+                CursorCommand::ForwardWord
+            } else {
+                CursorCommand::BackwardWord
+            };
+            let mut frame = witness(5000, height);
+            let mut cells = image(&frame, &[fill, fill, fill]);
+            let column = if forward { 2 } else { 9 };
+            let current = state(&cells, &frame, 1, column);
+            let mut pending: Option<Continuation> = None;
+            let (mut most, mut total, mut frames) = (0usize, 0usize, 0usize);
+            for _ in 0..4000 {
+                EXAMINED.with(|count| count.set(0));
+                let outcome = move_cursor(&cells, &frame, &current, command, pending.as_ref());
+                let seen = EXAMINED.with(|count| count.get());
+                most = most.max(seen);
+                total += seen;
+                frames += 1;
+                pending = Some(continuation(outcome));
+                frame.top = if forward {
+                    frame.top + 1
+                } else {
+                    frame.top - 1
+                };
+                cells = image(&frame, &[fill, fill, fill]);
+            }
+            assert!(
+                most <= 2 * viewport,
+                "{fill} forward={forward}: {most} cells in one frame, viewport {viewport}"
+            );
+            assert!(total <= frames * 2 * viewport);
+            // The scan ends at the first boundary it meets, however far away.
+            let end = if fill.starts_with('x') {
+                "xxx........."
+            } else {
+                "...xxx......"
+            };
+            let rows = if forward {
+                [fill, fill, end]
+            } else {
+                [end, fill, fill]
+            };
+            let cells = image(&frame, &rows);
+            EXAMINED.with(|count| count.set(0));
+            let outcome = move_cursor(&cells, &frame, &current, command, pending.as_ref());
+            assert!(matches!(outcome, Outcome::Moved { .. }), "{fill} {forward}");
+            assert!(EXAMINED.with(|count| count.get()) <= 2 * viewport);
         }
     }
     #[test]

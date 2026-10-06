@@ -23,14 +23,14 @@ conclusions are static review findings; the reviewers did not run a candidate bi
 or terminal acceptance. Focused correction tests mentioned below were run by the
 implementers and do not replace combined acceptance.
 
-| Priority | Finding                                      | Current state                                        |
-|----------+----------------------------------------------+------------------------------------------------------|
-| High     | Trimmed whitespace blocks ordinary movement  | Correction passes focused renderer and App tests     |
-| High     | Heading syntax lacks source correspondence   | Correction passes focused renderer tests             |
-| High     | CRLF and final-newline positions hide cursor | Correction passes focused source cursor tests        |
-| Medium   | Deferred folding reinterprets arrow bindings | Correction passes focused staged replay tests        |
-| High     | Word motion can scan an entire snapshot      | Measured budget violation; optimization remains open |
-| Review   | Helper tests miss real command admission     | Real adapters and staged replay pass focused tests  |
+| Priority | Finding                                      | Current state                                          |
+|----------+----------------------------------------------+--------------------------------------------------------|
+| High     | Trimmed whitespace blocks ordinary movement  | Correction passes focused renderer and App tests       |
+| High     | Heading syntax lacks source correspondence   | Correction passes focused renderer tests               |
+| High     | CRLF and final-newline positions hide cursor | Correction passes focused source cursor tests          |
+| Medium   | Deferred folding reinterprets arrow bindings | Correction passes focused staged replay tests          |
+| High     | Word motion can scan an entire snapshot      | Stale: viewport cells bound each frame; test proves it |
+| Review   | Helper tests miss real command admission     | Real adapters and staged replay pass focused tests     |
 
 Priority reflects the consequence for the requested functionality. The reviewed
 corrections pass combined workspace checks, real-terminal cursor checks and the

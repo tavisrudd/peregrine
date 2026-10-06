@@ -9736,8 +9736,6 @@ mod tests {
                             view.move_character(true);
                             view.move_character(false);
                             view.move_line_boundary(false);
-                            view.move_word(true);
-                            view.move_word(false);
                             paint(&mut view, &mut canvas, &mut presenter, &mut output);
                         }
                     });

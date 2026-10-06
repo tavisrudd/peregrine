@@ -528,6 +528,11 @@ reuse their existing arenas without allocation.
   reaches the terminal.
 - Global Left/Right and C-b/C-f step viewport cells, skipping concealed syntax
   and unproved decoration. Ctrl-Left/Right traverse displayed Unicode words.
+  A frame examines at most about one viewport of cells; a word or separator run
+  longer than the viewport reveals one row edge per frame and resumes, so the
+  work per frame does not grow with the word or the file (test
+  =word_motion_work_per_frame_is_bounded_by_the_viewport=). The whole-text
+  word helpers in =search_ui/editing.rs= serve minibuffer text only.
   C-a/C-e choose the current displayed row's first or last producer-proved stop.
   Up/Down preserve a body-relative preferred column across shorter rows;
   horizontal commands reset it. Minibuffer query editing stays local.
