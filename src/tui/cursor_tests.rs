@@ -478,6 +478,43 @@ fn new_window_point_starts_below_the_title_row_so_the_cursor_shows_and_moves() {
 }
 
 #[test]
+fn motion_from_the_title_row_starts_at_the_nearest_content_cell() {
+    use super::cursor_dispatch::nearest_start;
+    let text = "#+title: T\n\nIntro text.\n\n* H\nBody.\n";
+    let first = text.find("Intro").unwrap();
+    for command in [
+        CursorCommand::NextRow,
+        CursorCommand::ForwardCell,
+        CursorCommand::PreviousRow,
+        CursorCommand::BackwardCell,
+    ] {
+        let mut nav = document(text, "cursor.org", 80);
+        // beginning-of-buffer leaves point deliberately on the title row.
+        nav.app.set_point_row(0);
+        let (canvas, witness) = present(&mut nav, 80);
+        assert!(nav.app.view.plain_row(0).starts_with("Title:"));
+        assert_eq!(canvas.cursor(), None, "title row has no cursor cell");
+        let point = nearest_start(&nav.app, &canvas.positions, &witness, command)
+            .expect("motion has a nearest proven cell");
+        assert_eq!(point.target.hit.byte, first, "{command:?}");
+        super::cursor_dispatch::install_stop(&mut nav.app, point);
+        let (canvas, _) = present(&mut nav, 80);
+        assert!(canvas.cursor().is_some(), "{command:?} shows the cursor");
+        assert_eq!(canvas.cursor_point().map(|hit| hit.byte), Some(first));
+    }
+    // A point with source authority never takes this path.
+    let mut nav = document(text, "cursor.org", 80);
+    let (canvas, witness) = present(&mut nav, 80);
+    assert!(nearest_start(
+        &nav.app,
+        &canvas.positions,
+        &witness,
+        CursorCommand::NextRow
+    )
+    .is_none());
+}
+
+#[test]
 fn files_without_a_title_keep_point_on_the_first_row() {
     let mut nav = document("* H\nBody.\n", "cursor.org", 80);
     let (canvas, _) = present(&mut nav, 80);

@@ -95,6 +95,47 @@ pub(super) fn pointer_point(
     })
 }
 
+/// Point has no source (it is on the title row): the stop motion starts from,
+/// the nearest proven cell. Forward commands take the first cell at or after
+/// the row, backward ones the last at or before it. The stored point is
+/// untouched, so a deliberate title-row point survives until motion lands.
+pub(super) fn nearest_start(
+    view: &impl CursorWindow,
+    cells: &super::cell_map::PresentedCells,
+    witness: &Witness,
+    operation: CursorCommand,
+) -> Option<VisualPoint> {
+    let row = view.unproven_content_row()?;
+    let backward = matches!(
+        operation,
+        CursorCommand::BackwardCell
+            | CursorCommand::PreviousRow
+            | CursorCommand::BackwardWord
+            | CursorCommand::RowStart
+    );
+    let screen_row = witness.body.y + row.checked_sub(witness.top)?;
+    Some(VisualPoint {
+        witness: witness.clone(),
+        target: cells.nearest_row_cell(witness, screen_row, backward)?,
+        goal_column: None,
+    })
+}
+
+fn start_from_nearest_cell(
+    runtime: &mut SessionRuntime,
+    witness: &Witness,
+    operation: CursorCommand,
+) {
+    if runtime.navigation.staging() {
+        return;
+    }
+    let cells = &runtime.frame.display.canvas.positions;
+    let Some(point) = nearest_start(&runtime.navigation.app, cells, witness, operation) else {
+        return;
+    };
+    install_stop(&mut runtime.navigation.app, point);
+}
+
 pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
     let Some(operation) = cursor_command(command) else {
         return;
@@ -125,6 +166,7 @@ pub(super) fn run(runtime: &mut SessionRuntime, command: ViewCommand) {
     );
     let Some(hit) = hit else {
         runtime.frame.input.pending_cursor = None;
+        start_from_nearest_cell(runtime, &witness, operation);
         return;
     };
     let mut pending = runtime.frame.input.pending_cursor.take();

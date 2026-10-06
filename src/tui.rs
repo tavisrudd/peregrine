@@ -875,6 +875,11 @@ impl motion::CursorWindow for App {
     fn visual_point(&self) -> Option<&motion::VisualPoint> {
         self.visual_point.as_ref()
     }
+    fn unproven_content_row(&self) -> Option<usize> {
+        let hidden =
+            self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some();
+        (!hidden && self.source_point().is_none()).then_some(self.cursor)
+    }
     fn cell_point_valid(&self, point: &motion::VisualPoint) -> bool {
         let current = self.position_witness(point.witness.buffer, self.frame_layout());
         let Some(row) = point.content_row(&current) else {

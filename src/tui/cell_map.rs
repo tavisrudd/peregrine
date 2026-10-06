@@ -303,6 +303,32 @@ impl PresentedCells {
             columns.find_map(|column| self.motion_cell(witness, row, column))
         }
     }
+    /// The nearest proved cell to a screen row that has none of its own: the
+    /// first cell at or after it, or, when `backward`, the last cell at or
+    /// before it, falling back to the first after it. Leftmost on a row.
+    pub fn nearest_row_cell(
+        &self,
+        witness: &Witness,
+        row: usize,
+        backward: bool,
+    ) -> Option<CellTarget> {
+        if !self.current(witness) {
+            return None;
+        }
+        let rows = self.accepted.cells.len().checked_div(self.accepted.width)?;
+        let first_on = |row: usize| {
+            (witness.body.x..witness.body.x.saturating_add(witness.body.width))
+                .find_map(|column| self.motion_cell(witness, row, column))
+        };
+        let before = backward
+            .then(|| {
+                (0..=row.min(rows.saturating_sub(1)))
+                    .rev()
+                    .find_map(first_on)
+            })
+            .flatten();
+        before.or_else(|| (row..rows).find_map(first_on))
+    }
     /// The nearest proved cell to a preferred terminal column on a row.
     pub fn nearest_cell(&self, witness: &Witness, row: usize, goal: usize) -> Option<CellTarget> {
         if !self.current(witness) {
