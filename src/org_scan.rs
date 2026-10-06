@@ -18,7 +18,8 @@
 //!   the first heading holds the file's own properties.
 
 use crate::folds::{DepthText, Fold, Folds};
-use crate::render::{starts_ascii_ci, todo_keywords};
+use crate::render::{starts_ascii_ci, TodoKeywords};
+use std::borrow::Cow;
 
 /// What one source line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +76,7 @@ pub(crate) struct OrgLines<'a> {
     number: usize,
     /// TODO keywords, when headings are split; `None` leaves the whole
     /// heading text as the title.
-    keywords: Option<Vec<String>>,
+    keywords: Option<Cow<'a, TodoKeywords>>,
     block: Option<&'a str>,
     drawer: bool,
     /// Whether a `:PROPERTIES:` line here opens a drawer: before the first
@@ -87,10 +88,11 @@ pub(crate) struct OrgLines<'a> {
     seen_heading: bool,
 }
 
+/// The lines of `source`, headings split with the TODO keywords it
+/// declares itself.
 pub(crate) fn lines(source: &str) -> OrgLines<'_> {
-    let (todo, done) = todo_keywords(source);
     OrgLines {
-        keywords: Some(todo.into_iter().chain(done).collect()),
+        keywords: Some(TodoKeywords::scan(source)),
         ..structure(source)
     }
 }
@@ -410,7 +412,7 @@ impl<'a> OrgLines<'a> {
         let parts = heading_parts(line, level, |word| {
             self.keywords
                 .as_ref()
-                .and_then(|keywords| keywords.iter().any(|known| known == word).then_some(false))
+                .and_then(|keywords| keywords.kind(word))
         });
         Heading {
             level,

@@ -552,7 +552,9 @@ breadcrumb drops middle ancestors before it shortens the first or the current
 heading's name.
 
 Keywords declared on a `#+TODO:`, `#+SEQ_TODO:` or `#+TYP_TODO:` line are
-recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED. A
+recognized alongside the built-in TODO, STARTED, WAITING, DONE and CANCELLED,
+throughout the file: a `--zoom` section or a jump into a large file shows them
+even when the declaring line lies outside it. A
 level-1 heading titled `meta`, `COMMENT` subtrees and `#+` keyword lines are
 hidden until drawers are shown (`d`).
 

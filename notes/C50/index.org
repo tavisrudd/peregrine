@@ -96,6 +96,61 @@ Section construction and warm reflow must not rescan the whole file for its
 configuration. Run the affected-path retained comparison and allocation checks
 for any new per-heading loop; target discovery alone does not establish parity.
 
+Delivered: one immutable =render::TodoKeywords= holds the only keyword grammar
+(=#+TODO:=, =#+SEQ_TODO:=, =#+TYP_TODO:=, fast-access keys, the bar or
+bare-last done rule). It replaces the four former scanners: the reference
+parser's =todo_keywords=, structural preparation's =todo_keywords_checked=, the
+fused pass's =TodoWords::load= and =org_scan::lines='s use of the first.
+
+- Where it lives: =PreparedDocument= holds the canonical table, filled from
+  the structural scan when it ran, else by one scan of the canonical text.
+  =OutlineDocument::todo_keywords= returns it; sections share it through
+  =prepared=, so section construction and warm reflow never rescan. A new
+  query projection is a new preparation with its own table.
+- How renders read it: =RenderInput::todo= carries the document's table to
+  the fused pass (=Ctx::todo= in its heading split) and to the reference
+  parser (=visible_source_with_rules=). =None= is text without a document,
+  which scans its own lines with the same grammar and borrows the built-in
+  table, without allocating, when it declares none.
+- Consumers passing the document's table: window relayout, the viewport
+  preview, search's full render, printed =--zoom= (=print_zoomed_contents=)
+  and tree rows (=build_tree_outline=). Tree rows no longer prepend synthetic
+  =#+TODO:= lines; the per-heading =custom_keyword_done= copies that fed them
+  are gone.
+- Large-file jump: the jump section (=large_file_section=) is a section of the
+  whole prepared document, not a separate load. The viewer's preparation
+  already runs the full structural scan before startup, and that scan supplies
+  the keywords, so no header-bounded scan was needed. A declaration anywhere in
+  the file applies, as in the full view.
+
+Behaviour note: a warm re-render of bare text that declares keywords now scans
+that text again on each render; documents never do, since they pass their
+table. The warm allocation regressions render as a window does, with the
+document's table.
+
+Performance: =scripts/bench_ab.py= with control =7f1fbda8= against the
+candidate tree (same rustc 1.99.0, release, core 5, six rounds over six path
+layouts, load average 3.7 to 8.3). =--print --pretty= output hashes match on
+every document. Per-copy instructions, candidate over control (median, with
+the A/A null):
+
+| Document                              | Width | Candidate/control | Null    |
+|---------------------------------------+-------+-------------------+---------|
+| README.md                             |   100 |           0.99822 | 0.99997 |
+| README.md                             |    54 |           0.99655 | 0.99999 |
+| performance.org                       |   100 |           0.99435 | 1.00002 |
+| report--code-review-2026-09-28.org    |   100 |           0.99181 | 0.99977 |
+| adr-0001-render-system.org            |    54 |           0.99306 | 1.00000 |
+| source-heavy-400.org (synthetic)      |   100 |           1.00087 | 1.00000 |
+| source-heavy-400.org (synthetic)      |    54 |           1.00524 | 1.00000 |
+
+Org and Markdown prints run up to 0.8 per cent fewer instructions; the
+source-block-heavy synthetic file is a wash within its layout spread (its
+control varies by 1.1 per cent across rounds). The source scroll harness
+frame times at 100x30 and 54x30 match the control and the null in every
+case (p50 and p95 within one microsecond), with scroll parity. The new warm
+section render with the document's table allocates nothing.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-beb8-73e3-af0a-dc51afcf6247

@@ -104,7 +104,6 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     /// One rendered line, and a heading's (or an indented line's) text.
     line: String,
     head: String,
-    todo: TodoWords,
     /// Indents of the list items the current line may belong to.
     lists: Vec<usize>,
     /// Look-ahead cursors of the object scanner, so each opener does not
@@ -186,86 +185,6 @@ struct TableArena {
     drawn_next: Vec<usize>,
 }
 
-/// TODO keywords, packed: each word is a range of `text` and whether it is
-/// a done state.
-#[derive(Default)]
-struct TodoWords {
-    text: String,
-    words: Vec<(u32, u32, bool)>,
-}
-
-impl TodoWords {
-    /// The built-in keywords and those of the file's `#+TODO:` lines, as
-    /// `super::todo_keywords` reads them.
-    fn load(&mut self, source: &str) {
-        self.text.clear();
-        self.words.clear();
-        for word in ["TODO", "STARTED", "WAITING"] {
-            self.add(word, false);
-        }
-        for word in ["DONE", "CANCELLED"] {
-            self.add(word, true);
-        }
-        let bytes = source.as_bytes();
-        for (at, _) in source.match_indices('#') {
-            if (at > 0 && bytes[at - 1] != b'\n') || bytes.get(at + 1) != Some(&b'+') {
-                continue;
-            }
-            let line = source[at..].lines().next().unwrap_or("");
-            let Some((key, value)) = line.split_once(':') else {
-                continue;
-            };
-            if !["#+todo", "#+seq_todo", "#+typ_todo"]
-                .iter()
-                .any(|name| key.eq_ignore_ascii_case(name))
-            {
-                continue;
-            }
-            let (active, finished) = value.split_once('|').unwrap_or((value, ""));
-            // Without a bar the last keyword is the done state.
-            let bare_last = if finished.split_whitespace().next().is_none() {
-                active.split_whitespace().next_back()
-            } else {
-                None
-            };
-            let active_count = active.split_whitespace().count() - usize::from(bare_last.is_some());
-            for word in active.split_whitespace().take(active_count) {
-                self.add(word.split('(').next().unwrap_or(word), false);
-            }
-            for word in finished.split_whitespace().chain(bare_last) {
-                self.add(word.split('(').next().unwrap_or(word), true);
-            }
-        }
-    }
-
-    fn add(&mut self, word: &str, done: bool) {
-        if word.is_empty() || self.has(word, done) {
-            return;
-        }
-        let start = self.text.len() as u32;
-        self.text.push_str(word);
-        self.words.push((start, self.text.len() as u32, done));
-    }
-
-    fn has(&self, word: &str, done: bool) -> bool {
-        self.words.iter().any(|&(start, end, known)| {
-            known == done && &self.text[start as usize..end as usize] == word
-        })
-    }
-
-    /// `Some(done)` when `word` is a keyword; the active list first, as
-    /// orgize searches it.
-    fn kind(&self, word: &str) -> Option<bool> {
-        if self.has(word, false) {
-            Some(false)
-        } else if self.has(word, true) {
-            Some(true)
-        } else {
-            None
-        }
-    }
-}
-
 /// One emphasis marker of the markup rules: the span kind it makes, whether
 /// its contents hold other objects (bold) or are literal (code), and
 /// whether the renderer draws it. A marker that does not draw still pairs
@@ -283,7 +202,7 @@ struct Emphasis {
 /// writer read these tables and name no marker themselves, so a user's
 /// settings (an `org-emphasis-alist` without `/`, other bullets or glyphs)
 /// change the tables, not the code. TODO keywords are data the same way
-/// (`TodoWords`, from the file's `#+TODO:` lines).
+/// ([`super::TodoKeywords`], from the document's `#+TODO:` lines).
 struct Rules {
     triggers: [bool; 256],
     emphasis: [Option<Emphasis>; 128],
@@ -660,6 +579,8 @@ struct Ctx<'a> {
     show_drawers: bool,
     layout: ParagraphLayout,
     rules: &'a Rules,
+    /// The document's TODO keywords.
+    todo: &'a super::TodoKeywords,
 }
 
 fn push_all_mapped<const RECORD: bool>(
@@ -1555,7 +1476,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             highlight_source_blocks,
             layout,
             literals,
+            todo,
         } = *input;
+        // A document supplies its keywords; other text reads its own.
+        let own_todo;
+        let todo = match todo {
+            Some(todo) => todo,
+            None => {
+                own_todo = super::TodoKeywords::scan(source);
+                &*own_todo
+            }
+        };
         self.clear();
         if layout.markdown {
             return outside("markdown");
@@ -1613,10 +1544,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             show_drawers,
             layout,
             rules: &Rules::ORG,
+            todo,
         };
         let fill_width = ctx.fill_width;
         self.paragraph.per_line = layout.decorations.is_plain();
-        self.todo.load(source);
         let reserve = source.len() + source.len() / 2;
         if self.text.capacity() < reserve {
             self.text.reserve(reserve - self.text.len());
@@ -1648,7 +1579,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if let Some(level) = heading_level(line) {
                 self.flush(fill_width);
                 self.lists.clear();
-                let heading = self.parse_heading(source, offset, line, level);
+                let heading = self.parse_heading(ctx.todo, offset, line, level);
                 let title = &source[heading.title.0..heading.title.1];
                 let comment = title == "COMMENT" || title.starts_with("COMMENT ");
                 // The subtree's end is looked up only for a heading that
@@ -2526,8 +2457,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         )
     }
 
-    fn parse_heading(&self, _source: &str, offset: usize, line: &str, level: usize) -> Heading {
-        let parts = crate::org_scan::heading_parts(line, level, |word| self.todo.kind(word));
+    fn parse_heading(
+        &self,
+        todo: &super::TodoKeywords,
+        offset: usize,
+        line: &str,
+        level: usize,
+    ) -> Heading {
+        let parts = crate::org_scan::heading_parts(line, level, |word| todo.kind(word));
         let range = |range: std::ops::Range<usize>| (offset + range.start, offset + range.end);
         Heading {
             offset,
@@ -4987,7 +4924,55 @@ mod tests {
             highlight_source_blocks: false,
             layout: layout(),
             literals: LiteralView::NONE,
+            todo: None,
         }
+    }
+
+    #[test]
+    fn a_section_reads_its_documents_keywords_in_both_renderers_without_allocating() {
+        use crate::render::TodoKeywords;
+        let whole = "#+TODO: NEXT(n) | FIXED\n#+TYP_TODO: BUG CLOSED\n* Intro\n";
+        let section = "* FIXED Crash\n** NEXT child *bold*\n*** CLOSED gone\n** BUG typed\n";
+        let todo = TodoKeywords::scan(&format!("{whole}{section}")).into_owned();
+        let folds = Folds::new();
+        for width in [100, 54] {
+            for color in [false, true] {
+                let with_document = RenderInput {
+                    todo: Some(&todo),
+                    ..input(section, width, color, &folds)
+                };
+                let expected = render_reference(&with_document);
+                let titles: Vec<_> = expected.headings.iter().map(|h| h.title.as_str()).collect();
+                assert_eq!(titles, ["Crash", "child *bold*", "gone", "typed"]);
+                let mut fused = Fused::default();
+                fused.render(&with_document).expect("covered");
+                assert_eq!(fused.text, expected.text, "width {width} color {color}");
+                // Without the document the section's own text declares none.
+                let alone = render_reference(&input(section, width, color, &folds));
+                assert_eq!(alone.headings[0].title, "FIXED Crash");
+                let mut fused = Fused::default();
+                fused
+                    .render(&input(section, width, color, &folds))
+                    .expect("covered");
+                assert_eq!(fused.text, alone.text);
+            }
+        }
+        let mut renderer = crate::render::Renderer::default();
+        let mut out = RenderOutput::default();
+        let with_document = RenderInput {
+            todo: Some(&todo),
+            ..input(section, 80, true, &folds)
+        };
+        for _ in 0..4 {
+            renderer.render(&with_document, &mut out);
+        }
+        let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..3 {
+                renderer.render(&with_document, &mut out);
+            }
+        });
+        assert!(out.fallback.is_none());
+        assert_eq!(allocations, 0);
     }
 
     #[test]
@@ -7022,19 +7007,33 @@ mod tests {
     fn a_warm_rerender_does_not_allocate() {
         let source = covered(60);
         let folds = Folds::new();
+        // As a window renders: with its document's keywords.
+        let todo = crate::render::TodoKeywords::scan(&source).into_owned();
         let mut renderer = Renderer::default();
         let mut out = RenderOutput::default();
         // Warm both buffers the render swaps at both widths: the narrower
         // one has the most rows.
         for width in [54, 100, 54, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut out);
+            renderer.render(
+                &RenderInput {
+                    todo: Some(&todo),
+                    ..input(&source, width, true, &folds)
+                },
+                &mut out,
+            );
         }
         assert!(out.fallback.is_none());
         let first = out.text.clone();
         let rows = out.source_lines.len();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for width in [100, 54, 100] {
-                renderer.render(&input(&source, width, true, &folds), &mut out);
+                renderer.render(
+                    &RenderInput {
+                        todo: Some(&todo),
+                        ..input(&source, width, true, &folds)
+                    },
+                    &mut out,
+                );
             }
         });
         assert!(out.fallback.is_none());
@@ -7068,6 +7067,8 @@ mod tests {
     fn canonical_conversion_leases_and_layout_reuse_allocate_nothing_warm() {
         let source = covered(60);
         let folds = Folds::new();
+        // As a window renders: with its document's keywords.
+        let todo = crate::render::TodoKeywords::scan(&source).into_owned();
         let mut renderer = crate::render::PositionRenderer::default();
         renderer.set_conversion_facts(
             std::sync::Arc::new(crate::render::conversion::Facts::default()),
@@ -7075,12 +7076,24 @@ mod tests {
         );
         let mut out = RenderOutput::default();
         for width in [54, 100, 54, 100] {
-            renderer.render(&input(&source, width, true, &folds), &mut out);
+            renderer.render(
+                &RenderInput {
+                    todo: Some(&todo),
+                    ..input(&source, width, true, &folds)
+                },
+                &mut out,
+            );
         }
         assert!(out.fallback.is_none());
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for width in [100, 54, 100] {
-                renderer.render(&input(&source, width, true, &folds), &mut out);
+                renderer.render(
+                    &RenderInput {
+                        todo: Some(&todo),
+                        ..input(&source, width, true, &folds)
+                    },
+                    &mut out,
+                );
             }
         });
         assert!(out.fallback.is_none());

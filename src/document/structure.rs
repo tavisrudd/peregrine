@@ -12,7 +12,6 @@ pub(crate) struct Heading {
     pub(crate) title_range: Range<usize>,
     pub(crate) title: String,
     pub(crate) keyword: Option<String>,
-    pub(crate) custom_keyword_done: Option<bool>,
     pub(crate) id: Option<String>,
     pub(crate) custom_id: Option<String>,
     pub(crate) metadata: bool,
@@ -20,6 +19,8 @@ pub(crate) struct Heading {
 
 pub(crate) struct SourceFacts {
     pub(crate) headings: Vec<Heading>,
+    /// The TODO keywords the whole text declares, shared by its sections.
+    pub(crate) todo: std::sync::Arc<crate::render::TodoKeywords>,
     properties: Vec<Property>,
     len: usize,
 }
@@ -94,7 +95,7 @@ impl SourceFacts {
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
         check()?;
-        let (todo, done) = crate::render::todo_keywords_checked(source, &mut check)?;
+        let todo = crate::render::TodoKeywords::scan_checked(source, &mut check)?;
         check()?;
         let mut headings: Vec<Heading> = Vec::new();
         let mut unproved = !literals.is_empty();
@@ -109,16 +110,7 @@ impl SourceFacts {
                     let parts = crate::org_scan::heading_parts_checked(
                         line.text,
                         scanned.level,
-                        |word| {
-                            for (words, done) in [(&todo, false), (&done, true)] {
-                                for known in words {
-                                    if known == word {
-                                        return Ok(Some(done));
-                                    }
-                                }
-                            }
-                            Ok(None)
-                        },
+                        |word| Ok(todo.kind(word)),
                         &mut check,
                     )?;
                     if drawer_open {
@@ -143,10 +135,6 @@ impl SourceFacts {
                         .keyword
                         .map(|range| copy_text(&line.text[range], &mut check))
                         .transpose()?;
-                    let custom_keyword_done = keyword.as_deref().and_then(|word| {
-                        (!matches!(word, "TODO" | "STARTED" | "WAITING" | "DONE" | "CANCELLED"))
-                            .then_some(parts.done.unwrap())
-                    });
                     headings.push(Heading {
                         offset: line.offset,
                         level: scanned.level,
@@ -155,7 +143,6 @@ impl SourceFacts {
                         title_range: line.offset + parts.title.start..line.offset + parts.title.end,
                         title,
                         keyword,
-                        custom_keyword_done,
                         id: None,
                         custom_id: None,
                         metadata,
@@ -214,6 +201,7 @@ impl SourceFacts {
                 true,
                 crate::render::MarkupRules::Org,
                 literals,
+                Some(&todo),
             );
             check()?;
             let previous = headings;
@@ -233,7 +221,6 @@ impl SourceFacts {
                     title_range,
                     title: copy_text(&crate::render::plain_title_text(raw_title), &mut check)?,
                     keyword: parsed.headings.keyword(heading, source).map(str::to_owned),
-                    custom_keyword_done: heading.custom_keyword_done(),
                     id: None,
                     custom_id: None,
                     metadata: (heading.level == 1 && raw_title == "meta")
@@ -282,6 +269,7 @@ impl SourceFacts {
         check()?;
         Ok(Self {
             headings,
+            todo: std::sync::Arc::new(todo.into_owned()),
             properties,
             len: source.len(),
         })
@@ -325,11 +313,11 @@ mod tests {
         let first = &facts.headings[0];
         assert_eq!(&source[first.title_range.clone()], "λ title");
         assert_eq!(first.keyword.as_deref(), Some("NEXT"));
-        assert_eq!(first.custom_keyword_done, Some(false));
+        assert_eq!(facts.todo.kind("NEXT"), Some(false));
         assert_eq!(first.id.as_deref(), Some("visible"));
         assert_eq!(first.custom_id.as_deref(), Some("local"));
         assert_eq!(facts.headings[1].parent, Some(0));
-        assert_eq!(facts.headings[1].custom_keyword_done, Some(true));
+        assert_eq!(facts.todo.kind("FINISHED"), Some(true));
         assert!(facts.headings[2..].iter().all(|heading| heading.metadata));
         assert_eq!(facts.headings[2].id.as_deref(), Some("hidden"));
     }
@@ -365,7 +353,6 @@ mod tests {
                     record.keyword.as_deref(),
                     reference.headings.keyword(heading, source)
                 );
-                assert_eq!(record.custom_keyword_done, heading.custom_keyword_done());
             }
         }
     }

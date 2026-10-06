@@ -11,7 +11,6 @@ pub(super) struct OutlineItem {
     pub(super) path: String,
     pub(super) segments: Vec<(usize, String)>,
     pub(super) keyword: Option<String>,
-    pub(super) custom_keyword_done: Option<bool>,
     pub(super) id: Option<String>,
 }
 
@@ -68,6 +67,7 @@ pub(super) struct DocumentTreeLabels<'a> {
     pub(super) tree: &'a TreeOutline,
     pub(super) source: &'a str,
     pub(super) literals: crate::document::LiteralView<'a>,
+    pub(super) todo: &'a crate::render::TodoKeywords,
     pub(super) outline: &'a [OutlineItem],
     pub(super) width: usize,
     pub(super) show_ids: bool,
@@ -101,6 +101,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
         let rendered = build_tree_outline(
             self.source,
             self.literals,
+            self.todo,
             &self.outline[node..node + 1],
             self.width,
             self.show_ids,
@@ -354,7 +355,6 @@ pub(super) fn outline_items(source: &str, show_drawers: bool) -> Vec<OutlineItem
             path,
             segments,
             keyword,
-            custom_keyword_done: heading.custom_keyword_done(),
             id: ids.remove(&offset),
         });
         parents.push((level, title));
@@ -379,7 +379,6 @@ impl outline_tree::PreambleEntry for OutlineItem {
             path: label.to_owned(),
             segments: vec![(level, label.to_owned())],
             keyword: None,
-            custom_keyword_done: None,
             id: None,
         }
     }
@@ -470,7 +469,6 @@ pub(super) fn prepared_outline_items_checked(
             path,
             segments,
             keyword: heading.keyword.clone(),
-            custom_keyword_done: heading.custom_keyword_done,
             id: heading.id.clone(),
         });
         parents.push((heading.level, items.len() - 1));
@@ -501,10 +499,13 @@ pub(crate) fn org_id_in_file(source: &str, wanted: &str) -> io::Result<bool> {
 }
 
 /// The tree of `source`'s `outline`. Each heading line renders with its
-/// literal spans from `literals`, so a title shows as it does in the view.
+/// literal spans from `literals` and the document's TODO keywords `todo`,
+/// so a title shows as it does in the view.
+#[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(super) fn build_tree_outline(
     source: &str,
     literals: crate::document::LiteralView<'_>,
+    todo: &crate::render::TodoKeywords,
     outline: &[OutlineItem],
     width: usize,
     show_ids: bool,
@@ -514,19 +515,6 @@ pub(super) fn build_tree_outline(
     let mut headings_only = String::new();
     let mut heading_literals = Vec::new();
     for item in outline {
-        // Preserve the parsed classification without scanning the whole document
-        // when formatting a visible row or an uncached search label.
-        if let (Some(word), Some(done)) = (&item.keyword, item.custom_keyword_done) {
-            if done {
-                headings_only.push_str("#+TODO: TODO | ");
-                headings_only.push_str(word);
-            } else {
-                headings_only.push_str("#+TODO: ");
-                headings_only.push_str(word);
-                headings_only.push_str(" | DONE");
-            }
-            headings_only.push('\n');
-        }
         let end = source[item.offset..]
             .find('\n')
             .map_or(source.len(), |length| item.offset + length);
@@ -544,14 +532,16 @@ pub(super) fn build_tree_outline(
     let heading_literals = crate::document::Literals::new(heading_literals);
     let layout =
         crate::render::ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
-    let rendered = render_view_with_layout(
+    let rendered = crate::render::render_view_with_source_highlighting(
         &headings_only,
         width.saturating_sub(1).max(20),
         true,
         &Folds::new(),
         true,
+        true,
         layout,
         heading_literals.view(0..headings_only.len()),
+        Some(todo),
     );
     let rendered_lines: Vec<_> = rendered.text.lines().collect();
     let mut lines = Vec::with_capacity(outline.len());
@@ -691,6 +681,7 @@ impl App {
             let rendered = build_tree_outline(
                 &self.source,
                 self.literals.view(0..self.source.len()),
+                self.buffer.document.todo_keywords(),
                 &self.outline[node..node + 1],
                 width,
                 self.paragraph_layout.headings().tree_ids,
@@ -835,6 +826,7 @@ impl App {
             tree,
             source: &self.source,
             literals: self.literals.view(0..self.source.len()),
+            todo: self.buffer.document.todo_keywords(),
             width,
             outline: &self.outline,
             show_ids: self.paragraph_layout.headings().tree_ids,
@@ -1163,7 +1155,6 @@ mod tests {
                         item.path,
                         item.segments,
                         item.keyword,
-                        item.custom_keyword_done,
                         item.id,
                     )
                 })

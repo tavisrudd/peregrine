@@ -1616,6 +1616,7 @@ mod tests {
                 decorations: Default::default(),
             },
             crate::document::LiteralView::NONE,
+            None,
         );
         rendered.text.lines().nth(2).unwrap().to_owned()
     }

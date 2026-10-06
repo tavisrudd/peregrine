@@ -6,9 +6,8 @@ use crate::mode::{mode_for, Element, MajorMode};
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
-    document_title, heading_style, plain_title_text, render_view_with_layout,
-    render_view_with_source_highlighting, visible_source, visible_width, CodeHighlightCache,
-    HeadingRow, RenderOutput,
+    document_title, heading_style, plain_title_text, render_view_with_source_highlighting,
+    visible_source, visible_width, CodeHighlightCache, HeadingRow, RenderOutput,
 };
 use chrono::{DateTime, Datelike, Local};
 use crossterm::{
@@ -3722,6 +3721,7 @@ pub(super) fn print_tree(
     let mut tree = build_tree_outline(
         source,
         source.literals().view(0..source.len()),
+        source.todo_keywords(),
         &outline,
         width,
         true,
@@ -3766,15 +3766,18 @@ pub(super) fn print_zoomed_contents(
         crate::render::ParagraphLayout::for_mode(source.mode()).with_decorations(decorations);
     let at = section.as_ptr() as usize - source.as_ptr() as usize;
     let literals = source.literals().view(at..at + section.len());
+    // The section renders with the whole document's TODO keywords.
     let render = |show_drawers| {
-        render_view_with_layout(
+        render_view_with_source_highlighting(
             section,
             render_width,
             color,
             &Folds::new(),
             show_drawers,
+            true,
             layout,
             literals,
+            Some(source.todo_keywords()),
         )
         .text
     };
@@ -4520,6 +4523,26 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
         .get(headings.subtree_end(selected))
         .map_or(source.len(), |heading| heading.offset);
     Ok(&source[root.offset..end])
+}
+
+/// The section a jump into a large file loads alone, without `--zoom`: the
+/// target's subtree, rendered as a section of the whole prepared document so
+/// it keeps the document's facts, such as its TODO keywords.
+fn large_file_section<'a>(
+    source: &'a OutlineDocument,
+    target: Option<&InitialTarget>,
+    zoom: bool,
+) -> io::Result<Option<&'a str>> {
+    if zoom || source.len() <= 64 * 1024 {
+        return Ok(None);
+    }
+    Ok(match target {
+        Some(target @ InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_))) => {
+            Some(zoom_source_section(source, target)?)
+        }
+        Some(target @ InitialTarget::Jump(_)) => zoom_source_section(source, target).ok(),
+        _ => None,
+    })
 }
 
 /// The fold a fold key asks for, as [`Folds::toggle`] takes it: `RET`
@@ -5912,17 +5935,7 @@ fn run_core(
         width: width as usize,
         height: height as usize,
     };
-    let fast_section = if !zoom && source.len() > 64 * 1024 {
-        match target.as_ref() {
-            Some(target @ InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_))) => {
-                Some(zoom_source_section(source, target)?)
-            }
-            Some(target @ InitialTarget::Jump(_)) => zoom_source_section(source, target).ok(),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let fast_section = large_file_section(source, target.as_ref(), zoom)?;
     let stages = if target.is_some() {
         vec![source.len()]
     } else {
@@ -12636,6 +12649,107 @@ mod tests {
         }
     }
 
+    /// The rendered line of each heading, by title.
+    fn heading_lines(app: &App) -> Vec<(String, String)> {
+        let lines: Vec<&str> = app.view.text.lines().collect();
+        app.view
+            .headings
+            .iter()
+            .map(|heading| (heading.title.clone(), lines[heading.row].to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
+        // Keywords declared at the top of a file over the large-file limit
+        // reach a section that holds none of their declarations: on the
+        // --zoom path, the large-file jump path, after a relayout, in the
+        // section's tree and in printed --zoom output.
+        let path = Path::new("keywords.org");
+        let mut source = String::from(
+            "#+TODO: NEXT(n) WAIT | FIXED(f)\n#+SEQ_TODO: OPEN | SHUT\n#+TYP_TODO: BUG CLOSED\n* Intro\n",
+        );
+        while source.len() <= 70 * 1024 {
+            source.push_str("A filler line that keeps the file over the limit.\n");
+        }
+        source.push_str(
+            "* FIXED Crash\nbody\n** NEXT child\n** OPEN seq\n** BUG typed\n*** CLOSED gone\n* WAIT later\n",
+        );
+        let document =
+            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let full = App::from_document(&document, path, 80, 24);
+        let full_lines = heading_lines(&full);
+        let titles = ["Crash", "child", "seq", "typed", "gone"];
+        let expected: Vec<_> = full_lines
+            .iter()
+            .filter(|(title, _)| titles.contains(&title.as_str()))
+            .cloned()
+            .collect();
+        assert_eq!(
+            expected
+                .iter()
+                .map(|(title, _)| title.as_str())
+                .collect::<Vec<_>>(),
+            titles
+        );
+        // The done word draws in the done face, unlike the title.
+        assert!(
+            expected[0].1.contains(super::faces::ORG_DONE.ansi),
+            "{:?}",
+            expected[0].1
+        );
+        let target = InitialTarget::Jump(JumpTarget::Heading("Crash".to_owned()));
+        let zoomed = super::zoom_source_section(&document, &target).unwrap();
+        let fast = super::large_file_section(&document, Some(&target), false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fast, zoomed);
+        assert!(super::large_file_section(&document, Some(&target), true)
+            .unwrap()
+            .is_none());
+        let start = zoomed.as_ptr() as usize - document.as_ptr() as usize;
+        let section = document.section(start..start + zoomed.len());
+        assert!(!section.contains("#+TODO"));
+        let mut app = App::from_document(&section, path, 80, 24);
+        assert_eq!(heading_lines(&app), expected);
+        app.reflow(54, 24);
+        let mut narrow = App::from_document(&document, path, 54, 24);
+        narrow.reflow(54, 24);
+        let narrow_lines: Vec<_> = heading_lines(&narrow)
+            .into_iter()
+            .filter(|(title, _)| titles.contains(&title.as_str()))
+            .collect();
+        assert_eq!(heading_lines(&app), narrow_lines);
+        // The tree of the section shows the rows of the whole file's tree.
+        let tree_rows = |app: &mut App| {
+            app.enter_tree();
+            app.tree_cache
+                .as_ref()
+                .unwrap()
+                .lines
+                .iter()
+                .map(|line| line.to_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut whole = App::from_document(&document, path, 80, 24);
+        let whole_rows = tree_rows(&mut whole);
+        let mut section_app = App::from_document(&section, path, 80, 24);
+        let section_rows = tree_rows(&mut section_app);
+        assert_eq!(section_rows.len(), titles.len());
+        for row in &section_rows {
+            assert!(whole_rows.contains(row), "{row:?} not in {whole_rows:?}");
+        }
+        assert!(
+            section_rows[0].contains(super::faces::ORG_DONE.ansi),
+            "{:?}",
+            section_rows[0]
+        );
+        // Printed --zoom output colours the keywords as the full print does.
+        let printed =
+            print_zoomed_contents(&document, 80, Some(target), true, Default::default()).unwrap();
+        assert_eq!(printed.lines().next().unwrap(), expected[0].1);
+    }
+
     #[test]
     fn a_file_level_id_opens_the_file_at_its_start() {
         let roam = ":PROPERTIES:\n:ID: file-node\n:END:\n#+title: Node\nBody\n* H\ntext\n";
@@ -15186,6 +15300,7 @@ mod tests {
             let full = super::build_tree_outline(
                 &app.source,
                 app.literals.view(0..app.source.len()),
+                app.buffer.document.todo_keywords(),
                 &app.outline,
                 app.frame_layout()
                     .companion
@@ -21022,6 +21137,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
                     tree,
                     source: &nav.app.source,
                     literals: nav.app.literals.view(0..nav.app.source.len()),
+                    todo: nav.app.buffer.document.todo_keywords(),
                     outline: &nav.app.outline,
                     width: nav
                         .app
