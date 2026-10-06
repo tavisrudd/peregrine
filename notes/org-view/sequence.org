@@ -71,6 +71,7 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-05 Mon 19:36]
 :END:
 
+- [[file:../C374/index.org][C374]] — No cursor until click in files with a title (user-reported).
 - [[file:../C312/index.org][C312]] — Markdown table link destinations with pipes.
 - [[file:../C85/index.org][C85]] — Header anchor during scroll bursts (user request).
 - [[file:../C358/index.org][C358]] — Confirm and retire the word-motion scan finding.
