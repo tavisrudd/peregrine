@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C398
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User bug report 2026-10-06: C-l lost its recenter behaviour when file reloading (C328) took the key; it needs both
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11339-70b0-721e-b6f8-cef34fbd0296
+:ADDED: [2026-10-06 Tue 14:58]
+:END:
+#+title: C398 — C-l reloads and recenters
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11339-70b0-721e-b6f8-cef20c487ec8
+:ADDED: [2026-10-06 Tue 14:58]
+:END:
+
+Before [[file:../C328/index.org][file reloading]], =C-l= ran =recenter-top-bottom=, as in Emacs:
+the first press centres the current line, repeated presses move it to the
+top, then the bottom, and every press repaints the screen. C328 rebound
+=C-l= to =core/reload-buffer= (=Command::ReloadBuffer=): it rereads
+file-backed and provider-backed buffers keeping the focused line at its
+screen position, and only buffers that cannot reload (stdin, generated
+buffers, pinned revisions) still recenter. =M-x recenter-top-bottom= remains,
+but the key lost recentering for ordinary files. The user wants both on
+=C-l=.
+
+Proposed behaviour (confirm with the user):
+- The first =C-l= of a run reloads the buffer if it can, and centres the
+  current line; when a reload is pending, the centring applies to the
+  reloaded content once it lands, at the same line the reload kept.
+- Repeated =C-l= in the same run cycle top and bottom exactly as
+  =recenter-top-bottom= does, without rereading the file again.
+- Buffers that cannot reload behave as today: plain =recenter-top-bottom=.
+- The screen repaint and tmux client refresh on =C-l= stay.
+
+Implement as one command composed of the existing reload and recenter
+behaviours (or the reload command calling the shared recenter primitive), not
+a copy of either. and gate
+:PROPERTIES:
+:ID: org:01a11339-70b0-721e-b6f8-cef14148173b
+:ADDED: [2026-10-06 Tue 14:58]
+:END:
+
+Gate: tests for a single press (reload plus centre, centre applied after the
+reload lands), the top and bottom cycle without a second reload, a buffer that
+cannot reload, a press during a pending reload, and the picker and minibuffer
+=C-l= meanings left unchanged; README (the =C-l= paragraphs under Use and
+Reloading files), the command doc and =*help*=; a real-terminal check in Org,
+Markdown and a source file, including two windows.
+
+* TODO C-l reloads and recenters
+:PROPERTIES:
+:ID: org:01a11339-70b0-721e-b6f8-cef0144a1386
+:ADDED: [2026-10-06 Tue 14:58]
+:END:
+
+Confirm the proposed run rule with the user, then make C-l reload and recenter.
