@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C282
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C281 current revalidation of C211 R1
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a0fd09-fe12-7553-9321-e175d0123a95
 :ADDED: [2026-10-02 Fri 07:34]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:10]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C282 — Bound JSON outline traversal on worker stacks
 #+date: 2026-10-02

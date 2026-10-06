@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C355
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Agent discovery during C307 tool installation: Nix launched a 24-job build outside the shared lock.
 :CREATED_BY: gpt-6.1-sol-medium
 :SESSION_ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
 :ID: org:01a10e4f-3c7d-73c8-937e-5e5744881858
 :ADDED: [2026-10-05 Mon 16:03]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:10]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C355 — Cap Nix deployment builds with the shared host budget
 #+date: 2026-10-05

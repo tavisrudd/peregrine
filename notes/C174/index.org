@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C174
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C170 examples agent 2026-09-29: examples/markdown/literals.md at 54 columns
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 554b4f6c-bbf3-425b-8227-a33fe329849e
 :ID:       org:01a0f07e-5b82-7d0f-beac-ba4b241c2cf5
 :ADDED:    [2026-09-29 Tue 21:06]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:10]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C174 — Wrapped Markdown quote lines lose their prefix
 #+date: 2026-09-29

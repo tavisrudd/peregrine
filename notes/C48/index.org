@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C48
 :LANE:     org-view
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     GATED
 :ORIGIN:   Discoveries during C10 (2026-09-29)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 15dcd27d-cf0b-4fb8-a569-0b195933948d
 :ID:       org:01a0edc7-9b63-754a-a956-9bae0a0c6e46
 :ADDED:    [2026-09-29 Tue 08:27]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-10-05 Mon 20:09]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C48 — Org render and test gaps
 #+date: 2026-09-29
