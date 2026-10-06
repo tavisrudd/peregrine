@@ -1,0 +1,46 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C382
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Follow-up of C380 design (2026-10-06): killing a buffer shown in several windows should give each window its own previous buffer, as Emacs does
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a1121d-f852-7651-a9c7-cbd7206df7fa
+:ADDED: [2026-10-06 Tue 09:48]
+:END:
+#+title: C382 — Per-window fallback buffer when a shown buffer is killed
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1121d-f852-7651-a9c7-cbd603e311fa
+:ADDED: [2026-10-06 Tue 09:48]
+:END:
+
+Under C380's design, killing a buffer that several windows show makes each
+of those windows show wherever the killing window lands, instead of
+deleting them as before. Emacs instead gives each window its own previous
+buffer (=replace-buffer-in-windows= with =switch-to-prev-buffer=). Each
+window already keeps its own buffer history (=WindowState::window_buffers=),
+so the fallback can come from there.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1121d-f852-7651-a9c7-cbd5192f10b4
+:ADDED: [2026-10-06 Tue 09:48]
+:END:
+
+Starts after C380 lands; allowed paths and gate are set when refined.
+
+* TODO Per-window fallback buffer when a shown buffer is killed
+:PROPERTIES:
+:ID: org:01a1121d-f852-7651-a9c7-cbd476a5aaf0
+:ADDED: [2026-10-06 Tue 09:48]
+:END:
+
+Make a killed buffer's other windows fall back to their own previous
+buffer, with a regression test covering two windows that showed different
+buffers before both showed the killed one.
