@@ -58,3 +58,174 @@ fn final_source_symbols_keep_their_last_physical_line() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// Run `ov ARGS` and return its exit success, stdout and stderr.
+fn ov(args: &[&str]) -> (bool, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_org-view"))
+        .args(args)
+        .env_remove("CLICOLOR_FORCE")
+        .output()
+        .unwrap();
+    (
+        output.status.success(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+/// A fixture directory holding `files`, removed by the caller.
+fn fixtures(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("org-view-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for (file, text) in files {
+        std::fs::write(dir.join(file), text).unwrap();
+    }
+    dir
+}
+
+const GAP: &str = "fn first() {\n    let a = 1;\n}\n\n// OUTSIDE FIRST FUNCTION\nfn second() {}\n";
+const NESTED: &str = "fn outer() {\n    fn inner() {\n        let x = 1;\n    }\n    let after_inner = 2;\n}\n\nfn tail() {}";
+
+#[test]
+fn source_zoom_prints_the_containing_symbol_extent_only() {
+    let dir = fixtures(
+        "source-zoom-extent",
+        &[("gap.rs", GAP), ("nested.rs", NESTED)],
+    );
+    let gap = dir.join("gap.rs");
+    let gap = gap.to_str().unwrap();
+    let nested = dir.join("nested.rs");
+    let nested = nested.to_str().unwrap();
+    let first = "fn first() {\n    let a = 1;\n}\n";
+    for line in ["1", "2", "3"] {
+        assert_eq!(
+            ov(&[gap, "--plain", "--zoom", "--jump", line]),
+            (true, first.to_owned(), String::new())
+        );
+    }
+    // The blank line and the comment lie outside every symbol.
+    for line in [4, 5] {
+        let (ok, out, err) = ov(&[gap, "--plain", "--zoom", "--jump", &line.to_string()]);
+        assert!(!ok && out.is_empty(), "{line}: {out}");
+        assert!(
+            err.contains(&format!("line {line} is inside no source symbol")),
+            "{err}"
+        );
+    }
+    let (ok, _, err) = ov(&[gap, "--plain", "--zoom", "--jump", "99"]);
+    assert!(
+        !ok && err.contains("raw line 99 is outside the file"),
+        "{err}"
+    );
+    // A name and peek select the same extent.
+    assert_eq!(ov(&[gap, "--plain", "--zoom", "--jump", "first"]).1, first);
+    assert_eq!(ov(&["peek", "first", gap, "--plain"]).1, first);
+    // Nested: the inner function alone, or for a line in the outer body
+    // after it, the whole outer function and nothing after it.
+    let inner = "    fn inner() {\n        let x = 1;\n    }\n";
+    assert_eq!(
+        ov(&[nested, "--plain", "--zoom", "--jump", "inner"]).1,
+        inner
+    );
+    assert_eq!(ov(&[nested, "--plain", "--zoom", "--jump", "3"]).1, inner);
+    assert_eq!(ov(&["peek", "outer/inner", nested, "--plain"]).1, inner);
+    assert_eq!(
+        ov(&[nested, "--plain", "--zoom", "--jump", "5"]).1,
+        &NESTED[..NESTED.find("\n\n").unwrap() + 1]
+    );
+    // The last symbol at EOF without a final newline.
+    assert_eq!(
+        ov(&[nested, "--plain", "--zoom", "--jump", "tail"]).1,
+        "fn tail() {}"
+    );
+    let (ok, _, err) = ov(&[nested, "--plain", "--zoom", "--jump", "missing"]);
+    assert!(
+        !ok && err.contains("source symbol \"missing\" not found"),
+        "{err}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn source_tree_zoom_prints_only_the_selected_subtree() {
+    let dir = fixtures(
+        "source-zoom-tree",
+        &[("gap.rs", GAP), ("nested.rs", NESTED)],
+    );
+    let gap = dir.join("gap.rs");
+    let gap = gap.to_str().unwrap();
+    let nested = dir.join("nested.rs");
+    let nested = nested.to_str().unwrap();
+    assert_eq!(
+        ov(&[gap, "--tree", "--zoom", "--jump", "1"]).1,
+        "    1 * fn first\n"
+    );
+    assert_eq!(
+        ov(&[gap, "--tree", "--plain", "--zoom", "--jump", "second"]).1,
+        "    6 * fn second\n"
+    );
+    assert_eq!(
+        ov(&["peek", "second", gap, "--tree"]).1,
+        "    6 * fn second\n"
+    );
+    assert_eq!(
+        ov(&[nested, "--tree", "--zoom", "--jump", "5"]).1,
+        "    1 * fn outer\n    2 ** fn inner\n"
+    );
+    assert_eq!(
+        ov(&[nested, "--tree", "--zoom", "--jump", "inner"]).1,
+        "    2 ** fn inner\n"
+    );
+    // Without --zoom the tree stays whole.
+    assert_eq!(
+        ov(&[gap, "--tree", "--jump", "1"]).1,
+        "    1 * fn first\n    6 * fn second\n"
+    );
+    let (ok, out, err) = ov(&[gap, "--tree", "--zoom", "--jump", "5"]);
+    assert!(
+        !ok && out.is_empty() && err.contains("line 5 is inside no source symbol"),
+        "{err}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn source_zoom_uses_each_mode_outline_and_reports_modes_without_one() {
+    let python = "class A:\n    def m(self):\n        return 1\n\n    x = 2\n\n# outside\ndef f():\n    pass\n";
+    let dir = fixtures(
+        "source-zoom-modes",
+        &[
+            ("mod.py", python),
+            (
+                "conf.toml",
+                "top = 1\n\n[server]\nport = 80\n\n[client]\nname = \"x\"\n",
+            ),
+            ("notes.txt", "just text\n"),
+        ],
+    );
+    let py = dir.join("mod.py");
+    let py = py.to_str().unwrap();
+    assert_eq!(
+        ov(&[py, "--plain", "--zoom", "--jump", "5"]).1,
+        &python[..python.find("\n\n#").unwrap() + 1]
+    );
+    assert_eq!(
+        ov(&[py, "--plain", "--zoom", "--jump", "m"]).1,
+        "    def m(self):\n        return 1\n"
+    );
+    let (ok, _, err) = ov(&[py, "--plain", "--zoom", "--jump", "7"]);
+    assert!(
+        !ok && err.contains("line 7 is inside no source symbol"),
+        "{err}"
+    );
+    let toml = dir.join("conf.toml");
+    assert_eq!(
+        ov(&["peek", "server", toml.to_str().unwrap(), "--plain"]).1,
+        "[server]\nport = 80\n\n"
+    );
+    let text = dir.join("notes.txt");
+    let (ok, out, err) = ov(&["peek", "1", text.to_str().unwrap(), "--plain"]);
+    assert!(!ok && out.is_empty(), "{out}");
+    assert!(err.contains("source narrowing is unavailable"), "{err}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

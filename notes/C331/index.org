@@ -104,6 +104,32 @@ at least Rust and one other source mode; check phone and desktop layouts.
 Document examples and the fallback policy. Run the required code checks and
 one affected-path comparison if startup/preparation or projection cost changes.
 
+Delivered: one line-target selection, =outline_tree::containing_entry= over
+=OutlineExtents=, returns the innermost entry whose own extent contains the
+line. Source symbols and the Org heading scan of =zoom_source_section= both
+use it, so documents and source files share one containment rule; the
+document heading extent was already correct, and only its error text changed
+to name the line. Source selection (=source_view::select_symbol=) adds the
+symbol name resolver, the no-outline error and the rule that the Front Matter
+preamble is not a symbol. Printed =--zoom=, =--tree --zoom= and the viewer's
+startup narrowing all call it; =cli.rs= only routes.
+
+Behaviour changes beyond the source fix: =--tree --zoom --jump LINE= on a
+document line before the first heading is now an error instead of printing
+the first heading's subtree (without =--zoom= the whole tree still prints).
+A zoomed source excerpt keeps the file's bytes, so a symbol at EOF without a
+final newline prints without one, as the existing =tests/source_zoom.rs= case
+requires.
+
+Cost: zoom startup on a synthetic Org file with 12,000 headings is a wash
+(within 0.2 per cent of the control in instructions, output identical); a
+16,000-line Rust file grows by about 0.2 per cent from collecting line slices,
+against a total dominated by the tree-sitter parse.
+
+Remaining duplication: =run_source= still parses the file itself to resolve a
+plain heading jump without =--zoom=, beside the worker's own parse in
+=SourceView::open=.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a10f04-77a6-71db-b1d5-9f71de834bbb

@@ -426,7 +426,10 @@ wake. Tree-only views and viewport previews always answer with point.
   =MajorMode::outline_presentation=. Tree isearch and =M-t= read that entry with
   its source anchor. =TreeProjection= only projects fold visibility. Source
   extents answer =following_entry= for gaps, including gaps between children
-  within a parent. =write_preamble= supplies the shared =outline-front-matter=
+  within a parent. =containing_entry= is the one line-target selection for
+  narrowing: the innermost entry whose =entry_start..=entry_end= contains the
+  line, or none in a gap. Source symbols and the Org heading scan of
+  =zoom_source_section= both supply =OutlineExtents= for it. =write_preamble= supplies the shared =outline-front-matter=
   presentation without a bullet. Document and source =M-t= result labels use
   the same preamble face; search matches remain shared result patches.
   =OutlineLabel= supplies typed label spans to =write_label=, which paints

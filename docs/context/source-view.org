@@ -96,6 +96,18 @@ document facade. Resize continues to retain source caches and native owners.
   adaptation for the shared =buffer::LiteralLine= projector.
 
 * Current implementation and debt
+- =--zoom= and =ov peek= on a source file select through
+  =source_view::select_symbol=: a line takes the innermost symbol containing
+  it (=outline_tree::containing_entry=), a name goes to
+  =source_outline::resolve_symbol=, and the extent is the symbol's own
+  =line..=end_line=. A line in no symbol, the Front Matter preamble included,
+  is an error naming the line; a mode without =MajorMode::symbols= reports that
+  source narrowing is unavailable. Printed output (=tui::print_source_outline=,
+  also =--tree --zoom=, which prints only the selected subtree) and the viewer
+  (=run_source= passes the target to =prepare_initial_source=, whose worker
+  waits for the outline and narrows with =SourceView::zoom_to_target=) share
+  that selection. =run_source= still parses the file itself for a plain
+  heading jump without =--zoom=, a second parse beside the worker's.
 - Source windows expose an explicit always-visible policy to the shared header.
   The enclosing symbol and its parents remain in the breadcrumb when their
   declarations are visible. The same chain survives tree focus; on a phone,

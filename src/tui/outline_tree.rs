@@ -195,13 +195,8 @@ impl OutlineExtents for Vec<crate::source_outline::Symbol> {
     }
 }
 
-/// In an uncontained gap, select the following entry. Within an enclosing
-/// parent, only a following child takes precedence over that parent.
-pub(super) fn following_entry(
-    outline: &dyn OutlineExtents,
-    point: usize,
-    enclosing: Option<usize>,
-) -> Option<usize> {
+/// The number of entries that start at or before `point`; entries ascend.
+fn entries_started_by(outline: &dyn OutlineExtents, point: usize) -> usize {
     let mut low = 0;
     let mut high = outline.entry_count();
     while low < high {
@@ -212,6 +207,31 @@ pub(super) fn following_entry(
             high = mid;
         }
     }
+    low
+}
+
+/// The innermost entry whose extent `entry_start..=entry_end` contains
+/// `line`, the one selection every narrowing to a line target uses. Entries
+/// nest, so only the last entry starting by the line and its ancestors can
+/// contain it.
+pub(super) fn containing_entry(outline: &dyn OutlineExtents, line: usize) -> Option<usize> {
+    let mut entry = entries_started_by(outline, line).checked_sub(1)?;
+    loop {
+        if outline.entry_end(entry) >= line {
+            return Some(entry);
+        }
+        entry = outline.parent(entry, 0..entry)?;
+    }
+}
+
+/// In an uncontained gap, select the following entry. Within an enclosing
+/// parent, only a following child takes precedence over that parent.
+pub(super) fn following_entry(
+    outline: &dyn OutlineExtents,
+    point: usize,
+    enclosing: Option<usize>,
+) -> Option<usize> {
+    let low = entries_started_by(outline, point);
     let previous = low.checked_sub(1)?;
     if outline.entry_end(previous) >= point {
         return enclosing.or(Some(previous));
@@ -651,6 +671,39 @@ mod tests {
     use super::super::{App, ScreenPresenter};
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn containing_entry_selects_the_innermost_extent_or_none() {
+        // outer 1..=8 { inner 2..=4, deeper 3..=3 } gap 9, last 10..=10.
+        let entry = |line, end_line, depth| crate::source_outline::Symbol {
+            line,
+            end_line,
+            depth,
+            ..Default::default()
+        };
+        let outline = vec![
+            entry(1, 8, 0),
+            entry(2, 4, 1),
+            entry(3, 3, 2),
+            entry(10, 10, 0),
+        ];
+        let at = |line| containing_entry(&outline, line);
+        assert_eq!(at(1), Some(0));
+        assert_eq!(at(2), Some(1));
+        assert_eq!(at(3), Some(2));
+        assert_eq!(at(4), Some(1));
+        // After the inner entry ends, its parent still contains the line.
+        assert_eq!(at(5), Some(0));
+        assert_eq!(at(8), Some(0));
+        // A gap belongs to no entry, and the following one is not chosen.
+        assert_eq!(at(9), None);
+        assert_eq!(at(10), Some(3));
+        assert_eq!(at(11), None);
+        assert_eq!(
+            containing_entry(&Vec::<crate::source_outline::Symbol>::new(), 1),
+            None
+        );
+    }
 
     #[test]
     fn checked_tree_refresh_stops_before_visiting_later_entries() {

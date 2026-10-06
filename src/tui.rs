@@ -3700,10 +3700,12 @@ pub(super) fn print_tree(
 ) -> io::Result<String> {
     let target_offset = match target {
         Some(jump) => {
-            // A line inside the file that no heading covers prints the whole
-            // tree; any other target that cannot be found is an error.
-            let lenient = matches!(jump, JumpTarget::Line(line)
-                if line > 0 && line <= source.lines().count());
+            // Without --zoom, a line inside the file that no heading covers
+            // prints the whole tree; any other target that cannot be found,
+            // and any narrowing to one, is an error.
+            let lenient = !zoom
+                && matches!(jump, JumpTarget::Line(line)
+                    if line > 0 && line <= source.lines().count());
             let section = zoom_source_section(source, &InitialTarget::Jump(jump));
             let section = if lenient {
                 section.ok()
@@ -3784,10 +3786,71 @@ pub(super) fn print_zoomed_contents(
     Ok(output)
 }
 
+/// Printed `--tree` and `--zoom` output of a source buffer: its symbol tree,
+/// or the subtree of the symbol the target selects, or (`--zoom` alone) that
+/// symbol's own lines `line..=end_line`. The selection is the viewer's
+/// ([`source_view::select_symbol`]).
+pub(super) fn print_source_outline(
+    mode: &'static crate::mode::MajorMode,
+    bytes: &[u8],
+    target: Option<&JumpTarget>,
+    tree: bool,
+    zoom: bool,
+) -> Result<Vec<u8>, String> {
+    let symbols = crate::source_outline::parse(mode, bytes);
+    let lines: Vec<&[u8]> = bytes.split_inclusive(|byte| *byte == b'\n').collect();
+    let selected = if zoom {
+        let target = target.ok_or("--zoom needs --jump")?;
+        Some(source_view::select_symbol(
+            mode,
+            &symbols,
+            target,
+            lines.len(),
+        )?)
+    } else {
+        None
+    };
+    let mut output = Vec::new();
+    if tree {
+        let entries = selected.map_or(0..symbols.len(), |index| index..symbols.subtree_end(index));
+        for symbol in &symbols[entries] {
+            output.extend_from_slice(symbol.tree_row().as_bytes());
+            output.push(b'\n');
+        }
+    } else if let Some(index) = selected {
+        let symbol = &symbols[index];
+        // The excerpt is the file's own bytes, final newline or not.
+        for line in &lines[symbol.line - 1..symbol.end_line.min(lines.len())] {
+            output.extend_from_slice(line);
+        }
+    }
+    Ok(output)
+}
+
+/// A heading as narrowing selects it.
 struct RawHeading {
     offset: usize,
     line: usize,
     level: usize,
+}
+impl OutlineLevels for Vec<RawHeading> {
+    fn entry_count(&self) -> usize {
+        self.len()
+    }
+    fn entry_level(&self, entry: usize) -> usize {
+        self[entry].level
+    }
+}
+impl outline_tree::OutlineExtents for Vec<RawHeading> {
+    fn entry_start(&self, entry: usize) -> usize {
+        self[entry].line
+    }
+    /// A section ends before the next heading of its level or above. Only
+    /// a selection's candidate and its ancestors ask, so the scan stays short.
+    fn entry_end(&self, entry: usize) -> usize {
+        self.get(self.subtree_end(entry))
+            .map_or(usize::MAX, |heading| heading.line - 1)
+    }
 }
 
 /// Whether a block of `kind` holds literal text, where `<<target>>` and
@@ -4437,22 +4500,25 @@ fn zoom_source_section<'a>(source: &'a str, target: &InitialTarget) -> io::Resul
     let selected = match target {
         InitialTarget::Jump(JumpTarget::Anchor(anchor)) => {
             let line = anchor_source_line(source, anchor)?;
-            headings.iter().rposition(|heading| heading.line <= line)
+            outline_tree::containing_entry(&headings, line).ok_or_else(|| {
+                invalid(format!(
+                    "anchor <<{anchor}>> on line {line} is inside no heading"
+                ))
+            })?
         }
         InitialTarget::Jump(JumpTarget::Line(line)) => {
             if *line == 0 || *line > source.lines().count() {
                 return Err(invalid(format!("raw line {line} is outside the file")));
             }
-            headings.iter().rposition(|heading| heading.line <= *line)
+            outline_tree::containing_entry(&headings, *line)
+                .ok_or_else(|| invalid(format!("line {line} is inside no heading")))?
         }
         InitialTarget::Jump(JumpTarget::Id(_) | JumpTarget::Heading(_)) => unreachable!(),
-        InitialTarget::Search(_) => None,
-    }
-    .ok_or_else(|| invalid("jump target is outside every heading or was not found".to_owned()))?;
+        InitialTarget::Search(_) => return Err(invalid("--zoom needs a jump target".to_owned())),
+    };
     let root = &headings[selected];
-    let end = headings[selected + 1..]
-        .iter()
-        .find(|heading| heading.level <= root.level)
+    let end = headings
+        .get(headings.subtree_end(selected))
         .map_or(source.len(), |heading| heading.offset);
     Ok(&source[root.offset..end])
 }
@@ -9311,9 +9377,12 @@ fn run_core(
     }
 }
 
+/// The viewer on a source file, at `target`, or narrowed to it with `zoom`
+/// as printed `--zoom` output is ([`print_source_outline`]).
 pub(super) fn run_source(
     path: &Path,
     target: Option<InitialTarget>,
+    zoom: bool,
     extra_files: &[PathBuf],
 ) -> io::Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -9331,7 +9400,9 @@ pub(super) fn run_source(
         line: None,
         search: None,
     };
+    let mut zoom_target = None;
     match target {
+        Some(InitialTarget::Jump(jump)) if zoom => zoom_target = Some(jump),
         Some(InitialTarget::Jump(JumpTarget::Line(line))) => link.line = Some(line),
         Some(InitialTarget::Search(query)) => link.search = Some(query),
         Some(InitialTarget::Jump(JumpTarget::Heading(query))) => {
@@ -9349,7 +9420,7 @@ pub(super) fn run_source(
         }
         None => {}
     }
-    let job = prepare_initial_source(link, width as usize, height as usize);
+    let job = prepare_initial_source(link, zoom_target, width as usize, height as usize);
     let empty = OutlineDocument::from_projection(
         crate::mode::placeholder_mode(),
         crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
@@ -12576,6 +12647,42 @@ mod tests {
         app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Id("file-node".into())))
             .unwrap();
         assert_eq!((app.cursor, app.top), (0, 0));
+    }
+
+    #[test]
+    fn document_line_zoom_selects_the_containing_heading_or_names_the_line() {
+        let source = "Intro\n\n* A\nbody a\n** A1\nbody a1\n* B\nbody b\n";
+        let line = |line| InitialTarget::Jump(JumpTarget::Line(line));
+        let section = |at| super::zoom_source_section(source, &line(at));
+        assert_eq!(section(4).unwrap(), "* A\nbody a\n** A1\nbody a1\n");
+        assert_eq!(section(6).unwrap(), "** A1\nbody a1\n");
+        assert_eq!(section(8).unwrap(), "* B\nbody b\n");
+        let error = section(1).unwrap_err().to_string();
+        assert_eq!(error, "line 1 is inside no heading");
+        assert!(section(9).is_err());
+        // The tree narrows to the same selection; a line before the first
+        // heading prints the whole tree only without --zoom.
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::mode::ORG_MODE,
+            source,
+            Path::new("x.org"),
+        );
+        let tree = |at, zoom| {
+            print_tree(
+                &document,
+                80,
+                Some(JumpTarget::Line(at)),
+                zoom,
+                false,
+                crate::render::Decorations::Plain,
+            )
+        };
+        assert_eq!(tree(6, true).unwrap(), "** A1\n");
+        assert_eq!(tree(1, false).unwrap(), "* A\n** A1\n* B\n");
+        assert_eq!(
+            tree(1, true).unwrap_err().to_string(),
+            "line 1 is inside no heading"
+        );
     }
 
     #[test]

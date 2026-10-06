@@ -74,7 +74,9 @@ represent expanded blocks from several documents.
 
 - =ov peek TARGET [FILE] [OPTIONS]= normalizes the target to the existing
   =--jump= parser and enables =--zoom=; =output_style= still selects viewer versus
-  stdout and the style. Only an Org ID may omit FILE: its search root is the
+  stdout and the style. The CLI only routes: source files print through
+  =tui::print_source_outline= or open through =tui::run_source= with the zoom
+  flag, documents through =print_tree=, =print_zoomed_contents= or =tui::run=. Only an Org ID may omit FILE: its search root is the
   nearest current-directory Git ancestor (including a worktree's =.git= file),
   or the current directory outside Git. Explicit directories retain subtree
   lookup and existing duplicate-ID preference/warnings. =./peek= or =-- peek=

@@ -149,13 +149,18 @@ pub(super) fn resume_buried_source(
     })
 }
 
+/// Open the startup source view, narrowed to the `zoom` target if given.
 pub(super) fn prepare_initial_source(
     link: FileLink,
+    zoom: Option<super::JumpTarget>,
     width: usize,
     height: usize,
 ) -> WorkerJob<SourceView> {
     WorkerJob::spawn("Source open", move |permit| {
         let mut view = SourceView::open(&link, width, height).map_err(|error| error.to_string())?;
+        if let Some(target) = &zoom {
+            view.zoom_to_target(target, permit)?;
+        }
         view.wait_for_first_viewport(permit)?;
         Ok(view)
     })
