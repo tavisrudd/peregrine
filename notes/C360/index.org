@@ -27,7 +27,7 @@ the file at once. The first use is the backlog grooming survey in
 [[file:report--backlog-survey.org][backlog survey]].
 
 This is the only place ov writes files
-([[file-rev:715b555b:docs/window-and-position-plan-2026-09-28.org::decision-survey-writes][survey writes decision]]).
+([[file-rev:978dca29:docs/window-and-position-plan-2026-09-28.org::decision-survey-writes][survey writes decision]]).
 
 * Scope and gate
 :PROPERTIES:
