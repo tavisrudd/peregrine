@@ -137,7 +137,9 @@ def explicit_state(text):
 
     lines = []
     for line in text.split("\n"):
-        prefix = state() if (fg or bg or attrs) else ""
+        # An empty line needs no state; one after the last row would add a
+        # row to the image (and crashes freeze at the frame's bottom).
+        prefix = state() if line and (fg or bg or attrs) else ""
         lines.append(prefix + SGR.sub(update, line))
     return "\n".join(lines)
 
