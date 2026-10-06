@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C401
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Found in C395 review, 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11342-8507-71a3-bef1-ee9dc571e7c3
+:ADDED: [2026-10-06 Tue 15:08]
+:END:
+#+title: C401 — Link hover across windows
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11342-8507-71a3-bef1-ee9cb254ab31
+:ADDED: [2026-10-06 Tue 15:08]
+:END:
+
+Two link-hover gaps with [[file:../C380/index.org][two live windows]]:
+- A link highlighted by hover stays highlighted after its window becomes
+  inactive (hover a link, press =C-x o=) until the pointer moves.
+- Hovering a link in the unselected window highlights nothing and shows no
+  URL. Emacs applies =mouse-face= in any window under the pointer.
+Make hover follow the window under the pointer through the shared hover
+path, and clear it on every focus change. and gate
+:PROPERTIES:
+:ID: org:01a11342-8507-71a3-bef1-ee9b172ca687
+:ADDED: [2026-10-06 Tue 15:08]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Link hover across windows
+:PROPERTIES:
+:ID: org:01a11342-8507-71a3-bef1-ee9ae02a24e0
+:ADDED: [2026-10-06 Tue 15:08]
+:END:
+
+Refine before dispatch.
