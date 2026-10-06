@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C390
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-10-06: org-store-link copying the best local Org link to the clipboard through OSC 52, bound to c
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-06 Tue 11:07]
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+- Card state STARTED → DONE [2026-10-06 Tue 11:54]
+  Note: Merged on main after C380 (branch c390-store-link)
   Agent: opus-5.5-medium
   Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
@@ -76,10 +80,15 @@ cleanup and empty-line fallback; a test of the OSC 52 bytes; a real-terminal
 check inside tmux with =set-clipboard on= showing the pasted link at desktop
 and phone width; README and context docs updated.
 
-* TODO Store link to the clipboard on c
+* DONE Store link to the clipboard on c
 :PROPERTIES:
 :ID: org:01a11263-d5ce-707d-9fda-1078019724f6
 :ADDED: [2026-10-06 Tue 11:04]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-06 Tue 11:54] \\
+  Agent: opus-5.5-medium
+  Session-ID: 26e47d37-7f10-49f5-9750-b098d581a80f
 :END:
 
 Settle the revision-pinned link form with the user, then implement

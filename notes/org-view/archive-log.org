@@ -297,6 +297,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-06 Tue 08:20] [[file:../C53/index.org][C53]] — 2e56a43b 9f2d35ef
 - [2026-10-06 Tue 08:28] [[file:../C180/index.org][C180]] — d327b086
 - [2026-10-06 Tue 11:44] [[file:../C380/index.org][C380]] — Merged 1b712db3 (branch c380-windows)
+- [2026-10-06 Tue 11:54] [[file:../C390/index.org][C390]] — Merged on main after C380 (branch c390-store-link)
 * meta
 :PROPERTIES:
 :LANE:     org-view
