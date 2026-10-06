@@ -16,10 +16,10 @@ context docs to read for the area you change.
 - Folds belong to the buffer (use an indirect buffer for a second fold
   state, as in Emacs); zoom belongs to the window. Links open in the
   current window.
-- Window point retains validated source bytes and affinity. Character commands
-  and a focused-window cursor work where producer correspondence proves the
-  displayed boundary. Preferred-column vertical motion, complete mapping coverage
-  and bounded construction remain on C307.
+- Window point retains validated source bytes and affinity. A focused-window
+  cursor moves by displayed cells, words and rows with a preferred column, where
+  producer correspondence proves the displayed boundary. Exact saved marks and
+  history are on C357; single bounded position maps are parked on C359.
 - The tree is hidden until summoned. Layout is responsive: tree and contents
   side by side when wide, the focused window alone when the pair does not fit.
   No stacked layout for now.

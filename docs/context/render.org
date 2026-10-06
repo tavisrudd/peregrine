@@ -223,8 +223,9 @@ inputs count toward the query byte budget.
   generation; clipping, shifts and recipe mutation invalidate readiness. Production
   consumers still use the legacy maps. The prototype is excluded from production:
   constructing both representations failed the cold-cost gate. Query promotion must
-  be measured together with removal of the expanded maps on C307; cancellation and
-  viewport-bounded correspondence remain open.
+  be measured together with removal of the expanded maps; that work, cancellation
+  and viewport-bounded correspondence are parked on
+  [[file:../../notes/C359/index.org][single bounded position maps]] after a failed cost gate.
 - [[file-rev:9501082f:src/render/recipe_queries.rs][src/render/recipe_queries.rs]]: differential query checks against the independent
   producer maps across folded and expanded views, widths, decorations, section bases
   and every legal UTF-8 source boundary. Title insertion preserves content identity
@@ -234,8 +235,9 @@ inputs count toward the query byte budget.
   Overlapping source intervals conservatively retain the oracle. Requested-row
   queries assign canonical boundaries through the full raw row directory before
   replacement-fragment lookup; source-free gaps need no fabricated recipe.
-  Production methods continue to use the original maps. C307 must replace the
-  temporary legacy-dependent audit before promoting these consumers.
+  Production methods continue to use the original maps. Promoting these consumers
+  first replaces the temporary legacy-dependent audit
+  ([[file:../../notes/C359/index.org][single bounded position maps]]).
 
 - =src/render/provenance.rs=: copied-byte and syntax-endpoint replacement runs,
   emitted by the existing inline writers and composed through shared wrapping.
@@ -416,7 +418,7 @@ inputs count toward the query byte budget.
   adjusts the existing runs in place. Preserved blank rows emit an explicit
   zero-width source boundary. Hidden source ranges select proven boundaries
   without creating mouse hits; collapsed additional blank lines remain
-  incomplete coverage on [[file:../../notes/C307/index.org][the source-position card]].
+  incomplete coverage on [[file:../../notes/C359/index.org][the bounded position-map card]].
 :PROPERTIES:
 :ID:       org:01a0f3ca-7ba6-72fe-8d7e-591d43e8fc52
 :ADDED:    [2026-09-30 Wed 12:28]

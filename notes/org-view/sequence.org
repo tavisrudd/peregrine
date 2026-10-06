@@ -10,16 +10,12 @@ after every compaction.
 :ADDED: [2026-10-02 Fri 14:58]
 :END:
 
-Complete [[file:../C307/index.org][bounded maps and cursor acceptance]], promoting
-the validated [[file:../C219/index.org][source-query interface]] while removing the old maps.
-[[file:../C218/index.org][Remaining structural consumers]] stay open and follow
-the cursor batch; the shared preparation foundation is already delivered.
-Use the query seam from [[file:../C219/index.org][shared layout]]
-to bound correspondence; broader conversion caches and styling need not block
-completing cursor acceptance. C307 still requires complete bounded mapping and cursor
-acceptance before closeout. Preserve accepted
-prepared-position and presented-frame contracts. C252 retains later extension
-design with C49. The
+The viewport cursor and exact point are delivered
+([[file:../C307/index.org][source positions]]). Next on that route: exact saved marks and
+history ([[file:../C357/index.org][C357]]) and the word-motion check ([[file:../C358/index.org][C358]]).
+Single bounded position maps ([[file:../C359/index.org][C359]]) are parked after a failed cost
+gate and resume only on a measured need; nothing below depends on them.
+C252 retains later extension design with C49. The
 [[id:org:01a0fe72-6b17-7e58-b53a-49d2155a0ec1][migration plan]] supplies architectural contracts; cards supply live gates.
 
 The core stream works on one card at a time. Review and test each coherent change, integrate
@@ -59,7 +55,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 
 | Stream                 | Remaining route                                                                                   | Outcome                                                                             |
 |------------------------+---------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| Core architecture      | C307 query promotion, bounded maps and complete cursor → C218 consumers → C59 → C219 style → C220 | Finish source positions, shared source facts and remaining renderer coverage.       |
+| Core architecture      | C357 saved positions → C218 consumers → C59 → C219 style → C220                                   | Finish source positions, shared source facts and remaining renderer coverage.       |
 | Bounded fixes          | First eligible navigation or renderer card below                                                  | Deliver an independent fix without competing for the core's files or interfaces.    |
 | Review and integration | Review each substantial change against current main                                               | Resolve findings and integrate complete, tested changes with current documentation. |
 
@@ -70,8 +66,7 @@ reviews and tests the combined result, and integrates the ready fixes.
 :END:
 
 #+begin_example
-C307 query promotion and old-map removal
-  -> bounded capture, cancellation, saved positions and cursor acceptance
+C357 exact saved positions
   -> C218 remaining structural consumers
   -> C59 typed styles -> C219 broader caches and styling -> C220 coverage
 
@@ -81,8 +76,6 @@ Eligible bounded fixes can proceed independently on disjoint paths.
 The dependent cards retain their own gates:
 
 [[file:../C252/index.org][The native frontend]] supplies the accepted controller and resource boundary.
-
-[[file:../C307/index.org][Source positions]] requires complete ownership and publication contracts.
 
 * Forward priority order
 :PROPERTIES:
@@ -104,15 +97,13 @@ Live status is managed by `c`. Clean up this list as work is done.
 :ADDED: [2026-10-04 Sun 17:25]
 :END:
 
-Finish [[file:../C307/index.org][member-history transfer]] and full cursor acceptance on
-the viewport-cell movement and content-anchor foundation. Complete reusable
-row replay before removing whole-projection correspondence. Full C307 acceptance still requires
-viewport-bounded storage, cancellation and complete mapping coverage; moving
-whole provenance into another owner does not satisfy that gate. Broader C219
-conversion caches and C59 styling need not block the remaining position work.
-Keep each card open until its own complete gate passes.
+Point and the viewport cursor are delivered. Broader C219 conversion caches and
+C59 styling do not block the remaining position work. Keep each card open until
+its own complete gate passes.
 
-- [[file:../C218/index.org][C218]] — Remaining structural consumers after C307.
+- [[file:../C357/index.org][C357]] — Exact saved positions for marks and history.
+- [[file:../C358/index.org][C358]] — Confirm and retire the word-motion scan finding.
+- [[file:../C218/index.org][C218]] — Remaining structural consumers.
 - [[file:../C220/index.org][C220]] — Remaining fused Org renderer coverage, once its dependencies pass.
 
 ** 2. Navigation correctness

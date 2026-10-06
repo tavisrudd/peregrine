@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C357
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C307 at the user's request, 2026-10-05; implements the user decision that marks keep source anchors through reflow
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10ea5-651f-7479-883d-19a174cd1ab6
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+#+title: C357 — Exact saved positions for marks and history
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10ea5-651f-7479-883d-19a09d8ce4c0
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+The user decided that point and marks keep source content anchors through
+reflow (window plan, [[file-rev:58dcfd24:docs/window-and-position-plan-2026-09-28.org::decision-viewport-cursor][viewport cursor decision]]).
+Window point already retains a validated prepared byte and affinity
+([[file:../C307/index.org][source-position card]]), but saved marks and history
+still compare and restore by line and visual row. Three defects follow:
+
+- Two marks on one displayed row merge. The duplicate checks in
+  [[file-rev:58dcfd24:src/tui/mark_ring.rs][mark_ring]] compare line and visual row
+  and omit the exact byte, affinity and column.
+- A global mark reopened after its buffer is gone falls back to saved coordinates,
+  without the unique line and origin rebasing that a retained-buffer reload uses.
+- A mode change (for example =M-x org-mode= on a literal source view) treats a
+  prepared Org position as a literal file position. Copied origins can prove the
+  conversion; anchored origins cannot.
+
+The [[file:../C52/index.org][mark resize reproduction]] (line 40 selected at wide
+geometry, line 42 after narrow reflow) is the user-visible symptom of row-based
+restoration. Notes on these defects are also on branch =c307-bounded-replay=
+(commit =9c39e03d=), which is not on main.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10ea5-651f-7479-883d-199f8f994ce4
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Allowed paths: [[file-rev:58dcfd24:src/tui/mark_ring.rs][mark_ring]],
+[[file-rev:58dcfd24:src/tui/navigation.rs][navigation]], the document and source
+view interpretation adapters, [[file-rev:58dcfd24:src/position.rs][shared position types]],
+worker line and origin rebasing, focused tests, the navigation context doc and
+this card. Reuse the existing position types and rebasing maps; add no registry.
+
+Gate: one saved-location comparison that respects snapshot identity and uses
+exact byte and affinity, falling back to physical line and column only when exact
+proof is absent. Regression tests cover distinct same-row marks surviving ring
+insertion and file departure, a unique insertion before a mark, ambiguous
+repeated lines, transformed Org text, and a mode change. The C52 reproduction
+lands on the selected line at both widths in a real terminal check.
+
+* TODO Exact saved positions for marks and history
+:PROPERTIES:
+:ID: org:01a10ea5-651f-7479-883d-199ec3122abc
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Store marks and history entries as exact positions with visual rows as hints
+only. Share the worker's line and origin rebasing between buffer reload and
+global-mark reopen. Define the fallback for removed or ambiguous anchors
+explicitly instead of guessing a physical offset.

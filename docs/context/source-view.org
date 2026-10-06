@@ -200,8 +200,9 @@ document facade. Resize continues to retain source caches and native owners.
   and phone widths. Foundational source-scalar helper tests through LF/CRLF
   lines retain their zero warm ceiling; they do not establish viewport command
   acceptance. Production words now use bounded displayed-cell classification
-  and typed viewport continuations; the current combined cursor gate remains on
-  [[file:../../notes/C307/index.org][the source-position card]]. Cold geometry and syntax slicing allocate; active search
+  and typed viewport continuations
+  ([[file:../../notes/C307/index.org][source-position card]]); confirming the per-frame bound and
+  retiring the old whole-text harness is [[file:../../notes/C358/index.org][the word-motion card]]. Cold geometry and syntax slicing allocate; active search
   and linked-row hit collection retain the existing allocation debt.
 - Each source interpretation has one highlight worker shared by its windows.
   Workers share one immutable

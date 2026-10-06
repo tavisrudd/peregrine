@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C359
+:LANE:     org-view
+:TODO_STATE: WAITING
+:MODE:     CONTRACT
+:ORIGIN:   Split from C307 at the user's request, 2026-10-05; agent-proposed C299 migration plan plus the performance.org bounded-work rule; parked after a failed cost gate
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10ea5-659d-70e9-8364-76dabfc20c7d
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+:LOGBOOK:
+- Card state TODO → WAITING [2026-10-05 Mon 17:39]
+  Note: Parked by user after failed cost gate; resume on a measured need
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+#+title: C359 — Single bounded position maps
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10ea5-659d-70e9-8364-76d9e74cc1c5
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Parked. This is the map-construction remainder split from the
+[[file:../C307/index.org][source-position card]]: replace the whole-document
+correspondence maps with one representation, bound its construction to the
+visible rows plus a margin, and make construction cancellable. It comes from the
+agent-written [[file:../C299/index.org][migration plan]] and the bounded-work rule
+in [[file-rev:58dcfd24:performance.org][performance.org]], not from a user request
+or an observed problem. The current maps work and back the deployed cursor.
+
+The single-representation candidate failed its cost gate on 2026-10-05 against
+control =67110d74=. Literal mapped relayout used 84% more instructions at width
+100 and 88% more at width 54; link-heavy relayout used 26% and 30% more. Initial
+peak memory rose by 2–3 MiB. Decorated output and source-scroll latency matched.
+The untested working candidate is on branch =c307-bounded-replay= (commit
+=9c39e03d=), not on main.
+
+The leading explanation is duplicate staging: the canonical line lease and the
+per-glyph fragment runs both describe the same copied content, followed by row
+validation and global query indexing.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10ea5-659d-70e9-8364-76d8531badec
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Resume only when a measured problem needs it, such as large-file startup or
+memory ([[file:../C102/index.org][startup over budget]],
+[[file:../C34/index.org][large print benchmark]]), or when window splits need
+cheaper per-window maps. Before resuming, ask the user.
+
+Allowed paths: those of the source-position card's map work (render output maps,
+conversion and provenance, recipe queries, canvas glyph intervals) plus the
+render and measurement context docs. Gate: one representation with no second
+full map, measured against a retained control with an A/A null and output
+parity, at no worse instruction cost than the current maps; capture bounded by
+viewport rows and per-row decoded bytes; cancelled builds never replace an
+accepted view. Preserve the existing source-order, replacement-endpoint and
+nearest-visible tie policies.
+
+* TODO Single bounded position maps
+:PROPERTIES:
+:ID: org:01a10ea5-659d-70e9-8364-76d7c0e7b62c
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+When resumed, first run one experiment of an hour at most on the duplicate-staging
+explanation: consolidate the line lease and fragment runs through the existing
+capture interface, keeping exact wrap, tab and comma-deletion boundaries, and
+re-measure. Continue only if the cost gap closes. The remaining bounded-capture
+and cancellation steps are described in the source-position card's history
+(=58dcfd24:notes/C307/index.org=, "Bounded construction").

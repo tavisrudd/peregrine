@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C358
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C307 at the user's request, 2026-10-05; open finding of the C307 horizontal-motion review (measured frame-budget violation)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:ID: org:01a10ea5-6560-7772-84c1-57212e0c014a
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+#+title: C358 — Bound word-motion scans
+#+date: 2026-10-05
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a10ea5-6560-7772-84c1-57201171ec55
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+The [[file:../C307/report--horizontal-motion-review.org][horizontal-motion review]]
+measured a synchronous whole-text scan for word motion (about 8–10 ms at 8 MiB,
+31–39 ms at 32 MiB). That scan lived in the source-character word helpers. The
+later viewport-cell cursor replaced them for document and source views: word
+motion in [[file-rev:58dcfd24:src/tui/cursor_motion.rs][cursor_motion]] walks
+presented cells and, at the viewport edge, reveals one row edge and resumes on the
+next frame. The full-text helpers now run only in tests (=move_word= in
+[[file-rev:58dcfd24:src/tui/motion.rs][motion]]) and on minibuffer text.
+
+The finding therefore looks stale for the live cursor. This card confirms that
+and retires it, rather than optimizing a path no command uses.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a10ea5-6560-7772-84c1-571f8f6998c6
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Allowed paths: [[file-rev:58dcfd24:src/tui/motion.rs][motion]],
+[[file-rev:58dcfd24:src/tui/cursor_motion.rs][cursor_motion]],
+[[file-rev:58dcfd24:src/tui/cursor_dispatch.rs][cursor_dispatch]], focused
+tests, the drawing-and-input context doc, the review report's current-state
+table and this card.
+
+Gate: show that each word-motion frame does bounded work on a very long word
+and on a separator-only file (a test that counts examined cells per frame, or a
+real-terminal check on a large generated file). Remove or retarget the stale
+=word_motion_scan_harness= and any test-only helper that no longer mirrors
+production. Update the review's finding row with the result.
+
+* TODO Bound word-motion scans
+:PROPERTIES:
+:ID: org:01a10ea5-6560-7772-84c1-571e711072b0
+:ADDED: [2026-10-05 Mon 17:38]
+:END:
+
+Confirm the per-frame bound on the viewport-cell path, then retire the stale
+helper harness and close the review finding. If a real unbounded path remains,
+record it here and bound it with cached boundaries in the shared primitive.

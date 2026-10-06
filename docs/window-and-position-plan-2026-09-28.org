@@ -667,14 +667,15 @@ Zoom is per window, including when two windows display the same buffer.
   Other views keep their rate. Status: done in card C193.
 
 * Source position model
-The partial [[file:../notes/C307/index.org][source-position foundation]] supplies
+The [[file:../notes/C307/index.org][source-position foundation]] supplies
 validated canonical prepared positions, window source point and saved-position
 identity, producer correspondence and frame-owned cell authority committed only
 on successful presentation. The shared viewport cursor engine builds cell,
 displayed-word, row-edge and preferred-column movement on those positions.
 Temporary visibility reconciliation preserves a hidden content anchor without
-creating marks. Combined runtime acceptance, complete producer coverage and
-bounded whole-pipeline construction remain on the card.
+creating marks. Exact saved marks and history are on
+[[file:../notes/C357/index.org][C357]]; bounded whole-pipeline construction is parked on
+[[file:../notes/C359/index.org][C359]].
 
 Canonical prepared documents now lazily retain width-independent =Conversion=
 operations from existing converters. Paragraph and fused-table layout recipes
@@ -683,7 +684,7 @@ support indexed point and explicit hidden/replacement display boundaries.
 Converted style values still use the ANSI bridge. Conversion runs before cache
 lookup, and recipes coexist with full-output producer/plain run maps. Bounded
 whole-pipeline storage, cooperative cancellation and conversion-free relayout
-remain [[file:../notes/C307/index.org][source-position]] and
+remain [[file:../notes/C359/index.org][bounded position-map]] and
 [[file:../notes/C219/index.org][reusable conversion/layout]] gates.
 
 #+begin_example
@@ -907,10 +908,10 @@ are outside the current two-day window.
    frontend use the shared owners and state-transfer path. Preserve those
    boundaries while adding source positions; App owns no feature-specific
    replacement path.
-2. Complete [[file:../notes/C307/index.org][source positions and visible-cell mappings]]. Promote the spike's
-   mapping into production source-position and layout interfaces, with adapters
-   from existing line marks. Test source-to-cell and cell-to-source mapping on
-   Org, Markdown and source files before enabling character movement.
+2. [[file:../notes/C307/index.org][Source positions and the viewport cursor]] are complete for point
+   and character movement. Exact saved marks and history follow on
+   [[file:../notes/C357/index.org][C357]]; a single viewport-bounded map representation is parked on
+   [[file:../notes/C359/index.org][C359]].
 3. Add a rectangle-aware leaf renderer for later window operations. It emits
    header, body and modeline rows clipped to its rectangle. Frame composition
    reserves the frame's minibuffer before rendering its split tree. The presenter
@@ -982,7 +983,7 @@ owners rather than adding zoom to shared buffer state.
 | High     | Panel reservation must remain independent of the window it previews.                                                                                   | C249 supplies a live frame rectangle pass; external menus derive bottom rows from it. Vertical selection placement follows [[decision-menu-placement]]; multiple-window and tiny-screen fallback remain future work.                      |
 | Medium   | A menu started in one pane could preview into the currently selected pane after focus changes, or accept after its origin closes.                      | Open: capture =WindowRef= + buffer/view generation; cancel or discard on invalidation.                                                                                                                                                    |
 | Medium   | The spike permits direct mutation of =FrameModel.selected= and window fields, which can diverge from =FocusTarget=.                                    | Open: production module boundaries must expose one focus transition API and hide raw fields from command handlers.                                                                                                                        |
-| Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, combined viewport-cursor acceptance and bounded storage/cancellation remain open in [[file:../notes/C307/index.org][C307]]. |
+| Medium   | Source-row mapping uses Unicode scalars, has ambiguous inserted/source boundaries, and lacks grapheme, tab, and hidden-markup policy.                  | Partial foundation: validated source point and presented cursor are live; full transformation/producer coverage, bounded storage and cancellation are parked on [[file:../notes/C359/index.org][C359]]; the viewport cursor passed acceptance on [[file:../notes/C307/index.org][C307]]. |
 | Medium   | Recursive subtree minima were recalculated while laying out nested splits.                                                                             | Fixed in spike: parallel minimum and parent arrays update on split, and layout reads them directly. A deep alternating tree is checked against a recursive test oracle. Live integration remains open.                                    |
 | Medium   | Splitting clones each window's previous-view history; a long history can allocate and pause the UI event loop.                                         | Open: bound or share immutable history, then measure split latency with a large mark/buffer set.                                                                                                                                          |
 | Low      | The test-only model does not paint themed active/inactive modelines or a real search panel.                                                            | Open: compositor tests and a visual TTY inspection are required before calling this UI support.                                                                                                                                           |

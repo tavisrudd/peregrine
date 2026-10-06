@@ -362,7 +362,7 @@ Current allocation contracts and remaining drawing debt are in
 [[file-rev:f4841c2a:docs/context/drawing-and-input.org][the drawing context]].
 Typed document styles and bounded source correspondence retain their own gates
 in [[file:../notes/C59/index.org][typed style runs]] and
-[[file:../notes/C307/index.org][source positions]].
+[[file:../notes/C359/index.org][bounded position maps]].
 
 * Acceptance and measurement
 

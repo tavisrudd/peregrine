@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C307
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C299 independently reviewed global architecture migration plan
 :CREATED_BY: gpt-6.1-sol-medium
@@ -31,6 +31,10 @@
   Note: Use the validated C219 query prototype for the combined map replacement and production cost gate.
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a0fd05-aa08-75f1-b9b8-8d9bd13af467
+- Card state STARTED → DONE [2026-10-05 Mon 17:41]
+  Note: Rescoped by user 2026-10-05; cursor accepted in terminal; remainder on C357, C358, C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 #+title: C307 — Complete source positions and visible cell mappings
 #+date: 2026-10-02
@@ -42,11 +46,25 @@
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
 
-The [[file:../C219/index.org][global query prototype]] now has producer-row capture and
-validated consumer parity. Its production promotion is coupled to removing old
-correspondence maps because retaining both representations failed the cost gate.
-The next bounded-construction step owns that cutover; saved positions,
-cooperative cancellation and complete cursor acceptance remain open.
+Rescoped by the user on 2026-10-05 to the cursor and exact positions the user
+decided on: viewport-cell movement, displayed-row =C-a=/=C-e=, preferred-column
+Up/Down, source anchors through reflow and hidden-point restoration, plus exact
+click and search landing. Those are on main. The remaining work moved to:
+
+- [[file:../C357/index.org][Exact saved positions for marks and history]]
+  (saved-position transfer).
+- [[file:../C358/index.org][Bound word-motion scans]] (the review's long-scan finding).
+- [[file:../C359/index.org][Single bounded position maps]] (single
+  representation, viewport-bounded capture and cancellation; parked after a failed
+  cost gate).
+
+The history below records how the delivered foundation was built. Statements
+that bounded construction or saved positions "remain open" here now belong to
+those cards.
+
+The [[file:../C219/index.org][global query prototype]] has producer-row capture and
+validated consumer parity in tests. Promoting it to production with old-map
+removal is now C359's scope.
 
 Delivered: validated prepared positions, copied-byte correspondence and source
 authority tied to successful presentation. Joined-paragraph search and clicks
@@ -102,13 +120,13 @@ Allowed paths: shared source/origin/position types, document/projection and
 render output maps, source_view and window point/motion/hit adapters, marks/link/
 editor/preview/CLI position consumers, focused fixtures/property tests, routed
 render/drawing/source/navigation/file-info/measurement docs, window plan and this
-card. Gate: current visible mapping round-trips valid source coordinates through
-hidden/inserted/wrapped/wide text with explicit affinity and rebasing; stale maps
-never reinterpret presented cells. Persistent positions survive reflow, fold,
-zoom and content replacement according to explicit policy. CLI preparation
-remains headless. Character movement/cursor follows the proven map, with named
-commands/docs and real-terminal evidence; do not declare a cursor complete from
-line/source origins alone. Full window-plan position tests remain binding.
+card. Gate after the 2026-10-05 rescope: window point retains validated
+prepared bytes and affinity; stale maps never reinterpret presented cells; the
+named cursor commands follow the producer-proved cell map, are documented in
+the README and =*help*=, and pass a real-terminal check at desktop and phone
+widths covering character, word, row-edge and vertical movement, clicks, folding
+around point and resize reflow. Saved positions, bounded construction and
+cancellation are gated on the cards listed in Context.
 
 Run cargo fmt --check, guarded workspace tests and guarded workspace clippy
 with warnings denied before every commit; c validation passes for card/lane changes.
@@ -447,11 +465,20 @@ CPU 18, and both retained test executables. Use the control's =src/tui.rs= for
 source scrolling. The committed relayout harness compares 4 and 8 repetitions
 at widths 100 and 54 to remove opening cost.
 
-* TODO Source identity and rebasing
+* DONE Source identity and rebasing
 :PROPERTIES:
 :ID: org:01a0fe74-813c-74ce-9136-3ac3e4d074de
 :ADDED: [2026-10-02 Fri 14:10]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:40] \\
+  Delivered scope closed in the 2026-10-05 rescope; remainder on C357/C358/C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+
+Saved-position transfer for marks and history moved to
+[[file:../C357/index.org][Exact saved positions for marks and history]].
 
 A position identifies the buffer interpretation's canonical prepared snapshot,
 validated UTF-8 byte and before/after affinity. The UI attaches its existing
@@ -500,19 +527,20 @@ column independently of the displayed row; these cases need round-trip coverage.
 Validated UTF-8 byte positions and affinity retain the canonical prepared owner.
 Physical origins and repeated include occurrences remain distinct.
 
-** TODO Saved position transfer
-:PROPERTIES:
-:ID: org:01a10920-5679-7987-996d-5264ebe446c0
-:ADDED: [2026-10-04 Sun 15:54]
-:END:
-Migrate saved marks and history to exact bytes and define replacement/rebasing
-fallbacks. Row hints do not satisfy this gate.
-
-* TODO Visible cell maps
+* DONE Visible cell maps
 :PROPERTIES:
 :ID: org:01a0fe76-6d4b-738d-9e6d-3003350d9b6a
 :ADDED: [2026-10-02 Fri 14:12]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:40] \\
+  Delivered scope closed in the 2026-10-05 rescope; remainder on C357/C358/C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+:END:
+
+Bounded construction, the single representation and cancellation moved to
+[[file:../C359/index.org][Single bounded position maps]].
 
 Build bounded visible runs covering Org/Markdown/source/generated/includes,
 hidden markup, inserted sigils, wrapped tables, Babel frames, tabs, combining
@@ -565,10 +593,16 @@ rejects stale witnesses. The delivered behavior is described in
 Carry exact single-line descriptions, shown delimiters and wrapped heading titles
 through shared producers. Close this slice after its comparison and integration.
 
-** TODO Transformation boundaries
+** DONE Transformation boundaries
 :PROPERTIES:
 :ID: org:01a10920-5675-7deb-a215-5b53a517755c
 :ADDED: [2026-10-04 Sun 15:54]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:40] \\
+  Delivered scope closed in the 2026-10-05 rescope; remainder on C357/C358/C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 Complete multiline descriptions, inferred labels, inserted symbols, hidden
 boundaries, tabs, tables and block substitutions with explicit affinity.
@@ -681,48 +715,16 @@ monotone prose needs no source-order index allocation. Source wrapping/sanitatio
 completeness, viewport-only map retention, cooperative construction/index
 cancellation, saved-position transfer and persistent cursor remain open.
 
-** TODO Bounded construction
-:PROPERTIES:
-:ID: org:01a10920-5674-78c7-bceb-63082de7e3eb
-:ADDED: [2026-10-04 Sun 15:54]
-:END:
-Replace duplicate whole-projection correspondence with bounded retention and
-cooperative cancellation. A bounded visible arena alone does not pass.
-
-The [[file:../C219/index.org][source-query prototype]] is validated only in tests.
-Its additive production build was rejected because retained mapped relayout
-roughly doubled literal-block instructions. Promote the query interface together
-with old-map removal; do not deploy a second full representation as an interim step.
-The remaining implementation has three bounded parts:
-
-1. Replace global queries, row capture and plain-byte hit lookup together. Remove
-   production producer-run retention and expanded plain correspondence, while
-   preserving raw/plain row geometry, styles, search and link data for their own
-   consumers. Replace the prototype's legacy-dependent completeness audit with
-   producer-owned coverage. Prove unsupported rows, hidden boundaries, source
-   overlap and affinity without deriving authority from finished strings.
-2. Bound capture by viewport rows plus margin and by decoded bytes or operations
-   within each row. Obtain painted glyph intervals from the canvas; terminal
-   columns alone cannot bound a long row's source proof. Retained scratch capacity
-   also needs a bounded policy. Keep pending and accepted cell maps with their
-   existing complete-frame witness and publication owner.
-3. Add cooperative cancellation to enumeration, capture and index construction.
-   A cancelled build never becomes ready or replaces an accepted view. Measure
-   the single representation's preparation cost and retained storage before
-   production admission, then complete saved-position and cursor acceptance.
-
-Global canonical operations and query indexes still scale with document content;
-removing expanded maps does not make those records viewport-bounded. Report their
-retained storage separately from bounded visible correspondence. Preserve the
-current source-order, replacement-endpoint and nearest-visible tie policies;
-partition changes under overlapping source intervals need explicit equivalence
-proof rather than a new selection policy. Ordinary scrolling across the margin
-must replay canonical rows without a whole-document relayout.
-
-* TODO Persistent point and cursor
+* DONE Persistent point and cursor
 :PROPERTIES:
 :ID: org:01a0fe76-6d4a-779f-be8f-3fe44de34993
 :ADDED: [2026-10-02 Fri 14:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:40] \\
+  Delivered scope closed in the 2026-10-05 rescope; remainder on C357/C358/C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Migrate point/goal/mark/link/editor/preview consumers to source identity,
@@ -746,10 +748,16 @@ geometry. Keep existing hidden-target display landing while retaining its exact
 source byte. This closes the horizontal and presentation foundation only;
 preferred-column vertical movement and the parent's complete mapping gate remain.
 
-** TODO Horizontal keys and mapping corrections
+** DONE Horizontal keys and mapping corrections
 :PROPERTIES:
 :ID: org:01a10a36-1960-7ab4-90f0-0bd16997bda6
 :ADDED: [2026-10-04 Sun 20:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 17:40] \\
+  Delivered scope closed in the 2026-10-05 rescope; remainder on C357/C358/C359
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Bind Left/Right to viewport-cell movement, Ctrl-Left/Right to displayed-word
@@ -764,7 +772,8 @@ blank rows, raw terminators and EOF. Keep exact source bytes and affinity;
 extend the shared producer correspondence rather than guessing screen columns.
 Acceptance requires combined workspace checks, desktop/phone/tiny terminal
 cursor checks, staged named-fold replay, real-adapter warm allocation checks,
-and an affected-path comparison including the long word-scan concern.
+and an affected-path comparison. The long word-scan concern moved to
+[[file:../C358/index.org][Bound word-motion scans]].
 
 
 *** Viewport cursor contract

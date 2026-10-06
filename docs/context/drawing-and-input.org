@@ -534,8 +534,8 @@ reuse their existing arenas without allocation.
   successful flush; failure forces both image and cursor state to be repainted.
   Cursor-only movement and warm presentation allocate nothing in regression
   coverage. This remains a partial mapping foundation;
-  complete mapping and storage coverage remain on
-  [[file:../../notes/C307/index.org][the source-position card]].
+  bounded mapping and storage are parked on
+  [[file:../../notes/C359/index.org][the bounded position-map card]].
 
 - =run_core= paces terminal frames at 16.7 ms, or 33 ms at 60 columns and
   below. A key, mouse or resize event that arrives after a frame interval with
