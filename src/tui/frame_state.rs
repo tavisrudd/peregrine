@@ -590,16 +590,15 @@ impl SessionRuntime {
                 y: layout.rects.total.y,
                 ..self.frame.display.dividers[index]
             };
-            let style = canvas::Patch::face(if hot != Some(divider.x) {
-                &faces::VERTICAL_BORDER
-            } else {
-                &faces::VERTICAL_BORDER_HIGHLIGHT
-            });
-            let mut region = self.frame.display.canvas.region(divider);
-            for row in 0..divider.height {
-                region.text(row, 0, "│", 1);
-                region.patch(row, 0, 1, style);
-            }
+            window::draw_vertical_line(
+                &mut self.frame.display.canvas,
+                divider,
+                if hot != Some(divider.x) {
+                    &faces::VERTICAL_BORDER
+                } else {
+                    &faces::VERTICAL_BORDER_HIGHLIGHT
+                },
+            );
             // On the modeline row the divider column belongs to the window
             // on its left: its mode line band runs on to the next window's.
             let left_active = self
@@ -2444,7 +2443,7 @@ mod tests {
     }
 
     #[test]
-    fn the_modeline_band_runs_from_each_window_through_the_divider() {
+    fn the_header_and_modeline_bands_run_from_each_window_through_the_divider() {
         use super::super::current_line::cell_background;
         let fixture = Fixture::new("band");
         let width = 210;
@@ -2483,6 +2482,17 @@ mod tests {
                         cell_background(canvas, row, column),
                         band(left == left_active),
                         "column {column}, tree {tree}, left active {left_active}: {}",
+                        canvas.row_text(row)
+                    );
+                }
+                // The header band runs the same way, through the divider and
+                // any tree border, whichever window is selected.
+                let row = layout.rects.header.y;
+                for column in 0..width {
+                    assert_eq!(
+                        cell_background(canvas, row, column),
+                        faces::HEADER.bg,
+                        "header column {column}, tree {tree}: {}",
                         canvas.row_text(row)
                     );
                 }

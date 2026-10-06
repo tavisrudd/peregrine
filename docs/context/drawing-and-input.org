@@ -305,6 +305,9 @@ wake. Tree-only views and viewport previews always answer with point.
   modeline row =draw_other_windows= paints the divider column with the band
   of the window on its left (=mode-line=, plus =mode-line-inactive= when that
   window is not selected), so the modelines meet with no gap, as in Emacs.
+  Every divider, between windows or beside a tree, is drawn by
+  =window::draw_vertical_line=, which lays the =header-line= band under it
+  on the header row, so the header bands meet the same way.
   Last, =draw_windows= dims every window but the selected one (=dim_body=):
   over its body, its tree's body and the tree border below the header row,
   =CanvasRegion::remap_backgrounds= gives cells on the default background the

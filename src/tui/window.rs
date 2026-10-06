@@ -707,17 +707,28 @@ pub(super) fn draw_windows(
         );
     }
     if let Some(divider) = layout.divider {
-        let mut region = canvas.region(divider);
-        let style = super::canvas::Patch::face(&faces::VERTICAL_BORDER);
-        for row in 0..divider.height {
-            region.text(row, 0, "│", 1);
-            region.patch(row, 0, 1, style);
-        }
+        draw_vertical_line(canvas, divider, &faces::VERTICAL_BORDER);
     }
     if !layout.active {
         dim_body(canvas, layout);
     }
     Ok(())
+}
+
+/// Draw a divider down `rect`, from a header row to the row above the
+/// modelines, in `face`. On the header row it lies on the header band, which
+/// then runs from the window on its left to the next one without a seam.
+pub(super) fn draw_vertical_line(canvas: &mut Canvas, rect: Rect, face: &faces::FaceSpec) {
+    let mut region = canvas.region(rect);
+    let style = super::canvas::Patch::face(face);
+    let header = super::canvas::Patch::face(&faces::HEADER);
+    for row in 0..rect.height {
+        region.text(row, 0, "│", 1);
+        if row < HEADER_ROWS {
+            region.patch(row, 0, 1, header);
+        }
+        region.patch(row, 0, 1, style);
+    }
 }
 
 /// Lay `auto-dim-other-buffers` over the body of a window that is not
