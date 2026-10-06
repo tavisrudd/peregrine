@@ -1386,7 +1386,8 @@ mod tests {
             width: 121,
             height: 30,
         });
-        assert_ne!(leaf_widths(&session), [60, 60]);
+        // 150 of 200 columns is 90 of 120, held to 80 by the 40-column minimum.
+        assert_eq!(leaf_widths(&session), [80, 40]);
         session.run_window_command(ViewCommand::BalanceWindows);
         assert_eq!(leaf_widths(&session), [60, 60]);
     }
