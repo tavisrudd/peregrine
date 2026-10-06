@@ -107,8 +107,6 @@ pub(super) struct Frame {
     /// Each window's dragged tree width; a window absent here uses the
     /// default companion width.
     tree_shares: Vec<(WindowId, TreeShare)>,
-    /// The width a window keeps beside another (`[windows] min-width`).
-    min_columns: usize,
 }
 
 /// A content window's default minimum width beside another, as Emacs's
@@ -142,13 +140,12 @@ impl Frame {
             focus: FocusTarget::Window(selected),
             windows: WindowTree::new(selected, (min_columns, MIN_WINDOW_ROWS)),
             tree_shares: Vec::with_capacity(4),
-            min_columns,
         }
     }
 
     /// The narrowest a window may be beside another.
     pub(super) fn min_columns(&self) -> usize {
-        self.min_columns
+        self.windows.leaf_columns()
     }
 
     /// The tree width a divider drag gave `window`, if any.

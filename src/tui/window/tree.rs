@@ -90,6 +90,11 @@ impl WindowTree {
         self.slots.iter().filter(|slot| slot.node.is_some()).count()
     }
 
+    /// The columns a window keeps beside another.
+    pub(in crate::tui) fn leaf_columns(&self) -> usize {
+        self.leaf_minimum.0
+    }
+
     /// The minimum (columns, rows) of the whole tree.
     #[cfg_attr(not(test), allow(dead_code))] // used by the tests and the spike
     pub(in crate::tui) fn root_minimum(&self) -> (usize, usize) {
