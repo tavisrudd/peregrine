@@ -20,20 +20,18 @@
 :ADDED: [2026-10-02 Fri 20:12]
 :END:
 
-Agent-discovered tooling defect that affects every session: the required
-warnings-denied clippy check depends on whichever Rust the host selects.
+The [[file:../C305/index.org][menu-layout slice]] initially used the host's default rustc/cargo
+1.99.0. Its workspace tests passed, but warnings-denied clippy reported existing constructs
+outside that slice. The retained control uses Rust 1.93.1; C305's final checks and candidate
+retention explicitly set =RUSTUP_TOOLCHAIN=1.93.1= instead of changing unrelated code. The
+installed Peek Nix package was built with Rust 1.98.1. These are distinct compiler
+environments, not interchangeable performance arms.
 
-Current state on =7da1fe09=: no =rust-toolchain= file is tracked. The host's rustup
-default is stable 1.99.0, on which workspace clippy reports warnings in existing code
-(recorded by [[file:../C305/index.org][responsive policy]] and again during C11
-validation, which created [[file:../C356/index.org][the current-toolchain warnings card]]).
-Retained controls and recent final checks used =RUSTUP_TOOLCHAIN=1.93.1=. The deployed
-Nix package builds with the rustc of the flake's locked nixpkgs (1.98.1 at the last
-record). Agents therefore see a red =make test= on a clean =main= unless they know the
-override.
-
-This card absorbs [[file:../C356/index.org][the current-toolchain warnings]]: choosing
-the toolchain and making the gate pass on it are one change.
+There is no tracked rust-toolchain file. Determine the intended reproducible
+check/build contract rather than relying on whichever stable toolchain the host
+currently selects. Read [[file-rev:3c1e45e:performance.org][performance rules]],
+[[file-rev:9671007:docs/context/measurement.org][measurement context]] and
+[[file-rev:9671007:flake.nix][the Nix package definition]].
 
 * Scope and gate
 :PROPERTIES:
@@ -41,21 +39,16 @@ the toolchain and making the gate pass on it are one change.
 :ADDED: [2026-10-02 Fri 20:12]
 :END:
 
-Allowed paths: a new =rust-toolchain.toml=, scripts/guarded-cargo and
-scripts/retain-bin.sh if they set a toolchain, flake.nix only to document or align its
-compiler, code named by the chosen toolchain's clippy diagnostics, AGENTS.md "Commits and
-code checks", performance.org and docs/context/measurement.org where they name a
-toolchain, and this card.
+Allowed paths: a repository toolchain declaration if justified, guarded build
+and retention tooling, Nix/build configuration, their routed documentation, and
+this card. Any baseline lint correction must first be enumerated and reviewed;
+no warning suppression or unrelated feature work belongs here.
 
-Gate:
-- A tracked =rust-toolchain.toml= names one exact version with =rustfmt= and =clippy=,
-  so plain =cargo= and =scripts/guarded-cargo= in any worktree select it.
-- =cargo fmt --check=, guarded workspace tests and warnings-denied clippy pass on it.
-  Warning fixes are equivalent rewrites (no broad =#[allow]=); any rewrite on a hot path
-  is checked against the performance rules, and semantics such as atomic retry order and
-  protocol byte handling are preserved.
-- The docs state the pinned version, that the Nix package may use a different rustc,
-  and that performance comparisons build both arms with the same pinned toolchain.
+Gate: a fresh session can identify and reproduce the supported formatting,
+workspace-test, clippy and release-build environments. Document local/Nix
+compiler differences, verify all required checks on the declared environment,
+and retain compiler/binary provenance for measurements. Do not compare different
+compilers as evidence for an architectural change.
 
 * TODO Toolchain contract
 :PROPERTIES:
@@ -63,10 +56,26 @@ Gate:
 :ADDED: [2026-10-02 Fri 20:12]
 :END:
 
-Recommended choice: pin the current host stable (1.99.0) and fix its clippy warnings
-once, in small equivalent rewrites grouped by lint. That keeps =main= green on the
-toolchain agents get by default and moves retained controls forward with it (rebuild
-controls with the pin; never compare arms built with different compilers). The
-alternative, pinning 1.93.1, needs no code change but leaves the repository on an old
-compiler and is likely to drift again. If the clippy diff on 1.99.0 is large or touches
-hot paths, record the lint list here and ask the user before choosing.
+Inspect the installed toolchains and current build recipes, reproduce the
+baseline lint diagnostics with exact compiler provenance, and choose the smallest
+consistent declaration or documented explicit invocation. Preserve the original
+C305 diagnostics; confirm whether any correction is needed beyond environment
+selection before editing runtime source.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f03-72c5-73ec-81fc-c37f569bfc83
+:ADDED: [2026-10-05 Mon 19:20]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered tooling defect that affects every session: the required warnings-denied clippy check depends on whichever Rust the host selects.
+- Current status :: current. No =rust-toolchain= file is tracked. The host's rustup default is stable 1.99.0, on which workspace clippy reports warnings in existing code. Retained controls and recent final checks used =RUSTUP_TOOLCHAIN=1.93.1=. The deployed Nix package builds with the rustc of the flake's locked nixpkgs (1.98.1 at the last record). Agents therefore see a red =make test= on a clean =main= unless they know the override.
+- Recommendation :: keep, absorbing [[file:../C356/index.org][the current-toolchain warnings card]]: choosing the toolchain and making the gate pass on it are one change. Recommended choice is to pin the current host stable (1.99.0) and fix its clippy warnings once, in small equivalent rewrites grouped by lint. That keeps =main= green on the toolchain agents get by default and moves retained controls forward with it (rebuild controls with the pin; never compare arms built with different compilers). Pinning 1.93.1 needs no code change but leaves the repository on an old compiler that is likely to drift again. If the clippy diff on 1.99.0 is large or touches hot paths, record the lint list on the card and ask the user before choosing.
+
+Acceptance:
+- A tracked =rust-toolchain.toml= names one exact version with =rustfmt= and =clippy=, so plain =cargo= and =scripts/guarded-cargo= in any worktree select it.
+- =cargo fmt --check=, guarded workspace tests and warnings-denied clippy pass on it. Warning fixes are equivalent rewrites (no broad =#[allow]=); any rewrite on a hot path is checked against the performance rules, and semantics such as atomic retry order and protocol byte handling are preserved.
+- The docs state the pinned version, that the Nix package may use a different rustc, and that performance comparisons build both arms with the same pinned toolchain.
+
+Allowed paths: a new =rust-toolchain.toml=, scripts/guarded-cargo and scripts/retain-bin.sh if they set a toolchain, flake.nix only to document or align its compiler, code named by the chosen toolchain's clippy diagnostics, AGENTS.md "Commits and code checks", performance.org and docs/context/measurement.org where they name a toolchain, and this card.

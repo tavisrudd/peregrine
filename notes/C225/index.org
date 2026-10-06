@@ -20,22 +20,12 @@
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-Origin: agent tmux check during [[file-rev:ccef8f4:notes/C214/index.org][C214]]:
-=M-x outline-toggle-ids= echoed "Tree IDs on" but the tree showed no IDs, and
-a tree row was drawn as =*● Child=.
-
-Rechecked on main (=7da1fe09=, debug build) on a small Org file with an =ID=
-property, on a private tmux server: with the tree shown, the toggle adds
-=[abc-1]= beside the heading at once; toggling with the tree hidden and then
-pressing =t= shows the IDs too; the tree at 54 columns shows them. The toggle
-defect no longer reproduces; no commit names this card, so the fix came with
-later tree or fitting work.
-
-The =*= before =●= on level-2 rows is intentional: the leading stars are
-drawn in the =org-hide= face (as Emacs's =org-hide-leading-stars=), which is
-nearly the background colour; screenshots and =capture-pane= text show it.
-
-Proposed disposition: close as obsolete.
+In the running viewer, =M-x outline-toggle-ids= echoes "Tree IDs on" but
+the tree shows no IDs, on the installed build and on main, even on a plain
+file with no hidden headings. =--tree= prints the IDs, and the unit test
+passes only because it calls =fit_active_view= by hand. The same tree
+screenshot showed a row drawn as =*● Child=, a stray star before the
+bullet. Found during the [[file-rev:ccef8f4:notes/C214/index.org][C214]] tmux check.
 
 * Scope and gate
 :PROPERTIES:
@@ -43,9 +33,12 @@ Proposed disposition: close as obsolete.
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-- Gate for closing: the recheck above. If the user still sees missing IDs,
-  record the exact file, width and key sequence here and reopen with a test
-  that drives the toggle through the event loop.
+- Allowed paths: tree painting in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
+  parent tree adapters and =outline-toggle-ids= in =src/tui.rs=,
+  [[file-rev:87f6bde:src/tui/preparation.rs][fit_active_view]] geometry fitting, and their tests.
+- Gate: IDs appear in the tree after the toggle, in tmux at 100 and 54
+  columns; the star before the bullet explained and fixed or carded; a
+  test that drives the toggle the way the event loop does.
 
 * TODO Reproduce and fix the toggle
 :PROPERTIES:
@@ -53,4 +46,17 @@ Proposed disposition: close as obsolete.
 :ADDED:    [2026-09-30 Wed 10:28]
 :END:
 
-Rechecked on main; nothing left to fix.
+Reproduce in tmux on a small Org file with IDs; find why the toggle's redraw drops them.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5471-748f-b0a5-a52ae658cbbb
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent tmux check during [[file-rev:ccef8f4:notes/C214/index.org][C214]]: =M-x outline-toggle-ids= echoed "Tree IDs on" but the tree showed no IDs, and a tree row was drawn as =*● Child=.
+- Current status :: obsolete (not reproducible). Rechecked on main (debug build) on a small Org file with an =ID= property, on a private tmux server: with the tree shown, the toggle adds =[abc-1]= beside the heading at once; toggling with the tree hidden and then pressing =t= shows the IDs too; the tree at 54 columns shows them. No commit names this card, so the fix came with later tree or fitting work. The =*= before =●= on level-2 rows is intentional: the leading stars are drawn in the =org-hide= face (as Emacs's =org-hide-leading-stars=), which is nearly the background colour.
+- Recommendation :: cancel as obsolete. Awaits the user's answer in the backlog survey.
+
+If the user still sees missing IDs, record the exact file, width and key sequence on this card and reopen with a test that drives the toggle through the event loop.

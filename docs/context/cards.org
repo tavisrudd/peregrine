@@ -8,6 +8,13 @@ when you create a card, change a finding or task state, or edit a card or lane f
 Planning items are cards, including cards in WAITING state. Describe duplicate
 cards and transferred scope directly; do not call a card an alias.
 
+Grooming or reviewing a card leaves its title, Context, Scope and gate and task
+bodies as written, so a reader sees first what the card is about. The pass's
+findings (origin, current status, recommendation, stale references, a refined
+route and acceptance) go at the end of the card under one =* COMMENT grooming=
+heading, dated in its first line. The card body changes only when the user
+accepts a recommendation.
+
 * Card commands
 :PROPERTIES:
 :ID:       org:01a0f3ca-74a9-7097-a92e-927040000c7f

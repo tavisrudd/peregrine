@@ -20,23 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Agent-discovered defect from the
-[[id:org:01a0f2f9-bbcf-7597-a074-6e8ab6f9c644][performance and bug review]], revalidated
-by [[file:notes/C281/index.org][the finding reconciliation]]; unchanged on =7da1fe09=.
-
-Current behaviour: =Style::search= for a regexp component in
-[[file-rev:7da1fe09:src/tui/orderless.rs][orderless.rs]] converts each capture's byte
-offsets to character offsets with =text[..offset].chars().count()=, twice per capture,
-and collects each match's groups into a fresh =Vec=. Range work is therefore
-O(matches × line length) plus one allocation per match. It runs only when highlight
-ranges are requested, which includes =draw_line_result= in
-[[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui.rs]] for every drawn result line. The
-reconciliation measured 36 ms (debug, isolated) for a dot regexp over a 16,000-character
-multibyte line. Picker candidates are short, so the visible effect is limited to search
-results on very long lines with dense regexp matches.
-
-Same file as [[file:notes/C339/index.org][smart-case matching]]; give both to one
-implementer, smart case first.
+Finding: [[id:org:01a0f2f9-bbcf-7597-a074-6e8ab6f9c644][C211 R7]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -44,14 +30,14 @@ implementer, smart case first.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/tui/orderless.rs and its tests; src/tui/search_ui.rs only if the
-range output contract changes.
+Allowed paths: src/tui/orderless.rs, src/tui/search_ui.rs, focused matcher/drawing and allocation
+tests, routed navigation/drawing documentation.
 
-Gate: highlight ranges are identical to today for multibyte text, nested and
-overlapping groups and zero-width matches (which stay excluded). Character offsets come
-from one forward pass per line, and capture iteration allocates nothing per match (an
-=alloc_count= test with a warm scratch). Matching without ranges is unchanged.
-[[file:notes/C172/index.org][C172]] keeps compiled-query caching.
+Gate: Convert byte positions without repeated prefix character scans and iterate captures without a
+fresh per-match vector. Bound presentation range work to visible text while preserving full
+candidate matching. Cover multibyte text, nested/overlapping captures, zero-width matches and
+54/100-column long-line results. Coordinate scratch ownership with
+[[file:notes/C172/index.org][C172]]; its compiled-query caching gate is unchanged.
 
 
 * TODO Bounded regex ranges
@@ -60,8 +46,19 @@ from one forward pass per line, and capture iteration allocates nothing per matc
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Iterate =captures_iter= with one reused =CaptureLocations=-style buffer (or
-=captures_read_at=), push group byte ranges into the caller's output, then convert all
-byte offsets to character offsets in one sorted forward pass over the text (group starts
-are non-decreasing per match; sort the small per-match set when groups nest). Keep the
-"captured groups, else whole match" rule.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5653-70e0-88b2-8f865547df1e
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the performance and bug review ([[id:org:01a0f2f9-bbcf-7597-a074-6e8ab6f9c644][C211 R7]]), revalidated by [[file:../C281/index.org][C281]].
+- Current status :: current, unchanged on main. =Style::search= for a regexp component in [[file-rev:7da1fe09:src/tui/orderless.rs][orderless.rs]] converts each capture's byte offsets to character offsets with =text[..offset].chars().count()=, twice per capture, and collects each match's groups into a fresh =Vec=. Range work is therefore O(matches x line length) plus one allocation per match. It runs only when highlight ranges are requested, which includes =draw_line_result= in [[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui.rs]] for every drawn result line. The reconciliation measured 36 ms (debug, isolated) for a dot regexp over a 16,000-character multibyte line. Picker candidates are short, so the visible effect is limited to search results on very long lines with dense regexp matches.
+- Recommendation :: keep, after [[file:../C339/index.org][smart-case matching]] (same file; give both to one implementer, smart case first).
+
+Refined route: iterate =captures_iter= with one reused =CaptureLocations=-style buffer (or =captures_read_at=), push group byte ranges into the caller's output, then convert all byte offsets to character offsets in one sorted forward pass over the text (group starts are non-decreasing per match; sort the small per-match set when groups nest). Keep the "captured groups, else whole match" rule.
+
+Allowed paths: =src/tui/orderless.rs= and its tests; =src/tui/search_ui.rs= only if the range output contract changes.
+
+Acceptance: highlight ranges are identical to today for multibyte text, nested and overlapping groups and zero-width matches (which stay excluded). Character offsets come from one forward pass per line, and capture iteration allocates nothing per match (an =alloc_count= test with a warm scratch). Matching without ranges is unchanged. [[file:../C172/index.org][C172]] keeps compiled-query caching.

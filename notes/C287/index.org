@@ -20,18 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Agent-discovered defect from the
-[[id:org:01a0f2f9-bbc9-7e68-8e97-c6cecd9c10ad][performance and bug review]], revalidated
-by [[file:notes/C281/index.org][the finding reconciliation]]; unchanged on =7da1fe09=.
-
-Current behaviour: =OrgLines::next= in
-[[file-rev:7da1fe09:src/org_scan.rs][org_scan.rs]] calls =block_closes= (or
-=block_closes_checked=) for every =#+begin_KIND= line. Each call scans forward to a
-matching =#+end_KIND=, the next heading or EOF. An unclosed opener is rendered as text,
-so N unclosed openers inside one section cost N(N−1)/2 line visits. The reconciliation
-measured 133 ms (debug, isolated) for 4,000 unclosed =begin_src= lines in one section.
-Normal documents are unaffected; the cost appears only with many malformed openers
-before the next heading, so this is a robustness fix, not a user-reported slowdown.
+Finding: [[id:org:01a0f2f9-bbc9-7e68-8e97-c6cecd9c10ad][C211 R6]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,14 +30,14 @@ before the next heading, so this is a robustness fix, not a user-reported slowdo
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/org_scan.rs, its tests, docs/context/render.org if it describes
-block scanning.
+Allowed paths: src/org_scan.rs, scanner consumers only as needed for one shared index, focused tests
+and routed render documentation.
 
-Gate: line kinds are identical to today for every existing scanner test, and a new
-test covers mixed kinds (an unclosed =src= before a closed =quote=, case-insensitive
-ends, an end that follows the next heading). A work-count test over thousands of
-unclosed openers in one section shows linear line visits. Both the checked and
-unchecked paths share the change.
+Gate: Remove repeated suffix scans for unclosed block openers using one shared scanner/index.
+Preserve malformed opener text, matching end kinds and heading boundaries. Add a bounded-work
+diagnostic and regression coverage for mixed kinds and large malformed input.
+[[file:notes/C209/index.org][C209]] render pass removal and C218/C219 structural reuse remain
+separate owners.
 
 
 * TODO Indexed block boundaries
@@ -55,8 +46,19 @@ unchecked paths share the change.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Remember a failed lookahead on the scanner: when =block_closes= reaches a heading or EOF
-without the end line for KIND, record (KIND, boundary offset). A later opener of the
-same kind before that boundary is unclosed without scanning. A successful lookahead
-needs no memo because the block's lines are then consumed in order. Keep the memo small
-(one slot per kind seen in the current section) and clear it at each heading.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-562e-730f-ab3e-2c3b0ba07b75
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the performance and bug review ([[id:org:01a0f2f9-bbc9-7e68-8e97-c6cecd9c10ad][C211 R6]]), revalidated by [[file:../C281/index.org][C281]].
+- Current status :: current, unchanged on main. =OrgLines::next= in [[file-rev:7da1fe09:src/org_scan.rs][org_scan.rs]] calls =block_closes= (or =block_closes_checked=) for every =#+begin_KIND= line. Each call scans forward to a matching =#+end_KIND=, the next heading or EOF. An unclosed opener is rendered as text, so N unclosed openers inside one section cost N(N-1)/2 line visits. The reconciliation measured 133 ms (debug, isolated) for 4,000 unclosed =begin_src= lines in one section. Normal documents are unaffected, so this is a robustness fix, not a user-reported slowdown.
+- Recommendation :: keep.
+
+Refined route: remember a failed lookahead on the scanner. When =block_closes= reaches a heading or EOF without the end line for KIND, record (KIND, boundary offset). A later opener of the same kind before that boundary is unclosed without scanning. A successful lookahead needs no memo because the block's lines are then consumed in order. Keep the memo small (one slot per kind seen in the current section) and clear it at each heading.
+
+Allowed paths: =src/org_scan.rs=, its tests, =docs/context/render.org= if it describes block scanning.
+
+Acceptance: line kinds are identical to today for every existing scanner test, and a new test covers mixed kinds (an unclosed =src= before a closed =quote=, case-insensitive ends, an end that follows the next heading). A work-count test over thousands of unclosed openers in one section shows linear line visits. Both the checked and unchecked paths share the change.

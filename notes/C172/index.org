@@ -20,34 +20,17 @@
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-Origin: agent finding (C167 report) against the =performance.org= rule that
-the frame path does no per-frame allocation or query-only work. No user-visible
-lag has been reported; a plain query compiles cheaply, a regexp-looking one
-compiles a =Regex=.
+Since C167 every search uses one =Orderless= matcher
+(=src/tui/orderless.rs=). The Org and Markdown =/= search builds a new
+matcher every frame and per keystroke in its results panel. Building it
+compiles regexes and allocates, which =performance.org= rules out on the
+frame path (no per-frame allocation or work that depends only on the
+query). Cheap unless the query has regex characters, but it is the rule.
 
-Every draw that shows search matches builds a fresh
-[[file-rev:7da1fe09:src/tui/orderless.rs][Orderless]] matcher from the query
-(component vectors, folded literals, and a =Regex= for regexp-looking
-components). Draw-path sites on main:
-
-- [[file-rev:7da1fe09:src/tui/document_view/paint.rs][document painting]]:
-  the body query matcher and the results-panel matcher, once per frame each.
-- [[file-rev:7da1fe09:src/tui/source_view.rs][source view]] drawing: the
-  body search matcher, the symbol picker and the search results panel.
-- [[file-rev:7da1fe09:src/tui/outline_tree.rs][outline tree]] drawing.
-- The draw code of =command_palette=, =theme_picker= and =file_picker=
-  also builds one per draw beside the one in =refresh=.
-
-Ranges are also returned as fresh =Vec=s (=Orderless::ranges=) on matched
-rows; =ranges_into= exists for reuse.
-
-Coordinate with [[file:../C339/index.org][smart-case matching]], which changes
-how a query compiles; the cached matcher must carry whatever that card adds to
-the compile inputs.
-
-If the proposed merge is accepted, this card also takes
-[[file:../C226/index.org][the shared search prompt label]]: the same draw
-sites format their prompt labels with =format!= every frame.
+The cache key is the query plus its matching options; own compiled Orderless
+and reusable match/range scratch with search state. Both document and source
+drawing still create matchers. Measure allocation while search is active,
+separately from ordinary warm redraw, and rebuild only on query change.
 
 * Scope and gate
 :PROPERTIES:
@@ -55,17 +38,13 @@ sites format their prompt labels with =format!= every frame.
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-- Allowed paths: =src/tui/orderless.rs=, the draw and refresh code of the
-  sites above, =src/tui/search_ui.rs=, =src/tui/alloc_regression.rs=, tests.
-- Route: one small =QueryMatcher= type in =orderless.rs= holding the query
-  text, the compiled =Orderless= and a reusable ranges buffer, recompiling
-  only when the query (or a C339 compile input) changes. Search state and each
-  picker own one and refresh it where the query is edited; draw code borrows it
-  and uses =ranges_into=. No per-picker copies of the cache.
-- Gate: no =Orderless::new= on any draw path (a test or grep guard);
-  allocation regressions show zero allocations per warm frame while a document
-  search, a source search and =M-x= are open; matches and highlights
-  unchanged; =bench_ab.py= scroll harness no regression.
+- Allowed paths: the =/= search types/adapters in =src/tui.rs=,
+  [[file-rev:5625c3d:src/tui/document_view/search.rs][document search]] and matcher consumption in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
+  =src/tui/source_view.rs=, =src/tui/orderless.rs=,
+  =src/tui/alloc_regression.rs=, tests.
+- Gate: the matcher is built once per query change and kept with the
+  search state; an allocation regression shows zero allocations per warm
+  frame while searching; =bench_ab.py= scroll harness no regression.
 
 * TODO Keep the matcher with the query
 :PROPERTIES:
@@ -73,5 +52,23 @@ sites format their prompt labels with =format!= every frame.
 :ADDED:    [2026-09-29 Tue 20:43]
 :END:
 
-Add the cached matcher, own it with each query, and switch every draw-path
-site to borrow it.
+Cache the compiled matcher on query change.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b2db-71fc-af7e-9d9dae9b694b
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent finding (C167 report) against the =performance.org= rule that the frame path does no per-frame allocation or query-only work. No lag has been reported; a plain query compiles cheaply, a regexp-looking one compiles a =Regex=.
+- Current status :: current, and wider than stated. Every draw that shows search matches builds a fresh [[file-rev:7da1fe09:src/tui/orderless.rs][Orderless]] matcher: document painting (body and results panel, once each per frame), the source view (body search, symbol picker, results panel), outline tree drawing, and the draw code of =command_palette=, =theme_picker= and =file_picker= beside the one in =refresh=. Ranges also come back as fresh =Vec=s (=Orderless::ranges=); =ranges_into= exists for reuse.
+- Recommendation :: keep, and absorb [[file:../C226/index.org][C226]] (the shared search prompt label, whose =format!= per frame is on the same draw sites), awaiting the user's answer in the backlog survey. Coordinate with [[file:../C339/index.org][smart-case matching]], which changes how a query compiles; the cached matcher must carry whatever compile inputs that card adds.
+
+Refined route. One small =QueryMatcher= type in =orderless.rs= holding the query text, the compiled =Orderless= and a reusable ranges buffer, recompiling only when the query (or a C339 compile input) changes. Search state and each picker own one and refresh it where the query is edited; draw code borrows it and uses =ranges_into=. No per-picker copies of the cache.
+
+Acceptance:
+- No =Orderless::new= on any draw path (a test or grep guard).
+- Allocation regressions show zero allocations per warm frame while a document search, a source search and =M-x= are open; matches and highlights unchanged; the =bench_ab.py= scroll harness shows no regression.
+
+Allowed paths: =src/tui/orderless.rs=, the draw and refresh code of the sites above, =src/tui/search_ui.rs=, =src/tui/alloc_regression.rs=, tests.

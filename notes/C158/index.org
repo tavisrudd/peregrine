@@ -20,18 +20,11 @@
 :ADDED:    [2026-09-29 Tue 18:57]
 :END:
 
-Agent finding from the C153 report; a real rendering defect. Still current
-on =7da1fe09=: =## See [the docs](https://example.invalid/docs) now=
-renders =See the docs now= in the heading colour with no link face, in
-pretty print and in the viewer, and the label cannot be clicked. Org
-headings and bare URLs in Markdown headings take the link face (C139, C153).
-
-Cause: [[file-rev:7da1fe09:src/document.rs][markdown_projection]] builds a
-heading's Org title from its text events only; a link inside the heading is
-pushed to the body link list but its destination never reaches the title.
-The same function's link-label code span gap belongs to
-[[file:../C147/index.org][C147]]; both edit the heading and link arms of the
-event loop, so do them together or one after the other.
+A Markdown heading with a bracket link, such as =# See [the docs](https://x)=,
+renders the link text as plain text: the Markdown to Org projection
+(=src/document.rs=) drops the link from heading titles, while body links
+survive. Org headings and bare URLs in Markdown headings take the link
+face (C139, C153). Found in the C153 report.
 
 * Scope and gate
 :PROPERTIES:
@@ -39,19 +32,10 @@ event loop, so do them together or one after the other.
 :ADDED:    [2026-09-29 Tue 18:57]
 :END:
 
-- Route: in =markdown_projection=, when a link ends inside a heading, write
-  the title's link as an Org link (=[[dest][label]]=) with the label's
-  literal spans offset accordingly, so the shared Org renderer and the title
-  display form treat it like an Org heading link. Keep the source origin
-  mapping for the heading line intact (clicks and hover map to the label).
-- Allowed paths: the heading and link arms of =markdown_projection= in
-  =src/document.rs=, tests, =docs/context/render.org= if it describes
-  Markdown heading projection.
-- Gate:
-  - A Markdown heading's bracket link renders with the link face, hovers
-    and opens like a body link; the tree, =M-t= and the header show only
-    the label. A projection test and a render test.
-  - A tmux check at 100 and 54 columns: hover and click on the heading link.
+- Allowed paths: the heading projection in =src/document.rs=, tests.
+- Gate: a Markdown heading's bracket link renders, hovers and opens like
+  a body link; the tree, =M-t= and header show the link text; a test;
+  tmux check.
 
 * TODO Keep links in heading titles
 :PROPERTIES:
@@ -60,3 +44,24 @@ event loop, so do them together or one after the other.
 :END:
 
 Project Markdown heading links to Org links.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b1d7-7526-862d-408802d7d070
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered rendering defect from the C153 report.
+- Current status :: current, verified. =## See [the docs](https://example.invalid/docs) now= renders =See the docs now= in the heading colour with no link face in pretty print and the viewer, and the label cannot be clicked. Org headings and bare URLs in Markdown headings take the link face ([[file:../C139/index.org][C139]], C153).
+- Recommendation :: keep. Do it together with, or right before, [[file:../C147/index.org][C147]]'s link-label case: both edit the heading and link arms of the event loop in [[file-rev:7da1fe09:src/document.rs][markdown_projection]].
+
+Cause: =markdown_projection= builds a heading's Org title from its text events only; a link inside the heading goes to the body link list but its destination never reaches the title.
+
+Refined route. When a link ends inside a heading, write the title's link as an Org link (=[[dest][label]]=) with the label's literal spans offset accordingly, so the shared renderer and title display form treat it like an Org heading link. Keep the source origin mapping for the heading line intact so clicks and hover map to the label.
+
+Acceptance:
+- A Markdown heading's bracket link renders with the link face, hovers and opens like a body link; the tree, =M-t= and the header show only the label. A projection test and a render test.
+- A tmux check at 100 and 54 columns: hover and click on the heading link.
+
+Allowed paths: the heading and link arms of =markdown_projection= in =src/document.rs=, tests, =docs/context/render.org= if it describes Markdown heading projection.

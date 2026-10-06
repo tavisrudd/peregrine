@@ -20,18 +20,11 @@
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Origin: one failure of a unit test under heavy load during C187; not a product
-defect.
-
-The test =g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured=
-in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view]] now waits through
-=SourceView::wait_until=, which polls and receives worker results, instead of
-the earlier sleep loop. Test-side styling holds use a 60-second bound
-(=STYLE_HOLD_LIMIT= in =src/tui/buffer.rs=). No failure has been recorded since
-the wait changed. What remains is only the 200-run evidence under load.
-
-Proposed disposition: cancel. The deterministic wait is the fix; a new failure
-would reopen the question with a fresh reproduction.
+The far-mark preview test failed under heavy load during C187. Its current
+implementation uses SourceView::wait_until to poll and receive worker results;
+the historical sleep-only loop has been replaced. Preserve that deterministic
+wait and collect the still-required 200-run evidence under load. Completion of
+[[file:notes/C233/index.org][C233]] does not establish this separate gate.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,10 +33,8 @@ would reopen the question with a fresh reproduction.
 :END:
 
 - Allowed paths: the test in =src/tui/source_view.rs=.
-- Gate, if kept: 200 runs of the named test pass under synthetic CPU load
-  (never a concurrent build, per the AGENTS.md build rules), through
-  =scripts/guarded-cargo=; change the wait only if a run
-  fails.
+- Gate: the test waits on the worker's result, not on time; 200 runs
+  under load pass.
 
 * TODO Repeated validation under load
 :PROPERTIES:
@@ -51,5 +42,19 @@ would reopen the question with a fresh reproduction.
 :ADDED:    [2026-09-29 Tue 22:53]
 :END:
 
-Run the named test 200 times under load and record the conditions and result,
-or close the card as above.
+Confirm the worker-result wait remains in place, then run the named test
+200 times under load and retain the command, conditions and result.
+Change the wait only if a current failure demonstrates a remaining defect.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-525d-72b7-8731-9a6f261f48cc
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered test flake: one failure of a unit test under heavy load during C187. Not a product defect.
+- Current status :: partly done. The test =g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured= in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view]] waits through =SourceView::wait_until=, which polls and receives worker results, instead of the earlier sleep loop. Test-side styling holds use a 60-second bound (=STYLE_HOLD_LIMIT= in =src/tui/buffer.rs=). No failure has been recorded since. Only the 200-run evidence remains.
+- Recommendation :: cancel. The deterministic wait is the fix, and the remaining evidence run has no user value; a new failure would reopen the question with a fresh reproduction. Awaits the user's answer in the backlog survey.
+
+Acceptance, if kept: 200 runs of the named test pass under synthetic CPU load (never a concurrent build, per the AGENTS.md build rules), through =scripts/guarded-cargo=. Change the wait only if a run fails.

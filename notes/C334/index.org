@@ -20,15 +20,6 @@
 :ADDED: [2026-10-04 Sun 02:18]
 :END:
 
-Proposed: park (WAITING), and absorb [[file:../C322/index.org][the picker
-frame-arrival tails]] if the user wants picker latency tracked at all. No user has
-reported a slow picker; the only evidence is benchmark deltas of a few milliseconds of
-p95 frame arrival, and the targeted comparison against the immediately preceding source
-(=150ebb0c=) found parity within A/A variation. Resume when the user notices picker lag
-on the phone, or when a later retained comparison repeats the regression; the first
-step would then be internal input-to-publication timestamps in the harness rather than
-more repeated runs.
-
 Phone file-picker latency is slower in one retained comparison against the
 original =c2b1ad9c= control. This is an agent-discovered performance finding,
 not a requested change to picker behavior. The candidate is committed
@@ -87,3 +78,14 @@ choom -n 1000 -- python3 scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
 
 Inspect request coalescing, preview arrival and completion separately from draw
 cost. Report useful outcomes and limits; do not inventory disposable output.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-77f6-76b8-9b06-6ee37467bdbe
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent observation from a benchmark p95 delta of a few milliseconds in picker frame arrival against an old control.
+- Current status :: unconfirmed. The targeted comparison against the immediately preceding source (=150ebb0c=) found parity within A/A variation. No user has reported a slow picker.
+- Recommendation :: park (waiting), absorbing [[file:../C322/index.org][the picker frame-arrival tails]] if the user wants picker latency tracked at all. Resume when the user notices picker lag on the phone, or when a later retained comparison repeats the regression; the first step would then be internal input-to-publication timestamps in the harness rather than more repeated runs. This awaits the user's answer in the backlog survey.

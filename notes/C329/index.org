@@ -21,28 +21,15 @@
 :END:
 
 The user would like previous file versions to remain viewable and a way to see
-what changed, either as a diff or highlighting
-([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-buffer-reload][user
-decision on buffer reload]]). This is a
-design spike only. Its prerequisite, [[file:../C328/index.org][reload and stale-file
-notifications]], is done: =C-l= reloads a file buffer and disk changes mark it stale,
-so the reload transaction is the natural point to capture the previous snapshot.
+what changed, either as a diff or highlighting. This is a follow-up design spike,
+not part of [[file:../C328/index.org][reload and stale-file notifications]]. Begin after that card establishes its
+reload and snapshot lifecycle.
 
 Use [[file:../C299/index.org][the architecture review]] and
-[[file:../C306/index.org][buffer/window ownership]] to keep versions tied to immutable
-resource snapshots. Read [[file-rev:7da1fe09:docs/context/navigation-and-pickers.org][buffer
-retention context]] and [[file-rev:7da1fe09:docs/context/render.org][rendering context]].
-Point and marks already keep source byte anchors through reload (delivered by
-[[file:../C307/index.org][source positions]]); exact saved positions across versions
-belong to [[file:../C357/index.org][exact saved marks and history]], so align any
-"jump to changed line" behaviour with that card rather than adding a second position
-model.
-
-Keep the spike short: the expected output is a one-page recommendation and one or two
-bounded implementation cards. A cheap first slice worth evaluating is "show the
-previous snapshot of this buffer" plus a =git diff=-style unified diff buffer between
-it and the current snapshot, reusing the existing diff view, before any in-place
-change highlighting.
+[[file:../C306/index.org][buffer/window ownership]] to keep versions tied to immutable resource snapshots.
+Read current [[file-rev:1967f63:docs/context/navigation-and-pickers.org][buffer retention context]] and
+[[file-rev:1967f63:docs/context/render.org][rendering context]]. Coordinate changed-position behavior with
+[[file:../C307/index.org][source positions and rebasing]].
 
 * Scope and gate
 :PROPERTIES:
@@ -79,3 +66,17 @@ file versions and multiple mode interpretations of one resource.
 Provide a small ownership/flow diagram and a recommendation with clear costs,
 limits and remaining decisions. Keep the implementation sequence compatible
 with shared mode capabilities and the existing frame/window/buffer model.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-7781-75ba-861b-97b2f0abc014
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request (design spike), from the [[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-buffer-reload][user decision on buffer reload]].
+- Current status :: current. The prerequisite, [[file:../C328/index.org][reload and stale-file notifications]], is done: =C-l= reloads a file buffer and disk changes mark it stale, so the reload transaction is the natural point to capture the previous snapshot. Point and marks already keep source byte anchors through reload ([[file:../C307/index.org][source positions]], done).
+- Recommendation :: keep.
+- Corrections :: exact saved positions across versions belong to [[file:../C357/index.org][exact saved marks and history]]; align any "jump to changed line" behaviour with that card rather than adding a second position model.
+
+Refined route. Keep the spike short: the output is a one-page recommendation and one or two bounded implementation cards. Tie versions to immutable resource snapshots using [[file:../C306/index.org][buffer and window ownership]], and read [[file-rev:7da1fe09:docs/context/navigation-and-pickers.org][the buffer retention context]] and [[file-rev:7da1fe09:docs/context/render.org][the rendering context]]. A cheap first slice worth evaluating is "show the previous snapshot of this buffer" plus a =git diff=-style unified diff buffer between it and the current snapshot, reusing the existing diff view, before any in-place change highlighting.

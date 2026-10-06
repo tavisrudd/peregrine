@@ -20,32 +20,31 @@
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-Proposed: park (WAITING), absorbing [[file:../C309/index.org][the title-row burst
-divergence]]. Every observation below came from an agent's frame observer comparing burst
-and sequential key schedules, mostly on retained historical binaries; no user has
-reported a wrong landing after fast input, the failures are intermittent, and the
-observer stops on screen quiet without a stage-completion barrier, so the captures may
-be mid-settle frames. Resume when a user sees the symptom, or when a deterministic
-=StageSlot= test (first task step) fails.
+- Status: an agent replay during C302 acceptance captured different Markdown source
+  points (10 versus 9) under burst and sequential schedules. This is a document
+  staging finding, not a reported source-code-view bug. Its cause and continued
+  reproduction on current main remain unverified.
+- Current [[file:../C296/index.org][typed state transfer]] fixes highlight eligibility
+  observed before adoption and explicitly preserves leading title rows. These fixes do not
+  prove repair of the historical source-point difference or the later Org fold observations.
+- Next: reduce the final resize, drawers and depth-zero segment with controlled stage
+  completion; distinguish a missing depth command from an adoption that overwrites its landing.
+- [[file:../C307/index.org][Source-position work]] replaces ambiguous joined-row
+  coordinates; it does not prove exactly-once command dispatch or repair this
+  historical staged ordering. Compare the full preserved recipe after each
+  relevant position/transfer change before assigning a common cause.
 
-Original observation: during [[file:../C302/index.org][chrome acceptance]], the retained
-control =c37174ea= ended a burst replay of a large link-free Markdown file at 54×30 on
-point =10/639= (blank visual row 2), while sequential keys ended on =9/639= (heading row 1).
-The final command was a depth-zero fold (=f 0=), which should land on the enclosing
-heading at source line 9. The unresolved alternatives are that the depth command was
-deferred or dropped, or that a later stage adoption overwrote its landing. Later
-genuine-fold Org replays recorded other burst/sequential differences (subsections
-below); none has a shared cause established. [[file:../C296/index.org][Typed state
-transfer]] has since fixed movement eligibility before adoption; it does not prove these
-repaired.
+A targeted [[file:../C302/index.org][chrome acceptance]] diagnostic reproduces a real
+point/order divergence on the clean retained =c37174ea= control, independent of the
+extraction. On the same frozen large Markdown input and final 54×30 geometry, the burst ends on
+blank visual row 2 with echo =10/639=; sequential keys end on heading row 1 with echo =9/639=.
+Body text and foreground are identical, but the current-line background moves between those
+rows. This is not a fade effect.
 
-Relevant code on =7da1fe09=:
-[[file-rev:7da1fe09:src/tui/document_view/adoption.rs][document adoption]],
-[[file-rev:7da1fe09:src/tui/state_transfer.rs][typed layout transfer]],
-[[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][waiting visibility-command dispatch]],
-[[file-rev:7da1fe09:src/tui/frame_state.rs][frame-owned typeahead]] and
-[[file-rev:7da1fe09:src/tui/preparation/geometry.rs][the StageSlot]]
-(=PreparedStage::install=; the =adopt_stage= and =land_stage= helpers are test adapters).
+[[file:../C309/index.org][The original title-row discrepancy]] and
+[[file:../C310/index.org][Markdown mixed-offset findings]] remain separate until tracing proves
+a shared cause. The corrected [[file:../C308/index.org][frame observer]] makes this evidence
+useful; it does not repair runtime state.
 
 * Scope and gate
 :PROPERTIES:
@@ -53,15 +52,75 @@ Relevant code on =7da1fe09=:
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-Allowed paths: the modules above and their tests; scripts/frame_check.py and
-scripts/reproduce_stage_point.py only to add a stage-completion barrier;
-docs/context/drawing-and-input.org and docs/context/measurement.org.
+Allowed paths: the current staged document adoption, source/visual point restoration and input
+replay paths under src/tui.rs or their extracted child modules; focused regression tests;
+diagnostic observer support only when needed to preserve both comparator streams; routed
+drawing, rendering, background-work, navigation and measurement contexts and this card. Read the then-current
+module map. The current reduction boundary is:
 
-Gate: either a deterministic regression over the real =StageSlot= that fails before a fix
-(burst and settled schedules end with the same canonical point, folds and viewport, each
-consumed key applied once), with the fix and desktop/phone terminal checks; or a recorded
-finding that the sequence does not reproduce with controlled completion, after which the
-card closes. A clean candidate replay is not a fix.
+- [[file-rev:d17e7ded:src/tui/document_view/adoption.rs][document adoption]] and
+  [[file-rev:d17e7ded:src/tui/state_transfer.rs][typed layout transfer]].
+- [[file-rev:d17e7ded:src/tui/visibility_dispatch.rs][waiting visibility-command dispatch]].
+- [[file-rev:d17e7ded:src/tui/frame_state.rs][frame-owned typeahead state]].
+- [[file-rev:d17e7ded:src/tui.rs][the event loop]], which waits for eligible staged work before draining input.
+
+Also inspect [[file-rev:d17e7ded:src/tui/preparation/geometry.rs][the current StageSlot]]:
+it checks canonical preparation and captured window state before installation,
+retries changed window state, and rejects superseded preparations. The former
+=adopt_stage= body is now only a test adapter; trace actual =PreparedStage::install=
+and =install_prepared_stage= rather than patching that test entry point.
+No ownership/domain redesign or unrelated movement feature. Preserve the shared behavior/interface rules.
+
+Gate: resize/fold/narrow/depth bursts produce the same source point, visible current line and
+final state as their sequential equivalents, with each consumed key applied once. A
+deterministic regression isolates the failing state transfer/order, and paired desktop/phone
+staged replay plus real terminal screenshots demonstrate the fix. Include title and untitled
+inputs, source row/visual row mapping and valid complete-frame publication. Run required
+checks, allocation evidence and retained comparisons before landing. Do not call candidate-only
+absence of the timing-sensitive failure a fix.
+
+** Delivery batches
+:PROPERTIES:
+:ID: org:01a1099f-e256-7e61-b802-52fcc9428194
+:ADDED: [2026-10-04 Sun 18:13]
+:END:
+1. Reproduce through the actual StageSlot with controlled producer delivery and
+   transfer-worker completion. Begin at the prepared position corresponding to
+   historical Markdown line 10, then compare settled and burst resize, drawers
+   and depth-zero schedules. Observe the depth command's enclosing-heading
+   landing before installation and assert that it executes exactly once.
+2. Correct only the proved command, landing or transfer boundary and add a
+   deterministic regression. If the difference comes from the observer, fix its
+   classification instead of changing correct runtime behavior. Keep broader
+   saved-position and layout redesign on their existing cards.
+3. Preserve the original link-free Markdown fixture and historical RET recipe as
+   one comparison. Exercise equivalent schedules and the separate genuine-fold
+   recipe on titled and untitled Org and Markdown at desktop and phone widths.
+   Verify settled domain state, complete presented frames and affected cost;
+   cover changed warm loops with allocation checks.
+
+Before comparing final states, establish that the stage slot is empty, no waiting
+command, deferred event or typeahead remains, the requested geometry is adopted,
+and the eligible generation is styled and presented. Screen quiet and echo text
+alone do not establish these conditions. Use controlled test barriers; a new
+production status or tracing API is not required unless existing seams cannot
+establish completion.
+
+Compare prepared byte position, revision and affinity alongside historical source
+line labels. A rendered row alone is not a canonical point. Classify the result
+before choosing the fix:
+
+| Observed difference after completion | Owner of the finding                                        |
+|--------------------------------------+-------------------------------------------------------------|
+| Canonical prepared point differs     | This card's point or command-order regression               |
+| Same point, different title anchor   | The linked title-row classification card                    |
+| Same point, different folds          | This card's separate fold observation; cause still unproved |
+| Same final state, different capture  | Observer stopping or capture classification                 |
+
+This investigation can start before shared facts and reusable layout finish.
+Coordinate edits to adoption, transfer and orchestration with the core stream;
+being independently investigable does not make those files safe for concurrent
+implementation.
 
 * TODO Staged point regression
 :PROPERTIES:
@@ -69,41 +128,110 @@ card closes. A clean candidate replay is not a fix.
 :ADDED: [2026-10-02 Fri 15:41]
 :END:
 
-1. Unit test over the real =StageSlot= with controlled producer delivery and transfer
-   readiness: start at the prepared position for source line 10, inject a width change,
-   the drawers toggle and depth zero under settled and burst schedules, run
-   =run_waiting_command= before releasing typeahead, and assert depth zero executes once
-   and the adopted point is the line-9 heading. Include a window change between
-   preparation and installation.
-2. If it fails, correct the command, landing or transfer boundary it isolates. If it
-   passes, add a stage-completion barrier to the observer and replay the historical
-   recipe once on current main; record the outcome and close or narrow the card.
-3. Classify any remaining difference after completion: different canonical point → this
-   card; same point, different title anchor → the absorbed title-row case; same point,
-   different folds → the fold observations below; same final state, different capture →
-   observer.
+[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates the original
+link-free Markdown fixture and compares burst versus sequential input through
+[[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default historical recipe freezes the pre-C313
+sequence from =72a549b=, including RET writes that do not fold this fixture.
+Keeping that sequence explicit prevents a later observer command correction
+from changing the unresolved point-ordering case while it is reduced.
+Use =--recipe genuine-fold= to replace those writes with Left; that is a different
+workload, not an exact reproduction of the original observation.
 
-[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates
-the original fixture and replays both schedules through
-[[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default recipe keeps
-the historical RET writes, which are no-ops on this link-free fixture
-(=core/org-enter= without a link); =--recipe genuine-fold= sends Left instead and is a
-different workload.
+Build the historical application from Git revision =c37174e= when comparing the
+original behavior, or supply an existing executable from the revision being
+investigated. Set =OV_REPLAY_BINARY= to that executable and =OV_REPLAY_OUTPUT=
+to a new directory. The script does not build the application or overwrite an
+existing run.
 
 #+begin_src sh
-# Build the historical viewer; use its printed path as OV_REPLAY_BINARY.
+# Build the committed historical viewer; use its printed path as OV_REPLAY_BINARY.
 scripts/retain-bin.sh c37174e
-# Generate the original fixture without launching a viewer.
+# Set OV_REPLAY_OUTPUT to a new disposable directory before the replay.
+# Generate the original fixture without launching a viewer or requiring pyte.
 python3 scripts/reproduce_stage_point.py --generate unique.md
-# Replay burst and sequential schedules into a new OV_REPLAY_OUTPUT directory.
+# Run the historical burst and sequential recipes with the supplied executable.
 choom -n 1000 -- nix shell --impure --expr \
   'with import <nixpkgs> {}; python3.withPackages (p: [ p.pyte ])' \
   --command python3 scripts/reproduce_stage_point.py \
   --binary "$OV_REPLAY_BINARY" --out "$OV_REPLAY_OUTPUT"
 #+end_src
 
-Exit 1 means the last captured rows differ; it does not establish a cause. One later
-replay of =c37174e= matched on both schedules (=9/639=).
+The helper captures both terminal streams, action/read times, requested and observed
+geometry, and final text, colors, current rows and echo. Exit 1 means the last
+captured non-echo rows differ; it does not establish a cause. Matching captures
+do not prove a repair. The inherited quiet/deadline heuristic has no internal
+stage-completion barrier and does not identify which drain condition ended a run.
+Generated output is disposable; useful conclusions belong on this card.
+
+The current [[file-rev:0d522779:src/tui.rs][controller snapshot]] reports busy
+for resource opens/reloads, but not geometry stages or queued typeahead. It is
+not a stage-completion barrier for this reproduction; use the controlled Rust
+stage tests before adding diagnostic observer state.
+
+One bounded integration replay on the historical =c37174e= executable completed
+both recipes with matching captured current rows and echo =9/639=. This validates
+the helper integration, not reproduction or repair of the intermittent failure.
+
+Reconstruct the recorded burst sequence with the committed frame observer and reduce it using
+explicit stage-completion barriers. Trace source point, visual cursor, top, stage generation
+and consumed/deferred input at every transfer. Identify whether a move repeats or restoration
+chooses a different source anchor; add a deterministic failing regression before changing the
+shared path. Preserve [[file:../C177/index.org][staged command replay]] and
+[[file:../C186/index.org][preview/final point consistency]] rather than introducing a second
+restoration mechanism.
+
+Coordinate with the core extraction stream before editing its shared files. This defect does
+not require completion of the entire architecture migration.
+
+Start with the actual StageSlot tests that control producer delivery and transfer
+readiness independently. The existing waiting-command regression tests dispatch
+after installation; the =land_stage= helper is only an adapter and does not prove
+queued command order. Assert that depth zero executes once, reaches the enclosing
+heading, and retains that source landing through an installation retry. Record
+the canonical point and affinity, fold state, typed viewport intent, geometry and
+pending command state. Keep the historical RET recipe distinct from the separate
+real-fold probe.
+
+Read-only chronology analysis preserves both arms reaching point 10 after the single Down
+input. The sequential arm returns to point 9 after its final =f 0= depth command; the burst arm
+ends at point 10 after the final width, =d= and =f 0= tuple. Observed geometry agrees between
+arms. Reduce that final stage-wait/restoration segment with explicit completion barriers before
+attributing the difference to a repeated movement key.
+
+The replay action named =fold= sends RET, which resolves to =core/org-enter=. =run_org_enter=
+returns without a fold when there is no link, and run_core continues without a ToggleFold
+fallback. Those writes are no-ops on the preserved link-free Markdown fixture.
+[[file:../C313/index.org][Replay command coverage]] owns correcting the observer's
+names/recipes; retain the original C311 failing sequence as historical evidence. This trace
+identifies a reduction target, not a proven root cause or a fix.
+
+The inspected final depth path requests =FoldLanding::Heading=. Even when folds match,
+=apply_folds= selects the enclosing heading; changed folds stage with its source anchor. On the
+preserved fixture that heading is source line 9. The unresolved alternatives are
+missing/deferred depth dispatch or later stage adoption overriding that landing with a
+source-line-10 mark. Inspect waiting-command processing, fit/reflow, completion/typeahead
+ordering and =PreparedStage::install='s captured landing together. These are inspected suspects.
+
+A deterministic regression should begin at source line 10, inject resize, drawers and
+depth-zero commands under settled versus burst schedules, and control stage completion
+explicitly. At the current source boundary, separately assert that movement eligibility
+survives adoption; a missing face with identical source marks is not this card's original
+point defect. Observe the actual depth command's source-line-9 landing before adoption,
+then compare it with the adopted mark. The typed transfer preserves incoming point and
+viewport intent; it does not itself establish which queued command supplied that intent.
+Assert command execution counts, pending queue/wait state, source mark, cursor row,
+folds and final geometry after each adoption. The existing =land_stage= test helper and visibility-command waiting regression
+are starting points, but neither asserts the original line-10 versus line-9
+sequence. Use the actual StageSlot with controlled producer delivery and transfer
+readiness, then run =run_waiting_command= before releasing subsequent typeahead.
+Compare settled and burst schedules beginning at line 10; the final depth-zero
+command must execute once and land on the enclosing line-9 heading. Control
+receiver and transfer-job readiness separately, including a window change
+between preparation and installation. A single deterministic
+regression of that ordering should precede any source correction. A bounded titled Org stage replay on =b2fe80fd= at 100 and 54 columns has
+no findings and complete-frame parity. It validates the current C296 adoption boundary for that workload only: neither the
+historical RET-based Markdown recipe nor the intermittent genuine-fold observations are
+proven fixed. Preserve the full failing sequence before reducing it.
 
 ** Real-fold captured divergence
 :PROPERTIES:
@@ -212,3 +340,29 @@ or deterministic mapping regression. The stage observer uses a quiet-output
 heuristic rather than an authoritative stage-completion witness. Investigate
 fold/adoption ordering with explicit completion tracing before assigning a cause.
 The C307 copied-cell batch does not claim to repair it.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f03-721f-7787-b947-d3c592a63cf7
+:ADDED: [2026-10-05 Mon 19:20]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent observation from the frame observer (burst versus sequential replay of a large link-free Markdown file at 54×30: point =10/639= versus =9/639=); no user report.
+- Current status :: unverified on main and intermittent. One later replay of =c37174e= matched on both schedules (=9/639=). [[file:../C296/index.org][Typed state transfer]] fixed movement eligibility before adoption but does not prove these cases repaired.
+- Recommendation :: park (waiting), absorbing [[file:../C309/index.org][the title-row burst divergence]]. Every observation came from the agent frame observer, mostly on retained historical binaries. No user has reported a wrong landing after fast input, the failures are intermittent, and the observer stops on screen quiet with no stage-completion barrier. Resume when a user sees the symptom, or when the deterministic =StageSlot= test (first task step) fails. This awaits the user's answer in the backlog survey.
+- Corrections :: [[file:../C307/index.org][C307]] is done; the card no longer depends on it or on C359.
+
+Refined route. Relevant code on =7da1fe09=: [[file-rev:7da1fe09:src/tui/document_view/adoption.rs][document adoption]], [[file-rev:7da1fe09:src/tui/state_transfer.rs][typed layout transfer]], [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][waiting visibility-command dispatch]], [[file-rev:7da1fe09:src/tui/frame_state.rs][frame-owned typeahead]] and [[file-rev:7da1fe09:src/tui/preparation/geometry.rs][the StageSlot]] (=PreparedStage::install=; =adopt_stage= and =land_stage= are test adapters).
+
+- Step 1 :: a unit test over the real =StageSlot= with controlled producer delivery and transfer readiness. Start at the prepared position for source line 10, inject a width change, the drawers toggle and depth zero under settled and burst schedules, run =run_waiting_command= before releasing typeahead, and assert depth zero executes once and the adopted point is the line-9 heading. Include a window change between preparation and installation.
+- Step 2 :: if it fails, correct the command, landing or transfer boundary it isolates. If it passes, add a stage-completion barrier to the observer, replay the historical recipe once on current main, record the outcome and close or narrow the card.
+- Step 3 :: classify any remaining difference after completion. Different canonical point stays here; same point with a different title anchor is the absorbed title-row case; same point with different folds is the fold observations in the card; same final state with a different capture is the observer.
+
+[[file-rev:ba6a6cc:scripts/reproduce_stage_point.py][The reproduction helper]] generates the original fixture and replays both schedules through [[file-rev:ea43d55:scripts/frame_check.py][the frame observer]]. Its default recipe keeps the historical RET writes, which are no-ops on this link-free fixture (=core/org-enter= without a link); =--recipe genuine-fold= sends Left instead and is a different workload. Exit 1 means the last captured rows differ; it does not establish a cause.
+
+Acceptance:
+- Either a deterministic regression over the real =StageSlot= that fails before a fix (burst and settled schedules end with the same canonical point, folds and viewport, each consumed key applied once), with the fix and desktop and phone terminal checks; or a recorded finding that the sequence does not reproduce with controlled completion, after which the card closes.
+- A clean candidate replay is not a fix.
+
+Allowed paths: the modules above and their tests; scripts/frame_check.py and scripts/reproduce_stage_point.py only to add a stage-completion barrier; docs/context/drawing-and-input.org and docs/context/measurement.org.

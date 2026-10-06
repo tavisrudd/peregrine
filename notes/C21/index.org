@@ -20,35 +20,15 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Origin: a user request from the pre-card backlog
-([[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original feature request]]):
-for YAML =|= block scalars, use cheap shell and Python heuristics and
-syntax-colour the block while preserving its indentation and raw source
-positions; fall back to plain text when neither language is clear.
+The [[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original feature request]] is retained with the migration records.
 
-Current behaviour on main: YAML has no major mode of its own. A =.yaml= file
-opens in the default source mode and bat picks the YAML grammar from the path
-([[file-rev:7da1fe09:src/mode.rs][the RULES table]] has no YAML entry). Block
-scalar bodies draw in YAML's string colour. Highlighting is chunked with
-syntect state checkpoints on a worker
-([[file-rev:7da1fe09:src/tui/source_view/highlight.rs][highlight.rs]]).
+YAML =|= block scalars often hold shell or Python. Use cheap heuristics to
+detect either language, and syntax-color the block while keeping its
+indentation and raw source positions. Fall back to plain text when neither
+language is clear.
 
-Value: useful for CI and Nix-adjacent YAML, but a niche gain for a medium
-change to the highlight worker. Schedule it late.
-
-Implementation route, consistent with the mode rules in =AGENTS.md=:
-
-- Add a =yaml-mode= to the loader's rules (=yaml=, =yml=), whose only
-  difference is a highlight capability.
-- Extend the [[file-rev:7da1fe09:src/mode.rs][Highlight]] trait with a default
-  method that names embedded regions in a text (line range and grammar name,
-  none by default). The YAML mode answers it by finding =|= and =>= block
-  scalars (indentation-delimited) and applying the shell-or-Python heuristic
-  to each body. Generic highlight code never asks about YAML.
-- The highlight worker colours a region's lines with the named grammar from
-  a fresh parse state, stripping the scalar's indentation before parsing and
-  restoring it in the output columns, then resumes YAML's own state after the
-  region. Regions are found once per text revision, off the UI thread.
+Detection must stay cheap and run off the input path; see the threading and
+cache rules in [[file-rev:4172609:performance.org][performance.org]].
 
 * Scope and gate
 :PROPERTIES:
@@ -56,20 +36,27 @@ Implementation route, consistent with the mode rules in =AGENTS.md=:
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: the loader rules and =Highlight= trait in =src/mode.rs=, the
-  highlight worker in =src/tui/source_view/highlight.rs= and its setup in
-  =src/tui/source_view.rs=, their tests, README (source view section) and
-  =docs/context/source-view.org=.
-- Acceptance:
-  - A YAML file with a =run: |= shell body and a =script: |= Python body shows
-    each body in its language's colours, with columns and line numbers
-    unchanged, and the YAML outside them coloured as before.
-  - An ambiguous body (prose, a single word) stays in YAML's string colour.
-  - A block scalar crossing a highlight chunk boundary colours the same as one
-    inside a chunk.
-  - A tmux check at 100 and 54 columns with a screenshot inspected, and a
-    =source_scroll_harness= comparison on a large YAML file showing no frame
-    regression.
+- Allowed paths: YAML source highlighting in [[file-rev:4172609:src/tui/source_view.rs][source_view.rs]] and its worker path, their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]]). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
+- Detection is a mode/highlight capability; shared workers own syntax state
+  and publication. Keep embedded syntax state inside the scalar boundaries
+  and preserve YAML highlighting outside them.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C21 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
 
 * TODO Language heuristic
 :PROPERTIES:
@@ -89,3 +76,27 @@ tests for clear shell, clear Python and ambiguous bodies.
 Color detected block scalars with the embedded grammar, keeping column
 positions and source lines unchanged. Add a regression test that a
 shell block is colored and an ambiguous one is not.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-533d-77b1-b338-67b58added03
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request from the pre-card backlog ([[id:org:ca67c33d-c572-41cf-aa44-b55e7a1a4978][original feature request]]): for YAML =|= block scalars, use cheap shell and Python heuristics and syntax-colour the block while preserving its indentation and raw source positions; fall back to plain text when neither language is clear.
+- Current status :: current. YAML has no major mode of its own. A =.yaml= file opens in the default source mode and bat picks the YAML grammar from the path ([[file-rev:7da1fe09:src/mode.rs][the RULES table]] has no YAML entry). Block scalar bodies draw in YAML's string colour. Highlighting is chunked with syntect state checkpoints on a worker ([[file-rev:7da1fe09:src/tui/source_view/highlight.rs][highlight.rs]]).
+- Recommendation :: keep, scheduled late. It is useful for CI and Nix-adjacent YAML, but a niche gain for a medium change to the highlight worker.
+
+Refined route, consistent with the mode rules in AGENTS.md:
+- Add a =yaml-mode= to the loader's rules (=yaml=, =yml=), whose only difference is a highlight capability.
+- Extend the =Highlight= trait in [[file-rev:7da1fe09:src/mode.rs][mode.rs]] with a default method that names embedded regions in a text (line range and grammar name, none by default). The YAML mode answers it by finding =|= and =>= block scalars (indentation-delimited) and applying the shell-or-Python heuristic to each body. Generic highlight code never asks about YAML.
+- The highlight worker colours a region's lines with the named grammar from a fresh parse state, stripping the scalar's indentation before parsing and restoring it in the output columns, then resumes YAML's own state after the region. Regions are found once per text revision, off the UI thread.
+
+Allowed paths: the loader rules and =Highlight= trait in =src/mode.rs=, the highlight worker in =src/tui/source_view/highlight.rs= and its setup in =src/tui/source_view.rs=, their tests, README (source view section) and =docs/context/source-view.org=.
+
+Acceptance:
+- A YAML file with a =run: |= shell body and a =script: |= Python body shows each body in its language's colours, with columns and line numbers unchanged, and the YAML outside them coloured as before.
+- An ambiguous body (prose, a single word) stays in YAML's string colour.
+- A block scalar crossing a highlight chunk boundary colours the same as one inside a chunk.
+- A tmux check at 100 and 54 columns with a screenshot inspected, and a =source_scroll_harness= comparison on a large YAML file showing no frame regression.

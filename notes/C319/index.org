@@ -101,14 +101,8 @@ its origin window for pickers, and frame layout describes only contents and the
 outline companion. This card adds a preview destination and allocation; it does
 not introduce general splits or a general window tree. Coordinate the panel
 priority seam with menu placement without waiting for all completion features.
-Exact link offsets, origin maps and the focused-window cursor delivered by
-[[file:../C307/index.org][source positions]] (done) are available; nothing here depends
-on the remaining position work in C357 or C359.
-
-Proposed delivery order to keep the first slice small: (1) wide-frame right companion
-driven by the selected displayed row's first link only, passive, with the loading and
-failure labels; (2) hover precedence; (3) bottom placement on phone width with hiding
-under the minibuffer and menus. Each slice is usable on its own.
+Exact link offsets and origin maps are available; the full cursor gate on
+[[file:../C307/index.org][source positions]] is not a blanket prerequisite.
 
 * TODO Link-preview contract
 :PROPERTIES:
@@ -275,3 +269,17 @@ allocation coverage, retained affected-path comparison and real-terminal screen
 text plus opened screenshots at desktop, phone and tiny sizes. Existing complete-
 frame and timing observer limits remain explicit; a quiet screen alone does not
 prove every worker or staged command completed.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f03-729c-7433-acde-59ccbc3e3314
+:ADDED: [2026-10-05 Mon 19:20]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request.
+- Current status :: not started. Exact link offsets, origin maps and the focused-window cursor delivered by [[file:../C307/index.org][source positions]] (done) are available.
+- Recommendation :: keep. It needs a user decision on activation: whether the companion is always on in Org contents or a toggled minor mode with a named command. Always-on takes half a wide screen whenever the selected row has a link.
+- Corrections :: nothing here depends on the remaining position work in C357 or C359.
+
+Refined route. Deliver in three usable slices: (1) a wide-frame right companion driven by the selected displayed row's first link only, passive, with loading and failure labels; (2) hover precedence; (3) bottom placement at phone width with hiding under the minibuffer and menus. Depends on the C256 placement seam.

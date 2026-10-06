@@ -20,12 +20,6 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Origin: agent proposal (fused-renderer migration). No user request or defect
-depends on it: Markdown renders correctly through the reference renderer today.
-It comes after [[file:../C220/index.org][complete fused Org coverage]], which
-is itself proposed for parking. Proposed disposition: park with C220; the user
-decides whether retiring orgize is worth the remaining migration.
-
 Markdown currently becomes an Org-like projection in
 [[file-rev:4259954:src/document.rs][src/document.rs]], including literal spans for code and
 escapes, then renders through the reference renderer. Extend the fused renderer in
@@ -35,8 +29,8 @@ tests.
 
 Retire orgize and the reference renderer only after all remaining consumers, including document
 outlines, title formatting and generated literal buffers, have replacements.
-[[file:../C220/index.org][C220]] provides complete Org coverage;
-[[file:../C218/index.org][C218]] owns outline facts. Preserve the current plain-output
+[[file:notes/C220/index.org][C220]] provides complete Org coverage;
+[[file:notes/C218/index.org][C218]] owns outline facts. Preserve the current plain-output
 escape/marker policy and the terminal/colored projection. The reference remains a parity oracle
 until retirement. Removing it must also resolve deep nesting and unclosed links that still reach
 orgize; do not merely remove the bounded fallback.
@@ -54,7 +48,7 @@ Allowed paths: [[file-rev:4259954:src/render.rs][src/render.rs]],
 identified orgize consumers, Cargo.toml/Cargo.lock, focused tests/fixtures and affected context
 docs.
 
-After [[file:../C220/index.org][C220]], with every outline/title consumer replaced before
+After [[file:notes/C220/index.org][C220]], with every outline/title consumer replaced before
 dependency removal. Gate: Markdown and Org parity across repository/synthetic corpora, including
 literal code/link labels, escaped tables, hidden metadata and fold states; correct source anchors
 and generated buffers; no orgize/reference renderer dependency or caller remains. Record
@@ -83,3 +77,15 @@ separate work.
 Include deep nesting and unclosed =[[= links in broken-input measurements: these cases still reach
 orgize through fallback. Removing the reference must remove their remaining quadratic behavior, not
 merely discard its callers.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-53ff-7433-a7f6-824d23843343
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent proposal (fused-renderer migration). No user request or defect depends on it: Markdown renders correctly through the reference renderer today.
+- Current status :: current. It comes after [[file:../C220/index.org][complete fused Org coverage]], which is itself proposed for parking.
+- Recommendation :: park with C220. The user decides whether retiring orgize is worth the remaining migration. Awaits the user's answer in the backlog survey.
+- Corrections :: its links to C220 and C218 used =file:notes/...= paths; the card-relative form is =file:../C220/index.org=.

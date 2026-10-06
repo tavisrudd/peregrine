@@ -20,27 +20,12 @@
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
 
-Origin: agent-found defects noted during
-[[file:../C10/index.org][the structural drift card]] on 2026-09-29, not user
-reports. Rechecked on main at 7da1fe09 on 2026-10-05:
+Bugs found while doing the structural drift card (C10). All predate it: the
+retained control binary behaves the same.
 
-| Task                         | Status on main                                                        |
-|------------------------------+-----------------------------------------------------------------------|
-| Verbatim spans colour lines  | Not reproducible: only the spans are coloured (print and viewer)      |
-| Indent before first heading  | =--plain= fixed by C235; =--pretty= keeps a one-column indent (below) |
-| Flaky buried-view test       | Obsolete: C79 made it wait for workers, C269 replaced the test        |
-| Transient frame after resize | Not a defect found: the old frame stays until the new layout is drawn |
-
-What remains is one cosmetic question. In the viewer and =--pretty=, text
-before the first heading is indented one column, because
-[[file-rev:7da1fe09:src/render.rs][ParagraphLayout::body_indent]] gives level
-zero the same "depth plus one" rule as body text under a heading (two columns
-under a level-one heading). Emacs's =org-indent-mode= indents such text by
-zero. Whether one column is a deliberate gutter or a defect is the user's call.
-
-A transient frame of the old layout during resize, if it is ever seen again,
-belongs to [[file:../C191/index.org][the staged preview frame card]], which
-owns staged frame coherence.
+Reproduce each case against the current renderer separately. C235 changed
+plain indentation; C233 changed background test waits; C191 owns staged frame
+coherence. Existing adjacent fixes do not prove the four gates here are complete.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,13 +33,11 @@ owns staged frame coherence.
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
 
-- Allowed paths: =ParagraphLayout::body_indent= in =src/render.rs= and the fused
-  equivalent in =src/render/fused.rs=, their tests, README if the policy
-  changes.
-- Acceptance, only if the user wants the indent removed: text before the first
-  heading starts at column zero in the viewer and =--pretty=; body text under
-  headings keeps its indent; a regression test on both renderer paths; a
-  tmux check at 100 and 54 columns.
+- Allowed paths: the Org renderer (=src/render.rs= and its submodules),
+  =src/org_scan.rs=, the affected tests.
+- Gate: every task is =DONE= with a regression test; rendering changes get a
+  tmux check on a private socket with screenshots at 100 and 54 columns and
+  a =bench_ab.py= comparison.
 
 * TODO Verbatim spans colour whole lines
 :PROPERTIES:
@@ -62,10 +45,10 @@ owns staged frame coherence.
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
 
-Original report: a line such as ==org-view= at commit =b6543ba= plus…=
-rendered entirely in the verbatim colour. Not reproducible on 7da1fe09: the
-About section of =notes/C1/report--code-review-2026-09-28.org= colours only the
-spans in =--pretty= and in the viewer. Close without code.
+A line such as ==org-view= at commit =b6543ba= plus…= renders entirely in
+the verbatim colour, not just its two spans. Repro: open
+=notes/C1/report--code-review-2026-09-28.org=; the second body line under
+"About" shows it.
 
 * TODO Indent before the first heading
 :PROPERTIES:
@@ -73,9 +56,8 @@ spans in =--pretty= and in the viewer. Close without code.
 :ADDED:    [2026-09-29 Tue 08:28]
 :END:
 
-Original repro (=--plain=) is fixed: C235 removed depth indent from plain
-output. =--pretty= and the viewer still indent pre-heading text by one column;
-see the Context for the decision this needs.
+Text before the first heading gets a one-space indent. Repro: =--plain= on a
+file whose body text comes before any heading.
 
 * TODO Flaky buried-view test
 :PROPERTIES:
@@ -83,9 +65,9 @@ see the Context for the decision this needs.
 :ADDED:    [2026-09-29 Tue 08:28]
 :END:
 
-Obsolete: =buried_source_views_stop_their_highlight_workers_and_the_list_is_capped=
-was made to wait for dropped workers by C79 (=64fb0c9c=) and no longer exists
-after C269 (=6f127509=) retained buried syntax checkpoints. Close without code.
+=buried_source_views_stop_their_highlight_workers_and_the_list_is_capped=
+once failed (17 against the expected 16) and passed on rerun; four later
+runs passed. Find the timing dependency and make the test deterministic.
 
 * TODO Transient frame after resize
 :PROPERTIES:
@@ -93,8 +75,30 @@ after C269 (=6f127509=) retained buried syntax checkpoints. Close without code.
 :ADDED:    [2026-09-29 Tue 08:28]
 :END:
 
-A 2026-10-05 recheck (debug build, private tmux, 30×10 to 100×30 three times,
-captured 50 ms and 1 s after each resize) showed the complete old frame and
-then the complete new one, never a mixed frame. The old frame persisting
-briefly is the staged-layout behaviour; any real mixed frame belongs to
-[[file:../C191/index.org][C191]]. Close without code.
+In the debug build, a resize from 30×10 back to 100×30 once captured a
+mid-reflow screen. Decide whether it is a real transient frame or a race in
+the scripted capture; fix the frame if it is real.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-be64-7014-815b-1924c91485a4
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-found defects noted during [[file:../C10/index.org][the structural drift card]] on 2026-09-29, not user reports.
+- Current status :: mostly obsolete. Rechecked on =7da1fe09=:
+
+  | Task                         | Status on main                                                        |
+  |------------------------------+-----------------------------------------------------------------------|
+  | Verbatim spans colour lines  | Not reproducible: only the spans are coloured (print and viewer)      |
+  | Indent before first heading  | =--plain= fixed by C235; =--pretty= keeps a one-column indent (below) |
+  | Flaky buried-view test       | Obsolete: C79 made it wait for workers, C269 replaced the test        |
+  | Transient frame after resize | Not a defect found: the old frame stays until the new layout is drawn |
+
+- Recommendation :: cancel the card and close three tasks without code, awaiting the user's answer in the backlog survey on the one open question: is text before the first heading indented one column on purpose? In the viewer and =--pretty= it is, because [[file-rev:7da1fe09:src/render.rs][ParagraphLayout::body_indent]] gives level zero the same "depth plus one" rule as body text under a heading. Emacs's =org-indent-mode= indents such text by zero.
+- Corrections :: the verbatim-colour report (a line such as =org-view= at commit =b6543ba= plus a span rendered entirely in verbatim colour) does not reproduce: the About section of =notes/C1/report--code-review-2026-09-28.org= colours only the spans. The buried-view test =buried_source_views_stop_their_highlight_workers_and_the_list_is_capped= was fixed by C79 (=64fb0c9c=) and no longer exists after C269 (=6f127509=). A recheck (debug build, private tmux, 30×10 to 100×30 three times, captured 50 ms and 1 s after each resize) showed the complete old frame and then the complete new one, never a mixed frame; any real mixed frame belongs to [[file:../C191/index.org][the staged preview frame card]].
+
+Acceptance, only if the user wants the indent removed: text before the first heading starts at column zero in the viewer and =--pretty=; body text under headings keeps its indent; a regression test on both renderer paths; a tmux check at 100 and 54 columns.
+
+Allowed paths: =ParagraphLayout::body_indent= in =src/render.rs= and the fused equivalent in =src/render/fused.rs=, their tests, README if the policy changes.

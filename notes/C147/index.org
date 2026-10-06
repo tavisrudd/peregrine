@@ -20,39 +20,32 @@
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
 
-Agent finding from the C32 report. The Markdown projection hands the
-renderer literal spans (code spans and backslash escapes) as data, and the
-body honours them. Three places still lose them; checked on the =7da1fe09=
-debug build with this input at 54 and 100 columns:
+Since C32, the Markdown projection hands the renderer its literal spans
+(code spans and backslash escapes) as data, and the body honours them.
+Left over from the C32 report:
+
+- Heading titles in the tree (=t=), =M-t= and the header breadcrumb do not
+  read the spans: =# Use `$x$`= is literal in the body but may show math
+  there.
+- Code inside a Markdown link label, such as =[`$x$`](url)=, is not marked
+  literal.
+
+Escaped table pipe implementation belongs to [[file:../C245/index.org][C245]],
+including the C173 code-span case. This card retains literal spans in heading,
+header/tree and link labels; test their common source-range representation.
+
+The retained C245 candidate reproduces =[a\|b](https://example.invalid/label)=
+in a two-column Markdown table: both plain and pretty print lose the label's
+escape protection and produce an extra column at width 54. The label case
+belongs here. The input is:
 
 #+begin_example
-# Use `$x$` here
-
-Body `$y$` and [`$z$` label](https://example.invalid/z) and $w$ math.
-
 | Link | Other |
 |---|---|
 | [a\|b](https://example.invalid/label) | end |
 #+end_example
-
-- Heading titles: the body and the tree show =Use $x$ here=, but =M-t=
-  lists =Use x here= (the dollars read as math). The projection already
-  records the title's literal spans
-  ([[file-rev:7da1fe09:src/document.rs][markdown_projection]], the heading
-  tuple's literal list), and the structure builder copies the raw title when
-  literals exist ([[file-rev:7da1fe09:src/document/structure.rs][SourceFacts::build_checked]]),
-  but the shared title display form
-  [[file-rev:7da1fe09:src/render.rs][plain_title_text]] renders with
-  =LiteralView::NONE=, and its other callers (heading search, breadcrumb,
-  mark picker context, document title) apply markup again without the spans.
-- Code inside a link label: =[`$z$` label](...)= renders =z label= with =z=
-  as math. =markdown_projection= records a code span only when it is outside
-  a heading and a link (=Event::Code(text) if heading.is_none() && link.is_none()=).
-- Escaped pipe in a link label inside a table cell: the row splits at the
-  label's =\|=, giving an extra column in plain and pretty print. The
-  distinct pipe inside a link destination belongs to
-  [[file:../C312/index.org][C312]]; share one projection and literal
-  representation with it.
+[[file:../C312/index.org][Destination object boundaries]] own the distinct pipe inside the target;
+coordinate the common projection/literal representation before editing.
 
 * Scope and gate
 :PROPERTIES:
@@ -60,23 +53,10 @@ Body `$y$` and [`$z$` label](https://example.invalid/z) and $w$ math.
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
 
-- Route: one title display form that takes the title's literal spans (a
-  =LiteralView= over the title range), computed once in the structure facts;
-  every title consumer reads that fact instead of calling =plain_title_text=
-  on raw text. Record code spans and escapes inside link labels in
-  =markdown_projection= as for body text. Protect an escaped pipe inside a
-  label in the table cell split, coordinated with C312.
-- Allowed paths: =src/document.rs=, =src/document/structure.rs=, the title
-  form in =src/render.rs=, the title consumers in =src/tui.rs= and
-  =src/tui/mark_picker.rs=, the Markdown table split, tests,
-  =docs/context/render.org=.
-- Gate:
-  - The example above: =M-t=, the tree and the header show =$x$=; the body
-    shows =$z$ label= as code inside the link; the table keeps two columns
-    at width 54. A test per case.
-  - Org titles keep their current plain form (no literal spans, same output).
-  - Retained comparison per the measurement recipe (title facts are built
-    during preparation).
+- Allowed paths: =src/document.rs=, =src/render.rs=, the title
+  functions the tree and header use, tests.
+- Gate: each case shows literally, through the same literal spans; a test
+  per case; =bench_ab.py= shows no regression.
 
 * TODO Literal spans in titles and labels
 :PROPERTIES:
@@ -84,5 +64,35 @@ Body `$y$` and [`$z$` label](https://example.invalid/z) and $w$ math.
 :ADDED:    [2026-09-29 Tue 17:33]
 :END:
 
-Carry literal spans into title facts and link labels, and protect an
-escaped pipe in a table-cell link label.
+Carry the literal spans to titles and link labels; C245 owns escaped pipes.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b18a-7302-8b24-e3f4b8d75529
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent finding from the C32 report.
+- Current status :: current, verified on the 7da1fe09 debug build at 54 and 100 columns. The Markdown projection hands the renderer literal spans (code spans and escapes) and the body honours them, but three places still lose them.
+- Recommendation :: keep. Coordinate with [[file:../C312/index.org][C312]] (table destination pipe); the title-facts and table-pipe parts need a stronger implementer than the link-label case, which pairs with [[file:../C158/index.org][C158]].
+
+Reproduction input:
+#+begin_example
+# Use `$x$` here
+Body `$y$` and [`$z$` label](https://example.invalid/z) and $w$ math.
+#+end_example
+
+The three losses:
+- Heading titles: the body and tree show =Use $x$ here= but =M-t= lists =Use x here=, because the shared title form [[file-rev:7da1fe09:src/render.rs][plain_title_text]] renders with =LiteralView::NONE= and its other callers (heading search, breadcrumb, mark picker context, document title) apply markup without the spans, although [[file-rev:7da1fe09:src/document.rs][markdown_projection]] records them and =SourceFacts::build_checked= in [[file-rev:7da1fe09:src/document/structure.rs][structure.rs]] copies the raw title.
+- Code inside a link label: =[`$z$` label](...)= renders =z label= with =z= as math, because =markdown_projection= records a code span only when outside a heading and a link.
+- An escaped pipe in a link label inside a table cell splits the row at the label's =\|=, giving an extra column. The pipe inside a destination belongs to C312; share one projection and literal representation with it.
+
+Refined route. One title display form that takes the title's literal spans (a =LiteralView= over the title range), computed once in the structure facts; every title consumer reads that fact instead of calling =plain_title_text= on raw text. Record code spans and escapes inside link labels in =markdown_projection= as for body text, and protect an escaped pipe inside a label in the table cell split.
+
+Acceptance:
+- For the example: =M-t=, the tree and the header show =$x$=; the body shows =$z$ label= as code inside the link; the table keeps two columns at width 54. A test per case.
+- Org titles keep their current plain form.
+- A retained comparison per the measurement recipe (title facts are built during preparation).
+
+Allowed paths: =src/document.rs=, =src/document/structure.rs=, the title form in =src/render.rs=, the title consumers in =src/tui.rs= and =src/tui/mark_picker.rs=, the Markdown table split, tests, =docs/context/render.org=.

@@ -20,10 +20,9 @@
 :ADDED: [2026-10-04 Sun 17:10]
 :END:
 The user requests completion matching like Emacs =orderless-smart-case=.
-Current [[file-rev:7da1fe09:src/tui/orderless.rs][shared matching]] (unchanged on
-=7da1fe09=) folds literal, flex and initialism text to lowercase through =fold_char=
-and =Fold::Case=, and =Style::regex= compiles with =case_insensitive(true)=. Uppercase
-input therefore cannot select case-sensitive matches.
+Current [[file-rev:6099fae5:src/tui/orderless.rs][shared matching]] folds literal,
+flex and initialism text to lowercase and compiles regexps case-insensitively.
+Uppercase input therefore cannot select case-sensitive matches.
 
 [[https://github.com/oantolin/orderless/blob/master/orderless.el][Orderless's upstream definition]] makes the whole pattern case-sensitive when
 any component contains uppercase letters; otherwise it ignores case. Its
@@ -33,8 +32,8 @@ Implement that shared policy rather than independent rules in each picker.
 This is a bounded matching behavior change, independent of the broader
 [[file:../C255/index.org][completion interface design]]. That card must preserve
 this matching contract when it adds completion displays and selection sources.
-[[file:../C288/index.org][Bounded regexp ranges]] changes the same regexp branch of
-=Style::search=; give both to one implementer, this card first.
+Read the current navigation/pickers, drawing/input, measurement and UI-testing
+context documents and standing performance rules before implementation.
 
 * Scope and gate
 :PROPERTIES:
@@ -79,3 +78,14 @@ Audit shared consumers for premature case folding. Keep this work separate
 from document isearch policy changes unless a shared matcher change necessarily
 affects them; document and test those effects explicitly. Record any genuine
 scope or parity ambiguity before widening the change.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-7895-7240-8d64-9f27aca69311
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request.
+- Current status :: current. [[file-rev:7da1fe09:src/tui/orderless.rs][The shared matching]] folds literal, flex and initialism text to lowercase through =fold_char= and =Fold::Case=, and =Style::regex= compiles with =case_insensitive(true)=, so uppercase input cannot select case-sensitive matches.
+- Recommendation :: keep. [[file:../C288/index.org][Bounded regexp ranges]] changes the same regexp branch of =Style::search=; give both to one implementer, this card first.

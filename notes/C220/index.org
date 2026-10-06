@@ -54,17 +54,9 @@
   and [[file:../C219/index.org][shared parsed facts]]. Nested folds, multiline objects,
   decorated block links and highlighted blocks still require fallback.
 - Route: the reviewed temporal bundle is admitted. Resume remaining grammar
-  only after the fact contracts above are delivered; the producer
-  source-position protocol from [[file:../C307/index.org][C307]] is delivered
-  and expresses conversions today. The whole-corpus and final runtime gates
-  remain open; this card is not complete.
-- Disposition: agent-proposed migration work. Every construct it lacks still
-  renders correctly through the reference fallback, so its user value is the
-  later removal of orgize ([[file:../C221/index.org][C221]]) and render speed on
-  constructs that now fall back. Its prerequisites
-  ([[file:../C218/index.org][C218]], [[file:../C219/index.org][C219]]) are
-  proposed for parking, so this card stays WAITING with them; resume only if
-  the user wants orgize retired or a measured fallback cost matters.
+  only after the fact contracts above are delivered and the accepted
+  [[file:../C307/index.org][producer source-position protocol]] can express its conversions.
+  The whole-corpus and final runtime gates remain open; this card is not complete.
 
 This card extends the fused renderer's Org syntax coverage. The fused renderer
 reads supported constructs directly; unsupported syntax still uses the reference
@@ -80,9 +72,9 @@ entity table merely to keep this card active.
 The renderer work began at committed revision =1144774=.
 [[file:../C306/index.org][Buffer/window owners]] and the initial
 [[file:../C252/index.org][native controller boundary]] are integrated.
-[[file:../C307/index.org][Source positions]] delivered the producer
-correspondence contract; new rendered conversions use it rather than a parallel
-implementation here. This card owns syntax scanning, rendering tests,
+[[file:../C307/index.org][Source positions]] is the active owner of producer correspondence;
+its accepted contract is a prerequisite for new rendered conversions, not a
+parallel implementation here. This card owns syntax scanning, rendering tests,
 renderer documentation and its own results. It does
 not change App, navigation, mode loading, buffer identities or publication. The coordinator
 owns lane files and integration.
@@ -112,8 +104,8 @@ Next work covers unproved nested syntax/fold boundaries or the shared parsed
 facts dependency. Entities, LaTeX and unproved nested fold contexts still require proof. Keep malformed, multiline and ambiguous boundaries on
 fallback until their reference semantics are established. The private orgize
 entity table must not be duplicated. The broad no-fallback corpus gate remains
-open. The final runtime gate against the integrated buffer/window owners and the
-delivered [[file:../C307/index.org][source mappings]] is separate from major/risky-step
+open. The final runtime gate against the integrated buffer/window owners and accepted
+[[file:../C307/index.org][source mappings]] is separate from major/risky-step
 and hourly comparisons; small grammar edits do not each need a full UI sweep.
 
 Read current renderer, drawing, measurement, Org-link and terminal-testing
@@ -192,7 +184,7 @@ are available:
 |---------------------------+----------------------------------------------------------|
 | Canonical outline facts   | C218; full-source records and shared heading rules       |
 | Reusable facts and layout | C219; revision-owned converters and cache invalidation   |
-| Source correspondence     | C307 (done); bounded maps parked on C359                 |
+| Source correspondence     | C307; transformations, bounded maps and persistent point |
 | Typed styles and hits     | C59; shared representation and canvas migration          |
 | Remaining grammar parity  | This card; syntax families and no-render-fallback corpus |
 
@@ -345,3 +337,15 @@ choom -n 1000 -- python3 scripts/bench_ab.py "$CONTROL" "$CANDIDATE" \
   --doc tests/corpus/fused-temporal.org --synthetic-blocks 0 \
   --rounds 6 --layouts 6 --widths 100,54 --cpu 18
 #+end_src
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-53d9-711a-91c1-899f64463ac8
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent proposal (fused-renderer migration).
+- Current status :: partly done. Every construct the fused renderer lacks still renders correctly through the reference fallback, so the user value is the later removal of orgize ([[file:../C221/index.org][C221]]) and render speed on constructs that now fall back.
+- Recommendation :: park. Its prerequisites ([[file:../C218/index.org][C218]], [[file:../C219/index.org][C219]]) are proposed for parking, so this card stays WAITING with them; resume only if the user wants orgize retired or a measured fallback cost matters. Awaits the user's answer in the backlog survey.
+- Corrections :: C307 (source positions and producer correspondence) is delivered and expresses conversions today, so the text that makes C307's accepted contract a prerequisite or calls it the active owner is stale. In the dependency table, the source-correspondence row should read "C307 (done); bounded maps parked on C359".

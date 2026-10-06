@@ -20,24 +20,11 @@
 :ADDED: [2026-10-05 Mon 09:56]
 :END:
 
-Agent-discovered by the frame checker; no user report. During
-[[file:../C351/index.org][socket-backed printing]] acceptance, both the candidate and
-the retained installed control failed one Org scroll check at width 54: at frame
-218/219 the header still showed =TODO Item 4= where the checker's reference for that
-state was an empty header, later than the fast-scroll hold allows. Width 100 scroll and
-the 54/100 fold checks passed. The failure is deterministic across two binaries, so it
-is cheap to reproduce.
-
-Relevant code on =7da1fe09=: the header hold in
-[[file-rev:7da1fe09:src/tui/header_line.rs][header_line.rs]] (=refresh=, =due=,
-=expire=; the event loop wakes at =due= to end a hold), and the checker's
-=held_headers= and per-state "usual header" majority in
-[[file-rev:7da1fe09:scripts/frame_check.py][frame_check.py]]. The checker's reference is
-the most common header seen at the same offset and current row, not a computed
-expectation, so a state seen mostly mid-hold can make the right header look wrong.
-
-[[file:../C340/index.org][Hiding empty header lines]] changes the same header state; do
-this card first or with it.
+The C351 candidate and retained installed control both reproduce one identical
+Org scroll header mismatch at width 54. At frame 218/219 the header remains
+TODO Item 4 while the reference expects an empty header, beyond the fast-scroll
+hold allowance. Width 100 scroll and 54/100 fold checks pass. This is inherited
+and independent of C351 socket print/context changes.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,28 +32,43 @@ this card first or with it.
 :ADDED: [2026-10-05 Mon 09:56]
 :END:
 
-Allowed paths: src/tui/header_line.rs and the event-loop wake for its =due= deadline,
-scripts/frame_check.py and its self-tests, their unit tests and
-docs/context/drawing-and-input.org and docs/context/measurement.org.
+Define allowed paths and acceptance evidence before implementation.
 
-Gate: the card records which side is wrong. If the viewer keeps a held or stale
-breadcrumb past the hold (for example a missed wake or a hold renewed across frames),
-a unit test with a controlled clock reproduces it and the fix passes the 54-column
-scroll check. If the checker's majority reference is wrong for that state, its
-self-test covers the case and the fix keeps detecting a genuinely mixed or stale
-header. No weakening of the hold allowance to make the run pass.
-
-* TODO Header mismatch classification
+* TODO Resolve retained narrow Org scroll header mismatch
 :PROPERTIES:
 :ID: org:01a10cff-2eeb-73f6-9d60-7e17be725004
 :ADDED: [2026-10-05 Mon 09:56]
 :END:
 
-1. Reproduce once with the current debug or release build:
-   =scripts/frame_check.py --binary PATH --only org --runs scroll --widths 54= in a Nix
-   Python with =pyte= and =wcwidth=, under =choom -n 1000=.
-2. For the failing frame, record the frame's time relative to the last scroll key, the
-   point row and offset, which entries are on screen, and the headers counted for that
-   state (held and not held).
-3. Decide viewer versus checker from that record, then fix the wrong side as the gate
-   says.
+Refine this headline into a short, concrete outcome or unit of work before
+dispatch. Put dependencies in Context and detailed steps and the stopping
+condition in this task body.
+
+Keep task notes under the relevant TODO heading. Add reports and pinned
+=file-rev:= links here as work proceeds.
+
+Scope: header hold/point synchronization and the frame checker. Gate: explain
+the mismatch using retained control and candidate, then correct the viewer or
+the checker authority without weakening real mixed-frame detection.
+Reproduce: nix Python with pyte/wcwidth, scripts/frame_check.py --binary PATH
+--only org --runs scroll --widths 54. The installed control was retained from
+/nix/store/hw7sj1y1dqj90i8z8vqg3m0fg9l59kqw-org-view-0.1.0.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-7912-7613-8f1e-95653ee1a479
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered by the frame checker during [[file:../C351/index.org][socket-backed printing]] acceptance; no user report. Both the candidate and the retained installed control failed one Org scroll check at width 54: at frame 218/219 the header still showed =TODO Item 4= where the checker's reference for that state was an empty header, later than the fast-scroll hold allows. Width 100 scroll and the 54/100 fold checks passed.
+- Current status :: current and deterministic across two binaries, so cheap to reproduce.
+- Recommendation :: keep, and do it before or together with [[file:../C340/index.org][hiding empty header lines]], which changes the same header state.
+
+Refined route. Relevant code on =7da1fe09=: the header hold in [[file-rev:7da1fe09:src/tui/header_line.rs][header_line.rs]] (=refresh=, =due=, =expire=; the event loop wakes at =due= to end a hold), and the checker's =held_headers= and per-state "usual header" majority in [[file-rev:7da1fe09:scripts/frame_check.py][frame_check.py]]. The checker's reference is the most common header seen at the same offset and current row, not a computed expectation, so a state seen mostly mid-hold can make the right header look wrong. Reproduce once with =scripts/frame_check.py --binary PATH --only org --runs scroll --widths 54= in a Nix Python with =pyte= and =wcwidth=, under =choom -n 1000=. For the failing frame record its time relative to the last scroll key, the point row and offset, the entries on screen, and the headers counted for that state (held and not held). Decide viewer versus checker from that record.
+
+Acceptance:
+- The card records which side is wrong. If the viewer keeps a held or stale breadcrumb past the hold (for example a missed wake or a hold renewed across frames), a unit test with a controlled clock reproduces it and the fix passes the 54-column scroll check.
+- If the checker's majority reference is wrong for that state, its self-test covers the case and the fix keeps detecting a genuinely mixed or stale header. The hold allowance is not weakened to make the run pass.
+
+Allowed paths: src/tui/header_line.rs and the event-loop wake for its =due= deadline, scripts/frame_check.py and its self-tests, their unit tests, docs/context/drawing-and-input.org and docs/context/measurement.org.

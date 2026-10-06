@@ -20,29 +20,32 @@
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-Origin: agent measurement during the 2026-09-28/29 remediation work, not a
-user report: =--print= of a generated 2.4 MB Org file took about 12 billion
-instructions and 1.65 s.
+=--print= of a generated 2.4 MB Org file takes about 12 billion
+instructions and 1.65 s. Profile it and fix the biggest costs.
 
-Current state on main: the large-print cost is largely gone. Since then
-[[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the
-fused Org renderer became the main path. A spot check on 2026-10-05 with the
-deployed release build (=ov --pretty --width 100=, =CLICOLOR_FORCE=1=) on a
-generated 2.4 MB Org file with headings, emphasis, links, source blocks and
-tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The
-fixture differs from the original, so this is an order-of-magnitude check, not
-a comparison. Remaining render scans and copies are already owned by
-[[file:../C209/index.org][remaining render scans and copies]] (which requires
-profiling before each fix), C218, C222 and C59; the profiling task here
-duplicates that work.
+Since this card was written: [[file-rev:81c3b1d:notes/C208/index.org][C208]]
+fused the paragraph reflow (Org --print 13 to 21 per cent fewer
+instructions per copy), [[file-rev:81c3b1d:notes/C209/index.org][C209]]
+lists the remaining repeated passes and allocations in the render path, and
+C216/C217 integrated the fused Org renderer with reference fallback. Measure
+the residual costs on the current path rather than repeating the spike. The rendering now lives
+in =src/render.rs= and =src/render/=, not =src/main.rs=.
 
-What remains is a measurement recipe defect:
-[[file-rev:7da1fe09:docs/context/measurement.org][measurement.org]] tells a
-reader to run =source_scroll_harness= with =OV_SCROLL_FILE=src/tui.rs= as the
-large Rust case, but =src/tui.rs= is now about 860 KiB, past the 512 KiB
-whole-file syntax pass limit
-([[file-rev:7da1fe09:src/tui/source_view.rs][full_pass eligibility]]), so the
-recipe measures only cold chunked scrolling and drifts as the file grows.
+Profiling recipe that works here: perf's DWARF unwinding shows no Rust
+frames, so build a release binary with line tables
+(=CARGO_PROFILE_RELEASE_DEBUG=line-tables-only=, with an isolated target
+directory) and run it under =valgrind --tool=callgrind=
+(=nix shell nixpkgs#valgrind=); compare =callgrind_annotate --inclusive=yes=
+of two builds for exact per-function instruction deltas.
+
+=src/tui.rs= has also grown past the 512 KiB full-cache limit, so the
+large-Rust scroll recipe in =docs/context/measurement.org= now measures cold scrolling
+only; fix the recipe or the limit.
+
+The fused renderer is integrated, with reference fallback still present.
+Keep a reproducible large-print fixture and measure remaining costs; route
+specific changes to C218–C223, C59 or C209 instead of implementing duplicate
+optimization scopes. The large-Rust harness fixture remains a separate task.
 
 * Scope and gate
 :PROPERTIES:
@@ -50,13 +53,15 @@ recipe measures only cold chunked scrolling and drifts as the file grows.
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-- Allowed paths: =docs/context/measurement.org=, the bench scripts, and the
-  scroll harness's file selection in =src/tui/source_view/scroll_harness.rs=.
-- Acceptance: the recipe names two stable large Rust inputs, one under the
-  full-pass limit and one over it, each pinned to a committed revision
-  (for example =git show 7da1fe09:src/tui/source_view.rs= and
-  =git show 7da1fe09:src/tui.rs= written to the cache directory), and states
-  which behaviour each measures. Both recipes run as written.
+- Allowed paths: the rendering in =src/render.rs= and =src/render/=, the source cache limit,
+  =docs/context/measurement.org=, the bench scripts.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
 
 * TODO Profile and cut large print cost
 :PROPERTIES:
@@ -64,11 +69,10 @@ recipe measures only cold chunked scrolling and drifts as the file grows.
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
-Recommended for closure without code: the cost has dropped by roughly an
-order of magnitude (Context), and profiling of the remaining render costs is
-the first step of [[file:../C209/index.org][remaining render scans and copies]].
-If the coordinator keeps it, add the fixture generator to =scripts/= and
-attach its numbers to C209 rather than fixing anything here.
+Generate the 2.4 MB Org file reproducibly (record the generator here),
+profile =--print= on it, and map measured costs to their existing owners
+(C218–C223, C59 or C209). Record before and after instruction counts for
+those changes; create a focused card only for a confirmed unowned cost.
 
 * TODO Large Rust scroll recipe
 :PROPERTIES:
@@ -76,6 +80,25 @@ attach its numbers to C209 rather than fixing anything here.
 :ADDED:    [2026-09-29 Tue 00:36]
 :END:
 
-Replace the =OV_SCROLL_FILE=src/tui.rs= recipe with two pinned inputs, one
-under and one over the 512 KiB whole-file pass limit, as the gate says. Keep
-the limit itself; changing it is a separate performance decision.
+=src/tui.rs= is past the 512 KiB full-cache limit, so the large-Rust
+scroll recipe in =docs/context/measurement.org= measures cold scrolling only. Either
+point the recipe at a fixed input below the limit or change the limit, and
+update =docs/context/measurement.org=.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-78c0-734e-8389-bdc3fed114c6
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent measurement during the 2026-09-28/29 remediation work, not a user report: =--print= of a generated 2.4 MB Org file took about 12 billion instructions and 1.65 s.
+- Current status :: mostly obsolete. [[file-rev:81c3b1d:notes/C208/index.org][C208]] fused paragraph reflow and the fused Org renderer became the main path. A spot check on 2026-10-05 with the deployed release build (=ov --pretty --width 100=, =CLICOLOR_FORCE=1=) on a generated 2.4 MB Org file with headings, emphasis, links, source blocks and tables took 0.22 s for 33 thousand output rows; =--plain= took 0.05 s. The fixture differs from the original, so this is an order-of-magnitude check, not a comparison (print is roughly 7x cheaper). Remaining render scans and copies are owned by [[file:../C209/index.org][remaining render scans and copies]] (which requires profiling before each fix), C218, C222 and C59; the profiling task here duplicates that work.
+- Recommendation :: keep the recipe task only and close the profiling task as a duplicate of C209. If the coordinator keeps the profiling task, add the fixture generator to =scripts/= and attach its numbers to C209 rather than fixing anything here. This awaits the user's answer in the backlog survey.
+- Corrections :: the recipe defect that remains is that [[file-rev:7da1fe09:docs/context/measurement.org][measurement.org]] tells a reader to run =source_scroll_harness= with =OV_SCROLL_FILE=src/tui.rs= as the large Rust case, but =src/tui.rs= is now about 860 KiB, past the 512 KiB whole-file syntax pass limit ([[file-rev:7da1fe09:src/tui/source_view.rs][full_pass eligibility]]), so the recipe measures only cold chunked scrolling and drifts as the file grows.
+
+Refined route. Replace the =OV_SCROLL_FILE=src/tui.rs= recipe with two pinned inputs, one under and one over the 512 KiB limit. Keep the limit itself; changing it is a separate performance decision.
+
+Acceptance: the recipe names two stable large Rust inputs, each pinned to a committed revision (for example =git show 7da1fe09:src/tui/source_view.rs= and =git show 7da1fe09:src/tui.rs= written to the cache directory), states which behaviour each measures, and both recipes run as written.
+
+Allowed paths: =docs/context/measurement.org=, the bench scripts, and the scroll harness's file selection in =src/tui/source_view/scroll_harness.rs=.

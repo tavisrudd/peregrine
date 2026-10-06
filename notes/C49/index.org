@@ -20,35 +20,11 @@
 :ADDED:    [2026-09-29 Tue 08:30]
 :END:
 
-Current state, 2026-10-05: [[file:../C299/index.org][the architectural review]]
-delivered the current and target domain model, ownership contracts, glossary
-and migration plan
-([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]],
-[[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]).
-Two separate pieces of work remain here, both user-requested but neither
-blocking any user-visible feature:
-
-- The complete correctness review, like the C1 review, of main as it stands.
-  This is bounded (a few sessions of read-only review plus findings carded)
-  and finds real defects; it is worth scheduling once the current bounded-fix
-  wave lands.
-- The future-design study below: configuration registry, introspection,
-  immutable data tradeoffs, the WebAssembly extension language and ABI, a
-  compiled startup image and a startup measurement. This is large, and its
-  outputs (extensions, =config-reload=) are far from current product needs;
-  [[file:../C252/index.org][the duplex frontend card]] keeps its extension
-  boundary design with this card. Park it until the user wants extensions.
-  The startup measurement overlaps
-  [[file:../C102/index.org][startup over budget on large files]].
-
-Recommended: split the correctness review into its own card and park this one
-for the design study.
-
 The user asked for this once the remediation plan is done: a fresh, complete
 code review of the whole repository (like the C1 review), and an
-architectural plan. Its predecessors are done: the ANSI retirement (C46), the
-test suite (C11), docs currency (C13) and the major mode object (C98). Write
-the review and the plan as =notes/C49/report--….org= files.
+architectural plan. Run it after the ANSI retirement (C46), the test suite
+(C11) and docs currency (C13), so it reviews the codebase as it then stands.
+Write the review and the plan as =notes/C49/report--….org= files.
 
 User direction 2026-09-29: build generic interfaces on top of the object
 model as work lands, not only in the plan. Shared behaviours (preview,
@@ -164,3 +140,15 @@ this shared report does not mark either task complete.
 :ID:       org:01a0edc8-0d11-7b8d-8b97-1faa7cedfa29
 :ADDED:    [2026-09-29 Tue 08:28]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-be91-72b3-ad6d-dfa4a9233b64
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request.
+- Current status :: partly done. [[file:../C299/index.org][The architectural review]] delivered the current and target domain model, ownership contracts, glossary and migration plan ([[file-rev:7da1fe09:notes/C299/report--target-architecture.org][target architecture]], [[file-rev:7da1fe09:notes/C299/report--migration-plan.org][migration plan]]). Two pieces remain, both user-requested but neither blocking any user-visible feature: a complete correctness review of main like the C1 review (bounded: a few sessions of read-only review plus findings carded), and the future-design study (configuration registry, introspection, immutable data tradeoffs, the WebAssembly extension language and ABI, a compiled startup image and a startup measurement).
+- Recommendation :: split the correctness review into its own card, scheduled once the current bounded-fix wave lands, and park this card for the design study until the user wants extensions; its outputs (extensions, =config-reload=) are far from current product needs. [[file:../C252/index.org][The duplex frontend card]] keeps its extension boundary design with this card. This awaits the user's answer in the backlog survey.
+- Corrections :: the startup measurement overlaps [[file:../C102/index.org][startup over budget on large files]]. The predecessors named in the card are done: the ANSI retirement (C46), the test suite (C11), docs currency (C13) and the major mode object (C98).

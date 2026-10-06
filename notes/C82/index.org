@@ -20,27 +20,15 @@
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Agent performance finding: the [[file:../C90/index.org][frame budget outlier log]] recorded a 217 ms
-frame hold during isearch on a document with a long code block. No user report.
+A document frame waits for its visible code blocks to be colored. The Babel
+worker returns only after coloring a whole block, so a long block can hold the
+first viewport unnecessarily; C90 recorded a 217 ms isearch-frame code hold.
 
-Current behaviour on main: a document frame with a code block on screen is held
-(=hold_for_code_highlighting= / =visible_code_waiting= in
-[[file-rev:7da1fe09:src/tui.rs][src/tui.rs]]) until that block's
-=CodeHighlightCache= worker finishes. The worker in
-[[file-rev:7da1fe09:src/render/code.rs][src/render/code.rs]] highlights the
-whole block and sends all rows in one message, so a block that runs far below
-the viewport holds the frame for its entire length. Already in place:
-=CodeHighlightCache::moved= reuses a block's rows across relayouts when bytes,
-indent and width match; the syntect syntax set loads lazily on the first
-highlight worker, off the UI thread.
-
-Syntect highlighting is stateful from the block start, so rows in the middle
-of a block still need every earlier row highlighted; the gain is for blocks
-whose start is on screen or near it and whose end is far below.
-
-Related debt seen here (not this card's scope): the cache spawns its own thread
-with =thread::Builder= instead of =WorkerJob::spawn=, and document blocks use
-syntect's default syntax set while source views use bat's assets.
+CodeHighlightCache::moved already reuses unchanged block color, and syntax
+assets are shared. Preserve those behaviors while publishing visible block
+rows before whole-block completion. Measure the residual first-viewport hold
+for cold and warm long blocks; retain syntax-loading and relayout regression
+coverage.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,13 +36,12 @@ syntect's default syntax set while source views use bat's assets.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-- Allowed paths: =CodeHighlightCache= in =src/render/code.rs=, the code hold in
-  =src/tui.rs=, =performance.org=, =docs/context/background-work.org=, tests.
-- Gate: the hold ends once the rows up to the last visible row of each block
-  are highlighted, not the whole block; later rows arrive without holding;
-  =moved= reuse unchanged; idle polling allocates nothing new; a first-frame
-  timing on a document with a long block (cold and warm) before and after,
-  and =bench_ab.py= with the scroll harness showing no regression.
+- Allowed paths: =src/render/code.rs= (=CodeHighlightCache=), the hold in
+  =src/tui.rs=, =performance.org=, =docs/context/background-work.org=.
+- Gate: visible rows arrive first (or in chunks), colour is reused when a
+  block's bytes, indent and width match, and the syntax set is warmed off
+  the UI thread when a file with Babel blocks opens; measured with
+  =bench_ab.py= and a first-frame timing.
 
 * TODO Faster Babel colour
 :PROPERTIES:
@@ -62,12 +49,25 @@ syntect's default syntax set while source views use bat's assets.
 :ADDED:    [2026-09-29 Tue 10:51]
 :END:
 
-Route: have the block worker send rows in chunks (for example after the first
-=height= rows past the requested row, then every few hundred rows) over the
-existing channel. =poll= appends each chunk; =waiting= answers whether the rows
-up to the requested row are ready, rather than whether the worker has finished.
-=line= for a row not yet highlighted keeps returning =None= so the generic
-styling hold decides as today. Cancellation and the panic fallback keep their
-current behaviour. Measure the residual hold before and after on a document with
-a 2000-line block at the top of a viewport; if the hold was already within
-budget on a release build, record that and close the card instead.
+Deliver visible rows first, reuse block colour across relayouts, warm the syntax set.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f05-4a12-7430-bdef-706eb0dd10f6
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent performance finding: the [[file:../C90/index.org][frame budget outlier log]] recorded a 217 ms frame hold during isearch on a document with a long code block. No user report.
+- Current status :: current. A document frame with a code block on screen is held (=hold_for_code_highlighting= and =visible_code_waiting= in [[file-rev:7da1fe09:src/tui.rs][src/tui.rs]]) until that block's =CodeHighlightCache= worker finishes. The worker in [[file-rev:7da1fe09:src/render/code.rs][src/render/code.rs]] highlights the whole block and sends all rows in one message, so a block running far below the viewport holds the frame for its whole length. The reuse part is already done: =CodeHighlightCache::moved= reuses a block's rows across relayouts when bytes, indent and width match, and the syntect syntax set loads lazily on the first worker, off the UI thread.
+- Recommendation :: keep, measure first. Syntect highlighting is stateful from the block start, so rows mid-block still need every earlier row highlighted; the gain is for blocks whose start is on screen or near it and whose end is far below. If the hold was already within budget on a release build, record that and close the card instead.
+- Corrections :: related debt seen here, outside this card: the cache spawns its own thread with =thread::Builder= instead of =WorkerJob::spawn=, and document blocks use syntect's default syntax set while source views use bat's assets.
+
+Refined route. Have the block worker send rows in chunks (for example after the first =height= rows past the requested row, then every few hundred rows) over the existing channel. =poll= appends each chunk; =waiting= answers whether the rows up to the requested row are ready, not whether the worker has finished. =line= for a row not yet highlighted keeps returning =None= so the generic styling hold decides as today. Cancellation and the panic fallback keep their behaviour. Measure the residual hold before and after on a document with a 2000-line block at the top of a viewport.
+
+Acceptance:
+- The hold ends once the rows up to the last visible row of each block are highlighted, not the whole block; later rows arrive without holding.
+- =moved= reuse is unchanged and idle polling allocates nothing new.
+- A first-frame timing on a document with a long block (cold and warm) before and after, and =bench_ab.py= with the scroll harness showing no regression.
+
+Allowed paths: =CodeHighlightCache= in =src/render/code.rs=, the code hold in =src/tui.rs=, =performance.org=, =docs/context/background-work.org=, tests.

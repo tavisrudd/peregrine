@@ -20,20 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Proposed: park, or cancel with the user's agreement. The finding is a code-reading
-observation with no measured cost, and the card's own gate requires a measurement before
-any implementation. Each poll walks a vector with one slot per code block in the
-document and calls =poll= on the filled ones; for documents with hundreds of blocks this
-is microseconds per wake. Resume only if a profile of a many-block document shows the
-poll or wait scan in the frame budget.
-
-Agent-discovered from the
-[[id:org:01a0f2f9-bbe9-7657-b0d3-b1d0b6620618][performance and bug review]], revalidated
-by [[file:notes/C281/index.org][the finding reconciliation]].
-
-Current behaviour on =7da1fe09=: =poll_code_highlighting= and
-=waiting_for_code_highlighting= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]] iterate all
-=highlighted_code= slots, once for the document view and once for the viewport preview.
+Finding: [[id:org:01a0f2f9-bbe9-7657-b0d3-b1d0b6620618][C211 R12]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -41,13 +30,15 @@ Current behaviour on =7da1fe09=: =poll_code_highlighting= and
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/tui.rs, the highlight cache fields of the document view and viewport
-preview, src/render/code.rs, their tests and docs/context/background-work.org.
+Allowed paths: src/tui.rs, active-worker/cache fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+src/render/code.rs, shared cache/worker interfaces if needed, focused
+allocation/drawing tests and routed background/drawing documentation.
 
-Gate, only after a measurement justifies it: keep a compact list of slots with an
-outstanding worker, shared by the document view and the viewport preview; poll and wait
-checks visit only that list. Cache invalidation and offscreen ownership are unchanged.
-[[file:notes/C82/index.org][C82]] keeps visible-first block colouring.
+Gate: Measure many-block documents with sparse outstanding workers before prioritizing an
+implementation. Replace full cache-slot polling and waiting scans with shared compact active-worker
+bookkeeping for document and viewport preview; preserve cache invalidation and offscreen ownership.
+Record polling visits and frame/allocation receipts. [[file:notes/C82/index.org][C82]] retains
+visible-first whole-block colouring ownership; this card owns metadata polling only.
 
 
 * TODO Active worker bookkeeping
@@ -55,3 +46,18 @@ checks visit only that list. Cache invalidation and offscreen ownership are unch
 :ID: org:01a0fd0a-0cc1-783b-9ad6-563336fa34e9
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-56e3-75a5-a864-578adb1d3125
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent proposal, finding [[id:org:01a0f2f9-bbe9-7657-b0d3-b1d0b6620618][C211 R12]], revalidated by [[file:../C281/index.org][C281]]. A code-reading observation with no measured cost; the card's own gate already requires a measurement before any implementation.
+- Current status :: current, with no measured cost. =poll_code_highlighting= and =waiting_for_code_highlighting= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]] iterate all =highlighted_code= slots, once for the document view and once for the viewport preview. Each poll walks a vector with one slot per code block and calls =poll= on the filled ones; for documents with hundreds of blocks this is microseconds per wake.
+- Recommendation :: park, or cancel with the user's agreement. Resume only if a profile of a many-block document shows the poll or wait scan in the frame budget. Awaits the user's answer in the backlog survey.
+
+Allowed paths: =src/tui.rs=, the highlight cache fields of the document view and viewport preview, =src/render/code.rs=, their tests and =docs/context/background-work.org=.
+
+Acceptance, only after a measurement justifies it: keep a compact list of slots with an outstanding worker, shared by the document view and the viewport preview; poll and wait checks visit only that list. Cache invalidation and offscreen ownership are unchanged. [[file:../C82/index.org][C82]] keeps visible-first block colouring.

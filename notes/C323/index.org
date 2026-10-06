@@ -33,24 +33,14 @@ The observed test depfile points to a generated build output under
 files. this is a generated-fixture provenance defect despite the host-wide lock. Do not confuse
 it with [[file:../C321/index.org][the compiler-version gap]].
 
-Agent-discovered tooling defect: a shared target directory can make tests validate the
-wrong checkout. The current workaround (a distinct =CARGO_TARGET_DIR= per worktree) is
-recorded in [[file-rev:7da1fe09:docs/context/measurement.org][the measurement context]].
+The one host-wide build lock remains mandatory. Standard retention already cleans application
+crates before rebuilding; its common performance target layout is preserved with exclusive
+sequence coordination. The direct correctness-build workaround is recorded in current
+measurement context. Both streams rerun their final checks against isolated generated fixtures;
+neither launches a benchmark programme to investigate this failure.
 
-Likely mechanism on =7da1fe09=: [[file-rev:7da1fe09:build.rs][build.rs]] writes
-=sources.rs= and =org_corpus.rs= into =OUT_DIR= with absolute include paths under
-=CARGO_MANIFEST_DIR=, and asks to rerun only on =rerun-if-changed=src= and =build.rs=
-(plus the build-identity variables). Two worktrees of the same package share one
-build-script output directory in a shared target, and Cargo decides whether to rerun the
-script from the mtimes of those paths; if the second checkout's =src= is not newer than
-the last run, the old checkout's generated lists are reused.
-
-Proposed fix, to confirm with the reproduction: =scripts/guarded-cargo= exports
-=OV_CHECKOUT_ROOT= (the checkout's top-level directory) and =build.rs= declares
-=cargo:rerun-if-env-changed=OV_CHECKOUT_ROOT=, so switching checkouts on a shared
-target reruns the script. As a backstop, =build.rs= can also write the manifest root into
-=OUT_DIR= and a test can assert the embedded paths start with the test's own
-=CARGO_MANIFEST_DIR=.
+Read current measurement and background-work contexts, the build-script fixture
+implementation and guarded-cargo instructions before fixing the shared tooling.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,16 +48,19 @@ target reruns the script. As a backstop, =build.rs= can also write the manifest 
 :ADDED: [2026-10-03 Sat 01:21]
 :END:
 
-Allowed paths: build.rs, scripts/guarded-cargo, scripts/retain-bin.sh,
-scripts/test_retain_bin.py or a new focused script test, src/test_fixtures.rs,
-docs/context/measurement.org and this card. Keep the host-wide lock, memory safeguards
-and cache placement.
+Allowed paths: build-script fixture generation, guarded Cargo/retention tooling,
+focused tooling tests, applicable build/measurement rules and this card. Preserve
+host-wide serialization, memory safeguards, cache placement, Rust toolchain
+selection and fixture embedding. No runtime/domain/renderer fix belongs here.
 
-Gate: a scripted check builds two worktrees with different source file sets
-alternately into one target directory (through =scripts/guarded-cargo=) and shows each
-test executable's embedded =sources.rs= paths point into its own checkout; it fails
-before the fix. The measurement context documents the chosen mechanism and drops the
-per-worktree target workaround if it is no longer needed.
+Gate: a deterministic two-worktree regression with different source and Org
+fixture sets proves each produced test executable consumes its own checkout's
+fixtures after alternating builds. Inspect generated include paths and validate
+route/corpus guards. Choose and document a target-directory or fingerprint
+strategy that prevents reuse across incompatible roots while preserving useful
+build reuse within one checkout. Reproduce the original failure before selecting
+the fix. Do not infer correctness merely because a mixed build's ordinary tests
+pass.
 
 * TODO Worktree fixture isolation
 :PROPERTIES:
@@ -75,9 +68,29 @@ per-worktree target workaround if it is no longer needed.
 :ADDED: [2026-10-03 Sat 01:21]
 :END:
 
-1. Reproduce with two throwaway worktrees of =main= (one with an extra =src= file) and
-   a shared =CARGO_TARGET_DIR= under =~/.cache/org-view/=; inspect the generated
-   =sources.rs= after each alternate build.
-2. Apply the environment-keyed rerun (or another mechanism the reproduction points
-   to) and rerun the alternation.
-3. Remove the throwaway worktrees and target when done.
+Reproduce alternating generated-fixture reuse with a bounded deterministic
+fixture. Identify whether target selection, Cargo fingerprinting or build-script
+root tracking caused it, then implement one shared fix and its regression.
+Preserve the original ownership evidence. Keep unrelated compiler/performance
+questions on their existing cards.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-7755-76a7-9a98-26d81ab2dcb9
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered tooling defect: a shared target directory can make tests validate the wrong checkout.
+- Current status :: current. The workaround (a distinct =CARGO_TARGET_DIR= per worktree) is documented in [[file-rev:7da1fe09:docs/context/measurement.org][the measurement context]].
+- Recommendation :: keep.
+
+Likely mechanism on =7da1fe09=: [[file-rev:7da1fe09:build.rs][build.rs]] writes =sources.rs= and =org_corpus.rs= into =OUT_DIR= with absolute include paths under =CARGO_MANIFEST_DIR=, and reruns only on =rerun-if-changed=src= and =build.rs= (plus the build-identity variables). Two worktrees of the same package share one build-script output directory in a shared target, and Cargo decides whether to rerun from the mtimes of those paths; if the second checkout's =src= is not newer than the last run, the old checkout's generated lists are reused.
+
+Refined route, to confirm with the reproduction. Reproduce with two throwaway worktrees of =main= (one with an extra =src= file) and a shared =CARGO_TARGET_DIR= under =~/.cache/org-view/=, inspecting the generated =sources.rs= after each alternate build. Then have =scripts/guarded-cargo= export =OV_CHECKOUT_ROOT= (the checkout's top-level directory) and make =build.rs= declare =cargo:rerun-if-env-changed=OV_CHECKOUT_ROOT=, so switching checkouts on a shared target reruns the script. As a backstop, =build.rs= can write the manifest root into =OUT_DIR= and a test can assert the embedded paths start with the test's own =CARGO_MANIFEST_DIR=. Remove the throwaway worktrees and target afterwards.
+
+Acceptance:
+- A scripted check builds two worktrees with different source file sets alternately into one target directory (through =scripts/guarded-cargo=) and shows each test executable's embedded =sources.rs= paths point into its own checkout; it fails before the fix.
+- The measurement context documents the chosen mechanism and drops the per-worktree target workaround if it is no longer needed.
+
+Allowed paths: build.rs, scripts/guarded-cargo, scripts/retain-bin.sh, scripts/test_retain_bin.py or a new focused script test, src/test_fixtures.rs, docs/context/measurement.org and this card. Keep the host-wide lock, memory safeguards and cache placement.

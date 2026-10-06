@@ -20,19 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Agent-discovered defect from the
-[[id:org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e][performance and bug review]]; the
-[[file:notes/C281/index.org][finding reconciliation]] reproduced it. Still present on
-=7da1fe09=.
-
-Current behaviour: the data outline in
-[[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]] passes every JSON key, TOML
-key and array alias through =compact=, which keeps 72 characters plus an ellipsis, and
-then stores that shortened text as the entry's =name= and =aliases= (=Entry::named=,
-=object_name=, =toml_pair=, =table_name=). Only =label= should be shortened. A JSON or
-TOML key longer than 72 characters therefore cannot be reached by its full name through
-=--jump=, =ov peek= or the symbol picker; only the truncated label with its ellipsis
-resolves. Real-world impact is small: long keys are rare.
+Finding: [[id:org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e][C211 R3]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -40,15 +30,12 @@ resolves. Real-world impact is small: long keys are rare.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/source_outline/data.rs, its tests, and
-docs/context/source-view.org if it describes data-outline names.
+Allowed paths: src/source_outline/data.rs, shared symbol resolver tests and routed source
+documentation.
 
-Gate: the decoded full key is the entry's =name= and every array alias is full; =label=
-alone is compacted for display. Unit tests through
-[[file-rev:7da1fe09:src/source_outline.rs][resolve_symbol]] cover a 73-character JSON
-key, a 73-character TOML key, a long named array element and a qualified path whose
-parent is long. The truncated label form keeps resolving only if it already does through
-=label= matching; do not add special cases for it.
+Gate: Keep decoded full names and aliases separate from compact labels. Test JSON and TOML long
+keys, prefix collisions, qualified parents, escaped keys and long array aliases through the shared
+resolver. Retain safe display labels.
 
 
 * TODO Full navigation identifiers
@@ -57,8 +44,19 @@ parent is long. The truncated label form keeps resolving only if it already does
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Split =Entry= construction so callers pass the full decoded text and =push= derives the
-display =label= with =compact=. Keep =qualified= built from labels as today (C232 and
-C290 own qualified-name storage). Same file as
-[[file:notes/C282/index.org][the JSON traversal fix]] and
-[[file:notes/C289/index.org][the TOML parent index]]; land them in sequence.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-55e4-706e-8dbe-231ae8121be0
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the performance and bug review ([[id:org:01a0f2f9-bbb9-73ee-8053-268759d6ce7e][C211 R3]]), reproduced by the finding reconciliation ([[file:../C281/index.org][C281]]).
+- Current status :: current. The data outline in [[file-rev:7da1fe09:src/source_outline/data.rs][data.rs]] passes every JSON key, TOML key and array alias through =compact=, which keeps 72 characters plus an ellipsis, and stores that shortened text as the entry's =name= and =aliases= (=Entry::named=, =object_name=, =toml_pair=, =table_name=). Only =label= should be shortened. A key longer than 72 characters therefore cannot be reached by its full name through =--jump=, =ov peek= or the symbol picker. Real-world impact is small: long keys are rare.
+- Recommendation :: keep. It shares =data.rs= with C282 and C289, so land them in sequence (C282, then this card, then C289).
+
+Refined route: split =Entry= construction so callers pass the full decoded text and =push= derives the display =label= with =compact=. Keep =qualified= built from labels as today (C232 and C290 own qualified-name storage).
+
+Allowed paths: =src/source_outline/data.rs=, its tests, and =docs/context/source-view.org= if it describes data-outline names.
+
+Acceptance: the decoded full key is the entry's =name= and every array alias is full; =label= alone is compacted for display. Unit tests through [[file-rev:7da1fe09:src/source_outline.rs][resolve_symbol]] cover a 73-character JSON key, a 73-character TOML key, a long named array element and a qualified path whose parent is long. The truncated label form keeps resolving only if it already does through =label= matching; do not add special cases for it.

@@ -20,21 +20,13 @@
 :ADDED:    [2026-09-30 Wed 11:35]
 :END:
 
-Origin: agent follow-up to [[file-rev:d41805f:notes/C39/index.org][C39]], under
-the one-implementation rule. No user-visible defect.
-
-Most of the sharing is already done on main: both views count with
-=selection_counter= and draw the prompt with =draw_query_prompt= from
-[[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui]]. What remains duplicated
-is the prompt label: [[file-rev:7da1fe09:src/tui/document_view/paint.rs][document painting]]
-formats "N/M  Isearch →" or "N/M  Go to heading", and
-[[file-rev:7da1fe09:src/tui/source_view.rs][source view drawing]] formats
-"Isearch", "Imenu" and "Tree search" labels the same way, each with
-=format!= on every frame.
-
-Proposed disposition: merge into [[file:../C172/index.org][cache isearch
-matchers]], which already touches these draw sites to remove per-frame work; a
-shared label writer into a reused buffer fits that change.
+The isearch prompt (with =Go to heading=) is drawn twice: once in
+[[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]] for Org and Markdown views and once in
+=src/tui/source_view.rs=, each with its own match counter
+(=selection_counter=, =search_prompt=). The document prompt helper itself
+remains in =src/tui.rs=; its consumer moved with painting. [[file-rev:d41805f:notes/C39/index.org][C39]] made the Org copy show
+=N/M= like the source view's, by hand. AGENTS.md wants one implementation
+per behaviour.
 
 * Scope and gate
 :PROPERTIES:
@@ -42,12 +34,11 @@ shared label writer into a reused buffer fits that change.
 :ADDED:    [2026-09-30 Wed 11:35]
 :END:
 
-- Allowed paths: the prompt label code at the sites above,
-  =src/tui/search_ui.rs=, tests.
-- Route: one =search_ui= function writes the counter and a label (kind and
-  direction) into a caller-owned buffer; every search prompt uses it.
-- Gate: prompts unchanged in tmux at 100 and 54 columns; no per-frame
-  =format!= for search prompts.
+- Allowed paths: document prompt consumption in [[file-rev:5625c3d:src/tui/document_view/paint.rs][document painting]],
+  shared prompt helpers in =src/tui.rs=,
+  =src/tui/source_view.rs=, =src/tui/search_ui.rs=, their tests.
+- Gate: one prompt and counter drawn by both views; prompts unchanged in
+  tmux at 100 and 54 columns.
 
 * TODO Merge the two prompts
 :PROPERTIES:
@@ -55,4 +46,20 @@ shared label writer into a reused buffer fits that change.
 :ADDED:    [2026-09-30 Wed 11:35]
 :END:
 
-Write the prompt label once in =search_ui= and use it from both views.
+Move the prompt and counter into =search_ui= behind a small trait each view answers.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5497-7059-910a-90bcd463b353
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent follow-up to [[file-rev:d41805f:notes/C39/index.org][C39]] under the one-implementation rule. No user-visible defect.
+- Current status :: mostly done. Both views already count with =selection_counter= and draw the prompt with =draw_query_prompt= from [[file-rev:7da1fe09:src/tui/search_ui.rs][search_ui]]. What remains duplicated is the prompt label: [[file-rev:7da1fe09:src/tui/document_view/paint.rs][document painting]] formats "N/M  Isearch →" or "N/M  Go to heading", and [[file-rev:7da1fe09:src/tui/source_view.rs][source view drawing]] formats "Isearch", "Imenu" and "Tree search" labels the same way, each with =format!= on every frame.
+- Recommendation :: merge into [[file:../C172/index.org][cache isearch matchers]], which already touches these draw sites to remove per-frame work; a shared label writer into a reused buffer fits that change. Awaits the user's answer in the backlog survey.
+- Corrections :: the card says the document prompt is drawn in a separate copy and has its own counter; the counter is already shared.
+
+Refined route: one =search_ui= function writes the counter and a label (kind and direction) into a caller-owned buffer; every search prompt uses it.
+
+Acceptance: prompts unchanged in tmux at 100 and 54 columns; no per-frame =format!= for search prompts.

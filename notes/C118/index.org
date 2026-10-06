@@ -21,36 +21,38 @@
 :END:
 
 The user asks that =x f= hide dot folders (such as =~/.cache= or
-=~/.local=) when its root is not inside a project (no =.git= above it, as for
-=~= or =/usr=), and that =M-h= in the picker toggle listing and matching
-hidden folders. Inside a project the current behaviour stays: dot files there
-are part of the project and ignore files decide.
+=~/.local=) when its root is not inside a project (no =.git= or other
+project marker above it, as for =~= or =/usr=), and that =M-h= in the
+picker toggle listing and matching hidden folders. Today =rg_files= in
+=src/tui/file_picker.rs= always passes =--hidden=, and outside a Git
+repository also =--no-ignore -L=, so a scan of =~= lists every file under
+every dot folder: the user's listing of about two million files (C111) is
+mostly those.
 
-Current state on main (7da1fe09): every scan passes =--hidden=
-([[file-rev:7da1fe09:src/paths.rs][file_listing_command]]); =--no-ignore -L=
-is added only for =.fzfxinclude= listings. A scan of =~= therefore lists every
-file under every dot folder, which is most of the user's two-million-file
-listing in [[file:../C111/index.org][large file listing memory]]. The picker
-already knows its project: =FilePicker.project= from =frontend::root= or
-=project_root= ([[file-rev:7da1fe09:src/document.rs][project_root]] looks for
-=.git=). Root changes go through =FilePicker::change_root=, which starts a new
-scan job; the prompt is built by =FilePicker::scope_label= and =FilePicker::draw=
-([[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]]).
+Hiding them outside projects also shrinks the listing that C111 stores, so
+land this before or with C111's listing work. Inside a project the current
+behaviour stays: dot files there are part of the project and ignore files
+decide.
 
-fzfx (=~/src/fzfx=), which the user wants matched, hides hidden files by
-default everywhere, toggles them with =M-h= (reload plus a footer showing
-=hid= on or off), and has no project rule. The project rule here is the
-user's addition.
+The user does the same in fzfx (=~/src/fzfx=); match its rule for what counts as a
+project and which folders stay hidden, and its toggle behaviour.
 
-Key note: [[file:../C255/index.org][completion multitool design]] lists =M-h=
-as a reference preference for minibuffer history. The binding here lives in
-=find-file-mode=, the picker's minor map, so it shadows only inside =x f=;
-record that on C255 when this lands.
+User idea the same day: outside a project, also limit the scan depth, as
+broot does (it lists a bounded tree and deepens on demand). Consider a
+depth cap with a way to go deeper (a key, or deepening when the query
+names a deeper path), and measure how much of the listing it removes on
+=~= beside hiding dot folders.
 
-Deferred, not in this card's gate: a depth cap outside projects and broot's
-query-directed deepening (list the top levels first, reveal deeper entries as
-the query selects them). Both are user ideas from the same day; measure the
-listing on =~= after this card before choosing one.
+The user adds how broot handles a huge listing: it shows only the entries
+near the top of the tree until the query narrows it, then shows the deeper
+matches. Outside a project, =x f= could do the same: list the top levels
+at first and reveal deeper entries only once the query selects them. This
+pairs with C111's directory tree, where a directory's subtree can be
+matched and expanded on demand.
+
+The current gate covers hidden-folder policy and a named toggle/rescan.
+Depth caps and query-directed deepening remain design candidates. Coordinate
+M-h with C255 history preferences before selecting a completion-map binding.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,19 +60,14 @@ listing on =~= after this card before choosing one.
 :ADDED:    [2026-09-29 Tue 13:23]
 :END:
 
-- Allowed paths: [[file-rev:7da1fe09:src/paths.rs][paths.rs]]
-  (=file_listing_command= takes a hidden flag),
-  [[file-rev:7da1fe09:src/tui/file_picker.rs][file_picker.rs]] (picker state,
-  rescan, prompt), [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]] (the
-  command, its doc string and the =M-h= binding in =find-file-mode=),
-  =src/tui/help.rs=, README, the navigation-and-pickers context doc, tests.
-- Gate: outside a project the scan omits hidden files and folders and the
-  prompt shows that hidden files are off; =M-h= rescans with them and back,
-  keeping the query and the selected file when it is still listed; inside a
-  project nothing changes; moving the root (=C-l=, =M-o=, =M-.=) re-evaluates
-  the project rule for the new root unless the user toggled explicitly; tests
-  for each; a tmux check on =~= at 100 and 54 columns with typing responsive
-  during the rescan.
+- Allowed paths: =src/tui/file_picker.rs= (scan arguments, project root
+  test, picker state), =src/tui/keymap.rs= (=M-h= in the picker scope),
+  the help generator in =src/tui/help.rs=, =README.md=, tests.
+- Gate: outside a project the scan omits hidden folders and the prompt or
+  count shows that hidden files are off; =M-h= rescans with them and back,
+  keeping the query and selection; inside a project nothing changes; a
+  test for each; a tmux check on =~= at 100 and 54 columns; typing stays
+  responsive during the rescan.
 
 * TODO Hide dot folders outside projects
 :PROPERTIES:
@@ -78,11 +75,28 @@ listing on =~= after this card before choosing one.
 :ADDED:    [2026-09-29 Tue 13:23]
 :END:
 
-Give =file_listing_command= a hidden flag. Hold =show_hidden= on the picker,
-defaulting to whether the root is inside a project (=project_root= of the
-root, or a controller root). Add the named command
-=core/find-file-toggle-hidden= (=Command::FindFileToggleHidden=, a doc string,
-an area in =help.rs=) bound to =M-h= in =find-file-mode=. Factor the rescan
-out of =change_root= so the toggle and root changes share it. Show the state
-in the prompt next to the root (for example =hidden off=), short enough for
-54 columns.
+Decide what counts as a project (the Git root check the picker already
+uses), drop =--hidden= outside one, add the =M-h= toggle as a named command
+in the picker scope, and show its state in the prompt.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b087-7128-93a8-22d5cbf1ea6c
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request (match fzfx, which hides hidden files by default and toggles with =M-h=; the project rule is the user's addition).
+- Current status :: current. Every scan passes =--hidden= ([[file-rev:7da1fe09:src/paths.rs][file_listing_command]]), and =--no-ignore -L= is added only for =.fzfxinclude= listings, so a scan of =~= lists every file under every dot folder, most of the listing in [[file:../C111/index.org][large file listing memory]].
+- Recommendation :: keep; priority now-ish, and it should land before C111.
+- Corrections :: the card's premise that hidden handling differs by scan was stale (see above). Note that [[file:../C255/index.org][the completion design]] lists =M-h= as a reference preference for minibuffer history; the binding here lives in the picker's =find-file-mode= minor map and shadows only inside =x f=, so record that on C255 when this lands.
+
+Refined route. The picker already knows its project (=FilePicker.project= from =frontend::root= or =project_root=). Give =file_listing_command= a hidden flag, hold =show_hidden= on the picker defaulting to whether the root is inside a project, add the named command =core/find-file-toggle-hidden= (=Command::FindFileToggleHidden=, doc string, an area in help.rs) bound to =M-h= in =find-file-mode=, and factor the rescan out of =FilePicker::change_root= so the toggle and root changes share it. Show the state in the prompt next to the root (for example =hidden off=), short enough for 54 columns. Deferred and not in the gate: a depth cap outside projects and broot's query-directed deepening; measure =~= after this card before choosing.
+
+Acceptance:
+- Outside a project the scan omits hidden files and folders and the prompt says hidden files are off; =M-h= rescans with them and back, keeping the query and the selected file when still listed.
+- Inside a project nothing changes.
+- Moving the root (=C-l=, =M-o=, =M-.=) re-evaluates the project rule for the new root unless the user toggled explicitly.
+- Tests for each; a tmux check on =~= at 100 and 54 columns with typing responsive during the rescan.
+
+Allowed paths: paths.rs, file_picker.rs (state, rescan, prompt), keymap.rs (command, doc string, binding), =src/tui/help.rs=, README, the navigation-and-pickers context doc, tests.

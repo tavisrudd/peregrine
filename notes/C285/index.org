@@ -20,15 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Proposed for merge into [[file:notes/C331/index.org][source-file zoom and peek]],
-which now carries this card's defect description, implementation route and
-acceptance cases. Both cards change the same printed =--zoom= branch in =src/cli.rs=
-and need the same selection-and-extent primitive; doing them separately would touch
-that code twice. Close this card when C331 lands.
-
-Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]] (agent-discovered).
-[[file:notes/C281/index.org][C281]] revalidated it against =aaa95a4=; it is unchanged
-on =7da1fe09=.
+Finding: [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -51,3 +45,14 @@ selection context.
 :ID: org:01a0fd0a-0345-7462-b27e-f8c88fe79753
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5608-777b-b5d8-68742d716d2e
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect, finding [[id:org:01a0f2f9-bbbe-76d6-bf1b-c5183bfaabe4][C211 R4]], revalidated by [[file:../C281/index.org][C281]] against aaa95a4.
+- Current status :: current and unchanged on main. It changes the same printed =--zoom= branch in =src/cli.rs= as C331 and needs the same selection-and-extent primitive over outline symbols.
+- Recommendation :: merge into [[file:../C331/index.org][source-file zoom and peek]]. C331 (the user's request) now carries this card's defect description, implementation route and three extent bugs as acceptance cases: line targets outside any symbol, extent running past the symbol's own =end_line=, and =--tree --zoom= not limited to the subtree. Doing them separately would touch that code twice. Close this card when C331 lands. Awaits the user's answer in the backlog survey.

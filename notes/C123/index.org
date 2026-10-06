@@ -20,16 +20,18 @@
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-Already fixed on main. [[file-rev:7da1fe09:src/tui/navigation.rs][refresh_generated_view]]
-carries the window's echo message into the rebuilt =*log*= view (commit
-=fe53be68=, card [[file:../C47/index.org][C47]]), with the regression test
-=a_generated_buffer_refresh_keeps_its_echo_message=. Checked on the
-=7da1fe09= debug build at 100 columns: =g l= then =M-.= keeps "Definition
-search needs a source buffer", and =g l= then =g m= keeps "No marks in this
-buffer", both still shown two seconds later while PERF entries refresh the log.
+While =*log*= is on screen, a command that shows an echo message (for
+example =M-.= with no definition rule) also logs it; the new log entry
+rebuilds the =*log*= buffer (=navigation::refresh_generated_view=), and the
+rebuilt view drops the echo message, so the user sees the message only as a
+new log entry. Pre-existing: the binary before C98 does the same.
 
-Original report: while =*log*= was on screen, a command that showed an echo
-message also logged it, and the rebuild for the new entry dropped the message.
+Repro: =org-view --tui README.md=, press =g l=, then =M-.=. Nothing appears
+in the echo area; the log gains an entry.
+
+The echo area belongs to the frame, not the buffer: carry the echo message
+across the rebuild with the other window state (as C113 did for the current
+line), or keep it in frame state so a buffer rebuild cannot drop it.
 
 * Scope and gate
 :PROPERTIES:
@@ -37,8 +39,18 @@ message also logged it, and the rebuild for the new entry dropped the message.
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-- No code change remains. Close this card as done by C47 (state change
-  left to the coordinator).
+- Allowed paths: =src/tui/message_log.rs=, echo adapters in =src/tui.rs=,
+  echo-message fields in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+  tests.
+- Gate: an echo message shown while =*log*= is on screen stays in the echo
+  area until the next command, as elsewhere; a regression test; a tmux
+  check with =g l= then =M-.=.
+
+
+Repro from the C134 report (debug build, where PERF entries are frequent):
+open =*log*= with =g l=, press =g m= with no marks; "No marks in this
+buffer" is replaced by the position indicator at once, because the new
+PERF entry rebuilds =*log*= and the rebuild drops the echo message.
 
 * TODO Keep the echo through log refreshes
 :PROPERTIES:
@@ -46,4 +58,16 @@ message also logged it, and the rebuild for the new entry dropped the message.
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-Delivered by C47; see Context. Nothing to implement.
+Reproduce, move or carry the echo message so the rebuild keeps it, and add
+the test.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b0fd-71cb-bfb5-c475549e325a
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the C98 build.
+- Current status :: obsolete. Fixed by [[file:../C47/index.org][C47]] (commit =fe53be68=): [[file-rev:7da1fe09:src/tui/navigation.rs][refresh_generated_view]] carries the window's echo message into the rebuilt =*log*= view, with the regression test =a_generated_buffer_refresh_keeps_its_echo_message=. Checked on the 7da1fe09 debug build at 100 columns: =g l= then =M-.= keeps "Definition search needs a source buffer", and =g l= then =g m= keeps "No marks in this buffer", both still shown two seconds later while PERF entries refresh the log.
+- Recommendation :: cancel, closing it as done by C47; awaiting the user's answer in the backlog survey. No code change remains.

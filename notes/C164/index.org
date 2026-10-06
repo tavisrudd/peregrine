@@ -20,22 +20,14 @@
 :ADDED:    [2026-09-29 Tue 19:31]
 :END:
 
-Agent finding from the C161 report. Current state on =7da1fe09=:
+Command::EXECUTABLE and the generated unbound-command help now include more
+commands, including kill and bury. Inventory the remaining named commands by
+required context before changing dispatch or claiming a listing gap.
 
-- Listing is done. =*help*= lists every =Command::EXECUTABLE= command, and
-  an unbound one as =M-x core/NAME= ([[file-rev:7da1fe09:src/tui/help.rs][help_source]]).
-- Execution still replays keys for the pass-through commands:
-  [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][palette_event]] maps
-  a command to a hard-coded key, and =run_core= feeds that key back as a
-  deferred event. If the command is rebound, or its key means something
-  else in the current mode, =M-x= runs the wrong thing. Folding commands
-  already avoid replay (test =named_entry_folds_do_not_replay_rebound_arrows=).
-
-This is the same root cause as [[file:../C141/index.org][C141]]: views
-decode raw keys instead of acting on the resolved command
-(=Command::passes_key_through=). Once views execute commands, =M-x= calls
-the same dispatch and =palette_event= is deleted. Recommended: merge into
-C141 as its final step rather than a separate change.
+Some palette execution still replays synthetic keys in [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][palette_event]]. Route
+execution through named command dispatch, preserve picker/modal context, and
+verify that each listed command executes. Help must show every named command
+and identify unbound commands and required contexts.
 
 * Scope and gate
 :PROPERTIES:
@@ -43,16 +35,13 @@ C141 as its final step rather than a separate change.
 :ADDED:    [2026-09-29 Tue 19:31]
 :END:
 
-- Depends on C141's command dispatch for views.
 - Allowed paths: =src/tui/command_palette.rs=, the command dispatch in
-  =src/tui.rs=, [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][visibility_dispatch.rs]],
+  =src/tui.rs= and [[file-rev:87f6bde:src/tui/visibility_dispatch.rs][visibility/palette helpers]],
   =src/tui/keymap.rs=, tests.
-- Gate:
-  - =palette_event= and the deferred synthetic key are gone; =M-x= runs
-    every listed command through the dispatch its key uses.
-  - A test runs each =Command::EXECUTABLE= command from the palette with
-    its default key rebound, and the command still acts.
-  - Picker-only commands are listed only while their picker is open.
+- Gate: every command that makes sense outside a picker runs from =M-x=
+  through the same dispatch as its key; picker-only commands are listed
+  only while their picker is open, or say where they work; a test that
+  each listed command runs.
 
 * TODO Run every command from M-x
 :PROPERTIES:
@@ -61,3 +50,21 @@ C141 as its final step rather than a separate change.
 :END:
 
 Route M-x through the one command dispatch.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b247-7573-87ed-2bac0ccea95a
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent finding from the C161 report.
+- Current status :: partly done. Listing is done: =*help*= lists every =Command::EXECUTABLE= command, and an unbound one as =M-x core/NAME= ([[file-rev:7da1fe09:src/tui/help.rs][help_source]]). Execution still replays keys for the pass-through commands: [[file-rev:7da1fe09:src/tui/visibility_dispatch.rs][palette_event]] maps a command to a hard-coded key and =run_core= feeds it back as a deferred event, so a rebound command, or a key meaning something else in the current mode, makes =M-x= run the wrong thing. Folding commands already avoid replay (test =named_entry_folds_do_not_replay_rebound_arrows=).
+- Recommendation :: merge into [[file:../C141/index.org][C141]] as its final step, awaiting the user's answer in the backlog survey. It has the same root cause (views decode raw keys instead of acting on the resolved command), and =palette_event= goes away only once views execute commands.
+
+Acceptance, as the final step of C141:
+- =palette_event= and the deferred synthetic key are gone; =M-x= runs every listed command through the dispatch its key uses.
+- A test runs each =Command::EXECUTABLE= command from the palette with its default key rebound, and the command still acts.
+- Picker-only commands are listed only while their picker is open.
+
+Allowed paths: =src/tui.rs=, visibility_dispatch.rs.

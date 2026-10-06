@@ -20,13 +20,45 @@
 :ADDED:    [2026-09-29 Tue 23:21]
 :END:
 
-Origin: agent-found rendering bug (C189, C200). Visible on Markdown files that
-use lazy continuation lines, which are common in hand-written lists.
+Found by the C189 agent. CommonMark lets a paragraph continuation line in
+a list item start at any indent (a lazy continuation line). The item
+scanner (=org_scan::list_items=, used through the Markdown projection)
+only counts lines indented more than the bullet, so an unindented
+continuation stays visible when its item folds. The C200 agent found the
+same line also splits the item in the Markdown projection (it is written
+at column 0, so Org ends the item there and =TAB= says EMPTY ENTRY); the
+fix is to indent such lines in the conversion (=src/document.rs=), as
+C200 did for fenced blocks in items.
 
-CommonMark lets a paragraph continuation line in a list item start at any
-indent. On main, an item whose first paragraph is followed by a lazy line
-renders correctly (the line joins the item), but after a second paragraph in
-the item the lazy line is split out. This file
+* Scope and gate
+:PROPERTIES:
+:ID:       org:01a0f0f9-671b-788a-86d8-05b3fa5980a6
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+
+- Allowed paths: the Markdown list item rules in =src/org_scan.rs= or
+  =src/document.rs=, tests.
+- Gate: a lazy continuation line folds with its item in Markdown (Org
+  keeps its own indentation rule); a test.
+
+* TODO Lazy continuation
+:PROPERTIES:
+:ID:       org:01a0f0f9-6720-7570-aa2e-78dbd9efd6d0
+:ADDED:    [2026-09-29 Tue 23:21]
+:END:
+
+Treat Markdown lazy continuation lines as part of the item.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5282-7080-bc76-3cab97348db4
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-found rendering bug (C189, C200), reproduced on main. Visible on Markdown files with lazy continuation lines, which are common in hand-written lists.
+- Current status :: current. A lazy line directly after an item's first paragraph renders correctly, but after a second paragraph in the item the lazy line is split out. For the file below, =lazy continuation line= renders at the item's outer indent, outside the item, and folding the item leaves it visible. The Markdown projection ([[file-rev:7da1fe09:src/document.rs][markdown_projection]]) writes the line at column 0, so the Org list rules (=org_scan::list_items=) end the item there. C200 fixed the same split for fenced blocks by indenting the projected lines.
+- Recommendation :: keep.
 
 #+begin_example
 - first item starts here
@@ -37,32 +69,11 @@ lazy continuation line
 - second item
 #+end_example
 
-renders =lazy continuation line= at the item's outer indent, outside the item,
-and folding the item leaves it visible. The Markdown projection
-([[file-rev:7da1fe09:src/document.rs][markdown_projection]]) writes the line at
-column 0, so the Org list rules (=org_scan::list_items=) end the item there.
-C200 fixed the same split for fenced blocks in items by indenting the projected
-lines.
+Refined route: when the CommonMark parser reports a paragraph line inside an item that starts left of the item's content column, indent it in the projection to the content column, as C200 does for fences. Keep source line mapping unchanged. Org keeps its own indentation rule. C174 touches the same function, so the two should run in sequence.
 
-* Scope and gate
-:PROPERTIES:
-:ID:       org:01a0f0f9-671b-788a-86d8-05b3fa5980a6
-:ADDED:    [2026-09-29 Tue 23:21]
-:END:
+Allowed paths: =markdown_projection= in =src/document.rs=, tests.
 
-- Allowed paths: =markdown_projection= in =src/document.rs=, tests.
-- Route: when the CommonMark parser reports a paragraph line inside an item
-  that starts left of the item's content column, indent it in the projection to
-  the content column, as C200 does for fences. Keep source line mapping
-  unchanged. Org keeps its own indentation rule.
-- Gate: the example above renders the lazy line inside the item and folds it
-  with the item; nested items and quotes inside items unaffected; a test; tmux
-  check at 100 and 54 columns.
-
-* TODO Lazy continuation
-:PROPERTIES:
-:ID:       org:01a0f0f9-6720-7570-aa2e-78dbd9efd6d0
-:ADDED:    [2026-09-29 Tue 23:21]
-:END:
-
-Indent lazy continuation lines to the item's content column in the projection.
+Acceptance:
+- The example above renders the lazy line inside the item and folds it with the item.
+- Nested items and quotes inside items are unaffected.
+- A regression test, and a tmux check at 100 and 54 columns.

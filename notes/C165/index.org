@@ -20,27 +20,12 @@
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
 
-Origin: an agent measurement in the C157 report, not a user report. =M-x
-load-theme= previews each theme by swapping the face table. On a theme
-generation change, [[file-rev:7da1fe09:src/tui/preparation.rs][fit_active_view]]
-calls =App::restyle= in
-[[file-rev:7da1fe09:src/tui/document_view/projection.rs][document projection and reflow]],
-which runs a whole synchronous =reflow= on the UI thread. C157 measured
-273 ms on a 4.7 MB source-heavy file at 100 columns (314 ms at 54) against
-16.5 ms on a 365 KB file, so holding an arrow key in the theme picker lags only
-on very large files. Frames after the choice are unaffected.
-
-The resize path already avoids this: =fit_shown_document= and
-=fit_active_view= hand a size change to =spawn_view_update=, a background
-render that the event loop adopts when ready, and a fold change on a large
-buffer shows a quick =prepare_viewport_preview= slice first
-(=stage_planned_view_change=). A theme swap can reuse the same staged route
-instead of adding another mechanism.
-
-Related: [[file:../C197/index.org][syntax colours as faces]] and
-[[file:../C59/index.org][typed style runs]] would make a colour-only swap need
-no layout at all; that is the lasting fix, and this card should not build a
-second restyling protocol ahead of it.
+=M-x load-theme= previews each theme by swapping the flat face table
+(C156, C157); the shown document then re-renders whole and synchronously.
+Measured in C157: swap plus re-render plus draw is about 16.5 ms on the
+365 KB C1 report but 273 ms on a 4.7 MB source-heavy file at 100 columns
+(314 ms at 54), so holding an arrow key in the picker lags on very large
+files. Normal frames after the choice are unaffected.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,19 +33,14 @@ second restyling protocol ahead of it.
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
 
-- Allowed paths: =App::restyle= and the staged view-change path in
-  [[file-rev:7da1fe09:src/tui/document_view/projection.rs][document projection and reflow]]
-  and [[file-rev:7da1fe09:src/tui/preparation.rs][preparation]], the theme swap
-  in =src/tui/theme_picker.rs=, tests, =docs/context/drawing-and-input.org=.
-- Route: when the shown document is large enough that it already stages fold
-  changes, make =restyle= start a staged update (quick viewport preview of the
-  visible slice, then =spawn_view_update=) instead of a synchronous =reflow=;
-  a newer swap supersedes the pending stage. Small documents keep the
-  synchronous path.
-- Gate: holding an arrow key in =load-theme= on a 4.7 MB file keeps frames
-  within budget; cancel (=C-g=) restores the original theme with no stale
-  stage adopted; small-file swaps and frames after the choice unchanged
-  (=bench_ab.py=); a tmux check at 100 and 54 columns.
+- Allowed paths: the theme swap path in =src/tui/theme_picker.rs=,
+  =src/tui/faces.rs=, the document re-render on a generation change in
+  [[file-rev:fa4587c:src/tui/document_view/projection.rs][document projection and reflow]], relevant state in [[file-rev:fa4587c:src/tui/document_view.rs][App fields and construction]],
+  =performance.org=, =docs/context/drawing-and-input.org=, tests.
+- Gate: a swap restyles the visible rows first (within the frame budget)
+  and the rest in the background or on demand, under =WorkerJob= rules;
+  holding an arrow in =load-theme= on the large file keeps frames within
+  budget; frames after the choice unchanged (=bench_ab.py=).
 
 * TODO Visible rows first on a swap
 :PROPERTIES:
@@ -68,5 +48,21 @@ second restyling protocol ahead of it.
 :ADDED:    [2026-09-29 Tue 19:52]
 :END:
 
-Route the restyle of a large shown document through the staged view update and
-check that superseded swaps are dropped.
+Restyle the visible rows at once and the rest off the frame path.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b26b-75ff-bd41-1d04198f5b4c
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent measurement in the C157 report, not a user report.
+- Current status :: current. =M-x load-theme= previews by swapping the face table; on a theme generation change [[file-rev:7da1fe09:src/tui/preparation.rs][fit_active_view]] calls =App::restyle= in [[file-rev:7da1fe09:src/tui/document_view/projection.rs][projection.rs]], a whole synchronous =reflow= on the UI thread. C157 measured 273 ms on a 4.7 MB source-heavy file at 100 columns (314 ms at 54) against 16.5 ms on a 365 KB file, so holding an arrow key in the theme picker lags only on very large files; frames after the choice are unaffected.
+- Recommendation :: keep. The lasting fix is [[file:../C197/index.org][syntax colours as faces]] with [[file:../C59/index.org][typed style runs]], which would make a colour-only swap need no layout; this card must not build a second restyling protocol ahead of it.
+
+Refined route. The resize path already avoids this: =fit_shown_document= and =fit_active_view= hand a size change to =spawn_view_update=, and a fold change on a large buffer shows a quick =prepare_viewport_preview= slice first (=stage_planned_view_change=). When the shown document is large enough to stage fold changes, make =restyle= start a staged update (quick viewport preview, then =spawn_view_update=); a newer swap supersedes the pending stage; small documents keep the synchronous path.
+
+Acceptance: holding an arrow key in =load-theme= on a 4.7 MB file keeps frames within budget; =C-g= restores the original theme with no stale stage adopted; small-file swaps and frames after the choice are unchanged (=bench_ab.py=); a tmux check at 100 and 54 columns.
+
+Allowed paths: =App::restyle= and the staged view-change path in projection.rs and preparation.rs, the theme swap in =src/tui/theme_picker.rs=, tests, =docs/context/drawing-and-input.org=.

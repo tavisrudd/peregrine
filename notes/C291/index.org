@@ -20,22 +20,9 @@
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Proposed: park. The visible part of the original finding (detached outline threads
-installing into abandoned previews) was fixed by [[file:notes/C261/index.org][C261]]:
-the outline runs in a retained =WorkerJob=, fresh preview outlines wait for acceptance,
-and a dropped buffer can no longer install a result. What remains is CPU spent finishing
-an obsolete parse of a very large source file after its buffer is gone. Resume when a
-user sees the host stay busy after leaving a large file.
-
-Agent-discovered from the
-[[id:org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba][performance and bug review]], revalidated
-by [[file:notes/C281/index.org][the finding reconciliation]].
-
-Current behaviour on =7da1fe09=: =start_outline= in
-[[file-rev:7da1fe09:src/tui/source_view/service.rs][service.rs]] checks its permit
-before and after =source_outline::parse= and after =prepare_outline= (in
-[[file-rev:7da1fe09:src/tui/source_view.rs][source_view.rs]]); neither stage receives the
-permit, so cancellation waits for each stage to finish.
+Finding: [[id:org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba][C211 R10]].
+[[file:notes/C281/index.org][C281]] revalidated the remaining defect against
+revision =aaa95a4=; its task notes record evidence and reproduction limits.
 
 * Scope and gate
 :PROPERTIES:
@@ -43,15 +30,15 @@ permit, so cancellation waits for each stage to finish.
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
 
-Allowed paths: src/source_outline.rs, src/source_outline/*, src/tui/source_view.rs,
-src/tui/source_view/service.rs, their tests and docs/context/source-view.org and
-docs/context/background-work.org.
+Allowed paths: src/source_outline.rs, src/source_outline/*, src/tui/source_view.rs, shared
+WorkerPermit interfaces only as needed, focused cancellation tests and routed source/background
+documentation.
 
-Gate: =parse= and =prepare_outline= take =&WorkerPermit= and poll =cancelled= every
-bounded unit (per parse piece and per few thousand lines in preparation); tree-sitter
-parsing uses its progress callback or cancellation flag. A test drops the job while a
-controlled barrier holds the worker mid-stage and observes the stage stop early and no
-result install. [[file:notes/C106/index.org][C106]] keeps document renders.
+Gate: Keep the retained WorkerJob added by [[file:notes/C261/index.org][C261]] and preview outline
+deferral. Pass its permit into parser work, piece/traversal loops and prepare_outline, polling in
+bounded units and arranging parser cancellation. A deterministic worker barrier verifies disposal
+stops obsolete work and prevents installation. Cover accepted previews and buffer disposal;
+[[file:notes/C106/index.org][C106]] continues to own document renders only.
 
 
 * TODO Cooperative outline cancellation
@@ -59,3 +46,18 @@ result install. [[file:notes/C106/index.org][C106]] keeps document renders.
 :ID: org:01a0fd0a-0b08-761f-809b-4ee20a30a27b
 :ADDED: [2026-10-02 Fri 07:34]
 :END:
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-56bf-70b7-b735-2046b6d7cabb
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the performance and bug review ([[id:org:01a0f2f9-bbdf-73a9-99ee-0bbc8b88c3ba][C211 R10]]), revalidated by [[file:../C281/index.org][C281]].
+- Current status :: partly done. The visible part (detached outline threads installing into abandoned previews) was fixed by [[file:../C261/index.org][C261]]: the outline runs in a retained =WorkerJob=, fresh preview outlines wait for acceptance, and a dropped buffer can no longer install a result. What remains is CPU spent finishing an obsolete parse of a very large source file after its buffer is gone. =start_outline= in [[file-rev:7da1fe09:src/tui/source_view/service.rs][service.rs]] checks its permit before and after =source_outline::parse= and after =prepare_outline= (in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view.rs]]); neither stage receives the permit, so cancellation waits for each stage to finish.
+- Recommendation :: park. Resume when a user sees the host stay busy after leaving a large file. Awaits the user's answer in the backlog survey.
+
+Allowed paths: =src/source_outline.rs=, =src/source_outline/*=, =src/tui/source_view.rs=, =src/tui/source_view/service.rs=, their tests, =docs/context/source-view.org= and =docs/context/background-work.org=.
+
+Acceptance, if resumed: =parse= and =prepare_outline= take =&WorkerPermit= and poll =cancelled= every bounded unit (per parse piece and per few thousand lines in preparation); tree-sitter parsing uses its progress callback or cancellation flag. A test drops the job while a controlled barrier holds the worker mid-stage and observes the stage stop early and no result install. [[file:../C106/index.org][C106]] keeps document renders.

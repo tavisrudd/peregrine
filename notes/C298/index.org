@@ -20,17 +20,16 @@
 :ADDED: [2026-10-02 Fri 12:55]
 :END:
 
-Proposed for merge into [[file:notes/C355/index.org][the Nix deployment budget]], which
-now carries this card's gate (refuse to deploy unless the profile entry's source is this
-repository with =ref=main=). Both cards change the same one-line =deploy= target. Close
-this card when C355 lands.
+- State: open deployment hardening task. The installed profile already tracks
+  committed =main= without a fixed revision pin.
+- Remaining issue: [[file-rev:7872295:../../Makefile][make deploy]] upgrades the existing profile entry and trusts its source URL.
+  It does not enforce committed =main= if that profile entry is misconfigured.
+- Desired outcome: deployment selects committed =main= explicitly, ignores
+  uncommitted edits and advances when =main= advances.
 
-- Current state on =7da1fe09=: the installed profile entry's original URL is
-  =git+file:///home/tavis/src/org-view?ref=main=, so =make deploy= builds committed
-  =main= today. [[file-rev:7da1fe09:Makefile][The deploy target]] does not check that
-  URL, so a misconfigured entry would silently deploy something else.
-- The original failure used an unqualified local Git source, which included dirty
-  tracked files.
+The original failure used an unqualified local Git source, which included dirty
+tracked files. The profile source is now corrected, but the deployment recipe
+still depends on that external configuration.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,7 +47,26 @@ remain untouched. Repeated deployment must advance the installed revision when m
 :ADDED: [2026-10-02 Fri 12:55]
 :END:
 
+Make deployment explicitly select committed main and correct the installed profile reference.
+
+The installed profile's original source is now the local repository with
+=ref=main=. Its installed revision is =887d742=; that resolved revision describes
+the installed build and does not pin future upgrades. The old temporary pin to
+=7872295= has been removed.
+
 Make the recipe enforce its source rather than relying on the profile having
 been repaired manually. Verify clean build provenance with unrelated tracked
 edits present, and verify that a later committed =main= revision is selected by
 the next deployment. Preserve those unrelated edits.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5709-712d-87f7-d59b422d2d9d
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered tooling defect. The original failure used an unqualified local Git source, which included dirty tracked files.
+- Current status :: partly done. The installed profile entry's original URL is =git+file:///home/tavis/src/org-view?ref=main=, so =make deploy= builds committed main today. [[file-rev:7da1fe09:Makefile][The deploy target]] does not check that URL, so a misconfigured entry would silently deploy something else.
+- Recommendation :: merge into [[file:../C355/index.org][the Nix deployment budget]], which now carries this card's gate (refuse to deploy unless the profile entry's source is this repository with =ref=main=). Both cards change the same one-line =deploy= target. Close this card when C355 lands. Awaits the user's answer in the backlog survey.
+- Corrections :: the card's statement that the installed revision is 887d742 and that an old temporary pin to 7872295 was removed is history, not a gate.

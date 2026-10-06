@@ -36,10 +36,8 @@ expressions, =e= the event), plus the =*=, =@= and =^= prefixes.
 org-view's commands are a Rust =Command= enum in =src/tui/keymap.rs=
 with a name, a doc string and bindings; arguments today are carried in
 variants (=FoldLevel(u8)=) or read by a picker the command opens. There
-is no prefix argument (=M-<digit>=; =C-u= is bound only in the minibuffer,
-to kill the input), no region, and no general way for =M-x= to prompt for a
-command's arguments. The relevant code is
-[[file-rev:7da1fe09:src/tui/keymap.rs][the Command enum and keymaps]].
+is no prefix argument (=C-u=, =M-<digit>=), no region, and no general way
+for =M-x= to prompt for a command's arguments.
 
 * Scope and gate
 :PROPERTIES:
@@ -65,3 +63,15 @@ command's arguments. The relevant code is
 :END:
 
 Read the Emacs manuals and org-view's command model; write the report.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b3db-778b-a4b8-3d476bf57586
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request.
+- Current status :: current. A report-only study; nothing has changed on main.
+- Recommendation :: keep.
+- Corrections :: the card says there is no prefix argument "(=C-u=, =M-<digit>=)"; more exactly =C-u= is bound in the minibuffer, to kill the input, and there is no =M-<digit>= prefix. The relevant code is [[file-rev:7da1fe09:src/tui/keymap.rs][the Command enum and keymaps]]. Note that [[file:../C120/index.org][C120]] binds =M-1= to =M-4= in =find-file-mode= (a conflict point if a numeric prefix arrives later).

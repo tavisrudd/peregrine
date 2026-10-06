@@ -21,10 +21,8 @@
 :END:
 
 User 2026-09-30: themes could control visual settings beyond faces, such
-as Org bullet symbols and other display settings. Themes already carry
-two settings in =ThemeSettings=
-([[file-rev:7da1fe09:src/tui/faces.rs][faces]]): =syntax-theme= (C196) and
-=hide-emphasis-markers= (C205). This card generalizes them: a theme is a sparse set of
+as Org bullet symbols and other display settings. C196 makes the first
+one, =syntax-theme=; this card generalizes it: a theme is a sparse set of
 faces plus display settings, composited through the same stack (base,
 overlays, the file's own section), so =load-theme= previews bullets and
 glyphs live like colours.
@@ -65,6 +63,7 @@ design review before moving more glyphs into one setting table.
 - Allowed paths: =src/tui/faces.rs= (or a new settings module beside
   it), =src/render.rs= glyph sites, =src/tui/theme_picker.rs=,
   =README.md=, tests.
+- Starts after C196 (which adds the first theme setting).
 - Gate: a design note first for the user (the setting list, the file
   syntax, how a setting that changes widths reflows); then themes set
   them through the one stack with live preview; a guard test that no
@@ -78,3 +77,16 @@ design review before moving more glyphs into one setting table.
 :END:
 
 Write the design note for review, then move glyphs into theme settings.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-52cb-7073-8042-75623ba5fddf
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user idea, 2026-09-30: themes controlling display settings beyond faces, such as Org bullet symbols.
+- Current status :: current. Themes already carry two settings in =ThemeSettings= ([[file-rev:7da1fe09:src/tui/faces.rs][faces]]): =syntax-theme= (C196) and =hide-emphasis-markers= (C205). This card generalizes them.
+- Recommendation :: keep, behind a design note for the user.
+
+Corrections: the original context says C196 makes the first setting; C205 added a second, and the gate line "Starts after C196" is stale because C196 is done.

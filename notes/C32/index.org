@@ -29,52 +29,11 @@
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-Origin: Markdown rendering defects found in the remediation QA pass of
-2026-09-29 (agent-found, user-visible). Literal code spans, escaped emphasis
-and lone prose pipes are done (tasks below, commit =1102228f=). The remaining
-task is emphasis.
-
-Current behaviour on main at 7da1fe09, checked with
-=CLICOLOR_FORCE=1 org-view --pretty= on a one-line Markdown file:
-
-| Markdown      | Expected    | Shown now                        |
-|---------------+-------------+----------------------------------|
-| =*italic*=    | italic      | bold (Org's =*bold*=)            |
-| =_under_=     | italic      | underlined (Org's =_underline_=) |
-| =**bold**=    | bold        | bold                             |
-| =~~strike~~=  | struck      | =~strike~= in the code face      |
-| =***both***=  | bold italic | bold                             |
-| =`code`=      | code face   | code face, no backticks (fixed)  |
-| =/usr/local/= | plain       | italic =usr/local=               |
-| =+plus+=      | plain       | struck                           |
-| ~=eq=~        | plain       | verbatim face                    |
-
-The cause: the Markdown projection
-([[file-rev:7da1fe09:src/document.rs][markdown_projection]]) copies prose text
-through unchanged and ignores pulldown-cmark's emphasis events, so the shared
-Org renderer reads Markdown text with Org's inline rules. Strikethrough is not
-even enabled in =markdown_options=. The last three rows are the same defect in
-reverse: Org-only markers in Markdown prose take Org meaning.
-
-Implementation route, reusing the literal-span machinery this card built:
-
-- In the projection, enable =ENABLE_STRIKETHROUGH= and translate pulldown's
-  emphasis events into Org markers the renderer already styles: emphasis to
-  italic, strong to bold, strikethrough to strike, nested forms nested.
-  Record the shortened or rewritten delimiters in the projection's origins, as
-  dropped escapes are, so links, marks and search still map to source bytes.
-- Mark every Org markup character that pulldown leaves as plain text (=/=,
-  =+=, ===, =~=, and stray =*= or =_=) as a literal span, so Org's inline rules
-  never apply to Markdown prose.
-- Markdown italics then need no slash rule of their own in the renderer;
-  remove the Markdown-only slash-italic case
-  (=org_slashes_are_plain_text_but_markdown_keeps_italics= in
-  =src/render.rs=) if the projection makes it unused.
-- =--plain= keeps Markdown's own markers as typed; test that separately.
-
-Related: [[file:../C147/index.org][literal spans beyond the body]] carries the
-same spans into heading titles, the tree and link labels; emphasis in
-headings follows when that lands.
+Markdown literal code, escaped emphasis and lone prose pipe handling are
+complete in the tasks below. The remaining task is emphasis styling:
+italic, bold and strike forms must follow Markdown semantics in terminal and
+colored print output. Plain output intentionally preserves source markers,
+backticks and escapes; test that policy separately.
 
 * Scope and gate
 :PROPERTIES:
@@ -82,19 +41,18 @@ headings follows when that lands.
 :ADDED:    [2026-09-29 Tue 00:35]
 :END:
 
-- Allowed paths: the Markdown projection in =src/document.rs= (and its origins),
-  the Markdown-only inline rules in =src/render.rs= and =src/render/fused.rs=,
-  their tests, README (Markdown section) and =docs/context/render.org=.
-- Acceptance:
-  - Each row of the table above renders as its "Expected" column in the viewer
-    and =--pretty=, with a regression test per row on the fused and
-    reference paths.
-  - =--plain= keeps every Markdown marker as typed.
-  - Link hits, search matches and marks inside emphasised text still land on
-    the right source bytes.
-  - A tmux check at 100 and 54 columns with a screenshot inspected, and a
-    =bench_ab.py= comparison on Markdown files (README, AGENTS) and the
-    synthetic Org file.
+- Allowed paths: the Markdown to Org projection in =src/document.rs=, the
+  inline pass in =src/render.rs=, and their tests, =README.md=. Carrying the
+  projection's literal spans to every renderer call and to link hits also
+  touches the plumbing in =src/mode.rs=, =src/tui.rs= and
+  =src/tui/mark_picker.rs=.
+- Gate:
+  - Each task below is =DONE=.
+  - Each fix has a regression test.
+  - A tmux check on a private socket (=tmux -L=) at 100 and 54 columns, with
+    the screen text read and a screenshot inspected.
+  - A control/candidate comparison with =scripts/bench_ab.py= per
+    =performance.org= "Measurement and acceptance", cited in the commit.
 
 * DONE Inline code is literal
 :PROPERTIES:
@@ -166,14 +124,60 @@ regression test.
 :ADDED:    [2026-09-29 Tue 01:21]
 :END:
 
-Make Markdown emphasis follow Markdown semantics and keep Org-only markers
-plain in Markdown prose, per the table in the Context. Inline code is already
-correct. Add a regression test for each form.
+A QA pass on 2026-09-29 found that Markdown emphasis maps to the wrong Org
+styles:
 
-Repro:
+- =*italic*= shows as bold.
+- =_under_= shows as underlined; in Markdown it is italic.
+- =~~strike~~= shows as =~strike~=, keeping the inner tildes.
+- Inline code keeps its backticks.
+
+Add a regression test for each form.
+
+Repro: print a Markdown file holding one line with each form.
 
 #+begin_src sh
-# One Markdown line with each form; the expected styles are in the Context table
+printf '# H\n\nA *italic* and _under_ and **bold** and ~~strike~~ and `code`.\n' > em.md
+target/debug/org-view --print em.md
+#+end_src
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-77cd-71fb-85b7-57ae9e7c89a9
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-found, user-visible Markdown rendering defects from the remediation QA pass of 2026-09-29.
+- Current status :: partly done. Literal code spans, escaped emphasis and lone prose pipes are done (commit =1102228f=); emphasis remains and the defect is wider than the card records, because Org-only markers in Markdown prose also take Org meaning. Checked on =7da1fe09= with =CLICOLOR_FORCE=1 org-view --pretty= on a one-line Markdown file:
+
+  | Markdown      | Expected    | Shown now                        |
+  |---------------+-------------+----------------------------------|
+  | =*italic*=    | italic      | bold (Org's =*bold*=)            |
+  | =_under_=     | italic      | underlined (Org's =_underline_=) |
+  | =**bold**=    | bold        | bold                             |
+  | =~~strike~~=  | struck      | =~strike~= in the code face      |
+  | =***both***=  | bold italic | bold                             |
+  | =`code`=      | code face   | code face, no backticks (fixed)  |
+  | =/usr/local/= | plain       | italic =usr/local=               |
+  | =+plus+=      | plain       | struck                           |
+  | ~=eq=~        | plain       | verbatim face                    |
+
+- Recommendation :: keep (priority 1). The cause is that the Markdown projection ([[file-rev:7da1fe09:src/document.rs][markdown_projection]]) copies prose through unchanged and ignores pulldown-cmark's emphasis events, so the shared Org renderer applies Org's inline rules to Markdown text. Strikethrough is not even enabled in =markdown_options=.
+
+Refined route, reusing the literal-span machinery this card built. In the projection, enable =ENABLE_STRIKETHROUGH= and translate emphasis events into Org markers the renderer already styles (emphasis to italic, strong to bold, strikethrough to strike, nested forms nested), recording shortened or rewritten delimiters in the projection's origins as dropped escapes are, so links, marks and search still map to source bytes. Mark every Org markup character pulldown leaves as plain text (=/=, =+=, ===, =~=, stray =*= or =_=) as a literal span. Then remove the Markdown-only slash-italic case (=org_slashes_are_plain_text_but_markdown_keeps_italics= in =src/render.rs=) if it becomes unused. =--plain= keeps Markdown's own markers as typed. [[file:../C147/index.org][Literal spans beyond the body]] carries the same spans into headings, so emphasis in headings follows when that lands.
+
+Repro: write a one-line Markdown file containing each form from the table and run the pretty printer on it.
+
+#+begin_src sh
 printf '# H\n\nA *italic* and _under_ and **bold** and ~~strike~~ and `code` and /usr/local/ and +plus+.\n' > em.md
 CLICOLOR_FORCE=1 target/debug/org-view --pretty em.md
 #+end_src
+
+Acceptance:
+- Each row of the table renders as its "Expected" column in the viewer and =--pretty=, with a regression test per row on the fused and reference paths.
+- =--plain= keeps every Markdown marker as typed.
+- Link hits, search matches and marks inside emphasised text still land on the right source bytes.
+- A tmux check at 100 and 54 columns with an inspected screenshot, and a =bench_ab.py= comparison on Markdown files (README, AGENTS) and the synthetic Org file.
+
+Allowed paths: the Markdown projection in =src/document.rs= (and its origins), the Markdown-only inline rules in =src/render.rs= and =src/render/fused.rs=, their tests, README (Markdown section) and =docs/context/render.org=.

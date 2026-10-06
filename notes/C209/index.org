@@ -20,28 +20,25 @@
 :ADDED:    [2026-09-30 Wed 07:44]
 :END:
 
-Origin: an agent read-only audit after
-[[file-rev:43fb12d:notes/C208/index.org][C208]] (fused paragraph reflow). No
-user report and no measurement: each cost below is an estimate from reading
-the code at =43fb12d=, and some sites have moved since the fused renderer
-became the main path.
+A read-only audit after [[file-rev:43fb12d:notes/C208/index.org][C208]]
+(fused paragraph reflow) found more repeated scans and throwaway
+allocations between source text and =RenderOutput=. The TUI renders the
+whole document again on every fold, resize and theme change, so these cost
+on each such render, not only in =--print=. Costs below are estimates from
+reading; profile before fixing (callgrind with a line-table release build,
+as C208 did). Line numbers are as of 43fb12d.
 
-Proposed disposition: merge into [[file:../C34/index.org][the large print
-benchmark]], which already owns "measure the residual render cost and fix the
-biggest". Treat the task headings below as a candidate list for that
-measurement, not as separate work; take a task only when the profile shows it
-in the top costs. Large-file startup ([[file:../C102/index.org][C102]]) is the
-user-facing budget these costs would affect.
+The fused renderer is integrated with reference fallback. Revalidate each
+listed cost on both paths and map migration costs to their canonical owners
+before changing code. Input sanitization, print assembly and Markdown
+projection copies remain independent candidates for measured work here.
 
-The TUI renders the whole document again on every fold, resize and theme
-change, so a measured cost here applies to those renders as well as to
-=--print=. Profile with a line-table release build under callgrind, as C208
-did (recipe on C34). The fused Org renderer is =src/render/fused.rs=; the
-reference fallback remains in =src/render.rs=. Costs owned by other cards stay
-there: outline facts ([[file:../C218/index.org][C218]]), revision caches
-([[file:../C219/index.org][C219]]), typed style output
-([[file:../C59/index.org][C59]]) and streamed reflow
-([[file:../C222/index.org][C222]]).
+The fused Org renderer is src/render/fused.rs; reference fallback remains
+in src/render.rs. C218 owns outline parse removal, C219 revision facts,
+C220 full Org coverage, C59 typed output and C222 streamed reflow. Revalidate
+each listed cost on both paths. This card retains specifically measured
+reference-fallback scans, sanitization, Markdown projection copies and print
+assembly costs not already owned by those contracts.
 
 * Scope and gate
 :PROPERTIES:
@@ -157,3 +154,15 @@ Keyword nodes lowercased through =to_string= (878-883); heading titles
 copied per heading (3558); =" ".repeat(n) + &text= for structural lines
 (3564); =expand_tabs= per wrapped row; =text.trim().is_empty()= rescans
 (3438); =add_backtick_spans= re-sorts after =retain= (1180-1185).
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5318-733f-8c92-3dca327deef0
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent read-only audit after C208 (fused paragraph reflow). No user report and no measurement: each cost is an estimate from reading the code at 43fb12d, and some sites have moved since the fused renderer became the main path.
+- Current status :: stale estimates. The TUI renders the whole document again on every fold, resize and theme change, so a measured cost here would apply to those renders as well as to =--print=.
+- Recommendation :: merge into [[file:../C34/index.org][the large print benchmark]], which already owns "measure the residual render cost and fix the biggest". Treat the task headings as a candidate list for that measurement and take one only when the profile shows it among the top costs. Awaits the user's answer in the backlog survey. Large-file startup ([[file:../C102/index.org][C102]]) is the user-facing budget these costs would affect.
+- Corrections :: profile with a line-table release build under callgrind, as C208 did (recipe on C34). The fused Org renderer is =src/render/fused.rs=; the reference fallback remains in =src/render.rs=. Costs owned by other cards stay there: outline facts ([[file:../C218/index.org][C218]]), revision caches ([[file:../C219/index.org][C219]]), typed style output ([[file:../C59/index.org][C59]]) and streamed reflow ([[file:../C222/index.org][C222]]).

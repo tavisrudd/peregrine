@@ -54,16 +54,6 @@ requirement established by the original defect. [[file:../C296/index.org][Shared
 conditional fold undo and search cancellation state across publication; do not
 replace that with wholesale origin-fold assignment.
 
-Decision needed from the user: on RET, keep every match of the final query
-open (current behaviour), or only the landing match's ancestors. Emacs does
-the latter: with =search-invisible= set to =open=, isearch opens hidden text
-temporarily while searching and, on exit, keeps open only the overlay holding
-point; Org reveals the context of that one match. The Emacs-consistent choice
-is the landing match only. It is a small change in the RET path of
-[[file-rev:7da1fe09:src/tui/document_view/search.rs][document search]]: undo the
-search-owned reveals, then reveal the landing heading's ancestors through the
-existing =FoldUndo= ownership.
-
 * Scope and gate
 :PROPERTIES:
 :ID:       org:01a0f430-0ce1-7d6d-a577-d41fd6e81874
@@ -97,3 +87,16 @@ open. This is a policy choice rather than the original accumulation defect.
 The original reveal-accumulation defect is resolved. Keep this task open only
 for user judgment on the RET policy above; do not change search restoration or
 replace =FoldUndo= with wholesale origin-fold assignment.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-552d-75a5-a834-cd812ec534a6
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent tmux finding (isearch leaves headings unfolded).
+- Current status :: the original bug is fixed; a policy question remains open.
+- Recommendation :: keep WAITING for the user. The decision: on RET, keep every match of the final query open (current behaviour), or only the landing match's ancestors. Emacs does the latter: with =search-invisible= set to =open=, isearch opens hidden text temporarily while searching and, on exit, keeps open only the overlay holding point; Org reveals the context of that one match. The Emacs-consistent choice, and the groomer's recommendation, is the landing match only.
+
+Refined route if the user agrees: a small change in the RET path of [[file-rev:7da1fe09:src/tui/document_view/search.rs][document search]]: undo the search-owned reveals, then reveal the landing heading's ancestors through the existing =FoldUndo= ownership.

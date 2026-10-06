@@ -10,7 +10,7 @@
 :ID:       org:01a0ef20-e2fc-7cc8-9499-16c61399f46b
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
-#+title: C124 — Chosen language mode picks the bat syntax
+#+title: C124 — Chosen major mode sticks to the buffer
 #+date: 2026-09-29
 #+TODO: TODO STARTED WAITING | DONE
 
@@ -20,24 +20,22 @@
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-Agent finding from C98. Checked on the =7da1fe09= debug build:
+Since C98, =M-x org-mode=, =M-x text-mode= and the other mode commands set
+a buffer's major mode. Two gaps found while building it:
+- The mode is kept while the buffer stays loaded (buried and shown again),
+  but a buffer reopened from =q= history, the mark ring or a link returns
+  in the loader's mode, not the one chosen. In Emacs the mode belongs to
+  the buffer for as long as it lives; decide whether a chosen mode should
+  also be remembered per file after the buffer is dropped.
+- A switched language mode does not tell bat which syntax to use: bat
+  still detects the syntax from the path, so =M-x python-mode= on a =.txt=
+  file highlights nothing. The Emacs Lisp full-file pass and Rust's typed
+  rows already follow the mode.
 
-- Mode identity while the buffer lives already holds. A =.txt= file switched
-  with =M-x python-mode= comes back as Python after =q= history and after
-  =x f= away and back: buried buffers keep their mode (window plan,
-  [[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-bury][bury decision]]).
-  Marks and links reach the same buried buffer through =Navigation::switch_buffer=;
-  cover them with a test rather than new code.
-- The open defect: a switched language mode does not choose bat's syntax.
-  =M-x python-mode= on a =.txt= file gives the Python outline (the header
-  shows =fn foo=) but plain uncoloured text, because
-  [[file-rev:7da1fe09:src/mode.rs][Highlight::syntax]] returns =None= for
-  every mode except the JavaScript module mode, and
-  [[file-rev:7da1fe09:src/tui/source_view/highlight.rs][Assets::highlighter]]
-  then detects from the path.
-- Remembering a chosen mode per file after its buffer is killed or drops out
-  of the buried list is not requested. It is a user decision; do not build
-  it on this card.
+Mode-directed syntax selection is actionable independently of persistence.
+C270 distinguishes killing from burying: a retained buffer keeps its mode;
+remembering a choice after destruction remains a user decision. Split the
+acceptance evidence for live-buffer mode identity and file-level persistence.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,24 +43,11 @@ Agent finding from C98. Checked on the =7da1fe09= debug build:
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-- Route: every language mode descriptor in [[file-rev:7da1fe09:src/mode.rs][mode.rs]]
-  (Rust, Python, JavaScript, JavaScript module, TypeScript, TSX, Go, JSON,
-  TOML, Emacs Lisp) names its bat syntax through the existing =Highlight=
-  capability, as data, keeping the Rust and Emacs Lisp full-pass and
-  typed-row answers. The source view's setup
-  ([[file-rev:7da1fe09:src/tui/source_view.rs][SourceView construction]],
-  =syntax: major_mode.highlight().syntax()=) already passes it to the worker;
-  no other code branches on the mode.
-- Allowed paths: =src/mode.rs=, =src/tui/source_view/highlight.rs= tests,
-  a navigation test in =src/tui/navigation.rs=, =docs/context/source-view.org=.
-- Gate:
-  - =M-x python-mode= (and one other language) on a =.txt= file colours
-    the text as bat does for a =.py= file; a test on =Assets::highlighter= rows.
-  - A loader-chosen mode on its usual extension gives the same rows as
-    before (path detection and the mode's token agree).
-  - A test that a chosen mode survives a mark jump and a link back to the
-    buried buffer.
-  - A tmux check at 100 and 54 columns.
+- Allowed paths: =src/mode.rs=, the buffer and navigation state in
+  =src/tui/navigation.rs=, the source view's highlight setup, tests.
+- Gate: a buffer shown again from history, marks or a link keeps the mode
+  chosen for it while it lives (and per file, if the user decides so); a
+  language mode passes its syntax to bat; tests for both; a tmux check.
 
 * TODO Keep the chosen mode
 :PROPERTIES:
@@ -70,5 +55,28 @@ Agent finding from C98. Checked on the =7da1fe09= debug build:
 :ADDED:    [2026-09-29 Tue 14:45]
 :END:
 
-Give each language mode its bat syntax token and test that the chosen
-mode's syntax wins over path detection.
+Verify mode identity across reopen paths while the buffer is retained, and
+pass its syntax name to bat independently. Ask the user separately whether
+choices survive buffer destruction before implementing file-level persistence.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b11f-75fd-b565-938aa0bfe77f
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-discovered defect from the C98 build.
+- Current status :: partly done. A chosen mode already survives while the buffer lives: a =.txt= file switched with =M-x python-mode= comes back as Python after =q= history and after =x f= away and back, because buried buffers keep their mode ([[file-rev:7da1fe09:docs/window-and-position-plan-2026-09-28.org::decision-bury][bury decision]]). The open defect is that =M-x python-mode= on a =.txt= file gives the Python outline (the header shows =fn foo=) but plain uncoloured text, because [[file-rev:7da1fe09:src/mode.rs][Highlight::syntax]] returns =None= for every mode except the JavaScript module mode and [[file-rev:7da1fe09:src/tui/source_view/highlight.rs][Assets::highlighter]] then detects from the path.
+- Recommendation :: keep, narrowed to the bat syntax.
+- Corrections :: proposed new title "C124 — Chosen language mode picks the bat syntax", replacing "Chosen major mode sticks to the buffer". Remembering a chosen mode per file after its buffer is killed or buried out is not requested and is a user decision; do not build it here. Marks and links reach the same buried buffer through =Navigation::switch_buffer=; cover that with a test rather than new code.
+
+Refined route. Every language mode descriptor in mode.rs (Rust, Python, JavaScript, JavaScript module, TypeScript, TSX, Go, JSON, TOML, Emacs Lisp) names its bat syntax through the existing =Highlight= capability, as data, keeping the Rust and Emacs Lisp full-pass and typed-row answers. The source view's setup (=syntax: major_mode.highlight().syntax()=) already passes it to the worker, so no other code branches on the mode.
+
+Acceptance:
+- =M-x python-mode= (and one other language) on a =.txt= file colours the text as bat does for a =.py= file; a test on =Assets::highlighter= rows.
+- A loader-chosen mode on its usual extension gives the same rows as before.
+- A chosen mode survives a mark jump and a link back to the buried buffer (test).
+- A tmux check at 100 and 54 columns.
+
+Allowed paths: =src/mode.rs=, =src/tui/source_view/highlight.rs= tests, a navigation test in =src/tui/navigation.rs=, =docs/context/source-view.org=.

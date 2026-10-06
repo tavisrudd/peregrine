@@ -52,15 +52,6 @@ places the minibuffer outside the frame's content window tree and captures
 an origin window for preview and acceptance. Current panel positioning
 uses input above candidates; reverse display must become an explicit policy.
 
-Existing cards that record duplicated picker code feed this design rather than
-running ahead of it: [[file:../C166/index.org][one narrowing list]] (theme
-picker and =M-x=), [[file:../C152/index.org][one picker row drawing]] (file
-picker rows) and [[file:../C172/index.org][cached matchers]] (per-draw matcher
-builds). The design should say which of them become the first implementation
-steps. [[file:../C256/index.org][Adaptive menu windows]] implements placement
-on top of the design; the shared responsive frame policy it needs
-(C305) is done.
-
 ** Consult configuration reference
 :PROPERTIES:
 :ID:       org:01a0f500-0393-7905-a28f-78ee73280a19
@@ -318,3 +309,15 @@ performance evidence; new per-row or per-frame loops need an allocation
 regression. Include mixed sources, narrowing, quick selection, displays,
 directory editing, preview restoration, help, mouse hits, resize, asynchronous
 updates and large listings in the relevant cards' acceptance scenarios.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5577-724c-973c-6cef408bc289
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request (completion and selection multitool design).
+- Current status :: current.
+- Recommendation :: keep. Existing cards that record duplicated picker code feed this design rather than running ahead of it: [[file:../C166/index.org][one narrowing list]] (theme picker and =M-x=), [[file:../C152/index.org][one picker row drawing]] (file picker rows) and [[file:../C172/index.org][cached matchers]] (per-draw matcher builds). The design should say which of them become the first implementation steps; C166 is proposed to merge into this card's sequence. [[file:../C256/index.org][Adaptive menu windows]] implements placement on top of the design.
+- Corrections :: the shared responsive frame policy that placement needs (C305) is done.

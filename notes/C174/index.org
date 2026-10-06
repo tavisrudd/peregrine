@@ -20,24 +20,10 @@
 :ADDED:    [2026-09-29 Tue 21:06]
 :END:
 
-Origin: agent-found rendering bug (C170 examples work). Reproduces on main:
-=org-view --pretty --width 54 examples/markdown/literals.md= shows the quote
-under "Front matter and quotes" as
-
-#+begin_example
-   > A block quote with code and a link to the example
-   site.
-#+end_example
-
-The continuation row loses the =>= marker and reads as ordinary paragraph text.
-Org =#+begin_quote= blocks are not affected: they render framed, with =↳= on
-continuation rows.
-
-Cause: the Markdown projection in
-[[file-rev:7da1fe09:src/document.rs][markdown_projection]] tracks
-=quote_depth= but leaves quote lines as Prose with their literal =>= text, so
-the shared paragraph wrapper treats the marker as the first word of an ordinary
-paragraph. Per README, a table inside a quote deliberately stays quote text.
+Found while writing the Markdown example for C170. Open
+=examples/markdown/literals.md= at 54 columns: the block quote under
+"Front matter and quotes" wraps, and its continuation rows lose the quote
+prefix (=>= or the quote bar), so they read as plain paragraph text.
 
 * Scope and gate
 :PROPERTIES:
@@ -45,18 +31,10 @@ paragraph. Per README, a table inside a quote deliberately stays quote text.
 :ADDED:    [2026-09-29 Tue 21:06]
 :END:
 
-- Allowed paths: =markdown_projection= and its line kinds in
-  =src/document.rs=, the paragraph wrapping in =src/render.rs= (and the fused
-  path in =src/render/fused.rs= if it handles these rows), tests,
-  =docs/context/render.org=.
-- Route: give quoted prose lines a quote prefix (=> =, =>> = for nesting) that
-  the shared wrapper repeats on continuation rows, the way list items get a
-  hanging indent, supplied by the Markdown mode's rules rather than by a
-  Markdown check in the renderer. Converting quotes to framed Org quote blocks
-  would change their look; that needs the user's choice first.
-- Gate: every wrapped row of a Markdown block quote, nested quotes included,
-  starts with its quote prefix; quoted tables stay quote text; Org quotes
-  unchanged; a test at a narrow width; tmux screenshot at 54 columns, looked
+- Allowed paths: quote rendering and wrapping in =src/render.rs= and the
+  Markdown projection in =src/document.rs=, tests.
+- Gate: every wrapped row of a Markdown (and Org) quote keeps the quote
+  prefix; a test at a narrow width; tmux screenshot at 54 columns, looked
   at.
 
 * TODO Quote prefix on wrapped rows
@@ -65,5 +43,22 @@ paragraph. Per README, a table inside a quote deliberately stays quote text.
 :ADDED:    [2026-09-29 Tue 21:06]
 :END:
 
-Carry the quote prefix from the projection into the wrapper and repeat it on
-continuation rows.
+Find where the quote prefix is dropped on continuation rows and keep it.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b2ff-70ee-9ab8-cffff009167e
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent-found rendering bug (C170 examples work).
+- Current status :: current, reproduced. =org-view --pretty --width 54 examples/markdown/literals.md= shows the quote under "Front matter and quotes" with a =>= on the first row only; the continuation row reads as ordinary paragraph text. Org =#+begin_quote= blocks are not affected (framed, with =↳= on continuation rows).
+- Recommendation :: keep; priority soon. It touches =markdown_projection= like [[file:../C194/index.org][C194]], so run them in sequence by one implementer.
+- Corrections :: cause is that [[file-rev:7da1fe09:src/document.rs][markdown_projection]] tracks =quote_depth= but leaves quote lines as Prose with their literal =>= text, so the shared wrapper treats the marker as the first word. Per README a table inside a quote deliberately stays quote text. A minor Org quote glitch seen in passing (=↳  to= with two spaces after the sigil on one continuation row at 40 columns) could be folded in if the implementer is already in the wrapper.
+
+Refined route. Give quoted prose lines a quote prefix (=> =, =>> = for nesting) that the shared wrapper repeats on continuation rows, as list items get a hanging indent, supplied by the Markdown mode's rules rather than a Markdown check in the renderer. Converting quotes to framed Org quote blocks would change their look and needs the user's choice first.
+
+Acceptance: every wrapped row of a Markdown block quote, nested quotes included, starts with its quote prefix; quoted tables stay quote text; Org quotes unchanged; a test at a narrow width; a tmux screenshot at 54 columns, looked at.
+
+Allowed paths: =markdown_projection= and its line kinds in =src/document.rs=, the paragraph wrapping in =src/render.rs= (and =src/render/fused.rs= if it handles these rows), tests, =docs/context/render.org=.

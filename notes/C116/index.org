@@ -29,27 +29,8 @@ between top-level symbols, and text after the last symbol. There the
 commands should fold or unfold all top-level nodes (in the narrowed range
 when narrowed), in Org, Markdown and source views alike.
 
-Current state on main (7da1fe09): the behaviour is already there. Checked
-with the debug binary on a Rust file with a =use= line, two =impl= blocks, a
-comment between them and a trailing =const=: with point on the comment line,
-=M-<right>= folded both =impl= blocks and =M-<left>= opened them again; on the
-last line (the childless top-level =const=) the same held. The source view's
-=set_child_folds= ([[file-rev:7da1fe09:src/tui/source_view.rs][source_view.rs]])
-treats "no symbol at point" (=outline_at_line= is unset between symbols) like
-"above the first symbol". In Org and Markdown, text between top-level entries
-cannot exist (it belongs to the preceding heading), and the preamble case is
-covered by =alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading=
-in [[file-rev:7da1fe09:src/tui.rs][tui.rs]].
-
-What is missing: a regression test for point between and after top-level
-symbols in a source file, and README wording, which names only "a top-level
-heading with no children, or above the first heading".
-
-Two implementations of this command exist: =App::child_folds= in
-[[file-rev:7da1fe09:src/tui.rs][tui.rs]] for documents and
-=SourceView::set_child_folds= for source views, both reached by a synthesized
-=Alt+arrow= key. Merging them over the shared outline interface is a separate
-architecture item (proposed as a new card), not this card's scope.
+Per the architecture rules this is one generic rule in the shared fold
+command over the buffer's outline, not per-view code.
 
 * Scope and gate
 :PROPERTIES:
@@ -57,13 +38,13 @@ architecture item (proposed as a new card), not this card's scope.
 :ADDED:    [2026-09-29 Tue 13:09]
 :END:
 
-- Allowed paths: the source view tests in
-  [[file-rev:7da1fe09:src/tui/source_view.rs][source_view.rs]], README (the
-  =M-<right>= paragraph under folding).
-- Gate: a regression test with point before the first symbol, between two
-  top-level symbols and after the last one in a Rust file, asserting that
-  =M-<right>= folds and =M-<left>= unfolds every top-level symbol; README
-  says that point outside every top-level entry acts on the whole buffer.
+- Allowed paths: the fold-children and unfold-children commands in
+  =src/tui.rs= and =src/tui/source_view.rs= (or the shared outline interface
+  they use), README, tests.
+- Gate: with point before the first entry, between two top-level entries
+  and after the last one, in a Rust file and an Org file, =M-<right>= folds
+  and =M-<left>= unfolds every top-level node; regression tests; a tmux
+  check.
 
 * TODO Top-level fold outside entries
 :PROPERTIES:
@@ -71,5 +52,25 @@ architecture item (proposed as a new card), not this card's scope.
 :ADDED:    [2026-09-29 Tue 13:09]
 :END:
 
-Behaviour already delivered. Add the regression test and the README sentence,
-then close.
+Find where the commands decide "the heading at point", treat "no enclosing
+top-level entry" like "above the first heading", and update README.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-b060-746d-996e-a99ef50a83e0
+:ADDED: [2026-10-05 Mon 19:22]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request.
+- Current status :: obsolete in behaviour. Checked with the debug binary on a Rust file with a =use= line, two =impl= blocks, a comment between them and a trailing =const=: with point on the comment line (and on the last line) =M-<right>= folded both =impl= blocks and =M-<left>= opened them again. [[file-rev:7da1fe09:src/tui/source_view.rs][SourceView::set_child_folds]] treats "no symbol at point" like "above the first symbol". In Org and Markdown, text between top-level entries cannot exist, and the preamble case is covered by the test =alt_arrows_on_a_childless_top_heading_or_the_preamble_apply_to_every_heading= in [[file-rev:7da1fe09:src/tui.rs][tui.rs]].
+- Recommendation :: keep as a small closeout: add the missing regression test and README wording, then close.
+- Corrections :: the README names only "a top-level heading with no children, or above the first heading".
+
+Two implementations of this command exist (=App::child_folds= in tui.rs for documents and =SourceView::set_child_folds= for source views, both reached through a synthesized =Alt+arrow= key). Merging them is a separate architecture item, not this card.
+
+Acceptance:
+- A regression test with point before the first symbol, between two top-level symbols and after the last one in a Rust file, asserting that =M-<right>= folds and =M-<left>= unfolds every top-level symbol.
+- README says that point outside every top-level entry acts on the whole buffer.
+
+Allowed paths: the source view tests in source_view.rs, README (the =M-<right>= paragraph under folding).

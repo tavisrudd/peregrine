@@ -20,29 +20,19 @@
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
 
-Agent QA finding from [[file:../C81/index.org][source-link QA]]; no user report.
-The [[file-rev:7da1fe09:README.md][README]] says a link to a missing structural
-target (a source symbol) still opens the file, at the first line containing the
-symbol's name or at the top, with a notice.
+This is a [[file:../C81/index.org][source-link QA finding]]. The
+[[file-rev:553a1d63:README.md][source-link specification]] says a missing
+structural target opens at the first line containing its name, or at the top,
+with a notice.
 
-On main this holds only for a fresh open. Three routes resolve the same link:
-=from_loaded_resource= in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view]]
-on a worker, and =follow_source_link= in
-[[file-rev:7da1fe09:src/tui/navigation.rs][navigation]] calling =link_line= for
-shown and buried views.
-
-| Route                        | Code path                               | Missing symbol today          |
-|------------------------------+-----------------------------------------+-------------------------------|
-| File not open                | =from_loaded_resource= (worker)         | Text fallback or top, notice  |
-| File shown                   | =follow_source_link= → =link_line=      | Error, no landing             |
-| File buried, outline ready   | same, then =OpenJob::resume=            | Error, provider re-buried     |
-| File buried, outline pending | same; =link_line= returns =None=        | Provider dropped, disk reopen |
-
-=SourceView::link_line= maps the outline's =NotFound= to an error instead of
-falling back. Separately, =link_line= runs =search_line_in_bytes= over the
-whole file on the UI thread for plain text targets, which the threading rule in
-=performance.org= (no link resolution on the UI thread) forbids; that cost is
-proportional to file size.
+The discrepancy remains in source: fresh
+[[file-rev:553a1d63:src/tui/source_view.rs][from_loaded_resource]] provides that
+fallback, while =link_line= returns a failure for a ready retained outline.
+[[file-rev:553a1d63:src/tui/navigation.rs][follow_source_link]] propagates it for
+both shown and buried views. A retained view whose outline is still pending
+uses a separate fresh-open route that drops the checked-out provider and reopens
+the file. Preserve that retained provider while resolving its target instead.
+C296 geometry publication does not change these source-target paths.
 
 * Scope and gate
 :PROPERTIES:
@@ -50,18 +40,20 @@ proportional to file size.
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
 
-Allowed paths: source target resolution in =src/tui/source_view.rs= and
-=src/source_outline.rs=, =follow_source_link= in =src/tui/navigation.rs=,
-=src/tui/async_open.rs=, the open-result installation seam in =src/tui.rs= only
-if needed, their tests, =README.md= and =docs/context/source-view.org=.
+Allowed paths: source target resolution and landing in =src/tui/navigation.rs=,
+=src/tui/source_view.rs= and =src/tui/async_open.rs=; the existing open-result
+installation seam in =src/tui.rs= only if needed; affected tests, user-facing and
+routed context documentation, and this card. Keep the generic worker system,
+retained-provider recovery and buffer registry outside this card's redesign.
 
-Gate: fresh, shown and buried source buffers resolve the same target to the
-same line and notice (acceptance table below); a missing symbol still opens its
-file; no whole-file scan or outline parse runs on the UI thread for a retained
-view; only the accepted result changes point, history or echo; a superseded
-resolution leaves the retained provider usable. Cancellation after a buried
-resume starts stays on [[file:../C63/index.org][resume recovery]]. A tmux check of
-repeated follow and back at 100 and 54 columns.
+Gate: fresh, shown and buried source buffers resolve the same target to the same
+line and diagnostic. A missing symbol still opens its file. Resolution does not
+read files, scan whole resources or parse outlines on the UI thread. Only the
+accepted resolution result changes point, history or echo text. Cancelling or
+superseding the new resolution job leaves retained providers usable. Cancellation
+after the later provider resume begins remains on the recovery card; this gate
+does not claim to fix that separate race. Verify repeated follow/back in real terminals at
+desktop and phone widths, and measure the affected navigation path.
 
 * TODO One behaviour for a missing symbol
 :PROPERTIES:
@@ -69,35 +61,97 @@ repeated follow and back at 100 and 54 columns.
 :ADDED:    [2026-09-29 Tue 11:20]
 :END:
 
-Route:
+Share one structural-target result carrying the landing line and optional
+notice between fresh preparation and retained resolution. Preserve =None= for
+an outline that is not ready. Missing-symbol text fallback may scan the whole
+resource: run that work against retained immutable bytes on a worker, without
+parsing or reloading on the UI thread. Keep the existing view displayed until
+its guarded result is usable. Review this async route before a Luna assignment;
+a synchronous fallback inside =link_line= would violate the performance rules.
+Apply the notice only to the accepted landing, so resuming a buried view cannot
+clear it or display an older message.
 
-1. Extract the target resolution in =from_loaded_resource= into one function
-   over immutable inputs (mode, outline if parsed, =Arc= source bytes, link)
-   that returns a landing line plus an optional notice. The fresh path calls it
-   unchanged.
-2. For a shown or buried retained view with a search target, run that function
-   on a worker over the view's =Arc= bytes and current outline (or parse the
-   outline on the worker when it is still pending), keeping the provider where
-   it is: shown stays shown, buried stays buried. Explicit =line:= targets stay
-   synchronous (no scan).
-3. When the result arrives, the UI applies it only if the same view is still
-   the target of that request: a shown view lands in place; a buried view then
-   starts its existing resume with =aim_at_link=. The notice is set only with
-   the accepted landing.
-4. Remove the disk reopen for a pending outline.
+Cover a missing qualified symbol with a text fallback, a completely absent
+symbol landing at the top, and a mode without an outline. Compare fresh,
+shown and buried paths; retain the existing hard failure for an out-of-range
+=line:= target. Check repeated follow/back at desktop and phone widths.
+Coordinate the shared regex resolver with [[file:../C80/index.org][link diagnostics]]
+and retained provider cancellation with [[file:../C63/index.org][resume recovery]].
+
+** Delivery plan
+:PROPERTIES:
+:ID: org:01a1099f-27d1-78da-bb45-5168668d0c36
+:ADDED: [2026-10-04 Sun 18:13]
+:END:
+First reproduce the fresh/shown/buried discrepancy with one immutable source
+fixture. The existing fresh-open fallback test is a starting point, not proof of
+retained navigation. Establish the expected line and notice for all three routes
+before changing their common resolver.
+
+Then extract the shared landing result and use the existing open preparation and
+publication boundary for retained resolution. A worker can read immutable source
+and outline snapshots without taking the displayed provider merely to find a
+line. The UI applies the result only to the same live interpretation and eligible
+navigation request. Do not solve this by reopening the file or replacing a shown
+provider: that would lose retained identity and could change folds or window state.
+For a buried provider, resolve before taking its lease or starting its existing
+resume. If its outline is pending, wait for existing readiness or prepare the same
+mode outline on captured immutable bytes through the existing worker; do not drop
+the provider and reopen disk. Review cancellation against the recovery card
+before introducing another lease handoff. If the safe route needs that recovery change, record the dependency and
+keep this card open rather than absorbing its scope.
+
+Finally validate parity, accepted notices, stale-result rejection and preserved
+source state. Keep successful structural links and explicit line targets unchanged.
+No Org canonical-facts or reusable-layout dependency is established for this fix;
+its boundary is retained source navigation.
 
 ** Acceptance cases
 :PROPERTIES:
 :ID: org:01a1099f-27d0-7419-af75-7325b2c26de0
 :ADDED: [2026-10-04 Sun 18:13]
 :END:
-| Target or event             | Expected result on all three routes                                           |
+| Target or event             | Expected result                                                               |
 |-----------------------------+-------------------------------------------------------------------------------|
 | Missing qualified symbol    | First text match of its structural name, with the fallback notice             |
 | Name absent from text       | File opens at its first line, with the missing-symbol notice                  |
-| Mode without an outline     | Same text/top fallback and no-outline notice                                  |
-| Valid structural target     | Same declaration and ordinary landing                                         |
+| Mode without an outline     | Same text/top fallback and no-outline notice on all three routes              |
+| Ambiguous structural name   | Preserve the fresh resolver's fallback and diagnostic on retained views       |
+| Valid structural target     | Same declaration and ordinary landing behavior on all three routes            |
 | Invalid explicit line       | Existing out-of-range error; no symbol fallback                               |
-| Outline still preparing     | Retained provider kept; pending readiness is not a missing symbol             |
-| Cancel or supersede request | Provider kept; no late point, history or echo change                          |
-| Retained folds and zoom     | Landing reveals its target without replacing retained identity                |
+| Outline still preparing     | Preserve retained provider; pending readiness is not a missing symbol         |
+| Cancel or supersede request | Resolution cancellation keeps provider; no late point, history or echo change |
+| Retained folds and zoom     | Ordinary landing reveals its target without replacing retained identity       |
+
+The origin is an agent QA finding from the linked source-link card, not a new
+user feature request. Source inspection confirms the divergent branches; a current
+terminal reproduction and deterministic navigation regression are still required.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f05-9971-7307-9860-80a1a343ed56
+:ADDED: [2026-10-05 Mon 19:23]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent QA finding from [[file:../C81/index.org][source-link QA]]; no user report.
+- Current status :: current. The [[file-rev:7da1fe09:README.md][README]] says a link to a missing structural target (a source symbol) still opens the file, at the first line containing the symbol's name or at the top, with a notice. On main this holds only for a fresh open. Three routes resolve the same link: =from_loaded_resource= in [[file-rev:7da1fe09:src/tui/source_view.rs][source_view]] on a worker, and =follow_source_link= in [[file-rev:7da1fe09:src/tui/navigation.rs][navigation]] calling =link_line= for shown and buried views.
+
+  | Route                        | Code path                               | Missing symbol today          |
+  |------------------------------+-----------------------------------------+-------------------------------|
+  | File not open                | =from_loaded_resource= (worker)         | Text fallback or top, notice  |
+  | File shown                   | =follow_source_link= to =link_line=     | Error, no landing             |
+  | File buried, outline ready   | same, then =OpenJob::resume=            | Error, provider re-buried     |
+  | File buried, outline pending | same; =link_line= returns =None=        | Provider dropped, disk reopen |
+
+- Recommendation :: keep (priority 2). =SourceView::link_line= maps the outline's =NotFound= to an error instead of falling back. Separately, =link_line= runs =search_line_in_bytes= over the whole file on the UI thread for plain text targets, which the threading rule in =performance.org= (no link resolution on the UI thread) forbids, at a cost proportional to file size. Cancellation after a buried resume starts stays on [[file:../C63/index.org][resume recovery]].
+
+Refined route. Extract the target resolution in =from_loaded_resource= into one function over immutable inputs (mode, outline if parsed, =Arc= source bytes, link) that returns a landing line plus an optional notice; the fresh path calls it unchanged. For a shown or buried retained view with a search target, run that function on a worker over the view's =Arc= bytes and current outline (or parse the outline on the worker when still pending), keeping the provider where it is: shown stays shown, buried stays buried. Explicit =line:= targets stay synchronous (no scan). When the result arrives, the UI applies it only if the same view is still the target of that request: a shown view lands in place, a buried view starts its existing resume with =aim_at_link=, and the notice is set only with the accepted landing. Remove the disk reopen for a pending outline.
+
+Acceptance:
+- Fresh, shown and buried source buffers resolve the same target to the same line and notice; a missing symbol still opens its file; no whole-file scan or outline parse runs on the UI thread for a retained view.
+- Only the accepted result changes point, history or echo; a superseded resolution leaves the retained provider usable.
+- A tmux check of repeated follow and back at 100 and 54 columns.
+- On all three routes: a mode without an outline gives the same text or top fallback and no-outline notice; a valid structural target gives the same declaration and ordinary landing; a still-preparing outline keeps the retained provider (pending readiness is not a missing symbol); cancel or supersede keeps the provider with no late point, history or echo change; retained folds and zoom are revealed to the target without replacing retained identity.
+
+Allowed paths: source target resolution in =src/tui/source_view.rs= and =src/source_outline.rs=, =follow_source_link= in =src/tui/navigation.rs=, =src/tui/async_open.rs=, the open-result installation seam in =src/tui.rs= only if needed, their tests, =README.md= and =docs/context/source-view.org=.

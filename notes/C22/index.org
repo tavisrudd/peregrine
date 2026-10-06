@@ -20,37 +20,16 @@
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Origin: a user request from the pre-card backlog
-([[id:org:9e893932-a4c1-479e-989d-889639d419b4][original feature request]]):
-keep the Org and Markdown mode defaults, then let an individual buffer
-override its fill column without changing other buffers or windows.
+The [[id:org:9e893932-a4c1-479e-989d-889639d419b4][original feature request]] is retained with the migration records.
 
-Current behaviour on main: the fill columns are session-wide. =--fill-column=,
-=--org-fill-column= and =--markdown-fill-column= set the global
-[[file-rev:7da1fe09:src/render.rs][FILL_COLUMNS]] once at startup
-([[file-rev:7da1fe09:src/cli.rs][cli.rs]]), and
-=ParagraphLayout::for_mode= asks the mode's =Document::fill_column= for its
-default. The window keeps the resulting =paragraph_layout=
-([[file-rev:7da1fe09:src/tui/document_view.rs][document window]]); no command
-changes it, and paragraphs are capped at the viewport width.
+Org and Markdown keep their mode default fill columns (from
+=--fill-column=, =--org-fill-column= and =--markdown-fill-column=). An
+individual buffer should be able to override its fill column without
+changing other buffers or windows.
 
-Implementation route:
-
-- Keep an optional fill-column override with the retained buffer, as an Emacs
-  buffer-local variable. The window's =ParagraphLayout= takes the override
-  when present and the mode default otherwise, applied when the buffer is
-  fitted and on change, as the heading display commands restyle
-  ([[file-rev:7da1fe09:src/tui.rs][run_heading_display_command]]). Share this
-  buffer-local layout override with
-  [[file:../C18/index.org][the link-target display toggle]]; whichever card
-  lands first adds it.
-- The commands, since the viewer has no numeric prompt or prefix argument:
-  widen and narrow the buffer's fill column by a fixed step, and reset it to
-  the mode default, each echoing the new value. Bind them in the document
-  modes' map (proposed under =x=, which has free keys). If the user prefers
-  Emacs's =C-x f= (set to point's column), it can take window point's display
-  column instead; ask before choosing that.
-- Reflow is the existing relayout on a layout change; no new render path.
+C10 and C24 are complete. The fill override belongs to the retained buffer;
+set and clear it through named commands and the shared mode/settings interface.
+No dependency on implementing the already completed raw-mode toggle remains.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,21 +37,27 @@ Implementation route:
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-- Allowed paths: =ParagraphLayout= in =src/render.rs=, retained buffer state in
-  [[file-rev:7da1fe09:src/tui/buffer.rs][buffer.rs]], the window layout in
-  =src/tui/document_view.rs=, command handling in =src/tui.rs=, the commands,
-  bindings and doc strings in [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]]
-  and =src/tui/help.rs=, their tests, README (Reflow section) and
-  =docs/context/render.org=.
-- Acceptance:
-  - Narrowing one Org buffer's fill column reflows it; a second Org buffer and
-    a Markdown buffer keep their defaults, and switching back and forth keeps
-    each value.
-  - Reset returns to the command-line or mode default.
-  - The override never exceeds the viewport, as the default does not.
-  - Point and marks stay on their source content across the reflow.
-  - =M-x= and =*help*= list the commands; README describes them.
-  - A tmux check at 100 and 54 columns with a screenshot inspected.
+- Allowed paths: mode fill settings in [[file-rev:4259954:src/mode.rs][mode.rs]],
+  retained buffer state in [[file-rev:4259954:src/tui/buffer.rs][buffer.rs]],
+  commands in [[file-rev:4259954:src/tui.rs][tui.rs]] and [[file-rev:4172609:src/tui/keymap.rs][keymap.rs]], their tests, and the docs they affect ([[file-rev:4172609:README.md][README.md]] and generated =*help*=). Other work goes to a new card.
+- [[file:notes/C10/index.org][C10 Structural drift]] is complete.
+- Reuse the existing buffer/mode settings store; C24 is complete.
+- Gate: every task below is =DONE=, and each has:
+  - a regression test;
+  - a tmux check of the debug binary per [[file-rev:4172609:AGENTS.md][AGENTS.md]], with the
+    =tmux capture-pane= screen quoted under the task at 100 and at 54
+    columns;
+  - a control and candidate performance comparison per [[id:org:ef3118c9-f5b4-4981-9098-607be8ffbc2c][Measurement and acceptance]]
+    in [[file-rev:4172609:performance.org][performance.org]], quoted under the task, because the item touches
+    input or drawing.
+- The checks below pass. Close with =c set C22 done --note ...= naming the
+  commits.
+
+#+begin_src sh
+cargo fmt --check
+scripts/guarded-cargo test --workspace
+scripts/guarded-cargo clippy --workspace --all-targets -- -D warnings
+#+end_src
 
 * TODO Per-buffer fill override
 :PROPERTIES:
@@ -80,7 +65,33 @@ Implementation route:
 :ADDED:    [2026-09-28 Mon 22:58]
 :END:
 
-Add the per-buffer fill column override that falls back to the mode
-default, and the named widen, narrow and reset commands. Regression tests:
-overriding one buffer leaves another buffer of the same mode unchanged; reset
-restores the default; the value survives leaving and returning to the buffer.
+Add a per-buffer fill column override that falls back to the mode
+default, and a named command to set and clear it. Add a regression test
+that overriding one buffer leaves another buffer of the same mode
+unchanged.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-53b2-7389-9d5c-f3818670f008
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: user request from the pre-card backlog ([[id:org:9e893932-a4c1-479e-989d-889639d419b4][original feature request]]): keep the Org and Markdown mode defaults, then let an individual buffer override its fill column without changing other buffers or windows.
+- Current status :: current. The fill columns are session-wide. =--fill-column=, =--org-fill-column= and =--markdown-fill-column= set the global [[file-rev:7da1fe09:src/render.rs][FILL_COLUMNS]] once at startup ([[file-rev:7da1fe09:src/cli.rs][cli.rs]]), and =ParagraphLayout::for_mode= asks the mode's =Document::fill_column= for its default. The window keeps the resulting =paragraph_layout= ([[file-rev:7da1fe09:src/tui/document_view.rs][document window]]); no command changes it, and paragraphs are capped at the viewport width.
+- Recommendation :: keep. It shares the buffer-local layout override with [[file:../C18/index.org][the link-target display toggle]]; whichever card lands first adds it.
+
+Refined route:
+- Keep an optional fill-column override with the retained buffer, as an Emacs buffer-local variable. The window's =ParagraphLayout= takes the override when present and the mode default otherwise, applied when the buffer is fitted and on change, as the heading display commands restyle ([[file-rev:7da1fe09:src/tui.rs][run_heading_display_command]]).
+- Commands, since the viewer has no numeric prompt or prefix argument: widen and narrow the buffer's fill column by a fixed step, and reset it to the mode default, each echoing the new value. Bind them in the document modes' map (proposed under =x=, which has free keys). If the user prefers Emacs's =C-x f= (set to point's column), it can take window point's display column instead; ask before choosing that.
+- Reflow is the existing relayout on a layout change; no new render path.
+
+Allowed paths: =ParagraphLayout= in =src/render.rs=, retained buffer state in [[file-rev:7da1fe09:src/tui/buffer.rs][buffer.rs]], the window layout in =src/tui/document_view.rs=, command handling in =src/tui.rs=, the commands, bindings and doc strings in [[file-rev:7da1fe09:src/tui/keymap.rs][keymap.rs]] and =src/tui/help.rs=, their tests, README (Reflow section) and =docs/context/render.org=.
+
+Acceptance:
+- Narrowing one Org buffer's fill column reflows it; a second Org buffer and a Markdown buffer keep their defaults, and switching back and forth keeps each value.
+- Reset returns to the command-line or mode default.
+- The override never exceeds the viewport, as the default does not.
+- Point and marks stay on their source content across the reflow.
+- =M-x= and =*help*= list the commands; README describes them.
+- A tmux check at 100 and 54 columns with a screenshot inspected.

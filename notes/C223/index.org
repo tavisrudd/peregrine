@@ -20,22 +20,16 @@
 :ADDED:    [2026-09-30 Wed 10:18]
 :END:
 
-Origin: agent proposal (fused-renderer migration). Speculative: the C210
-experiment found per-run vector search slower on its measured workload, and no
-user-visible cost points here. It keeps a scalar twin forever, so it adds
-lasting code for an unproven gain. Proposed disposition: cancel, with the user's
-agreement; a future profile can propose it again with evidence.
-
 Build a structural index over original source bytes for the fused Org renderer in
 [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]]. Classify 64-byte blocks into bitmaps
 of newlines, markup markers, brackets and escapes, then let the scanner/reflow consumer visit
 relevant set bits instead of testing every byte repeatedly. Keep a scalar implementation for
 unsupported CPUs and as a parity reference.
 
-The index is over source, not short styled-output runs: the [[file:../C210/index.org][C210]]
+The index is over source, not short styled-output runs: the [[file:notes/C210/index.org][C210]]
 experiment found per-run vector search slower on its measured workload. That historical result
 motivates a fresh source-index comparison; it does not establish a speedup.
-[[file:../C222/index.org][C222]] stabilizes streamed word input before this optimization.
+[[file:notes/C222/index.org][C222]] stabilizes streamed word input before this optimization.
 
 * Scope and gate
 :PROPERTIES:
@@ -48,7 +42,7 @@ Allowed paths: [[file-rev:4259954:src/render/fused.rs][src/render/fused.rs]],
 requires it, a source-index module under src/render/, focused tests and
 [[file-rev:4259954:docs/context/render.org][docs/context/render.org]].
 
-After [[file:../C222/index.org][C222]]. Gate: output and source mappings identical for SIMD and
+After [[file:notes/C222/index.org][C222]]. Gate: output and source mappings identical for SIMD and
 scalar paths, including tails, Unicode, escaped markers and malformed markup. Instructions and
 branch misses per input byte improve on the synthetic Org fixture in an interleaved retained
 comparison. Include index build time/memory and warm allocation evidence. Retain the scalar
@@ -63,3 +57,14 @@ establish completion.
 
 Implement the scalar bitmap contract first, validate SIMD blocks and tails against it, then connect
 the fused scanner and measure the complete workload.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-544b-7667-8632-23c4ca3bc514
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent proposal (fused-renderer migration). Speculative: the C210 experiment found per-run vector search slower on its measured workload, and no user-visible cost points here.
+- Current status :: speculative. It keeps a scalar twin forever, so it adds lasting code for an unproven gain.
+- Recommendation :: cancel, with the user's agreement. A future profile can propose it again with evidence. Awaits the user's answer in the backlog survey.

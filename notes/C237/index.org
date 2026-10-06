@@ -20,13 +20,6 @@
 :ADDED:    [2026-09-30 Wed 13:21]
 :END:
 
-Origin: agent proposal (fused-renderer migration). Large fold changes are
-already staged off the UI thread with a quick viewport preview, so the cost is
-background CPU and time to the final layout, not a frozen frame. Proposed
-disposition: park until a user-visible delay on a large folded file is
-measured. If resumed, ask the user whether to drop the C222 and C223
-predecessors: subtree splicing does not need streamed words or a SIMD index.
-
 A change to the set of unfolded headings currently relays out the whole document. Isearch can
 trigger that work on every query change. [[file:../C43/index.org][C43]] moved relayout
 preparation to a background stage; this card reduces the work itself by rendering only changed
@@ -69,3 +62,14 @@ that decision explicitly before changing the card or sequence.
 Define stable subtree source extents and the layout splice boundary, render the affected subtrees
 once, then update rows and their associated metadata as one staged layout. Verify parity against
 full relayout for nested folds, multiple changed subtrees and narrowing.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a10f04-5509-7479-88ea-1081807196d5
+:ADDED: [2026-10-05 Mon 19:21]
+:END:
+Groomed 2026-10-05 against 7da1fe09.
+
+- Origin :: agent proposal (fused-renderer migration).
+- Current status :: current. Large fold changes are already staged off the UI thread with a quick viewport preview, so the cost is background CPU and time to the final layout, not a frozen frame.
+- Recommendation :: park until a user-visible delay on a large folded file is measured. Awaits the user's answer in the backlog survey. If resumed, ask the user whether to drop the C222 and C223 predecessors: subtree splicing does not need streamed words or a SIMD index.
