@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C397
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: let windows get narrower; configurable minimum, default 10 cells
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11337-4857-75ff-bd92-333feec6103a
+:ADDED: [2026-10-06 Tue 14:55]
+:END:
+#+title: C397 — Configurable window minimum width, default 10
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11337-4857-75ff-bd92-333ea4385f86
+:ADDED: [2026-10-06 Tue 14:55]
+:END:
+
+Content windows are at least 40 columns wide beside another
+(=MIN_WINDOW_COLUMNS= in =src/tui/window.rs=, the window plan's
+=decision-window-min-width=, from [[file:../C380/index.org][two live windows]]). The user wants windows
+to get much narrower: the minimum becomes a setting, default 10 cells, which is
+also Emacs's default =window-min-width=.
+
+As in Emacs, the one setting governs every place the minimum applies:
+- the clamp when dragging the divider ([[file:../C393/index.org][divider drag]]);
+- whether =C-x 3= can split (it needs room for two windows of the minimum
+  plus the divider: 21 columns at the default, so a 54-column phone splits);
+- when a narrow frame falls back to showing the selected window alone, and
+  restores the pair.
+
+The outline tree companion keeps its own rules (its 28-column minimum and
+the width at which it shows beside the contents); this card does not change
+them. Narrow windows must still draw sensibly: header, modeline and echo
+truncate with the existing width rules, and nothing may underflow at 10
+columns.
+
+Setting: =config.toml= in the configuration directory, beside the existing
+=[log]= table, e.g.
+
+#+begin_src toml
+[windows]
+min-width = 10
+#+end_src
+
+An invalid or too-small value (below a hard floor that keeps chrome
+drawable, e.g. 4) falls back to the default with one =*log*= warning. The
+setting is read at startup; live reload is not required. and gate
+:PROPERTIES:
+:ID: org:01a11337-4857-75ff-bd92-333d715f16de
+:ADDED: [2026-10-06 Tue 14:55]
+:END:
+
+Allowed paths: the window minimum and frame layout (=src/tui/window.rs=,
+=src/tui/window/*=), config loading, their tests, README and the window
+plan decision (replace the 40-column rule with the setting, user decision
+2026-10-06). C395 is changing window chrome at the same time; keep edits to
+shared paint minimal and rebase onto it if it lands first. Gate: tests for
+the clamp, split refusal and hide/restore at the default and a configured
+value, config parsing and fallback; a real-terminal check at 54, 100 and 210
+columns with opened screenshots, including a divider dragged to the minimum
+on Org, Markdown and source buffers.
+
+* TODO Configurable window minimum width, default 10
+:PROPERTIES:
+:ID: org:01a11337-4857-75ff-bd92-333c28f96b25
+:ADDED: [2026-10-06 Tue 14:55]
+:END:
+
+Replace the constant with the setting, update the dependent thresholds and tests, and document it.
