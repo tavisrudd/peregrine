@@ -6217,7 +6217,7 @@ fn run_core(
                         KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL),
                     )
                 })
-                .is_some_and(|command| command != ViewCommand::ReloadBuffer);
+                .is_some_and(|command| command != ViewCommand::RecenterOrReload);
             let notice = if local_binding {
                 "File changed; close the menu, then C-l to reload."
             } else {
@@ -8484,6 +8484,18 @@ fn run_core(
                         runtime.frame.display.redraw = true;
                         continue;
                     }
+                    KeyResolution::Command(ViewCommand::RecenterOrReload) => {
+                        if let Some(visit) = runtime.navigation.recenter_or_reload(
+                            runtime.frame.display.requested.width,
+                            runtime.frame.display.requested.height,
+                        ) {
+                            runtime
+                                .navigation
+                                .settle(visit, Return::Reload, &mut pending_visit);
+                        }
+                        runtime.frame.display.redraw = true;
+                        continue;
+                    }
                     KeyResolution::Command(ViewCommand::ReloadBuffer) => {
                         if let Some(visit) = runtime.navigation.reload(
                             runtime.frame.display.requested.width,
@@ -9046,6 +9058,16 @@ fn run_core(
                     }
                 }
                 PaletteAction::Run(ViewCommand::Recenter) => runtime.navigation.recenter_current(),
+                PaletteAction::Run(ViewCommand::RecenterOrReload) => {
+                    if let Some(visit) = runtime.navigation.recenter_or_reload(
+                        runtime.frame.display.requested.width,
+                        runtime.frame.display.requested.height,
+                    ) {
+                        runtime
+                            .navigation
+                            .settle(visit, Return::Reload, &mut pending_visit);
+                    }
+                }
                 PaletteAction::Run(ViewCommand::OrgEnter) => {
                     if let Some(job) = run_org_enter(
                         &mut runtime.navigation,

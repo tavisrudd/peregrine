@@ -400,7 +400,8 @@ replace the loaded host text from disk. Errors keep the last usable results.
 `M-x update-mode-content` (`core/update-mode-content`) forces the current mode's
 derived-content update, including queries whose dependency stamps are unchanged.
 It reports when the mode does not support updates or has no active derived content.
-`C-l` rereads the host file and reevaluates its queries. Both paths preserve usable
+A reload (`C-l` on the `(stale)` notice, or `M-x reload-buffer`) rereads the host
+file and reevaluates its queries. Both paths preserve usable
 window state; a ready dependency update waits while publication is temporarily
 ineligible, such as during another buffer's preview.
 
@@ -660,9 +661,10 @@ fifth of the way down, so its start fills the window. Wrapped lines count as
 the rows they take. `l`, `n`, `h`, `p` and `u` (sibling and parent headings or
 symbols) place the window the same way, in documents, source views and trees.
 
-`C-l` reloads file-backed and provider-backed buffers as described under
-[Reloading files](#reloading-files)
-and repaints the whole screen, which also refreshes every tmux client showing
+`C-l` (`core/recenter-or-reload`) reloads a buffer that shows the `(stale)` notice, as
+described under [Reloading files](#reloading-files), and otherwise recenters like
+`recenter-top-bottom`: the current line goes to the middle, then the top, then the
+bottom on repeated presses. Either way it repaints the whole screen, which also refreshes every tmux client showing
 the pane; in a minibuffer or picker it keeps that menu's meaning. `C-l`, focus
 returning to the terminal and any input after a size-change signal also ask the
 terminal for its size, and redraw at that size when it changed (a tmux window
@@ -925,7 +927,10 @@ redraw.
 
 #### Reloading files
 
-`C-l` (`core/reload-buffer`) rereads the current file-backed buffer. The old
+`C-l` (`core/recenter-or-reload`) rereads the current buffer when it shows the
+`(stale)` notice; with no notice it recenters instead, and `M-x reload-buffer`
+(`core/reload-buffer`) rereads regardless. After the reload, later presses
+recenter. The old
 content stays visible while the new version loads. Reload keeps the current
 major mode, tries to keep the focused line and its screen position, and leaves
 an already open tree open. Folds, zoom and narrowed scope survive where possible;
@@ -933,22 +938,23 @@ removed positions fall back to surviving content. A read error or cancellation k
 the old content available and reports the failure. A successful reload reports
 “File reloaded” in the echo area.
 
-For controller resources, `C-l` requests fresh contents from the provider. A
+For controller resources, a reload requests fresh contents from the provider. A
 provider can also push a change notification, which prepares a replacement
 through the same state transfer and guarded installation. Errors retain the
-accepted content; a later change or explicit `C-l` can retry. A pushed refresh
+accepted content; a later change or explicit reload can retry. A pushed refresh
 does not switch the selected buffer or steal focus.
 
 Visible file-backed buffers, including file previews, are checked for disk
 changes in the background. A change briefly shows a C-l hint in the echo area
 and adds `(stale)` after the filename in the modeline. The displayed content
-stays unchanged until you reload it. The indicator remains after a failed reload
-or file deletion, and clears when the current disk version is successfully loaded. Search and
+stays unchanged until you reload it with `C-l`. The indicator remains after a
+failed reload or file deletion, and clears when the current disk version is
+successfully loaded. Each window follows its own buffer's notice. Search and
 picker prompts keep their input; close the menu before using C-l to reload.
 
-Stdin, local generated buffers and pinned historical versions use `C-l` to recenter
-and repaint instead. Minibuffer and picker bindings keep their local meaning.
-`M-x recenter-top-bottom` remains available for recentering without a reload.
+Stdin, local generated buffers and pinned historical versions never show the
+notice, so `C-l` always recenters and repaints them. Minibuffer and picker
+bindings keep their local meaning.
 
 #### Retained buffers
 

@@ -493,6 +493,25 @@ impl Navigation {
         self.echo(message);
     }
 
+    /// `C-l`: reload when this window's buffer shows the stale notice,
+    /// otherwise the recenter cycle. The two never both run on one press.
+    pub(in crate::tui) fn recenter_or_reload(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> Option<Visit> {
+        let stale = self
+            .resource_snapshot()
+            .is_some_and(|(resource, _)| resource.stale());
+        if stale {
+            if let Some(visit) = self.reload(width, height) {
+                return Some(visit);
+            }
+        }
+        self.recenter_current();
+        None
+    }
+
     pub(in crate::tui) fn recenter_current(&mut self) {
         if let Some(view) = self.source_view.as_mut() {
             view.recenter_focused_window();
@@ -1086,6 +1105,96 @@ mod tests {
             nav.source_view.as_ref().unwrap().resource.text().unwrap(),
             "new source\n"
         );
+    }
+
+    fn press_row(nav: &mut Navigation) -> isize {
+        assert!(nav.recenter_or_reload(100, 30).is_none());
+        nav.app.cursor as isize - nav.app.top as isize
+    }
+
+    #[test]
+    fn control_l_recenters_without_a_stale_notice_and_never_rereads() {
+        let original = (0..60)
+            .map(|n| format!("* Heading {n}\nbody {n}\n"))
+            .collect::<String>();
+        let file = File::new("press-fresh.org", &original);
+        let mut nav = file.nav();
+        let offset = nav.app.outline[30].offset;
+        nav.app.select_heading(offset);
+        fs::write(&file.path, "* Replaced\n").unwrap();
+        let centre = press_row(&mut nav);
+        assert!(centre > 0 && centre < 29, "{centre}");
+        assert_eq!(press_row(&mut nav), 0);
+        let bottom = press_row(&mut nav);
+        assert!(bottom > centre && bottom < 30, "{bottom}");
+        assert_eq!(press_row(&mut nav), centre);
+        assert!(nav.app.source.starts_with("* Heading 0"));
+    }
+
+    #[test]
+    fn control_l_with_a_stale_notice_reloads_once_then_recenters() {
+        let original = (0..60)
+            .map(|n| format!("* Heading {n}\nbody {n}\n"))
+            .collect::<String>();
+        let file = File::new("press-stale.org", &original);
+        let mut nav = file.nav();
+        let offset = nav.app.outline[30].offset;
+        nav.app.select_heading(offset);
+        // A press mid-cycle: the next run still starts at the centre.
+        let centre = press_row(&mut nav);
+        fs::write(&file.path, format!("* Inserted\nnew\n{original}")).unwrap();
+        assert!(nav
+            .app
+            .buffer
+            .document
+            .resource()
+            .observe_disk(&crate::resource::DiskState::Missing));
+        let before = nav.app.cursor as isize - nav.app.top as isize;
+        let Some(Visit::Pending(reload)) = nav.recenter_or_reload(100, 30) else {
+            panic!("a stale buffer reloads")
+        };
+        assert!(finish(&mut nav, reload));
+        assert!(nav.app.source.starts_with("* Inserted"));
+        assert!(!nav.app.buffer.document.resource().stale());
+        assert_eq!(nav.app.cursor as isize - nav.app.top as isize, before);
+        assert_eq!(before, centre);
+        assert_eq!(press_row(&mut nav), centre);
+        assert_eq!(press_row(&mut nav), 0);
+    }
+
+    #[test]
+    fn control_l_during_a_pending_reload_starts_the_reload_again() {
+        let file = File::new("press-pending.org", "* Alpha\nbody\n");
+        let mut nav = file.nav();
+        nav.app
+            .buffer
+            .document
+            .resource()
+            .observe_disk(&crate::resource::DiskState::Missing);
+        let first = nav.recenter_or_reload(100, 30);
+        assert!(matches!(first, Some(Visit::Pending(_))));
+        // The loop drops a pending visit on any key; the buffer stays stale.
+        drop(first);
+        assert!(matches!(
+            nav.recenter_or_reload(100, 30),
+            Some(Visit::Pending(_))
+        ));
+    }
+
+    #[test]
+    fn control_l_in_a_buffer_that_cannot_reload_recenters() {
+        let file = File::new("press-unbacked.org", "* Disk text\n");
+        let resource = crate::resource::ResourceData::new(b"* Generated text\n".to_vec(), None);
+        let document =
+            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &file.path).unwrap();
+        let app = App::from_document(&document, &file.path, 100, 30);
+        let mut nav = Navigation::new(app, None, false, file.path.clone());
+        nav.app
+            .buffer
+            .document
+            .resource()
+            .observe_disk(&crate::resource::DiskState::Missing);
+        assert!(nav.recenter_or_reload(100, 30).is_none());
     }
 
     #[test]

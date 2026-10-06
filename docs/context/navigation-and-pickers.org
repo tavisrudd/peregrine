@@ -349,7 +349,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   Dependency effects instead reuse the installed runtime and immutable host.
   Controller host updates share this transaction, supplying immutable fetched
   contents and fresh candidate mode authority from the runtime's retained effect.
-  Explicit C-l bypasses the provider cache. Backend failures keep accepted
+  Explicit reload bypasses the provider cache. C-l (=recenter-or-reload=) reloads only
+  when the selected buffer's resource is stale, else recenters. Backend failures keep accepted
   contents and the installed mode provider usable.
   A reload return validates its initiating identity/resource/mode before replacing the
   interpretation under the same BufferId, without a file switch or history edit.
