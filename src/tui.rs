@@ -19371,7 +19371,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         else {
             panic!("expected a local target");
         };
-        let mut app = App::new(source, Path::new("x.md"), 80, 24);
+        let mut app = App::new(raw, Path::new("x.md"), 80, 24);
         app.apply_initial_target(&target).unwrap();
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         assert!(super::internal_link(source, Path::new("x.md"), "line:0").is_err());

@@ -489,8 +489,15 @@ that Org would read as a keyword, drawer, fixed-width line or table row (`#+...`
 Inline code shows as typed in the code face, with no links, targets, math or
 emphasis inside it; its backticks (and the space that pads the code when
 both ends have one) are markers, hidden unless the theme shows markers. A backslash escape (`\*`, `\$`, `\[`) shows the character without the
-backslash (`--plain` keeps the backslash) and without any Org meaning. Other Org markup in prose is still
-interpreted: `[[...]]` links, `*bold*`-style emphasis and `$...$` math.
+backslash (`--plain` keeps the backslash) and without any Org meaning.
+
+Emphasis follows Markdown: `*italic*` and `_italic_` are italic, `**bold**` and `__bold__` bold,
+`***both***` bold italic and `~~strike~~` struck. The Org markup characters `/`, `+`, `=`, `~`,
+`_` and `*` elsewhere in prose are plain text (`/usr/local/`, `+plus+` and `=eq=` stay as typed).
+With the theme's markers shown, emphasis shows Org's markers (`/it/`, `*bold*`, `+s+`). Emphasis that
+Org's rules cannot style (a marker touching a letter or a quote, or text broken across source lines)
+stays as typed, delimiters included; `--plain` keeps every Markdown marker as typed. Other Org
+markup in prose is still interpreted: `[[...]]` links and `$...$` math.
 Markdown heading links use GitHub's anchors, including `-1`, `-2` for repeated
 headings.
 

@@ -2163,7 +2163,11 @@ pub(crate) fn visible_source_with_rules(
         // `org-use-sub-superscripts '{}`: `x_{1}` is a subscript, `x_1` text.
         config.use_sub_superscript = UseSubSuperscript::Brace;
     }
-    let premasked = org_rules.then(|| mask_unclosed_markers(source)).flatten();
+    let premasked = if org_rules {
+        mask_unclosed_markers(source)
+    } else {
+        mask_literal_markers(source, literals)
+    };
     let parse_text = premasked.as_deref().unwrap_or(source);
     let org = config.clone().parse(parse_text);
     let mut mask = None;
@@ -2637,6 +2641,26 @@ fn mask_unclosed_markers(source: &str) -> Option<String> {
         }
     }
     // Only ASCII marker bytes were replaced, by an ASCII byte.
+    masked.and_then(|bytes| String::from_utf8(bytes).ok())
+}
+
+/// Markdown text with the Org emphasis markers inside its literal spans
+/// (`/usr/local/`, a code span's `_`) replaced by a letter, for parsing
+/// only: orgize then finds no emphasis that starts, ends or is closed by
+/// one, and the projection's own markers pair as Markdown paired them.
+/// Offsets do not change. `None` when no span holds a marker.
+fn mask_literal_markers(source: &str, literals: LiteralView<'_>) -> Option<String> {
+    let mut masked: Option<Vec<u8>> = None;
+    for span in literals.iter() {
+        for at in span.start..span.end.min(source.len()) {
+            if matches!(
+                source.as_bytes()[at],
+                b'*' | b'/' | b'+' | b'=' | b'~' | b'_'
+            ) {
+                masked.get_or_insert_with(|| source.as_bytes().to_vec())[at] = b'x';
+            }
+        }
+    }
     masked.and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
@@ -10896,6 +10920,15 @@ mod tests {
             .collect()
     }
 
+    /// The non-blank rows of Markdown `source` at 70 columns, without
+    /// table rules.
+    fn markdown_text_rows(source: &str) -> Vec<String> {
+        markdown_rows(source)
+            .into_iter()
+            .filter(|row| !row.is_empty() && !row.starts_with('├'))
+            .collect()
+    }
+
     #[test]
     fn markdown_inline_code_is_literal() {
         let source = "# Use `$H$` here\n\nMath `$PATH$ and $HOME$` here.\n\nLink `[[x][y]]` and target `<<t>>`.\n\n\
@@ -10925,7 +10958,7 @@ mod tests {
             "● Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
-            "Emphasis `*a* and _b_`, a/`x`, [`y`], **`z`**.",
+            "Emphasis `*a* and _b_`, a/`x`, [`y`], *`z`*.",
             "– Path `Job::spawn`; more: `a::b`.",
             "– term `x::y` :: desc",
             "│ Link │ `[[f:p][label]]` │",
@@ -10959,7 +10992,8 @@ mod tests {
         let rows = markdown_rows(source);
         for shown in [
             "● Head x",
-            "Some **strong**, *em* and `code` and `` a`b `` here.",
+            // Shown markers are the Org ones the projection wrote.
+            "Some *strong*, /em/ and `code` and `` a`b `` here.",
             "│ `ls` │ x │",
             "│ y    │ z │",
         ] {
@@ -10988,6 +11022,74 @@ mod tests {
         ] {
             assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
         }
+    }
+
+    #[test]
+    fn markdown_emphasis_follows_markdown_semantics() {
+        let source = "A *italic* and _under_ and **bold** and __bold2__ and ~~strike~~ and \
+                      ***both*** and `code`.\n";
+        let colored = markdown_view(source, 100);
+        assert_eq!(
+            markdown_text_rows(source),
+            ["A italic and under and bold and bold2 and strike and both and code."]
+        );
+        for styled in [
+            "\x1b[3mitalic\x1b[0m",
+            "\x1b[3munder\x1b[0m",
+            "\x1b[1mbold\x1b[0m",
+            "\x1b[1mbold2\x1b[0m",
+            "\x1b[9mstrike\x1b[0m",
+        ] {
+            assert!(colored.contains(styled), "{styled}: {colored:?}");
+        }
+        // Bold and italic together nest, whichever way pulldown orders them.
+        assert!(
+            colored.contains("\x1b[3m\x1b[1mboth\x1b[0m")
+                || colored.contains("\x1b[1m\x1b[3mboth\x1b[0m"),
+            "{colored:?}"
+        );
+    }
+
+    #[test]
+    fn markdown_keeps_org_only_markup_as_text() {
+        let source = "Paths /usr/local/ and +plus+ and =eq= and a_b_c and x*y*z, 2 * 3 * 4.\n\n\
+                      A *a/b* and **c +d+ e** and *a/ b* here.\n\n\
+                      | /x/ | +y+ |\n|---|---|\n| =z= | *w* |\n";
+        let colored = markdown_view(source, 100);
+        assert_eq!(
+            markdown_text_rows(source),
+            [
+                "Paths /usr/local/ and +plus+ and =eq= and a_b_c and x*y*z, 2 * 3 * 4.",
+                "A a/b and c +d+ e and a/ b here.",
+                "│ /x/ │ +y+ │",
+                "│ =z= │ w   │",
+            ]
+        );
+        // Only the Markdown emphasis is styled: no italics for the slash
+        // forms, no strike for `+plus+`, no verbatim face for `=eq=`.
+        assert!(colored.contains("\x1b[3ma/b\x1b[0m"), "{colored:?}");
+        assert!(colored.contains("\x1b[1mc +d+ e\x1b[0m"), "{colored:?}");
+        assert!(colored.contains("\x1b[3ma/ b\x1b[0m"), "{colored:?}");
+        assert!(!colored.contains("\x1b[9m"), "{colored:?}");
+        assert!(!colored.contains("usr\x1b"), "{colored:?}");
+    }
+
+    #[test]
+    fn markdown_emphasis_org_cannot_express_shows_as_typed() {
+        // Org needs a space or punctuation outside the markers, and no
+        // line break inside them; Markdown's delimiters then stay as typed.
+        let rows = markdown_text_rows("a **bold**text and \"*q*\" and *two\nlines* end.\n");
+        assert_eq!(rows, ["a **bold**text and \"*q*\" and *two lines* end."]);
+    }
+
+    #[test]
+    fn markdown_plain_rows_keep_every_marker_as_typed() {
+        let source = "A *i* _u_ **b** ~~s~~ ***x*** /a/ +p+ =v=.\n";
+        let plain = plain_markdown_rows(source, crate::document::Escapes::Typed);
+        assert!(
+            plain.contains("A *i* _u_ **b** ~~s~~ ***x*** /a/ +p+ =v=."),
+            "{plain:?}"
+        );
     }
 
     #[test]
@@ -11125,12 +11227,16 @@ mod tests {
     }
 
     #[test]
-    fn org_slashes_are_plain_text_but_markdown_keeps_italics() {
+    fn org_slashes_are_plain_text_and_markdown_slashes_too() {
         let (colored, rows) = org_rows("A /path/ and /not italic/ here.\n", 80);
         assert!(rows[0].contains("A /path/ and /not italic/ here."));
         assert!(!colored.contains("\x1b[3m"));
-        // Markdown keeps the renderer's earlier rules, slashes included.
-        assert!(markdown_view("A /slash/ word.\n", 80).contains("\x1b[3mslash\x1b[0m"));
+        // Markdown slashes are text as well; only its `*em*` is italic.
+        let markdown = markdown_view("A /slash/ word and *em*.\n", 80);
+        assert!(
+            markdown.contains("A /slash/ word and \x1b[3mem\x1b[0m."),
+            "{markdown:?}"
+        );
     }
 
     #[test]

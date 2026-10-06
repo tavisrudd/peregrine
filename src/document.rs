@@ -35,8 +35,11 @@ pub(crate) enum LiteralKind {
     /// `Escapes::Typed`, where the span covers the backslash and its
     /// character.
     Escaped,
-    /// Free text of a generated buffer (`OrgText` in `org_node`): it shows
-    /// as typed, except that a bare URL in it is still a link.
+    /// Free text: it shows as typed, except that a bare URL in it is still
+    /// a link. A generated buffer's text (`OrgText` in `org_node`) and, in
+    /// Markdown, each character Org would read as markup (`/`, `+`, `=`,
+    /// `~`, `_`, `*`) that Markdown leaves as text, and the delimiters of
+    /// emphasis that Org cannot express.
     Text,
 }
 
@@ -771,6 +774,7 @@ fn markdown_outline_source(source: &str) -> String {
 /// uses the same set, so both see the same headings.
 fn markdown_options() -> Options {
     Options::ENABLE_HEADING_ATTRIBUTES
+        | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
         | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
@@ -881,6 +885,64 @@ struct Edit<'a> {
     literal: Option<LiteralKind>,
 }
 
+/// A Markdown emphasis element between its start and end events. Its
+/// delimiters become the Org markers the renderer styles (`*em*` as
+/// `/em/`, `**strong**` as `*strong*`, `~~strike~~` as `+strike+`) when
+/// Org's emphasis rules accept them there, and stay as typed otherwise.
+struct Emphasis {
+    /// The element, delimiters included, in source bytes.
+    range: Range<usize>,
+    /// The byte length of each delimiter.
+    len: usize,
+    /// The Org marker that replaces the delimiter.
+    marker: &'static str,
+    /// Whether Org accepts the opening delimiter where it is.
+    open_ok: bool,
+}
+
+/// Whether an Org emphasis marker may open at source byte `at`: after the
+/// start of the text, white space or one of `-({"\\`, or at the start of
+/// the enclosing emphasis' content.
+fn org_emphasis_may_open(source: &str, at: usize, parent: Option<&Emphasis>) -> bool {
+    parent.is_some_and(|parent| parent.open_ok && at == parent.range.start + parent.len)
+        || at == 0
+        || matches!(
+            source.as_bytes()[at - 1],
+            b'\t' | b' ' | b'-' | b'(' | b'{' | b'\\' | b'"' | b'\r' | b'\n'
+        )
+}
+
+/// Whether an Org emphasis marker may close ending at source byte `end`:
+/// before the end of the text, white space or one of `-.,;:!?')}[`, or at
+/// the end of the enclosing emphasis' content.
+fn org_emphasis_may_close(source: &str, end: usize, parent: Option<&Emphasis>) -> bool {
+    parent.is_some_and(|parent| parent.open_ok && end == parent.range.end - parent.len)
+        || source.as_bytes().get(end).is_none_or(|byte| {
+            matches!(
+                byte,
+                b' ' | b'\t'
+                    | b'\r'
+                    | b'\n'
+                    | b'-'
+                    | b'.'
+                    | b','
+                    | b';'
+                    | b':'
+                    | b'!'
+                    | b'?'
+                    | b'\''
+                    | b')'
+                    | b'}'
+                    | b'['
+            )
+        })
+}
+
+/// Whether Org reads `byte` as an emphasis marker.
+fn is_org_marker(byte: u8) -> bool {
+    matches!(byte, b'*' | b'/' | b'+' | b'=' | b'~' | b'_')
+}
+
 /// Whether the text at `at` follows an escaping backslash: one preceded by
 /// an even run of backslashes. The parser starts a text event there.
 fn after_escape(source: &str, at: usize) -> bool {
@@ -944,6 +1006,9 @@ fn markdown_projection(
     let mut links = Vec::new();
     let mut code_spans = Vec::new();
     let mut escapes: Vec<Edit> = Vec::new();
+    // Org markup characters left as text, and emphasis delimiters.
+    let mut markup: Vec<Edit> = Vec::new();
+    let mut emphasis: Vec<Option<Emphasis>> = Vec::new();
     let mut code_block: Option<(usize, Option<String>)> = None;
     let mut item_depth = 0_usize;
     let mut quote_depth = 0_usize;
@@ -1014,6 +1079,72 @@ fn markdown_projection(
                     text: (style == Escapes::Dropped).then(|| Cow::Borrowed(&source[at..at + 1])),
                     literal: Some(LiteralKind::Escaped),
                 });
+            }
+            // Emphasis becomes the Org markers the renderer styles, where
+            // Org accepts them; its delimiters are literal otherwise.
+            // Headings and link labels are rebuilt from their text alone.
+            Event::Start(tag @ (Tag::Emphasis | Tag::Strong | Tag::Strikethrough)) => {
+                let (marker, len) = match tag {
+                    Tag::Emphasis => ("/", 1),
+                    Tag::Strong => ("*", 2),
+                    _ => (
+                        "+",
+                        source[range.start..]
+                            .bytes()
+                            .take_while(|byte| *byte == b'~')
+                            .count()
+                            .min(2),
+                    ),
+                };
+                let open =
+                    (heading.is_none() && link.is_none() && code_block.is_none()).then(|| {
+                        let parent = emphasis.iter().rev().find_map(Option::as_ref);
+                        Emphasis {
+                            open_ok: org_emphasis_may_open(source, range.start, parent),
+                            range,
+                            len,
+                            marker,
+                        }
+                    });
+                emphasis.push(open);
+            }
+            Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {
+                if let Some(Some(element)) = emphasis.pop() {
+                    let parent = emphasis.iter().rev().find_map(Option::as_ref);
+                    let (start, end) = (element.range.start, element.range.end);
+                    let translate = style == Escapes::Dropped
+                        && element.open_ok
+                        && line_at(start) == line_at(end - 1)
+                        && org_emphasis_may_close(source, end, parent);
+                    for (from, to) in [(start, start + element.len), (end - element.len, end)] {
+                        markup.push(Edit {
+                            line: line_at(from),
+                            start: from,
+                            end: to,
+                            text: translate.then_some(Cow::Borrowed(element.marker)),
+                            literal: (!translate).then_some(LiteralKind::Text),
+                        });
+                    }
+                }
+            }
+            // Org reads `/usr/local/` as italics and `+x+` as strike-through,
+            // which Markdown does not: show every such character as typed.
+            Event::Text(_) if code_block.is_none() && heading.is_none() && link.is_none() => {
+                let mut line = line_at(range.start);
+                for (index, byte) in source.as_bytes()[range.clone()].iter().enumerate() {
+                    let at = range.start + index;
+                    if *byte == b'\n' {
+                        line = line_at(at + 1);
+                    } else if is_org_marker(*byte) {
+                        markup.push(Edit {
+                            line,
+                            start: at,
+                            end: at + 1,
+                            text: None,
+                            literal: Some(LiteralKind::Text),
+                        });
+                    }
+                }
             }
             Event::SoftBreak | Event::HardBreak if heading.is_some() => {
                 heading.as_mut().unwrap().2.push(' ');
@@ -1200,7 +1331,9 @@ fn markdown_projection(
     }
     let mut resolved = StableHashMap::default();
     let commit_root = path.and_then(project_root);
-    let mut edits: Vec<Edit> = Vec::with_capacity(links.len() + code_spans.len() + escapes.len());
+    let mut edits: Vec<Edit> =
+        Vec::with_capacity(links.len() + code_spans.len() + escapes.len() + markup.len());
+    edits.append(&mut markup);
     for (start, end, label) in code_spans {
         let line_index = line_at(start);
         let one_line = !source[start..end].contains('\n');
@@ -2175,6 +2308,8 @@ mod tests {
                 escaped("*"),
                 fenced("`[[x][y]]`"),
                 escaped("$"),
+                // The `+` of the Org keyword look-alike is text, not strike.
+                ("+".to_owned(), LiteralKind::Text),
                 fenced("`a`"),
                 fenced("`b`"),
                 fenced("`c`"),

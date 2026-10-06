@@ -308,6 +308,15 @@ inputs count toward the query byte budget.
   backslash escapes as typed: =--plain= projects with =document::Escapes::Typed=
   (=OutlineDocument::from_source_with=), which leaves the backslash in the text inside the
   =LiteralKind::Escaped= span; the viewer and coloured output use =Dropped=.
+  The Markdown projection also translates pulldown-cmark's emphasis events into Org
+  markers (emphasis =/=, strong =*=, strike =+=; =document::Emphasis=) when Org's marker
+  boundary rules accept the delimiters where they stand, and marks every other Org marker
+  character in prose (and delimiters Org cannot take, or that span source lines) as a
+  =LiteralKind::Text= span. =visible_source_with_rules= parses Markdown with the marker
+  characters inside literal spans masked (=mask_literal_markers=), so a literal =/= can
+  neither open nor close an emphasis. Debt: with markers shown, strong shows as =*x*= not
+  =**x**=; emphasis inside headings and link labels is not translated (headings: C147);
+  multi-line emphasis is not styled.
   =ParagraphLayout::for_tree= is the heading tree's layout: =--tree= draws it with
   =Plain=, the tree window with =Terminal=; the tree window passes its contents
   layout's keyword-marker choice through =ParagraphLayout::with_keyword_markers=.
