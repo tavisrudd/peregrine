@@ -298,7 +298,13 @@ wake. Tree-only views and viewport previews always answer with point.
   selected window: only it reconciles and requests the cursor, and
   =draw_windows= lays =mode-line-inactive= over every other window's mode
   line, whose current line takes =hl-line-inactive=
-  (=CurrentLine::current_line_frame_in=).
+  (=CurrentLine::current_line_frame_in=). The mode line band spans the
+  window's whole allocation: =draw_windows= lays =mode-line= over the
+  modeline row before the painter writes its text, whose label budget
+  reserves the last column. Dividers stop above the modelines, and on the
+  modeline row =draw_other_windows= paints the divider column with the band
+  of the window on its left (=mode-line=, plus =mode-line-inactive= when that
+  window is not selected), so the modelines meet with no gap, as in Emacs.
 - =src/tui/window/tree.rs=: the frame's split tree and generational window
   arena, carried from the spike. =WindowTree= splits, deletes (collapsing the
   parent onto the surviving sibling, which keeps its IDs) and walks the visible

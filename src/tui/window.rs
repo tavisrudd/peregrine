@@ -687,12 +687,18 @@ pub(super) fn draw_windows(
         )?;
         draw_companion_header(canvas, tree.header, companion_focused);
     }
+    // The mode line band spans the window's whole allocation, as in Emacs:
+    // the painter's text stops a cell short of the edge (its label budget
+    // reserves the last column), so the band is laid first and the text
+    // drawn over it.
+    let modeline = layout.rects.modeline;
+    let band = super::canvas::Patch::face(&faces::MODELINE_BAR);
+    canvas.region(modeline).patch(0, 0, modeline.width, band);
     view.paint_leaf(canvas, layout, now)?;
     if layout.tree {
         draw_companion_header(canvas, layout.rects.header, companion_focused);
     }
     if !layout.active {
-        let modeline = layout.rects.modeline;
         canvas.region(modeline).patch(
             0,
             0,

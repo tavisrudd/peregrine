@@ -633,6 +633,25 @@ impl SessionRuntime {
                 region.text(row, 0, "│", 1);
                 region.patch(row, 0, 1, style);
             }
+            // On the modeline row the divider column belongs to the window
+            // on its left: its mode line band runs on to the next window's.
+            let left_active = self
+                .frame
+                .display
+                .leaves
+                .iter()
+                .find(|(_, rect)| rect.x + rect.width == divider.x)
+                .is_some_and(|(id, _)| *id == selected);
+            let mut region = self.frame.display.canvas.region(canvas::Rect {
+                y: bottom,
+                height: layout.rects.modeline.height.min(1),
+                ..divider
+            });
+            region.text(0, 0, " ", 1);
+            region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_BAR));
+            if !left_active {
+                region.patch(0, 0, 1, canvas::Patch::face(&faces::MODELINE_INACTIVE));
+            }
         }
         // A tree's divider is painted with its window; a hot one is lit here.
         if let Some(window::MouseTarget::CompanionLine(hot)) = hot_line {
@@ -2303,6 +2322,75 @@ mod tests {
             .contains('│'));
         let (_, allocations) = crate::alloc_count::count_allocations(|| draw(&mut session));
         assert_eq!(allocations, 0);
+    }
+
+    /// Draws the selected window and the others, as the loop does.
+    fn draw_frame(session: &mut SessionRuntime, width: usize) -> window::FrameLayout {
+        let layout = session
+            .navigation
+            .app
+            .frame_layout()
+            .placed(window::Placement {
+                x: session.selected_column(),
+                frame_width: width,
+            });
+        session.frame.display.canvas = Canvas::new(width, 30);
+        session
+            .navigation
+            .app
+            .draw_in(&mut session.frame.display.canvas, layout)
+            .unwrap();
+        session.draw_other_windows(layout).unwrap();
+        layout
+    }
+
+    #[test]
+    fn the_modeline_band_runs_from_each_window_through_the_divider() {
+        use super::super::current_line::cell_background;
+        let fixture = Fixture::new("band");
+        let width = 210;
+        let mut session = session(&fixture, width);
+        session.run_window_command(ViewCommand::SplitWindowRight);
+        refit(&mut session);
+        let divider = session.frame.display.dividers[0].x;
+        let band = |active: bool| {
+            if active {
+                faces::MODELINE_BAR.bg
+            } else {
+                faces::MODELINE_INACTIVE.bg
+            }
+        };
+        assert_ne!(band(true), band(false));
+        for tree in [false, true] {
+            for _ in 0..2 {
+                if tree
+                    && !companion_view(&mut session.navigation)
+                        .companion()
+                        .is_some_and(|companion| companion.shown)
+                {
+                    window::companion_command(
+                        companion_view(&mut session.navigation),
+                        ViewCommand::ToggleTree,
+                    );
+                }
+                let layout = draw_frame(&mut session, width);
+                assert_eq!(layout.companion.is_some(), tree);
+                let left_active = session.selected_column() == 0;
+                let canvas = &session.frame.display.canvas;
+                let row = layout.rects.modeline.y;
+                for column in 0..width {
+                    let left = column <= divider;
+                    assert_eq!(
+                        cell_background(canvas, row, column),
+                        band(left == left_active),
+                        "column {column}, tree {tree}, left active {left_active}: {}",
+                        canvas.row_text(row)
+                    );
+                }
+                session.run_window_command(ViewCommand::OtherWindow);
+                refit(&mut session);
+            }
+        }
     }
 
     #[test]
