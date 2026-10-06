@@ -328,11 +328,11 @@ pub(super) struct Rect {
     pub height: usize,
 }
 
-/// A borrowed canvas with local coordinates and a clipped cell boundary.
-/// Text and effects use the frame's decoder, palette and scratch storage.
 /// The most background swaps one [`CanvasRegion::remap_backgrounds`] takes.
 pub(super) const REMAPS: usize = 4;
 
+/// A borrowed canvas with local coordinates and a clipped cell boundary.
+/// Text and effects use the frame's decoder, palette and scratch storage.
 pub(super) struct CanvasRegion<'a> {
     canvas: &'a mut Canvas,
     rect: Rect,
