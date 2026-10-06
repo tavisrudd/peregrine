@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C321
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C305 checks observed default rustc 1.99 while retained controls use 1.93.1; new baseline lints failed clippy
 :CREATED_BY: gpt-6.1-sol-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 21:23]
+  Note: 0e44f0d6
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -74,10 +78,15 @@ Gate:
   same pinned toolchain. Do not compare different compilers as evidence for
   an architectural change.
 
-* TODO Toolchain contract
+* DONE Toolchain contract
 :PROPERTIES:
 :ID: org:01a0ffbf-9a70-7b75-aee7-e1c5964ffc1a
 :ADDED: [2026-10-02 Fri 20:12]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 21:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Inspect the installed toolchains and current build recipes, reproduce the

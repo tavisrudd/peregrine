@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C357
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Split from C307 at the user's request, 2026-10-05; implements the user decision that marks keep source anchors through reflow
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 20:48]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 21:23]
+  Note: 13ce3781
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -64,10 +68,15 @@ insertion and file departure, a unique insertion before a mark, ambiguous
 repeated lines, transformed Org text, and a mode change. The C52 reproduction
 lands on the selected line at both widths in a real terminal check.
 
-* TODO Exact saved positions for marks and history
+* DONE Exact saved positions for marks and history
 :PROPERTIES:
 :ID: org:01a10ea5-651f-7479-883d-199ec3122abc
 :ADDED: [2026-10-05 Mon 17:38]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 21:23] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Store marks and history entries as exact positions with visual rows as hints
