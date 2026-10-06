@@ -1453,7 +1453,7 @@ point moves to the next unanswered question. Keys typed while that reload runs
 are kept and run after it.
 
 A write is refused, with a message, when the file on disk no longer matches
-the buffer; `C-l` reloads it first. The new text goes to a temporary file in
+the buffer; the buffer is then marked `(stale)`, and `C-l` reloads it first. The new text goes to a temporary file in
 the same directory, with the original's permissions, and replaces the file by
 rename. Only local files whose shown text is the file as written (no
 `#+include`) can be surveyed. Links work as usual, and `q` returns to the
