@@ -1215,8 +1215,14 @@ impl HeaderOutline for SourceView {
         HeaderVisibility::Always
     }
 
-    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
-        self.current_symbol_index()
+    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
+        let line = match anchor {
+            HeaderAnchor::WindowStart if !self.tree_only() => {
+                self.visible.line_at(self.top).unwrap_or(self.point)
+            }
+            _ => self.point,
+        };
+        self.symbol_index_at(line)
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
@@ -2759,9 +2765,13 @@ impl SourceView {
     }
 
     fn current_symbol_index(&self) -> Option<usize> {
+        self.symbol_index_at(self.point)
+    }
+
+    fn symbol_index_at(&self, line: usize) -> Option<usize> {
         self.buffer
             .outline_at_line
-            .get(self.point)
+            .get(line)
             .copied()
             .filter(|index| *index != usize::MAX)
     }
@@ -8171,12 +8181,53 @@ mod tests {
         assert!(header(&mut view, at(50)));
         view.header.note_pace(Some(at(10_000)));
         view.go_to(83);
+        // The window start and point agree here.
+        view.top = view.visible.row_of(83).unwrap();
         assert!(!header(&mut view, at(60)));
         assert!(view.header.segments()[0].2.contains("beta"));
         assert_eq!(view.header.due(), Some(at(60) + HEADER_HOLD));
         assert!(!header(&mut view, at(59) + HEADER_HOLD));
         assert!(header(&mut view, at(60) + HEADER_HOLD));
         assert!(view.header.segments().is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn source_header_follows_the_top_row_only_while_scrolling_fast() {
+        let path = std::env::temp_dir()
+            .join(format!("ov-header-anchor-{}", std::process::id()))
+            .with_extension("rs");
+        let mut source = String::from("fn alpha() {\n");
+        for index in 0..80 {
+            source.push_str(&format!("    let _alpha_{index} = {index};\n"));
+        }
+        source.push_str("}\n\nfn beta() {\n");
+        for index in 0..80 {
+            source.push_str(&format!("    let _beta_{index} = {index};\n"));
+        }
+        source.push_str("}\n");
+        std::fs::write(&path, source).unwrap();
+        let link = FileLink {
+            path: path.clone(),
+            revision: None,
+            line: Some(120),
+            search: None,
+        };
+        let mut view = SourceView::open(&link, 80, 12).unwrap();
+        view.wait_for_outline();
+        assert!(view.outline_ready);
+        let now = Instant::now();
+        let at = |millis| now + Duration::from_millis(millis);
+        // Point in beta, the top row in alpha.
+        view.go_to(120);
+        view.top = view.visible.row_of(40).unwrap();
+        view.header.note_pace(None);
+        assert!(view.header_segments(now)[0].2.contains("beta"));
+        view.header.note_pace(Some(at(100)));
+        assert!(view.header_segments(at(10))[0].2.contains("alpha"));
+        assert_eq!(view.header.due(), Some(at(100)));
+        assert!(view.header.expire(at(100)));
+        assert!(view.header_segments(at(100))[0].2.contains("beta"));
         std::fs::remove_file(path).unwrap();
     }
 

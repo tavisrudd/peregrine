@@ -624,8 +624,12 @@ Zoom is per window, including when two windows display the same buffer.
   entry) keeps its segments for 250 ms, so the header does not flicker
   empty while a fast scroll crosses text outside the outline. When not
   scrolling fast, the header shows the current state at once. The header's
-  anchor is point today; the top-row rule while scrolling (card C85) is a
-  second anchor in the same module. Status: done in card C117.
+  anchor is point at rest. While the window scrolls fast (a wheel run, held
+  arrows or repeated paging) it is the window's top row, as Emacs's
+  =org-sticky-header= follows the window start; when the fast scrolling ends
+  (a =due= deadline of the header, with no hold) it returns to point. Motion
+  that does not scroll fast always follows point (user request 2026-09-29, card
+  C85). Status: hold done in card C117; the window-start anchor in card C85.
 - <<decision-confirm-window>> Every yes-or-no question is one
   confirmation window, not an echo-area prompt (user request 2026-09-29,
   card C47). The window is small, drawn over the view, and shows the

@@ -16,6 +16,11 @@
 //! not flicker empty while a fast scroll crosses text outside the outline.
 //! When the window is not scrolling fast, the header shows the current state
 //! at once.
+//!
+//! The anchor (user decision 2026-09-29): while the window scrolls fast
+//! (a wheel run, held arrows, repeated paging) the header follows the
+//! window's top row; once the fast scrolling ends it follows point again,
+//! and it always follows point for motion that does not scroll fast.
 
 use super::canvas::{Canvas, Rect};
 use super::faces;
@@ -37,9 +42,12 @@ pub(super) type Segment = (usize, usize, String);
 /// innermost enclosing outline entry.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum HeaderAnchor {
-    /// Point, or the tree's selection while the tree is shown. The top
-    /// row's rule while scrolling (C85) becomes a second anchor here.
+    /// Point, or the tree's selection while the tree is shown.
     Point,
+    /// The window's top row, while the window scrolls fast: the header
+    /// follows the text on screen, as Emacs's `org-sticky-header` follows
+    /// the window start, and returns to point when the scrolling stops.
+    WindowStart,
 }
 
 /// Whether visible declarations still belong in the enclosing breadcrumb.
@@ -160,6 +168,9 @@ pub(super) struct HeaderLine {
     hold_expired: bool,
     /// Until when the window scrolls fast, from its input pace.
     fast_until: Option<Instant>,
+    /// The last refresh followed the window's top row, so the end of the
+    /// fast scrolling is a deadline: the next refresh follows point.
+    at_window_start: bool,
     hover: Option<usize>,
     /// The laid-out row and its segments' columns, for `laid_out`'s width,
     /// hover and theme generation.
@@ -173,8 +184,12 @@ pub(super) struct HeaderLine {
 
 impl HeaderLine {
     /// The position the header follows now.
-    fn anchor(&self) -> HeaderAnchor {
-        HeaderAnchor::Point
+    fn anchor(&self, now: Instant) -> HeaderAnchor {
+        if self.fast_until.is_some_and(|until| now < until) {
+            HeaderAnchor::WindowStart
+        } else {
+            HeaderAnchor::Point
+        }
     }
 
     /// Takes the window's pace: until when it scrolls fast, if it does.
@@ -183,10 +198,14 @@ impl HeaderLine {
     }
 
     /// When the header must be refreshed although nothing else changed: the
-    /// end of a hold, or of the fast scrolling that allows it.
+    /// end of a hold, or of the fast scrolling that allows it or that
+    /// anchors the header to the window's top row.
     pub(super) fn due(&self) -> Option<Instant> {
-        let hold = self.hold_until?;
-        Some(self.fast_until.map_or(hold, |fast| hold.min(fast)))
+        match (self.hold_until, self.fast_until) {
+            (Some(hold), Some(fast)) => Some(hold.min(fast)),
+            (Some(hold), None) => Some(hold),
+            (None, fast) => fast.filter(|_| self.at_window_start),
+        }
     }
 
     /// Ends a hold that is due at `now`, whether or not a frame draws the
@@ -198,8 +217,8 @@ impl HeaderLine {
         if self.due().is_none_or(|due| now < due) {
             return false;
         }
-        self.hold_until = None;
-        self.hold_expired = true;
+        self.hold_expired = self.hold_until.take().is_some();
+        self.at_window_start = false;
         true
     }
 
@@ -207,7 +226,9 @@ impl HeaderLine {
     /// header changed.
     pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
         self.chain.clear();
-        let mut entry = outline.header_entry(self.anchor());
+        let anchor = self.anchor(now);
+        self.at_window_start = anchor == HeaderAnchor::WindowStart;
+        let mut entry = outline.header_entry(anchor);
         while let Some(current) = entry {
             self.chain.push(current);
             entry = outline.outline_parent(current);
@@ -455,13 +476,17 @@ mod tests {
     }
 
     impl HeaderOutline for Outline {
-        fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+        fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
+            let line = match anchor {
+                HeaderAnchor::Point => self.point,
+                HeaderAnchor::WindowStart => self.top,
+            };
             let index = self
                 .entries
-                .partition_point(|entry| entry.0 <= self.point)
+                .partition_point(|entry| entry.0 <= line)
                 .checked_sub(1)?;
-            // Point after alpha's body (line 40 on) is at top level.
-            (self.point < 40 || index == 2).then_some(index)
+            // A line after alpha's body (line 40 on) is at top level.
+            (line < 40 || index == 2).then_some(index)
         }
 
         fn outline_parent(&self, entry: usize) -> Option<usize> {
@@ -647,7 +672,11 @@ mod tests {
         assert!(!header.refresh(&outline, last));
         assert!(header.refresh(&outline, held + HEADER_HOLD));
         assert!(header.segments().is_empty());
-        assert_eq!(header.due(), None);
+        assert_eq!(
+            header.due(),
+            Some(at(start, 1000)),
+            "the top row anchor ends with the fast scrolling"
+        );
     }
 
     #[test]
@@ -669,11 +698,11 @@ mod tests {
         // A breadcrumb that grows or changes is never held.
         header.note_pace(Some(at(start, 1000)));
         outline.point = 25;
-        outline.top = 40;
+        outline.top = 22;
         assert!(header.refresh(&outline, at(start, 60)));
         assert_eq!(labels(&header), ["alpha", "inner"]);
         outline.point = 65;
-        outline.top = 0;
+        outline.top = 65;
         assert!(header.refresh(&outline, at(start, 70)));
         assert_eq!(labels(&header), ["beta"]);
     }
@@ -698,7 +727,7 @@ mod tests {
         // instead of holding again.
         assert!(header.refresh(&outline, due + HEADER_HOLD));
         assert_eq!(labels(&header), ["alpha"]);
-        assert_eq!(header.due(), None);
+        assert_eq!(header.due(), Some(at(start, 10_000)));
     }
 
     #[test]
@@ -712,6 +741,71 @@ mod tests {
         outline.top = 15;
         assert!(header.refresh(&outline, at(start, 10)));
         assert_eq!(labels(&header), ["alpha"]);
+    }
+
+    #[test]
+    fn fast_scrolling_follows_the_top_row_and_stopping_returns_to_point() {
+        let start = Instant::now();
+        let mut outline = Outline::new();
+        outline.holds = false;
+        let mut header = HeaderLine::default();
+        // At rest the header follows point (line 25: alpha > inner), though
+        // the top row (line 65) is in beta.
+        outline.top = 65;
+        header.refresh(&outline, start);
+        assert_eq!(header.due(), None);
+        // Fast scrolling down: the top row's section, not point's. A line
+        // 45 point is above any heading, which would be empty.
+        outline.point = 45;
+        header.note_pace(Some(at(start, 150)));
+        outline.top = 62;
+        assert!(header.refresh(&outline, at(start, 50)));
+        assert_eq!(labels(&header), ["beta"]);
+        // Fast scrolling up leaves point on the bottom row; the header
+        // still shows the top row's section.
+        outline.point = 70;
+        outline.top = 22;
+        assert!(header.refresh(&outline, at(start, 60)));
+        assert_eq!(labels(&header), ["alpha", "inner"]);
+        // The end of the fast scrolling is a deadline, with no hold.
+        assert_eq!(header.due(), Some(at(start, 150)));
+        assert!(!header.expire(at(start, 149)));
+        assert!(header.expire(at(start, 150)));
+        assert_eq!(header.due(), None, "no further wakeup");
+        // The next refresh follows point: beta (line 70).
+        assert!(header.refresh(&outline, at(start, 150)));
+        assert_eq!(labels(&header), ["beta"]);
+        // Without scrolling fast, the top row never matters.
+        header.note_pace(None);
+        outline.top = 22;
+        assert!(!header.refresh(&outline, at(start, 160)));
+        assert_eq!(header.due(), None);
+    }
+
+    #[test]
+    fn a_warm_header_follows_the_top_row_without_allocating() {
+        use crate::alloc_count::count_allocations;
+        let start = Instant::now();
+        let mut outline = Outline::new();
+        let mut header = HeaderLine::default();
+        let mut canvas = Canvas::new(80, 3);
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 1,
+        };
+        let mut sweep = |header: &mut HeaderLine, canvas: &mut Canvas| {
+            for (fast, top) in [(true, 22), (true, 65), (false, 65), (true, 22), (false, 22)] {
+                outline.top = top;
+                header.note_pace(fast.then(|| at(start, 100)));
+                header.draw(&outline, canvas, rect, start);
+                header.expire(at(start, 100));
+            }
+        };
+        sweep(&mut header, &mut canvas);
+        let ((), count) = count_allocations(|| sweep(&mut header, &mut canvas));
+        assert_eq!(count, 0, "a warm header allocated");
     }
 
     #[test]

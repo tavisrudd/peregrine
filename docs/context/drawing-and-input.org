@@ -44,7 +44,12 @@ Source windows retain their enclosing-symbol chain regardless of declaration
 visibility; document windows omit entries whose headings are on screen. The
 header selects the policy before collecting segments and retains one layout,
 hit-test and fast-scroll hold implementation. Warm changing source breadcrumbs
-reuse their existing arenas without allocation.
+reuse their existing arenas without allocation. The header's anchor is
+=HeaderAnchor::Point= at rest and =HeaderAnchor::WindowStart= while the window's
+input pace says it scrolls fast (=note_pace=); each =HeaderOutline= answers the
+anchor with the entry enclosing point or the window's top row, and the end of the
+fast scrolling is a =due= deadline so the header returns to point on the next
+wake. Tree-only views and viewport previews always answer with point.
 
 :PROPERTIES:
 :ID:       org:01a0f3ca-75e6-7fef-932d-3b1426d31acf

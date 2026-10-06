@@ -1150,8 +1150,11 @@ On a file without an outline, `t` and `M-t` say "No outline for this file" and o
 
 In source buffers, the header shows the current enclosing symbol and its parents,
 even when their declarations are visible. Org and Markdown show heading ancestors
-whose own lines are off screen. While you scroll fast, a header that would shrink
-keeps its names for up to 250 ms, so it does not flicker empty. The modeline shows
+whose own lines are off screen. The header follows point. While you scroll fast
+(a wheel run, held arrows or repeated paging) it follows the window's top row
+instead, as Emacs's `org-sticky-header` does, and returns to point as soon as the
+scrolling stops. During a fast scroll, a header that would shrink keeps its names
+for up to 250 ms, so it does not flicker empty. The modeline shows
 the filename.
 
 ### Links and definitions

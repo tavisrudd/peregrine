@@ -1151,6 +1151,25 @@ impl App {
         }
     }
 
+    /// The outline entry enclosing the window's top row.
+    fn window_start_outline_index(&self) -> Option<usize> {
+        let heading = self.view.headings.get(
+            self.view
+                .headings
+                .partition_point(|heading| heading.row <= self.top)
+                .checked_sub(1)?,
+        )?;
+        self.outline_index_at(heading.offset)
+    }
+
+    /// The outline entry that starts at `offset`.
+    fn outline_index_at(&self, offset: usize) -> Option<usize> {
+        self.outline
+            .partition_point(|item| item.offset <= offset)
+            .checked_sub(1)
+            .filter(|index| self.outline[*index].offset == offset)
+    }
+
     fn contents_outline_index(&self) -> Option<usize> {
         let selected_offset = if let Some(preview) = &self.viewport_preview {
             preview
@@ -1167,11 +1186,7 @@ impl App {
         } else {
             self.heading_at_cursor().map(|heading| heading.offset)
         };
-        let offset = selected_offset?;
-        self.outline
-            .partition_point(|item| item.offset <= offset)
-            .checked_sub(1)
-            .filter(|index| self.outline[*index].offset == offset)
+        self.outline_index_at(selected_offset?)
     }
 
     /// The header row at `columns` as it would be drawn now, and its
@@ -3230,8 +3245,13 @@ impl WithHeader for App {
 /// A document's outline for its header: the heading the cursor (or the
 /// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
-    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
-        self.contents_outline_index()
+    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize> {
+        match anchor {
+            HeaderAnchor::WindowStart if !self.tree_only() && self.viewport_preview.is_none() => {
+                self.window_start_outline_index()
+            }
+            _ => self.contents_outline_index(),
+        }
     }
 
     fn outline_parent(&self, entry: usize) -> Option<usize> {
@@ -19026,6 +19046,56 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
             assert_eq!(labels(&app), ["Alpha"]);
             assert!(refresh(&mut app, at(30) + HEADER_HOLD));
             assert!(labels(&app).is_empty());
+        }
+    }
+
+    #[test]
+    fn document_header_follows_the_top_row_only_while_scrolling_fast() {
+        use super::header_line::WithHeader;
+        for (path, heading) in [("anchor.org", "* "), ("anchor.md", "# ")] {
+            let mut source = format!("{heading}Alpha\n");
+            for index in 0..80 {
+                source.push_str(&format!(" Alpha body {index}\n"));
+            }
+            source.push_str(&format!("{heading}Beta\n"));
+            for index in 0..80 {
+                source.push_str(&format!(" Beta body {index}\n"));
+            }
+            let mut app = App::new(&source, Path::new(path), 80, 20);
+            let now = Instant::now();
+            let at = |millis| now + Duration::from_millis(millis);
+            let row_of = |app: &App, line: usize| {
+                app.view
+                    .source_lines
+                    .iter()
+                    .position(|candidate| *candidate == Some(line))
+                    .unwrap()
+            };
+            let labels = |app: &App| {
+                app.header
+                    .segments()
+                    .iter()
+                    .map(|segment| strip_ansi(&segment.2))
+                    .collect::<Vec<_>>()
+            };
+            // Point in Beta's body, the top row in Alpha's body (scrolling
+            // up leaves point on the bottom row).
+            app.cursor = row_of(&app, 120);
+            app.top = row_of(&app, 40);
+            app.header.note_pace(None);
+            app.with_header(|header, app| header.refresh(app, now));
+            assert_eq!(labels(&app), ["Beta"], "at rest follows point");
+            app.header.note_pace(Some(at(100)));
+            app.with_header(|header, app| header.refresh(app, at(10)));
+            assert_eq!(
+                labels(&app),
+                ["Alpha"],
+                "fast scrolling follows the top row"
+            );
+            assert_eq!(app.header.due(), Some(at(100)));
+            assert!(app.header.expire(at(100)));
+            app.with_header(|header, app| header.refresh(app, at(100)));
+            assert_eq!(labels(&app), ["Beta"], "stopping returns to point");
         }
     }
 
