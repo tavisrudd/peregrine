@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C390
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request 2026-10-06: org-store-link copying the best local Org link to the clipboard through OSC 52, bound to c
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11263-d5ce-707d-9fda-107b14bf0956
+:ADDED: [2026-10-06 Tue 11:04]
+:END:
+#+title: C390 — Store link to the clipboard on c
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11263-d5ce-707d-9fda-107afcac2fa9
+:ADDED: [2026-10-06 Tue 11:04]
+:END:
+
+The user wants Emacs's =org-store-link= in the viewer: one key, =c=, copies
+the best available Org link for the current position to the system
+clipboard, so it can be pasted into notes. The clipboard is reached through
+the terminal with OSC 52, which works over SSH and on a phone; the viewer has
+no clipboard support today, and =c= is unbound in every map.
+
+Link choice, best first, following Emacs (=org-store-link= and
+=org-link-context-for-files=):
+
+| Position                                  | Link copied                                    |
+|-------------------------------------------+------------------------------------------------|
+| Org heading (or its body) with an =ID=    | =[[id:UUID][Heading text]]=                    |
+| Org heading without an =ID=               | =[[file:PATH::*Heading text][Heading text]]=   |
+| Source file, or Org/Markdown text         | =[[file:PATH::LINE TEXT]]= for the point's line |
+
+- "Heading" is the nearest heading containing point, as Emacs uses the
+  entry at point; the description is the heading text without TODO keyword,
+  priority, tags or statistics cookies.
+- =PATH= is abbreviated the way Emacs abbreviates it (=~/= for the home
+  directory), absolute otherwise. Whether to prefer a repo-relative path or
+  this repo's =file-rev:= form is a question for the user before
+  implementation.
+- For a source line, the search text is the line with leading and trailing
+  whitespace trimmed, as Emacs stores it; an empty line falls back to the
+  nearest non-empty line above, then to a plain =file:PATH=.
+- A revision-pinned buffer (=REV:path=) copies a link that reopens that
+  revision; the exact form is decided with the user.
+- The echo area shows the copied link, as Emacs's "Stored: ..." message does.
+
+Clipboard: write =ESC ] 52 ; c ; BASE64 BEL= through the presenter (the only
+terminal writer), never mid-frame. Inside tmux this needs =set-clipboard on=
+(or passthrough); document that in the README. Cap the payload size
+conservatively and report an echo error rather than sending an oversize
+sequence.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a11263-d5ce-707d-9fda-1079f83db883
+:ADDED: [2026-10-06 Tue 11:04]
+:END:
+
+A named command =core/store-link= with a doc string, bound to =c= in the
+global map (and wherever a mode map would shadow it, such as the tree), listed
+in =M-x= and =*help*=. The link is computed by asking the buffer's major mode
+small questions (heading at point and its =ID=, the point's source line)
+through the existing outline and buffer traits; no branching on file type
+outside the mode loader. Gate: unit tests for each link form, heading text
+cleanup and empty-line fallback; a test of the OSC 52 bytes; a real-terminal
+check inside tmux with =set-clipboard on= showing the pasted link at desktop
+and phone width; README and context docs updated.
+
+* TODO Store link to the clipboard on c
+:PROPERTIES:
+:ID: org:01a11263-d5ce-707d-9fda-1078019724f6
+:ADDED: [2026-10-06 Tue 11:04]
+:END:
+
+Settle the path form and revision-pinned link with the user, then implement
+the command, the OSC 52 writer and the bindings.
