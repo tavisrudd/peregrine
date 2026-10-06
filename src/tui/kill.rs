@@ -52,12 +52,41 @@ pub(super) fn kill_new(
     text: &str,
     context: &CopyContext,
 ) {
-    nav.echo(match presenter.set_clipboard(output, text) {
-        Ok(true) => format!("{}: {text}", context.kind.verb()),
+    let sent = presenter.set_clipboard(output, text);
+    nav.echo(echo_text(context.kind, text, sent));
+}
+
+/// What the echo area (and `*log*`) says about a copy of `text`: the text
+/// with its control characters shown as `?`, as a label shows them, so
+/// copied text never reaches the terminal as escape sequences.
+fn echo_text(kind: CopyKind, text: &str, sent: std::io::Result<bool>) -> String {
+    match sent {
+        Ok(true) => format!(
+            "{}: {}",
+            kind.verb(),
+            crate::input_safety::sanitize_label(text)
+        ),
         Ok(false) => format!(
             "Not copied: {} bytes is too long for the terminal clipboard",
             text.len()
         ),
         Err(error) => format!("Copy failed: {error}"),
-    });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_echo_shows_control_characters_as_question_marks() {
+        let text = "[[file:~/f\x1b[7mname\x1b]52;c;eA==\x07.txt]]";
+        let echo = echo_text(CopyKind::Link, text, Ok(true));
+        assert_eq!(echo, "Stored: [[file:~/f?[7mname?]52;c;eA==?.txt]]");
+        assert!(!echo.chars().any(char::is_control));
+        assert_eq!(
+            echo_text(CopyKind::Link, "x", Ok(false)),
+            "Not copied: 1 bytes is too long for the terminal clipboard"
+        );
+    }
 }

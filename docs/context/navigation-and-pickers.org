@@ -182,8 +182,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   document view reads them at the cursor row, so a focused tree's selection
   counts, and the source view uses the selected symbol's line. Generic code
   asks the major mode whether its text is Org (=org_source=) before naming a
-  heading, refuses special buffers, standard input and provider resources
-  without a file, and writes the link: =[[id:ID][Heading]]=,
+  heading, refuses special buffers, standard input, provider resources
+  without a file and file names with control characters, and writes the link: =[[id:ID][Heading]]=,
   =[[file:PATH::*Heading][Heading]]=, else =[[file:PATH::LINE TEXT]]= with the
   nearest non-empty line at or above point, else =[[file:PATH]]=. Paths are
   absolute with =~/= for home; a revision-pinned buffer writes
@@ -197,7 +197,8 @@ geometry alone does not establish old painted candidate or buffer identity.
   outline's plain title (markup and link descriptions rendered), which ov
   follows but Emacs matches only for headings without markup.
 - =src/tui/kill.rs=: =kill_new=, the one copy path, as Emacs's =kill-new=: the
-  presenter's OSC 52 write and the echo ("Stored: ..."), with a =CopyContext=
+  presenter's OSC 52 write and the echo ("Stored: ...", control characters
+  shown as =?= as labels show them), with a =CopyContext=
   (kind, file and revision or buffer name, mode, line, heading) that the
   planned kill ring (C391) keeps with each copy.
 - =src/paths.rs=: display paths and input resolution, including the =rg= Org ID lookup.

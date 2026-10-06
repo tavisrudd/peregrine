@@ -1250,7 +1250,8 @@ keeps its longest part without them. `PATH` is absolute, written from `~/` under
 the home directory. A buffer showing a file at a revision (opened from a
 `file-rev:` link to a file no longer present) copies `file-rev:REV:PATH`, which
 opens that revision again. Generated buffers such as `*log*` and `*help*`, and
-standard input, have no file to link to.
+standard input, have no file to link to, and a file whose name holds control
+characters gets no link.
 
 The clipboard is reached through the terminal with OSC 52, so it works over SSH.
 Inside tmux, the server needs `set -g set-clipboard on`; tmux then also keeps

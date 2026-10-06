@@ -70,6 +70,9 @@ pub(super) fn store_link(
     }
     let path = std::path::absolute(&place.path).unwrap_or_else(|_| place.path.clone());
     let path = super::normalize_path(&path);
+    if path.to_string_lossy().chars().any(char::is_control) {
+        return Err("The file name has control characters: no link stored");
+    }
     let revision = place.resource.revision.clone();
     let heading = place.heading.filter(|_| mode.org_source());
     let context = place
@@ -430,6 +433,33 @@ mod tests {
                 super::super::InitialTarget::Jump(super::super::JumpTarget::Line(2))
             ))
         ));
+    }
+
+    #[test]
+    fn store_link_refuses_a_file_name_with_control_characters() {
+        let place = |name: &str| {
+            let path = std::path::PathBuf::from(name);
+            PointPlace {
+                resource: crate::resource::ResourceData::from_file(b"text\n".to_vec(), None, &path),
+                path,
+                line: 1,
+                heading: None,
+            }
+        };
+        assert_eq!(
+            store_link(
+                &crate::mode::TEXT_MODE,
+                Some(place("/tmp/f\x1b[7mname.txt"))
+            )
+            .err(),
+            Some("The file name has control characters: no link stored")
+        );
+        assert_eq!(
+            store_link(&crate::mode::TEXT_MODE, Some(place("/tmp/plain.txt")))
+                .unwrap()
+                .0,
+            "[[file:/tmp/plain.txt::text]]"
+        );
     }
 
     #[test]
