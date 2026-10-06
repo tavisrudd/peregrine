@@ -598,9 +598,10 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
 }
 
 fn record_companion_jump(view: &mut dyn CompanionView, origin: Mark) {
-    if view.contents_mark().is_some_and(|mark| {
-        mark.source_line != origin.source_line || mark.visual_row != origin.visual_row
-    }) {
+    if view
+        .contents_mark()
+        .is_some_and(|mark| !mark.same_location(&origin))
+    {
         view.push_origin(origin);
     }
 }

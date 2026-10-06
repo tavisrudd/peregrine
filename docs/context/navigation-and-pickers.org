@@ -381,6 +381,25 @@ positions remain separate from their occurrence in prepared text. Stage guards
 compare exact owner, byte and affinity as well as viewport state, so a newer point
 cannot be overwritten by an older result.
 
+Saved locations (marks, history, the global ring, link landings) compare through
+=Mark::same_location=: two positions of one snapshot are equal exactly when byte and
+affinity are; across snapshots, or without a position, physical line and column
+decide, and only a pair with no position also compares the displayed row. The mark
+ring, the mark picker's repeat filter and point-change detection all use it, so two
+marks on one wrapped row stay distinct.
+
+A saved mark whose snapshot is gone is carried to the snapshot it reopens in by
+=rebase_saved_mark= (=document_view/reload.rs=), the same origin rebasing as a
+reload's =Map=: a global mark or history entry reopened on a worker, a mark preview,
+and a mode change. The position's retained preparation (or literal resource) names its
+physical source byte; it survives where that line is unique on the new text or the file
+is unchanged. A removed or ambiguous anchor keeps no byte, heading anchor or displayed
+row and lands on its saved line clamped into the new text, at the line start.
+Prepared Org positions convert to the raw source view through their copied origin
+(=FileMark::source_mark=); an anchored or unmapped byte gives its physical line and
+column only. Debt: a buried buffer reused by the UI thread, and a retained mode view,
+land saved marks of another snapshot by their saved line, with no rebasing.
+
 * Picker testing rule
 :PROPERTIES:
 :ID:       org:01a0f3ca-7960-7dce-b914-dfa67b790638

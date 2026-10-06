@@ -352,6 +352,26 @@ struct Mark {
     screen_offset: usize,
 }
 
+impl Mark {
+    /// Whether both marks name one saved location. Exact byte and affinity
+    /// decide when both belong to one snapshot. Otherwise the proof is absent
+    /// and physical line and column decide; only a pair with no position at
+    /// all also compares the displayed row, the sole distinction such marks
+    /// keep between wrapped rows of one line.
+    fn same_location(&self, other: &Self) -> bool {
+        if let Some(verdict) =
+            crate::position::exact_verdict(self.exact.as_ref(), other.exact.as_ref())
+        {
+            return verdict;
+        }
+        self.source_line == other.source_line
+            && self.source_column == other.source_column
+            && (self.exact.is_some()
+                || other.exact.is_some()
+                || self.visual_row == other.visual_row)
+    }
+}
+
 impl From<SourceMark> for Mark {
     fn from(mark: SourceMark) -> Self {
         Self {
@@ -1963,7 +1983,12 @@ impl App {
     }
 
     fn push_mark(&mut self, mark: Mark) {
-        if self.buffer.marks.last() == Some(mark.clone()) {
+        if self
+            .buffer
+            .marks
+            .last()
+            .is_some_and(|last| last.same_location(&mark))
+        {
             return;
         }
         if self.buffer.marks.len() == 64 {
@@ -1974,33 +1999,26 @@ impl App {
 
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
         if let Some(before) = before {
-            if self.current_mark().is_some_and(|after| {
-                if after.exact.is_some() && before.exact.is_some() {
-                    after.exact != before.exact
-                } else {
-                    after.source_line != before.source_line || after.visual_row != before.visual_row
-                }
-            }) {
+            if self
+                .current_mark()
+                .is_some_and(|after| !after.same_location(&before))
+            {
                 self.push_mark(before);
             }
         }
     }
 
     fn mark_is_current(&self, mark: &Mark) -> bool {
-        self.current_mark().is_some_and(|current| {
-            if current.exact.is_some() && mark.exact.is_some() {
-                current.exact == mark.exact
-            } else {
-                current.source_line == mark.source_line && current.visual_row == mark.visual_row
-            }
-        })
+        self.current_mark()
+            .is_some_and(|current| current.same_location(mark))
     }
 
     fn discard_current_mark(&mut self) {
         if self.buffer.marks.last().is_some_and(|mark| {
-            self.link_landing.as_ref().is_some_and(|landing| {
-                landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
-            }) && self.mark_is_current(&mark)
+            self.link_landing
+                .as_ref()
+                .is_some_and(|landing| landing.same_location(&mark))
+                && self.mark_is_current(&mark)
         }) {
             self.buffer.marks.pop();
             self.link_landing = None;
@@ -2154,9 +2172,11 @@ impl App {
             self.reveal_mark_ancestors(local_line);
         }
         if let Some(row) = self.row_for_mark(&mark) {
-            if self.link_landing.as_ref().is_some_and(|landing| {
-                landing.source_line == mark.source_line && landing.visual_row == mark.visual_row
-            }) {
+            if self
+                .link_landing
+                .as_ref()
+                .is_some_and(|landing| landing.same_location(&mark))
+            {
                 self.link_landing = None;
             }
             let (start, end) = self.content_range();
@@ -8541,7 +8561,7 @@ fn run_core(
                     runtime.navigation.global_marks.discard_current_at(
                         &path,
                         revision.as_deref(),
-                        view.mark().line,
+                        view.mark(),
                     );
                     if let Some(saved) = runtime.navigation.global_marks.take() {
                         let visit = runtime.navigation.visit(
@@ -20044,7 +20064,7 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         picker.preview.restore(&mut nav);
         let mut ring = std::mem::take(&mut nav.global_marks);
         ring.leave_source(&mut source, false);
-        ring.discard_current_at(&path, None, 2);
+        ring.discard_current_at(&path, None, source.mark());
         assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
         std::fs::remove_file(path).unwrap();
     }

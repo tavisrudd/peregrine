@@ -129,7 +129,35 @@ impl FileMark {
         }
     }
 
+    /// The mark as a literal source location, for a view of the file's raw
+    /// text. A prepared position names a byte of generated text; it converts
+    /// only through its origin: unchanged copied bytes give an exact literal
+    /// byte, an anchored or unmapped byte gives its physical line and column
+    /// alone, and a position with no origin keeps its saved coordinates.
     pub(super) fn source_mark(&self) -> SourceMark {
+        if let Some(position) = self
+            .mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+        {
+            if let Some(origin) = position.origin() {
+                let (line, column) = origin.line_column();
+                let exact = position.copied_origin().and_then(|copied| {
+                    crate::position::LiteralPosition::new(
+                        &copied.source.resource,
+                        copied.offset,
+                        position.affinity(),
+                    )
+                });
+                return SourceMark {
+                    exact,
+                    line,
+                    column,
+                    screen_offset: self.mark.screen_offset,
+                };
+            }
+        }
         SourceMark {
             exact: self
                 .mark
@@ -243,8 +271,7 @@ impl GlobalMarkRing {
         if self.earlier_files.last().is_some_and(|last| {
             last.path == mark.path
                 && last.revision == mark.revision
-                && last.mark.source_line == mark.mark.source_line
-                && last.mark.visual_row == mark.mark.visual_row
+                && last.mark.same_location(&mark.mark)
         }) {
             return;
         }
@@ -284,11 +311,17 @@ impl GlobalMarkRing {
         self.push(mark);
     }
 
-    pub(super) fn discard_current_at(&mut self, path: &Path, revision: Option<&str>, line: usize) {
+    pub(super) fn discard_current_at(
+        &mut self,
+        path: &Path,
+        revision: Option<&str>,
+        current: SourceMark,
+    ) {
+        let current = Mark::from(current);
         if self.earlier_files.last().is_some_and(|last| {
             last.path == path
                 && last.revision.as_deref() == revision
-                && last.mark.source_line == line
+                && last.mark.same_location(&current)
         }) {
             self.earlier_files.pop();
         }
@@ -330,8 +363,85 @@ pub(super) fn promote_mark(candidates: &mut Vec<FileMark>, index: usize) {
 }
 
 #[cfg(test)]
+pub(super) mod test_support {
+    use super::*;
+
+    /// A document whose second line wraps, with the marks of two distinct
+    /// bytes on its first displayed row.
+    pub(in crate::tui) fn same_row_marks(path: &str) -> (App, Mark, Mark) {
+        let text = "* H\nalpha beta gamma delta epsilon zeta eta theta\n";
+        let mut app = App::new(text, Path::new(path), 20, 12);
+        let row = app
+            .view
+            .source_lines
+            .iter()
+            .position(|line| *line == Some(2))
+            .unwrap();
+        app.set_point_row(row);
+        let start = text.find("alpha").unwrap();
+        let mut at = |offset: usize| {
+            app.point = app
+                .buffer
+                .document
+                .position(start + offset, crate::document::Affinity::Before);
+            app.current_mark().unwrap()
+        };
+        let (first, second) = (at(0), at(6));
+        assert_eq!(first.source_line, second.source_line);
+        assert_eq!(first.visual_row, second.visual_row);
+        assert_ne!(first.source_column, second.source_column);
+        (app, first, second)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinct_marks_on_one_displayed_row_survive_the_global_ring() {
+        let (_, first, second) = test_support::same_row_marks("row.org");
+        let mut ring = GlobalMarkRing::default();
+        ring.leave_file(
+            Path::new("row.org"),
+            None,
+            vec![first.clone()],
+            Some(second.clone()),
+        );
+        assert_eq!(ring.earlier_files.len(), 2);
+        // A repeat of the latest exact location is still skipped.
+        ring.leave_file(Path::new("row.org"), None, Vec::new(), Some(second.clone()));
+        assert_eq!(ring.earlier_files.len(), 2);
+        assert_eq!(ring.take().unwrap().mark, second);
+        assert_eq!(ring.take().unwrap().mark, first);
+    }
+
+    #[test]
+    fn saved_locations_compare_exactly_within_a_snapshot_and_by_line_across() {
+        let (_, first, second) = test_support::same_row_marks("compare.org");
+        assert!(first.same_location(&first.clone()));
+        assert!(!first.same_location(&second));
+        // Another snapshot of the same text proves nothing: line and column decide.
+        let (_, other_first, other_second) = test_support::same_row_marks("compare.org");
+        assert!(first.same_location(&other_first));
+        assert!(!first.same_location(&other_second));
+        // Without any position the displayed row is the only wrapped-row hint.
+        let bare = |row: usize, column: usize| Mark {
+            exact: None,
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: 2,
+            source_column: column,
+            visual_row: row,
+            screen_offset: 0,
+        };
+        assert!(bare(0, 1).same_location(&bare(0, 1)));
+        assert!(!bare(0, 1).same_location(&bare(1, 1)));
+        assert!(!bare(0, 1).same_location(&bare(0, 4)));
+        // Without proof a positioned mark compares by line and column alone.
+        assert!(first.same_location(&bare(5, 1)));
+        assert!(!second.same_location(&bare(0, 1)));
+    }
 
     #[test]
     fn global_mark_ring_retains_order_and_file_identity() {

@@ -1200,13 +1200,10 @@ impl Navigation {
             self.global_marks.leave_source_with(view, point, preserve);
         } else {
             let marks = &self.app.marks;
-            let current = self.app.current_mark().filter(|current| {
-                point
-                    && !marks.any(|mark| {
-                        mark.source_line == current.source_line
-                            && mark.visual_row == current.visual_row
-                    })
-            });
+            let current = self
+                .app
+                .current_mark()
+                .filter(|current| point && !marks.any(|mark| mark.same_location(current)));
             self.global_marks.leave_file(
                 &self.current_path,
                 self.current_revision.as_deref(),
@@ -1643,6 +1640,16 @@ impl Navigation {
             permit.check()?;
             let mut app = App::from_prepared(&prepared, &link.path, width, height);
             let contents = prepared.document;
+            // The saved position belongs to the other mode's snapshot.
+            let landing = FileMark {
+                mark: super::document_view::reload::rebase_saved_mark(
+                    landing.mark.clone(),
+                    &landing.path,
+                    &contents,
+                    permit,
+                )?,
+                ..landing
+            };
             if route == Return::ModeToggle {
                 super::buffer::LandOnMark::restore_on_mark(&mut app, &landing);
             } else {
@@ -2078,10 +2085,17 @@ impl Navigation {
         let job = WorkerJob::spawn("Document open", move |permit| {
             let contents = file_mark_source(&mark).map_err(|error| error.to_string())?;
             permit.check()?;
+            // The buffer the mark was saved in is gone: carry it to this read.
+            let landing = super::document_view::reload::rebase_saved_mark(
+                mark.mark.clone(),
+                &mark.path,
+                &contents.document,
+                permit,
+            )?;
             let mut app = App::from_prepared(&contents, &mark.path, width, height);
             let contents = contents.document;
             permit.check()?;
-            if !land_on_mark(&mut app, mark.mark) && to_mark {
+            if !land_on_mark(&mut app, landing) && to_mark {
                 return Err(MARK_LOST.to_owned());
             }
             if to_mark {
@@ -2908,14 +2922,25 @@ fn load_buffer(
     };
     permit.check()?;
     let mut app = match &target.landing {
-        Landing::Mark(mark) => super::mark_picker::preview_mark_with_runtime(
-            mark,
-            &contents,
-            width,
-            height,
-            picker.map_or(0, |picker| picker.rows),
-            contents.runtime.clone(),
-        ),
+        Landing::Mark(mark) => {
+            let mut mark = mark.clone();
+            if target.text.is_none() {
+                mark.mark = super::document_view::reload::rebase_saved_mark(
+                    mark.mark,
+                    &mark.path,
+                    &contents.document,
+                    permit,
+                )?;
+            }
+            super::mark_picker::preview_mark_with_runtime(
+                &mark,
+                &contents,
+                width,
+                height,
+                picker.map_or(0, |picker| picker.rows),
+                contents.runtime.clone(),
+            )
+        }
         Landing::Start => {
             let end = preview_end(&contents);
             App::from_document_with_runtime(
@@ -4371,6 +4396,64 @@ mod tests {
     }
 
     #[test]
+    fn leaving_a_buffer_keeps_distinct_marks_on_one_displayed_row() {
+        let (app, first, second) = crate::tui::mark_ring::test_support::same_row_marks("leave.org");
+        app.buffer.marks.push(first.clone());
+        let mut nav = Navigation::new(app, None, false, PathBuf::from("leave.org"));
+        nav.leave_marks(true);
+        let kept: Vec<_> = nav
+            .global_marks
+            .earlier_files
+            .iter()
+            .map(|saved| saved.mark.clone())
+            .collect();
+        assert_eq!(kept, vec![first, second]);
+    }
+
+    #[test]
+    fn a_global_mark_reopens_on_its_line_after_the_file_changed() {
+        let files = Files::new("global-rebase");
+        let mut nav = navigation_at(&files.a);
+        let row = nav.app.view.row_for_line(69).unwrap();
+        nav.app.set_point_row(row);
+        let saved = nav.location();
+        assert_eq!(saved.mark.source_line, 69);
+        assert_eq!(nav.app.source.lines().nth(68), Some("beta paragraph 30"));
+        // The buffer is gone: another window shows another file and the
+        // text on disk gained lines above the mark.
+        let mut text = fs::read_to_string(&files.a).unwrap();
+        text.insert_str(0, "inserted one\ninserted two\ninserted three\n");
+        fs::write(&files.a, text).unwrap();
+        let mut nav = navigation_at(&files.b);
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let mark = nav.app.current_mark().unwrap();
+        assert_eq!(mark.source_line, 72);
+        assert_eq!(nav.app.source.lines().nth(71), Some("beta paragraph 30"));
+        assert!(mark.exact.is_some());
+    }
+
+    #[test]
+    fn a_global_mark_on_a_removed_line_lands_on_its_clamped_line() {
+        let files = Files::new("global-removed");
+        let mut nav = navigation_at(&files.a);
+        let row = nav.app.view.row_for_line(69).unwrap();
+        nav.app.set_point_row(row);
+        let saved = nav.location();
+        let text = fs::read_to_string(&files.a)
+            .unwrap()
+            .replace("beta paragraph 30\n", "beta paragraph thirty\n");
+        fs::write(&files.a, text).unwrap();
+        let mut nav = navigation_at(&files.b);
+        let visit = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        let mark = nav.app.current_mark().unwrap();
+        // The anchor is gone: no byte is guessed, the saved line is clamped.
+        assert_eq!(mark.source_line, 69);
+        assert_eq!(mark.source_column, 1);
+    }
+
+    #[test]
     fn deleted_complete_org_and_markdown_buffers_return_from_memory() {
         for open_first in [false, true] {
             let files = Files::new(if open_first {
@@ -4694,9 +4777,9 @@ mod tests {
             literal.exact.is_some(),
             "literal interpretation owns its raw snapshot point"
         );
-        assert!(
-            expected.exact.is_none(),
-            "prepared position is not a raw snapshot position"
+        assert_eq!(
+            expected.exact, literal.exact,
+            "a prepared position converts through its copied origin"
         );
         assert_eq!(window_order(&nav), order);
         nav.follow_now(&files.link(&files.b, None)).unwrap();

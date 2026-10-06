@@ -239,6 +239,22 @@ impl Origins {
             offset,
         })
     }
+    /// Whether [`Self::resolve`] (or, with `after`, the boundary rules of
+    /// `PreparedPosition::origin`) names bytes copied unchanged, not a
+    /// generated run's anchor.
+    pub(crate) fn is_copied(&self, offset: usize, after: bool) -> bool {
+        let in_copied_run = self
+            .0
+            .partition_point(|run| run.prepared.start <= offset)
+            .checked_sub(1)
+            .map(|index| &self.0[index])
+            .is_some_and(|run| {
+                run.prepared.contains(&offset) && matches!(run.mapping, Mapping::Copied { .. })
+            });
+        in_copied_run
+            || (after && self.before_boundary(offset).is_some())
+            || self.end_position(offset).is_some()
+    }
     /// Resolve the left side of an exact copied-run boundary. Gaps remain
     /// unresolved, and this never turns an arbitrary offset into an anchor.
     pub(crate) fn before_boundary(&self, offset: usize) -> Option<Origin> {

@@ -1226,16 +1226,17 @@ pub(super) fn mark_picker_page_step(
     }
 }
 
-/// Keep only the most recent of marks on the same line of the same file:
-/// their rows would read the same. A location is recorded again whenever
-/// a route leaves it, and the ring only skips a repeat of its latest entry.
+/// Keep only the most recent of marks at one saved location of the same
+/// file. Distinct positions on one displayed row stay separate entries. A
+/// location is recorded again whenever a route leaves it, and the ring only
+/// skips a repeat of its latest entry.
 fn drop_repeated_marks(candidates: &mut Vec<FileMark>) {
     let mut index = candidates.len();
     while index > 0 {
         index -= 1;
         let saved = &candidates[index];
         let repeated = candidates[index + 1..].iter().any(|later| {
-            later.mark.source_line == saved.mark.source_line
+            later.mark.same_location(&saved.mark)
                 && later.path == saved.path
                 && later.revision == saved.revision
         });
@@ -1283,6 +1284,22 @@ mod tests {
                 screen_offset: 0,
             },
         }
+    }
+
+    #[test]
+    fn repeated_marks_collapse_only_at_one_saved_location() {
+        let (_, first, second) = crate::tui::mark_ring::test_support::same_row_marks("rep.org");
+        let saved = |mark: &Mark| FileMark {
+            path: PathBuf::from("rep.org"),
+            revision: None,
+            mark: mark.clone(),
+        };
+        let mut candidates = vec![saved(&first), saved(&second)];
+        super::drop_repeated_marks(&mut candidates);
+        assert_eq!(candidates.len(), 2, "two bytes of one row stay separate");
+        candidates.push(saved(&first));
+        super::drop_repeated_marks(&mut candidates);
+        assert_eq!(candidates, vec![saved(&second), saved(&first)]);
     }
 
     #[test]

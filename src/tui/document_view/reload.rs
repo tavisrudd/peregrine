@@ -659,12 +659,8 @@ impl<'a> Map<'a> {
         if had_exact && mapped_exact.is_none() {
             return Ok(None);
         }
-        let line = if let Some(position) = mapped_exact {
-            self.target
-                .facts()
-                .source_line_offsets
-                .partition_point(|start| *start <= position.byte())
-                .max(1)
+        let (line, column) = if let Some(position) = mapped_exact {
+            locate_in(self.target, position.byte(), permit)?
         } else if let Some(line) = self
             .origins
             .get(&mark.source_line)
@@ -672,28 +668,13 @@ impl<'a> Map<'a> {
             .flatten()
             .or_else(|| self.lines.mapped_line(mark.source_line))
         {
-            line
+            (line, self.lines.column(line, mark.source_column, permit)?)
         } else {
             return Ok(None);
         };
         mark.heading_offset = None;
         mark.source_line = line;
-        mark.source_column = self.lines.column(line, mark.source_column, permit)?;
-        if let Some(position) = mark
-            .exact
-            .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
-        {
-            let start = self.target.facts().source_line_offsets[line - 1];
-            let mut column = 1;
-            for (index, _) in self.target[start..position.byte()].chars().enumerate() {
-                if index % 1024 == 0 {
-                    permit.check()?;
-                }
-                column += 1;
-            }
-            mark.source_column = column;
-        }
+        mark.source_column = column;
         Ok(Some(mark))
     }
     fn mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
@@ -715,6 +696,117 @@ impl<'a> Map<'a> {
         }
         Ok(mark)
     }
+}
+/// One-based line and column of prepared `byte` in `target`.
+fn locate_in(
+    target: &OutlineDocument,
+    byte: usize,
+    permit: &WorkerPermit,
+) -> Result<(usize, usize), String> {
+    let offsets = &target.facts().source_line_offsets;
+    let line = offsets.partition_point(|start| *start <= byte).max(1);
+    let start = offsets[line - 1];
+    let mut column = 1;
+    for (index, _) in target[start..byte].chars().enumerate() {
+        if index % 1024 == 0 {
+            permit.check()?;
+        }
+        column += 1;
+    }
+    Ok((line, column))
+}
+
+/// The physical source position a saved mark's exact position names, and
+/// its affinity, when its snapshot is not live: a prepared position resolves
+/// through its own retained preparation; a literal one is a byte of its
+/// resource, named `path`.
+fn saved_origin(
+    exact: &crate::position::SnapshotPosition,
+    path: &std::path::Path,
+) -> Option<(crate::document::origins::Origin, crate::document::Affinity)> {
+    match exact {
+        crate::position::SnapshotPosition::Prepared(position) => {
+            Some((position.origin()?, position.affinity()))
+        }
+        crate::position::SnapshotPosition::Literal(position) => Some((
+            crate::document::origins::Origin {
+                source: Arc::new(crate::document::origins::Snapshot {
+                    path: path.to_owned(),
+                    resource: position.resource().clone(),
+                }),
+                offset: position.byte(),
+            },
+            position.affinity(),
+        )),
+    }
+}
+
+/// Rebase a mark saved against a snapshot that is no longer live onto
+/// `target`. Reload (through [`Map`]) and the reopening of a saved location
+/// (global marks, history, mode changes) share the same origin rebasing: an
+/// exact position survives only where its source line is unique on both
+/// snapshots, or its bytes were copied unchanged.
+///
+/// Fallback: a position whose anchor was removed or is ambiguous keeps no
+/// byte, no heading anchor and no displayed row. It lands on its saved
+/// physical line clamped into `target`, at the line start, never on a
+/// guessed offset. A mark with no exact position is returned unchanged;
+/// its line coordinates are all it ever had.
+pub(in crate::tui) fn rebase_saved_mark(
+    mut mark: Mark,
+    path: &std::path::Path,
+    target: &OutlineDocument,
+    permit: &WorkerPermit,
+) -> Result<Mark, String> {
+    permit.check()?;
+    let Some(exact) = mark.exact.take() else {
+        return Ok(mark);
+    };
+    if exact
+        .prepared()
+        .is_some_and(|position| position.revision() == &target.revision())
+    {
+        mark.exact = Some(exact);
+        return Ok(mark);
+    }
+    let rebased = match saved_origin(&exact, path) {
+        Some((origin, affinity)) => {
+            let mut byte = target.origins().rebase(&origin, permit)?;
+            if byte.is_none() {
+                // Repeated lines cannot anchor a changed file, but an
+                // unchanged host keeps every byte where it was.
+                let host = target.resource();
+                let unchanged = match (origin.source.resource.text(), host.text()) {
+                    (Ok(old), Ok(new)) => crate::position::equal(old, new, permit)?,
+                    _ => false,
+                };
+                if unchanged {
+                    let same = crate::document::origins::Origin {
+                        source: Arc::new(crate::document::origins::Snapshot {
+                            path: origin.source.path.clone(),
+                            resource: host.clone(),
+                        }),
+                        offset: origin.offset,
+                    };
+                    byte = target.origins().rebase(&same, permit)?;
+                }
+            }
+            byte.and_then(|byte| target.position(byte, affinity))
+        }
+        None => None,
+    };
+    mark.heading_offset = None;
+    mark.line_in_heading = 0;
+    if let Some(position) = rebased {
+        (mark.source_line, mark.source_column) = locate_in(target, position.byte(), permit)?;
+        mark.exact = Some(crate::position::SnapshotPosition::Prepared(position));
+    } else {
+        let lines = target.facts().source_line_offsets.len().max(1);
+        mark.source_line = mark.source_line.clamp(1, lines);
+        mark.source_column = 1;
+        mark.visual_row = 0;
+    }
+    Ok(mark)
 }
 fn point_mark(layout: &super::super::state_transfer::Layout<Mark>) -> Mark {
     match layout.point.clone() {
@@ -912,6 +1004,148 @@ mod tests {
         let repeated = make("* H\nλ selected\n* Again\nλ selected\n");
         let map = Map::new(&state, &repeated, &[], &permit).unwrap();
         assert!(map.unique_mark(saved, &permit).unwrap().is_none());
+    }
+
+    fn mark_at(app: &mut App, byte: usize) -> Mark {
+        app.point = app
+            .buffer
+            .document
+            .position(byte, crate::document::Affinity::Before);
+        app.current_mark().unwrap()
+    }
+
+    #[test]
+    fn saved_marks_rebase_by_unique_line_or_clamp_without_guessing() {
+        let permit = WorkerPermit::for_test();
+        let path = Path::new("saved.org");
+        let old = "* A\nsame\nsame\nunique line\n";
+        let mut app = App::new(old, path, 40, 12);
+        let unique = mark_at(&mut app, old.find("unique").unwrap() + 3);
+        let repeated = mark_at(&mut app, old.rfind("same").unwrap() + 2);
+        let blank_heading = Mark {
+            heading_offset: Some(0),
+            line_in_heading: 1,
+            ..repeated.clone()
+        };
+        // A unique insertion before the mark moves it by exactly that much.
+        let inserted = format!("one\ntwo\n{old}");
+        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &inserted, path);
+        let moved = rebase_saved_mark(unique.clone(), path, &target, &permit).unwrap();
+        assert_eq!((moved.source_line, moved.source_column), (6, 4));
+        assert_eq!(
+            moved.exact.as_ref().unwrap().prepared().unwrap().byte(),
+            inserted.find("unique").unwrap() + 3
+        );
+        assert_eq!(moved.heading_offset, None);
+        // Repeated lines cannot anchor a changed file: the saved line is
+        // clamped, with no byte, heading anchor or column kept.
+        let changed = format!("{old}more\n");
+        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &changed, path);
+        let lost = rebase_saved_mark(blank_heading, path, &target, &permit).unwrap();
+        assert!(lost.exact.is_none() && lost.heading_offset.is_none());
+        assert_eq!((lost.source_line, lost.source_column), (3, 1));
+        let tiny = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* A\n", path);
+        let clamped = rebase_saved_mark(repeated.clone(), path, &tiny, &permit).unwrap();
+        assert_eq!(clamped.source_line, 1);
+        // An unchanged file keeps each byte even on repeated lines.
+        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, old, path);
+        let same = rebase_saved_mark(repeated.clone(), path, &target, &permit).unwrap();
+        assert_eq!(
+            same.exact.as_ref().unwrap().prepared().unwrap().byte(),
+            old.rfind("same").unwrap() + 2
+        );
+        assert_eq!(same.source_line, repeated.source_line);
+        // The target's own positions are already exact.
+        let current = rebase_saved_mark(same.clone(), path, &target, &permit).unwrap();
+        assert_eq!(current, same);
+    }
+
+    /// Org text prepared from a member whose physical lines differ from the
+    /// prepared ones, as an include or a sanitized row would.
+    fn transformed(
+        text: &str,
+        member: &Arc<crate::document::origins::Snapshot>,
+    ) -> OutlineDocument {
+        use crate::document::origins::{Mapping, Origins, Run};
+        use crate::document::{Literals, Projection};
+        let rows = text
+            .match_indices("λ selected\n")
+            .map(|(start, row)| Run {
+                prepared: start..start + row.len(),
+                source: member.clone(),
+                mapping: Mapping::Copied { start: 0 },
+            })
+            .collect();
+        OutlineDocument::from_projection(
+            &crate::mode::ORG_MODE,
+            Projection {
+                text: std::borrow::Cow::Borrowed(text),
+                literals: Literals::default(),
+                origins: Some(Origins::new(text, rows).unwrap()),
+            },
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_mode_change_converts_positions_through_their_origins() {
+        let permit = WorkerPermit::for_test();
+        let member = Arc::new(crate::document::origins::Snapshot {
+            path: PathBuf::from("member.org"),
+            resource: crate::resource::ResourceData::new("λ selected\n".as_bytes().to_vec(), None),
+        });
+        let old = transformed("* H\nλ selected\n", &member);
+        let mut app = App::from_document(&old, Path::new("member.org"), 54, 30);
+        let byte = old.find("selected").unwrap();
+        let prepared = mark_at(&mut app, byte);
+        assert_eq!(
+            prepared.source_line, 2,
+            "prepared line, not the physical one"
+        );
+        // Prepared Org position to the raw source view: the physical byte.
+        let saved = FileMark {
+            path: PathBuf::from("member.org"),
+            revision: None,
+            mark: prepared,
+        };
+        let literal = saved.source_mark();
+        assert_eq!((literal.line, literal.column), (1, 3));
+        let exact = literal.exact.clone().expect("copied bytes prove the byte");
+        assert!(exact.belongs_to(&member.resource));
+        assert_eq!(exact.byte(), "λ ".len());
+        // And back: the literal byte finds its prepared byte in another
+        // preparation of the same member, whatever its prepared lines.
+        let target = transformed("* New\npreamble\nλ selected\n", &member);
+        let back = rebase_saved_mark(
+            Mark::from(crate::tui::SourceMark {
+                exact: Some(exact),
+                ..literal.clone()
+            }),
+            Path::new("member.org"),
+            &target,
+            &permit,
+        )
+        .unwrap();
+        assert_eq!(back.source_line, 3);
+        assert_eq!(
+            back.exact.unwrap().prepared().unwrap().byte(),
+            target.find("selected").unwrap()
+        );
+        // With no proof (no exact position) only the physical coordinates
+        // remain: a literal-less saved mark stays as saved.
+        let bare = Mark {
+            exact: None,
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: literal.line,
+            source_column: literal.column,
+            visual_row: 0,
+            screen_offset: 0,
+        };
+        assert_eq!(
+            rebase_saved_mark(bare.clone(), Path::new("member.org"), &target, &permit).unwrap(),
+            bare
+        );
     }
 
     #[test]

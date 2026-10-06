@@ -305,6 +305,37 @@ impl PreparedPosition {
     pub(crate) fn byte(&self) -> usize {
         self.byte
     }
+    /// The physical source position this snapshot byte came from. The
+    /// position retains its preparation, so no live document is needed.
+    pub(crate) fn origin(&self) -> Option<origins::Origin> {
+        let prepared = &self.revision.0;
+        if self.byte > prepared.text.len() || !prepared.text.is_char_boundary(self.byte) {
+            return None;
+        }
+        let origin = if self.affinity == Affinity::After {
+            prepared
+                .origins
+                .before_boundary(self.byte)
+                .or_else(|| prepared.origins.resolve(self.byte))
+        } else {
+            prepared.origins.resolve(self.byte)
+        };
+        origin.or_else(|| {
+            (self.byte == prepared.text.len())
+                .then(|| prepared.origins.end_position(self.byte))
+                .flatten()
+        })
+    }
+    /// Like [`Self::origin`], but only where bytes were copied unchanged, so
+    /// the physical byte is proof and not a generated text's anchor.
+    pub(crate) fn copied_origin(&self) -> Option<origins::Origin> {
+        let origin = self.origin()?;
+        self.revision
+            .0
+            .origins
+            .is_copied(self.byte, self.affinity == Affinity::After)
+            .then_some(origin)
+    }
 }
 impl OutlineDocument {
     pub(crate) fn revision(&self) -> PreparedRevision {
@@ -319,25 +350,7 @@ impl OutlineDocument {
         })
     }
     pub(crate) fn resolve_position(&self, position: &PreparedPosition) -> Option<origins::Origin> {
-        if self.revision() != position.revision
-            || position.byte > self.prepared.text.len()
-            || !self.prepared.text.is_char_boundary(position.byte)
-        {
-            return None;
-        }
-        let origin = if position.affinity == Affinity::After {
-            self.prepared
-                .origins
-                .before_boundary(position.byte)
-                .or_else(|| self.prepared.origins.resolve(position.byte))
-        } else {
-            self.prepared.origins.resolve(position.byte)
-        };
-        origin.or_else(|| {
-            (position.byte == self.prepared.text.len())
-                .then(|| self.prepared.origins.end_position(position.byte))
-                .flatten()
-        })
+        (self.revision() == position.revision).then(|| position.origin())?
     }
     /// Sections and whole views of one canonical preparation share this identity.
     pub(crate) fn shares_prepared(&self, other: &Self) -> bool {

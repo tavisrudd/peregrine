@@ -35,6 +35,9 @@ impl LiteralPosition {
     ) -> bool {
         std::sync::Arc::ptr_eq(&self.resource, resource)
     }
+    pub(crate) fn resource(&self) -> &std::sync::Arc<crate::resource::ResourceData> {
+        &self.resource
+    }
 }
 impl PartialEq for LiteralPosition {
     fn eq(&self, other: &Self) -> bool {
@@ -74,6 +77,27 @@ impl SnapshotPosition {
             None
         }
     }
+    /// Whether both positions name bytes of the same immutable snapshot, the
+    /// only case where their byte and affinity compare as proof.
+    pub(crate) fn same_snapshot(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Prepared(left), Self::Prepared(right)) => left.revision() == right.revision(),
+            (Self::Literal(left), Self::Literal(right)) => left.belongs_to(&right.resource),
+            _ => false,
+        }
+    }
+}
+
+/// The one saved-location comparison. Positions of one snapshot are equal
+/// exactly when byte and affinity are; `None` means the proof is absent (a
+/// side lacks a position, or they belong to different snapshots) and the
+/// caller compares physical line and column.
+pub(crate) fn exact_verdict(
+    left: Option<&SnapshotPosition>,
+    right: Option<&SnapshotPosition>,
+) -> Option<bool> {
+    let (left, right) = (left?, right?);
+    left.same_snapshot(right).then(|| left == right)
 }
 
 /// Unique source-line anchors, built only by the reload worker. Ambiguous or
@@ -123,7 +147,7 @@ fn fingerprint(text: &str, permit: &WorkerPermit) -> Result<u64, String> {
     }
     Ok(hash.finish())
 }
-fn equal(left: &str, right: &str, permit: &WorkerPermit) -> Result<bool, String> {
+pub(crate) fn equal(left: &str, right: &str, permit: &WorkerPermit) -> Result<bool, String> {
     if left.len() != right.len() {
         return Ok(false);
     }
