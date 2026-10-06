@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C118
 :LANE:     org-view
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request 2026-09-29: outside a project (no .git, e.g. ~ or /usr) x f hides dot folders; M-h in the picker toggles listing and matching them
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-10-05 Mon 22:04]
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
+- Card state STARTED → DONE [2026-10-05 Mon 22:30]
+  Note: 24616d96; depth caps deferred
   Agent: opus-5.5-medium
   Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
@@ -74,10 +78,15 @@ M-h with C255 history preferences before selecting a completion-map binding.
   test for each; a tmux check on =~= at 100 and 54 columns; typing stays
   responsive during the rescan.
 
-* TODO Hide dot folders outside projects
+* DONE Hide dot folders outside projects
 :PROPERTIES:
 :ID:       org:01a0eed6-039b-7785-9233-9725e0e56848
 :ADDED:    [2026-09-29 Tue 13:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-10-05 Mon 22:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: 5c2a0fef-386e-4947-8e50-a6d9d82b3f6c
 :END:
 
 Decide what counts as a project (the Git root check the picker already

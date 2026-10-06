@@ -285,6 +285,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-10-05 Mon 22:07] [[file:../C358/index.org][C358]] — da24f166
 - [2026-10-05 Mon 22:07] [[file:../C85/index.org][C85]] — f7e60063
 - [2026-10-05 Mon 22:11] [[file:../C312/index.org][C312]] — ddc4ad7e
+- [2026-10-05 Mon 22:30] [[file:../C118/index.org][C118]] — 24616d96; depth caps deferred
 * meta
 :PROPERTIES:
 :LANE:     org-view
