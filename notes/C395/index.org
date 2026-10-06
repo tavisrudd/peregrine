@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C395
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-10-06 with screenshot: in a side-by-side split the left modeline's background stops short of the divider
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a11300-b6e6-7084-bbe1-e6283e34a9cd
+:ADDED: [2026-10-06 Tue 13:56]
+:END:
+#+title: C395 — Modeline background reaches the window divider
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a11300-b6e6-7084-bbe1-e627034a15e7
+:ADDED: [2026-10-06 Tue 13:56]
+:END:
+
+In a side-by-side split (from [[file:../C380/index.org][two live windows]]), the left window's modeline
+background stops a column or two short of the divider, leaving a gap of
+frame background between its right end (the =(Org)= mode name) and the
+right window's modeline. The divider column itself is blank on the modeline
+row. In Emacs on a terminal, the vertical border runs down the body rows
+only and each modeline spans its window's full width, so the two modelines
+meet with no gap.
+
+Wanted: each window's modeline (and its header line, if the same gap shows
+there) fills its whole allocation up to the divider, and the divider column
+on the modeline row takes the left window's modeline background (active or
+inactive face), so the modeline row reads as one continuous bar split only
+by the faces. Check the same at the outline tree companion's border.
+
+The user's screenshot is not in the repository; reproduce with =C-x 3= on an
+Org file at desktop width. and gate
+:PROPERTIES:
+:ID: org:01a11300-b6e6-7084-bbe1-e62612213d02
+:ADDED: [2026-10-06 Tue 13:56]
+:END:
+
+Allowed paths: the shared window chrome and divider paint
+(=src/tui/window.rs=, the modeline and header painters) and their tests. C393
+(divider drag, in progress) also changes the divider paint; land this after
+it or rebase onto it. Gate: a composition test asserting the modeline row's
+cells from the left window's first column through the divider column carry
+the modeline face, for active and inactive windows and with a tree
+companion; a real-terminal check with opened screenshots at 120 and 210
+columns.
+
+* TODO Modeline background reaches the window divider
+:PROPERTIES:
+:ID: org:01a11300-b6e5-7772-87d7-77bc908cc58c
+:ADDED: [2026-10-06 Tue 13:56]
+:END:
+
+Find why the left allocation stops short, fill the modeline row to the divider, and paint the divider cell on that row with the modeline face.
