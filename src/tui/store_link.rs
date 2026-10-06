@@ -116,7 +116,7 @@ fn format_link(file: &str, heading: Option<&PointHeading>, context: Option<&str>
     if let Some(heading) = heading {
         let title = normalize_heading(&heading.title);
         if !title.is_empty() {
-            let description = title.replace("]]", "] ]");
+            let description = link_description(&title);
             if let Some(id) = heading.id.as_deref().filter(|id| link_safe(id)) {
                 return format!("[[id:{id}][{description}]]");
             }
@@ -129,6 +129,21 @@ fn format_link(file: &str, heading: Option<&PointHeading>, context: Option<&str>
         Some(context) => format!("[[{file}::{context}]]"),
         None => format!("[[{file}]]"),
     }
+}
+
+/// `text` as a link's description, as Emacs's `org-link-make-string`
+/// writes one: a zero-width space after a `]` that a `]` follows or that
+/// ends the text, so the description cannot close the link early.
+fn link_description(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 3);
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        out.push(ch);
+        if ch == ']' && chars.peek().is_none_or(|next| *next == ']') {
+            out.push('\u{200B}');
+        }
+    }
+    out
 }
 
 /// Whether `text` can stand in a link's target: Org's link syntax has no
@@ -277,6 +292,19 @@ mod tests {
             ),
             "[[id:org:abc][Plan the work]]"
         );
+    }
+
+    #[test]
+    fn a_description_never_closes_its_link_early() {
+        assert_eq!(
+            format_link("file:/a.org", Some(&heading("Arrays [i]", Some("x"))), None),
+            "[[id:x][Arrays [i]\u{200B}]]"
+        );
+        assert_eq!(link_description("a]]b"), "a]\u{200B}]b");
+        assert_eq!(link_description("a]b"), "a]b");
+        let link = format_link("file:/a.org", Some(&heading("Arrays [i]", Some("x"))), None);
+        let close = crate::render::org_link_close(&link[2..]).unwrap() + 2;
+        assert_eq!(close + 2, link.len());
     }
 
     #[test]
