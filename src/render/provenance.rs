@@ -1526,7 +1526,7 @@ mod tests {
     fn c307_wrapped_heading_composition_visits_only_its_row() {
         let text = "word ".repeat(4096);
         let mut rows = super::super::WrapArena::<true>::default();
-        rows.wrap(&text, 18, false, None, false);
+        rows.wrap(&text, 18, false, crate::render::Hang::Marker, false);
         let &(from, to) = rows.ranges.last().unwrap();
         let source = super::Run {
             kind: crate::render::provenance::Kind::Copied,

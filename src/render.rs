@@ -4566,8 +4566,109 @@ fn push_spaces(out: &mut String, count: usize) {
 #[cfg(test)]
 fn wrap_line(line: &str, width: usize, preserve: bool) -> Vec<String> {
     let mut rows = WrapRows::default();
-    rows.wrap(line, width, preserve, None, false);
+    rows.wrap(line, width, preserve, Hang::Marker, false);
     rows.rows().map(str::to_owned).collect()
+}
+
+/// How the rows after the first of a wrapped line start.
+#[derive(Clone, Copy)]
+enum Hang<'a> {
+    /// Indented under a list marker the line starts with, else under its
+    /// own indent.
+    Marker,
+    /// Indented to the width of this text: a heading's bullet and keyword.
+    Under(&'a str),
+    /// Repeating the Markdown quote prefix the line starts with, then
+    /// indented under a list marker after it.
+    Quote,
+}
+
+/// What each row after the first of a wrapped line starts with: `indent`
+/// spaces, then `lead` (a repeated quote prefix), then spaces up to `width`
+/// columns. All of it is decoration.
+struct Continuation<'a> {
+    lead: &'a str,
+    lead_width: usize,
+    indent: usize,
+    width: usize,
+}
+
+impl<'a> Continuation<'a> {
+    fn spaces(width: usize) -> Self {
+        Self {
+            lead: "",
+            lead_width: 0,
+            indent: 0,
+            width,
+        }
+    }
+
+    /// The continuation of a line whose text `trimmed`, after `indent`
+    /// spaces, starts with Markdown `>` quote markers: the markers again,
+    /// then the width of a list marker following them. `None` when the
+    /// line has no marker or the repeated markers would take more than half
+    /// of `width`.
+    fn quote(trimmed: &'a str, indent: usize, width: usize) -> Option<Self> {
+        let mut at = 0;
+        while trimmed[at..].starts_with('>') {
+            at += 1;
+            if trimmed[at..].starts_with(' ') {
+                at += 1;
+            }
+        }
+        if at == 0 {
+            return None;
+        }
+        let lead = &trimmed[..at];
+        let lead_width = visible_width(lead);
+        // A quote marker without its space still gets one on the next row.
+        let lead_end = indent + lead_width + usize::from(!lead.ends_with(' '));
+        let rest = &trimmed[at..];
+        let list = if ["- ", "+ ", "* "]
+            .iter()
+            .any(|bullet| rest.starts_with(bullet))
+        {
+            2
+        } else {
+            marker_hang(rest)
+        };
+        let full = lead_end + list;
+        let width = if full <= width / 2 {
+            full
+        } else if lead_end <= width / 2 {
+            lead_end
+        } else {
+            return None;
+        };
+        Some(Self {
+            lead,
+            lead_width,
+            indent,
+            width,
+        })
+    }
+}
+
+/// The columns rows after the first of a line starting with the list marker
+/// in `trimmed` hang by: the marker's width, or none.
+fn marker_hang(trimmed: &str) -> usize {
+    if ["– ", "➤ ", "• "]
+        .iter()
+        .any(|marker| trimmed.starts_with(marker))
+    {
+        return 2;
+    }
+    let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0
+        && matches!(
+            trimmed.as_bytes().get(digits..digits + 2),
+            Some(b". " | b") ")
+        )
+    {
+        digits + 2
+    } else {
+        0
+    }
 }
 
 /// The rows of a wrapped line, as byte ranges of the text they were written
@@ -4602,12 +4703,12 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         line: &str,
         width: usize,
         preserve: bool,
-        hang_under: Option<&str>,
+        hang: Hang<'_>,
         break_words: bool,
     ) {
         let mut text = std::mem::take(&mut self.text);
         text.clear();
-        self.wrap_into::<false>(&mut text, line, width, preserve, hang_under, break_words);
+        self.wrap_into::<false>(&mut text, line, width, preserve, hang, break_words);
         self.text = text;
     }
 
@@ -4620,10 +4721,10 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
     }
 
     /// Appends `line` to `out` wrapped to `width` columns, each row ending
-    /// in a newline. `hang_under` overrides the continuation indent that is
-    /// otherwise read from a list marker: rows after the first indent to the
-    /// width of that text (a heading passes what precedes its title).
-    /// `break_words` (also implied by `hang_under`) breaks a word wider than
+    /// in a newline. `hang` says how rows after the first start: by default
+    /// under a list marker, else under the width of a text (a heading
+    /// passes what precedes its title) or behind a repeated quote prefix.
+    /// `break_words` (also implied by [`Hang::Under`]) breaks a word wider than
     /// a row at the edge instead of leaving it to be cut; paragraphs and
     /// list items set it. Paragraph callers may also keep a preceding word
     /// with a following ASCII numbered marker when the whole group fits.
@@ -4634,7 +4735,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         line: &str,
         width: usize,
         preserve: bool,
-        hang_under: Option<&str>,
+        hang: Hang<'_>,
         break_words: bool,
     ) {
         self.ranges.clear();
@@ -4653,28 +4754,17 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         let start = out.len();
         let indent = line.bytes().take_while(|byte| *byte == b' ').count();
         let trimmed = &line[indent..];
-        let break_words = break_words || hang_under.is_some();
-        let hanging = if let Some(text) = hang_under {
-            visible_width(text).saturating_sub(indent)
-        } else if ["– ", "➤ ", "• "]
-            .iter()
-            .any(|marker| trimmed.starts_with(marker))
-        {
-            2
-        } else {
-            let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
-            if digits > 0
-                && matches!(
-                    trimmed.as_bytes().get(digits..digits + 2),
-                    Some(b". " | b") ")
-                )
-            {
-                digits + 2
-            } else {
-                0
-            }
+        let break_words = break_words || matches!(hang, Hang::Under(_));
+        let continuation = match hang {
+            Hang::Under(text) => Continuation::spaces(
+                (indent + visible_width(text).saturating_sub(indent)).min(width / 3),
+            ),
+            Hang::Marker => Continuation::spaces((indent + marker_hang(trimmed)).min(width / 3)),
+            Hang::Quote => Continuation::quote(trimmed, indent, width).unwrap_or_else(|| {
+                Continuation::spaces((indent + marker_hang(trimmed)).min(width / 3))
+            }),
         };
-        let prefix = (indent + hanging).min(width / 3);
+        let prefix = continuation.width;
         out.reserve(line.len() + line.len() / width.max(1) * (prefix + 8) + 8);
         let mut row_start = out.len();
         provenance::copy_if::<MAPPED>(out, &mut self.provenance, &line[..indent], 0);
@@ -4706,7 +4796,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 {
                     self.end_row(out, row_start, row_words);
                     row_start = out.len();
-                    self.start_continuation(out, prefix);
+                    self.start_continuation(out, &continuation);
                     current_width = prefix;
                     row_words = None;
                 }
@@ -4715,14 +4805,21 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
                 if current_width + word.width + 1 > width {
                     self.end_row(out, row_start, Some(bounds));
                     row_start = out.len();
-                    self.start_continuation(out, prefix);
+                    self.start_continuation(out, &continuation);
                     current_width = prefix;
                     row_words = None;
                 }
             }
             if break_words && row_words.is_none() && current_width + word.width > width {
                 // A word wider than a row (a file path) breaks at the edge.
-                self.break_word(out, word, width, prefix, &mut row_start, &mut current_width);
+                self.break_word(
+                    out,
+                    word,
+                    width,
+                    &continuation,
+                    &mut row_start,
+                    &mut current_width,
+                );
                 row_words = Some((word.start, word.start));
                 previous = current;
                 current = following;
@@ -4792,8 +4889,26 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
 
     /// A continuation row's start: the hanging indent, then the style still
     /// open from the row before, a link's in its continuation face.
-    fn start_continuation(&mut self, out: &mut String, prefix: usize) {
-        provenance::decoration_spaces_if::<MAPPED>(out, &mut self.provenance, prefix);
+    fn start_continuation(&mut self, out: &mut String, continuation: &Continuation<'_>) {
+        if continuation.lead.is_empty() {
+            provenance::decoration_spaces_if::<MAPPED>(
+                out,
+                &mut self.provenance,
+                continuation.width,
+            );
+        } else {
+            provenance::decoration_spaces_if::<MAPPED>(
+                out,
+                &mut self.provenance,
+                continuation.indent,
+            );
+            provenance::decoration_if::<MAPPED>(out, &mut self.provenance, continuation.lead);
+            provenance::decoration_spaces_if::<MAPPED>(
+                out,
+                &mut self.provenance,
+                continuation.width - continuation.indent - continuation.lead_width,
+            );
+        }
         let mut rest = self.active_style.as_str();
         while let Some(at) = rest.find(faces::LINK.ansi) {
             provenance::appearance_if::<MAPPED>(out, &mut self.provenance, &rest[..at]);
@@ -4816,10 +4931,11 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
         out: &mut String,
         word: Word<'_>,
         width: usize,
-        prefix: usize,
+        continuation: &Continuation<'_>,
         row_start: &mut usize,
         current_width: &mut usize,
     ) {
+        let prefix = continuation.width;
         let bounds = Some((word.start, word.start));
         let mut rest = word.text;
         while let Some(ch) = rest.chars().next() {
@@ -4839,7 +4955,7 @@ impl<const MAPPED: bool> WrapArena<MAPPED> {
             if *current_width + columns > width && *current_width > prefix {
                 self.end_row(out, *row_start, bounds);
                 *row_start = out.len();
-                self.start_continuation(out, prefix);
+                self.start_continuation(out, continuation);
                 *current_width = prefix;
             }
             let source = word.start + word.text.len() - rest.len();
@@ -5109,6 +5225,8 @@ type FormattedCorrespondence<'a> = (
     Option<FormattedRecipe<'a>>,
 );
 
+/// [`push_formatted_hung`] with rows after the first indented under a list
+/// marker, or under `hang_under` when given.
 #[allow(clippy::too_many_arguments)] // Shared row inputs and explicit placement policy.
 fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     out: &mut String,
@@ -5122,6 +5240,34 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     placement: FormattedPlacement,
     correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
+    let hang = hang_under.map_or(Hang::Marker, Hang::Under);
+    push_formatted_hung::<MAPPED, KEEP_CLASSIFIED>(
+        out,
+        rows,
+        text,
+        width,
+        preserve,
+        color,
+        style,
+        hang,
+        placement,
+        correspondence,
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Shared row inputs and explicit placement policy.
+fn push_formatted_hung<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
+    out: &mut String,
+    rows: &mut WrapArena<MAPPED>,
+    text: &str,
+    width: usize,
+    preserve: bool,
+    color: bool,
+    style: &str,
+    hang: Hang<'_>,
+    placement: FormattedPlacement,
+    correspondence: Option<FormattedCorrespondence<'_>>,
+) -> usize {
     match placement {
         FormattedPlacement::Left => push_formatted_placement::<MAPPED, KEEP_CLASSIFIED, false>(
             out,
@@ -5131,7 +5277,7 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
             preserve,
             color,
             style,
-            hang_under,
+            hang,
             0,
             correspondence,
         ),
@@ -5144,7 +5290,7 @@ fn push_formatted<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
                 preserve,
                 color,
                 style,
-                hang_under,
+                hang,
                 frame_width,
                 correspondence,
             )
@@ -5165,7 +5311,7 @@ fn push_formatted_placement<
     preserve: bool,
     color: bool,
     style: &str,
-    hang_under: Option<&str>,
+    hang: Hang<'_>,
     frame_width: usize,
     correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
@@ -5178,7 +5324,7 @@ fn push_formatted_placement<
             preserve,
             color,
             style,
-            hang_under,
+            hang,
             frame_width,
             correspondence,
         )
@@ -5191,7 +5337,7 @@ fn push_formatted_placement<
             preserve,
             color,
             style,
-            hang_under,
+            hang,
             frame_width,
             correspondence,
         )
@@ -5211,7 +5357,7 @@ fn push_formatted_with<
     preserve: bool,
     color: bool,
     style: &str,
-    hang_under: Option<&str>,
+    hang: Hang<'_>,
     frame_width: usize,
     mut correspondence: Option<FormattedCorrespondence<'_>>,
 ) -> usize {
@@ -5241,7 +5387,7 @@ fn push_formatted_with<
         correspondence = None;
     }
     if !text.is_empty() {
-        rows.wrap(text, width, preserve, hang_under, false);
+        rows.wrap(text, width, preserve, hang, false);
         if MAPPED && !conversion::Conversion::validates(&rows.text, &rows.provenance, text, 0) {
             if let Some((_, _, _, Some(recipe))) = correspondence.as_mut() {
                 recipe.joined.clear();
@@ -5705,7 +5851,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             return rows;
         }
         self.rows
-            .wrap_into::<true>(out, &self.text, width, false, None, true);
+            .wrap_into::<true>(out, &self.text, width, false, Hang::Marker, true);
         if MAPPED {
             if self.joined.enabled() {
                 let admitted = self
@@ -7277,7 +7423,21 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 } else {
                     fill_width
                 };
-                let count = push_formatted::<MAPPED, KEEP_CLASSIFIED>(
+                // A wrapped Markdown quote line keeps its `>` markers on
+                // every row.
+                let hang = if let Some(end) = title_offset {
+                    Hang::Under(&indented[..end])
+                } else if layout.markdown
+                    && !preserve
+                    && style.is_empty()
+                    && drawer.is_none()
+                    && indented.trim_start().starts_with('>')
+                {
+                    Hang::Quote
+                } else {
+                    Hang::Marker
+                };
+                let count = push_formatted_hung::<MAPPED, KEEP_CLASSIFIED>(
                     &mut out,
                     &mut heading_rows,
                     &indented,
@@ -7285,7 +7445,7 @@ fn render_reference_with_policy<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     preserve && title_offset.is_none(),
                     color,
                     style,
-                    title_offset.map(|end| &indented[..end]),
+                    hang,
                     FormattedPlacement::Left,
                     Some((
                         source,
@@ -9606,12 +9766,12 @@ mod tests {
         );
         let mut rows = super::WrapRows::default();
         let mut out = String::new();
-        rows.wrap_into::<false>(&mut out, &line, 30, false, None, true);
+        rows.wrap_into::<false>(&mut out, &line, 30, false, super::Hang::Marker, true);
         let wrapped = out.clone();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..10 {
                 out.clear();
-                rows.wrap_into::<false>(&mut out, &line, 30, false, None, true);
+                rows.wrap_into::<false>(&mut out, &line, 30, false, super::Hang::Marker, true);
             }
         });
         assert_eq!(out, wrapped);
@@ -9624,14 +9784,14 @@ mod tests {
         let line = "This is the 界 1. item tail";
         let mut rows = super::WrapRows::default();
         let mut out = String::new();
-        rows.wrap_into::<true>(&mut out, line, 16, false, None, true);
+        rows.wrap_into::<true>(&mut out, line, 16, false, super::Hang::Marker, true);
 
         assert_eq!(out, "This is the\n界 1. item tail\n");
         assert_eq!(rows.words, [Some((0, 8)), Some((12, 24))]);
 
         let too_narrow = "This is the 界 1. item tail";
         out.clear();
-        rows.wrap_into::<true>(&mut out, too_narrow, 11, false, None, true);
+        rows.wrap_into::<true>(&mut out, too_narrow, 11, false, super::Hang::Marker, true);
         assert_eq!(out, "This is the\n界 1. item\ntail\n");
         assert!(out.lines().all(|row| super::visible_width(row) <= 11));
         assert!(out.lines().all(|row| !row.is_empty()));
@@ -9642,14 +9802,21 @@ mod tests {
             "alpha previous 1. following",
             22,
             false,
-            None,
+            super::Hang::Marker,
             true,
         );
         assert_eq!(out, "alpha previous 1.\nfollowing\n");
 
         let overlong_following = "alpha previous 1. extraordinarilylong";
         out.clear();
-        rows.wrap_into::<true>(&mut out, overlong_following, 16, false, None, true);
+        rows.wrap_into::<true>(
+            &mut out,
+            overlong_following,
+            16,
+            false,
+            super::Hang::Marker,
+            true,
+        );
         assert!(out.contains("previous 1.\n"), "{out:?}");
         assert!(out.lines().all(|row| super::visible_width(row) <= 16));
         let source_without_spaces: String = overlong_following
@@ -9661,7 +9828,14 @@ mod tests {
 
         let first_row_marker = "1. item remains a first-row marker";
         out.clear();
-        rows.wrap_into::<true>(&mut out, first_row_marker, 12, false, None, true);
+        rows.wrap_into::<true>(
+            &mut out,
+            first_row_marker,
+            12,
+            false,
+            super::Hang::Marker,
+            true,
+        );
         assert!(out.starts_with("1. item\n"), "{out:?}");
     }
 

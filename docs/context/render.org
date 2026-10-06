@@ -287,6 +287,13 @@ inputs count toward the query byte budget.
   keep source position and affinity, with rendered rows only as presentation or
   restoration hints.
 
+- Wrapped rows start as the =Hang= of their line says (=push_formatted_hung=; =push_formatted=
+  maps its =hang_under= to it): under a list marker (=Marker=), under a heading's prefix
+  (=Under=), or, for a Markdown line that starts with =>=, behind the same quote markers
+  repeated and then any list marker after them (=Quote=, =Continuation::quote=). The markers
+  are decoration. A quote line is one source line, so each wraps alone; Org lines that start
+  with =>= are ordinary prose and keep the marker hang.
+
 - =src/render.rs=: the Org/Markdown renderer; no terminal or input code. =Decorations=,
   in =ParagraphLayout=, is its one option for =--plain=: heading stars, unframed blocks,
   ASCII tables and no =↳=; the fused pass and the reference both read it. Plain rows also

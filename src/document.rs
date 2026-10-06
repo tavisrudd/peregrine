@@ -1974,6 +1974,65 @@ mod tests {
         assert_eq!(first, render());
     }
 
+    /// Renders Markdown `source` at `width` columns as `--print` does, with
+    /// no colour.
+    fn render_markdown(source: &str, width: usize) -> String {
+        let path = Path::new("quote.md");
+        let org = MARKDOWN_MODE.prepare(source, Some(path));
+        crate::render::render_document(
+            &org,
+            org.literal_view(),
+            path,
+            crate::render::ParagraphLayout::for_mode(&MARKDOWN_MODE),
+            width,
+            false,
+        )
+    }
+
+    #[test]
+    fn wrapped_markdown_quote_rows_keep_the_quote_prefix() {
+        let rendered = render_markdown(
+            "# Quotes\n\n> A fairly long single quote line that certainly needs to wrap at \
+             fifty-four columns, yes it does.\n",
+            54,
+        );
+        assert_eq!(
+            rendered,
+            "quote.md\n\n\u{25cf} Quotes\n\n  > A fairly long single quote line that certainly\n  \
+             > needs to wrap at fifty-four columns, yes it does.\n"
+        );
+    }
+
+    #[test]
+    fn wrapped_nested_markdown_quote_rows_repeat_every_marker() {
+        let rendered = render_markdown(
+            "# Quotes\n\n> Outer quote text that is long enough to wrap around at narrow \
+             widths.\n>\n> > Nested quote text that is also long enough to wrap around at \
+             narrow widths.\n",
+            54,
+        );
+        assert_eq!(
+            rendered,
+            "quote.md\n\n\u{25cf} Quotes\n\n  > Outer quote text that is long enough to wrap\n  \
+             > around at narrow widths.\n  >\n  > > Nested quote text that is also long \
+             enough to\n  > > wrap around at narrow widths.\n"
+        );
+    }
+
+    #[test]
+    fn wrapped_list_item_in_a_markdown_quote_hangs_after_the_prefix() {
+        let rendered = render_markdown(
+            "# Quotes\n\n> Quote with list:\n>\n> - first item that is long enough to wrap \
+             around at narrow widths for sure okay\n> - second\n",
+            54,
+        );
+        assert_eq!(
+            rendered,
+            "quote.md\n\n\u{25cf} Quotes\n\n  > Quote with list:\n  >\n  > - first item that is long \
+             enough to wrap around at\n  >   narrow widths for sure okay\n  > - second\n"
+        );
+    }
+
     #[test]
     fn stable_hash_map_orders_keys_the_same_in_every_map() {
         // With the default randomly seeded hasher each new map gets fresh

@@ -481,8 +481,9 @@ YAML or TOML front matter are shown as boxes, and their contents stay literal
 even when they look like Org.
 
 GitHub tables are shown as tables; a table in a block quote stays quote text; a
-table needs its delimiter row. Prose lines that Org would read as a keyword,
-drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
+table needs its delimiter row. A wrapped line of a block quote repeats its `>`
+markers on every row, with a list item's text hanging after them. Prose lines
+that Org would read as a keyword, drawer, fixed-width line or table row (`#+...`, `:NAME:`, `: text`, a lone
 `| x |` line) stay literal.
 
 Inline code shows as typed in the code face, with no links, targets, math or
