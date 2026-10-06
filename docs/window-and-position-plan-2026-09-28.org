@@ -1011,7 +1011,8 @@ Each step keeps =ov --print= independent of interactive window state.
 axis: the frame's =WindowTree= lays out the leaves, each window places its own
 layout in its columns beside frame-wide minibuffer and echo rows, and
 =split-window-right=, =other-window=, =delete-window= and
-=delete-other-windows= are bound to =C-x 3=, =C-x o=, =C-x 0= and =C-x 1=.
+=delete-other-windows= are bound to =C-x 3=, =C-x o=, =C-x 0= and =C-x 1=;
+=balance-windows= is on =C-x += (card C397).
 The selected window's state is the live =Navigation= state and other windows
 are parked and exchanged on selection; [[file:../notes/C383/index.org][equal window records]] replace that
 later. Step 5 holds by construction for now: a picker or prompt keeps its

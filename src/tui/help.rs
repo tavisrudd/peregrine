@@ -169,6 +169,7 @@ const AREAS: &[Area] = &[
             Command::OtherWindow,
             Command::DeleteWindow,
             Command::DeleteOtherWindows,
+            Command::BalanceWindows,
             Command::MouseDragVerticalLine,
         ],
         mode: None,

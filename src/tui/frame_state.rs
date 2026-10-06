@@ -758,7 +758,7 @@ impl SessionRuntime {
         true
     }
 
-    /// `C-x 3`, `C-x o`, `C-x 0` and `C-x 1`.
+    /// `C-x 3`, `C-x o`, `C-x 0`, `C-x 1` and `C-x +`.
     pub(super) fn run_window_command(&mut self, command: ViewCommand) -> WindowChange {
         let selected = self.frame.selection.selected();
         let changed = match command {
@@ -768,6 +768,17 @@ impl SessionRuntime {
                 next.is_some_and(|next| self.select_window(next))
             }
             ViewCommand::DeleteWindow => self.delete_selected_window(false),
+            ViewCommand::BalanceWindows => {
+                if self.frame.selection.windows().len() < 2 {
+                    self.navigation
+                        .echo("Only one window; nothing to balance".to_owned());
+                    false
+                } else {
+                    self.frame.selection.balance_windows();
+                    self.lay_out_windows(self.frame.display.surface);
+                    true
+                }
+            }
             ViewCommand::MouseDragVerticalLine => {
                 // From `M-x` or a key there is no divider to drag.
                 self.navigation
@@ -1342,6 +1353,54 @@ mod tests {
                 .present(&mut Vec::new(), &mut session.frame.display.canvas)
                 .unwrap();
         }
+    }
+
+    #[test]
+    fn balance_windows_equalizes_after_a_drag_and_a_resize_and_keeps_places() {
+        use crossterm::event::MouseButton::Left;
+        let fixture = Fixture::new("balance");
+        let (mut session, second) = wrapping_split(&fixture, 121);
+        let first = session.frame.selection.selected();
+        session.navigation.app.cursor = 7;
+        let share = window::TreeShare::new(40, 120).unwrap();
+        assert!(session.frame.selection.set_tree_share(second, share));
+        session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
+        session.divider_input(mouse(MouseEventKind::Drag(Left), 80, 9));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 80, 9));
+        assert_eq!(leaf_widths(&session), [80, 40]);
+        session.run_window_command(ViewCommand::BalanceWindows);
+        assert_eq!(leaf_widths(&session), [60, 60]);
+        assert_eq!(session.frame.selection.selected(), first);
+        assert_eq!(session.navigation.app.cursor, 7, "point is kept");
+        assert_eq!(session.frame.selection.tree_share(second), None);
+        // The balance is a ratio: it holds when the terminal grows.
+        session.lay_out_windows(ScreenSize {
+            width: 201,
+            height: 30,
+        });
+        assert_eq!(leaf_widths(&session), [100, 100]);
+        // After a resize that skewed a dragged pair, it balances again.
+        session.divider_input(mouse(MouseEventKind::Down(Left), 100, 5));
+        session.divider_input(mouse(MouseEventKind::Up(Left), 150, 9));
+        session.lay_out_windows(ScreenSize {
+            width: 121,
+            height: 30,
+        });
+        assert_ne!(leaf_widths(&session), [60, 60]);
+        session.run_window_command(ViewCommand::BalanceWindows);
+        assert_eq!(leaf_widths(&session), [60, 60]);
+    }
+
+    #[test]
+    fn balance_windows_with_one_window_says_so() {
+        let fixture = Fixture::new("balance-one");
+        let mut session = session(&fixture, 100);
+        assert_eq!(
+            session.run_window_command(ViewCommand::BalanceWindows),
+            WindowChange::None
+        );
+        assert_eq!(echo(&session), "Only one window; nothing to balance");
+        assert_eq!(leaf_widths(&session), [100]);
     }
 
     fn wrapping_split(fixture: &Fixture, width: usize) -> (SessionRuntime, WindowId) {

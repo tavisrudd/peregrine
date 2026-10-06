@@ -189,6 +189,13 @@ impl Frame {
             .set_trailing_edge(root, window, Axis::Columns, column)
     }
 
+    /// Equal splits and every window's tree at its default width, keeping
+    /// the selection and each window's place (`core/balance-windows`).
+    pub(super) fn balance_windows(&mut self) {
+        self.windows.balance();
+        self.tree_shares.clear();
+    }
+
     /// Delete a window other than the selected one.
     pub(super) fn delete_window(&mut self, window: WindowId) -> bool {
         let deleted = window != self.selected && self.windows.delete(window);

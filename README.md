@@ -1018,6 +1018,7 @@ the window that opened them.
 | `C-x o`, `x o`   | Select the other window                                    |
 | `C-x 0`, `x 0`   | Delete the selected window; its buffer stays loaded        |
 | `C-x 1`, `x 1`   | Delete the other window                                    |
+| `C-x +`, `x +`   | Balance the windows: equal widths, default tree widths     |
 
 A click in the other window selects it and lands there; the wheel scrolls the
 window under the pointer without selecting it. Dragging the divider between the
@@ -1034,6 +1035,11 @@ window lays its rows out again for its new width in the background, a drag shows
 its old rows in the `window-ghost` face and the divider in
 `vertical-border-ghost`, and the real rows replace them as soon as they are
 ready.
+
+`C-x +` (`core/balance-windows`) gives the windows equal widths and every
+window's outline tree its default width again, as Emacs's `balance-windows`; each
+window keeps its point and the selected window stays selected. With one window it
+says so in the echo area.
 
 A window is at least 10 columns wide beside another, as Emacs's
 `window-min-width`, so a pair needs 21 columns and a 54-column phone can split:

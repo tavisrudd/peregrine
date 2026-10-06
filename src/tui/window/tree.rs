@@ -489,6 +489,33 @@ impl WindowTree {
         true
     }
 
+    /// Give every split a share proportional to the windows on each side, so
+    /// equal windows get equal space, as Emacs's `balance-windows`. Windows
+    /// and their buffers are untouched.
+    pub(in crate::tui) fn balance(&mut self) {
+        self.balance_node(self.root);
+    }
+
+    /// Balances the subtree at `node`; returns its leaf count.
+    fn balance_node(&mut self, node: usize) -> usize {
+        let Node::Split { first, second, .. } = self.nodes[node] else {
+            return 1;
+        };
+        let first_leaves = self.balance_node(first);
+        let second_leaves = self.balance_node(second);
+        let total = first_leaves + second_leaves;
+        if let Node::Split {
+            first_numer,
+            first_denom,
+            ..
+        } = &mut self.nodes[node]
+        {
+            *first_numer = first_leaves;
+            *first_denom = NonZeroUsize::new(total).expect("a split has two leaves");
+        }
+        total
+    }
+
     /// Visible leaf rectangles in tree order, with dividers between columns.
     /// A split that cannot fit its minima shows only the subtree holding
     /// `selected` (or its first leaf); hidden windows keep their state.
