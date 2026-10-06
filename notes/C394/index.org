@@ -1,0 +1,43 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C394
+:LANE:     org-view
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Discovered during C393 (divider drag), 2026-10-06
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26e47d37-7f10-49f5-9750-b098d581a80f
+:ID: org:01a112e7-3276-774f-a519-083b3c0dd7e8
+:ADDED: [2026-10-06 Tue 13:28]
+:END:
+#+title: C394 — Resize pointer shape over the window divider
+#+date: 2026-10-06
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a112e7-3276-774f-a519-083a3e19a0d2
+:ADDED: [2026-10-06 Tue 13:28]
+:END:
+
+Emacs shows a horizontal-resize pointer over the vertical border between
+windows. The presenter can only set the hand pointer today (link hover).
+Set a resize pointer (OSC 22 =ew-resize=, where the terminal supports it)
+while the divider from [[file:../C393/index.org][divider dragging]] is hovered or dragged, and restore
+it on leave, through the same pointer-shape path the link hover uses.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a112e7-3276-774f-a519-0839cfa04e29
+:ADDED: [2026-10-06 Tue 13:28]
+:END:
+
+Allowed paths and gate are set when the card is refined.
+
+* TODO Resize pointer shape over the window divider
+:PROPERTIES:
+:ID: org:01a112e7-3276-774f-a519-0838cbf42280
+:ADDED: [2026-10-06 Tue 13:28]
+:END:
+
+Refine after C393 merges.
