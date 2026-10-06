@@ -1422,10 +1422,12 @@ mod tests {
             intern(composite(&[&Theme::default()]), ThemeSettings::default()).generation,
             0
         );
-        assert_eq!(
-            first.specs[ORG_LEVEL_7.0 as usize].ansi,
-            "\x1b[1;38;2;1;2;3m"
-        );
+        // The overlay's colour over the face's own weight.
+        let overlaid = FaceStyle {
+            fg: Some([1, 2, 3]),
+            ..ORG_LEVEL_7.default_style()
+        };
+        assert_eq!(first.specs[ORG_LEVEL_7.0 as usize].ansi, overlaid.sgr());
     }
 
     #[test]
@@ -1489,14 +1491,14 @@ org-level-8 = { bg = "default", italic = true }
         );
         assert_eq!(
             styles[ORG_LEVEL_8.0 as usize].attrs,
-            Face::BOLD | Face::ITALIC
+            ORG_LEVEL_8.default_style().attrs | Face::ITALIC
         );
         assert_eq!(
             styles[LINK.0 as usize],
             FaceStyle {
                 fg: Some([0x7a, 0xa2, 0xf7]),
                 bg: None,
-                attrs: Face::BOLD | Face::UNDERLINE,
+                attrs: LINK.default_style().attrs | Face::UNDERLINE,
             }
         );
         // The bad fields are skipped; the face keeps its default.

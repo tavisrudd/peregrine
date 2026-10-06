@@ -2130,6 +2130,19 @@ fn heading_bullet(level: usize, decorations: Decorations) -> &'static str {
     }
 }
 
+/// Test expectations name a heading bullet by its level: each `{N}` in
+/// `template` becomes the bullet of level N, so a glyph change touches
+/// no test but the bullet's own.
+#[cfg(test)]
+pub(crate) fn with_bullets(template: &str) -> String {
+    (1..=6).fold(template.to_owned(), |text, level| {
+        text.replace(
+            &format!("{{{level}}}"),
+            heading_bullet(level, Decorations::Terminal),
+        )
+    })
+}
+
 /// Appends `number` in Unicode subscript digits.
 fn push_subscript_number(out: &mut String, number: usize) {
     const DIGITS: [char; 10] = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
@@ -7821,15 +7834,16 @@ mod tests {
         assert_eq!(
             render_headings(KEYWORD_HEADINGS, HeadingDisplay::default()),
             [
-                "● TODO a",
-                "*● DONE b",
-                "**○ STARTED c",
-                "***◦ WAITING d",
-                "****· CANCELLED e",
-                "● NEXT f",
-                "● FIXED g",
-                "● h",
+                "{1} TODO a",
+                "*{2} DONE b",
+                "**{3} STARTED c",
+                "***{4} WAITING d",
+                "****{5} CANCELLED e",
+                "{1} NEXT f",
+                "{1} FIXED g",
+                "{1} h",
             ]
+            .map(super::with_bullets)
         );
     }
 
@@ -7842,11 +7856,11 @@ mod tests {
         let source = "* TODO a\n** b\n*** c\n";
         assert_eq!(
             render_headings(source, on),
-            ["●₁ TODO a", "*●₂ b", "**○₃ c"]
+            ["{1}₁ TODO a", "*{2}₂ b", "**{3}₃ c"].map(super::with_bullets)
         );
         assert_eq!(
             render_headings(source, HeadingDisplay::default()),
-            ["● TODO a", "*● b", "**○ c"]
+            ["{1} TODO a", "*{2} b", "**{3} c"].map(super::with_bullets)
         );
     }
 
@@ -7860,29 +7874,31 @@ mod tests {
         assert_eq!(
             render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Complement)),
             [
-                "● ☐ TODO a",
-                "*● ☑ DONE b",
-                "**○ ◧ STARTED c",
-                "***◦ ⧗ WAITING d",
-                "****· ☒ CANCELLED e",
+                "{1} ☐ TODO a",
+                "*{2} ☑ DONE b",
+                "**{3} ◧ STARTED c",
+                "***{4} ⧗ WAITING d",
+                "****{5} ☒ CANCELLED e",
                 // A file's own words take the marker of their side.
-                "● ☐ NEXT f",
-                "● ☑ FIXED g",
-                "● h",
+                "{1} ☐ NEXT f",
+                "{1} ☑ FIXED g",
+                "{1} h",
             ]
+            .map(super::with_bullets)
         );
         assert_eq!(
             render_headings(KEYWORD_HEADINGS, display(KeywordMarkers::Replace)),
             [
-                "● ☐ a",
-                "*● ☑ b",
-                "**○ ◧ c",
-                "***◦ ⧗ d",
-                "****· ☒ e",
-                "● ☐ f",
-                "● ☑ g",
-                "● h",
+                "{1} ☐ a",
+                "*{2} ☑ b",
+                "**{3} ◧ c",
+                "***{4} ⧗ d",
+                "****{5} ☒ e",
+                "{1} ☐ f",
+                "{1} ☑ g",
+                "{1} h",
             ]
+            .map(super::with_bullets)
         );
         // The marker takes the keyword's face in place of the keyword.
         let replaced = render_view_with_layout(
@@ -7942,8 +7958,9 @@ mod tests {
             LiteralView::NONE,
         )
         .text;
-        assert!(shown.contains("● ERROR boom"), "{shown}");
-        assert!(shown.contains("● ☐ task"), "{shown}");
+        let has = |text: &str| shown.contains(&super::with_bullets(text));
+        assert!(has("{1} ERROR boom"), "{shown}");
+        assert!(has("{1} ☐ task"), "{shown}");
     }
 
     /// `--plain` text of `source` read as the file `path`.
@@ -8482,8 +8499,9 @@ mod tests {
             false,
             Default::default(),
         );
-        assert!(printed.contains("● TODO a\n"), "{printed}");
-        assert!(printed.contains("*● DONE b\n"), "{printed}");
+        let has = |text: &str| printed.contains(&super::with_bullets(text));
+        assert!(has("{1} TODO a\n"), "{printed}");
+        assert!(has("*{2} DONE b\n"), "{printed}");
     }
 
     #[test]
@@ -8585,7 +8603,10 @@ mod tests {
             false,
         );
         assert!(todo.contains("NEXT [#B] Custom  :ops:"), "{todo}");
-        assert!(todo.contains("● FIXED Done one"), "{todo}");
+        assert!(
+            todo.contains(&super::with_bullets("{1} FIXED Done one")),
+            "{todo}"
+        );
         let view = render_view(
             "#+TODO: NEXT | FIXED\n* FIXED Done one\n",
             80,
@@ -8737,11 +8758,12 @@ mod tests {
     fn indents_entry_bodies_at_their_outline_depth() {
         let source = "* Parent\nParent body with enough words to wrap on a narrow preview window.\n- [ ] Parent task with enough words to wrap.\n** Child\nChild body with enough words to wrap on a narrow preview window.\n#+begin_src sh\necho child\n#+end_src\n* Sibling\nSibling body.\n";
         let preview = render(source, 40, false);
-        assert!(preview.contains("● Parent\n  Parent body"));
-        assert!(preview.contains("  – [ ] Parent task"));
-        assert!(preview.contains("*● Child\n   Child body"));
-        assert!(preview.contains("   │ echo child"));
-        assert!(preview.contains("● Sibling\n  Sibling body."));
+        let has = |text: &str| preview.contains(&super::with_bullets(text));
+        assert!(has("{1} Parent\n  Parent body"));
+        assert!(has("  – [ ] Parent task"));
+        assert!(has("*{2} Child\n   Child body"));
+        assert!(has("   │ echo child"));
+        assert!(has("{1} Sibling\n  Sibling body."));
     }
 
     #[test]
@@ -8749,16 +8771,24 @@ mod tests {
         let source = "* TODO Open\n[[file:here.org][A link]]\n** DONE Closed\nBody.\n";
         let preview = render(source, 60, true);
         // Every heading has its level's bullet, whatever its keyword.
-        let level_1 = crate::tui::faces::level(1).ansi;
-        assert!(preview.contains(&format!("{level_1}●\x1b[0m{level_1} ")));
-        assert!(preview.contains("\x1b[2;38;2;0;95;255mTODO"));
-        assert!(preview.contains("\x1b[1;4;38;2;81;175;239mA link"));
+        let level_1 = crate::tui::faces::level(1);
+        let level_2 = crate::tui::faces::level(2);
         assert!(preview.contains(&format!(
-            "\x1b[38;2;36;39;48m*\x1b[0m{}●\x1b[0m{} ",
-            crate::tui::faces::level(2).ansi,
-            crate::tui::faces::ORG_HEADLINE_DONE.ansi
+            "{}{bullet}\x1b[0m{} ",
+            level_1.ansi,
+            level_1.ansi,
+            bullet = super::heading_bullet(1, super::Decorations::default())
         )));
-        assert!(preview.contains("\x1b[2;38;2;34;139;34mDONE"));
+        assert!(preview.contains(&format!("{}TODO", crate::tui::faces::ORG_TODO.ansi)));
+        assert!(preview.contains(&format!("{}A link", crate::tui::faces::LINK.ansi)));
+        assert!(preview.contains(&format!(
+            "{}*\x1b[0m{}{bullet}\x1b[0m{} ",
+            crate::tui::faces::ORG_HIDE.ansi,
+            level_2.ansi,
+            crate::tui::faces::ORG_HEADLINE_DONE.ansi,
+            bullet = super::heading_bullet(2, super::Decorations::default())
+        )));
+        assert!(preview.contains(&format!("{}DONE", crate::tui::faces::ORG_DONE.ansi)));
     }
 
     #[test]
@@ -9414,10 +9444,11 @@ mod tests {
         let source = "* First\nFirst body.\n** Child\nChild body.\n* Second\nSecond body.\n";
         let folded = Folds::from([0]);
         let view = render_view(source, 76, false, &folded, false);
-        assert!(view.text.contains("● First ⤷"));
+        let has = |text: &str| view.text.contains(&super::with_bullets(text));
+        assert!(has("{1} First ⤷"));
         assert!(!view.text.contains("First body."));
         assert!(!view.text.contains("Child body."));
-        assert!(view.text.contains("● Second"));
+        assert!(has("{1} Second"));
         assert_eq!(view.headings.len(), 2);
         assert_eq!(view.headings[0].offset, 0);
         assert_eq!(view.headings[1].title, "Second");
@@ -9481,11 +9512,12 @@ mod tests {
             folds.set(source.find(heading).unwrap(), Some(Fold::Body));
         }
         let view = render_view(source, 76, false, &folds, false);
-        assert!(view.text.contains("● First …"), "{}", view.text);
+        let has = |text: &str| view.text.contains(&super::with_bullets(text));
+        assert!(has("{1} First …"), "{}", view.text);
         assert!(!view.text.contains("First body."));
         assert!(view.text.contains("Child body."));
         // A body fold over an empty body hides nothing and draws no marker.
-        assert!(view.text.contains("● Empty\n"), "{}", view.text);
+        assert!(has("{1} Empty\n"), "{}", view.text);
         assert_eq!(view.headings.len(), 5);
     }
 
@@ -10790,7 +10822,10 @@ mod tests {
             let rows: Vec<_> = plain.lines().map(str::trim).collect();
             assert_eq!(
                 rows,
-                ["● T", format!("Text a+b {shown}").as_str()],
+                [
+                    super::with_bullets("{1} T").as_str(),
+                    format!("Text a+b {shown}").as_str()
+                ],
                 "{plain}"
             );
         }
@@ -10830,7 +10865,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "● Math",
+                super::with_bullets("{1} Math").as_str(),
                 "The energy is",
                 "E=mc²+a⁄b",
                 "where m is mass and x+y inline."
@@ -10939,7 +10974,7 @@ mod tests {
         // Hidden markers: the code as typed, without its backticks.
         let rows = markdown_rows(source);
         for shown in [
-            "● Use $H$ here",
+            "{1} Use $H$ here",
             "Math $PATH$ and $HOME$ here.",
             "Link [[x][y]] and target <<t>>.",
             "Emphasis *a* and _b_, a/x, [y], z.",
@@ -10949,13 +10984,16 @@ mod tests {
             "│ Math │ <<a>> $x$      │",
             "Wrapped code span $a$ end.",
         ] {
-            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+            assert!(
+                rows.iter().any(|row| *row == super::with_bullets(shown)),
+                "{shown}: {rows:#?}"
+            );
         }
         faces::show_emphasis_markers();
         let rows = markdown_rows(source);
         faces::activate(&[]);
         for shown in [
-            "● Use $H$ here",
+            "{1} Use $H$ here",
             "Math `$PATH$ and $HOME$` here.",
             "Link `[[x][y]]` and target `<<t>>`.",
             "Emphasis `*a* and _b_`, a/`x`, [`y`], *`z`*.",
@@ -10965,7 +11003,10 @@ mod tests {
             "│ Math │ `<<a>>` `$x$`    │",
             "Wrapped `code span $a$` end.",
         ] {
-            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+            assert!(
+                rows.iter().any(|row| *row == super::with_bullets(shown)),
+                "{shown}: {rows:#?}"
+            );
         }
     }
 
@@ -10976,12 +11017,15 @@ mod tests {
         let colored = markdown_view(source, 70);
         let rows = markdown_rows(source);
         for shown in [
-            "● Head x",
+            "{1} Head x",
             "Some strong, em and code and a`b here.",
             "│ ls │ x │",
             "│ y  │ z │",
         ] {
-            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+            assert!(
+                rows.iter().any(|row| *row == super::with_bullets(shown)),
+                "{shown}: {rows:#?}"
+            );
         }
         assert!(!colored.contains(MARKER.ansi), "{colored:?}");
         // Code spans are in the code face, their text as typed.
@@ -10991,13 +11035,16 @@ mod tests {
         let colored = markdown_view(source, 70);
         let rows = markdown_rows(source);
         for shown in [
-            "● Head x",
+            "{1} Head x",
             // Shown markers are the Org ones the projection wrote.
             "Some *strong*, /em/ and `code` and `` a`b `` here.",
             "│ `ls` │ x │",
             "│ y    │ z │",
         ] {
-            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+            assert!(
+                rows.iter().any(|row| *row == super::with_bullets(shown)),
+                "{shown}: {rows:#?}"
+            );
         }
         assert!(colored.contains(&format!(
             "{MARKER}`\x1b[0m{}code\x1b[0m{MARKER}`\x1b[0m",
@@ -11013,14 +11060,17 @@ mod tests {
              \\- not a bullet\n\n\\* not a heading\n\n1\\. not an item\n\na \\\\[x\\\\] b\n",
         );
         for shown in [
-            "● A *b*",
+            "{1} A *b*",
             "Escaped *not em* and _u_ and $5 and $6 and <<t>> and [[x]].",
             "- not a bullet",
             "* not a heading",
             "1. not an item",
             "a \\[x\\] b",
         ] {
-            assert!(rows.iter().any(|row| row == shown), "{shown}: {rows:#?}");
+            assert!(
+                rows.iter().any(|row| *row == super::with_bullets(shown)),
+                "{shown}: {rows:#?}"
+            );
         }
     }
 
@@ -11135,7 +11185,11 @@ mod tests {
             "* Title *bold* rest\n=verb= ~code~ *bold* _under_ +strike+ *a _u_ b* `tick`.\n\n\
                       | *b* | =x= |\n|-----+-----|\n| c   | y   |\n";
         let (colored, rows) = org_rows(source, 100);
-        assert_eq!(rows[0], "● Title bold rest", "{rows:?}");
+        assert_eq!(
+            rows[0],
+            super::with_bullets("{1} Title bold rest"),
+            "{rows:?}"
+        );
         assert_eq!(
             rows[1].trim(),
             "verb code bold under strike a u b tick.",
@@ -11677,15 +11731,20 @@ mod tests {
     #[test]
     fn a_long_heading_wraps_under_its_title_at_54_columns() {
         let (view, rows) = plain_rows(LONG_HEADING, 54);
+        let bullet = super::heading_bullet(1, super::Decorations::default());
+        let child_bullet = super::heading_bullet(2, super::Decorations::default());
         assert_eq!(
             rows[..4],
             [
-                "● TODO [#A] Alpha bravo charlie delta echo foxtrot",
-                "            golf hotel :one:two:",
-                "  body",
-                "*● Next",
-            ]
-            .map(String::from),
+                format!("{bullet} TODO [#A] Alpha bravo charlie delta echo foxtrot"),
+                format!(
+                    "{:width$}golf hotel :one:two:",
+                    "",
+                    width = visible_width(bullet) + 11
+                ),
+                String::from("  body"),
+                format!("*{child_bullet} Next"),
+            ],
             "{rows:?}"
         );
         assert_eq!(view.source_lines[..4], [Some(1), Some(1), Some(2), Some(3)]);
@@ -11701,16 +11760,18 @@ mod tests {
     #[test]
     fn a_long_heading_wraps_with_a_capped_indent_at_30_columns() {
         let (view, rows) = plain_rows(LONG_HEADING, 30);
+        // The continuation hangs under the title, after the bullet and
+        // the keyword and priority.
+        let indent = " ".repeat(visible_width(super::with_bullets("{1}").as_str()) + 9);
         assert_eq!(
             rows[..5],
             [
-                "● TODO [#A] Alpha bravo",
-                "          charlie delta echo",
-                "          foxtrot golf hotel",
-                "          :one:two:",
-                "  body",
-            ]
-            .map(String::from),
+                super::with_bullets("{1} TODO [#A] Alpha bravo"),
+                format!("{indent}charlie delta echo"),
+                format!("{indent}foxtrot golf hotel"),
+                format!("{indent}:one:two:"),
+                String::from("  body"),
+            ],
             "{rows:?}"
         );
         assert_eq!(
@@ -11773,6 +11834,6 @@ mod tests {
     #[test]
     fn a_heading_that_fits_is_not_rewrapped() {
         let (_, rows) = plain_rows("* TODO Short  :t:\n", 54);
-        assert_eq!(rows[0], "● TODO Short  :t:");
+        assert_eq!(rows[0], super::with_bullets("{1} TODO Short  :t:"));
     }
 }

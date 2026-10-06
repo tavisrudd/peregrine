@@ -734,7 +734,10 @@ org-level-1 = { italic = true }
             label.join(" ") == "a link"
         };
         let hidden_rows = app.plain_rows().clone();
-        assert_eq!(hidden_rows[0].trim_end(), "● A bold head");
+        assert_eq!(
+            hidden_rows[0].trim_end(),
+            crate::render::with_bullets("{1} A bold head")
+        );
         assert!(hidden_rows[1]
             .trim_start()
             .starts_with("Some bold and code words"));
@@ -749,7 +752,10 @@ org-level-1 = { italic = true }
         assert!(!faces::settings().hides_emphasis_markers());
         assert!(picker.entries[0].note.contains("shows markers"));
         assert!(app.restyle());
-        assert_eq!(app.plain_rows()[0].trim_end(), "● A *bold* head");
+        assert_eq!(
+            app.plain_rows()[0].trim_end(),
+            crate::render::with_bullets("{1} A *bold* head")
+        );
         assert!(app.plain_rows()[1]
             .trim_start()
             .starts_with("Some *bold* and ~code~ words"));

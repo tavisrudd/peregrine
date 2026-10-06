@@ -6699,9 +6699,10 @@ mod tests {
             "│ quoted                               │\n",
             "╰──────────────────────────────────────╯\n",
             "\n",
-            "● Heading\n",
+            "{1} Heading\n",
             "  Body under heading.\n",
         );
+        let expected = crate::render::with_bullets(expected);
         for text in [&fused.text, &reference.text] {
             let shown = crate::tui::strip_ansi(text);
             assert_eq!(shown, expected);

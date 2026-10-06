@@ -12082,7 +12082,10 @@ mod tests {
         assert!(full.contains("[org:child]"));
         assert!(full.starts_with("* Root"), "{full}");
         assert!(full.contains("\n** Child"), "{full}");
-        assert!(!full.contains(['●', '○']), "{full}");
+        for level in 1..=3 {
+            let bullet = crate::render::with_bullets(&format!("{{{level}}}"));
+            assert!(!full.contains(&bullet), "{full}");
+        }
         assert!(!full.contains("body."));
         assert!(!full.contains('\x1b'));
         let child = print_zoomed_contents(
@@ -12576,7 +12579,8 @@ mod tests {
         assert_eq!(app.view.source_lines[app.cursor], Some(4));
         let plain = strip_ansi(&app.view.text);
         assert!(!plain.contains('│'), "{plain}");
-        assert!(plain.contains("● B") && plain.contains("● C"), "{plain}");
+        let has = |text: &str| plain.contains(&crate::render::with_bullets(text));
+        assert!(has("{1} B") && has("{2} C"), "{plain}");
         assert!(crate::org_scan::block_ranges(source).is_empty());
         let closed = "* A\n#+begin_src sh\necho hi\n#+end_src\n* B\n";
         assert_eq!(crate::org_scan::block_ranges(closed), [(4, 37)]);
@@ -17681,16 +17685,21 @@ mod tests {
     fn heading_paths_keep_outline_colors_and_line_highlight() {
         let app = App::new("* TODO Parent\n** DONE Child\n", Path::new("x.org"), 80, 24);
         let path = colored_outline_path(&app.outline[1], 40);
-        assert!(path.contains("\x1b[1;38;2;81;175;239mParent"));
-        assert!(path.contains("\x1b[38;2;197;123;219mChild"));
+        assert!(path.contains(&format!("{}Parent", super::faces::ORG_LEVEL_1.ansi)));
+        assert!(path.contains(&format!("{}Child", super::faces::ORG_LEVEL_2.ansi)));
         assert_eq!(strip_ansi(&path), "Parent / Child");
         assert_eq!(app.outline[1].keyword.as_deref(), Some("DONE"));
         let mut line = Canvas::new(14, 1);
-        line.text(0, 0, "\x1b[1;38;2;81;175;239mTitle\x1b[0m", 12);
+        line.text(
+            0,
+            0,
+            &format!("{}Title\x1b[0m", super::faces::ORG_LEVEL_1.ansi),
+            12,
+        );
         line.fill_background(0, 0, 12, super::faces::SELECTED_LINE.bg.unwrap());
         let row = line.row(0);
         assert_eq!(rgb(&line, row[0].bg), Some([38, 38, 38]));
-        assert_eq!(rgb(&line, row[0].fg), Some([81, 175, 239]));
+        assert_eq!(rgb(&line, row[0].fg), super::faces::ORG_LEVEL_1.get().fg);
         assert_eq!(rgb(&line, row[11].bg), Some([38, 38, 38]));
         assert_eq!(rgb(&line, row[12].bg), None);
     }
@@ -20710,18 +20719,21 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         assert!(stage_rx.is_none(), "a same-size restyle renders in place");
         assert_eq!(shown.theme_generation, generation);
         assert_ne!(shown.view.text, rows_before);
-        assert!(
-            shown.rows()[0].contains("\x1b[1;38;2;1;2;3m"),
-            "{:?}",
-            shown.rows()[0]
-        );
+        // The swapped face still colours the heading, in the new colour.
+        let swapped = faces::ORG_LEVEL_1.ansi;
+        assert_ne!(swapped, default_heading);
+        assert!(swapped.contains("38;2;1;2;3"), "{swapped:?}");
+        assert!(shown.rows()[0].contains(swapped), "{:?}", shown.rows()[0]);
         assert!(!shown.rows()[0].contains(default_heading));
-        assert_eq!(strip_ansi(&shown.rows()[0]), "● One");
+        assert_eq!(
+            strip_ansi(&shown.rows()[0]),
+            crate::render::with_bullets("{1} One")
+        );
         // An unchanged theme costs the frame nothing more.
         assert!(!fit_active_view(screen, &mut shown, None, &mut stage_rx));
         // A buried buffer restyles when it is fitted to a window again.
         super::buffer::Fit::fit(&mut hidden, 80, 24);
-        assert!(hidden.rows()[0].contains("\x1b[1;38;2;1;2;3m"));
+        assert!(hidden.rows()[0].contains(swapped));
 
         // Back to the default theme: its own generation, its own colours.
         assert_eq!(faces::activate(&[]), 0);
@@ -20835,34 +20847,52 @@ Text https://b.org/y. And [[#c][label]] then http://d.org/z)
         let mut nav = super::navigation::Navigation::new(shown, None, false, path.to_owned());
         let mut stage_rx = None;
         assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-        assert_eq!(strip_ansi(&nav.app.rows()[0]), "● TODO One");
+        assert_eq!(
+            strip_ansi(&nav.app.rows()[0]),
+            crate::render::with_bullets("{1} TODO One")
+        );
 
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert_eq!(nav.app.echo_message.as_deref(), Some("Level numbers on"));
         // The next frame renders the shown view again, in place.
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
         assert!(stage_rx.is_none(), "a same-size restyle renders in place");
-        assert_eq!(strip_ansi(&nav.app.rows()[0]), "●₁ TODO One");
+        assert_eq!(
+            strip_ansi(&nav.app.rows()[0]),
+            crate::render::with_bullets("{1}₁ TODO One")
+        );
         assert!(!fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
 
         for (shown, echo) in [
-            ("●₁ ☐ TODO One", "Keyword markers: beside the keyword"),
-            ("●₁ ☐ One", "Keyword markers: instead of the keyword"),
-            ("●₁ TODO One", "Keyword markers: off"),
+            ("{1}₁ ☐ TODO One", "Keyword markers: beside the keyword"),
+            ("{1}₁ ☐ One", "Keyword markers: instead of the keyword"),
+            ("{1}₁ TODO One", "Keyword markers: off"),
         ] {
             run_heading_display_command(&mut nav, ViewCommand::OrgCycleKeywordMarkers);
             assert_eq!(nav.app.echo_message.as_deref(), Some(echo));
             assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-            assert_eq!(strip_ansi(&nav.app.rows()[0]), shown);
+            assert_eq!(
+                strip_ansi(&nav.app.rows()[0]),
+                crate::render::with_bullets(shown)
+            );
         }
         // A buried buffer restyles when it is fitted to a window again.
-        assert_eq!(strip_ansi(&hidden.rows()[0]), "*● DONE Two");
+        assert_eq!(
+            strip_ansi(&hidden.rows()[0]),
+            crate::render::with_bullets("*{2} DONE Two")
+        );
         super::buffer::Fit::fit(&mut hidden, 80, 24);
-        assert_eq!(strip_ansi(&hidden.rows()[0]), "*●₂ DONE Two");
+        assert_eq!(
+            strip_ansi(&hidden.rows()[0]),
+            crate::render::with_bullets("*{2}₂ DONE Two")
+        );
 
         run_heading_display_command(&mut nav, ViewCommand::OrgToggleLevelNumbers);
         assert!(fit_active_view(screen, &mut nav.app, None, &mut stage_rx));
-        assert_eq!(strip_ansi(&nav.app.rows()[0]), "● TODO One");
+        assert_eq!(
+            strip_ansi(&nav.app.rows()[0]),
+            crate::render::with_bullets("{1} TODO One")
+        );
     }
 
     #[test]

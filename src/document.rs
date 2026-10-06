@@ -2193,8 +2193,10 @@ mod tests {
         );
         assert_eq!(
             rendered,
-            "quote.md\n\n\u{25cf} Quotes\n\n  > A fairly long single quote line that certainly\n  \
+            crate::render::with_bullets(
+                "quote.md\n\n{1} Quotes\n\n  > A fairly long single quote line that certainly\n  \
              > needs to wrap at fifty-four columns, yes it does.\n"
+            )
         );
     }
 
@@ -2208,9 +2210,11 @@ mod tests {
         );
         assert_eq!(
             rendered,
-            "quote.md\n\n\u{25cf} Quotes\n\n  > Outer quote text that is long enough to wrap\n  \
+            crate::render::with_bullets(
+                "quote.md\n\n{1} Quotes\n\n  > Outer quote text that is long enough to wrap\n  \
              > around at narrow widths.\n  >\n  > > Nested quote text that is also long \
              enough to\n  > > wrap around at narrow widths.\n"
+            )
         );
     }
 
@@ -2223,8 +2227,10 @@ mod tests {
         );
         assert_eq!(
             rendered,
-            "quote.md\n\n\u{25cf} Quotes\n\n  > Quote with list:\n  >\n  > - first item that is long \
+            crate::render::with_bullets(
+            "quote.md\n\n{1} Quotes\n\n  > Quote with list:\n  >\n  > - first item that is long \
              enough to wrap around at\n  >   narrow widths for sure okay\n  > - second\n"
+            )
         );
     }
 
